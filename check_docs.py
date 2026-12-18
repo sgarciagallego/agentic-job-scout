@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from common import config
@@ -95,10 +96,18 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         h = h[h.find('<p class="role-line">') :]
         h = re.sub(r"(?s)<ul>.*?</ul>|<p class=\"sign\">.*?</p>", "", h)
         paras = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"(?s)<p[^>]*>(.*?)</p>", h)]
-        tmp = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"letter-{os.getpid()}.txt"
-        tmp.write_text(html.unescape("\n\n".join(paras)))
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+            f.write(html.unescape("\n\n".join(paras)))
+        tmp = Path(f.name)
         r = subprocess.run(
-            ["node", PROSE[-1], "--locale", "en-GB", "--signature", "caught my eye", str(tmp)],
+            [
+                "node",
+                PROSE[-1],
+                "--locale",
+                _cfg.get("locale", "en-GB"),
+                *(a for sig in _cfg.get("signature_phrases", []) for a in ("--signature", sig)),
+                str(tmp),
+            ],
             capture_output=True,
             text=True,
         )

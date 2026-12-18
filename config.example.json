@@ -89,6 +89,8 @@
   "title_exclude_frontend": "design engineer|staff|principal|\\blead\\b|head of|manager|director|intern|junior|graduate|apprentice|contract|freelance|part[- ]time|fixed[- ]term|\\bftc\\b|angular|vue|svelte|ember|chip|hardware|native|ios|android|mobile",
   "frontend_title": "front[- ]?end|\\breact\\b|next\\.?js|\\bui (engineer|developer)|web (developer|engineer)",
   "max_age_days": 180,
+  "locale": "en-GB",
+  "signature_phrases": [],
   "doc_bans": [
     {
       "pattern": "\\[TODO",

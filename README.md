@@ -40,36 +40,51 @@ Stages 0 to 5 run on their own every morning. See [`docs/how-it-works.md`](docs/
 
 ## Prerequisites
 
-- Linux with systemd (built on Fedora); the timers are systemd user units, so you need to be logged in.
-- Python 3.12 or later. The pipeline uses the standard library only.
-- Claude, one of two ways (`claude_backend` in `config.json`):
-  - `claude-code` (default): Claude Code, logged in. `claude -p` runs on your Claude plan (Pro, Max or Team) with no API key and no extra bill.
-  - `api`: an Anthropic API key, billed per token by the Claude Console, separately from any claude.ai plan (Pro includes no API credits). Install the SDK with `python3 -m venv .venv && .venv/bin/pip install -e '.[api]'`, point `ExecStart` in `systemd/agentic-job-scout.service` at `.venv/bin/python`, and put `ANTHROPIC_API_KEY=...` in `~/.config/agentic-job-scout/env` (`chmod 600`).
-- `poppler-utils` (for `pdfinfo` and `pdftotext`) and `libnotify` (for `notify-send`).
-- Node.js (nvm installs are found too) for the cover letter prose check.
-- Obsidian with Bases, and a vault (`vault` in `config.json`).
+You need two things:
+
+- **Python 3.12 or later.** The pipeline uses the standard library only.
+- **Claude**, one of two ways:
+  - **Claude Code, logged in** (the default). Reviews and research run on your Claude plan (Pro, Max or Team), with no API key and no extra bill.
+  - **An Anthropic API key**, billed per token through the Claude Console, separately from any claude.ai plan. Pro includes no API credits.
+
+Optional:
+
+- Linux with systemd, for the daily timers. Without it, run `./run.py` by hand or from cron.
+- Obsidian with Bases, to see the role notes as a tracker board. Without it, the notes are plain Markdown in any folder.
+- `poppler-utils` (`pdfinfo`, `pdftotext`) and Node.js, for checking CV and cover letter PDFs. `libnotify` for desktop alerts.
 
 ## Quick start
 
-The units in `systemd/` are already linked into `~/.config/systemd/user/`. To set them up again on a new machine:
+Five steps, about five minutes:
 
-```sh
-cd ~/Projects/agentic-job-scout
-cp -n config.example.json config.json   # then fill in your details, paths and rules
-mkdir -p runs state   # not in git; systemd needs runs/ for the logs before the first run
-ln -s "$PWD"/systemd/* ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now agentic-job-scout.timer agentic-job-scout-discover.timer
-./tracker.py
-```
+1. **Get the code.**
 
-`./tracker.py` writes the tracker, its CSS snippet and the property types. Then turn on the `job-tracker` snippet in Obsidian's Appearance settings.
+   ```sh
+   git clone <this repo> ~/Projects/agentic-job-scout
+   cd ~/Projects/agentic-job-scout
+   ```
 
-To run the pipeline once by hand and watch it:
+2. **Run the setup.** It asks six questions (press Enter for the defaults), checks your tools, writes `config.json`, creates your folders and an `Evidence.md` to fill in, and offers to install the daily timers.
 
-```sh
-./run.py
-```
+   ```sh
+   ./init.py
+   ```
+
+3. **Fill in `Evidence.md`** (in `Profile/` under the folder you chose): your roles, projects, tools and results, with a "Known gaps" section at the end. Claude rates every advert against it, so this is the step that matters most. The template shows the shape.
+
+4. **Set your search** in `config.json`: at least `strengths` (what you're best at), and check `title_include`, `locations_ok` and `salary_floor_gbp`. Every setting is in [`docs/configuration.md`](docs/configuration.md).
+
+5. **Try it.**
+
+   ```sh
+   ./run.py --limit 10
+   ```
+
+   This reads every job board, applies your rules and has Claude review the top 10. Matches appear as notes in your notes folder, with a run note in `Runs/`. Without `--limit`, it reviews up to `max_reviews_per_run` (100).
+
+For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip install -e '.[api]'`, put `ANTHROPIC_API_KEY=...` in `~/.config/agentic-job-scout/env` (`chmod 600`), answer `api` in the setup, and run the pipeline with `.venv/bin/python`.
+
+In Obsidian, turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the tracker's status pills. `./tracker.py` rewrites the tracker views if you change them.
 
 It logs each step, then prints `added N roles in Ns`. New roles appear in the tracker's Pipeline view, and a run note appears in `Runs/`.
 
@@ -104,14 +119,15 @@ Run these from `~/Projects/agentic-job-scout`.
 
 | Command | What it does |
 |---|---|
+| `./init.py` | Set up, or check an existing setup |
 | `./run.py` | A full run now |
 | `./run.py --no-review` | Collect and filter only, and list what Claude would review |
 | `./run.py --dry-run --limit 5` | Review five, but write nothing |
 | `./run.py --from runs/<date>_listings.json` | Rerun on saved listings without collecting |
 | `./discover.py --dry-run` | See what discovery would add |
-| `./research.py "Bjak"` | Deep company research before drafting |
-| `./check_docs.py "Save My Exams"` | Check an application's PDFs (any unique part of the folder name) |
-| `./verify_claims.py "Bjak"` | The claim check on its own |
+| `./research.py "Acme"` | Deep company research before drafting |
+| `./check_docs.py "Acme"` | Check an application's PDFs (any unique part of the folder name) |
+| `./verify_claims.py "Acme"` | The claim check on its own |
 | `./calibrate.py` | The calibration report now |
 | `./tracker.py` | Rewrite the tracker views, CSS snippet and property types |
 

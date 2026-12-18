@@ -169,23 +169,35 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
 
 
 def remember_board_only(jobs: list[Job], workers: int = 8) -> dict:
-    """Record board-only companies in state/board_only.json, checking new ones for unread platforms."""
+    """Record board-only companies in state/board_only.json, checking them for unread platforms.
+
+    Only the last HISTORY_DAYS are kept, day by day. A company with no platform found is
+    checked again after MISS_DAYS, so one failed check doesn't hide its platform for good.
+    """
     history: dict[str, dict] = load_state("board_only.json", {})
-    cutoff = (date.today() - timedelta(days=HISTORY_DAYS)).isoformat()
-    history = {k: v for k, v in history.items() if v["last"] >= cutoff}
-    new = list({j["co"].lower(): j for j in jobs if j["co"].lower() not in history}.values())
+    today = date.today()
+    cutoff = (today - timedelta(days=HISTORY_DAYS)).isoformat()
+    recheck = (today - timedelta(days=MISS_DAYS)).isoformat()
+    for h in history.values():
+        h["days"] = [d for d in h["days"] if d >= cutoff]
+    history = {k: v for k, v in history.items() if v["days"]}
+    todo = {
+        j["co"].lower(): j
+        for j in jobs
+        if j["co"].lower() not in history
+        or (not history[j["co"].lower()].get("platform") and history[j["co"].lower()].get("probed", "") < recheck)
+    }
     with ThreadPoolExecutor(workers) as ex:
-        platforms = dict(
-            zip([j["co"].lower() for j in new], ex.map(lambda j: unread_platform(j["co"]), new), strict=True)
-        )
-    today = date.today().isoformat()
+        found = dict(zip(todo, ex.map(lambda j: unread_platform(j["co"]), todo.values()), strict=True))
+    now = today.isoformat()
     for j in jobs:
-        h = history.setdefault(
-            j["co"].lower(), {"name": j["co"], "first": today, "days": [], "platform": platforms.get(j["co"].lower())}
-        )
-        if today not in h["days"]:
-            h["days"].append(today)
-        h.update(last=today, title=j["title"], url=j["url"], src=j["src"])
+        co = j["co"].lower()
+        h = history.setdefault(co, {"name": j["co"], "first": now, "days": [], "platform": None})
+        if co in found:
+            h.update(platform=found[co], probed=now)
+        if now not in h["days"]:
+            h["days"].append(now)
+        h.update(last=now, title=j["title"], url=j["url"], src=j["src"])
         if h.get("platform"):
             j["platform"] = h["platform"]
     save_state("board_only.json", history)

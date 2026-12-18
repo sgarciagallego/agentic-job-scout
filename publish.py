@@ -163,11 +163,23 @@ def write_note(job: Job, cfg: Config) -> Path | None:
     return path
 
 
+def md_text(s: str) -> str:
+    """Text from a job board, safe inside Markdown emphasis or link text."""
+    return re.sub(r"([\\`*_\[\]()<>#|])", r"\\\1", s or "")
+
+
+def md_url(u: str) -> str:
+    """A URL safe as a Markdown link target, even with spaces or brackets in it."""
+    return "<" + (u or "").replace("<", "%3C").replace(">", "%3E").replace(" ", "%20") + ">"
+
+
 def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
     """The run note's Coverage section: how today's roles were found, and what the pipeline can't see."""
-    c = stats.get("coverage") or {}
-    total = sum(c.values())
+    c = stats.get("coverage")
     lines = ["## Coverage", ""]
+    if c is None:
+        return [*lines, "Not measured on a rerun from saved listings.", ""]
+    total = sum(c.values())
     if total:
         seen_direct = c["employer"] + c["board_and_direct"]
         lines += [
@@ -189,10 +201,11 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
             "",
         ]
         for h in history[:15]:
-            where = f"posts on {h['platform']}" if h.get("platform") else "platform unknown"
+            where = f"posts on {md_text(h['platform'])}" if h.get("platform") else "platform unknown"
             days = len(h["days"])
             lines.append(
-                f"- **{h['name']}**, {days} day{'s' * (days != 1)}; latest [{h['title']}]({h['url']}); {where}"
+                f"- **{md_text(h['name'])}**, {days} day{'s' * (days != 1)}; "
+                f"latest [{md_text(h['title'])}]({md_url(h['url'])}); {where}"
             )
         counts: dict[str, int] = {}
         for h in history:
@@ -210,7 +223,8 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
     if cfg.get("manual_check"):
         lines += ["### Check by hand", "", "Careers pages the pipeline can't read:", ""]
         lines += [
-            f"- [{m['name']}]({m['url']})" + (f": {m['note']}" if m.get("note") else "") for m in cfg["manual_check"]
+            f"- [{md_text(m['name'])}]({md_url(m['url'])})" + (f": {m['note']}" if m.get("note") else "")
+            for m in cfg["manual_check"]
         ] + [""]
     return lines
 

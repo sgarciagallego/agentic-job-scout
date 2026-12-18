@@ -23,7 +23,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["calibrate", "changes", "check_docs", "collect", "common", "discover", "direct", "gate", "liveness", "llm",
+known-first-party = ["calibrate", "changes", "check_docs", "collect", "common", "discover", "direct", "gate", "init", "liveness", "llm",
                      "pay", "publish", "research", "review", "run", "tracker", "verify_claims"]
 
 [tool.ruff.format]

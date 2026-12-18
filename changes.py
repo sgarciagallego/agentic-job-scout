@@ -21,7 +21,7 @@ def fingerprint(job: Job) -> str:
     """A short hash of the advert's title, location, pay and text, ignoring links and spacing."""
     raw = " | ".join(str(job.get(f) or "") for f in ("title", "loc", "pay", "text"))
     norm = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", raw)).strip().lower()
-    return hashlib.sha1(norm.encode()).hexdigest()[:16]
+    return hashlib.sha1(norm.encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 def load() -> dict[str, dict[str, str]]:

@@ -207,6 +207,34 @@ class DirectPostings(unittest.TestCase):
         self.assertIn("2 (66%)", text)
         self.assertIn("**Acme**, 1 day;", text)
         self.assertIn("Join 1", text)
+        self.assertIn("Not measured", "\n".join(coverage_lines(CFG, {"coverage": None})))
+
+    def test_board_only_history_keeps_30_days_and_rechecks_unknown_platforms(self) -> None:
+        from datetime import date, timedelta
+        from unittest import mock
+
+        import direct
+
+        old = (date.today() - timedelta(days=40)).isoformat()
+        week = (date.today() - timedelta(days=8)).isoformat()
+        store = {"board_only.json": {"acme": {"name": "Acme", "days": [old, week], "platform": None, "probed": week}}}
+        with (
+            mock.patch.object(direct, "load_state", side_effect=lambda n, d: store.get(n, d)),
+            mock.patch.object(direct, "save_state", side_effect=lambda n, v: store.__setitem__(n, v)),
+            mock.patch.object(direct, "unread_platform", return_value="Join: x") as probe,
+        ):
+            direct.remember_board_only([listing(src="himalayas", co="Acme", board_only=True)])
+        h = store["board_only.json"]["acme"]
+        self.assertNotIn(old, h["days"])
+        self.assertEqual(len(h["days"]), 2)
+        probe.assert_called_once()
+        self.assertEqual(h["platform"], "Join: x")
+
+    def test_run_note_text_from_boards_cannot_add_links(self) -> None:
+        from publish import md_text, md_url
+
+        self.assertNotIn("](", md_text("x](https://evil.example) [y"))
+        self.assertEqual(md_url("https://a.b/c d"), "<https://a.b/c%20d>")
 
     def test_hibob_board_reads_the_job_ad_feed(self) -> None:
         from unittest import mock
@@ -431,6 +459,32 @@ class Notes(unittest.TestCase):
         url = "https://astrazeneca.wd3.myworkdayjobs.com/en-US/Careers/job/UK---Cambridge/Frontend_R-1"
         slugs = [slug_of(m, ats) for pattern, ats in BOARD if (m := re.search(pattern, url, re.I))]
         self.assertEqual(slugs, ["astrazeneca/wd3/Careers"])
+
+
+class Setup(unittest.TestCase):
+    def test_build_config_fills_in_the_answers(self) -> None:
+        import init
+
+        example = json.loads((Path(__file__).parent.parent / "config.example.json").read_text())
+        answers = {
+            "name": "Sam Lee",
+            "candidate": "a frontend engineer in Leeds",
+            "floor": "55000",
+            "career_dir": "~/Jobs",
+            "notes_dir": "~/Vault",
+            "backend": "api",
+        }
+        c = init.build_config(example, answers)
+        self.assertEqual((c["first_name"], c["salary_floor_gbp"]), ("Sam", 55000))
+        self.assertEqual(c["evidence_file"], "~/Jobs/Profile/Evidence.md")
+        self.assertEqual(set(c), set(example))  # no key added or lost
+
+    def test_units_point_at_this_copy_of_the_repo(self) -> None:
+        import init
+
+        unit = "WorkingDirectory=%h/Projects/agentic-job-scout\nExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/run.py"
+        out = init.render_unit(unit, Path.home() / "code" / "scout", "/opt/venv/bin/python")
+        self.assertEqual(out, "WorkingDirectory=%h/code/scout\nExecStart=/opt/venv/bin/python %h/code/scout/run.py")
 
 
 class ClaudeBackends(unittest.TestCase):

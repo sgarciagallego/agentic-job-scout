@@ -93,7 +93,7 @@ def clean(text: str | None) -> str:
 
 def job_id(job: Job) -> str:
     """A short stable id for a listing, from its URL."""
-    return hashlib.sha1(job["url"].encode()).hexdigest()[:16]
+    return hashlib.sha1(job["url"].encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 def key(job: Job) -> str:

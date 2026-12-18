@@ -12,6 +12,8 @@ import re
 import urllib.parse as up
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+
+# Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs.
 from xml.etree import ElementTree
 
 from common import HERE, clean, config, get, get_json

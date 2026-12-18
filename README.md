@@ -65,8 +65,6 @@ Optional:
 
 ## 🚀 Quick start
 
-Setup takes about five minutes. Filling in your evidence takes longer, and matters most.
-
 1. **Get the code.**
 
    ```sh
@@ -82,7 +80,7 @@ Setup takes about five minutes. Filling in your evidence takes longer, and matte
    ./scout init
    ```
 
-3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it, so this is the step that matters most. The template shows the shape and says what to write in each part.
+3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it. The template shows the shape and says what to write in each part.
 
 4. **Read `config.json` once.** The search rules are lists of plain words, such as `"title_exclude": ["intern", "contract*"]`. Add words that rule out roles you don't want, and the skills you don't have to `off_stack_must_haves`. If you make a mistake, the next run stops and says which setting and why. Every setting is in [`docs/configuration.md`](docs/configuration.md).
 
@@ -108,10 +106,10 @@ In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on 
 
 1. **After each run** a notification says how many roles were added. Open the tracker's **Pipeline** view.
 2. **Read each new role.** Its `Index` note has the fit, pay and gaps; `Ad` has the advert word for word; `Research` has the company's mission, values, culture, benefits and what employees say. Pills show skills fit, "Needs a look" (a soft gap Claude wasn't sure about), "Advert changed" and "Researched".
-3. **Drag each card** to Ready to apply or Not applying. When you pass, fill in `why_not`: calibration learns from it.
+3. **Drag each card** to Ready to apply or Not applying. When you pass, fill in `why_not`: the calibration report counts these reasons.
 4. **To apply,** run `./scout research "<Company>"`, then ask Claude Code to draft the CV and cover letter. They're saved in the role's folder in `documents_dir`, and its `Application Documents` note links to them. See [`docs/applications.md`](docs/applications.md).
-5. **After you submit,** move the card to Applied and set `applied` and `follow_up` (about three weeks later).
-6. **Once a week,** skim a run note's "Check the rules" list for real fits a rule dropped.
+5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
+6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
 
 Statuses run Shortlisted → Ready to apply → Applied → Interviewing → Offer, with Rejected and Not applying possible at any point. Each status is a column in the Pipeline view, so dragging a card changes it.
 
@@ -119,15 +117,15 @@ Statuses run Shortlisted → Ready to apply → Applied → Interviewing → Off
 
 Each run writes `Runs/<date>.md` in the tracker folder:
 
-- **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out. With the cut-off at Medium, that list is usually empty.
+- **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
 - **Tracked adverts that changed,** and listings **reviewed again after an edit**.
 - **Tracked roles:** which Shortlisted or Ready to apply roles have closed.
-- **Sources:** how many boards and feeds answered and how many listings each gave. A source that had listings last run and none today is named, because that usually means it moved.
-- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, the rule in `config.json` is wrong.
+- **Sources:** how many boards and feeds answered and how many listings each gave. A source that had listings last run and none today is named.
+- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.json`.
 
 ### Following up
 
-Role notes have `follow_up` (a date), `contact` and `referral` properties. About three weeks is a sensible default for `follow_up`: shortlisted candidates wait 19 days on average for a first interview. The **Follow up** view lists Applied and Interviewing roles by that date, with an orange pill once it's due. Referrals matter: at Ashby's customers, 40% of referred candidates reach interview against 3% of cold applicants, so note anyone you know at the company in `contact`.
+Role notes have `follow_up` (a date), `contact` and `referral` properties. The **Follow up** view lists Applied and Interviewing roles by `follow_up` date, with an orange pill once it's due.
 
 <a id="commands"></a>
 
@@ -156,7 +154,7 @@ Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. 
 
 ## 🔧 Configuration
 
-Your settings live in `config.json`, not in the code. It's kept out of git: `./scout init` writes it from `config.example.json`, which has no one's personal details in it. Every run checks it first. Anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix, so a typo can't switch a rule off without you knowing. The settings you're most likely to change:
+Your settings live in `config.json`, not in the code. It's kept out of git: `./scout init` writes it from `config.example.json`. Every run checks it first: anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix. The settings you're most likely to change:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -169,14 +167,14 @@ Your settings live in `config.json`, not in the code. It's kept out of git: `./s
 | `tracker_min_fit` | Medium | The lowest skills fit added to the tracker |
 | `max_reviews_per_run` | 100 | Claude reviews per run (they use your Claude plan) |
 
-Everything else is in [`docs/configuration.md`](docs/configuration.md). What counts as a fit comes from your `Evidence.md`: keep it up to date and the review stays honest.
+Everything else is in [`docs/configuration.md`](docs/configuration.md).
 
 <a id="operations"></a>
 
 ## 🩺 Operations
 
 - **Schedule:** one timer, written by `./scout schedule` from `run_days` and `run_times` (`Persistent=true`). Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
-- **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for a job board to answer, because Wi-Fi takes a few seconds to come back after sleep.
+- **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops without changing anything.
 - **Failures:** a crash or non-zero exit triggers `agentic-job-scout-failed.service`, a critical desktop alert.
 - **Logs:** `runs/pipeline.log` and `runs/discover.log`, with timestamps.
@@ -233,7 +231,6 @@ pre-commit install
 - **After changing a rule or the review prompt,** run both test commands.
 - **When the pipeline gets a role wrong,** add the listing from `runs/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
 - **Layout:** the code is one package in `src/agentic_job_scout/` (the src layout), with `cli.py` mapping each `./scout` command to a module. `./scout` only puts `src/` on the import path, so nothing needs installing to run or test it.
-- **README headings** each start with the [gitmoji](https://gitmoji.dev) whose meaning fits the section: 🔧 for configuration, 🐛 for troubleshooting, 📄 for the licence. A new section takes one the same way, with an `<a id>` anchor above it so the contents links don't depend on the emoji.
 - **To add a company,** add its board to `data/companies.json` (see [`docs/configuration.md`](docs/configuration.md#datacompaniesjson)).
 
 <a id="data-sources-and-terms"></a>

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]  # 77+ reads the SPDX licence fields below
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ version = "1.0.0"
 description = "Personal job search pipeline: collect adverts, filter, review with Claude, track in Obsidian."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENCE"]
 dependencies = []  # standard library only
 
 [project.optional-dependencies]

@@ -14,6 +14,7 @@ You still choose which roles to apply for, and you still press Submit. The pipel
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 - [Data sources and terms](#data-sources-and-terms)
+- [Licence](#licence)
 
 More detail lives in `docs/`:
 
@@ -224,3 +225,6 @@ pre-commit install
 
 If your application PDFs carry anything private, such as a password to your portfolio or your home address, don't upload or share them anywhere except the application itself.
 
+## Licence
+
+The code is under the [MIT licence](LICENCE). The company lists in `data/` keep their own licences, given in [Data sources and terms](#data-sources-and-terms).

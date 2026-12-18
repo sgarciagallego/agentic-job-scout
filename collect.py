@@ -1,0 +1,671 @@
+"""Stage 1, collect: pull listings from job boards and feeds into one list.
+
+Every listing comes out in the same shape:
+  {src, co, title, loc, date, url, pay, employment, text}
+
+Sources are public APIs and feeds. LinkedIn and Indeed are left out on purpose:
+their terms ban automated collection.
+"""
+
+import json
+import re
+import urllib.parse as up
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from xml.etree import ElementTree
+
+from common import HERE, clean, config, get, get_json
+
+_cfg = config()
+_inc, _exc = re.compile(_cfg["title_include"], re.I), re.compile(_cfg["title_exclude"], re.I)
+
+
+def title_ok(title: str) -> bool:
+    """Whether a title could pass the gate; used to skip per-job detail calls for the rest."""
+    return bool(_inc.search(title)) and not _exc.search(title)
+
+
+def job(src, co, title, loc, date, url, pay="", employment="", text=""):
+    return dict(
+        src=src,
+        co=(co or "").strip(),
+        title=(title or "").strip(),
+        loc=str(loc or ""),
+        date=str(date or "")[:10],
+        url=url or "",
+        pay=str(pay or ""),
+        employment=str(employment or ""),
+        text=clean(text),
+    )
+
+
+def epoch(v):
+    try:
+        return datetime.fromtimestamp(int(v), UTC).date().isoformat()
+    except (TypeError, ValueError):
+        return str(v or "")[:10]
+
+
+# ---------- company job boards ----------
+
+
+class SourceDownError(Exception):
+    """A source didn't answer, as opposed to answering with no jobs."""
+
+
+def must(url):
+    body = get(url)
+    if body is None:
+        raise SourceDownError(url)
+    return body
+
+
+def must_json(url):
+    d = get_json(url)
+    if d is None:
+        raise SourceDownError(url)
+    return d
+
+
+def workday_search(slug, queries=("frontend", "front end", "react", "web developer")):
+    """Workday career sites have no full list endpoint for us, so search them for frontend terms.
+    slug is tenant/wdN/site, as in the career-ops registry. Raises SourceDownError if the site fails."""
+    tenant, wd, site = slug.split("/")
+    url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
+    found, ok = {}, False
+    for q in queries:
+        body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
+        d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
+        if d is None:
+            continue
+        ok = True
+        for j in d.get("jobPostings") or []:
+            found.setdefault(j.get("externalPath"), j)
+    if not ok:
+        raise SourceDownError(url)
+    return [j for k, j in found.items() if k]
+
+
+def workday_date(posted):
+    """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date."""
+    from datetime import date, timedelta
+
+    s = (posted or "").lower()
+    if "today" in s:
+        return date.today().isoformat()
+    if "yesterday" in s:
+        return (date.today() - timedelta(days=1)).isoformat()
+    m = re.search(r"(\d+)", s)
+    return (date.today() - timedelta(days=int(m.group(1)))).isoformat() if m else ""
+
+
+def board(entry):
+    ats, s = entry["ats"], entry["slug"]
+    out = []
+    if ats == "greenhouse":
+        d = must_json(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true&pay_transparency=true") or {}
+        for j in d.get("jobs", []):
+            pay = "; ".join(
+                f"{r['min_cents'] // 100}-{r['max_cents'] // 100} {r.get('currency_type', '')} ({r.get('title', '')})"
+                for r in j.get("pay_input_ranges") or []
+                if r.get("min_cents")
+            )
+            out.append(
+                job(
+                    "greenhouse",
+                    s,
+                    j["title"],
+                    (j.get("location") or {}).get("name"),
+                    j.get("first_published"),
+                    j["absolute_url"],
+                    pay,
+                    text=j.get("content"),
+                )
+            )
+    elif ats == "ashby":
+        d = must_json(f"https://api.ashbyhq.com/posting-api/job-board/{s}?includeCompensation=true") or {}
+        for j in d.get("jobs", []):
+            if j.get("isListed") is False:
+                continue
+            locs = [j.get("location") or ""] + [x.get("location") or "" for x in j.get("secondaryLocations") or []]
+            out.append(
+                job(
+                    "ashby",
+                    s,
+                    j["title"],
+                    "; ".join(locs) + f" ({j.get('workplaceType')})",
+                    j.get("publishedAt"),
+                    j["jobUrl"],
+                    (j.get("compensation") or {}).get("compensationTierSummary") or "",
+                    j.get("employmentType"),
+                    j.get("descriptionPlain"),
+                )
+            )
+    elif ats == "lever":
+        d = get_json(f"https://api.lever.co/v0/postings/{s}?mode=json")
+        if d is None:
+            d = must_json(f"https://api.eu.lever.co/v0/postings/{s}?mode=json")
+        for j in d if isinstance(d, list) else []:
+            c = j.get("categories") or {}
+            lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
+            out.append(
+                job(
+                    "lever",
+                    s,
+                    j["text"],
+                    ", ".join(c.get("allLocations") or [c.get("location") or ""]) + f" ({j.get('workplaceType')})",
+                    epoch((j.get("createdAt") or 0) // 1000),
+                    j["hostedUrl"],
+                    j.get("salaryRange") or "",
+                    c.get("commitment"),
+                    (j.get("descriptionPlain") or "") + "\n" + lists,
+                )
+            )
+    elif ats == "workable":
+        d = must_json(f"https://apply.workable.com/api/v1/widget/accounts/{s}?details=true") or {}
+        for j in d.get("jobs", []):
+            out.append(
+                job(
+                    "workable",
+                    s,
+                    j["title"],
+                    f"{j.get('city')}, {j.get('country')}" + (" (Remote)" if j.get("telecommuting") else ""),
+                    j.get("published_on"),
+                    j.get("url"),
+                    employment=j.get("employment_type"),
+                    text=j.get("description"),
+                )
+            )
+    elif ats == "recruitee":
+        d = must_json(f"https://{s}.recruitee.com/api/offers/") or {}
+        for j in d.get("offers", []):
+            out.append(
+                job(
+                    "recruitee",
+                    s,
+                    j["title"],
+                    f"{j.get('location')} {'(Remote)' if j.get('remote') else ''}",
+                    j.get("published_at"),
+                    j.get("careers_url"),
+                    employment=j.get("employment_type_code"),
+                    text=(j.get("description") or "") + (j.get("requirements") or ""),
+                )
+            )
+    elif ats == "pinpoint":
+        d = must_json(f"https://{s}.pinpointhq.com/postings.json") or {}
+        for j in d.get("data", []):
+            comp = ""
+            if j.get("compensation_minimum"):
+                comp = f"{j.get('compensation_minimum')}-{j.get('compensation_maximum')} {j.get('compensation_currency') or ''}"
+            loc = (j.get("location") or {}).get("name", "")
+            out.append(
+                job(
+                    "pinpoint",
+                    s,
+                    j.get("title"),
+                    f"{loc} ({j.get('workplace_type')})",
+                    j.get("deadline_at") or "",
+                    j.get("url"),
+                    comp,
+                    j.get("employment_type"),
+                    (j.get("description") or "")
+                    + (j.get("key_responsibilities") or "")
+                    + (j.get("skills_knowledge_expertise") or ""),
+                )
+            )
+    elif ats == "smartrecruiters":
+        d = must_json(f"https://api.smartrecruiters.com/v1/companies/{s}/postings?limit=100") or {}
+        for j in d.get("content", []):
+            if not title_ok(j.get("name") or ""):
+                continue  # the advert text needs a call per job, so only fetch titles that could pass the gate
+            loc = j.get("location") or {}
+            detail = get_json(j.get("ref") or "") or {}
+            sections = (detail.get("jobAd") or {}).get("sections") or {}
+            text = " ".join((v or {}).get("text", "") for v in sections.values() if isinstance(v, dict))
+            out.append(
+                job(
+                    "smartrecruiters",
+                    s,
+                    j.get("name"),
+                    f"{loc.get('city')}, {loc.get('country')}" + (" (Remote)" if loc.get("remote") else ""),
+                    j.get("releasedDate"),
+                    detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{s}/{j.get('id')}",
+                    employment=(j.get("typeOfEmployment") or {}).get("label"),
+                    text=text,
+                )
+            )
+    elif ats == "workday":
+        for j in workday_search(s):
+            if not title_ok(j["title"]):
+                continue  # details need a call per job, so only fetch titles that could pass the gate
+            tenant, wd, site = s.split("/")
+            d = (
+                get_json(
+                    f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}{j['externalPath']}",
+                    headers={"Accept": "application/json"},
+                )
+                or {}
+            ).get("jobPostingInfo") or {}
+            out.append(
+                job(
+                    "workday",
+                    tenant,
+                    j["title"],
+                    (d.get("location") or j.get("locationsText", ""))
+                    + (f" ({d['remoteType']})" if d.get("remoteType") else ""),
+                    workday_date(j.get("postedOn")),
+                    d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
+                    employment=d.get("timeType") or j.get("timeType"),
+                    text=d.get("jobDescription"),
+                )
+            )
+    elif ats == "teamtailor":
+        body = must(f"https://{s}.teamtailor.com/jobs.rss")
+        try:
+            for it in ElementTree.fromstring(body or "").iter("item"):
+                loc = " ".join(x.text or "" for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus")))
+                out.append(
+                    job(
+                        "teamtailor",
+                        s,
+                        it.findtext("title"),
+                        loc,
+                        it.findtext("pubDate"),
+                        it.findtext("link"),
+                        text=it.findtext("description"),
+                    )
+                )
+        except ElementTree.ParseError:
+            pass
+    elif ats == "personio":
+        body = must(f"https://{s}.jobs.personio.de/xml?language=en")
+        try:
+            for p in ElementTree.fromstring(body or "").iter("position"):
+                combined = p.find("jobDescriptionCombined")
+                parts = (
+                    combined.itertext() if combined is not None else (t for d in p.iter("value") for t in d.itertext())
+                )
+                text = " ".join(parts) + f"\nYears of experience: {p.findtext('yearsOfExperience') or ''}"
+                out.append(
+                    job(
+                        "personio",
+                        s,
+                        p.findtext("name"),
+                        p.findtext("office"),
+                        p.findtext("createdAt"),
+                        f"https://{s}.jobs.personio.de/job/{p.findtext('id')}",
+                        employment=f"{p.findtext('employmentType') or ''} {p.findtext('schedule') or ''}".strip(),
+                        text=text,
+                    )
+                )
+        except ElementTree.ParseError:
+            pass
+    elif ats == "hibob":
+        # HiBob careers sites (slug.careers.hibob.com) load their jobs from this endpoint.
+        d = get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
+        if d is None:
+            raise SourceDownError(s)
+        for j in d.get("jobAdDetails") or []:
+            lo, hi = j.get("payTransparencyMinSalary"), j.get("payTransparencyMaxSalary")
+            pay = f"{lo}-{hi} {j.get('payTransparencySalaryCurrency') or ''}".strip() if lo and hi else ""
+            text = "\n".join(j.get(k) or "" for k in ("description", "responsibilities", "requirements", "benefits"))
+            out.append(
+                job(
+                    "hibob",
+                    s,
+                    j.get("title"),
+                    f"{j.get('site') or ''} {j.get('workspaceType') or ''} {j.get('country') or ''}".strip(),
+                    j.get("publishedAt"),
+                    f"https://{s}.careers.hibob.com/jobs/{j.get('id')}",
+                    pay=pay,
+                    employment=j.get("employmentType") or "",
+                    text=text,
+                )
+            )
+    elif ats == "careers":
+        out = careers_page(s, entry.get("name", ""))
+    elif ats == "breezy":
+        d = must_json(f"https://{s}.breezy.hr/json")
+        for j in d if isinstance(d, list) else []:
+            loc = j.get("location") or {}
+            out.append(
+                job(
+                    "breezy",
+                    s,
+                    j.get("name"),
+                    f"{loc.get('name', '')}" + (" (Remote)" if loc.get("is_remote") else ""),
+                    j.get("published_date"),
+                    j.get("url"),
+                    (j.get("salary") or ""),
+                    (j.get("type") or {}).get("name", ""),
+                )
+            )
+    return out
+
+
+# ---------- careers pages on no supported ATS: schema.org JobPosting ----------
+
+LD_JSON = re.compile(r'(?is)<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>')
+JOB_LINK = re.compile(
+    r'(?i)href=["\']([^"\'#]*/(?:jobs?|careers?|positions?|roles?|vacanc(?:y|ies)|openings?)/[^"\'#]+)["\']'
+)
+
+
+def job_postings(html: str) -> list[dict]:
+    """Every schema.org JobPosting in a page's JSON-LD, including inside lists and @graph."""
+    found: list[dict] = []
+
+    def walk(node: object) -> None:
+        if isinstance(node, list):
+            for n in node:
+                walk(n)
+        elif isinstance(node, dict):
+            kind = node.get("@type")
+            if kind == "JobPosting" or (isinstance(kind, list) and "JobPosting" in kind):
+                found.append(node)
+            for v in node.values():
+                if isinstance(v, (list, dict)):
+                    walk(v)
+
+    for block in LD_JSON.findall(html or ""):
+        try:
+            walk(json.loads(block.strip()))
+        except ValueError:
+            continue
+    return found
+
+
+def posting_job(p: dict, page_url: str, company: str) -> dict:
+    """One JobPosting as a listing."""
+    org = p.get("hiringOrganization")
+    co = (org.get("name") if isinstance(org, dict) else org) or company
+    places = []
+    for loc in p.get("jobLocation") or []:
+        addr = (loc or {}).get("address") if isinstance(loc, dict) else None
+        if isinstance(addr, dict):
+            places.append(", ".join(str(addr.get(k)) for k in ("addressLocality", "addressCountry") if addr.get(k)))
+        elif isinstance(addr, str):
+            places.append(addr)
+    for req in p.get("applicantLocationRequirements") or []:
+        if isinstance(req, dict) and req.get("name"):
+            places.append(f"Remote ({req['name']})")
+    if p.get("jobLocationType") == "TELECOMMUTE" and not any("Remote" in x for x in places):
+        places.append("Remote")
+    salary = p.get("baseSalary") or {}
+    value = salary.get("value") if isinstance(salary, dict) else None
+    pay = ""
+    if isinstance(value, dict) and (value.get("minValue") or value.get("value")):
+        lo, hi = value.get("minValue") or value.get("value"), value.get("maxValue") or ""
+        pay = f"{lo}-{hi} {salary.get('currency', '')}".strip("- ")
+    kind = p.get("employmentType")
+    return job(
+        "careers",
+        co,
+        p.get("title"),
+        "; ".join(places),
+        p.get("datePosted"),
+        p.get("url") or page_url,
+        pay,
+        ", ".join(kind) if isinstance(kind, list) else kind,
+        p.get("description"),
+    )
+
+
+def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[dict]:
+    """Listings from a careers page that marks its jobs up with schema.org JobPosting.
+
+    Reads the page itself, then up to `max_pages` job links on the same site, since many
+    careers pages only put the markup on each job's own page.
+    """
+    html = must(url)
+    jobs = [posting_job(p, url, company) for p in job_postings(html)]
+    if jobs:
+        return jobs
+    host = up.urlsplit(url).netloc
+    links = []
+    for href in JOB_LINK.findall(html):
+        link = up.urljoin(url, href)
+        if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
+            links.append(link)
+    for link in links[:max_pages]:
+        jobs += [posting_job(p, link, company) for p in job_postings(get(link) or "")]
+    return jobs
+
+
+# ---------- feeds and search APIs ----------
+
+QUERIES = [
+    "frontend engineer",
+    "front end developer",
+    "frontend developer",
+    "react developer",
+    "web developer",
+    "web engineer",
+    "next.js",
+    "typescript react",
+    "ui engineer",
+    "product engineer frontend",
+]
+
+
+def himalayas(q, page):
+    d = get_json(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country=GB&page={page}") or {}
+    return [
+        job(
+            "himalayas",
+            j.get("companyName"),
+            j.get("title"),
+            j.get("locationRestrictions") or "Worldwide",
+            epoch(j.get("pubDate")),
+            j.get("applicationLink") or j.get("guid"),
+            f"{j.get('minSalary')}-{j.get('maxSalary')} {j.get('currency') or ''}" if j.get("minSalary") else "",
+            j.get("employmentType"),
+            j.get("description"),
+        )
+        for j in d.get("jobs", [])
+    ]
+
+
+def jobicy(tag):
+    d = get_json("https://jobicy.com/api/v2/remote-jobs?count=100&geo=uk" + (f"&tag={tag}" if tag else "")) or {}
+    return [
+        job(
+            "jobicy",
+            j["companyName"],
+            j["jobTitle"],
+            j.get("jobGeo"),
+            j.get("pubDate"),
+            j["url"],
+            f"{j.get('salaryMin', '')}-{j.get('salaryMax', '')} {j.get('salaryCurrency', '')}"
+            if j.get("salaryMin")
+            else "",
+            j.get("jobType"),
+            j.get("jobDescription"),
+        )
+        for j in d.get("jobs", [])
+    ]
+
+
+def remotive(_):
+    d = get_json("https://remotive.com/api/remote-jobs?category=software-dev") or {}
+    return [
+        job(
+            "remotive",
+            j["company_name"],
+            j["title"],
+            j.get("candidate_required_location"),
+            j.get("publication_date"),
+            j["url"],
+            j.get("salary"),
+            j.get("job_type"),
+            j.get("description"),
+        )
+        for j in d.get("jobs", [])
+    ]
+
+
+def wwr(_):
+    body = get("https://weworkremotely.com/categories/remote-front-end-programming-jobs.rss")
+    out = []
+    try:
+        for it in ElementTree.fromstring(body or "").iter("item"):
+            t = it.findtext("title") or ""
+            co, _, title = t.partition(": ")
+            out.append(
+                job(
+                    "wwr",
+                    co,
+                    title or t,
+                    it.findtext("region") or "Anywhere",
+                    it.findtext("pubDate"),
+                    it.findtext("link"),
+                    text=it.findtext("description"),
+                )
+            )
+    except ElementTree.ParseError:
+        pass
+    return out
+
+
+def remoteok(_):
+    d = get_json("https://remoteok.com/api")
+    return [
+        job(
+            "remoteok",
+            j.get("company"),
+            j.get("position"),
+            j.get("location") or "Worldwide",
+            j.get("date"),
+            j.get("url"),
+            f"{j.get('salary_min')}-{j.get('salary_max')} USD" if j.get("salary_min") else "",
+            "",
+            (j.get("description") or "") + " " + " ".join(j.get("tags") or []),
+        )
+        for j in (d if isinstance(d, list) else [])
+        if j.get("position")
+    ]
+
+
+def arbeitnow(_):
+    out = []
+    for page in (1, 2, 3):
+        d = get_json(f"https://www.arbeitnow.com/api/job-board-api?page={page}") or {}
+        for j in d.get("data", []):
+            if j.get("remote"):
+                out.append(
+                    job(
+                        "arbeitnow",
+                        j.get("company_name"),
+                        j.get("title"),
+                        f"{j.get('location')} (Remote)",
+                        epoch(j.get("created_at")),
+                        j.get("url"),
+                        employment=", ".join(j.get("job_types") or []),
+                        text=j.get("description"),
+                    )
+                )
+    return out
+
+
+def hn_hiring(_):
+    """The latest Hacker News "Who is hiring?" thread, via the Algolia HN API."""
+    s = (
+        get_json("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring")
+        or {}
+    )
+    story = next((h for h in s.get("hits", []) if "who is hiring" in (h.get("title") or "").lower()), None)
+    if not story:
+        return []
+    out = []
+    for page in range(5):
+        d = (
+            get_json(
+                f"https://hn.algolia.com/api/v1/search?tags=comment,story_{story['objectID']}&hitsPerPage=1000&page={page}"
+            )
+            or {}
+        )
+        for c in d.get("hits", []):
+            if c.get("parent_id") != int(story["objectID"]):
+                continue  # replies to comments, not postings
+            text = clean(c.get("comment_text"))
+            head = text.split("\n")[0]
+            parts = [p.strip() for p in head.split("|")]
+            if len(parts) < 3:
+                continue
+            out.append(
+                job(
+                    "hn",
+                    parts[0][:60],
+                    " | ".join(parts[1:3])[:120],
+                    head,
+                    c.get("created_at"),
+                    f"https://news.ycombinator.com/item?id={c['objectID']}",
+                    text=text,
+                )
+            )
+        if page + 1 >= d.get("nbPages", 0):
+            break
+    return out
+
+
+def workable_search(q):
+    out, tok = [], None
+    for _ in range(4):
+        u = f"https://jobs.workable.com/api/v1/jobs?query={up.quote(q)}&location=United%20Kingdom" + (
+            f"&pageToken={up.quote(tok)}" if tok else ""
+        )
+        d = get_json(u) or {}
+        for j in d.get("jobs", []):
+            out.append(
+                job(
+                    "workable-search",
+                    (j.get("company") or {}).get("title"),
+                    j.get("title"),
+                    f"{j.get('locations')} ({j.get('workplace')})",
+                    j.get("created"),
+                    j.get("url"),
+                    employment=j.get("employmentType"),
+                    text=(j.get("description") or "")
+                    + (j.get("requirementsSection") or "")
+                    + (j.get("benefitsSection") or ""),
+                )
+            )
+        tok = d.get("nextPageToken")
+        if not tok:
+            break
+    return out
+
+
+def collect(extra=()):
+    companies = json.loads((HERE / "companies.json").read_text())
+    have = {(c["ats"], c["slug"].lower()) for c in companies}
+    companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
+    tasks = [(board, c) for c in companies]
+    tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
+    tasks += [(jobicy, t) for t in ("", "react", "frontend", "javascript", "typescript", "next.js")]
+    tasks += [(remotive, None), (wwr, None), (remoteok, None), (arbeitnow, None), (hn_hiring, None)]
+    tasks += [(workable_search, q) for q in QUERIES[:7]]
+
+    def name(t):
+        a = t[1]
+        if isinstance(a, dict):
+            return f"{a['ats']}:{a['slug']}"
+        return f"{t[0].__name__ if hasattr(t[0], '__name__') and t[0].__name__ != '<lambda>' else 'himalayas'}:{a}"
+
+    def run(t):
+        try:
+            out = t[0](t[1])
+            return name(t), out, True
+        except Exception:  # one bad source never stops the run
+            return name(t), [], False
+
+    with ThreadPoolExecutor(24) as ex:
+        results = list(ex.map(run, tasks))
+    health = {n: {"count": len(out), "ok": ok} for n, out, ok in results}
+    jobs = [j for _, out, _ in results for j in out]
+    return [j for j in jobs if j["url"] and j["title"]], health
+
+
+if __name__ == "__main__":
+    jobs, health = collect()
+    print(f"{len(jobs)} listings, {sum(not h['ok'] for h in health.values())} sources down")

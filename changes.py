@@ -1,0 +1,99 @@
+"""Spot adverts that changed after they were reviewed or added to the tracker.
+
+Job boards can't say what's new or edited since yesterday, and their posting dates
+reset on reposts, so each reviewed advert's fingerprint (title, location, pay and text)
+is stored in state/fingerprints.json. A reviewed listing whose fingerprint changes is
+sent back to Claude; a tracked role whose advert changes gets an `advert_changed` date.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+from common import Config, Job, load_state, save_state, today
+from liveness import frontmatter, job_ids, set_field
+
+SKIP_STATUS = ("Rejected", "Not applying")
+
+
+def fingerprint(job: Job) -> str:
+    """A short hash of the advert's title, location, pay and text, ignoring links and spacing."""
+    raw = " | ".join(str(job.get(f) or "") for f in ("title", "loc", "pay", "text"))
+    norm = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", raw)).strip().lower()
+    return hashlib.sha1(norm.encode()).hexdigest()[:16]
+
+
+def load() -> dict[str, dict[str, str]]:
+    """Stored fingerprints, by advert URL and by tracked note."""
+    return load_state("fingerprints.json", {})
+
+
+def save(fps: dict[str, dict[str, str]]) -> None:
+    """Store the fingerprints."""
+    save_state("fingerprints.json", fps)
+
+
+def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]]) -> list[Job]:
+    """Mark reviewed listings whose advert changed, so the gate lets them through again.
+
+    A reviewed listing with no stored fingerprint just gets one (nothing to compare yet). One
+    run can list the same URL more than once with slightly different text, so an advert only
+    counts as edited when none of today's copies matches the stored fingerprint.
+    """
+    copies: dict[str, list[Job]] = {}
+    for j in jobs:
+        if j["url"] in seen and j.get("text"):  # no text usually means a detail fetch failed, not an edit
+            copies.setdefault(j["url"], []).append(j)
+    edited = []
+    for url, js in copies.items():
+        prints = {fingerprint(j) for j in js}
+        old = fps.get(url)
+        if old is None:
+            fps[url] = {"fp": fingerprint(js[0]), "date": today()}
+        elif old["fp"] not in prints:
+            for j in js:  # every copy, so whichever one the gate keeps goes back to Claude
+                j["edited"] = True
+            edited.append(js[0])  # counted once
+    return edited
+
+
+def remember(batch: list[Job], fps: dict[str, dict[str, str]]) -> None:
+    """Store the fingerprint of every listing Claude reviewed (not errors, which are retried)."""
+    for j in batch:
+        if j["verdict"].get("decision") != "error" and j.get("text"):
+            fps[j["url"]] = {"fp": fingerprint(j), "date": today()}
+
+
+def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -> list[str]:
+    """Set advert_changed on tracked roles whose advert changed. Returns the note names.
+
+    Like flag_edited, a role only counts as changed when none of today's copies of its advert
+    matches the stored fingerprint.
+    """
+    by_url: dict[str, list[Job]] = {}
+    by_id: dict[str, list[Job]] = {}
+    for j in jobs:
+        if j.get("text"):  # no text usually means a detail fetch failed, not an edit
+            by_url.setdefault(j["url"], []).append(j)
+            for i in job_ids(j["url"]):
+                by_id.setdefault(i, []).append(j)
+    changed = []
+    for p in sorted(cfg["roles_dir"].glob("*.md")):
+        text = p.read_text()
+        if frontmatter(text, "status") in SKIP_STATUS:
+            continue
+        url = frontmatter(text, "advert")
+        copies = by_url.get(url) or next((by_id[i] for i in job_ids(url) if i in by_id), [])
+        if not copies:
+            continue
+        prints = {fingerprint(j) for j in copies}
+        slot = f"tracked:{p.stem}"
+        old = fps.get(slot)
+        if old and old["fp"] in prints:
+            continue
+        fps[slot] = {"fp": fingerprint(copies[0]), "date": today()}
+        if old:
+            p.write_text(set_field(text, "advert_changed", today()))
+            changed.append(p.stem)
+    return changed

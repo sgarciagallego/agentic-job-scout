@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Run the job pipeline: collect, gate, review, pay, publish, then the follow-up checks.
+
+Usage:
+  ./run.py                 full run, as the daily timer does
+  ./run.py --dry-run       everything except writing notes and remembering listings
+  ./run.py --no-review     stop after the gate and show what would be reviewed
+  ./run.py --from FILE     reuse listings saved by an earlier run instead of collecting
+  ./run.py --limit N       review at most N listings
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import socket
+import sys
+import time
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import calibrate
+import changes
+import direct
+import research
+from collect import collect
+from common import RUNS, Config, Job, config, key, load_state, save_state, setup_logging, today
+from gate import gate
+from liveness import check as check_live
+from liveness import tracked_boards
+from pay import pay
+from publish import known_roles, note_name, notify, write_note, write_run_note
+from review import review
+
+log = logging.getLogger("run")
+
+ATS_TYPES = (
+    "greenhouse",
+    "ashby",
+    "lever",
+    "workable",
+    "recruitee",
+    "pinpoint",
+    "smartrecruiters",
+    "teamtailor",
+    "personio",
+    "breezy",
+    "workday",
+)
+NETWORK_WAIT_SECONDS = 600
+NETWORK_PROBE = ("boards-api.greenhouse.io", 443)
+MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
+FIT_RANK = {"High": 3, "Medium": 2, "Low": 1}
+
+
+def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Compare today's per-source counts with the last run, and say what broke."""
+    if not health:
+        return {}
+    prev = load_state("source_health.json", {})
+    feeds = {n: h for n, h in health.items() if n.split(":")[0] not in ATS_TYPES}
+    boards = {n: h for n, h in health.items() if n not in feeds}
+    went_empty = sorted(n for n, h in health.items() if h["count"] == 0 and prev.get(n, {}).get("count", 0) > 0)
+    down = sorted(n for n, h in boards.items() if not h["ok"])
+    save_state("source_health.json", health)
+    by_kind: dict[str, list[int]] = {}
+    for n, h in health.items():
+        counts = by_kind.setdefault(n.split(":")[0], [0, 0, 0])  # sources, listings, down
+        counts[0] += 1
+        counts[1] += h["count"]
+        counts[2] += not h["ok"]
+    return {"by_kind": by_kind, "went_empty": went_empty, "down": down, "boards": len(boards)}
+
+
+def prune(days: int) -> list[str]:
+    """Delete daily listings and discards files older than `days`.
+
+    Nothing reads them after their run. Claude's verdicts (*_reviewed.json) and the logs are
+    kept, because calibration reads every verdict.
+    """
+    cutoff = (date.today() - timedelta(days=days)).isoformat()
+    gone = []
+    for pattern in ("*_listings.json", "*_discards.jsonl"):
+        for f in RUNS.glob(pattern):
+            if f.name[:4].isdigit() and f.name[:10] < cutoff:
+                f.unlink()
+                gone.append(f.name)
+    return gone
+
+
+def wait_for_network(limit: float = NETWORK_WAIT_SECONDS) -> bool:
+    """Wait up to `limit` seconds for a job board to answer.
+
+    After the PC wakes from sleep the timer fires before Wi-Fi is back; without this, every
+    source would be recorded as down.
+    """
+    end = time.time() + limit
+    while True:
+        try:
+            socket.create_connection(NETWORK_PROBE, timeout=5).close()
+            return True
+        except OSError:
+            if time.time() > end:
+                return False
+            time.sleep(10)
+
+
+def watchlist_boards(cfg: Config) -> list[dict[str, str]]:
+    """Boards for the companies in config "watchlist", checked every run whatever they use."""
+    out = []
+    for w in cfg.get("watchlist", []):
+        url = w.get("careers_url", "")
+        out.append(direct.ats_of(url) or {"ats": "careers", "slug": url, "name": w.get("name", "")})
+    return out
+
+
+def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
+    """Today's listings and per-source health, or the listings saved in `source`."""
+    if source:
+        return json.loads(Path(source).read_text()), {}
+    if not wait_for_network():
+        sys.exit("no network after 10 minutes; nothing was changed")
+    jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
+    down = sum(1 for h in health.values() if not h.get("ok"))
+    if not jobs or down > MAX_SOURCES_DOWN * max(len(health), 1):
+        sys.exit(
+            f"only {len(jobs)} listings, {down} of {len(health)} sources down: "
+            "looks like a network problem, so nothing was changed"
+        )
+    (RUNS / f"{today()}_listings.json").write_text(json.dumps(jobs, ensure_ascii=False))
+    return jobs, health
+
+
+def save_verdicts(batch: list[Job]) -> None:
+    """Add this run's verdicts to today's file; a same-day rerun replaces only what it redid."""
+    out = RUNS / f"{today()}_reviewed.json"
+    earlier = json.loads(out.read_text()) if out.exists() else []
+    redone = {j["url"] for j in batch}
+    out.write_text(json.dumps([j for j in earlier if j["url"] not in redone] + batch, ensure_ascii=False, indent=1))
+
+
+def decision(job: Job) -> str | None:
+    """Claude's decision on a reviewed listing: include, exclude or error."""
+    return job["verdict"].get("decision")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dry-run", action="store_true", help="don't write notes or remember listings")
+    ap.add_argument("--no-review", action="store_true", help="stop after the gate")
+    ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
+    ap.add_argument("--limit", type=int, help="review at most this many listings")
+    args = ap.parse_args()
+    setup_logging()
+    cfg, t0 = config(), time.time()
+    RUNS.mkdir(exist_ok=True)
+
+    jobs, health = collect_listings(cfg, args.source)
+    seen = set(load_state("seen.json", []))
+    fingerprints = changes.load()
+    edited = changes.flag_edited(jobs, seen, fingerprints)  # reviewed adverts that changed go back to Claude
+    discards: list[dict[str, Any]] = []
+    passed, dropped = gate(jobs, cfg, seen, known_roles(cfg), discards)
+    (RUNS / f"{today()}_discards.jsonl").write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in discards))
+    batch = passed[: args.limit or cfg["max_reviews_per_run"]]
+    # Board listings: swap in the employer's own posting where there is one.
+    board_only = direct.resolve(batch) if not (args.source or args.dry_run) else []
+    log.info(
+        "collected %d, passed the rules %d (%d edited since review), reviewing %d (%.0fs)",
+        len(jobs),
+        len(passed),
+        len(edited),
+        len(batch),
+        time.time() - t0,
+    )
+
+    if args.no_review:
+        for j in batch:
+            print(
+                f"  {j['score']:>3} {j['co'][:24]:24} {j['title'][:60]:60} age:{j['age']} off:{','.join(j['off_stack'])}"
+            )
+        return
+
+    review(batch, cfg)
+    for j in batch:
+        if decision(j) == "include":
+            j["pay_info"] = pay(j, jobs, cfg.get("fx_to_gbp"))
+    floor = FIT_RANK[cfg.get("tracker_min_fit", "High")]
+    included = [j for j in batch if decision(j) == "include"]
+    to_add = [j for j in included if FIT_RANK.get(j["verdict"].get("skills_fit"), 0) >= floor]
+    borderline = [j for j in included if j not in to_add]
+    left_out = [j for j in batch if decision(j) == "exclude"]
+    errors = [j for j in batch if decision(j) == "error"]
+    save_verdicts(batch)
+    for j in to_add:
+        p = j["pay_info"]
+        log.info(
+            "include %-6s %s, %s: %s to %s (%s)",
+            j["verdict"]["skills_fit"],
+            j["co"],
+            j["title"],
+            p["pay_min"],
+            p["pay_max"],
+            p["pay_basis"],
+        )
+    for j in errors:
+        log.error("review failed for %s, %s: %s", j["co"], j["title"], j["verdict"]["reason"])
+    if args.dry_run:
+        log.info("dry run: nothing written")
+        return
+
+    # Light research first, so each new note is written once with its research in it.
+    new = [j for j in to_add if not (cfg["roles_dir"] / f"{note_name(j)}.md").exists()]
+    for problem in research.research_jobs(new, cfg):
+        log.warning("%s", problem)
+    added = [p for p in (write_note(j, cfg) for j in to_add) if p]
+    # Remember every reviewed listing by URL and by company and title (not errors, so they're retried).
+    seen |= {v for j in batch if decision(j) != "error" for v in (j["url"], key(j))}
+    save_state("seen.json", sorted(seen))
+    changes.remember(batch, fingerprints)
+    changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
+    changes.save(fingerprints)
+    stats = {
+        "collected": len(jobs),
+        "gated": len(passed),
+        "reviewed": len(batch),
+        "dropped": dropped,
+        "errors": len(errors),
+        "health": source_health(health),
+        "discards": discards,
+        "live": check_live(cfg, jobs, health) if health else (0, []),
+        "edited": [j for j in batch if j.get("edited")],
+        "changed": changed,
+        "board_only": [j for j in board_only if j in to_add],
+    }
+    write_run_note(cfg, stats, added, left_out, borderline)
+    calibrate.write(cfg)
+    prune(cfg.get("keep_run_files_days", 7))
+    notify(added, stats)
+    log.info("added %d roles in %.0fs", len(added), time.time() - t0)
+
+
+if __name__ == "__main__":
+    main()

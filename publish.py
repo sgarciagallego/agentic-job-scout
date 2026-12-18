@@ -1,0 +1,281 @@
+"""Stage 5, publish: write each approved role as a note the Bases tracker shows.
+
+New roles arrive with status "Shortlisted". Existing notes are never overwritten,
+so statuses and notes you've edited stay as they are.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from common import Config, Job, key, today
+from liveness import frontmatter
+from research import light_section
+
+# Every role note's properties, in this order. Notes written by hand or by older versions
+# are brought into line by scripts/standardise_notes.py.
+PROPERTIES = [
+    "company", "role", "advert", "source",                       # the role
+    "remote", "employment",                                       # where and on what terms
+    "pay_min", "pay_max", "pay_basis", "pay_advertised",         # pay, in pounds a year
+    "skills_fit", "mission", "confidence", "years_asked", "needs_check", "research",  # fit
+    "status", "listing", "found", "posted", "applied", "advert_changed",              # progress
+    "follow_up", "contact", "referral", "why_not",               # follow-up
+    "tags",
+]  # fmt: skip
+DATES = {"found", "posted", "applied", "advert_changed", "follow_up"}
+
+
+def frontmatter_block(props: dict[str, Any]) -> list[str]:
+    """YAML frontmatter lines for a role note, every property in PROPERTIES order.
+
+    Text is JSON-quoted, numbers and booleans bare, dates bare (YYYY-MM-DD), and a
+    missing value is left empty so the property still shows in Obsidian.
+    """
+    lines = ["---"]
+    for k in PROPERTIES:
+        v = props.get(k)
+        if k == "tags":
+            lines += ["tags:"] + [f"  - {tag}" for tag in (v or ["job-role"])]
+        elif v is None or (v == "" and k in DATES):
+            lines.append(f"{k}:")
+        elif isinstance(v, bool):
+            lines.append(f"{k}: {str(v).lower()}")
+        elif isinstance(v, int) or k in DATES:
+            lines.append(f"{k}: {v}")
+        else:
+            lines.append(f"{k}: {json.dumps(str(v), ensure_ascii=False)}")
+    return [*lines, "---", ""]
+
+
+def known_roles(cfg: Config) -> set[str]:
+    """Company|title keys and advert URLs of every role already in the vault."""
+    known = set()
+    for p in cfg["roles_dir"].glob("*.md"):
+        text = p.read_text()
+        known.add(key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}))
+        if advert := frontmatter(text, "advert"):
+            known.add(advert)
+    return known
+
+
+def company_of(job: Job) -> str:
+    """The company's own name from Claude's review, or the job board's ID if it gave none."""
+    return (job.get("verdict") or {}).get("company_name") or job["co"]
+
+
+def note_name(job: Job) -> str:
+    """The note's file name: "Company, Title", without characters Obsidian can't use."""
+    return re.sub(r'[\\/:*?"<>|#^\[\]]', "", f"{company_of(job)}, {job['title']}").strip()[:120]
+
+
+def write_note(job: Job, cfg: Config) -> Path | None:
+    """Write a new role note with status Shortlisted; None if the note already exists."""
+    v, p = job["verdict"], job["pay_info"]
+    props = dict(
+        company=company_of(job),
+        role=job["title"],
+        advert=job["url"],
+        source=job["src"],
+        remote=v.get("remote") or "Unclear",
+        employment=v.get("employment") or "Not stated",
+        pay_min=p["pay_min"],
+        pay_max=p["pay_max"],
+        pay_basis=p["pay_basis"],
+        pay_advertised=p["pay_advertised"],
+        skills_fit=v["skills_fit"],
+        mission=v["mission"],
+        confidence=v.get("confidence", ""),
+        years_asked=job.get("years"),
+        needs_check=bool(v.get("needs_check")),
+        research=bool(job.get("research")),
+        status="Shortlisted",
+        listing="Open",
+        found=today(),
+        posted=job["date"] if re.match(r"\d{4}-\d{2}-\d{2}$", job.get("date", "")) else None,
+        referral=False,
+    )
+    fm = frontmatter_block(props)
+    eligibility = [f"- **Listed as:** {job['loc'] or 'no location given'}"]
+    if v.get("eligibility_note"):
+        eligibility.append(f"- **Note:** {v['eligibility_note']}")
+    eligibility.append(f"- **Pay:** {p['detail']}")
+    if job.get("via"):
+        eligibility.append(f"- **Found on:** {job['via']}. The advert link is the employer's own posting.")
+    elif job.get("board_only"):
+        eligibility.append(
+            f"- **Found on:** {job['src']} only. No posting found on the employer's own careers page: "
+            "look for one before applying, as applying direct tends to work better."
+        )
+    body = [
+        f"# {company_of(job)}: {job['title']}",
+        "",
+        "## Eligibility and pay",
+        "",
+        *eligibility,
+        "",
+        "## What they do",
+        "",
+        v["what_they_do"],
+        "",
+        "## Why it fits",
+        "",
+        v["reason"],
+        "",
+        "## Gaps and notes",
+        "",
+        v["gaps"] or "None found.",
+        "",
+    ]
+    if job.get("age") and job["age"] > 90:
+        body += [
+            "## Listing age",
+            "",
+            f"Posted {job['age']} days ago. Long-open adverts are often evergreen or ghost jobs: confirm it's a live opening before tailoring.",
+            "",
+        ]
+    if job.get("edited"):
+        body += [
+            "## Advert edited",
+            "",
+            f"Reviewed again on {today()} because the advert changed after an earlier review.",
+            "",
+        ]
+    if v.get("would_change"):
+        body += ["## Check before applying", "", v["would_change"], ""]
+    if job.get("research"):
+        body += light_section(job["research"])
+    path = cfg["roles_dir"] / f"{note_name(job)}.md"
+    if path.exists():
+        return None
+    cfg["roles_dir"].mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(fm + body))
+    return path
+
+
+def write_run_note(
+    cfg: Config, stats: dict[str, Any], added: list[Path], near: list[Job], borderline: list[Job] | tuple = ()
+) -> Path:
+    """Write Runs/<date>.md: what was added, left out, closed, edited, and how the sources did."""
+    cfg["runs_dir"].mkdir(parents=True, exist_ok=True)
+    lines = [
+        "---",
+        f"date: {today()}",
+        "tags:",
+        "  - job-run",
+        "---",
+        "",
+        f"# Job search run, {today()}",
+        "",
+        f"- Listings collected: {stats['collected']}",
+        f"- Passed the rules: {stats['gated']}",
+        f"- Reviewed by Claude: {stats['reviewed']}",
+        f"- Added to the tracker: {len(added)}",
+        "",
+    ]
+    if added:
+        lines += ["## New roles", ""] + [f"- [[{p.stem}]]" for p in added] + [""]
+    else:
+        lines += ["No new roles fit your skills today.", ""]
+    if stats.get("changed"):
+        lines += [
+            "## Tracked adverts that changed",
+            "",
+            "Reread these before applying: the employer edited the advert.",
+            "",
+        ]
+        lines += [f"- [[{n}]]" for n in stats["changed"]] + [""]
+    if stats.get("board_only"):
+        lines += [
+            "## Only on job boards",
+            "",
+            "No posting found on these employers' own careers pages. Look for one before applying.",
+            "",
+        ]
+        lines += [f"- [[{note_name(j)}]] ({j['src']})" for j in stats["board_only"]] + [""]
+    if stats.get("edited"):
+        lines += ["## Reviewed again after an edit", ""]
+        lines += [
+            f"- {company_of(j)}, {j['title']}: {j['verdict'].get('decision', '')} ({j['verdict'].get('skills_fit', '')})"
+            for j in stats["edited"]
+        ] + [""]
+    if borderline:
+        lines += [
+            "## Borderline, not added",
+            "",
+            "These fit on paper but lean on gaps. Add one by hand if it appeals.",
+            "",
+        ]
+        lines += [
+            f"- [{company_of(j)}, {j['title']}]({j['url']}): {j['verdict'].get('reason', '')} Gaps: {j['verdict'].get('gaps', '')}"
+            for j in borderline
+        ] + [""]
+    if near:
+        lines += (
+            ["## Reviewed but left out", ""]
+            + [f"- {company_of(j)}, {j['title']}: {j['verdict'].get('reason', '')}" for j in near[:15]]
+            + [""]
+        )
+    checked, closed = stats.get("live", (0, []))
+    if checked:
+        lines += ["## Tracked roles", "", f"Checked {checked} roles you haven't applied for yet."]
+        lines += [f"- Closed: [[{c}]]" for c in closed] or ["All still open."]
+        lines += [""]
+    h = stats.get("health") or {}
+    if h:
+        lines += ["## Sources", "", "| Source | Checked | Listings | Down |", "|---|---|---|---|"]
+        lines += [
+            f"| {k} | {n} | {c} | {d} |" for k, (n, c, d) in sorted(h["by_kind"].items(), key=lambda x: -x[1][1])
+        ] + [""]
+        if h["went_empty"]:
+            lines += ["**Returned nothing today but had listings last run** (check these still work):", ""]
+            lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
+        if h["down"]:
+            lines += [
+                f"{len(h['down'])} of {h['boards']} company boards didn't answer (moved, renamed or down). They're kept and retried."
+            ]
+            lines += [""]
+    if stats["dropped"]:
+        lines += (
+            ["## Dropped by the rules", ""]
+            + [f"- {k}: {v}" for k, v in sorted(stats["dropped"].items(), key=lambda x: -x[1])]
+            + [""]
+        )
+    # Audit: drops that look like your kind of role, so a wrong rule shows up instead of losing jobs silently.
+    risky = [
+        d
+        for d in stats.get("discards", [])
+        if re.search(r"front|react|next\.?js|web (dev|eng)|ui eng", d["title"], re.I)
+        and d["rule"] not in ("location", "not remote")
+    ]
+    if risky:
+        lines += [
+            "## Check the rules",
+            "",
+            "Frontend-looking roles a rule dropped today. If one should have passed, the rule in `config.json` needs changing.",
+            "",
+        ]
+        lines += [f"- {d['rule']}: [{d['co']}, {d['title']}]({d['url']})" for d in risky[:25]] + [""]
+    p = cfg["runs_dir"] / f"{today()}.md"
+    p.write_text("\n".join(lines))
+    return p
+
+
+def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
+    """A desktop notification summarising the run, if notify-send is available."""
+    if not shutil.which("notify-send"):
+        return
+    msg = f"{len(added)} new role{'s' if len(added) != 1 else ''} in your tracker" if added else "No new roles today"
+    stats = stats or {}
+    closed = stats.get("live", (0, []))[1]
+    if closed:
+        msg += f". {len(closed)} tracked role{'s' if len(closed) != 1 else ''} closed"
+    empty = (stats.get("health") or {}).get("went_empty") or []
+    if empty or stats.get("errors"):
+        msg += ". Some sources or reviews failed: see the run note"
+    subprocess.run(["notify-send", "-a", "Job search", "Job search", msg], check=False)

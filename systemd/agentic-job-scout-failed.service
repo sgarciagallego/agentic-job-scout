@@ -1,0 +1,6 @@
+[Unit]
+Description=Tell me when the job search pipeline fails
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/Projects/agentic-job-scout/runs/pipeline.log"

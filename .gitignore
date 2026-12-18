@@ -1,0 +1,7 @@
+# Daily output and machine state: regenerated or personal, not code
+runs/
+state/
+__pycache__/
+.venv/
+# Your own settings; start from config.example.json
+config.json

@@ -1,0 +1,37 @@
+# Git hooks, run by pre-commit (https://pre-commit.com). Set up once with:
+#   pre-commit install --hook-type pre-commit --hook-type commit-msg
+# Every hook uses tools already on the machine (dnf's ruff and Python), so nothing is downloaded.
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]  # the checks below run before a commit; only the message hook sets its own stage
+
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (lint, with safe fixes)
+        entry: ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: check-json
+        name: JSON files parse
+        entry: python3 -c "import json, sys; [json.load(open(f)) for f in sys.argv[1:]]"
+        language: system
+        types: [json]
+      - id: unittest
+        name: unit tests
+        entry: python3 -m unittest --quiet
+        language: system
+        pass_filenames: false
+        files: \.(py|json)$
+      - id: conventional-commit
+        name: Conventional Commits message
+        entry: python3 scripts/check_commit_msg.py
+        language: system
+        stages: [commit-msg]

@@ -202,7 +202,8 @@ def check_file(
     path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
     """Failures and warnings for one HTML document's claims."""
-    fails, warns = [], []
+    fails: list[str] = []
+    warns: list[str] = []
     known_nums = numbers_in(supported) | numbers_in(advert)
     for s in text_of(path):
         if re.search(r"\+44|@|https?://|www\.|\.com\b", s) and len(s) < 120:

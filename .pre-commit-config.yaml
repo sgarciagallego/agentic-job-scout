@@ -1,6 +1,6 @@
 # Git hooks, run by pre-commit (https://pre-commit.com). Set up once with:
 #   pre-commit install --hook-type pre-commit --hook-type commit-msg
-# Every hook uses tools already on the machine (dnf's ruff and Python), so nothing is downloaded.
+# Every hook uses tools already on the machine (dnf's ruff, mypy and Python), so nothing is downloaded.
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]  # the checks below run before a commit; only the message hook sets its own stage
 
@@ -18,6 +18,13 @@ repos:
         entry: ruff format --force-exclude
         language: system
         types_or: [python, pyi]
+        require_serial: true
+      - id: mypy
+        name: mypy (type check)
+        entry: mypy
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false  # checks the whole project, as configured in pyproject.toml
         require_serial: true
       - id: check-json
         name: JSON files parse

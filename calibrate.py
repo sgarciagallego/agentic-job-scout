@@ -102,7 +102,7 @@ def report(cfg):
     lines += [""]
 
     # 4. blockers
-    gaps = collections.Counter()
+    gaps: collections.Counter[str] = collections.Counter()
     excluded = 0
     for f in sorted(RUNS.glob("*_reviewed.json")):
         for j in json.loads(f.read_text()):

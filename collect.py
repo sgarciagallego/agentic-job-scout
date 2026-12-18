@@ -74,7 +74,8 @@ def workday_search(slug, queries=("frontend", "front end", "react", "web develop
     slug is tenant/wdN/site, as in the career-ops registry. Raises SourceDownError if the site fails."""
     tenant, wd, site = slug.split("/")
     url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
-    found, ok = {}, False
+    found: dict[str, dict] = {}
+    ok = False
     for q in queries:
         body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
         d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})

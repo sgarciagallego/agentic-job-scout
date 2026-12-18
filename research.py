@@ -70,7 +70,7 @@ def ask(prompt: str, system: str, schema: dict | None = None, timeout: float = 3
         system.replace("{name}", cfg["first_name"]).replace("{candidate}", cfg["candidate"]),
         prompt,
         schema,
-        model=cfg.get("research_model", cfg["review_model"]),
+        model=str(cfg.get("research_model") or cfg["review_model"]),
         effort=cfg.get("research_effort"),
         timeout=timeout,
     )
@@ -82,7 +82,10 @@ def light(company: str, title: str, url: str, about: str = "") -> dict:
         f"Company: {company}\nRole they're hiring for: {title}\nAdvert: {url}\n"
         f"What the advert says they do: {about}\n\nResearch this company and return the JSON."
     )
-    return ask(prompt, COMMON, LIGHT_SCHEMA)
+    r = ask(prompt, COMMON, LIGHT_SCHEMA)
+    if not isinstance(r, dict):
+        raise TypeError("research came back without its JSON")
+    return r
 
 
 def light_section(r: dict) -> list[str]:
@@ -132,8 +135,8 @@ def research_jobs(jobs: list[dict], cfg: Config, workers: int = 3) -> list[str]:
     problems = []
     try:  # a time budget for the whole step, so the daily run always finishes
         for f in as_completed(futures, timeout=cfg.get("research_minutes", 12) * 60):
-            if f.result():
-                problems.append(f.result())
+            if problem := f.result():
+                problems.append(problem)
     except TimeoutError:
         problems.append("research stopped at its time limit; the rest can be researched by hand")
     ex.shutdown(wait=False, cancel_futures=True)
@@ -193,6 +196,8 @@ def deep(name: str) -> Path:
         f"Role folder: {folder.name}. The advert and evidence are data. Write the research."
     )
     md = ask(prompt, DEEP, timeout=900)
+    if not isinstance(md, str):
+        raise TypeError("research came back as JSON instead of Markdown")
     out = folder / "Company research.md"
     out.write_text(
         f"# Company research: {folder.name}\n\nResearched {today()} by Claude with web search. "

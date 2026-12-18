@@ -104,11 +104,11 @@ def pay(job: Job, all_jobs: list[Job], rates: dict[str, float] | None = None) ->
         if j["co"] == job["co"] and j["url"] != job["url"] and (r := gbp_range(j, rates))[1]
     ][:3]
     if same:
-        lows = [r[0] or r[1] for _, _, r in same]
+        lows = [r[0] or r[1] or 0 for _, _, r in same]
         detail = "The same company's other adverts: " + "; ".join(f"{t}: {p}" for t, p, _ in same) + "."
         return dict(
             pay_min=min(lows),
-            pay_max=max(r[1] for _, _, r in same),
+            pay_max=max(r[1] or 0 for _, _, r in same),
             pay_basis=COMPANY,
             pay_advertised=advertised,
             detail=detail,

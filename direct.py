@@ -150,7 +150,7 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
     for j, (match, entry) in zip(todo, results, strict=True):
         if entry:
             found_boards.append(entry)
-        if match:
+        if match and entry:
             log.info("direct posting for %s, %s: %s", j["co"], j["title"], match["url"])
             j.update(
                 {k: match[k] or j[k] for k in ("url", "loc", "pay", "employment", "text", "date")},

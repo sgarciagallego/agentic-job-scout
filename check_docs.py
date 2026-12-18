@@ -42,9 +42,9 @@ PROSE = sorted(
 
 def pdf(path: str) -> tuple[int, str]:
     """Page count and text of a PDF, via poppler's pdfinfo and pdftotext."""
-    pages = int(
-        re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout).group(1)
-    )
+    info = subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout
+    m = re.search(r"Pages:\s+(\d+)", info)
+    pages = int(m.group(1)) if m else 0  # unreadable PDF: reported as the wrong page count
     text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True).stdout
     return pages, text
 

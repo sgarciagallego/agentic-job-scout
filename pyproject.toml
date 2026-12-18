@@ -9,6 +9,19 @@ dependencies = []  # standard library only
 [project.optional-dependencies]
 api = ["anthropic>=2"]  # only for claude_backend "api"
 
+[tool.mypy]
+python_version = "3.12"
+files = ["*.py", "scripts", "tests"]
+exclude = ["^runs/", "^state/", "^\\.venv/"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["anthropic", "anthropic.*"]  # only installed for claude_backend "api"
+ignore_missing_imports = true
+
 [tool.ruff]
 line-length = 120
 target-version = "py312"

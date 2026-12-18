@@ -125,7 +125,7 @@ def _options(model: str, effort: str | None) -> dict:
 
 def _system(rules: str, context: str = "") -> list[dict]:
     """System prompt blocks, cached: the rules and evidence are the same for every advert in a run."""
-    blocks = [{"type": "text", "text": rules}]
+    blocks: list[dict[str, Any]] = [{"type": "text", "text": rules}]
     if context:
         blocks.append({"type": "text", "text": context})
     blocks[-1]["cache_control"] = {"type": "ephemeral"}
@@ -200,7 +200,7 @@ def research(
     container = None
     nudged = False
     for _ in range(12):  # resumes after pause_turn, plus one reminder to submit
-        extra = {"container": container} if container else {}
+        extra: dict[str, Any] = {"container": container} if container else {}
         resp = client().beta.messages.create(
             max_tokens=max_tokens, system=_system(rules), tools=tools, messages=messages, **opts, **extra
         )

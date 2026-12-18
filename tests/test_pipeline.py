@@ -17,7 +17,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import changes
 from common import clean, config, key
@@ -159,7 +159,9 @@ class NoteWithResearch(unittest.TestCase):
             research={"stands_for": "Good widgets.", "sources": ["https://example.org"]},
         )
         with tempfile.TemporaryDirectory() as tmp:
-            text = write_note(job, CFG | {"roles_dir": Path(tmp)}).read_text()
+            path = write_note(job, CFG | {"roles_dir": Path(tmp)})
+            assert path is not None
+            text = path.read_text()
         self.assertIn("research: true", text)
         self.assertIn("## Company research", text)
         self.assertIn("- **What they stand for:** Good widgets.", text)
@@ -217,7 +219,9 @@ class DirectPostings(unittest.TestCase):
 
         old = (date.today() - timedelta(days=40)).isoformat()
         week = (date.today() - timedelta(days=8)).isoformat()
-        store = {"board_only.json": {"acme": {"name": "Acme", "days": [old, week], "platform": None, "probed": week}}}
+        store: dict[str, dict[str, Any]] = {
+            "board_only.json": {"acme": {"name": "Acme", "days": [old, week], "platform": None, "probed": week}}
+        }
         with (
             mock.patch.object(direct, "load_state", side_effect=lambda n, d: store.get(n, d)),
             mock.patch.object(direct, "save_state", side_effect=lambda n, v: store.__setitem__(n, v)),
@@ -325,6 +329,7 @@ class StandardiseNotes(unittest.TestCase):
         spec = importlib.util.spec_from_file_location(
             "standardise_notes", Path(__file__).parent.parent / "scripts/standardise_notes.py"
         )
+        assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         with tempfile.TemporaryDirectory() as tmp:
@@ -370,6 +375,7 @@ class NoteProperties(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
+            assert path is not None
             text = path.read_text()
         self.assertEqual(path.name, "Rare Candy, Frontend Engineer.md")
         keys = [ln.split(":")[0] for ln in text.split("\n---\n")[0].splitlines()[1:] if not ln.startswith("  ")]

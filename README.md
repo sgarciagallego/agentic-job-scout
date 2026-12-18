@@ -176,22 +176,23 @@ tail -50 runs/pipeline.log                          # what the last timed run di
 
 ## Development
 
-The folder is a local git repository: `git log --oneline` shows what changed and when. `runs/` and `state/` aren't tracked.
+`runs/`, `state/`, `.venv/` and your `config.json` aren't tracked.
 
 ```sh
 python3 -m unittest                          # rules and helpers, instant
 JOB_PIPELINE_REVIEW=1 python3 -m unittest    # also Claude's verdicts on the golden cases (a minute, uses your login)
 ruff check . && ruff format --check .        # lint and format
+mypy                                         # type check (settings in pyproject.toml)
 ```
 
-Git hooks run Ruff, a JSON check and the tests before each commit, and check the commit message follows [Conventional Commits](https://www.conventionalcommits.org/) (`fix(gate): …`, `feat: …`, `docs: …`). Set them up once:
+Git hooks run Ruff, mypy, a JSON check and the tests before each commit, and check the commit message follows [Conventional Commits](https://www.conventionalcommits.org/) (`fix(gate): …`, `feat: …`, `docs: …`). Set them up once:
 
 ```sh
-sudo dnf install pre-commit
+sudo dnf install ruff python3-mypy pre-commit   # or: pip install ruff mypy pre-commit
 pre-commit install
 ```
 
-- **Style:** PEP 8 and PEP 257, type hints on public functions, `logging` for diagnostics and `print` only for a command's own output. Ruff's settings are in `pyproject.toml`.
+- **Style:** PEP 8 and PEP 257, type hints on public functions, `logging` for diagnostics and `print` only for a command's own output. Ruff's and mypy's settings are in `pyproject.toml`.
 - **After changing a rule or the review prompt,** run both test commands.
 - **When the pipeline gets a role wrong,** add the listing from `runs/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
 - **To add a company,** add its board to `companies.json` (see [`docs/configuration.md`](docs/configuration.md#companiesjson)).

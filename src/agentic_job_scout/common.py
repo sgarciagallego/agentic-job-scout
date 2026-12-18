@@ -13,9 +13,15 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-STATE = HERE / "state"
-RUNS = HERE / "runs"
+from . import settings
+
+# The project folder: src/agentic_job_scout/ sits two levels down. Settings, state and runs live there,
+# so the tool runs from a clone (or an editable install, pip install -e .), not from site-packages.
+ROOT = Path(__file__).resolve().parents[2]
+STATE = ROOT / "state"
+RUNS = ROOT / "runs"
+COMPANIES = ROOT / "data" / "companies.json"  # the company job boards each run reads in full
+SCOUT = ROOT / "scout"  # the launcher, for starting one command from another
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) personal-job-search"}
 
 # A listing as every stage passes it on: src, co, title, loc, date, url, pay, employment and text,
@@ -25,23 +31,24 @@ Config = dict[str, Any]
 
 
 def config_path() -> Path:
-    """config.json, or the file JOB_SCOUT_CONFIG names (the tests use config.example.json)."""
-    return Path(os.environ.get("JOB_SCOUT_CONFIG") or HERE / "config.json")
+    """config.json, or the file JOB_SCOUT_CONFIG names (the tests use tests/config.json)."""
+    return Path(os.environ.get("JOB_SCOUT_CONFIG") or ROOT / "config.json")
 
 
 def config() -> Config:
-    """Load config.json and add the absolute paths the stages use."""
+    """Load config.json, check every setting, and add defaults and the absolute paths the stages use.
+
+    A mistake stops the run with a list of what to fix (see settings.py), rather than
+    letting a typo switch a rule off without anyone noticing.
+    """
     path = config_path()
     if not path.exists():
-        raise SystemExit(f"No {path.name}: copy config.example.json to config.json and fill in your own details")
-    c = json.loads(path.read_text())
-    for k in ("evidence_file", "vault", "career_dir"):
-        c[k] = os.path.expanduser(c[k])
-    c["roles_dir"] = Path(c["vault"]) / c["roles_folder"]
-    c["runs_dir"] = Path(c["vault"]) / c["runs_folder"]
-    c["apps_dir"] = Path(c["career_dir"]) / c["applications_folder"]
-    c["master_cv_path"] = Path(c["career_dir"]) / c["master_cv"]
-    return c
+        raise SystemExit(f"No {path.name}: run ./scout init to make one")
+    try:
+        raw = json.loads(path.read_text())
+    except ValueError as e:
+        raise SystemExit(f"{path.name} isn't valid JSON: {e}. Look for a missing comma or quote near there.") from e
+    return settings.load(raw, path.name)
 
 
 def setup_logging() -> None:
@@ -51,13 +58,25 @@ def setup_logging() -> None:
     )
 
 
+def is_web(url: str) -> bool:
+    """Whether a URL is http or https, the only schemes the pipeline fetches."""
+    return url.lower().startswith(("https://", "http://"))
+
+
 def get(url: str, timeout: float = 15, data: bytes | None = None, headers: dict[str, str] | None = None) -> str | None:
-    """Fetch a URL and return its body as text, or None on any failure."""
-    req = urllib.request.Request(url, data=data, headers={**USER_AGENT, **(headers or {})})
+    """Fetch a URL and return its body as text, or None on any failure.
+
+    Only http and https: many URLs come from adverts and careers pages, and urllib would
+    otherwise open a file: URL from one and read a local file.
+    """
+    if not is_web(url):
+        return None
+    req = urllib.request.Request(url, data=data, headers={**USER_AGENT, **(headers or {})})  # noqa: S310 - is_web
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read().decode("utf-8", "replace")
-    except Exception:  # any network or HTTP error means "no answer" to the callers
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
+            body: bytes = r.read()
+            return body.decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
         return None
 
 
@@ -117,7 +136,7 @@ def save_state(name: str, value: Any) -> None:
     STATE.mkdir(exist_ok=True)
     tmp = STATE / f".{name}.tmp"
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
-    os.replace(tmp, STATE / name)
+    tmp.replace(STATE / name)
 
 
 def today() -> str:

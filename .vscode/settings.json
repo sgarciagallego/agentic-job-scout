@@ -1,0 +1,28 @@
+{
+  // The checks this project uses, from pyproject.toml: Ruff for lint and format, mypy (strict) for types.
+  // Pylance stays on for autocomplete and go-to-definition, but its own type checks are off,
+  // so the editor shows the same problems as the pre-commit hooks and nothing else.
+  "python.analysis.typeCheckingMode": "off",
+  "python.defaultInterpreterPath": "/usr/bin/python3",
+  // src layout: tell Pylance where the package is, as ./scout and the tests do.
+  "python.analysis.extraPaths": ["src"],
+  "mypy-type-checker.importStrategy": "fromEnvironment",
+  "mypy-type-checker.preferDaemon": true,
+  "mypy-type-checker.reportingScope": "workspace",
+  // Ruff isn't a Python module here (dnf installs the binary), so point at it, as the hooks use it.
+  "ruff.path": ["/usr/bin/ruff"],
+  "ruff.nativeServer": "on",
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
+    }
+  },
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.mypy_cache": true,
+    "**/.ruff_cache": true
+  }
+}

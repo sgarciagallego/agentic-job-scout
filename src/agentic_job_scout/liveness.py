@@ -10,7 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from common import Config, Job, load_state, save_state
+from . import roles
+from .common import Config, Job, load_state, save_state
 
 CHECKED = ("Shortlisted", "Ready to apply")
 BOARD = [
@@ -60,7 +61,7 @@ def set_field(text: str, field: str, value: str | bool) -> str:
 def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
-    for p in cfg["roles_dir"].glob("*.md"):
+    for p in roles.index_notes(cfg):
         url = frontmatter(p.read_text(), "advert")
         for pat, ats in BOARD:
             if m := re.search(pat, url, re.I):
@@ -75,7 +76,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
     ok_boards = {k.lower() for k, h in health.items() if h["ok"]}
     misses = load_state("missing.json", {})
     closed, checked = [], 0
-    for p in sorted(cfg["roles_dir"].glob("*.md")):
+    for p in roles.index_notes(cfg):
         text = p.read_text()
         if frontmatter(text, "status") not in CHECKED:
             continue
@@ -96,6 +97,6 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
         if frontmatter(text, "listing") != state:
             p.write_text(set_field(text, "listing", state))
             if state == "Closed":
-                closed.append(p.stem)
+                closed.append(roles.name_of(p))
     save_state("missing.json", misses)
     return checked, closed

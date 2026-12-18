@@ -2,9 +2,9 @@
 
 Each stage in detail. For setup and daily use, see the [README](../README.md).
 
-## 0. Discover (`discover.py`, 6am)
+## 0. Discover (`discover.py`)
 
-Every morning, `discover.py` sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to `companies.json`, so the 7am run reads it in full.
+At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to `data/companies.json`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
 
 - It uses modest concurrency, because these are shared public APIs, and stops after 40 minutes.
 - Boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
@@ -15,9 +15,9 @@ Every morning, `discover.py` sweeps the career-ops employer registry: about 35,0
 
 Pulls every listing from:
 
-- **About 1,900 company job boards:** Greenhouse (with pay ranges), Ashby, Lever (including EU boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy, and Workday (searched for frontend terms, because Workday boards can't be listed in full).
+- **About 1,900 company job boards:** Greenhouse (with pay ranges), Ashby, Lever (including EU boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy, and Workday (searched for your `search_terms`, because Workday boards can't be listed in full).
 - **The board of every role in your tracker,** so closed roles can be spotted.
-- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search.
+- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it.
 - **Your watchlist** (`watchlist` in `config.json`): companies you name, checked every run. A careers page on a supported ATS is read as that board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google, on the page itself and on up to 30 job pages it links to.
 
 ### Direct postings first (`direct.py`)
@@ -26,7 +26,7 @@ Applying on the employer's own careers page tends to get more replies than apply
 
 1. If the board already links to the employer's ATS, that link is kept.
 2. Otherwise the company's board is looked for on Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob, using slugs guessed from its name. If the same role is there, the listing switches to that posting and its advert.
-3. A board where the role was found is added to `companies.json`, so the company's later roles come direct.
+3. A board where the role was found is added to `data/companies.json`, so the company's later roles come direct.
 4. A role with no direct posting keeps the board link. Its note says so, and the run note lists it under "Only on job boards". Companies with no direct posting aren't looked up again for a week (`state/direct_misses.json`).
 
 ### Coverage: what the pipeline can't see
@@ -44,23 +44,23 @@ Boards can't say what's new since yesterday, so everything is fetched and the ne
 
 Rules only, no AI, so it's cheap and repeatable. A listing is dropped for the first rule it breaks:
 
-1. **Title:** it must look like frontend or web work. A title that says frontend or React only gets the narrow exclusions (`title_exclude_frontend`), so "Frontend Platform Engineer" isn't dropped for "platform".
+1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" isn't dropped for "platform".
 2. **Location:** it must name an acceptable place and not only a blocked one.
-3. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names the UK, Europe, EMEA or anywhere passes. "EU" alone doesn't count, because the UK isn't in the EU.
-4. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within the UK"). Outside the remote-only feeds, "remote" must appear somewhere.
+3. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it doesn't for the UK.
+4. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
 5. **Contract or part-time.**
-6. **US only** wording in the advert.
-7. **No React or Next.js** anywhere in an advert longer than 300 characters.
-8. **Pay under the floor:** stated pay in pounds, or dollar and euro ranges in the pay field converted at `fx_to_gbp`.
+6. **US only** wording in the advert, unless you live in the US.
+7. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
+8. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
 9. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`, counted only in requirement lines (before any nice-to-have heading, and not softened by words like "ideally").
 
 Missing information is never a reason to drop: no salary or a short advert passes on to the review.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker, and records every drop in `runs/<date>_discards.jsonl`. What's left is ranked by how many of your strengths it mentions, then newest first. Adverts open for over 180 days go last.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker, and records every drop in `runs/<date>_discards.jsonl`. What's left is ranked by how many of your `boost_keywords` it mentions, then newest first. Adverts open for over 180 days go last.
 
 ## 3. Review (`review.py`)
 
-Claude Sonnet reads each remaining advert against `Profile/Evidence.md`, up to `max_reviews_per_run` a day. It runs with no tools and treats the advert as data. By default it goes through your Claude Code login (`claude -p`); with `claude_backend` set to `api` it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `llm.py`). It answers two separate questions.
+Claude Sonnet reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` a day. It runs with no tools and treats the advert as data. By default it goes through your Claude Code login (`claude -p`); with `claude_backend` set to `api` it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `llm.py`). It answers two separate questions.
 
 ### Skills fit, on skills alone
 
@@ -70,43 +70,58 @@ Claude Sonnet reads each remaining advert against `Profile/Evidence.md`, up to `
   - adjacent duties such as growth, A/B testing, analytics or data visualisation
   - domain experience, operating system or tooling familiarity, or an academic record
   - thin evidence
-  - frameworks built on React and tools around it (`adjacent_stack`: Astro, Remix, TanStack, Redux, Jest and so on), because you know the React and TypeScript underneath
+  - tools and frameworks close to your stack (`adjacent_stack`), because you know what sits underneath
   - soft skills such as "security-minded" that aren't in Evidence yet
 - **Low (hard gaps):**
-  - a different language, a framework not built on React, or a discipline outside frontend (`off_stack_must_haves`: Vue, Angular, Svelte, PHP, Python and so on)
+  - a different language, a framework outside your stack, or a discipline outside your `field` (`outside_field`, `off_stack_must_haves`)
   - years of a specific technology you've never used ("3+ years of GraphQL")
   - four or more gaps of any kind
-  - work that isn't mainly frontend, or more than 1 year short overall
+  - work that isn't mainly your `field`, or more than 1 year short overall
 
-When Claude is unsure, it rates the gap soft and sets `needs_check`, so the role reaches you with a yellow "Needs a look" pill instead of being dropped. A soft gap lets a role through, but it doesn't let a CV claim Astro or Sanity: the claim rules still apply when drafting.
+When Claude is unsure, it rates the gap soft and sets `needs_check`, so the role reaches you with a yellow "Needs a look" pill instead of being dropped. A soft gap lets a role through, but it doesn't let a CV claim the tool: the claim rules still apply when drafting.
 
 ### Eligibility
 
-Remote and open to someone in the UK; permanent and full-time (or doesn't say otherwise); and not on the `never` list. A role is included when it's eligible and High or Medium.
+Remote and open to someone in your `country`; employment that fits `employment` (or doesn't say otherwise); and not on the `never` list. A role is included when it's eligible and High or Medium.
 
 Claude also rates mission (a tiebreaker only), names the gaps, says how confident it is, and says what would change its mind.
 
 ## 4. Pay (`pay.py`)
 
-In order: the advertised pay; the same company's other adverts that state pay; the UK market rate for the title from ITJobsWatch (permanent adverts, last six months, matched on seniority and React versus general frontend). Dollar and euro figures are converted to pounds at `fx_to_gbp`. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it in the note's "Eligibility and pay" section. The tracker shows it as "£60k to £85k", with "(market)" after market figures.
+In order: the advertised pay; the same company's other adverts that state pay; and, for frontend roles in the UK paid in pounds only, the UK market rate for the title from ITJobsWatch (permanent adverts, last six months, matched on seniority and React versus general frontend). Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it in the note's "Eligibility and pay" section. The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
 
 ## 5. Publish (`publish.py`, `research.py`)
 
-Each new eligible role at or above `tracker_min_fit` becomes a note in `Roles/` with status Shortlisted. Notes that already exist are never overwritten. Then, once everything else is saved:
+Each new eligible role at or above `tracker_min_fit` gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. Then:
 
-- **Light company research** is added to each new note (see below).
+- Each role's **Application Documents** note is brought up to date with the files in its documents folder.
 - The **run note** is written, **calibration** is updated, and a **desktop notification** is sent.
 
-## Role notes
+## Role folders
 
-Every role note has the same properties in the same order, so the tracker can sort and filter them. The list lives in `PROPERTIES` in `publish.py`.
+Each role is a folder named "Company, Role - Location", where the location is the review's `remote` value ("Remote" when the countries are unclear). It's left off when the title already names it, as in "Frontend Engineer (UK)". The folder holds four notes:
+
+| Note | What's in it |
+|---|---|
+| `Index` | The role's properties, which the tracker reads, then eligibility, pay, what they do, why it fits, gaps and what to check. Your own notes go here. |
+| `Ad` | The advert word for word, as the board gave it, ending with a link to the source. Adverts get edited or taken down, so this is the copy you applied to. |
+| `Research` | Mission, values, culture, benefits, what employees say, certifications, news and red flags, with sources. The deep research is added below before you apply. |
+| `Application Documents` | Links to the tailored CV, cover letter and anything else in the role's folder in `documents_dir`, as `file://` links on your computer. The pipeline rewrites it, so don't edit it. |
+
+The tailored documents themselves stay outside the vault, in a folder of the same name in `documents_dir`, so the vault doesn't sync large PDFs.
+
+`./scout migrate` moves role notes from the older one-file layout into folders. Run it without options to see what it would do, then with `--apply`. It backs up the Roles folder first, renames the matching documents folders, and updates links to the old notes across the vault.
+
+## Role properties
+
+Every `Index` note has the same properties in the same order, so the tracker can sort and filter them. The list lives in `PROPERTIES` in `publish.py`.
 
 | Group | Property | Values |
 |---|---|---|
 | The role | `company`, `role`, `advert`, `source` | The company's own name (from Claude's review), the advert's title and link, and the job board |
-| Where | `remote` | UK, Europe, Worldwide or Unclear |
+| Where | `remote` | Your country, your region, Worldwide or Unclear |
 | | `employment` | Permanent full-time or Not stated |
-| Pay | `pay_min`, `pay_max` | Pounds a year, as numbers. A single "up to" figure has no `pay_min` |
+| Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
 | | `pay_basis` | Advertised, Company's other adverts, Reported salaries, Market rate or Unknown |
 | | `pay_advertised` | The advert's own wording, or empty |
 | Fit | `skills_fit`, `mission`, `confidence` | High, Medium or Low |
@@ -116,8 +131,6 @@ Every role note has the same properties in the same order, so the tracker can so
 | | `tags` | `job-role` |
 
 Explanations go in the body, not the properties: the note opens with an "Eligibility and pay" section giving the advert's own location, anything to know about travel or terms, and where the pay figures came from.
-
-`scripts/standardise_notes.py` brings notes written by hand, or by older versions, into this form. Run it with `--dry-run` first.
 
 ## Edited adverts (`changes.py`)
 
@@ -130,14 +143,14 @@ The same advert can appear more than once in a run with slightly different text,
 
 ## Company research (`research.py`)
 
-- **Light (automatic):** each role the daily run adds gets a "Company research" section: what they stand for, values, certifications such as B Corp (checked against the B Lab directory), news from the last year, what engineers say on Hacker News, Reddit and blogs, and red flags. Every point has a source. The note gets `research: true` and a cyan "Researched" pill. Up to `max_research_per_run` roles a day, within `research_minutes`. The research runs before the note is saved, so each note is written once: a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
-- **Deep (before drafting):** `./research.py "<Company>"` writes `Company research.md` in the role's Applications folder: the company in depth, their own words, each must-have against your evidence (Strong, Partial or Gap), possible reasons to want the job for you to confirm, and questions to ask them.
+- **Light (automatic):** each role a run adds gets its `Research` note: mission, values, culture, benefits, what employees say on Hacker News, Reddit and blogs, certifications such as B Corp (checked against the B Lab directory), news from the last year, and red flags. Every point has a source. The `Index` gets `research: true` and a cyan "Researched" pill. Up to `max_research_per_run` roles a day, within `research_minutes`. The research runs before the notes are saved, so each one is written once: a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
+- **Deep (before drafting):** `./scout research "<Company>"` adds an "In depth" section to the role's `Research` note: the company in depth, their own words, each must-have against your evidence (Strong, Partial or Gap), possible reasons to want the job for you to confirm, and questions to ask them.
 
 Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are left out because their terms ban bots. Research can be wrong: check anything you'll rely on.
 
 ## Calibration (`calibrate.py`)
 
-Each run rewrites `Calibration.md` next to the tracker. It compares Claude's ratings with what you did:
+Each run rewrites `Calibration.md` in the tracker folder. It compares Claude's ratings with what you did:
 
 - **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`why_not`).
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` back to High.
@@ -154,31 +167,44 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
 
 ```
 ~/Projects/agentic-job-scout/
+  scout               the launcher: ./scout <command> (./scout alone lists them)
   README.md, docs/    this documentation
-  config.json         the search rules (see docs/configuration.md)
-  companies.json      the company job boards to read in full
-  pyproject.toml      project metadata and Ruff's lint and format settings
-  run.py              stages 1 to 5 and the follow-up checks
-  discover.py         stage 0: daily company discovery
-  collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
-  changes.py          edited advert detection
-  research.py         company research, light and deep
-  liveness.py         the closed-role check
-  calibrate.py        Calibration.md
-  tracker.py          the Obsidian tracker (.base), its CSS snippet and property types
-  check_docs.py       stage 8; verify_claims.py is its claim check
-  scripts/            standardise_notes.py (role notes into the standard form) and the commit-message check
-  common.py           settings, logging, HTTP, text cleaning and state helpers
-  tests/              unittest suite and the golden adverts (golden.json)
-  systemd/            the timers (discovery 6am, run 7am) and the failure alert
+  config.json         your settings (see docs/configuration.md); config.example.json is the template
+  pyproject.toml      project metadata, the job-scout command, and the Ruff and mypy settings
+  data/
+    companies.json    the company job boards to read in full
+  src/agentic_job_scout/   the code, one package (the src layout)
+    cli.py            the commands, each mapped to a module's main()
+    settings.py       every setting's meaning and default, and the check that runs on load
+    init.py, schedule.py   setup, and the timer from run_days and run_times
+    run.py            stages 0 to 5 and the follow-up checks
+    discover.py       stage 0: company discovery, started by run.py when due
+    collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
+    direct.py         employers' own postings, and coverage
+    changes.py        edited advert detection
+    research.py       company research, light and deep
+    roles.py          the role folder layout: Index, Ad, Research and Application Documents
+    places.py         countries, regions and currencies
+    liveness.py       the closed-role check
+    calibrate.py      Calibration.md
+    tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
+    check_docs.py     stage 8; verify_claims.py is its claim check
+    migrate.py        one-file role notes into folders
+    llm.py            Claude, through Claude Code or the API
+    common.py         paths, logging, HTTP, text cleaning and state helpers
+  examples/           Evidence.md, the template setup copies for you
+  scripts/            developer tooling: the commit-message check
+  tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.json)
+  systemd/            the run's service and the failure alert; ./scout schedule writes the timer
   state/              not in git: seen.json, fingerprints.json, market_pay.json, source_health.json,
                       missing.json, registry.json, registry_status.json, discover_last.json
   runs/               not in git: each day's listings and discards (deleted after 7 days), Claude's
                       verdicts and the logs (kept)
-<vault>/<the folder above roles_folder>/
+<vault>/<tracker_folder>/
   Job search tracker.base   the tracker (Pipeline, Open roles, Applied, Follow up, All roles)
   Calibration.md            how Claude's ratings compare with your decisions
-  Roles/                    one note per role
-  Runs/                     one note per daily run
-<career_dir>/Applications/<Company>, <Role>/   the saved advert, research, CV and cover letter for each role
+  Roles/<Company>, <Role> - <Location>/
+    Index.md, Ad.md, Research.md, Application Documents.md
+  Runs/                     one note per run
+<documents_dir>/<Company>, <Role> - <Location>/   the tailored CV, cover letter and form answers for each role
 ```

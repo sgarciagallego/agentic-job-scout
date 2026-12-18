@@ -1,5 +1,5 @@
 [Unit]
-Description=Job search pipeline: collect, filter, review, add to the Obsidian tracker
+Description=agentic-job-scout: look for new companies when due, then collect, filter, review and add to the tracker
 Wants=network-online.target
 After=network-online.target
 OnFailure=agentic-job-scout-failed.service
@@ -9,8 +9,9 @@ Type=oneshot
 # Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.
 EnvironmentFile=-%h/.config/agentic-job-scout/env
 WorkingDirectory=%h/Projects/agentic-job-scout
-ExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/run.py
+ExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/scout run
 StandardOutput=append:%h/Projects/agentic-job-scout/runs/pipeline.log
 StandardError=append:%h/Projects/agentic-job-scout/runs/pipeline.log
-TimeoutStartSec=45min
+# Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.
+TimeoutStartSec=150min
 Nice=10

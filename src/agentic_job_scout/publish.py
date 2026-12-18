@@ -1,7 +1,8 @@
-"""Stage 5, publish: write each approved role as a note the Bases tracker shows.
+"""Stage 5, publish: write each approved role as a folder of notes the Bases tracker shows.
 
-New roles arrive with status "Shortlisted". Existing notes are never overwritten,
-so statuses and notes you've edited stay as they are.
+Each role gets Index.md (the tracker's note), Ad.md, Research.md and Application
+Documents.md in its own folder (see roles.py). New roles arrive with status "Shortlisted".
+Existing notes are never overwritten, so statuses and notes you've edited stay as they are.
 """
 
 from __future__ import annotations
@@ -13,16 +14,18 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from common import Config, Job, key, today
-from liveness import frontmatter
-from research import light_section
+from . import roles
+from .common import Config, Job, key, today
+from .liveness import frontmatter
+from .research import light_section
+from .settings import matcher
 
-# Every role note's properties, in this order. Notes written by hand or by older versions
-# are brought into line by scripts/standardise_notes.py.
+# Every role note's properties, in this order. Notes from the older one-file layout are moved
+# into folders by ./scout migrate, which keeps their properties as they are.
 PROPERTIES = [
     "company", "role", "advert", "source",                       # the role
     "remote", "employment",                                       # where and on what terms
-    "pay_min", "pay_max", "pay_basis", "pay_advertised",         # pay, in pounds a year
+    "pay_min", "pay_max", "pay_basis", "pay_advertised",         # pay, a year, in your currency
     "skills_fit", "mission", "confidence", "years_asked", "needs_check", "research",  # fit
     "status", "listing", "found", "posted", "applied", "advert_changed",              # progress
     "follow_up", "contact", "referral", "why_not",               # follow-up
@@ -56,7 +59,7 @@ def frontmatter_block(props: dict[str, Any]) -> list[str]:
 def known_roles(cfg: Config) -> set[str]:
     """Company|title keys and advert URLs of every role already in the vault."""
     known = set()
-    for p in cfg["roles_dir"].glob("*.md"):
+    for p in roles.index_notes(cfg):
         text = p.read_text()
         known.add(key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}))
         if advert := frontmatter(text, "advert"):
@@ -66,40 +69,44 @@ def known_roles(cfg: Config) -> set[str]:
 
 def company_of(job: Job) -> str:
     """The company's own name from Claude's review, or the job board's ID if it gave none."""
-    return (job.get("verdict") or {}).get("company_name") or job["co"]
+    return str((job.get("verdict") or {}).get("company_name") or job["co"])
 
 
 def note_name(job: Job) -> str:
-    """The note's file name: "Company, Title", without characters Obsidian can't use."""
-    return re.sub(r'[\\/:*?"<>|#^\[\]]', "", f"{company_of(job)}, {job['title']}").strip()[:120]
+    """The role's folder name: "Company, Title - Location" (see roles.folder_name)."""
+    return roles.folder_name(company_of(job), job["title"], roles.where_label((job.get("verdict") or {}).get("remote")))
 
 
 def write_note(job: Job, cfg: Config) -> Path | None:
-    """Write a new role note with status Shortlisted; None if the note already exists."""
+    """Write a new role's folder, with its Index.md at status Shortlisted. None if it already exists.
+
+    Returns the Index.md path. Each file is written once: every write is a new revision for
+    sync tools such as Obsidian LiveSync.
+    """
     v, p = job["verdict"], job["pay_info"]
-    props = dict(
-        company=company_of(job),
-        role=job["title"],
-        advert=job["url"],
-        source=job["src"],
-        remote=v.get("remote") or "Unclear",
-        employment=v.get("employment") or "Not stated",
-        pay_min=p["pay_min"],
-        pay_max=p["pay_max"],
-        pay_basis=p["pay_basis"],
-        pay_advertised=p["pay_advertised"],
-        skills_fit=v["skills_fit"],
-        mission=v["mission"],
-        confidence=v.get("confidence", ""),
-        years_asked=job.get("years"),
-        needs_check=bool(v.get("needs_check")),
-        research=bool(job.get("research")),
-        status="Shortlisted",
-        listing="Open",
-        found=today(),
-        posted=job["date"] if re.match(r"\d{4}-\d{2}-\d{2}$", job.get("date", "")) else None,
-        referral=False,
-    )
+    props = {
+        "company": company_of(job),
+        "role": job["title"],
+        "advert": job["url"],
+        "source": job["src"],
+        "remote": v.get("remote") or "Unclear",
+        "employment": v.get("employment") or "Not stated",
+        "pay_min": p["pay_min"],
+        "pay_max": p["pay_max"],
+        "pay_basis": p["pay_basis"],
+        "pay_advertised": p["pay_advertised"],
+        "skills_fit": v["skills_fit"],
+        "mission": v["mission"],
+        "confidence": v.get("confidence", ""),
+        "years_asked": job.get("years"),
+        "needs_check": bool(v.get("needs_check")),
+        "research": bool(job.get("research")),
+        "status": "Shortlisted",
+        "listing": "Open",
+        "found": today(),
+        "posted": job["date"] if re.match(r"\d{4}-\d{2}-\d{2}$", job.get("date", "")) else None,
+        "referral": False,
+    }
     fm = frontmatter_block(props)
     eligibility = [f"- **Listed as:** {job['loc'] or 'no location given'}"]
     if v.get("eligibility_note"):
@@ -153,14 +160,26 @@ def write_note(job: Job, cfg: Config) -> Path | None:
         ]
     if v.get("would_change"):
         body += ["## Check before applying", "", v["would_change"], ""]
-    if job.get("research"):
-        body += light_section(job["research"])
-    path = cfg["roles_dir"] / f"{note_name(job)}.md"
-    if path.exists():
+    name = note_name(job)
+    body += [
+        "## In this folder",
+        "",
+        f"- {roles.link(cfg, name, roles.AD, 'The advert, word for word')}",
+        f"- {roles.link(cfg, name, roles.RESEARCH, 'Company research')}",
+        f"- {roles.link(cfg, name, roles.DOCUMENTS, 'Application documents')}",
+        "",
+    ]
+    folder: Path = cfg["roles_dir"] / name
+    index = folder / f"{roles.INDEX}.md"
+    if index.exists():
         return None
-    cfg["roles_dir"].mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(fm + body))
-    return path
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{roles.AD}.md").write_text(roles.ad_note(job, company_of(job)))
+    light = light_section(job["research"]) if job.get("research") else None
+    (folder / f"{roles.RESEARCH}.md").write_text(roles.research_note(name, light))
+    (folder / f"{roles.DOCUMENTS}.md").write_text(roles.documents_note(cfg, name))
+    index.write_text("\n".join(fm + body))
+    return index
 
 
 def md_text(s: str) -> str:
@@ -183,10 +202,12 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
     if total:
         seen_direct = c["employer"] + c["board_and_direct"]
         lines += [
-            f"Of the {total} roles that passed the rules today, {seen_direct} ({seen_direct * 100 // total}%) were on an "
-            f"employer's own board the pipeline reads ({c['employer']} found there, {c['board_and_direct']} found on a "
-            f"job board and then matched), and {c['board_only']} were only on job boards. A falling share means "
-            "employers are posting where the pipeline can't look.",
+            (
+                f"Of the {total} roles that passed the rules today, {seen_direct} ({seen_direct * 100 // total}%) were "
+                f"on an employer's own board the pipeline reads ({c['employer']} found there, {c['board_and_direct']} "
+                f"found on a job board and then matched), and {c['board_only']} were only on job boards. A falling "
+                "share means employers are posting where the pipeline can't look."
+            ),
             "",
         ]
     history = sorted(
@@ -196,8 +217,10 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
         lines += [
             "### Only seen on job boards (last 30 days)",
             "",
-            "Find where these employers post. If it's a careers page, add it to `watchlist`; if it's a platform "
-            "the pipeline can't read, it's a candidate for a new reader.",
+            (
+                "Find where these employers post. If it's a careers page, add it to `watchlist`; if it's a platform "
+                "the pipeline can't read, it's a candidate for a new reader."
+            ),
             "",
         ]
         for h in history[:15]:
@@ -230,7 +253,7 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
 
 
 def write_run_note(
-    cfg: Config, stats: dict[str, Any], added: list[Path], near: list[Job], borderline: list[Job] | tuple = ()
+    cfg: Config, stats: dict[str, Any], added: list[Path], near: list[Job], borderline: list[Job] | tuple[Any, ...] = ()
 ) -> Path:
     """Write Runs/<date>.md: what was added, left out, closed, edited, and how the sources did."""
     cfg["runs_dir"].mkdir(parents=True, exist_ok=True)
@@ -250,7 +273,7 @@ def write_run_note(
         "",
     ]
     if added:
-        lines += ["## New roles", ""] + [f"- [[{p.stem}]]" for p in added] + [""]
+        lines += ["## New roles", ""] + [f"- {roles.link(cfg, roles.name_of(p))}" for p in added] + [""]
     else:
         lines += ["No new roles fit your skills today.", ""]
     if stats.get("changed"):
@@ -260,7 +283,7 @@ def write_run_note(
             "Reread these before applying: the employer edited the advert.",
             "",
         ]
-        lines += [f"- [[{n}]]" for n in stats["changed"]] + [""]
+        lines += [f"- {roles.link(cfg, n)}" for n in stats["changed"]] + [""]
     if stats.get("board_only"):
         lines += [
             "## Only on job boards",
@@ -268,7 +291,7 @@ def write_run_note(
             "No posting found on these employers' own careers pages. Look for one before applying.",
             "",
         ]
-        lines += [f"- [[{note_name(j)}]] ({j['src']})" for j in stats["board_only"]] + [""]
+        lines += [f"- {roles.link(cfg, note_name(j))} ({j['src']})" for j in stats["board_only"]] + [""]
     lines += coverage_lines(cfg, stats)
     if stats.get("edited"):
         lines += ["## Reviewed again after an edit", ""]
@@ -296,7 +319,7 @@ def write_run_note(
     checked, closed = stats.get("live", (0, []))
     if checked:
         lines += ["## Tracked roles", "", f"Checked {checked} roles you haven't applied for yet."]
-        lines += [f"- Closed: [[{c}]]" for c in closed] or ["All still open."]
+        lines += [f"- Closed: {roles.link(cfg, c)}" for c in closed] or ["All still open."]
         lines += [""]
     h = stats.get("health") or {}
     if h:
@@ -319,21 +342,19 @@ def write_run_note(
             + [""]
         )
     # Audit: drops that look like your kind of role, so a wrong rule shows up instead of losing jobs silently.
+    yours = matcher(cfg["core_titles"] or cfg["job_titles"])
     risky = [
-        d
-        for d in stats.get("discards", [])
-        if re.search(r"front|react|next\.?js|web (dev|eng)|ui eng", d["title"], re.I)
-        and d["rule"] not in ("location", "not remote")
+        d for d in stats.get("discards", []) if yours.search(d["title"]) and d["rule"] not in ("location", "not remote")
     ]
     if risky:
         lines += [
             "## Check the rules",
             "",
-            "Frontend-looking roles a rule dropped today. If one should have passed, the rule in `config.json` needs changing.",
+            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.json` needs changing.",
             "",
         ]
         lines += [f"- {d['rule']}: [{d['co']}, {d['title']}]({d['url']})" for d in risky[:25]] + [""]
-    p = cfg["runs_dir"] / f"{today()}.md"
+    p: Path = cfg["runs_dir"] / f"{today()}.md"
     p.write_text("\n".join(lines))
     return p
 

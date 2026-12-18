@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Stage 7, check: test an application's PDFs before you send them.
 
-  ./check_docs.py "Save My Exams" [more...]
+  ./scout check "Acme" [more...]
 
-Each argument is a folder in Career/Applications/, or any part of its name that matches
+Each argument is a role's folder in documents_dir, or any part of its name that matches
 only one folder. Checks:
-- the CV is 2 pages and the cover letter 1 page;
+- the CV and cover letter have the page counts in config.json (cv_pages, letter_pages);
 - none of the `doc_bans` in config.json (for example a tool you only tested, kept off the CV);
-- no unrendered [password] placeholder, and no em dashes;
 - the cover letter passes the technical-storyteller prose check (en-GB);
 - every number and tool in both documents is backed by Profile/Evidence.md, and none of
   the claim rules in config.json is broken (verify_claims.py).
@@ -16,41 +15,43 @@ Exits non-zero if anything fails.
 
 from __future__ import annotations
 
-import glob
 import html
-import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from common import config
-from verify_claims import check_folder
+from . import roles
+from .common import config
+from .settings import rule_regex
+from .verify_claims import check_folder
 
 _cfg = config()
-APPS: Path = _cfg["apps_dir"]
+APPS: Path | None = _cfg["apps_dir"]
 NAME: str = _cfg["applicant_name"]
 PROSE = sorted(
-    glob.glob(
-        os.path.expanduser(
-            "~/.claude/plugins/cache/novicist/technical-storyteller/*/skills/technical-storyteller-write/scripts/prose-check.mjs"
-        )
+    str(p)
+    for p in (Path.home() / ".claude/plugins/cache/novicist/technical-storyteller").glob(
+        "*/skills/technical-storyteller-write/scripts/prose-check.mjs"
     )
 )
 
 
 def pdf(path: str) -> tuple[int, str]:
     """Page count and text of a PDF, via poppler's pdfinfo and pdftotext."""
-    info = subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout
+    # check=False: an unreadable PDF gives no page count, which is reported as the wrong one.
+    info = subprocess.run(["pdfinfo", path], capture_output=True, text=True, check=False).stdout
     m = re.search(r"Pages:\s+(\d+)", info)
     pages = int(m.group(1)) if m else 0  # unreadable PDF: reported as the wrong page count
-    text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True).stdout
+    text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True, check=False).stdout
     return pages, text
 
 
 def find(name: str) -> Path:
-    """The Applications folder whose name is, or uniquely contains, `name`."""
+    """The documents folder whose name is, or uniquely contains, `name`."""
+    if APPS is None or not APPS.is_dir():
+        raise SystemExit("No documents folder: set documents_dir in config.json to where your tailored CVs go")
     hits = [d for d in APPS.iterdir() if d.is_dir() and name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if exact or len(hits) == 1:
@@ -67,9 +68,9 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         return [f"no CV HTML ({NAME} - <Company>.html)"], []
     cv = cvs[0].with_suffix(".pdf")
     letter = letters[0].with_suffix(".pdf") if letters else folder / "no cover letter.pdf"
-    for p, want, label in [(cv, 2, "CV"), (letter, 1, "Cover letter")]:
+    for p, want, label in [(cv, _cfg["cv_pages"], "CV"), (letter, _cfg["letter_pages"], "Cover letter")]:
         if not p.exists():
-            bad.append(f"{label}: no PDF (run Profile/render.sh on the HTML)")
+            bad.append(f"{label}: no PDF next to the HTML (export or print it to PDF)")
             continue
         source_html = p.with_suffix(".html")
         if source_html.exists() and source_html.stat().st_mtime > p.stat().st_mtime:
@@ -78,12 +79,8 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         if pages != want:
             bad.append(f"{label}: {pages} pages, expected {want}")
         for ban in _cfg.get("doc_bans", []):
-            if ban.get("in", label) == label and re.search(ban["pattern"], text, re.I):
+            if ban.get("in", label) == label and rule_regex(ban).search(text):
                 bad.append(f"{label}: {ban['message']}")
-        if "[password]" in text:
-            bad.append(f"{label}: unrendered [password] placeholder")
-        if "—" in text:
-            bad.append(f"{label}: contains an em dash")
     warn = []
     # Claims: numbers, tools and rules checked against Profile/Evidence.md (see verify_claims.py).
     for name, (fails, warns) in check_folder(folder).items():
@@ -110,6 +107,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
             ],
             capture_output=True,
             text=True,
+            check=False,  # the prose check's findings are read from its output, whatever its exit code
         )
         tmp.unlink()
         m = re.search(r"longest (\d+), over 30 words: (\d+)", r.stdout)
@@ -130,6 +128,7 @@ def main() -> None:
     for name in sys.argv[1:]:
         folder = find(name)
         bad, warn = check(folder)
+        roles.refresh_documents(_cfg)  # so the role's Application Documents note lists the new files
         print(f"{folder.name}: {'OK' if not bad else 'FAIL'}")
         for b in bad:
             print(f"  - {b}")

@@ -12,23 +12,15 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from common import Config, Job, key
+from . import places
+from .common import Config, Job, key
+from .settings import NEVER, each_regex, matcher, words_regex
 
-STRENGTHS = {
-    "next": r"next\.?js",
-    "cms": r"headless|storyblok|prismic|contentful|datocms|\bcms\b",
-    "a11y": r"accessib|wcag",
-    "ds": r"design system|design tokens|component librar",
-    "sb": r"storybook",
-    "seo": r"\bseo\b|core web vitals|lighthouse|structured data|redirects",
-    "ts": r"typescript",
-    "tw": r"tailwind",
-    "web": r"marketing (web)?site|website|landing page",
-}
 CONTRACT = re.compile(
     r"(contract|freelance) (role|position|basis|engagement)|\b(fixed[- ]term|day rate|ir35|part[- ]time|hourly rate|per hour|/hr)\b",
     re.I,
 )
+# Dropped unless the candidate lives in the US.
 US_ONLY = re.compile(
     r"must (be|reside|live) (in|within) (the )?(us|united states)|us[- ]based only|located in the (us|united states)|"
     r"(est|pst|cst) (hours|time ?zone)",
@@ -36,8 +28,7 @@ US_ONLY = re.compile(
 )
 # Boards often tag a role "Hybrid" while the advert says it's remote (Bjak); plain wording like this wins.
 REMOTE_IN_TEXT = re.compile(
-    r"(this|the) (role|position|job) is (fully )?remote|fully remote|remote[- ]first|100% remote|"
-    r"remote,? but (candidates|applicants) must be based in (the )?uk|remote (within|in|from) (the )?uk",
+    r"(this|the) (role|position|job) is (fully )?remote|fully remote|remote[- ]first|100% remote",
     re.I,
 )
 REMOTE_ANYWHERE = re.compile(r"remote|anywhere|worldwide|work from home|distributed", re.I)
@@ -50,7 +41,6 @@ NOT_A_PLACE = re.compile(
     re.I,
 )
 ANY_PLACE = re.compile(r"any ?where|any location|global|international", re.I)
-UK_OR_EUROPE = re.compile(r"\b(uk|united kingdom|london|england|europe|emea|worldwide|anywhere|global)\b", re.I)
 # A requirement line softened by one of these isn't a must-have.
 SOFT = re.compile(
     r"familiar|exposure|bonus|a plus|nice to|desirable|ideally|willing(ness)? to|interest in|keen to|"
@@ -66,41 +56,43 @@ MIN_TEXT_FOR_STACK_CHECK = 300  # shorter adverts are often truncated feeds: not
 STALE_PENALTY = 4
 
 
-def gbp_range(job: Job, rates: dict[str, float] | None = None) -> tuple[int | None, int | None]:
-    """The stated pay range in pounds as (low, high), or (None, None) if the listing gives none.
+def pay_range(job: Job, currency: str = "GBP", usd: dict[str, float] | None = None) -> tuple[int | None, int | None]:
+    """The stated pay range in `currency` as (low, high), or (None, None) if the listing gives none.
 
-    Pounds are read from the pay field and the start of the advert. With `rates`, a dollar
-    or euro range in the pay field alone is converted (adverts often quote US pay in the text).
-    A single figure ("up to £75,000") gives no low end.
+    Amounts in your own currency are read from the pay field and the start of the advert.
+    Other currencies are read from the pay field alone (adverts often quote US pay in the
+    text) and converted at the rough rates in `usd` (see places.rates). A single figure
+    ("up to £75,000") gives no low end.
     """
-    s = job["pay"] + " " + job["text"][:6000]
-    nums = [
-        int(m.group(1)) * 1000 if not m.group(2) else int(m.group(1) + m.group(2))
-        for m in re.finditer(r"£\s?(\d{2,3})(?:,(\d{3})|k)", s, re.I)
-    ]
-    if m := re.search(r"(\d{4,6})\s*-\s*(\d{4,6})\s*GBP", job["pay"]):
-        nums += [int(m.group(1)), int(m.group(2))]
-    nums = [n for n in nums if 15000 <= n <= 400000]
-    if nums or not rates:
-        return _low_high(nums)
-    for currency, pattern in (
-        ("USD", r"(?:\$\s?(\d[\d,.]*)\s?(k?))|(?:(\d[\d,.]*)\s?(k?)\s*USD)"),
-        ("EUR", r"(?:€\s?(\d[\d,.]*)\s?(k?))|(?:(\d[\d,.]*)\s?(k?)\s*EUR)"),
-    ):
-        vals = []
-        for m in re.finditer(pattern, job["pay"], re.I):
-            num, thousands = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
-            n = float(num.replace(",", "")) * (1000 if thousands else 1)
-            if 15000 <= n <= 600000:
-                vals.append(n)
-        # "48000-70000 USD": the low end has no symbol, so the pattern above only finds the top.
-        # It's added only when the top was found, so the top figure is exactly as before.
-        m = re.search(rf"(\d{{4,6}})\s*-\s*\d{{4,6}}\s*{currency}", job["pay"])
-        if vals and m and 15000 <= float(m.group(1)) <= 600000:
-            vals.append(float(m.group(1)))
-        if vals:
-            return _low_high([int(v * rates[currency]) for v in vals])
+    usd = usd or places.rates({})
+    own = amounts(job["pay"] + " " + job["text"][:6000], currency, usd)
+    if own:
+        return _low_high([round(n) for n in own])
+    for code in places.CURRENCIES:
+        if code != currency and (found := amounts(job["pay"], code, usd)):
+            return _low_high([round(places.convert(n, code, currency, usd)) for n in found])
     return None, None
+
+
+def amounts(s: str, code: str, usd: dict[str, float]) -> list[float]:
+    """Yearly-looking amounts written in one currency: "£55,000", "$90K", "70000 EUR", "48000-70000 USD"."""
+    # "55.000" and "55 000" are thousands where they're written that way (most of Europe); "55,000",
+    # "15,00,000" and "90.5k" as in English. A dot or space only counts when exactly three digits follow it.
+    num = r"(\d{1,3}(?:\.\d{3})+(?![\d,])|\d{1,3}(?: \d{3})+(?!\d)|\d[\d,]*(?:\.\d+)?)\s?(k\b)?"
+    sym = places.SYMBOL_PATTERNS[code]
+    found = []
+    for pattern in (rf"(?:{sym})\s?{num}", rf"{num}\s*{code}\b", rf"{num}\s*-\s*\d[\d,]*\s*{code}\b"):
+        for m in re.finditer(pattern, s, re.I):
+            found.append(number(m.group(1)) * (1000 if m.group(2) else 1))
+    # A year's pay: roughly 15,000 to 750,000 US dollars, so hourly rates and headcounts aren't read as salaries.
+    return sorted({n for n in found if 15000 <= n * usd[code] <= 750000})
+
+
+def number(s: str) -> float:
+    """A number as written in an advert: "55,000", "55.000", "55 000" and "90.5" all read as intended."""
+    if re.fullmatch(r"\d{1,3}(?:[. ]\d{3})+", s):
+        return float(re.sub(r"[. ]", "", s))
+    return float(s.replace(",", ""))
 
 
 def _low_high(nums: list[int]) -> tuple[int | None, int | None]:
@@ -109,9 +101,9 @@ def _low_high(nums: list[int]) -> tuple[int | None, int | None]:
     return (min(nums) if min(nums) < max(nums) else None), max(nums)
 
 
-def gbp_max(job: Job, rates: dict[str, float] | None = None) -> int | None:
-    """The top of the stated pay range in pounds, if the listing gives one (see gbp_range)."""
-    return gbp_range(job, rates)[1]
+def pay_max(job: Job, currency: str = "GBP", usd: dict[str, float] | None = None) -> int | None:
+    """The top of the stated pay range in `currency`, if the listing gives one (see pay_range)."""
+    return pay_range(job, currency, usd)[1]
 
 
 def age_days(job: Job) -> int | None:
@@ -130,26 +122,38 @@ class Rules:
 
     def __post_init__(self) -> None:
         c = self.cfg
-        self.title_include = re.compile(c["title_include"], re.I)
-        self.title_exclude = re.compile(c["title_exclude"], re.I)
-        # A title that says frontend or React only gets the narrow exclusions, so "Frontend Platform
-        # Engineer, Design Systems" isn't dropped for "platform".
-        self.frontend_title = re.compile(c["frontend_title"], re.I)
-        self.title_exclude_frontend = re.compile(c["title_exclude_frontend"], re.I)
-        self.location_ok = re.compile(r"\b(" + "|".join(map(re.escape, c["locations_ok"])) + r")\b", re.I)
-        self.location_blocked = re.compile(r"\b(" + "|".join(map(re.escape, c["locations_blocked"])) + r")\b", re.I)
-        # Case-sensitive, so "go deep" isn't read as Go and "rails" isn't read as Rails.
-        self.off_stack = re.compile(
-            r"(?<![\w.])(" + "|".join(map(re.escape, c["off_stack_must_haves"])) + r")(?![\w#])"
+        self.title_include = matcher(c["job_titles"])
+        self.title_exclude = matcher(c["title_exclude"])
+        # A title that plainly names your speciality only gets the narrow exclusions, so "Frontend
+        # Platform Engineer, Design Systems" isn't dropped for "platform".
+        self.core_title = matcher(c["core_titles"])
+        self.core_title_exclude = matcher(c["core_title_exclude"])
+        home = places.country(c)
+        self.currency, self.usd, self.floor = home["currency"], places.rates(c), places.floor(c)
+        self.us_based = home["code"] == "US"
+        ok = c.get("locations_ok") or places.locations_ok(home)
+        blocked = c.get("locations_blocked") or places.locations_blocked(home)
+        self.location_ok = places.place_pattern(ok)
+        self.location_blocked = places.place_pattern(blocked)
+        self.reachable = places.reachable(home)
+        in_country = "|".join(map(re.escape, home["places"]))
+        self.remote_here = re.compile(
+            rf"remote,? but (candidates|applicants) must be based in (the )?({in_country})|"
+            rf"remote (within|in|from) (the )?({in_country})",
+            re.I,
         )
-        self.must_mention = re.compile(c["advert_must_mention"], re.I)
+        # Case-sensitive, so "go deep" isn't read as Go and "rails" isn't read as Rails.
+        off = [t for t in c["off_stack_must_haves"] if t.strip()]
+        self.off_stack = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, off)) + r")(?![\w#])") if off else NEVER
+        self.must_mention = words_regex(c["advert_must_mention"])
+        self.boosts = each_regex(c["boost_keywords"])
 
 
 def remote_elsewhere(loc: str, r: Rules) -> bool:
     """Whether a location is remote only within somewhere else, like "France (remote)".
 
     "Remote" counts as an accepted location, so without this, any country's remote role
-    passes. A location passes if it also names an accepted place (UK, Europe, EMEA,
+    passes. A location passes if it also names an accepted place (your country, its region,
     worldwide and so on) or says anywhere, and is dropped if it names any other place.
     """
     if {m.group(0).lower() for m in r.location_ok.finditer(loc)} - {"remote"} or ANY_PLACE.search(loc):
@@ -164,14 +168,18 @@ def drop_reason(j: Job, r: Rules) -> str | None:
     the ranking both need them.
     """
     title, loc, text = j["title"], j["loc"], j["text"]
-    exclude = r.title_exclude_frontend if r.frontend_title.search(title) else r.title_exclude
+    exclude = r.core_title_exclude if r.core_title.search(title) else r.title_exclude
     if not r.title_include.search(title) or exclude.search(title):
         return "title"
-    if not r.location_ok.search(loc) or (r.location_blocked.search(loc) and not UK_OR_EUROPE.search(loc)):
+    if not r.location_ok.search(loc) or (r.location_blocked.search(loc) and not r.reachable.search(loc)):
         return "location"
     if remote_elsewhere(loc, r):
         return "remote elsewhere"
-    if HYBRID.search(loc) and "remote" not in loc.lower() and not REMOTE_IN_TEXT.search(text):
+    if (
+        HYBRID.search(loc)
+        and "remote" not in loc.lower()
+        and not (REMOTE_IN_TEXT.search(text) or r.remote_here.search(text))
+    ):
         return "not remote"
     if j["src"] not in REMOTE_ONLY_BOARDS and not REMOTE_ANYWHERE.search(loc + " " + text):
         return "not remote"
@@ -179,29 +187,30 @@ def drop_reason(j: Job, r: Rules) -> str | None:
         CONTRACT.search(text) and "permanent" not in text.lower()
     ):
         return "contract or part-time"
-    if US_ONLY.search(text):
+    if not r.us_based and US_ONLY.search(text):
         return "US only"
-    if len(text) > MIN_TEXT_FOR_STACK_CHECK and not r.must_mention.search(text):
-        return "no React or Next.js"
-    top = gbp_max(j, r.cfg.get("fx_to_gbp"))
-    if top and top < r.cfg["salary_floor_gbp"]:
+    if r.must_mention and len(text) > MIN_TEXT_FOR_STACK_CHECK and not r.must_mention.search(text):
+        return "missing a must-mention word"
+    top = pay_max(j, r.currency, r.usd)
+    if top and top < r.floor:
         return "pay under floor"
     # Only lines that read as requirements: before any nice-to-have heading, and not softened.
     required = "\n".join(line for line in NICE_HEADING.split(text)[0].splitlines() if not SOFT.search(line))
     j["off_stack"] = sorted({m.group(0) for m in r.off_stack.finditer(required)}, key=str.lower)
-    if len(j["off_stack"]) > r.cfg.get("max_off_stack_terms", 1):
+    if len(j["off_stack"]) > r.cfg["max_off_stack_terms"]:
         return "off-stack must-haves"
     years = [int(m.group(1)) for m in YEARS.finditer(required) if int(m.group(1)) < 20]
     j["years"] = max(years) if years else None
     return None
 
 
-def score(j: Job, cfg: Config) -> None:
-    """Rank a passing listing: more of the strengths first, off-stack terms and stale adverts last."""
+def score(j: Job, r: Rules) -> None:
+    """Rank a passing listing: more boost keywords first, off-stack terms and stale adverts last."""
     j["age"] = age_days(j)
-    j["strengths"] = [name for name, p in STRENGTHS.items() if re.search(p, j["title"] + " " + j["text"], re.I)]
+    words = j["title"] + " " + j["text"]
+    j["strengths"] = [p.pattern[:40] for p in r.boosts if p.search(words)]
     j["score"] = len(j["strengths"]) * 2 - len(j["off_stack"]) * 3
-    if j["age"] is not None and j["age"] > cfg.get("max_age_days", 180):
+    if j["age"] is not None and j["age"] > r.cfg["max_age_days"]:
         j["score"] -= STALE_PENALTY  # open for months: often a ghost or evergreen advert
 
 
@@ -239,7 +248,7 @@ def gate(
                     }
                 )
             continue
-        score(j, cfg)
+        score(j, rules)
         passed.append(j)
     # Best fit first; among equals, the newest (early applicants are seen first).
     passed.sort(key=lambda j: (-j["score"], j["age"] if j["age"] is not None else 99))

@@ -31,6 +31,7 @@ repos:
         entry: python3 -c "import json, sys; [json.load(open(f)) for f in sys.argv[1:]]"
         language: system
         types: [json]
+        exclude: ^\.vscode/  # VS Code's settings are JSON with comments (JSONC), not plain JSON
       - id: unittest
         name: unit tests
         entry: python3 -m unittest --quiet

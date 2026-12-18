@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Move role notes from one file each into one folder each (see roles.py).
+
+Usage, from the project folder:
+  ./scout migrate           show what would change, and change nothing
+  ./scout migrate --apply   do it, after backing up
+
+For each "<Company>, <Role>.md" in the Roles folder it makes "Roles/<Company>, <Role> - <Location>/":
+
+- Index.md: the note's properties and body, minus the two sections that move out;
+- Ad.md: the advert, from the documents folder's "Job advert.md", or else from a saved run;
+- Research.md: the note's "Company research" section, then the documents folder's
+  "Company research.md" (the deep research) if there is one;
+- Application Documents.md: links to the files in the role's documents folder.
+
+It also renames the role's documents folder to match, moves "Job advert.md" and "Company
+research.md" out of it (they now live in the vault) into the backup, rewrites [[links]] to
+the old notes anywhere in the vault, and renames the role in state/fingerprints.json.
+
+Before changing anything it copies the Roles folder and the moved files to
+state/backups/migrate-roles-<date>/. Notes already in folders are left alone.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from . import roles
+from .common import RUNS, STATE, Config, config, load_state, save_state
+from .liveness import frontmatter
+
+MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
+
+
+def sections(body: str) -> tuple[str, dict[str, str]]:
+    """A note body split into what stays and the "## " sections that move out, by heading."""
+    parts = re.split(r"(?m)^(?=## )", body)
+    keep, out = [], {}
+    for part in parts:
+        heading = part.splitlines()[0][3:].strip() if part.startswith("## ") else ""
+        if heading in MOVED_OUT:
+            out[heading] = part.split("\n", 1)[1].strip() if "\n" in part else ""
+        else:
+            keep.append(part)
+    return "".join(keep).rstrip() + "\n", out
+
+
+def saved_listing(url: str) -> dict[str, Any] | None:
+    """The listing for an advert URL from any saved run, newest first."""
+    for f in sorted(RUNS.glob("*_reviewed.json"), reverse=True) + sorted(RUNS.glob("*_listings.json"), reverse=True):
+        try:
+            listings: list[dict[str, Any]] = json.loads(f.read_text())
+            for j in listings:
+                if j.get("url") == url and j.get("text"):
+                    return j
+        except ValueError:
+            continue
+    return None
+
+
+def ad_from_file(text: str, company: str, title: str, url: str) -> str:
+    """Ad.md from an older "Job advert.md" (its own title dropped), ending with the source link."""
+    body = re.sub(r"\A# .*\n+", "", text.strip() + "\n").strip()
+    if url:
+        body += f"\n\n---\n\nSource: [{url}]({url})"
+    return f"---\ntags:\n  - job-advert\n---\n\n# {company}: {title}\n\n{body}\n"
+
+
+def plan(cfg: Config) -> list[dict[str, Any]]:
+    """What would move where, one entry per flat role note."""
+    out: list[dict[str, Any]] = []
+    taken: set[str] = set()  # names already planned, lower case: file systems may ignore case
+    for old in roles.flat_notes(cfg):
+        text = old.read_text()
+        company, title = frontmatter(text, "company") or old.stem.split(",")[0], frontmatter(text, "role")
+        name = roles.folder_name(company, title or old.stem, roles.where_label(frontmatter(text, "remote")))
+        docs_old = cfg["apps_dir"] / old.stem if cfg["apps_dir"] else None
+        docs_new = cfg["apps_dir"] / name if cfg["apps_dir"] else None
+        docs_old = docs_old if docs_old and docs_old.is_dir() else None
+        # Two old notes can come out with the same folder name ("Acme, Engineer" and "Acme, Engineer (UK)"),
+        # so a clash is found here, before anything moves, rather than halfway through.
+        if name.lower() in taken:
+            why = "another note above moves there"
+        elif (cfg["roles_dir"] / name).exists():
+            why = "already there"
+        elif docs_new and docs_new.exists() and docs_old != docs_new:
+            why = "its documents folder name is taken"
+        else:
+            why = ""
+        taken.add(name.lower())
+        out.append(
+            {
+                "old": old,
+                "name": name,
+                "company": company,
+                "title": title,
+                "docs_old": docs_old,
+                "docs_new": docs_new,
+                "skip": why,
+            }
+        )
+    return out
+
+
+def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> int:
+    """Point [[Old name]] and [[Old name|label]] links at the new Index notes. Returns notes changed."""
+    if not renames:
+        return 0
+    # [[Name]], [[Name|label]], [[Name#Heading]] and ![[Name#Heading]] (the ! stays where it is).
+    pattern = re.compile(r"\[\[(" + "|".join(map(re.escape, renames)) + r")(#[^\]|]*)?(\|[^\]]*)?\]\]")
+    changed = 0
+    for note in vault.rglob("*.md"):
+        if ".obsidian" in note.parts or ".trash" in note.parts:
+            continue
+        t = note.read_text()
+        new = pattern.sub(
+            lambda m: (
+                f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
+                f"{m.group(2) or ''}{m.group(3) or '|' + m.group(1)}]]"
+            ),
+            t,
+        )
+        if new != t:
+            changed += 1
+            if apply:
+                note.write_text(new)
+    return changed
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--apply", action="store_true", help="make the changes (without it, only show them)")
+    args = ap.parse_args()
+    cfg = config()
+    moves = plan(cfg)
+    if not moves:
+        print(f"Nothing to move: every role in {cfg['roles_dir']} already has its own folder.")
+        return
+    for m in moves:
+        print(f"{m['old'].stem}\n  -> Roles/{m['name']}/" + (f"   (skipped: {m['skip']})" if m["skip"] else ""))
+        if m["docs_old"] and m["docs_old"] != m["docs_new"] and not m["skip"]:
+            print(f"  documents folder renamed to {m['name']}")
+    if skipped := [m for m in moves if m["skip"]]:
+        print(f"\n{len(skipped)} skipped: rename those notes in Obsidian so their names differ, then run this again.")
+    renames = {m["old"].stem: m["name"] for m in moves if not m["skip"]}
+    links = relink(Path(cfg["vault"]), cfg, renames, apply=False)
+    print(f"\n{len(renames)} roles to move; links to them in {links} notes to update.")
+    if not args.apply:
+        print("Nothing changed. Run again with --apply to do it.")
+        return
+
+    backup = STATE / "backups" / f"migrate-roles-{datetime.now():%Y-%m-%d-%H%M%S}"
+    shutil.copytree(cfg["roles_dir"], backup / "Roles")
+    print(f"Backed up the Roles folder to {backup}")
+    fps = load_state("fingerprints.json", {})
+    done: dict[str, str] = {}  # old note name: new folder name, for each note moved so far
+    try:
+        for m in moves:
+            if m["skip"]:
+                continue
+            old: Path = m["old"]
+            text = old.read_text()
+            head, sep, body = text.partition("\n---\n")
+            keep, out = sections(body)
+            folder = cfg["roles_dir"] / m["name"]
+            folder.mkdir()
+            url = frontmatter(text, "advert")
+
+            docs = m["docs_old"]
+            ad_file = docs / "Job advert.md" if docs else None
+            deep_file = docs / "Company research.md" if docs else None
+            if ad_file and ad_file.exists():
+                ad = ad_from_file(ad_file.read_text(), m["company"], m["title"], url)
+            elif job := saved_listing(url):
+                ad = roles.ad_note(job, m["company"])
+            else:
+                ad = (
+                    f"---\ntags:\n  - job-advert\n---\n\n# {m['company']}: {m['title']}\n\n"
+                    f"No copy of the advert was saved. Source: [{url}]({url})\n"
+                )
+            (folder / f"{roles.AD}.md").write_text(ad)
+
+            light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
+            deep = None
+            if deep_file and deep_file.exists():
+                deep_md = re.sub(r"(?m)^# .*\n", "", deep_file.read_text(), count=1).strip()
+                deep = f"{roles.DEEP_START}\n\n## In depth\n\n" + re.sub(r"(?m)^## ", "### ", deep_md)
+            (folder / f"{roles.RESEARCH}.md").write_text(roles.research_note(m["name"], light, deep))
+
+            footer = [
+                "## In this folder",
+                "",
+                f"- {roles.link(cfg, m['name'], roles.AD, 'The advert, word for word')}",
+                f"- {roles.link(cfg, m['name'], roles.RESEARCH, 'Company research')}",
+                f"- {roles.link(cfg, m['name'], roles.DOCUMENTS, 'Application documents')}",
+                "",
+            ]
+            (folder / f"{roles.INDEX}.md").write_text(head + sep + keep.rstrip() + "\n\n" + "\n".join(footer))
+
+            if docs:
+                moved = backup / "Documents" / docs.name
+                for f in (ad_file, deep_file):
+                    if f and f.exists():
+                        moved.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(f), moved / f.name)
+                if m["docs_new"] != docs:
+                    docs.rename(m["docs_new"])
+            (folder / f"{roles.DOCUMENTS}.md").write_text(roles.documents_note(cfg, m["name"]))
+            old.unlink()
+            done[old.stem] = m["name"]
+            if f"tracked:{old.stem}" in fps:
+                fps[f"tracked:{m['name']}"] = fps.pop(f"tracked:{old.stem}")
+            print(f"  moved {m['name']}")
+    finally:
+        # Even if a note fails partway, the ones already moved (their old files deleted) get their
+        # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
+        save_state("fingerprints.json", fps)
+        print(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes.")
+    print("Done. Run ./scout tracker so the tracker reads the new Index notes.")
+
+
+if __name__ == "__main__":
+    main()

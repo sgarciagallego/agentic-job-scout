@@ -11,8 +11,9 @@ from __future__ import annotations
 import hashlib
 import re
 
-from common import Config, Job, load_state, save_state, today
-from liveness import frontmatter, job_ids, set_field
+from . import roles
+from .common import Config, Job, load_state, save_state, today
+from .liveness import frontmatter, job_ids, set_field
 
 SKIP_STATUS = ("Rejected", "Not applying")
 
@@ -26,7 +27,8 @@ def fingerprint(job: Job) -> str:
 
 def load() -> dict[str, dict[str, str]]:
     """Stored fingerprints, by advert URL and by tracked note."""
-    return load_state("fingerprints.json", {})
+    fps: dict[str, dict[str, str]] = load_state("fingerprints.json", {})
+    return fps
 
 
 def save(fps: dict[str, dict[str, str]]) -> None:
@@ -79,7 +81,7 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
             for i in job_ids(j["url"]):
                 by_id.setdefault(i, []).append(j)
     changed = []
-    for p in sorted(cfg["roles_dir"].glob("*.md")):
+    for p in roles.index_notes(cfg):
         text = p.read_text()
         if frontmatter(text, "status") in SKIP_STATUS:
             continue
@@ -88,12 +90,12 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
         if not copies:
             continue
         prints = {fingerprint(j) for j in copies}
-        slot = f"tracked:{p.stem}"
+        slot = f"tracked:{roles.name_of(p)}"
         old = fps.get(slot)
         if old and old["fp"] in prints:
             continue
         fps[slot] = {"fp": fingerprint(copies[0]), "date": today()}
         if old:
             p.write_text(set_field(text, "advert_changed", today()))
-            changed.append(p.stem)
+            changed.append(roles.name_of(p))
     return changed

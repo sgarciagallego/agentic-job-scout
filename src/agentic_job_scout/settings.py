@@ -1,0 +1,453 @@
+"""Every setting in config.json: what it means, its default, and a check that it's right.
+
+`load()` reads config.json, fills in the defaults and checks every value. A mistake stops
+the run with a message that names the setting and says how to fix it, so a typo can't
+quietly switch a rule off. `./scout init` runs the same check.
+
+Word lists
+----------
+Search rules are lists of plain words and phrases rather than regular expressions:
+
+- Case doesn't matter, and an entry only matches whole words: "java" doesn't match "JavaScript".
+- A space or hyphen inside a phrase matches a space, a hyphen or nothing: "front end"
+  matches "front end", "front-end" and "frontend".
+- A dot between letters is optional: "next.js" matches "Next.js" and "NextJS".
+- `*` at the end of a word matches any ending: "engineer*" matches "engineers" and "engineering".
+- " or " joins alternatives that count as one entry: "accessibility or wcag".
+- An entry starting with `re:` is a regular expression, for anything the rules above can't say.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import places
+
+REQUIRED = object()  # marks a setting with no default
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+PLACEHOLDER = re.compile(r"^\s*\[.*\]\s*$")  # "[Your strongest skill]" left in from the example
+
+
+@dataclass(frozen=True)
+class Setting:
+    kind: str  # text, number, yes/no, words, list, choice, path, times, days, rules, places, money
+    default: Any
+    help: str
+    choices: tuple[str, ...] = ()
+    not_empty: bool = False
+
+
+S = Setting
+SETTINGS: dict[str, Setting] = {
+    # About you
+    "applicant_name": S("text", REQUIRED, "your full name, as on your CV; CV and letter file names start with it"),
+    "first_name": S("text", "", "how the prompts address you; empty means the first word of applicant_name"),
+    "candidate": S("text", REQUIRED, "you in a few words, for Claude, such as 'a frontend engineer in Leeds'"),
+    "field": S("text", "software engineering", "the kind of work you do, such as 'frontend web development'"),
+    "outside_field": S("list", [], "disciplines outside your field: a must-have in one of these is a hard gap"),
+    # Where you live and what you'll take
+    "country": S("choice", "United Kingdom", "the country you live in", tuple(places.COUNTRIES)),
+    "currency": S("text", "", "currency for pay; empty means your country's own"),
+    "salary_floor": S("number", 0, "the lowest yearly pay you'd take, in your currency; 0 for no floor"),
+    "employment": S("text", "permanent full-time only", "what employment you accept, in words, for Claude"),
+    "locations_ok": S("list", [], "places that count as reachable; empty means worked out from your country"),
+    "locations_blocked": S("list", [], "places that rule a listing out; empty means worked out from your country"),
+    # What to search for
+    "job_titles": S("words", REQUIRED, "a job title must contain one of these", not_empty=True),
+    "title_exclude": S("words", [], "a job title containing any of these is dropped"),
+    "core_titles": S("words", [], "titles that plainly name your speciality: only core_title_exclude applies to them"),
+    "core_title_exclude": S("words", [], "the narrower exclusions for core_titles"),
+    "search_terms": S("list", REQUIRED, "what job feeds and search sites are asked for", not_empty=True),
+    "advert_must_mention": S("words", [], "every advert must mention one of these; empty for no check"),
+    "boost_keywords": S("words", [], "adverts mentioning more of these are reviewed first"),
+    "off_stack_must_haves": S("list", [], "skills you don't have: required in an advert, they're a hard gap"),
+    "max_off_stack_terms": S("number", 1, "how many of those an advert may require before it's dropped"),
+    "max_age_days": S("number", 180, "adverts open longer than this go to the back of the queue"),
+    "never": S("list", [], "kinds of role Claude must always leave out, in words"),
+    # How Claude reviews
+    "strengths": S("list", REQUIRED, "your proven strengths: High fit means the job's core is these", not_empty=True),
+    "adjacent_stack": S("list", [], "tools close to your stack: requiring one is a soft gap, not a hard one"),
+    "mission_rule": S(
+        "text",
+        "Mission only decides between roles that already fit. Never include a role for its mission alone.",
+        "how much the company's mission counts",
+    ),
+    "claude_backend": S("choice", "claude-code", "how to reach Claude", ("claude-code", "api")),
+    "review_model": S("text", "sonnet", "the model for reviews: sonnet, opus, haiku or a full model ID"),
+    "review_effort": S("choice", "", "API only: thinking effort", ("", "low", "medium", "high", "xhigh", "max")),
+    "max_reviews_per_run": S("number", 100, "adverts Claude reviews in one run"),
+    "tracker_min_fit": S("choice", "Medium", "the lowest skills fit added to the tracker", ("High", "Medium")),
+    # Company research
+    "max_research_per_run": S("number", 10, "new roles that get light company research in one run"),
+    "research_minutes": S("number", 12, "time allowed for that research"),
+    "research_model": S("text", "", "the model for research; empty means review_model"),
+    "research_effort": S("choice", "", "API only: effort for research", ("", "low", "medium", "high", "xhigh", "max")),
+    # Files and folders
+    "vault": S("path", REQUIRED, "your Obsidian vault, or any folder for the notes"),
+    "tracker_folder": S("text", "Job Scout", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
+    "evidence_file": S("path", REQUIRED, "Evidence.md: what Claude checks your skills against"),
+    "master_cv": S("path", "", "your full master CV, which tailored CVs start from; empty if you have none"),
+    "documents_dir": S("path", "", "where tailored CVs and cover letters go, one folder per role; empty for none"),
+    # When it runs
+    "run_days": S("days", "daily", "'daily', 'weekdays', or a list of days such as ['Mon', 'Thu']"),
+    "run_times": S("times", ["07:00"], "times of day to run, 24-hour, such as ['07:00'] or ['07:00', '13:00']"),
+    "discover_every_days": S("number", 1, "look for new companies before a run every this many days; 0 for never"),
+    # Checks on your CV and cover letter
+    "cv_pages": S("number", 2, "pages a CV must have"),
+    "letter_pages": S("number", 1, "pages a cover letter must have"),
+    "locale": S("text", "en-GB", "spelling for the cover letter prose check"),
+    "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check doesn't flag them"),
+    "doc_bans": S("rules", [], "things a CV or letter must never contain"),
+    "claim_rules": S("rules", [], "claims a CV or letter must never make"),
+    # Extra sources
+    "watchlist": S("places", [], "companies checked every run: name and careers_url"),
+    "manual_check": S("places", [], "careers pages the run note reminds you to check by hand: name and url"),
+    # Housekeeping
+    "keep_run_files_days": S("number", 7, "days to keep each run's raw listings"),
+    "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as {'GBP': 1.27}"),
+}
+
+# Old names, from before word lists and role folders. upgrade() rewrites them.
+RENAMED = {
+    "salary_floor_gbp": "salary_floor",
+    "title_include": "job_titles",
+    "frontend_title": "core_titles",
+    "title_exclude_frontend": "core_title_exclude",
+}
+OLD = {*RENAMED, "fx_to_gbp", "roles_folder", "runs_folder", "career_dir", "applications_folder"}
+
+
+class ConfigError(SystemExit):
+    """config.json has mistakes; the message lists every one."""
+
+
+# ---------- word lists ----------
+
+
+def phrase(entry: str) -> str:
+    """One word-list entry as a regular expression (see the module docstring)."""
+    entry = entry.strip()
+    if entry.lower().startswith("re:"):
+        return f"(?:{entry[3:].strip()})"
+    alternatives = [a for a in re.split(r"\s+or\s+", entry, flags=re.I) if a.strip()]
+    if len(alternatives) > 1:
+        return "(?:" + "|".join(phrase(a) for a in alternatives) + ")"
+    words = [w for w in re.split(r"[\s-]+", entry) if w]
+    parts = []
+    for word in words:
+        wild = word.endswith("*")
+        p = re.escape(word.rstrip("*"))
+        p = re.sub(r"(?<=\w)\\\.(?=\w)", r"\\.?", p)  # next.js, node.js: the dot is optional
+        parts.append(p + (r"\w*" if wild else ""))
+    body = r"[\s-]?".join(parts)
+    return rf"(?<!\w){body}(?!\w)"
+
+
+def words_regex(entries: list[str] | str, flags: int = re.I) -> re.Pattern[str] | None:
+    """A word list as one pattern, or None for an empty list (meaning "no rule")."""
+    if isinstance(entries, str):  # a plain string is read as one entry
+        entries = [entries]
+    entries = [e for e in entries if e.strip()]
+    if not entries:
+        return None
+    return re.compile("|".join(phrase(e) for e in entries), flags)
+
+
+def each_regex(entries: list[str] | str) -> list[re.Pattern[str]]:
+    """One pattern per entry, so each can be counted once. A plain string is one entry, as in words_regex."""
+    if isinstance(entries, str):
+        entries = [entries]
+    return [p for e in entries if (p := words_regex([e])) is not None]
+
+
+NEVER = re.compile(r"(?!)")  # matches nothing
+
+
+def matcher(entries: list[str]) -> re.Pattern[str]:
+    """Like words_regex, but an empty list gives a pattern that never matches."""
+    return words_regex(entries) or NEVER
+
+
+# ---------- checking ----------
+
+
+def _check(key: str, value: Any, s: Setting) -> list[str]:
+    """Mistakes in one setting's value."""
+    problems: list[str] = []
+
+    def bad(why: str) -> list[str]:
+        return [f"{key}: {why} ({s.help})"]
+
+    if s.kind in ("text", "path"):
+        if not isinstance(value, str):
+            return bad(f"should be text in quotes, not {value!r}")
+        if s.default is REQUIRED and not value.strip():
+            return bad("is empty")
+        if PLACEHOLDER.match(value):
+            return bad(f"still has the example's placeholder {value!r}")
+    elif s.kind == "number":
+        if isinstance(value, bool) or not isinstance(value, int):
+            return bad(f"should be a whole number without quotes, not {value!r}")
+        if value < 0:
+            return bad("can't be negative")
+    elif s.kind == "choice":
+        if value not in s.choices:
+            near = difflib.get_close_matches(str(value), [c for c in s.choices if c], n=1)
+            hint = f"; did you mean {near[0]!r}?" if near else f"; use one of: {', '.join(repr(c) for c in s.choices)}"
+            return bad(f"{value!r} isn't an option{hint}")
+    elif s.kind in ("list", "words"):
+        if isinstance(value, str) and s.kind == "words":
+            value = [value]
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            return bad('should be a list of text in square brackets, such as ["one", "two"]')
+        if s.not_empty and not [v for v in value if v.strip()]:
+            return bad("needs at least one entry")
+        for v in value:
+            if PLACEHOLDER.match(v):
+                problems += bad(f"still has the example's placeholder {v!r}")
+            elif s.kind == "words":
+                try:
+                    pattern = words_regex([v])
+                except re.error as e:
+                    problems += bad(f"the entry {v!r} isn't a valid pattern: {e}")
+                    continue
+                if pattern is not None and pattern.search(""):
+                    problems += bad(f"the entry {v!r} matches everything")
+    elif s.kind == "times":
+        if not isinstance(value, list) or not value:
+            return bad('should be a list of times, such as ["07:00"]')
+        for t in value:
+            if not (isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)):
+                problems += bad(f"{t!r} isn't a 24-hour time like '07:00'")
+    elif s.kind == "days":
+        if value in ("daily", "weekdays"):
+            return []
+        if not isinstance(value, list) or not value:
+            return bad(f"{value!r} isn't 'daily', 'weekdays' or a list of days")
+        for d in value:
+            if not isinstance(d, str) or d[:3].title() not in DAYS:
+                problems += bad(f"{d!r} isn't a day: use {', '.join(DAYS)}")
+    elif s.kind == "rules":
+        if not isinstance(value, list):
+            return bad("should be a list of rules")
+        for i, r in enumerate(value, 1):
+            where = f"rule {i}"
+            if not isinstance(r, dict):
+                problems += bad(f"{where} should be an object with a pattern or words, and a message")
+                continue
+            if not r.get("message"):
+                problems += bad(f"{where} has no message")
+            if bool(r.get("pattern")) == bool(r.get("words")):
+                problems += bad(f"{where} needs either a pattern or words, not both or neither")
+            words = r.get("words")
+            wrong = [f for f in ("pattern", "unless", "message") if f in r and not isinstance(r[f], str)] + (
+                ["words"] if words is not None and not _text_list(words) else []
+            )
+            if wrong:
+                problems += bad(f"{where}: {', '.join(wrong)} should be text (words: a list of text)")
+                continue
+            try:
+                rule_regex(r)
+            except re.error as e:
+                problems += bad(f"{where}'s pattern isn't valid: {e}")
+            try:
+                re.compile(r.get("unless") or "")
+            except re.error as e:
+                problems += bad(f"{where}'s unless pattern isn't valid: {e}")
+            if r.get("level", "fail") not in ("fail", "warn"):
+                problems += bad(f"{where}'s level should be 'fail' or 'warn'")
+            if r.get("in", "CV") not in ("CV", "Cover letter"):
+                problems += bad(f"{where}'s 'in' should be 'CV' or 'Cover letter'")
+            unknown = set(r) - {"pattern", "words", "message", "level", "skip_if_gap", "unless", "in"}
+            if unknown:
+                problems += bad(f"{where} has unknown fields: {', '.join(sorted(unknown))}")
+    elif s.kind == "places":
+        if not isinstance(value, list):
+            return bad("should be a list")
+        for i, p in enumerate(value, 1):
+            url = "careers_url" if key == "watchlist" else "url"
+            if not isinstance(p, dict) or not p.get("name") or not str(p.get(url, "")).startswith("http"):
+                problems += bad(f"entry {i} needs a name and a {url} starting with http")
+    elif s.kind == "money":
+        if not isinstance(value, dict):
+            return bad("should be an object, such as {'GBP': 1.27}")
+        for code, rate in value.items():
+            if code.startswith("_"):
+                continue
+            if code not in places.CURRENCIES:
+                problems += bad(f"{code!r} isn't a known currency: use one of {', '.join(places.CURRENCIES)}")
+            elif isinstance(rate, bool) or not isinstance(rate, int | float) or rate <= 0:
+                problems += bad(f"the rate for {code} should be a positive number")
+    return problems
+
+
+def _text_list(v: Any) -> bool:
+    return isinstance(v, str) or (isinstance(v, list) and all(isinstance(x, str) for x in v))
+
+
+def rule_regex(rule: dict[str, Any]) -> re.Pattern[str]:
+    """A doc_bans or claim_rules entry's pattern, whether written as a regex or as words."""
+    if rule.get("words"):
+        return words_regex(rule["words"]) or NEVER
+    return re.compile(rule.get("pattern") or "(?!)", re.I)
+
+
+def problems(raw: dict[str, Any]) -> list[str]:
+    """Every mistake in a config, as sentences. An empty list means it's fine."""
+    out = []
+    old = sorted(k for k in raw if k in OLD)
+    if old:
+        out.append(f"old setting names ({', '.join(old)}): run ./scout init to update config.json")
+    for k in raw:
+        if k.startswith("_") or k in SETTINGS or k in OLD:
+            continue
+        near = difflib.get_close_matches(k, list(SETTINGS), n=1)
+        out.append(f"{k}: not a setting" + (f"; did you mean {near[0]!r}?" if near else ""))
+    for k, s in SETTINGS.items():
+        if k not in raw:
+            if s.default is REQUIRED:
+                out.append(f"{k}: missing ({s.help})")
+            continue
+        out += _check(k, raw[k], s)
+    cur = raw.get("currency") or ""
+    if cur and str(cur).upper() not in places.CURRENCIES:
+        out.append(f"currency: {cur!r} isn't known: use one of {', '.join(places.CURRENCIES)}")
+    return out
+
+
+def with_defaults(raw: dict[str, Any]) -> dict[str, Any]:
+    """The config with every missing optional setting at its default."""
+    c = {k: (list(s.default) if isinstance(s.default, list) else s.default) for k, s in SETTINGS.items()}
+    c.update(raw)
+    if not c.get("first_name"):
+        c["first_name"] = str(c.get("applicant_name") or "").split(" ")[0]
+    return c
+
+
+def expand(p: str) -> str:
+    return str(Path(p).expanduser()) if p else ""
+
+
+def resolve(c: dict[str, Any]) -> dict[str, Any]:
+    """Add the absolute paths the stages use."""
+    for k in ("evidence_file", "vault", "master_cv", "documents_dir"):
+        c[k] = expand(c[k])
+    folder = c["tracker_folder"].strip("/")
+    c["tracker_dir"] = Path(c["vault"]) / folder if folder else Path(c["vault"])
+    # Relative to the vault, for the tracker's filter and wiki links; no leading slash when the tracker is at the top.
+    c["roles_folder"] = f"{folder}/Roles" if folder else "Roles"
+    c["roles_dir"] = c["tracker_dir"] / "Roles"
+    c["runs_dir"] = c["tracker_dir"] / "Runs"
+    c["apps_dir"] = Path(c["documents_dir"]) if c["documents_dir"] else None
+    c["master_cv_path"] = Path(c["master_cv"]) if c["master_cv"] else None
+    return c
+
+
+def load(raw: dict[str, Any], where: str = "config.json") -> dict[str, Any]:
+    """Check a config and return it with defaults and paths, or stop with every mistake listed."""
+    found = problems(raw)
+    if found:
+        raise ConfigError(
+            f"{where} needs fixing before the pipeline can run:\n"
+            + "\n".join(f"  - {p}" for p in found)
+            + "\nEvery setting is described in docs/configuration.md."
+        )
+    return resolve(with_defaults(raw))
+
+
+# ---------- upgrading an older config.json ----------
+
+# What the code used to hard-wire, so an upgraded config searches exactly as before.
+LEGACY_SEARCH_TERMS = [
+    "frontend engineer",
+    "front end developer",
+    "frontend developer",
+    "react developer",
+    "web developer",
+    "web engineer",
+    "next.js",
+    "typescript react",
+    "ui engineer",
+    "product engineer frontend",
+]
+LEGACY_BOOST = [
+    "re:next\\.?js",
+    "re:headless|storyblok|prismic|contentful|datocms|\\bcms\\b",
+    "re:accessib|wcag",
+    "re:design system|design tokens|component librar",
+    "re:storybook",
+    "re:\\bseo\\b|core web vitals|lighthouse|structured data|redirects",
+    "re:typescript",
+    "re:tailwind",
+    "re:marketing (web)?site|website|landing page",
+]
+LEGACY_OUTSIDE = ["native mobile", "backend services", "data engineering", "DevOps", "machine learning"]
+
+
+def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """An older config.json in today's form, and a line for each change made.
+
+    Regular expressions are kept exactly, as `re:` entries, so nothing searches differently.
+    """
+    c = dict(old)
+    notes = []
+
+    def regex_list(v: Any) -> list[str]:
+        return [f"re:{v}"] if isinstance(v, str) and v else list(v or [])
+
+    for was, now in RENAMED.items():
+        if was in c:
+            v = c.pop(was)
+            c[now] = regex_list(v) if now != "salary_floor" else v
+            notes.append(f"{was} is now {now}")
+    for k in ("title_exclude", "core_title_exclude", "advert_must_mention"):
+        if isinstance(c.get(k), str):
+            c[k] = regex_list(c[k])
+            notes.append(f"{k} is now a word list (your pattern is kept as a re: entry)")
+    if "fx_to_gbp" in c:
+        c.pop("fx_to_gbp")
+        notes.append("fx_to_gbp is replaced by built-in rates (override them with fx_to_usd)")
+    if "roles_folder" in c:
+        roles = c.pop("roles_folder").strip("/")
+        runs = c.pop("runs_folder", "").strip("/")
+        parent, _, last = roles.rpartition("/")
+        if last != "Roles":
+            # The tracker now always reads <tracker_folder>/Roles. Pointing it anywhere else would leave every
+            # existing role behind, with no error, so stop and say what to rename instead.
+            raise ConfigError(
+                f"Your role notes are in '{roles}', but the tracker now expects a folder called Roles. "
+                f"Rename that folder to '{parent + '/' if parent else ''}Roles' in Obsidian (so links update), "
+                "change roles_folder in config.json to match, then run ./scout init again."
+            )
+        c["tracker_folder"] = parent
+        notes.append(f"roles_folder and runs_folder are now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")
+        if runs and runs.rsplit("/", 1)[0] != parent:
+            notes.append(f"runs_folder was {runs!r}: run notes now go in '{parent}/Runs'")
+    if "career_dir" in c:
+        career = c.pop("career_dir").rstrip("/")
+        apps = c.pop("applications_folder", "Applications")
+        c["documents_dir"] = f"{career}/{apps}"
+        mcv = c.get("master_cv", "")
+        if mcv and not mcv.startswith(("/", "~")):
+            c["master_cv"] = f"{career}/{mcv}"
+        notes.append(f"career_dir and applications_folder are now documents_dir ('{c['documents_dir']}')")
+    for k, v, why in (
+        ("search_terms", LEGACY_SEARCH_TERMS, "the searches the code used to make"),
+        ("boost_keywords", LEGACY_BOOST, "the ranking words the code used to have"),
+        ("field", "frontend web work", "the field the review prompt used to assume"),
+        ("outside_field", LEGACY_OUTSIDE, "the disciplines the review prompt used to name"),
+    ):
+        if k not in c:
+            c[k] = v
+            notes.append(f"added {k}: {why}")
+    return c, notes
+
+
+def order(c: dict[str, Any]) -> dict[str, Any]:
+    """Settings in the documented order, notes (keys starting _) and unknown keys after."""
+    known = {k: c[k] for k in SETTINGS if k in c}
+    return known | {k: v for k, v in c.items() if k not in known}

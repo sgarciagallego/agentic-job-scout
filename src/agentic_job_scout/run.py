@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Run the job pipeline: collect, gate, review, pay, publish, then the follow-up checks.
+"""Run the job pipeline: discover, collect, gate, review, pay, publish, then the follow-up checks.
+
+Discovery (looking for new companies to read) runs first when it's due, every
+`discover_every_days`, and collecting starts as soon as it finishes.
 
 Usage:
-  ./run.py                 full run, as the daily timer does
-  ./run.py --dry-run       everything except writing notes and remembering listings
-  ./run.py --no-review     stop after the gate and show what would be reviewed
-  ./run.py --from FILE     reuse listings saved by an earlier run instead of collecting
-  ./run.py --limit N       review at most N listings
+  ./scout run                 full run, as the timer does
+  ./scout run --no-discover   skip discovery this time
+  ./scout run --discover      run discovery first even if it isn't due
+  ./scout run --dry-run       everything except writing notes and remembering listings
+  ./scout run --no-review     stop after the gate and show what would be reviewed
+  ./scout run --from FILE     reuse listings saved by an earlier run instead of collecting
+  ./scout run --limit N       review at most N listings
 """
 
 from __future__ import annotations
@@ -15,24 +20,22 @@ import argparse
 import json
 import logging
 import socket
+import subprocess
 import sys
 import time
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-import calibrate
-import changes
-import direct
-import research
-from collect import collect
-from common import RUNS, Config, Job, config, key, load_state, save_state, setup_logging, today
-from gate import gate
-from liveness import check as check_live
-from liveness import tracked_boards
-from pay import pay
-from publish import known_roles, note_name, notify, write_note, write_run_note
-from review import review
+from . import calibrate, changes, direct, research, roles
+from .collect import collect
+from .common import RUNS, SCOUT, Config, Job, config, key, load_state, save_state, setup_logging, today
+from .gate import gate
+from .liveness import check as check_live
+from .liveness import tracked_boards
+from .pay import pay
+from .publish import known_roles, note_name, notify, write_note, write_run_note
+from .review import review
 
 log = logging.getLogger("run")
 
@@ -53,6 +56,7 @@ NETWORK_WAIT_SECONDS = 600
 NETWORK_PROBE = ("boards-api.greenhouse.io", 443)
 MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
 FIT_RANK = {"High": 3, "Medium": 2, "Low": 1}
+DISCOVER_TIMEOUT = 60 * 60  # discovery stops itself at 40 minutes; this is the backstop
 
 
 def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -116,12 +120,41 @@ def watchlist_boards(cfg: Config) -> list[dict[str, str]]:
     return out
 
 
+def discovery_due(cfg: Config) -> bool:
+    """Whether discovery's last run is `discover_every_days` or more days ago (0 means never)."""
+    every = cfg["discover_every_days"]
+    if not every:
+        return False
+    last = load_state("discover_last.json", {}).get("date")
+    return not last or (date.today() - date.fromisoformat(last)).days >= every
+
+
+def discover() -> None:
+    """Run discover.py to the end, logging to runs/discover.log, before collecting.
+
+    It runs as its own process because it stops itself abruptly at its time limit. A failed
+    or slow discovery never stops the run: today's boards are still collected.
+    """
+    log.info("looking for new companies first (runs/discover.log)")
+    with (RUNS / "discover.log").open("a") as out:
+        try:
+            r = subprocess.run(
+                [sys.executable, str(SCOUT), "discover"],
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                timeout=DISCOVER_TIMEOUT,
+                check=False,  # a failed discovery is logged below and never stops the run
+            )
+            if r.returncode:
+                log.warning("discovery stopped with exit code %d; collecting anyway", r.returncode)
+        except subprocess.TimeoutExpired:
+            log.warning("discovery ran past %d minutes and was stopped; collecting anyway", DISCOVER_TIMEOUT // 60)
+
+
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
     if source:
         return json.loads(Path(source).read_text()), {}
-    if not wait_for_network():
-        sys.exit("no network after 10 minutes; nothing was changed")
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
     down = sum(1 for h in health.values() if not h.get("ok"))
     if not jobs or down > MAX_SOURCES_DOWN * max(len(health), 1):
@@ -143,7 +176,8 @@ def save_verdicts(batch: list[Job]) -> None:
 
 def decision(job: Job) -> str | None:
     """Claude's decision on a reviewed listing: include, exclude or error."""
-    return job["verdict"].get("decision")
+    found = job["verdict"].get("decision")
+    return None if found is None else str(found)
 
 
 def main() -> None:
@@ -152,10 +186,24 @@ def main() -> None:
     ap.add_argument("--no-review", action="store_true", help="stop after the gate")
     ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
     ap.add_argument("--limit", type=int, help="review at most this many listings")
+    ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
+    ap.add_argument("--no-discover", action="store_true", help="don't look for new companies this time")
     args = ap.parse_args()
     setup_logging()
     cfg, t0 = config(), time.time()
     RUNS.mkdir(exist_ok=True)
+    if flat := roles.flat_notes(cfg):
+        # Unmoved notes are invisible to the pipeline, so a run would add every one of those roles again.
+        sys.exit(
+            f"{len(flat)} role notes in {cfg['roles_dir']} use the older one-file layout. Move them into "
+            "folders first: ./scout migrate (to preview), then add --apply. Nothing was changed."
+        )
+
+    if not args.source:
+        if not wait_for_network():
+            sys.exit("no network after 10 minutes; nothing was changed")
+        if not args.dry_run and not args.no_discover and (args.discover or discovery_due(cfg)):
+            discover()
 
     jobs, health = collect_listings(cfg, args.source)
     seen = set(load_state("seen.json", []))
@@ -186,8 +234,8 @@ def main() -> None:
     review(batch, cfg)
     for j in batch:
         if decision(j) == "include":
-            j["pay_info"] = pay(j, jobs, cfg.get("fx_to_gbp"))
-    floor = FIT_RANK[cfg.get("tracker_min_fit", "High")]
+            j["pay_info"] = pay(j, jobs, cfg)
+    floor = FIT_RANK[cfg["tracker_min_fit"]]
     included = [j for j in batch if decision(j) == "include"]
     to_add = [j for j in included if FIT_RANK.get(j["verdict"].get("skills_fit"), 0) >= floor]
     borderline = [j for j in included if j not in to_add]
@@ -212,7 +260,7 @@ def main() -> None:
         return
 
     # Light research first, so each new note is written once with its research in it.
-    new = [j for j in to_add if not (cfg["roles_dir"] / f"{note_name(j)}.md").exists()]
+    new = [j for j in to_add if not (cfg["roles_dir"] / note_name(j) / f"{roles.INDEX}.md").exists()]
     for problem in research.research_jobs(new, cfg):
         log.warning("%s", problem)
     added = [p for p in (write_note(j, cfg) for j in to_add) if p]
@@ -240,7 +288,8 @@ def main() -> None:
     }
     write_run_note(cfg, stats, added, left_out, borderline)
     calibrate.write(cfg)
-    prune(cfg.get("keep_run_files_days", 7))
+    roles.refresh_documents(cfg)  # each role's Application Documents note lists the files saved since
+    prune(cfg["keep_run_files_days"])
     notify(added, stats)
     log.info("added %d roles in %.0fs", len(added), time.time() - t0)
 

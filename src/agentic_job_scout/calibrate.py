@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare Claude's ratings with what you decided and what happened, so the rules can be tuned.
 
-  ./calibrate.py          print the report and write Calibration.md in the vault
+  ./scout calibrate          print the report and write Calibration.md in the vault
 
 Run every day by run.py. It answers four questions:
 1. Do you agree with the review? Of the roles it put in the tracker, how many did you move to
@@ -21,26 +21,27 @@ import collections
 import json
 import re
 
-from common import RUNS, config, today
-from liveness import frontmatter
-from verify_claims import TOOLS
+from . import roles
+from .common import RUNS, Config, config, today
+from .liveness import frontmatter
+from .verify_claims import TOOLS
 
 MIN = 5
 CHOSE = ("Ready to apply", "Applied", "Interviewing", "Offer", "Rejected")
 WON = ("Interviewing", "Offer")
 
 
-def rate(part, whole):
+def rate(part: int, whole: int) -> str:
     return f"{part} of {whole} ({part * 100 // whole}%)" if whole >= MIN else f"{part} of {whole} (too few to call)"
 
 
-def report(cfg):
+def report(cfg: Config) -> str:
     notes = []
-    for p in cfg["roles_dir"].glob("*.md"):
+    for p in roles.index_notes(cfg):
         t = p.read_text()
         notes.append(
             {k: frontmatter(t, k) for k in ("status", "skills_fit", "confidence", "source", "why_not")}
-            | {"name": p.stem}
+            | {"name": roles.name_of(p)}
         )
     piped = [n for n in notes if n["source"]]  # added by the pipeline, not by hand
     lines = [
@@ -142,11 +143,15 @@ def report(cfg):
     return "\n".join(lines) + "\n"
 
 
-def write(cfg):
+def write(cfg: Config) -> str:
     text = report(cfg)
-    (cfg["roles_dir"].parent / "Calibration.md").write_text(text)
+    (cfg["tracker_dir"] / "Calibration.md").write_text(text)
     return text
 
 
-if __name__ == "__main__":
+def main() -> None:
     print(write(config()))
+
+
+if __name__ == "__main__":
+    main()

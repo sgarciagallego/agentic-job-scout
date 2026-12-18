@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Check a CV or cover letter's claims against Profile/Evidence.md.
 
-  ./verify_claims.py "Save My Exams"        any unique part of an Applications/ folder name
+  ./scout claims "Acme"        any unique part of a role's folder name in documents_dir
 
 Three checks, all on the HTML (what you'll render), sentence by sentence:
 
-1. Numbers: every number in the draft (5,475 redirects, Lighthouse 100, seven sites...) must
-   appear in Evidence.md, the master CV or the saved advert. Dates, phone numbers and
+1. Numbers: every number in the draft (5,475 redirects, a 30% drop, seven sites...) must
+   appear in Evidence.md, the master CV or the role's Ad note. Dates, phone numbers and
    WCAG versions are allowed.
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
@@ -28,11 +28,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from common import config
+from . import roles
+from .common import config
+from .settings import rule_regex
 
 _cfg = config()
 EVIDENCE = Path(_cfg["evidence_file"])
-MASTER: Path = _cfg["master_cv_path"]
+MASTER: Path | None = _cfg["master_cv_path"]
 NAME: str = _cfg["applicant_name"]
 
 TOOLS = [
@@ -164,8 +166,8 @@ def text_of(path: Path) -> list[str]:
     h = re.sub(r"(?i)</(p|li|h\d|dd|dt|div|tr)>|<br[^>]*>", "\n", h)
     t = html.unescape(re.sub(r"<[^>]+>", " ", h))
     out = []
-    for line in t.splitlines():
-        line = re.sub(r"\s+", " ", line).strip()
+    for raw in t.splitlines():
+        line = re.sub(r"\s+", " ", raw).strip()
         if line:
             out += [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", line) if s.strip()]
     return out
@@ -175,8 +177,10 @@ def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, plus the master CV), and the advert."""
     ev = EVIDENCE.read_text()
     supported = ev.split("## Known gaps")[0]
-    master = " ".join(text_of(MASTER)) if MASTER.exists() else ""
-    advert = (folder / "Job advert.md").read_text() if (folder / "Job advert.md").exists() else ""
+    master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
+    # The advert is the role's Ad note in the vault; older application folders kept their own copy.
+    candidates = [_cfg["roles_dir"] / folder.name / f"{roles.AD}.md", folder / "Job advert.md"]
+    advert = next((p.read_text() for p in candidates if p.exists()), "")
     return supported + "\n" + master, advert
 
 
@@ -206,7 +210,9 @@ def check_file(
     warns: list[str] = []
     known_nums = numbers_in(supported) | numbers_in(advert)
     for s in text_of(path):
-        if re.search(r"\+44|@|https?://|www\.|\.com\b", s) and len(s) < 120:
+        # A phone number is a plus, a country code and at least 6 more digits or separators: "+44 7700 900123",
+        # never "+35%". Anything looser lets a sentence with a figure skip every check.
+        if re.search(r"\+\d{1,3}[\s\d()-]{6,}|@|https?://|www\.|\.com\b", s) and len(s) < 120:
             continue  # contact lines
         # 1. numbers
         for n in numbers_in(s) - known_nums:
@@ -226,7 +232,7 @@ def check_file(
         for r in rules:
             if r.get("skip_if_gap") and NEGATED.search(s):
                 continue
-            if re.search(r["pattern"], s, re.I) and not (r.get("unless") and re.search(r["unless"], s, re.I)):
+            if rule_regex(r).search(s) and not (r.get("unless") and re.search(r["unless"], s, re.I)):
                 (fails if r.get("level", "fail") == "fail" else warns).append(f'{r["message"]}: "{s[:110]}"')
     return sorted(set(fails)), sorted(set(warns))
 
@@ -242,7 +248,7 @@ def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
 
 
 def main() -> None:
-    from check_docs import find  # imported here: check_docs imports this module
+    from .check_docs import find  # imported here: check_docs imports this module
 
     if len(sys.argv) < 2:
         sys.exit(__doc__)

@@ -1,25 +1,41 @@
 # Evidence
 
-Everything the pipeline may say about you, with proof. Claude rates each advert against this file, and the claim check fails any CV or cover letter that names a number or a tool that isn't here. Write facts, not adjectives: what you built, with what, for whom, and what changed.
+Everything the pipeline may say about you, with proof. Claude rates each advert against this file, and the claim check fails any CV or cover letter that names a number or a tool that isn't here. Write facts, not adjectives: what you did, with what, for whom, and what changed.
 
 Keep it honest. A gap you name is fine; a skill you only tried, listed as experience, is what this file exists to stop.
 
+How to fill it in:
+
+- Replace everything in [square brackets]. Delete any section that doesn't apply to you.
+- Put each number next to where it comes from ("cut page load from 4s to 1.2s, measured in Lighthouse").
+- Name tools exactly as adverts spell them, so they can be matched.
+- Anything under "Known gaps" counts as a gap, however it's worded.
+
 ## Facts for forms
 
-- Location and right to work: [where you live, which countries you can work in]
+- Location: [town or city, and country]
+- Right to work: [the countries you can work in without sponsorship, and any visa you hold]
 - Notice period: [for example "available now" or "one month"]
-- Years of professional experience: [number]
+- Years of professional experience: [number, and in what]
+- Salary expectation: [a range, and the currency]
+- Working pattern: [for example "full-time, remote", or the days you can travel]
+- Languages: [each language and your level]
+- Links: [portfolio, GitHub, LinkedIn or personal site]
+
+## Summary
+
+[Two or three sentences: what you do, for whom, and what you're best at. This is the paragraph a recruiter reads first.]
 
 ## [Employer], [Job title], [Month Year] to [Month Year]
 
-[One line on what the company does and your role there.]
+[One line on what the organisation does, its size, and your role in it.]
 
-### [Project or client]
+### [Project, client or responsibility]
 
-- Built [what] with [tools], for [who]. [Measurable result, with the number and where it comes from.]
+- Did [what] with [tools or methods], for [who]. [Measurable result, with the number and where it comes from.]
 - [Another fact.]
 
-### [Another project]
+### [Another project or responsibility]
 
 - [Fact.]
 
@@ -27,16 +43,45 @@ Keep it honest. A gap you name is fine; a skill you only tried, listed as experi
 
 - [Fact.]
 
+## Skills
+
+Each skill with how you've used it and how recently. Group them however suits your field.
+
+- [Skill or tool]: [where you used it, for how long, and how deeply: daily at work, one project, or a course]
+- [Skill or tool]: [the same]
+
+## Ways of working
+
+The soft skills adverts ask for, each backed by something that happened.
+
+- Communication: [for example "wrote the onboarding guide used by 12 new starters"]
+- Ownership: [a time you saw something through without being asked]
+- Collaboration: [who you worked with, and what came of it]
+- Mentoring or leadership: [people you've supported, and how]
+
+## Education and training
+
+- [Qualification], [institution], [year]. [Grade or result, if it helps.]
+- [Course or bootcamp], [provider], [year]. [What you built or passed.]
+
+## Certifications
+
+- [Certification], [issuer], [year], [ID or link if it can be checked].
+
 ## Public work
 
-- [Open source, articles, talks: each with a link.]
+- [Open source, articles, talks, portfolio pieces: each with a link.]
 
-## Tools used outside work
+## Outside work
 
-- [Tools from side projects or courses, and how deeply you used them.]
+- [Side projects, volunteering or community work, with what you did and any result.]
+
+## References
+
+- [Name, role and how they know you, or "available on request".]
 
 ## Known gaps
 
-Everything below this heading is treated as a gap: naming these tools in a CV fails the claim check, while saying you haven't used them ("new to X") is fine.
+Everything below this heading is treated as a gap: naming these in a CV fails the claim check, while saying you haven't done them yet ("new to X") is fine.
 
-- [A tool or skill adverts ask for that you haven't used commercially.]
+- [A tool, skill or kind of experience adverts ask for that you haven't used professionally.]

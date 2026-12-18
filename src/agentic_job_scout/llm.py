@@ -23,14 +23,14 @@ rate limits and server errors itself.
 from __future__ import annotations
 
 import copy
-import glob
 import json
 import os
 import subprocess
 from functools import cache
+from pathlib import Path
 from typing import Any
 
-from common import config
+from .common import config
 
 # Short names kept from the `claude -p` days, so an old config still works.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
@@ -63,7 +63,7 @@ def model_id(name: str) -> str:
 
 
 def backend() -> str:
-    b = config().get("claude_backend", "claude-code")
+    b = str(config().get("claude_backend", "claude-code"))
     if b not in ("claude-code", "api"):
         raise ClaudeError(f'claude_backend must be "claude-code" or "api", not {b!r}')
     return b
@@ -73,17 +73,18 @@ def backend() -> str:
 
 # The daily timer starts with a bare PATH. Add Node (from nvm, if that's where it is) so
 # Claude Code's plugin hooks can run instead of failing noisily.
-_node = sorted(glob.glob(os.path.expanduser("~/.nvm/versions/node/*/bin")))
+_node = sorted(str(p) for p in (Path.home() / ".nvm/versions/node").glob("*/bin"))
 ENV = dict(os.environ, PATH=os.pathsep.join([*_node[-1:], os.environ.get("PATH", "/usr/bin:/bin")]))
 CC_COMMON = ["--strict-mcp-config", "--no-session-persistence"]
 CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch"]
 
 
-def _claude_code(args: list[str], prompt: str, schema: dict | None, timeout: float) -> dict | str:
+def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:
     cmd = ["claude", "-p", "--output-format", "json", *args, *CC_COMMON]
     if schema:
         cmd += ["--json-schema", json.dumps(schema)]
-    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=ENV)
+    # check=False: a failure is read from the JSON on stdout, which has the useful message.
+    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=ENV, check=False)
     try:
         out = json.loads(r.stdout)
     except json.JSONDecodeError as e:
@@ -91,14 +92,15 @@ def _claude_code(args: list[str], prompt: str, schema: dict | None, timeout: flo
     if out.get("is_error"):
         raise ClaudeError(str(out.get("result") or "claude -p failed")[:300])
     if schema:
-        return out.get("structured_output") or json.loads(out.get("result") or "{}")
+        found: dict[str, Any] = out.get("structured_output") or json.loads(out.get("result") or "{}")
+        return found
     return out.get("result") or ""
 
 
 # --- API backend -------------------------------------------------------------------
 
 
-def strict(schema: dict) -> dict:
+def strict(schema: dict[str, Any]) -> dict[str, Any]:
     """The schema with `additionalProperties: false` on every object, as structured outputs require."""
     s = copy.deepcopy(schema)
 
@@ -116,14 +118,14 @@ def strict(schema: dict) -> dict:
     return s
 
 
-def _options(model: str, effort: str | None) -> dict:
-    opts: dict = {"model": model_id(model), "betas": [FALLBACK_BETA], "fallbacks": "default"}
+def _options(model: str, effort: str | None) -> dict[str, Any]:
+    opts: dict[str, Any] = {"model": model_id(model), "betas": [FALLBACK_BETA], "fallbacks": "default"}
     if effort:
         opts["output_config"] = {"effort": effort}
     return opts
 
 
-def _system(rules: str, context: str = "") -> list[dict]:
+def _system(rules: str, context: str = "") -> list[dict[str, Any]]:
     """System prompt blocks, cached: the rules and evidence are the same for every advert in a run."""
     blocks: list[dict[str, Any]] = [{"type": "text", "text": rules}]
     if context:
@@ -140,7 +142,9 @@ def _check(resp: Any) -> None:
         raise ClaudeError("ran out of output tokens")
 
 
-def verdict(rules: str, prompt: str, schema: dict, *, model: str, context: str = "", effort: str | None = None) -> dict:
+def verdict(
+    rules: str, prompt: str, schema: dict[str, Any], *, model: str, context: str = "", effort: str | None = None
+) -> dict[str, Any]:
     """One structured answer: the response is JSON matching `schema`."""
     if backend() == "claude-code":
         args = ["--model", model, "--tools", "", "--system-prompt", rules]
@@ -159,20 +163,21 @@ def verdict(rules: str, prompt: str, schema: dict, *, model: str, context: str =
     )
     _check(resp)
     text = next((b.text for b in resp.content if b.type == "text"), "")
-    return json.loads(text)
+    found: dict[str, Any] = json.loads(text)
+    return found
 
 
 def research(
     rules: str,
     prompt: str,
-    schema: dict | None = None,
+    schema: dict[str, Any] | None = None,
     *,
     model: str,
     effort: str | None = None,
     max_searches: int = 10,
     max_tokens: int = 16000,
     timeout: float = 300,
-) -> dict | str:
+) -> dict[str, Any] | str:
     """Research with web search and fetch. Markdown back, or a dict matching `schema`.
 
     Structured outputs can't be combined with the citations web search adds, so a schema
@@ -181,7 +186,7 @@ def research(
     """
     if backend() == "claude-code":
         return _claude_code(["--model", model, *CC_WEB, "--append-system-prompt", rules], prompt, schema, timeout)
-    tools: list[dict] = [
+    tools: list[dict[str, Any]] = [
         {"type": "web_search_20260318", "name": "web_search", "max_uses": max_searches, "blocked_domains": BLOCKED},
         {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": max_searches, "blocked_domains": BLOCKED},
     ]
@@ -195,7 +200,7 @@ def research(
             }
         )
         prompt += "\n\nWhen you have finished, call the submit tool with your findings."
-    messages: list[dict] = [{"role": "user", "content": prompt}]
+    messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
     opts = _options(model, effort)
     container = None
     nudged = False

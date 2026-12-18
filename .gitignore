@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 # Your own settings; start from config.example.json
 config.json
+config.json.*.bak

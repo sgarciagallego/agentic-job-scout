@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Daily: find companies worth checking in full, from the career-ops employer registry.
+"""Find companies worth checking in full, from the career-ops employer registry.
 
 The registry (github.com/career-ops-hq/career-ops, folder employers/) lists tens of
-thousands of company job boards on the ATS types this pipeline reads. Every day this script
-checks each board not yet in companies.json, titles and locations only, and adds any board
-with a role the gate's title and location rules would keep. The daily run (an hour later)
-then polls those boards in full. Boards that didn't answer are skipped for a week, and the
+thousands of company job boards on the ATS types this pipeline reads. This script checks
+each board not yet in companies.json, titles and locations only, and adds any board with a
+role the gate's title and location rules would keep. run.py starts it before collecting,
+every `discover_every_days`, and then polls those boards in full. Boards that didn't answer are skipped for a week, and the
 registry itself is downloaded again once a week.
 
-  ./discover.py              sweep the registry (stops after 40 minutes; the rest wait a day)
-  ./discover.py --dry-run    sweep, but don't change companies.json
+  ./scout discover              sweep the registry (stops after 40 minutes; the rest wait a day)
+  ./scout discover --dry-run    sweep, but don't change companies.json
 
 Data credit, as the licences require: employer registry by career-ops contributors,
 CC BY 4.0 (https://github.com/career-ops-hq/career-ops/tree/main/employers). Some rows
@@ -22,16 +22,17 @@ import argparse
 import json
 import logging
 import os
-import re
 import subprocess
 import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Any
 
-from collect import SourceDownError, board, workday_search
-from common import HERE, config, get_json, load_state, save_state, setup_logging
+from .collect import SourceDownError, board, title_ok, workday_search
+from .common import COMPANIES, Config, config, get_json, load_state, save_state, setup_logging
+from .gate import Rules
 
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
 REFRESH_REGISTRY_DAYS = 7
@@ -55,7 +56,7 @@ CREDIT = "career-ops employer registry (CC BY 4.0)"
 log = logging.getLogger("discover")
 
 
-def registry():
+def registry() -> list[dict[str, str]]:
     """Shallow, sparse download of just the boards we can read."""
     tmp = Path(tempfile.mkdtemp(prefix="career-ops-registry-"))
 
@@ -77,22 +78,23 @@ def registry():
     return rows
 
 
-def cached_registry():
+def cached_registry() -> list[dict[str, str]]:
     """The registry rows, downloaded again when the copy in state/ is a week old."""
     reg = load_state("registry.json", {})
     if not reg or time.time() - reg.get("fetched", 0) > REFRESH_REGISTRY_DAYS * 86400:
         reg = {"fetched": time.time(), "rows": registry()}
         save_state("registry.json", reg)
-    return reg["rows"]
+    rows: list[dict[str, str]] = reg["rows"]
+    return rows
 
 
-def light(entry):
+def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]] | None:
     """Titles and locations only. Greenhouse without content keeps each call small."""
     if entry["ats"] == "workday":
         try:
             return [
                 {"title": j.get("title", ""), "loc": j.get("locationsText", "")}
-                for j in workday_search(entry["slug"], ("frontend", "front end", "react"))
+                for j in workday_search(entry["slug"], tuple(cfg["search_terms"][:4]))
             ]
         except (SourceDownError, ValueError):
             return None
@@ -103,7 +105,7 @@ def light(entry):
         return [{"title": j["title"], "loc": (j.get("location") or {}).get("name", "")} for j in d.get("jobs", [])]
     try:
         return board(entry)
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the board didn't answer; it's retried in a week
         return None
 
 
@@ -113,22 +115,17 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="report what would be added, change nothing")
     dry = parser.parse_args().dry_run
     cfg, t0 = config(), time.time()
-    inc, exc = re.compile(cfg["title_include"], re.I), re.compile(cfg["title_exclude"], re.I)
-    fe, exc_fe = re.compile(cfg["frontend_title"], re.I), re.compile(cfg["title_exclude_frontend"], re.I)
-    loc_ok = re.compile(
-        r"\b(uk|united kingdom|london|england|scotland|wales|europe|emea|remote|anywhere|worldwide|global)\b", re.I
-    )
+    loc_ok = Rules(cfg).location_ok  # the same places the gate accepts, your own locations_ok included
 
-    def keeps(j):
-        t = j["title"]
-        return inc.search(t) and not (exc_fe if fe.search(t) else exc).search(t) and loc_ok.search(j.get("loc") or "")
+    def keeps(j: dict[str, Any]) -> bool:
+        return title_ok(j["title"]) and bool(loc_ok.search(j.get("loc") or ""))
 
-    companies = json.loads((HERE / "companies.json").read_text())
+    companies = json.loads(COMPANIES.read_text())
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     status = load_state("registry_status.json", {})
     now = time.time()
 
-    def fresh_down(r: dict) -> bool:
+    def fresh_down(r: dict[str, Any]) -> bool:
         """Whether a board was down within the last RETRY_DOWN_DAYS, so it's skipped today."""
         s = status.get(f"{r['ats']}:{r['slug'].lower()}")
         return bool(s) and s["s"] == "down" and now - s["t"] < RETRY_DOWN_DAYS * 86400
@@ -139,12 +136,15 @@ def main() -> None:
     # time limit picks up where it stopped tomorrow instead of rechecking the same boards.
     rows.sort(key=lambda r: (status.get(f"{r['ats']}:{r['slug'].lower()}") or {"t": 0})["t"])
     log.info(
-        f"{len(every)} registry boards not in companies.json; checking {len(rows)} "
-        f"(skipping {len(every) - len(rows)} that didn't answer this week) ({time.time() - t0:.0f}s)"
+        "%d registry boards not in companies.json; checking %d (skipping %d that didn't answer this week) (%.0fs)",
+        len(every),
+        len(rows),
+        len(every) - len(rows),
+        time.time() - t0,
     )
 
-    def check(r):
-        jobs = light(r)
+    def check(r: dict[str, str]) -> tuple[dict[str, str], list[dict[str, Any]] | None, list[dict[str, Any]]]:
+        jobs = light(r, cfg)
         return r, jobs, [j for j in jobs or [] if keeps(j)]
 
     found, down, done = [], 0, 0
@@ -167,21 +167,34 @@ def main() -> None:
                     }
                 )
             if done % 2000 == 0:
-                log.info(f"  {done}/{len(rows)} checked, {len(found)} kept ({time.time() - t0:.0f}s)")
+                log.info("  %d/%d checked, %d kept (%.0fs)", done, len(rows), len(found), time.time() - t0)
     except TimeoutError:
-        log.info(f"  stopped at the time limit after {done} boards; the rest are checked tomorrow")
+        log.info("  stopped at the time limit after %d boards; the rest are checked next time", done)
     ex.shutdown(wait=False, cancel_futures=True)
     log.info(
-        f"checked {done} of {len(rows)}, {down} didn't answer, {len(found)} have a matching role ({time.time() - t0:.0f}s)"
+        "checked %d of %d, %d didn't answer, %d have a matching role (%.0fs)",
+        done,
+        len(rows),
+        down,
+        len(found),
+        time.time() - t0,
     )
+    if dry:  # a preview changes nothing, or the next run would think discovery had already run today
+        return
     save_state("registry_status.json", status)
     save_state("discover_last.json", {"date": time.strftime("%Y-%m-%d"), "checked": len(rows), "kept": found})
-    if not dry and found:
-        (HERE / "companies.json").write_text(json.dumps(companies + found, indent=0))
-        log.info(f"companies.json now has {len(companies) + len(found)} boards")
+    if found:
+        COMPANIES.write_text(json.dumps(companies + found, indent=0))
+        log.info("companies.json now has %d boards", len(companies) + len(found))
+
+
+def cli() -> None:
+    """main(), then exit at once: don't wait for any board still hanging past the time limit."""
+    main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":
-    main()
-    sys.stdout.flush()
-    os._exit(0)  # don't wait for any board still hanging past the time limit
+    cli()

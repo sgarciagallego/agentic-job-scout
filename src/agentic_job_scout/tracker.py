@@ -2,9 +2,9 @@
 """Write the Obsidian tracker: the Bases file, its CSS snippet and the property types.
 
 Usage:
-  ./tracker.py     run after changing views or columns
+  ./scout tracker     run after changing views or columns
 
-It overwrites `Job search tracker.base` (next to the Roles folder), the vault's
+It overwrites `Job search tracker.base` (in the tracker folder, next to Roles/), the vault's
 `job-tracker.css` snippet and the tracker's entries in `.obsidian/types.json`. It never
 touches the role notes.
 """
@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from common import config
+from . import places
+from .common import config
 
 STATUSES = ["Shortlisted", "Ready to apply", "Applied", "Interviewing", "Offer", "Rejected", "Not applying"]
 DONE = ["Applied", "Rejected", "Not applying", "Interviewing", "Offer"]
@@ -38,6 +39,8 @@ def flag(prop: str, css: str, label: str) -> str:
 
 
 FORMULAS = {
+    # Every role's note is called Index, so the role's name comes from its properties instead.
+    "role": 'file.asLink(note.company + ", " + note.role)',
     "listing_pill": pill("listing", "l"),
     "follow_up_due": 'if(note.follow_up && note.follow_up <= today(), html("<span class=\'jt-pill jt-due\'>Follow up</span>"), "")',
     "status_pill": pill("status", "s"),
@@ -51,15 +54,20 @@ FORMULAS = {
         ]
     ),
     "advert_link": 'if(note.advert, link(note.advert, "Open advert"), "")',
-    # "£60k to £85k", "Up to £75k" or "Unknown", from the pay_min and pay_max numbers.
-    "pay": (
-        'if(note.pay_max, if(note.pay_min, "£" + (note.pay_min / 1000).toFixed(0) + "k to £", "Up to £") '
-        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), "Unknown")'
-    ),
 }
 
+
+def pay_formula(symbol: str) -> str:
+    """'£60k to £85k', 'Up to £75k' or 'Unknown', from the pay_min and pay_max numbers."""
+    s = symbol.replace('"', "")
+    return (
+        f'if(note.pay_max, if(note.pay_min, "{s}" + (note.pay_min / 1000).toFixed(0) + "k to {s}", "Up to {s}") '
+        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), "Unknown")'
+    )
+
+
 COLUMN_NAMES = {
-    "file.name": "Role",
+    "formula.role": "Role",
     "formula.status_pill": "Status",
     "formula.mission_pill": "Mission",
     "formula.fit_pill": "Skills fit",
@@ -160,11 +168,12 @@ def view(
     return out
 
 
-def base_yaml(roles_folder: str) -> str:
+def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     """The whole .base file: filters, formulas, column names and the five views."""
     still_open = [f'note.status != "{s}"' for s in DONE]
-    y = ["filters:", "  and:", f"    - {q('file.inFolder(' + q(roles_folder) + ')')}", "formulas:"]
-    y += [f"  {k}: {q(v)}" for k, v in FORMULAS.items()]
+    y = ["filters:", "  and:", f"    - {q('file.inFolder(' + q(roles_folder) + ')')}"]
+    y += [f"    - {q('file.basename == ' + q('Index'))}", "formulas:"]
+    y += [f"  {k}: {q(v)}" for k, v in (FORMULAS | {"pay": pay_formula(symbol)}).items()]
     y += ["properties:"]
     for k, v in COLUMN_NAMES.items():
         y += [f"  {k}:", f"    displayName: {q(v)}"]
@@ -173,7 +182,7 @@ def base_yaml(roles_folder: str) -> str:
         "kanban",
         "Pipeline",
         [
-            "file.name",
+            "formula.role",
             "formula.fit_pill",
             "formula.flags",
             "formula.listing_pill",
@@ -189,7 +198,7 @@ def base_yaml(roles_folder: str) -> str:
         "table",
         "Open roles",
         [
-            "file.name",
+            "formula.role",
             "formula.status_pill",
             "formula.listing_pill",
             "formula.fit_pill",
@@ -209,7 +218,7 @@ def base_yaml(roles_folder: str) -> str:
     y += view(
         "table",
         "Applied",
-        ["file.name", "formula.status_pill", "note.applied", "note.remote", "formula.advert_link"],
+        ["formula.role", "formula.status_pill", "note.applied", "note.remote", "formula.advert_link"],
         filters=['note.status != "Shortlisted"', 'note.status != "Ready to apply"'],
         sort=[("note.applied", "DESC")],
     )
@@ -217,7 +226,7 @@ def base_yaml(roles_folder: str) -> str:
         "table",
         "Follow up",
         [
-            "file.name",
+            "formula.role",
             "formula.status_pill",
             "formula.follow_up_due",
             "note.applied",
@@ -233,7 +242,7 @@ def base_yaml(roles_folder: str) -> str:
         "table",
         "All roles",
         [
-            "file.name",
+            "formula.role",
             "formula.status_pill",
             "formula.fit_pill",
             "formula.mission_pill",
@@ -254,7 +263,10 @@ def base_yaml(roles_folder: str) -> str:
 def main() -> None:
     cfg = config()
     vault = Path(cfg["vault"])
-    (cfg["roles_dir"].parent / "Job search tracker.base").write_text(base_yaml(cfg["roles_folder"]))
+    cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
+    (cfg["tracker_dir"] / "Job search tracker.base").write_text(
+        base_yaml(cfg["roles_folder"], places.CURRENCIES[places.currency(cfg)]["symbol"])
+    )
     snippets = vault / ".obsidian" / "snippets"
     snippets.mkdir(parents=True, exist_ok=True)
     (snippets / "job-tracker.css").write_text(CSS)

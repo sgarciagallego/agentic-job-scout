@@ -10,38 +10,58 @@ their terms ban automated collection.
 import json
 import re
 import urllib.parse as up
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from typing import Any
 
-# Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs.
+# Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
+# ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from common import HERE, clean, config, get, get_json
+from . import places
+from .common import COMPANIES, Job, clean, config, get, get_json
+from .settings import matcher
 
 _cfg = config()
-_inc, _exc = re.compile(_cfg["title_include"], re.I), re.compile(_cfg["title_exclude"], re.I)
+_home = places.country(_cfg)
+_inc, _exc = matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
+_core, _core_exc = matcher(_cfg["core_titles"]), matcher(_cfg["core_title_exclude"])
+# What job feeds and search sites are asked for (config "search_terms").
+QUERIES: list[str] = list(_cfg["search_terms"])
 
 
 def title_ok(title: str) -> bool:
     """Whether a title could pass the gate; used to skip per-job detail calls for the rest."""
-    return bool(_inc.search(title)) and not _exc.search(title)
+    return bool(_inc.search(title)) and not (_core_exc if _core.search(title) else _exc).search(title)
 
 
-def job(src, co, title, loc, date, url, pay="", employment="", text=""):
-    return dict(
-        src=src,
-        co=(co or "").strip(),
-        title=(title or "").strip(),
-        loc=str(loc or ""),
-        date=str(date or "")[:10],
-        url=url or "",
-        pay=str(pay or ""),
-        employment=str(employment or ""),
-        text=clean(text),
-    )
+def job(
+    src: str,
+    co: Any,
+    title: Any,
+    loc: Any,
+    date: Any,
+    url: Any,
+    pay: Any = "",
+    employment: Any = "",
+    text: Any = "",
+) -> Job:
+    """One listing in the shared shape; every value from a board is coerced to text."""
+    return {
+        "src": src,
+        "co": (co or "").strip(),
+        "title": (title or "").strip(),
+        "loc": str(loc or ""),
+        "date": str(date or "")[:10],
+        "url": url or "",
+        "pay": str(pay or ""),
+        "employment": str(employment or ""),
+        "text": clean(text),
+    }
 
 
-def epoch(v):
+def epoch(v: Any) -> str:
     try:
         return datetime.fromtimestamp(int(v), UTC).date().isoformat()
     except (TypeError, ValueError):
@@ -55,28 +75,28 @@ class SourceDownError(Exception):
     """A source didn't answer, as opposed to answering with no jobs."""
 
 
-def must(url):
+def must(url: str) -> str:
     body = get(url)
     if body is None:
         raise SourceDownError(url)
     return body
 
 
-def must_json(url):
+def must_json(url: str) -> Any:
     d = get_json(url)
     if d is None:
         raise SourceDownError(url)
     return d
 
 
-def workday_search(slug, queries=("frontend", "front end", "react", "web developer")):
-    """Workday career sites have no full list endpoint for us, so search them for frontend terms.
+def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None) -> list[dict[str, Any]]:
+    """Workday career sites have no full list endpoint for us, so search them for your search_terms.
     slug is tenant/wdN/site, as in the career-ops registry. Raises SourceDownError if the site fails."""
     tenant, wd, site = slug.split("/")
     url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
-    found: dict[str, dict] = {}
+    found: dict[str, dict[str, Any]] = {}
     ok = False
-    for q in queries:
+    for q in queries or QUERIES[:4]:
         body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
         d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
         if d is None:
@@ -89,7 +109,7 @@ def workday_search(slug, queries=("frontend", "front end", "react", "web develop
     return [j for k, j in found.items() if k]
 
 
-def workday_date(posted):
+def workday_date(posted: str | None) -> str:
     """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date."""
     from datetime import date, timedelta
 
@@ -102,7 +122,7 @@ def workday_date(posted):
     return (date.today() - timedelta(days=int(m.group(1)))).isoformat() if m else ""
 
 
-def board(entry):
+def board(entry: dict[str, str]) -> list[Job]:
     ats, s = entry["ats"], entry["slug"]
     out = []
     if ats == "greenhouse":
@@ -265,7 +285,7 @@ def board(entry):
     elif ats == "teamtailor":
         body = must(f"https://{s}.teamtailor.com/jobs.rss")
         try:
-            for it in ElementTree.fromstring(body or "").iter("item"):
+            for it in ElementTree.fromstring(body or "").iter("item"):  # noqa: S314 - see the import
                 loc = " ".join(x.text or "" for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus")))
                 out.append(
                     job(
@@ -283,7 +303,7 @@ def board(entry):
     elif ats == "personio":
         body = must(f"https://{s}.jobs.personio.de/xml?language=en")
         try:
-            for p in ElementTree.fromstring(body or "").iter("position"):
+            for p in ElementTree.fromstring(body or "").iter("position"):  # noqa: S314 - see the import
                 combined = p.find("jobDescriptionCombined")
                 parts = (
                     combined.itertext() if combined is not None else (t for d in p.iter("value") for t in d.itertext())
@@ -354,9 +374,9 @@ JOB_LINK = re.compile(
 )
 
 
-def job_postings(html: str) -> list[dict]:
+def job_postings(html: str) -> list[dict[str, Any]]:
     """Every schema.org JobPosting in a page's JSON-LD, including inside lists and @graph."""
-    found: list[dict] = []
+    found: list[dict[str, Any]] = []
 
     def walk(node: object) -> None:
         if isinstance(node, list):
@@ -378,7 +398,7 @@ def job_postings(html: str) -> list[dict]:
     return found
 
 
-def posting_job(p: dict, page_url: str, company: str) -> dict:
+def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
     """One JobPosting as a listing."""
     org = p.get("hiringOrganization")
     co = (org.get("name") if isinstance(org, dict) else org) or company
@@ -414,7 +434,7 @@ def posting_job(p: dict, page_url: str, company: str) -> dict:
     )
 
 
-def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[dict]:
+def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     """Listings from a careers page that marks its jobs up with schema.org JobPosting.
 
     Reads the page itself, then up to `max_pages` job links on the same site, since many
@@ -437,22 +457,9 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[dict]
 
 # ---------- feeds and search APIs ----------
 
-QUERIES = [
-    "frontend engineer",
-    "front end developer",
-    "frontend developer",
-    "react developer",
-    "web developer",
-    "web engineer",
-    "next.js",
-    "typescript react",
-    "ui engineer",
-    "product engineer frontend",
-]
 
-
-def himalayas(q, page):
-    d = get_json(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country=GB&page={page}") or {}
+def himalayas(q: str, page: int) -> list[Job]:
+    d = get_json(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={_home['code']}&page={page}") or {}
     return [
         job(
             "himalayas",
@@ -469,8 +476,12 @@ def himalayas(q, page):
     ]
 
 
-def jobicy(tag):
-    d = get_json("https://jobicy.com/api/v2/remote-jobs?count=100&geo=uk" + (f"&tag={tag}" if tag else "")) or {}
+def jobicy(tag: str) -> list[Job]:
+    geo = f"&geo={_home['jobicy']}" if _home["jobicy"] else ""
+    d = (
+        get_json("https://jobicy.com/api/v2/remote-jobs?count=100" + geo + (f"&tag={up.quote(tag)}" if tag else ""))
+        or {}
+    )
     return [
         job(
             "jobicy",
@@ -489,7 +500,7 @@ def jobicy(tag):
     ]
 
 
-def remotive(_):
+def remotive(_: object) -> list[Job]:
     d = get_json("https://remotive.com/api/remote-jobs?category=software-dev") or {}
     return [
         job(
@@ -507,11 +518,11 @@ def remotive(_):
     ]
 
 
-def wwr(_):
+def wwr(_: object) -> list[Job]:
     body = get("https://weworkremotely.com/categories/remote-front-end-programming-jobs.rss")
     out = []
     try:
-        for it in ElementTree.fromstring(body or "").iter("item"):
+        for it in ElementTree.fromstring(body or "").iter("item"):  # noqa: S314 - see the import
             t = it.findtext("title") or ""
             co, _, title = t.partition(": ")
             out.append(
@@ -530,7 +541,7 @@ def wwr(_):
     return out
 
 
-def remoteok(_):
+def remoteok(_: object) -> list[Job]:
     d = get_json("https://remoteok.com/api")
     return [
         job(
@@ -549,7 +560,7 @@ def remoteok(_):
     ]
 
 
-def arbeitnow(_):
+def arbeitnow(_: object) -> list[Job]:
     out = []
     for page in (1, 2, 3):
         d = get_json(f"https://www.arbeitnow.com/api/job-board-api?page={page}") or {}
@@ -570,7 +581,7 @@ def arbeitnow(_):
     return out
 
 
-def hn_hiring(_):
+def hn_hiring(_: object) -> list[Job]:
     """The latest Hacker News "Who is hiring?" thread, via the Algolia HN API."""
     s = (
         get_json("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring")
@@ -611,10 +622,10 @@ def hn_hiring(_):
     return out
 
 
-def workable_search(q):
+def workable_search(q: str) -> list[Job]:
     out, tok = [], None
     for _ in range(4):
-        u = f"https://jobs.workable.com/api/v1/jobs?query={up.quote(q)}&location=United%20Kingdom" + (
+        u = f"https://jobs.workable.com/api/v1/jobs?query={up.quote(q)}&location={up.quote(_home['name'])}" + (
             f"&pageToken={up.quote(tok)}" if tok else ""
         )
         d = get_json(u) or {}
@@ -639,27 +650,31 @@ def workable_search(q):
     return out
 
 
-def collect(extra=()):
-    companies = json.loads((HERE / "companies.json").read_text())
+Task = tuple[Callable[[Any], list[Job]], Any]
+
+
+def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, dict[str, Any]]]:
+    """Every listing from the company boards, feeds and search sites, and each source's health."""
+    companies: list[dict[str, str]] = json.loads(COMPANIES.read_text())
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
-    tasks = [(board, c) for c in companies]
+    tasks: list[Task] = [(board, c) for c in companies]
     tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
-    tasks += [(jobicy, t) for t in ("", "react", "frontend", "javascript", "typescript", "next.js")]
+    tasks += [(jobicy, t) for t in ("", *QUERIES[:5])]
     tasks += [(remotive, None), (wwr, None), (remoteok, None), (arbeitnow, None), (hn_hiring, None)]
     tasks += [(workable_search, q) for q in QUERIES[:7]]
 
-    def name(t):
+    def name(t: Task) -> str:
         a = t[1]
         if isinstance(a, dict):
             return f"{a['ats']}:{a['slug']}"
         return f"{t[0].__name__ if hasattr(t[0], '__name__') and t[0].__name__ != '<lambda>' else 'himalayas'}:{a}"
 
-    def run(t):
+    def run(t: Task) -> tuple[str, list[Job], bool]:
         try:
             out = t[0](t[1])
             return name(t), out, True
-        except Exception:  # one bad source never stops the run
+        except Exception:  # noqa: BLE001 - one bad source never stops the run
             return name(t), [], False
 
     with ThreadPoolExecutor(24) as ex:
@@ -669,6 +684,10 @@ def collect(extra=()):
     return [j for j in jobs if j["url"] and j["title"]], health
 
 
-if __name__ == "__main__":
+def main() -> None:
     jobs, health = collect()
     print(f"{len(jobs)} listings, {sum(not h['ok'] for h in health.values())} sources down")
+
+
+if __name__ == "__main__":
+    main()

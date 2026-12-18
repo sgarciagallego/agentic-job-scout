@@ -29,10 +29,11 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from typing import Any
 
-from collect import board
-from common import HERE, USER_AGENT, Job, key, load_state, save_state
-from liveness import BOARD, slug_of
+from .collect import board
+from .common import COMPANIES, USER_AGENT, Job, is_web, key, load_state, save_state
+from .liveness import BOARD, slug_of
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ UNREAD = {
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):  # a redirect means "no such company" on these platforms
+    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:  # a redirect means "no such company" here
         return None
 
 
@@ -62,12 +63,15 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 def status(url: str, timeout: float = 15) -> int | None:
     """The HTTP status of a URL without following redirects, or None if it can't be reached."""
+    if not is_web(url):
+        return None
     try:
-        with _opener.open(urllib.request.Request(url, headers=USER_AGENT), timeout=timeout) as r:
-            return r.status
+        with _opener.open(urllib.request.Request(url, headers=USER_AGENT), timeout=timeout) as r:  # noqa: S310 - is_web
+            code: int = r.status
+            return code
     except urllib.error.HTTPError as e:
         return e.code
-    except Exception:
+    except Exception:  # noqa: BLE001 - unreachable for any reason means "can't tell"
         return None
 
 
@@ -82,7 +86,7 @@ def unread_platform(company: str) -> str | None:
     return None
 
 
-def ats_of(url: str) -> dict | None:
+def ats_of(url: str) -> dict[str, Any] | None:
     """The {ats, slug} board an advert URL belongs to, or None if it isn't a known ATS."""
     for pat, ats in BOARD:
         if m := re.search(pat, url or "", re.I):
@@ -106,14 +110,14 @@ def same_role(a: Job, b: Job) -> bool:
     return bool(ta) and (ta == tb or ta in tb or tb in ta)
 
 
-def find_direct(j: Job) -> tuple[Job | None, dict | None]:
+def find_direct(j: Job) -> tuple[Job | None, dict[str, Any] | None]:
     """The employer's own posting of a board listing, and the board it's on."""
     for slug in slug_guesses(j["co"]):
         for ats in PROBE_ATS:
             entry = {"ats": ats, "slug": slug}
             try:
                 jobs = board(entry)
-            except Exception:  # a guessed slug that doesn't exist is the normal case
+            except Exception:  # noqa: BLE001, S112 - a guessed slug that doesn't exist is the normal case
                 continue
             if not jobs:
                 continue
@@ -132,7 +136,7 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
     misses: dict[str, str] = load_state("direct_misses.json", {})
     cutoff = (date.today() - timedelta(days=MISS_DAYS)).isoformat()
     misses = {k: v for k, v in misses.items() if v >= cutoff}
-    found_boards: list[dict] = []
+    found_boards: list[dict[str, Any]] = []
     todo = []
     for j in jobs:
         if j["src"] not in BOARD_SOURCES:
@@ -168,13 +172,13 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
     return only
 
 
-def remember_board_only(jobs: list[Job], workers: int = 8) -> dict:
+def remember_board_only(jobs: list[Job], workers: int = 8) -> dict[str, Any]:
     """Record board-only companies in state/board_only.json, checking them for unread platforms.
 
     Only the last HISTORY_DAYS are kept, day by day. A company with no platform found is
     checked again after MISS_DAYS, so one failed check doesn't hide its platform for good.
     """
-    history: dict[str, dict] = load_state("board_only.json", {})
+    history: dict[str, dict[str, Any]] = load_state("board_only.json", {})
     today = date.today()
     cutoff = (today - timedelta(days=HISTORY_DAYS)).isoformat()
     recheck = (today - timedelta(days=MISS_DAYS)).isoformat()
@@ -213,9 +217,9 @@ def coverage(batch: list[Job]) -> dict[str, int]:
     }
 
 
-def add_boards(entries: list[dict]) -> int:
+def add_boards(entries: list[dict[str, Any]]) -> int:
     """Add boards to companies.json if they aren't there yet. Returns how many were added."""
-    path = HERE / "companies.json"
+    path = COMPANIES
     companies = json.loads(path.read_text())
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     new = []

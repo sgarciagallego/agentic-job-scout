@@ -22,7 +22,9 @@ More detail lives in `docs/`:
 - [`docs/applications.md`](docs/applications.md): drafting an application, the rules every application follows, and what the checks test.
 - [`docs/configuration.md`](docs/configuration.md): every setting in `config.json`, in plain words.
 
-## How it works
+<a id="how-it-works"></a>
+
+## 🏗️ How it works
 
 | # | Stage | Who | What happens |
 |---|---|---|---|
@@ -39,7 +41,9 @@ More detail lives in `docs/`:
 
 Stages 0 to 5 run on their own, on the days and at the times you choose. See [`docs/how-it-works.md`](docs/how-it-works.md) for each stage in full.
 
-## Prerequisites
+<a id="prerequisites"></a>
+
+## 📦️ Prerequisites
 
 You need three things:
 
@@ -57,7 +61,9 @@ Optional:
 - `libnotify` (`notify-send`), for a desktop alert after each run.
 - Node.js and the technical-storyteller plugin for Claude Code, for an extra prose check on cover letters. Without them that one check is skipped.
 
-## Quick start
+<a id="quick-start"></a>
+
+## 🚀 Quick start
 
 Setup takes about five minutes. Filling in your evidence takes longer, and matters most.
 
@@ -68,7 +74,7 @@ Setup takes about five minutes. Filling in your evidence takes longer, and matte
    cd ~/Projects/agentic-job-scout
    ```
 
-   Any folder works. The examples below assume this one.
+   Any folder works; the examples below assume this one.
 
 2. **Run the setup.** It asks plain questions (press Enter for the defaults): who you are, where you live, the job titles you want, what you're best at, where your notes, master CV and tailored documents go, and when to run. Then it checks your tools, writes `config.json`, creates your folders and an `Evidence.md` to fill in, and offers to schedule the runs.
 
@@ -96,7 +102,9 @@ For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip inst
 
 In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the status pills. `./scout tracker` rewrites the tracker views if you change them.
 
-## Daily use
+<a id="daily-use"></a>
+
+## 🚸 Daily use
 
 1. **After each run** a notification says how many roles were added. Open the tracker's **Pipeline** view.
 2. **Read each new role.** Its `Index` note has the fit, pay and gaps; `Ad` has the advert word for word; `Research` has the company's mission, values, culture, benefits and what employees say. Pills show skills fit, "Needs a look" (a soft gap Claude wasn't sure about), "Advert changed" and "Researched".
@@ -121,7 +129,9 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 
 Role notes have `follow_up` (a date), `contact` and `referral` properties. About three weeks is a sensible default for `follow_up`: shortlisted candidates wait 19 days on average for a first interview. The **Follow up** view lists Applied and Interviewing roles by that date, with an orange pill once it's due. Referrals matter: at Ashby's customers, 40% of referred candidates reach interview against 3% of cold applicants, so note anyone you know at the company in `contact`.
 
-## Commands
+<a id="commands"></a>
+
+## 🔨 Commands
 
 Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. If you'd rather have a command on your `PATH`, `pip install -e .` adds `job-scout`, which takes the same commands (install it editable: settings, state and runs stay in this folder).
 
@@ -142,7 +152,9 @@ Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. 
 | `./scout tracker` | Rewrite the tracker views, CSS snippet and property types |
 | `./scout migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
 
-## Configuration
+<a id="configuration"></a>
+
+## 🔧 Configuration
 
 Your settings live in `config.json`, not in the code. It's kept out of git: `./scout init` writes it from `config.example.json`, which has no one's personal details in it. Every run checks it first. Anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix, so a typo can't switch a rule off without you knowing. The settings you're most likely to change:
 
@@ -159,7 +171,9 @@ Your settings live in `config.json`, not in the code. It's kept out of git: `./s
 
 Everything else is in [`docs/configuration.md`](docs/configuration.md). What counts as a fit comes from your `Evidence.md`: keep it up to date and the review stays honest.
 
-## Operations
+<a id="operations"></a>
+
+## 🩺 Operations
 
 - **Schedule:** one timer, written by `./scout schedule` from `run_days` and `run_times` (`Persistent=true`). Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for a job board to answer, because Wi-Fi takes a few seconds to come back after sleep.
@@ -176,7 +190,9 @@ systemctl --user start agentic-job-scout.service     # run now in the background
 tail -50 runs/pipeline.log                           # what the last timed run did
 ```
 
-## Troubleshooting
+<a id="troubleshooting"></a>
+
+## 🐛 Troubleshooting
 
 | Problem | What to check |
 |---|---|
@@ -190,7 +206,9 @@ tail -50 runs/pipeline.log                           # what the last timed run d
 | Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
 | A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: update its entry in `data/companies.json`. |
 
-## Development
+<a id="development"></a>
+
+## 🧑‍💻 Development
 
 `runs/`, `state/`, `.venv/` and your `config.json` aren't tracked.
 
@@ -215,9 +233,12 @@ pre-commit install
 - **After changing a rule or the review prompt,** run both test commands.
 - **When the pipeline gets a role wrong,** add the listing from `runs/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
 - **Layout:** the code is one package in `src/agentic_job_scout/` (the src layout), with `cli.py` mapping each `./scout` command to a module. `./scout` only puts `src/` on the import path, so nothing needs installing to run or test it.
+- **README headings** each start with the [gitmoji](https://gitmoji.dev) whose meaning fits the section: 🔧 for configuration, 🐛 for troubleshooting, 📄 for the licence. A new section takes one the same way, with an `<a id>` anchor above it so the contents links don't depend on the emoji.
 - **To add a company,** add its board to `data/companies.json` (see [`docs/configuration.md`](docs/configuration.md#datacompaniesjson)).
 
-## Data sources and terms
+<a id="data-sources-and-terms"></a>
+
+## 🗃️ Data sources and terms
 
 - **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
@@ -225,6 +246,8 @@ pre-commit install
 
 If your application PDFs carry anything private, such as a password to your portfolio or your home address, don't upload or share them anywhere except the application itself.
 
-## Licence
+<a id="licence"></a>
+
+## 📄 Licence
 
 The code is under the [MIT licence](LICENCE). The company lists in `data/` keep their own licences, given in [Data sources and terms](#data-sources-and-terms).

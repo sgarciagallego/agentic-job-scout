@@ -13,6 +13,11 @@ through a job board, so for each board listing that passes the gate:
 
 Failed lookups are cached for a week in state/direct_misses.json, so the same company
 isn't probed every day.
+
+To show what the pipeline can't see, a board-only company is also checked against hiring
+platforms the pipeline can't read yet (UNREAD), and every board-only company is kept in
+state/board_only.json with the days it was seen. The run note reports both, with a
+coverage figure from `coverage`.
 """
 
 from __future__ import annotations
@@ -20,11 +25,13 @@ from __future__ import annotations
 import json
 import logging
 import re
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 from collect import board
-from common import HERE, Job, key, load_state, save_state
+from common import HERE, USER_AGENT, Job, key, load_state, save_state
 from liveness import BOARD, slug_of
 
 log = logging.getLogger(__name__)
@@ -33,6 +40,46 @@ log = logging.getLogger(__name__)
 BOARD_SOURCES = {"himalayas", "jobicy", "remotive", "wwr", "remoteok", "arbeitnow", "hn", "workable-search"}
 PROBE_ATS = ("ashby", "greenhouse", "lever", "workable", "recruitee", "teamtailor", "personio", "pinpoint", "hibob")
 MISS_DAYS = 7
+HISTORY_DAYS = 30
+
+# Hiring platforms the pipeline can't read yet, with a page that answers 200 only when the
+# company has an account there (checked against real and made-up companies). Platforms that
+# answer the same either way (BambooHR, Homerun, Factorial) or block scripts (Rippling)
+# can't be detected like this, so they're left out.
+UNREAD = {
+    "Join": "https://join.com/companies/{slug}",
+    "Jobvite": "https://jobs.jobvite.com/{slug}/jobs",
+}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # a redirect means "no such company" on these platforms
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
+def status(url: str, timeout: float = 15) -> int | None:
+    """The HTTP status of a URL without following redirects, or None if it can't be reached."""
+    try:
+        with _opener.open(urllib.request.Request(url, headers=USER_AGENT), timeout=timeout) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:
+        return None
+
+
+def unread_platform(company: str) -> str | None:
+    """'Join: https://join.com/companies/acme' if the company seems to post on a platform we can't read."""
+    slugs = slug_guesses(company)[:2]  # the full name only: a first word alone matches other companies
+    for name, template in UNREAD.items():
+        for slug in slugs:
+            url = template.format(slug=slug)
+            if status(url) == 200:
+                return f"{name}: {url}"
+    return None
 
 
 def ats_of(url: str) -> dict | None:
@@ -116,7 +163,42 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
             misses[j["co"].lower()] = date.today().isoformat()
     save_state("direct_misses.json", misses)
     add_boards(found_boards)
-    return [j for j in jobs if j.get("board_only")]
+    only = [j for j in jobs if j.get("board_only")]
+    remember_board_only(only, workers)
+    return only
+
+
+def remember_board_only(jobs: list[Job], workers: int = 8) -> dict:
+    """Record board-only companies in state/board_only.json, checking new ones for unread platforms."""
+    history: dict[str, dict] = load_state("board_only.json", {})
+    cutoff = (date.today() - timedelta(days=HISTORY_DAYS)).isoformat()
+    history = {k: v for k, v in history.items() if v["last"] >= cutoff}
+    new = list({j["co"].lower(): j for j in jobs if j["co"].lower() not in history}.values())
+    with ThreadPoolExecutor(workers) as ex:
+        platforms = dict(
+            zip([j["co"].lower() for j in new], ex.map(lambda j: unread_platform(j["co"]), new), strict=True)
+        )
+    today = date.today().isoformat()
+    for j in jobs:
+        h = history.setdefault(
+            j["co"].lower(), {"name": j["co"], "first": today, "days": [], "platform": platforms.get(j["co"].lower())}
+        )
+        if today not in h["days"]:
+            h["days"].append(today)
+        h.update(last=today, title=j["title"], url=j["url"], src=j["src"])
+        if h.get("platform"):
+            j["platform"] = h["platform"]
+    save_state("board_only.json", history)
+    return history
+
+
+def coverage(batch: list[Job]) -> dict[str, int]:
+    """How today's roles were found: on an employer's board, on a job board and also direct, or only on a job board."""
+    return {
+        "employer": sum(1 for j in batch if j["src"] not in BOARD_SOURCES and not j.get("via")),
+        "board_and_direct": sum(1 for j in batch if j.get("via")),
+        "board_only": sum(1 for j in batch if j.get("board_only")),
+    }
 
 
 def add_boards(entries: list[dict]) -> int:

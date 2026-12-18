@@ -234,6 +234,8 @@ def main() -> None:
         "edited": [j for j in batch if j.get("edited")],
         "changed": changed,
         "board_only": [j for j in board_only if j in to_add],
+        "coverage": direct.coverage(batch),
+        "board_only_history": load_state("board_only.json", {}),
     }
     write_run_note(cfg, stats, added, left_out, borderline)
     calibrate.write(cfg)

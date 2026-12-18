@@ -46,6 +46,16 @@ After changing a rule or the review prompt, run `python3 -m unittest` and `JOB_P
 | `research_model`, `research_effort` | Optional: the model and effort for company research. They default to `review_model` and the model's default effort. |
 | `keep_run_files_days` | Days to keep daily listings and discards files (7). Verdicts are kept for calibration. |
 
+## Check by hand
+
+`manual_check` lists careers pages the pipeline can't read, such as sites built in JavaScript with no job feed. The run note links them every day so they're checked on purpose:
+
+```json
+"manual_check": [
+  {"name": "Example Ltd", "url": "https://example.com/jobs", "note": "search for frontend"}
+]
+```
+
 ## Watchlist
 
 `watchlist` is a list of companies to check every run, whatever careers site they use:

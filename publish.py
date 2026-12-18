@@ -111,6 +111,11 @@ def write_note(job: Job, cfg: Config) -> Path | None:
         eligibility.append(
             f"- **Found on:** {job['src']} only. No posting found on the employer's own careers page: "
             "look for one before applying, as applying direct tends to work better."
+            + (
+                f" They seem to post on {job['platform']}, which the pipeline can't read yet."
+                if job.get("platform")
+                else ""
+            )
         )
     body = [
         f"# {company_of(job)}: {job['title']}",
@@ -158,6 +163,58 @@ def write_note(job: Job, cfg: Config) -> Path | None:
     return path
 
 
+def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
+    """The run note's Coverage section: how today's roles were found, and what the pipeline can't see."""
+    c = stats.get("coverage") or {}
+    total = sum(c.values())
+    lines = ["## Coverage", ""]
+    if total:
+        seen_direct = c["employer"] + c["board_and_direct"]
+        lines += [
+            f"Of the {total} roles that passed the rules today, {seen_direct} ({seen_direct * 100 // total}%) were on an "
+            f"employer's own board the pipeline reads ({c['employer']} found there, {c['board_and_direct']} found on a "
+            f"job board and then matched), and {c['board_only']} were only on job boards. A falling share means "
+            "employers are posting where the pipeline can't look.",
+            "",
+        ]
+    history = sorted(
+        (stats.get("board_only_history") or {}).values(), key=lambda h: (-len(h["days"]), h["name"].lower())
+    )
+    if history:
+        lines += [
+            "### Only seen on job boards (last 30 days)",
+            "",
+            "Find where these employers post. If it's a careers page, add it to `watchlist`; if it's a platform "
+            "the pipeline can't read, it's a candidate for a new reader.",
+            "",
+        ]
+        for h in history[:15]:
+            where = f"posts on {h['platform']}" if h.get("platform") else "platform unknown"
+            days = len(h["days"])
+            lines.append(
+                f"- **{h['name']}**, {days} day{'s' * (days != 1)}; latest [{h['title']}]({h['url']}); {where}"
+            )
+        counts: dict[str, int] = {}
+        for h in history:
+            if h.get("platform"):
+                name = h["platform"].split(":")[0]
+                counts[name] = counts.get(name, 0) + 1
+        if counts:
+            lines += [
+                "",
+                "Platforms the pipeline can't read yet, by employers seen on them: "
+                + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
+                + ".",
+            ]
+        lines.append("")
+    if cfg.get("manual_check"):
+        lines += ["### Check by hand", "", "Careers pages the pipeline can't read:", ""]
+        lines += [
+            f"- [{m['name']}]({m['url']})" + (f": {m['note']}" if m.get("note") else "") for m in cfg["manual_check"]
+        ] + [""]
+    return lines
+
+
 def write_run_note(
     cfg: Config, stats: dict[str, Any], added: list[Path], near: list[Job], borderline: list[Job] | tuple = ()
 ) -> Path:
@@ -198,6 +255,7 @@ def write_run_note(
             "",
         ]
         lines += [f"- [[{note_name(j)}]] ({j['src']})" for j in stats["board_only"]] + [""]
+    lines += coverage_lines(cfg, stats)
     if stats.get("edited"):
         lines += ["## Reviewed again after an edit", ""]
         lines += [

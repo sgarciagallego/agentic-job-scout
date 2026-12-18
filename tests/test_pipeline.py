@@ -167,6 +167,47 @@ class NoteWithResearch(unittest.TestCase):
 
 
 class DirectPostings(unittest.TestCase):
+    def test_unread_platform_needs_a_200_for_the_full_name(self) -> None:
+        from unittest import mock
+
+        import direct
+
+        def fake(url: str, timeout: float = 15) -> int:
+            return 200 if url == "https://join.com/companies/save-my-exams" else 404
+
+        with mock.patch.object(direct, "status", side_effect=fake) as st:
+            self.assertEqual(direct.unread_platform("Save My Exams"), "Join: https://join.com/companies/save-my-exams")
+        self.assertFalse(any(c.args[0].endswith("/save") for c in st.call_args_list))  # no first-word guess
+
+    def test_board_only_history_counts_days_and_coverage_adds_up(self) -> None:
+        from unittest import mock
+
+        import direct
+        from publish import coverage_lines
+
+        store: dict = {}
+        jobs = [
+            listing(src="himalayas", co="Acme", board_only=True),
+            listing(src="himalayas", co="Beta", via="himalayas", direct=True),
+            listing(src="ashby", co="Gamma"),
+        ]
+        with (
+            mock.patch.object(direct, "load_state", side_effect=lambda n, d: store.get(n, d)),
+            mock.patch.object(direct, "save_state", side_effect=lambda n, v: store.__setitem__(n, v)),
+            mock.patch.object(direct, "unread_platform", return_value="Join: https://join.com/companies/acme"),
+        ):
+            direct.remember_board_only([jobs[0]])
+            direct.remember_board_only([jobs[0]])  # the same day twice counts once
+        h = store["board_only.json"]["acme"]
+        self.assertEqual(len(h["days"]), 1)
+        self.assertEqual(jobs[0]["platform"], "Join: https://join.com/companies/acme")
+        cov = direct.coverage(jobs)
+        self.assertEqual(cov, {"employer": 1, "board_and_direct": 1, "board_only": 1})
+        text = "\n".join(coverage_lines(CFG, {"coverage": cov, "board_only_history": store["board_only.json"]}))
+        self.assertIn("2 (66%)", text)
+        self.assertIn("**Acme**, 1 day;", text)
+        self.assertIn("Join 1", text)
+
     def test_hibob_board_reads_the_job_ad_feed(self) -> None:
         from unittest import mock
 

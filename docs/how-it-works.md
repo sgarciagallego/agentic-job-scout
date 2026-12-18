@@ -25,9 +25,18 @@ Pulls every listing from:
 Applying on the employer's own careers page tends to get more replies than applying through a job board. So after the gate, each listing found on a board or feed is checked:
 
 1. If the board already links to the employer's ATS, that link is kept.
-2. Otherwise the company's board is looked for on Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio and Pinpoint, using slugs guessed from its name. If the same role is there, the listing switches to that posting and its advert.
+2. Otherwise the company's board is looked for on Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob, using slugs guessed from its name. If the same role is there, the listing switches to that posting and its advert.
 3. A board where the role was found is added to `companies.json`, so the company's later roles come direct.
 4. A role with no direct posting keeps the board link. Its note says so, and the run note lists it under "Only on job boards". Companies with no direct posting aren't looked up again for a week (`state/direct_misses.json`).
+
+### Coverage: what the pipeline can't see
+
+No crawler sees every job, so the run note's **Coverage** section measures the gap instead of hiding it:
+
+- **Coverage share:** of the roles that passed the rules, how many were on an employer's board the pipeline reads, either found there or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline can't look.
+- **Only seen on job boards (last 30 days):** each board-only company, with how many days it's been seen and its latest role (`state/board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
+- **Platforms the pipeline can't read yet:** each new board-only company is checked against Join and Jobvite, which can be read for whether a company has an account. A platform that keeps coming up is the next reader to write. Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they can't be detected this way.
+- **Check by hand:** the careers pages in `manual_check` in `config.json`, for sites no reader can handle (micro1's is one).
 
 Boards can't say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Text hidden in an advert (invisible styles, zero-width characters) is removed so it can't steer the review.
 

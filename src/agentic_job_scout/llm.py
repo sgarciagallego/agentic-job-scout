@@ -74,7 +74,14 @@ def backend() -> str:
 # The daily timer starts with a bare PATH. Add Node (from nvm, if that's where it is) so
 # Claude Code's plugin hooks can run instead of failing noisily.
 _node = sorted(str(p) for p in (Path.home() / ".nvm/versions/node").glob("*/bin"))
-ENV = dict(os.environ, PATH=os.pathsep.join([*_node[-1:], os.environ.get("PATH", "/usr/bin:/bin")]))
+# JOB_SCOUT_HEADLESS marks every claude -p this starts, so the project's own Claude Code hooks
+# (.claude/hooks/) do nothing inside it. Without it, a headless run in this folder fires the Stop
+# hook, which runs the tests, which can start more headless runs, without end.
+ENV = dict(
+    os.environ,
+    PATH=os.pathsep.join([*_node[-1:], os.environ.get("PATH", "/usr/bin:/bin")]),
+    JOB_SCOUT_HEADLESS="1",
+)
 CC_COMMON = ["--strict-mcp-config", "--no-session-persistence"]
 CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch"]
 

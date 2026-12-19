@@ -12,6 +12,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 |---|---|
 | Every check, as the commit hook runs them | `pre-commit run --all-files` |
 | All tests | `python3 -m unittest` |
+| All tests, as an agent runs them (capped, so a runaway only kills its own scope) | `systemd-run --user --scope -p MemoryMax=3G -p TasksMax=150 timeout 150 python3 -m unittest` |
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
@@ -93,6 +94,7 @@ floor = 60000
 - `config()` returns the settings plus derived paths (`tracker_dir`, `roles_dir`, `runs_dir`, `apps_dir`). Check raw settings with `settings.problems()` on the file's contents, not on `config()`'s result, or the derived paths are reported as unknown settings.
 - Every command except `./scout init` stops while the project still has an old `state/` or `runs/` folder, until init moves it. That's deliberate: a run from empty folders would review every advert again.
 - In `prompts/review.md`, the field names Claude is asked for are fixed by `SCHEMA` in `review.py` (and `LIGHT_SCHEMA` in `research.py` for research). Rename one in both places or the answer won't parse.
+- Nothing in the default test run may reach Claude. `GoldenReview` (`tests/test_review.py`) is skipped unless `JOB_PIPELINE_REVIEW` is set, and `llm.py` sets `JOB_SCOUT_HEADLESS=1` on every `claude -p`, which makes the Stop hook exit at once. Without both, a headless run fires the hook, the hook runs the tests, and the tests start more runs: one run reached 514 `claude` processes and ran the machine out of memory. Keep a class's decorators with it when moving tests.
 - `tests/__init__.py` sets `JOB_SCOUT_CONFIG` and the XDG variables, so run tests through `python3 -m unittest`, never by running a test file with `python3` directly.
 - TOML format-on-save is off in `.vscode/settings.json`: the formatter's layout differs from `build_reference.py`'s, and a test compares them.
 

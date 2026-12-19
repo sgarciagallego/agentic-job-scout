@@ -8,13 +8,24 @@
 # it can never loop.
 
 set -u
+# Started by the pipeline itself (llm.py sets this on every claude -p): never run the checks there.
+# The checks run the tests, and a test that reached Claude would start more runs, each firing this
+# hook again. stop_hook_active below only stops one session looping on itself, not that.
+[ -n "${JOB_SCOUT_HEADLESS:-}" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 
 input=$(cat)
 command -v pre-commit >/dev/null 2>&1 || exit 0
 [ -n "$(git status --porcelain 2>/dev/null)" ] || exit 0
 
-output=$(pre-commit run --all-files 2>&1) && exit 0
+# Capped, so if anything ever spawns out of control only this scope is killed, not the desktop.
+# Without systemd-run (no user systemd), the checks run uncapped.
+if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
+    checks=(systemd-run --user --scope -q -p MemoryMax=3G -p TasksMax=150 timeout 280 pre-commit run --all-files)
+else
+    checks=(pre-commit run --all-files)
+fi
+output=$("${checks[@]}" 2>&1) && exit 0
 
 # Only the hooks that failed, and what they said, to keep the message short.
 failed=$(printf '%s\n' "$output" | grep -v -E '\.(Passed|Skipped)$' | tail -n 60)

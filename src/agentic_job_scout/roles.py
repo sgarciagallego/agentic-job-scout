@@ -37,8 +37,9 @@ def folder_name(company: str, title: str, where: str) -> str:
     name = f"{company}, {title}"
     if where and not re.search(rf"(?<!\w){re.escape(where)}(?!\w)", title, re.I):
         name += f" - {where}"
-    # Cut first, then trim: a cut can leave a trailing space or dot, which Windows and some sync tools reject.
-    return UNSAFE.sub("", name)[:120].strip().rstrip(". ")
+    # Removing a character can leave two spaces ("Next.js / TypeScript"), so close those up. Cut first,
+    # then trim: a cut can leave a trailing space or dot, which Windows and some sync tools reject.
+    return re.sub(r"\s{2,}", " ", UNSAFE.sub("", name))[:120].strip().rstrip(". ")
 
 
 def index_notes(cfg: Config) -> list[Path]:

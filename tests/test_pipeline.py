@@ -272,7 +272,8 @@ class DirectPostings(unittest.TestCase):
         cov = direct.coverage(jobs)
         self.assertEqual(cov, {"employer": 1, "board_and_direct": 1, "board_only": 1})
         text = "\n".join(coverage_lines(CFG, {"coverage": cov, "board_only_history": store["board_only.json"]}))
-        self.assertIn("2 (66%)", text)
+        self.assertIn("2 (66%) were on", text)
+        self.assertIn("and 1 was only on job boards", text)
         self.assertIn("**Acme**, 1 day;", text)
         self.assertIn("Join 1", text)
         self.assertIn("Not measured", "\n".join(coverage_lines(CFG, {"coverage": None})))
@@ -1132,6 +1133,12 @@ class Setup(unittest.TestCase):
                 init.backup(path)
             backups = sorted(p.read_text() for p in Path(tmp).glob("config.toml.*.bak"))
         self.assertEqual(backups, ["v = 1\n", "v = 2\n"])
+
+    def test_removed_characters_leave_no_double_spaces(self) -> None:
+        from agentic_job_scout import roles
+
+        name = roles.folder_name("Wansom AI", "Senior Full-Stack Engineer (Next.js / TypeScript)", "Worldwide")
+        self.assertEqual(name, "Wansom AI, Senior Full-Stack Engineer (Next.js TypeScript) - Worldwide")
 
     def test_long_folder_names_never_end_in_a_space_or_dot(self) -> None:
         from agentic_job_scout import roles

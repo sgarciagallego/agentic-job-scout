@@ -201,12 +201,17 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
     total = sum(c.values())
     if total:
         seen_direct = c["employer"] + c["board_and_direct"]
+
+        def were(n: int) -> str:
+            return "was" if n == 1 else "were"
+
         lines += [
             (
-                f"Of the {total} roles that passed the rules today, {seen_direct} ({seen_direct * 100 // total}%) were "
-                f"on an employer's own board the pipeline reads ({c['employer']} found there, {c['board_and_direct']} "
-                f"found on a job board and then matched), and {c['board_only']} were only on job boards. A falling "
-                "share means employers are posting where the pipeline can't look."
+                f"Of the {total} role{'s' if total != 1 else ''} that passed the rules today, {seen_direct} "
+                f"({seen_direct * 100 // total}%) {were(seen_direct)} on an employer's own board the pipeline reads "
+                f"({c['employer']} found there, {c['board_and_direct']} found on a job board and then matched), and "
+                f"{c['board_only']} {were(c['board_only'])} only on job boards. A falling share means employers are "
+                "posting where the pipeline can't look."
             ),
             "",
         ]

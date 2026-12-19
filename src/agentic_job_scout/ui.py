@@ -137,6 +137,18 @@ def item(text: str) -> None:
     print(textwrap.fill(text, width(), initial_indent=f"  {mark} ", subsequent_indent="    "))
 
 
+def pairs(rows: list[tuple[str, str]]) -> None:
+    """Names and values in two aligned columns, the names dimmed and each value cut to one line."""
+    if not rows:
+        return
+    pad = max(len(name) for name, _ in rows)
+    room = max(width() - pad - 4, 20)
+    for name, value in rows:
+        one_line = " ".join(value.split())
+        cut = one_line if len(one_line) <= room else one_line[: room - 1].rstrip() + symbol("…", "...")
+        print(f"  {paint(name.ljust(pad), DIM)}  {cut}")
+
+
 def step(number: int, text: str) -> None:
     """A numbered step, wrapped so later lines line up under the text."""
     lead = f"  {number}. "

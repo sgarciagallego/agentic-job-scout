@@ -34,6 +34,18 @@ def program() -> str:
     return "job-scout" if Path(sys.argv[0]).name == "job-scout" else "./scout"
 
 
+def version() -> str:
+    """This version: from pyproject.toml in a clone (release-please bumps it there), else the installed one."""
+    from . import files
+
+    pyproject = files.ROOT / "pyproject.toml"
+    if pyproject.is_file():
+        return str(files.read_toml(pyproject)["project"]["version"])
+    from importlib.metadata import version as installed
+
+    return installed("agentic-job-scout")
+
+
 def usage() -> str:
     width = max(map(len, COMMANDS))
     rows = "\n".join(
@@ -41,7 +53,8 @@ def usage() -> str:
     )
     me = program()
     return (
-        f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] <command> [options]\n\n"
+        f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] <command> [options]\n"
+        f"       {me} --version\n\n"
         f"{ui.paint('commands:', ui.BOLD)}\n{rows}\n\n"
         + ui.paint(f"{me} <command> --help shows a command's options.", ui.DIM)
     )
@@ -54,6 +67,9 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["NO_COLOR"] = "1"
     if not args or args[0] in ("-h", "--help", "help"):
         print(usage())
+        return
+    if args[0] in ("-V", "--version"):  # name and version on stdout, as the GNU coding standards ask
+        print(f"agentic-job-scout {version()}")
         return
     name, rest = args[0], args[1:]
     if name not in COMMANDS:

@@ -705,6 +705,33 @@ class WhereFilesLive(unittest.TestCase):
         self.assertIn("./scout init", err.getvalue())
 
 
+class SetupRerun(unittest.TestCase):
+    """Running ./scout init again lists what's set and keeps it, as npm init and aws configure do."""
+
+    def test_values_read_on_one_line_as_config_toml_would(self) -> None:
+        from agentic_job_scout import init
+
+        self.assertEqual(init.shown(True), "yes")
+        self.assertEqual(init.shown(""), "(empty)")
+        self.assertEqual(init.shown([]), "(none)")
+        self.assertEqual(init.shown(["a", "b"]), "a, b")
+        self.assertEqual(init.shown([{"name": "Acme", "url": "u"}]), "name = Acme, url = u")
+        self.assertEqual(init.shown(str(Path.home() / "Notes")), "~/Notes")
+
+    def test_rerun_lists_set_values_by_group_and_counts_the_rest(self) -> None:
+        from agentic_job_scout import init
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
+            init.show_settings({"applicant_name": "Alex Example", "salary_floor": 60000}, Path("config.toml"))
+        text = out.getvalue()
+        self.assertIn("Already set", text)
+        self.assertRegex(text, r"About you\n  applicant_name\s+Alex Example")
+        self.assertIn("salary_floor", text)
+        self.assertNotIn("candidate", text)  # not in the file, so not listed as set
+        self.assertIn(f"{len(settings.SETTINGS) - 2} more aren't set, so they use their defaults", text)
+
+
 class TerminalOutput(unittest.TestCase):
     """Styling follows clig.dev, NO_COLOR and FORCE_COLOR: plain text wherever a person isn't watching."""
 
@@ -778,6 +805,15 @@ class TerminalOutput(unittest.TestCase):
 
         self.assertEqual(ui.short(Path.home() / "Career" / "Evidence.md"), "~/Career/Evidence.md")
         self.assertEqual(ui.short("/etc/hosts"), "/etc/hosts")
+
+    def test_version_prints_the_name_and_the_version_in_pyproject(self) -> None:
+        from agentic_job_scout import cli
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(["--version"])
+        project = files.read_toml(files.ROOT / "pyproject.toml")["project"]
+        self.assertEqual(out.getvalue(), f"agentic-job-scout {project['version']}\n")
 
     def test_ctrl_c_or_ctrl_d_at_a_prompt_stops_without_a_traceback(self) -> None:
         from agentic_job_scout import cli

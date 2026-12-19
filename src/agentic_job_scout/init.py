@@ -464,6 +464,42 @@ def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
         path.write_text(text)
 
 
+def shown(value: Any) -> str:
+    """A setting's value on one line, as config.toml would read to a person."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, dict):
+        return ", ".join(f"{k} = {shown(v)}" for k, v in value.items()) or "(none)"
+    if isinstance(value, list):
+        return ", ".join(shown(v) for v in value) or "(none)"
+    if isinstance(value, str) and value.startswith(("~", "/")):
+        return ui.short(Path(value).expanduser())
+    return str(value) if value != "" else "(empty)"
+
+
+def show_settings(raw: dict[str, Any], path: Path) -> None:
+    """What's already set, grouped as config.toml groups it, so a rerun shows what it keeps before asking
+    for what's missing (as npm init and aws configure do: existing values are kept, gaps are filled)."""
+    groups: list[tuple[str, list[tuple[str, str]]]] = []
+    for name in settings.SETTINGS:
+        if name in settings.SECTIONS:
+            groups.append((settings.SECTIONS[name][0], []))
+        if name in raw and groups:
+            groups[-1][1].append((name, shown(raw[name])))
+    ui.heading("Already set")
+    ui.hint(f"Kept as they are. To change one, edit {ui.short(path)}.")
+    for title, rows in groups:
+        if rows:
+            print()
+            print(f"  {ui.paint(title, ui.BOLD)}")
+            ui.pairs(rows)
+    if missing := [name for name in settings.SETTINGS if name not in raw]:
+        print()
+        ui.say(
+            f"{len(missing)} more aren't set, so they use their defaults. Any that only you can answer are asked next."
+        )
+
+
 def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[str, Any], bool]:
     """A config checked and completed: (the config, the settings changed, whether to rewrite it whole)."""
     changes: dict[str, Any] = {}
@@ -528,6 +564,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         ui.ok(f"Wrote {ui.short(path)}")
         return raw, False
     if legacy:
+        print()
         ui.say(
             f"Your settings are in {ui.short(LEGACY_CONFIG)}, from an older version. They move to "
             f"{ui.short(path)}, with a comment on every setting; config.json is kept as a backup."
@@ -538,9 +575,9 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
             sys.exit(f"{LEGACY_CONFIG} isn't valid JSON: {e}. Fix it, then run ./scout init again.")
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # its notes are comments in config.toml now
     else:
-        ui.say(f"Checking your settings in {ui.short(path)}. Only missing ones are asked for.")
         point_schema(path)
         raw = files.read_toml(path)
+        show_settings(raw, path)
     raw, changes, whole = existing_config(raw, d)
     if problems := settings.problems(raw):
         ui.heading("Your settings need fixing")
@@ -604,7 +641,6 @@ def main() -> None:
     print(ui.paint("agentic-job-scout setup", ui.BOLD))
     if not d:
         ui.hint("Press Enter to take the default in brackets, and Ctrl+C to stop at any time.")
-    print()
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
     move_saved_files(d)

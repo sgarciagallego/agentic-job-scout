@@ -1,0 +1,84 @@
+# The same checks as the pre-commit hooks, for every push to main and every pull request, plus
+# what the hooks can't cover: each supported Python, a wheel installed outside the clone, and every
+# commit message in a pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The versions Fedora installs on the maintainer's machine, so CI and the hooks agree.
+  RUFF_VERSION: "0.17.7"
+  MYPY_VERSION: "1.18.2"
+
+jobs:
+  lint:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - run: pip install "ruff==$RUFF_VERSION" "mypy==$MYPY_VERSION"
+      - run: ruff check --output-format=github .
+      - run: ruff format --check .
+      - run: mypy
+
+  test:
+    name: Tests on Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"] # requires-python is >=3.12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest
+
+  package:
+    name: Install the wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      # From outside the clone, so only the installed package can answer.
+      - name: Run it and read every shipped file
+        working-directory: ${{ runner.temp }}
+        run: |
+          job-scout --help
+          python - <<'EOF'
+          from agentic_job_scout import common, files, places
+          for name in ("review", "research", "research-deep"):
+              meta, _ = files.prompt_file(name)
+              files.prompt(name, **{key: "x" for key in meta["placeholders"]})
+          assert places.COUNTRIES and common.COMPANIES.is_file()
+          for path in ("templates/Evidence.md", "templates/job-tracker.css", "config.example.toml", "config.schema.json"):
+              assert files.find(path).is_file(), path
+          print("every shipped file is in the wheel")
+          EOF
+
+  commits:
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/check_commit_msg.py --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"

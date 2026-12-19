@@ -219,7 +219,7 @@ ruff check . && ruff format --check .        # lint and format
 mypy                                         # type check, strict (settings in pyproject.toml)
 ```
 
-Git hooks run Ruff, mypy, a JSON check and the tests before each commit, and check the commit message follows [Conventional Commits](https://www.conventionalcommits.org/) (`fix(gate): …`, `feat: …`, `docs: …`). Set them up once:
+Git hooks run Ruff, mypy, the JSON and TOML checks and the tests before each commit, and check the commit message follows [Conventional Commits](https://www.conventionalcommits.org/) with commitlint's standard rules (`fix(gate): …`, `feat: …`, `docs: …`). GitHub Actions runs the same checks on every push and pull request, on Python 3.12 to 3.15, and installs the wheel to check it works outside a clone. Set the hooks up once:
 
 ```sh
 sudo dnf install ruff python3-mypy pre-commit   # or: pip install ruff mypy pre-commit

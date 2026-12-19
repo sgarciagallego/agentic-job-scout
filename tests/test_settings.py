@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from agentic_job_scout import files
+from agentic_job_scout import files, settings
 
 from .support import TEST_CONFIG
 
@@ -117,3 +117,55 @@ class Settings(unittest.TestCase):
         self.assertNotIn("fx_to_gbp", new)
         self.assertFalse(settings.OLD & set(new))
         self.assertTrue(notes)
+
+
+class SettingPlacement(unittest.TestCase):
+    """A setting the file has no line for goes into its own group, as a freshly written file has it."""
+
+    @staticmethod
+    def without(text: str, keys: list[str], group: str = "") -> str:
+        """config.toml as an older version wrote it: these settings, comments and all, never there."""
+        lines = text.splitlines()
+        for k in keys:
+            found = files.setting_lines(lines, k)
+            assert found
+            i = found[0]
+            while lines[i - 1].startswith("#"):
+                i -= 1
+            del lines[i - 1 : found[1]]  # with the blank line above its comment
+        if group:
+            h = lines.index(f"# ---- {settings.SECTIONS[group][0]} ----")
+            end = h + 1
+            while end < len(lines) and not lines[end].startswith("# ----"):
+                end += 1
+            del lines[h - 2 : end - 2 if end < len(lines) else end]
+        return "\n".join(lines) + "\n"
+
+    def setUp(self) -> None:
+        self.raw = files.read_toml(TEST_CONFIG)
+        self.full = settings.to_toml(self.raw)
+
+    def test_each_missing_setting_goes_back_where_a_new_file_has_it(self) -> None:
+        for key in settings.SETTINGS:
+            if key not in self.raw:
+                continue
+            with self.subTest(key):
+                old = self.without(self.full, [key])
+                self.assertEqual(files.set_toml(old, {key: self.raw[key]}, settings.place), self.full)
+
+    def test_a_missing_group_comes_back_with_its_heading(self) -> None:
+        names = list(settings.SETTINGS)
+        for group in settings.SECTIONS:
+            keys = [k for k in names if settings._section_of(k) == group]
+            if not all(k in self.raw for k in keys):
+                continue  # a group with settings at their default keeps commented lines to fill in
+            with self.subTest(group):
+                old = self.without(self.full, keys, group)
+                self.assertNotIn(settings.SECTIONS[group][0], old)
+                out = files.set_toml(old, {k: self.raw[k] for k in keys}, settings.place)
+                self.assertEqual(out, self.full)
+                self.assertNotIn("Added by", out or "")
+                kept_heading = self.without(self.full, keys)  # the heading is there, none of its settings
+                self.assertEqual(
+                    files.set_toml(kept_heading, {k: self.raw[k] for k in keys}, settings.place), self.full
+                )

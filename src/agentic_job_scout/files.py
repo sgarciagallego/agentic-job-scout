@@ -25,6 +25,7 @@ import os
 import re
 import sys
 import tomllib
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -180,34 +181,60 @@ def toml_value(v: Any, width: int = 100) -> str:
     raise TypeError(f"can't write {type(v).__name__} as TOML")
 
 
-def set_toml(text: str, updates: dict[str, Any]) -> str | None:
+def _value_end(lines: list[str], start: int) -> int | None:
+    """Where the value set on lines[start] ends: the first line after it that's whole TOML, or None."""
+    for end in range(start + 1, min(len(lines), start + 500) + 1):  # no value here runs longer than that
+        try:
+            tomllib.loads("\n".join(lines[start:end]))
+            return end
+        except tomllib.TOMLDecodeError:
+            pass
+    return None
+
+
+def setting_lines(lines: list[str], key: str) -> tuple[int, int, bool] | None:
+    """Where a top-level setting is in a TOML file's lines: (first line, line after it, whether it's set).
+
+    A setting commented out at its default ("# key = ...", or a list over several "# " lines) counts,
+    with False. Returns None when it isn't there, and raises ValueError for a set value that never ends.
+    """
+    for i, line in enumerate(lines):
+        if re.match(rf"{re.escape(key)}\s*=", line):
+            end = _value_end(lines, i)
+            if end is None:
+                raise ValueError(f"{key} has no end")
+            return i, end, True
+    for i, line in enumerate(lines):
+        if re.match(rf"#\s*{re.escape(key)}\s*=", line):
+            if line.rstrip().endswith("["):  # a commented-out list over several lines
+                return i, next(j for j in range(i, len(lines)) if lines[j].strip() == "# ]") + 1, False
+            return i, i + 1, False
+    return None
+
+
+Place = Callable[[list[str], str, list[str]], bool]
+
+
+def set_toml(text: str, updates: dict[str, Any], place: Place | None = None) -> str | None:
     """A TOML file's text with some top-level settings set, keeping everything else, comments included.
 
-    A setting already on one line is replaced there; one written commented out at its default
-    ("# key = ...") is filled in where it is; any other is added at the end. Returns None when a
-    setting spans several lines, so the caller rewrites the whole file instead.
+    A setting already set is replaced where it is, over one line or several; one written commented
+    out at its default ("# key = ...") is filled in where it is, so a setting never appears twice.
+    One with no line at all goes where `place` puts it (its own group, for config.toml), or else at
+    the end. Returns None when a set value's extent can't be found, so the caller rewrites the file.
     """
     lines = text.splitlines()
     added = []
     for key, value in updates.items():
-        new = f"{key} = {toml_value(value)}"
-        live = [i for i, line in enumerate(lines) if re.match(rf"{re.escape(key)}\s*=", line)]
-        dormant = [i for i, line in enumerate(lines) if re.match(rf"#\s*{re.escape(key)}\s*=", line)]
-        if live:
-            i = live[0]
-            try:
-                tomllib.loads(lines[i])  # the whole value is on this line
-            except tomllib.TOMLDecodeError:
-                return None
-            lines[i : i + 1] = new.splitlines()
-        elif dormant and "\n" not in new:
-            i = dormant[0]
-            end = i + 1
-            if lines[i].rstrip().endswith("["):  # a commented-out list over several lines: replace them all
-                end = next(j for j in range(i, len(lines)) if lines[j].strip() == "# ]") + 1
-            lines[i:end] = [new]
-        else:
-            added.append(new)
+        new = f"{key} = {toml_value(value)}".splitlines()
+        try:
+            found = setting_lines(lines, key)
+        except ValueError:
+            return None
+        if found:
+            lines[found[0] : found[1]] = new
+        elif not (place and place(lines, key, new)):
+            added.extend(new)
     if added:
         lines += ["", f"# Added by ./scout init on {date.today():%d %B %Y}", *added]
     return "\n".join(lines) + "\n"

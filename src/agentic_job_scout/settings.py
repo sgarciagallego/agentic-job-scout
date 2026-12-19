@@ -478,6 +478,65 @@ def to_toml(c: dict[str, Any], schema: str = "") -> str:
     return "\n".join(lines) + "\n"
 
 
+def _section_of(key: str) -> str:
+    """The setting that starts key's group in config.toml (a key of SECTIONS)."""
+    group = ""
+    for k in SETTINGS:
+        group = k if k in SECTIONS else group
+        if k == key:
+            return group
+    return ""
+
+
+def _heading(group: str) -> list[str]:
+    heading, note = SECTIONS[group]
+    return ["", "", f"# ---- {heading} ----"] + (["", *comment(note)] if note else [])
+
+
+def place(lines: list[str], key: str, new: list[str]) -> bool:
+    """Put a setting the file has no line for into its own group, in the order to_toml writes, with
+    the comment to_toml gives it, so a file written by an older version reads like a new one.
+
+    It goes after the nearest setting before it in the same group, or else before the nearest one
+    after it; in an empty group, under the heading; with no group yet, as a new group in its place.
+    Returns False for a key that isn't a setting, which the caller then adds at the end.
+    """
+    if key not in SETTINGS:
+        return False
+    block = ["", *comment(sentence(SETTINGS[key].help)), *new]
+    names = list(SETTINGS)
+    group = _section_of(key)
+    same = [k for k in names if _section_of(k) == group]
+    before, after = same[: same.index(key)], same[same.index(key) + 1 :]
+    for k in reversed(before):
+        if found := files.setting_lines(lines, k):
+            lines[found[1] : found[1]] = block
+            return True
+    for k in after:
+        if found := files.setting_lines(lines, k):
+            i = found[0]
+            while i > 0 and lines[i - 1].startswith("#"):  # up to the start of its own comment
+                i -= 1
+            lines[i:i] = [*block[1:], ""] if i > 0 and not lines[i - 1].strip() else [*block, ""]
+            return True
+    heading = f"# ---- {SECTIONS[group][0]} ----"
+    if heading in lines:  # the group is there but has none of its settings: under its heading and note
+        i = lines.index(heading) + 1
+        if i < len(lines) and not lines[i].strip() and SECTIONS[group][1]:
+            i += 1
+            while i < len(lines) and lines[i].startswith("#") and not lines[i].startswith("# ----"):
+                i += 1
+        lines[i:i] = block
+        return True
+    later = [f"# ---- {SECTIONS[g][0]} ----" for g in list(SECTIONS)[list(SECTIONS).index(group) + 1 :]]
+    later.append("# ---- Not settings: the next check will name these ----")
+    i = next((lines.index(h) for h in later if h in lines), len(lines))
+    while i > 0 and not lines[i - 1].strip():
+        i -= 1
+    lines[i:i] = _heading(group) + block
+    return True
+
+
 def _schema_of(key: str, s: Setting) -> dict[str, Any]:
     text = {"type": "string"}
     rule = {

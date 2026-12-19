@@ -190,7 +190,25 @@ class EditableFiles(unittest.TestCase):
         self.assertEqual(
             tomllib.loads(out), {"master_cv": "/new", "elevator_pitch": "I build.", "right_to_work": "Irish"}
         )
-        self.assertIsNone(files.set_toml('title_exclude = [\n  "intern",\n]\n', {"title_exclude": ["x"]}))
+
+    def test_a_long_answer_fills_in_the_commented_out_setting_not_a_second_one(self) -> None:
+        many = [f"a fairly long interest, number {n}" for n in range(6)]
+        self.assertIn("\n", files.toml_value(many))  # long enough to be written over several lines
+        text = '# Interests.\n# personal_interests = []\n\n# Values.\n# personal_values = [\n#   "x",\n# ]\nlocale = "en-GB"\n'
+        out = files.set_toml(text, {"personal_interests": many, "personal_values": many})
+        assert out is not None
+        self.assertEqual(tomllib.loads(out), {"personal_interests": many, "personal_values": many, "locale": "en-GB"})
+        self.assertNotIn("Added by", out)  # nothing appended at the end
+        self.assertLess(out.index("personal_interests ="), out.index("# Values."))  # where it was commented out
+        self.assertNotIn("# personal_", out)
+
+    def test_a_setting_over_several_lines_is_replaced_where_it_is(self) -> None:
+        text = '# Mine.\ntitle_exclude = [\n  "intern",\n  "lead",\n]\nlocale = "en-GB"\n'
+        out = files.set_toml(text, {"title_exclude": ["x"]})
+        assert out is not None
+        self.assertEqual(tomllib.loads(out), {"title_exclude": ["x"], "locale": "en-GB"})
+        self.assertTrue(out.startswith("# Mine.\ntitle_exclude = "))
+        self.assertIsNone(files.set_toml('title_exclude = [\n  "intern",\n', {"title_exclude": ["x"]}))  # never closed
 
     def test_an_old_config_json_moves_to_config_toml(self) -> None:
         from agentic_job_scout import init

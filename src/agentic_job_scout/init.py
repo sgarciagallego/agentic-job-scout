@@ -456,7 +456,7 @@ def save(path: Path, cfg: dict[str, Any]) -> None:
 def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
     """Change only these settings in config.toml, keeping every other line and comment."""
     backup(path)
-    text = files.set_toml(path.read_text(), changes)
+    text = files.set_toml(path.read_text(), changes, settings.place)  # each in its own group
     if text is None:  # a changed setting spans several lines: write the file afresh
         ui.warn("Rewrote config.toml in full", "any comments of your own are in the backup")
         save(path, cfg)

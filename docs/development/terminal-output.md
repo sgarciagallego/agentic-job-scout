@@ -61,7 +61,7 @@ A second `./scout init` keeps what's set and fills in what's missing, as [`npm i
 
 1. **Already set:** every setting in `config.toml`, grouped as the file groups them, as names and values.
 2. **Still to answer:** a count of the settings that aren't set, then the questions for those only the user can answer. The rest use their defaults without asking.
-3. **Saved:** the file is backed up, then updated.
+3. **Saved:** the file is backed up, then updated in place. An answer fills in its setting's line, commented out or not, however many lines the value takes; a setting the file has no line for goes into its own group, with the comment a new file gives it (`settings.place`). Nothing is ever added twice or tacked on at the end.
 
 A new setting that only the user can answer needs a question in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a rerun asks it.
 

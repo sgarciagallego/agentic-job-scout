@@ -233,6 +233,7 @@ pre-commit install
 - **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
 - **After changing a rule or the review prompt,** run both test commands.
 - **When the pipeline gets a role wrong,** add the listing from `~/.cache/agentic-job-scout/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
+- **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for security problems. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 - **Layout:** the code is one package in `src/agentic_job_scout/` (the src layout), with `cli.py` mapping each `./scout` command to a module. `./scout` only puts `src/` on the import path, so nothing needs installing to run or test it.
 - **To add a company,** add its board to `~/.local/share/agentic-job-scout/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
 

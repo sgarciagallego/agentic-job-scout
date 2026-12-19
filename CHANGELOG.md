@@ -1,0 +1,44 @@
+# Changelog
+
+Notable changes to agentic-job-scout, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major version changes something you have to act on, a minor version adds features, and a patch fixes bugs.
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-19
+
+Settings move to a commented `config.toml`, your data moves out of the project, and setup asks for everything personal. After updating, run `./scout init`, then `./scout schedule`.
+
+### Breaking changes
+
+- **Settings are in `~/.config/agentic-job-scout/config.toml`, not `config.json` in the project.** Every setting has a comment saying what it does. Run `./scout init` to move your settings across; your old file is kept as `config.json.<date>.bak`. Until then, runs stop and say so.
+- **Your data lives in the XDG folders, not the project's `state/` and `runs/`.** Your boards and Claude's verdicts go to `~/.local/share/agentic-job-scout/`, seen adverts, fingerprints and logs to `~/.local/state/agentic-job-scout/`, and listings to `~/.cache/agentic-job-scout/`. `./scout init` shows where each file goes, asks, and moves them without writing over anything. Until then, other commands stop.
+- **The scheduled run starts the package, not the `./scout` launcher, and logs to `~/.local/state/agentic-job-scout/logs/pipeline.log`.** Run `./scout schedule` to rewrite the timer's service.
+- **Prompts, reference lists, templates and unit files moved into the package, `src/agentic_job_scout/`.** Copies you've made in `~/.config/agentic-job-scout/` keep working: the paths inside that folder are unchanged.
+
+### Added
+
+- `pip install .` and `pipx install .` give a working `job-scout` command; until now it worked only from a clone.
+- Setup asks how and where you'd work: remote, hybrid or on-site (pick any), where you live, the places you could reach, and the most office days a week you'd do. The filter and Claude's review follow your answers, and a hybrid advert asking for more office days than your limit is dropped.
+- Setup asks, once each, for the rest of what only you can answer: your elevator pitch, values, interests and right to work; skills you don't have and tools close to yours; roles to leave out; claims your CV must never make; and companies to watch.
+- The prompts are Markdown files in `prompts/`, and the place, tool and gap-label lists are commented TOML in `data/`. Copy one to the same path under `~/.config/agentic-job-scout/` to change it for yourself; updates never overwrite your copy. See [Customising](docs/customising.md).
+- An editor schema, `config.schema.json`, so editors like VS Code (with Even Better TOML) complete and explain each setting.
+- Cover letters: an opening drawn from why you want that company, the hiring manager's name when the advert gives it, and a tone matched to the company. `./scout check` fails a letter that asks about location, and warns when a CV leaves out your right to work.
+- `AGENTS.md`, with the commands, boundaries and conventions for coding agents.
+- CI on GitHub Actions: lint, types and tests on Python 3.12 to 3.15, an installed wheel, and every commit message in a pull request.
+- `CONTRIBUTING.md` and `SECURITY.md`.
+
+### Changed
+
+- `data/companies.json` is the same starting list for everyone. Boards your runs find go to your own `companies.json`.
+- `Calibration.md` keeps sections you've added by hand, and counts Postgres and PostgreSQL as one gap.
+- CVs and letters give LinkedIn and GitHub as full addresses, and the CV states the password for the case studies.
+- Commit messages are checked against commitlint's standard rules: lowercase type and scope, no sentence-case summary, no full stop, and lines of at most 100 characters.
+- Log lines name their module in full, such as `agentic_job_scout.run`.
+
+## [1.0.0] - 2026-12-18
+
+The first release: discovery across about 35,000 company job boards, collection from job feeds and company boards, a rules filter, Claude's review against your evidence, pay checks, company research, an Obsidian tracker, scheduled runs, and checks on your CV and cover letter.
+
+[Unreleased]: https://github.com/sgarciagallego/agentic-job-scout/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/sgarciagallego/agentic-job-scout/compare/v1.0.0...v2.0.0
+[1.0.0]: https://github.com/sgarciagallego/agentic-job-scout/releases/tag/v1.0.0

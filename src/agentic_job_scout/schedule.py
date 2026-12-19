@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Run the pipeline on a schedule: ./scout schedule
 
-Reads `run_days` and `run_times` from config.json and installs a systemd user timer that
+Reads `run_days` and `run_times` from config.toml and installs a systemd user timer that
 starts ./scout run at those times. Each run looks for new companies first when discovery is
 due (`discover_every_days`), then collects and reviews straight after, so there's one
 timer, not two.
 
-  ./scout schedule          install or update the timer to match config.json
+  ./scout schedule          install or update the timer to match config.toml
   ./scout schedule --show   say when it would run, and change nothing
   ./scout schedule --off    stop the scheduled runs
 
-Change run_days or run_times in config.json, then run ./scout schedule again. Without systemd
+Change run_days or run_times in config.toml, then run ./scout schedule again. Without systemd
 (macOS, or Linux without it) it prints a crontab line to add with `crontab -e` instead.
 """
 
@@ -73,7 +73,7 @@ def describe(cfg: Config) -> str:
 def timer_text(cfg: Config) -> str:
     lines = [
         "[Unit]",
-        "Description=Run agentic-job-scout (written by schedule.py from run_days and run_times in config.json)",
+        "Description=Run agentic-job-scout (written by schedule.py from run_days and run_times in config.toml)",
         "",
         "[Timer]",
         *[f"OnCalendar={c}" for c in on_calendar(cfg)],

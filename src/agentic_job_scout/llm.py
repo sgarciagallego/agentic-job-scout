@@ -1,6 +1,6 @@
 """Calls to Claude for the review and research stages, through one of two backends.
 
-`claude_backend` in config.json picks it:
+`claude_backend` in config.toml picks it:
 
 - "claude-code" (default): headless Claude Code (`claude -p`) on your own login. Uses the
   Claude plan you already have (Pro, Max, Team), with no API key and no extra bill.

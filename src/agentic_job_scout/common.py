@@ -13,14 +13,18 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import settings
+from . import files, settings
 
-# The project folder: src/agentic_job_scout/ sits two levels down. Settings, state and runs live there,
-# so the tool runs from a clone (or an editable install, pip install -e .), not from site-packages.
-ROOT = Path(__file__).resolve().parents[2]
+# The project folder. State and runs live there, so the tool runs from a clone (or an editable
+# install, pip install -e .), not from site-packages. Your settings live in files.user_dir().
+ROOT = files.ROOT
+LEGACY_CONFIG = ROOT / "config.json"  # where settings lived before config.toml
 STATE = ROOT / "state"
 RUNS = ROOT / "runs"
-COMPANIES = ROOT / "data" / "companies.json"  # the company job boards each run reads in full
+# The company job boards each run reads in full: a shared starting list that ships with the code,
+# plus the boards your own runs found (state/, kept out of git, because they follow your job titles).
+COMPANIES = ROOT / "data" / "companies.json"
+MY_COMPANIES = STATE / "companies.json"
 SCOUT = ROOT / "scout"  # the launcher, for starting one command from another
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) personal-job-search"}
 
@@ -31,24 +35,22 @@ Config = dict[str, Any]
 
 
 def config_path() -> Path:
-    """config.json, or the file JOB_SCOUT_CONFIG names (the tests use tests/config.json)."""
-    return Path(os.environ.get("JOB_SCOUT_CONFIG") or ROOT / "config.json")
+    """~/.config/agentic-job-scout/config.toml, or the file JOB_SCOUT_CONFIG names (the tests use tests/config.toml)."""
+    return Path(os.environ.get("JOB_SCOUT_CONFIG") or files.user_dir() / "config.toml")
 
 
 def config() -> Config:
-    """Load config.json, check every setting, and add defaults and the absolute paths the stages use.
+    """Load config.toml, check every setting, and add defaults and the absolute paths the stages use.
 
     A mistake stops the run with a list of what to fix (see settings.py), rather than
     letting a typo switch a rule off without anyone noticing.
     """
     path = config_path()
     if not path.exists():
-        raise SystemExit(f"No {path.name}: run ./scout init to make one")
-    try:
-        raw = json.loads(path.read_text())
-    except ValueError as e:
-        raise SystemExit(f"{path.name} isn't valid JSON: {e}. Look for a missing comma or quote near there.") from e
-    return settings.load(raw, path.name)
+        if LEGACY_CONFIG.exists():
+            raise SystemExit(f"Your settings are still in {LEGACY_CONFIG}: run ./scout init to move them to {path}")
+        raise SystemExit(f"No {path}: run ./scout init to make one")
+    return settings.load(files.read_toml(path), str(path))
 
 
 def setup_logging() -> None:
@@ -137,6 +139,36 @@ def save_state(name: str, value: Any) -> None:
     tmp = STATE / f".{name}.tmp"
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
     tmp.replace(STATE / name)
+
+
+def board_key(entry: dict[str, Any]) -> tuple[str, str]:
+    """A board's identity: its ATS and its slug, ignoring case."""
+    return entry["ats"], entry["slug"].lower()
+
+
+def load_companies() -> list[dict[str, str]]:
+    """Every board to read: the shipped list, then the ones your runs added, without repeats."""
+    out: list[dict[str, str]] = []
+    have: set[tuple[str, str]] = set()
+    for path in (COMPANIES, MY_COMPANIES):
+        for e in json.loads(path.read_text()) if path.exists() else []:
+            if board_key(e) not in have:
+                have.add(board_key(e))
+                out.append(e)
+    return out
+
+
+def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add boards to state/companies.json unless either list has them already. Returns the ones added."""
+    have = {board_key(e) for e in load_companies()}
+    new = []
+    for e in entries:
+        if board_key(e) not in have:
+            have.add(board_key(e))
+            new.append(e)
+    if new:
+        save_state(MY_COMPANIES.name, load_state(MY_COMPANIES.name, []) + new)
+    return new
 
 
 def today() -> str:

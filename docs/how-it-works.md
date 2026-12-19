@@ -4,7 +4,7 @@ Each stage in detail. For setup and daily use, see the [README](../README.md).
 
 ## 0. Discover (`discover.py`)
 
-At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to `data/companies.json`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
+At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to your own list, `state/companies.json`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
 
 - It uses modest concurrency, because these are shared public APIs, and stops after 40 minutes.
 - Boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
@@ -18,7 +18,7 @@ Pulls every listing from:
 - **About 1,900 company job boards:** Greenhouse (with pay ranges), Ashby, Lever (including EU boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy, and Workday (searched for your `search_terms`, because Workday boards can't be listed in full).
 - **The board of every role in your tracker,** so closed roles can be spotted.
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it.
-- **Your watchlist** (`watchlist` in `config.json`): companies you name, checked every run. A careers page on a supported ATS is read as that board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google, on the page itself and on up to 30 job pages it links to.
+- **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google, on the page itself and on up to 30 job pages it links to.
 
 ### Direct postings first (`direct.py`)
 
@@ -26,7 +26,7 @@ Applying on the employer's own careers page tends to get more replies than apply
 
 1. If the board already links to the employer's ATS, that link is kept.
 2. Otherwise the company's board is looked for on Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob, using slugs guessed from its name. If the same role is there, the listing switches to that posting and its advert.
-3. A board where the role was found is added to `data/companies.json`, so the company's later roles come direct.
+3. A board where the role was found is added to `state/companies.json`, so the company's later roles come direct.
 4. A role with no direct posting keeps the board link. Its note says so, and the run note lists it under "Only on job boards". Companies with no direct posting aren't looked up again for a week (`state/direct_misses.json`).
 
 ### Coverage: what the pipeline can't see
@@ -36,7 +36,7 @@ No crawler sees every job, so the run note's **Coverage** section measures the g
 - **Coverage share:** of the roles that passed the rules, how many were on an employer's board the pipeline reads, either found there or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline can't look.
 - **Only seen on job boards (last 30 days):** each board-only company, with how many days it's been seen and its latest role (`state/board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
 - **Platforms the pipeline can't read yet:** each new board-only company is checked against Join and Jobvite, which can be read for whether a company has an account. A platform that keeps coming up is the next reader to write. Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they can't be detected this way.
-- **Check by hand:** the careers pages in `manual_check` in `config.json`, for sites no reader can handle (micro1's is one).
+- **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle (micro1's is one).
 
 Boards can't say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Text hidden in an advert (invisible styles, zero-width characters) is removed so it can't steer the review.
 
@@ -45,14 +45,15 @@ Boards can't say what's new since yesterday, so everything is fetched and the ne
 Rules only, no AI, so it's cheap and repeatable. A listing is dropped for the first rule it breaks:
 
 1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" isn't dropped for "platform".
-2. **Location:** it must name an acceptable place and not only a blocked one.
-3. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it doesn't for the UK.
-4. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
-5. **Contract or part-time.**
-6. **US only** wording in the advert, unless you live in the US.
-7. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
-8. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
-9. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`, counted only in requirement lines (before any nice-to-have heading, and not softened by words like "ideally").
+2. **Within reach:** if you'd take hybrid or on-site work (`work_setup`) and the location names one of your `commutable` places, the role skips the remote rules that follow. A location marked "Hybrid" or "On-site" must be a kind you picked. A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**. If you didn't pick remote, every other role is dropped as **not in reach**.
+3. **Location:** it must name an acceptable place and not only a blocked one.
+4. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it doesn't for the UK.
+5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
+6. **Contract or part-time.**
+7. **US only** wording in the advert, unless you live in the US.
+8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
+9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
+10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`, counted only in requirement lines (before any nice-to-have heading, and not softened by words like "ideally").
 
 Missing information is never a reason to drop: no salary or a short advert passes on to the review.
 
@@ -64,7 +65,7 @@ Claude Sonnet reads each remaining advert against your `Evidence.md`, up to `max
 
 ### Skills fit, on skills alone
 
-- **High:** the core of the job is your proven strengths (`strengths` in `config.json`), and any gaps are nice-to-haves or one small soft gap.
+- **High:** the core of the job is your proven strengths (`strengths` in `config.toml`), and any gaps are nice-to-haves or one small soft gap.
 - **Medium (soft gaps):**
   - up to 1 year short of the years asked
   - adjacent duties such as growth, A/B testing, analytics or data visualisation
@@ -82,7 +83,7 @@ When Claude is unsure, it rates the gap soft and sets `needs_check`, so the role
 
 ### Eligibility
 
-Remote and open to someone in your `country`; employment that fits `employment` (or doesn't say otherwise); and not on the `never` list. A role is included when it's eligible and High or Medium.
+Remote and open to someone in your `country`, or hybrid or on-site near your `commutable` places, as your `work_setup` allows (hybrid within `office_days_max`); employment that fits `employment` (or doesn't say otherwise); and not on the `never` list. A role is included when it's eligible and High or Medium.
 
 Claude also rates mission (a tiebreaker only), names the gaps, says how confident it is, and says what would change its mind.
 
@@ -169,10 +170,13 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
 ~/Projects/agentic-job-scout/
   scout               the launcher: ./scout <command> (./scout alone lists them)
   README.md, docs/    this documentation
-  config.json         your settings (see docs/configuration.md); config.example.json is the template
+  config.example.toml the settings template; yours is ~/.config/agentic-job-scout/config.toml
+  config.schema.json  the settings' schema, for editors (both made from settings.py)
+  prompts/            what Claude is asked, one Markdown file each (see docs/customising.md)
   pyproject.toml      project metadata, the job-scout command, and the Ruff and mypy settings
   data/
-    companies.json    the company job boards to read in full
+    companies.json    the starting list of company job boards, the same for everyone
+    places.toml, tools.toml, gap-labels.toml   reference lists you can change (see docs/customising.md)
   src/agentic_job_scout/   the code, one package (the src layout)
     cli.py            the commands, each mapped to a module's main()
     settings.py       every setting's meaning and default, and the check that runs on load
@@ -184,7 +188,8 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     changes.py        edited advert detection
     research.py       company research, light and deep
     roles.py          the role folder layout: Index, Ad, Research and Application Documents
-    places.py         countries, regions and currencies
+    places.py         countries, regions and currencies, from data/places.toml
+    files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check
     calibrate.py      Calibration.md
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
@@ -192,11 +197,12 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     migrate.py        one-file role notes into folders
     llm.py            Claude, through Claude Code or the API
     common.py         paths, logging, HTTP, text cleaning and state helpers
-  examples/           Evidence.md, the template setup copies for you
-  scripts/            developer tooling: the commit-message check
-  tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.json)
+  templates/          files copied out for you: Evidence.md and the tracker's CSS
+  scripts/            developer tooling: the commit-message check, and build_reference.py
+  tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.toml)
   systemd/            the run's service and the failure alert; ./scout schedule writes the timer
-  state/              not in git: seen.json, fingerprints.json, market_pay.json, source_health.json,
+  state/              not in git: companies.json (the boards your runs found),
+                      seen.json, fingerprints.json, market_pay.json, source_health.json,
                       missing.json, registry.json, registry_status.json, discover_last.json
   runs/               not in git: each day's listings and discards (deleted after 7 days), Claude's
                       verdicts and the logs (kept)

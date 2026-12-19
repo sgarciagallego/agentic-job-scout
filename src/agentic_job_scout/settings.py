@@ -1,6 +1,10 @@
-"""Every setting in config.json: what it means, its default, and a check that it's right.
+"""Every setting in config.toml: what it means, its default, and a check that it's right.
 
-`load()` reads config.json, fills in the defaults and checks every value. A mistake stops
+SETTINGS is the one place each setting is described. The comments in config.toml, the
+template config.example.toml and the editor schema config.schema.json are all made from it
+(see `to_toml` and `schema`), so they can't drift apart.
+
+`load()` checks a config, fills in the defaults and checks every value. A mistake stops
 the run with a message that names the setting and says how to fix it, so a typo can't
 quietly switch a rule off. `./scout init` runs the same check.
 
@@ -21,11 +25,12 @@ from __future__ import annotations
 
 import difflib
 import re
+import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import places
+from . import files, places
 
 REQUIRED = object()  # marks a setting with no default
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -49,8 +54,25 @@ SETTINGS: dict[str, Setting] = {
     "candidate": S("text", REQUIRED, "you in a few words, for Claude, such as 'a frontend engineer in Leeds'"),
     "field": S("text", "software engineering", "the kind of work you do, such as 'frontend web development'"),
     "outside_field": S("list", [], "disciplines outside your field: a must-have in one of these is a hard gap"),
+    # About you, in your own words: what makes a letter sound like you rather than anyone
+    "elevator_pitch": S(
+        "text", "", "who you are in two or three sentences, as you'd say it; also a sample of your voice for letters"
+    ),
+    "personal_values": S("list", [], "what matters to you in work, such as 'accessibility' or 'mentoring'"),
+    "personal_interests": S("list", [], "interests outside work you'd happily talk about, such as 'climbing'"),
+    "right_to_work": S("text", "", "your right to work, as your CV and letters should state it; empty to leave it out"),
     # Where you live and what you'll take
     "country": S("choice", "United Kingdom", "the country you live in", tuple(places.COUNTRIES)),
+    "home": S("text", "", "where you live, as a town or area, such as 'Leeds'; for hybrid and office roles"),
+    "work_setup": S(
+        "list",
+        ["remote"],
+        "the kinds of work you'd take: any of remote, hybrid and on-site",
+        ("remote", "hybrid", "on-site"),
+        not_empty=True,
+    ),
+    "commutable": S("words", [], "places you could reach for office days; hybrid and on-site roles must be in one"),
+    "office_days_max": S("number", 5, "for hybrid roles, the most office days a week you'd do, 1 to 5"),
     "currency": S("text", "", "currency for pay; empty means your country's own"),
     "salary_floor": S("number", 0, "the lowest yearly pay you'd take, in your currency; 0 for no floor"),
     "employment": S("text", "permanent full-time only", "what employment you accept, in words, for Claude"),
@@ -93,13 +115,13 @@ SETTINGS: dict[str, Setting] = {
     "master_cv": S("path", "", "your full master CV, which tailored CVs start from; empty if you have none"),
     "documents_dir": S("path", "", "where tailored CVs and cover letters go, one folder per role; empty for none"),
     # When it runs
-    "run_days": S("days", "daily", "'daily', 'weekdays', or a list of days such as ['Mon', 'Thu']"),
-    "run_times": S("times", ["07:00"], "times of day to run, 24-hour, such as ['07:00'] or ['07:00', '13:00']"),
+    "run_days": S("days", "daily", '"daily", "weekdays", or a list of days such as ["Mon", "Thu"]'),
+    "run_times": S("times", ["07:00"], 'times of day to run, 24-hour, such as ["07:00"] or ["07:00", "13:00"]'),
     "discover_every_days": S("number", 1, "look for new companies before a run every this many days; 0 for never"),
     # Checks on your CV and cover letter
     "cv_pages": S("number", 2, "pages a CV must have"),
     "letter_pages": S("number", 1, "pages a cover letter must have"),
-    "locale": S("text", "en-GB", "spelling for the cover letter prose check"),
+    "locale": S("text", "en-GB", "spelling for the cover letter prose check, such as en-GB or en-US"),
     "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check doesn't flag them"),
     "doc_bans": S("rules", [], "things a CV or letter must never contain"),
     "claim_rules": S("rules", [], "claims a CV or letter must never make"),
@@ -108,7 +130,50 @@ SETTINGS: dict[str, Setting] = {
     "manual_check": S("places", [], "careers pages the run note reminds you to check by hand: name and url"),
     # Housekeeping
     "keep_run_files_days": S("number", 7, "days to keep each run's raw listings"),
-    "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as {'GBP': 1.27}"),
+    "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
+}
+
+# Where each group of settings starts in config.toml: its heading, and a note on the group.
+SECTIONS: dict[str, tuple[str, str]] = {
+    "applicant_name": ("About you", "Who you are, for your CV file names and for Claude."),
+    "elevator_pitch": (
+        "In your own words",
+        (
+            "What makes a cover letter sound like you, so write these yourself. Claude uses them to find what you "
+            "share with a company, and the pitch as a sample of your voice. Any of them can stay empty."
+        ),
+    ),
+    "country": (
+        "Where you live and what you'll take",
+        (
+            "work_setup is any of remote, hybrid and on-site. Hybrid and on-site roles must be in one of the"
+            " commutable places. The currency follows the country unless you set one."
+        ),
+    ),
+    "job_titles": (
+        "What to search for",
+        (
+            'Word lists: case doesn\'t matter, "part time" also matches part-time and parttime, engineer* matches '
+            'engineers and engineering, and "a or b" counts as one entry. An entry starting re: is a regular '
+            "expression. See docs/configuration.md."
+        ),
+    ),
+    "strengths": ("How Claude reviews", "How Claude rates each advert against your Evidence.md."),
+    "max_research_per_run": ("Company research", "Light company research for each new role in the tracker."),
+    "vault": ("Files and folders", "~ means your home folder."),
+    "run_days": ("When it runs", "After changing these, run ./scout schedule."),
+    "cv_pages": (
+        "Checks on your CV and cover letter",
+        (
+            "What ./scout check tests before you send an application. Each rule is { words = [...] } or "
+            "{ pattern = '...' }, with a message; see docs/configuration.md for the optional fields."
+        ),
+    ),
+    "watchlist": (
+        "Extra sources",
+        'Companies to check every run, and careers pages to check by hand, as { name = "...", careers_url = "..." }.',
+    ),
+    "keep_run_files_days": ("Housekeeping", ""),
 }
 
 # Old names, from before word lists and role folders. upgrade() rewrites them.
@@ -122,7 +187,7 @@ OLD = {*RENAMED, "fx_to_gbp", "roles_folder", "runs_folder", "career_dir", "appl
 
 
 class ConfigError(SystemExit):
-    """config.json has mistakes; the message lists every one."""
+    """config.toml has mistakes; the message lists every one."""
 
 
 # ---------- word lists ----------
@@ -206,6 +271,8 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
             return bad('should be a list of text in square brackets, such as ["one", "two"]')
         if s.not_empty and not [v for v in value if v.strip()]:
             return bad("needs at least one entry")
+        if s.choices and (wrong := [v for v in value if v not in s.choices]):
+            return bad(f"{', '.join(map(repr, wrong))} isn't an option; use any of: {', '.join(s.choices)}")
         for v in value:
             if PLACEHOLDER.match(v):
                 problems += bad(f"still has the example's placeholder {v!r}")
@@ -237,7 +304,7 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
         for i, r in enumerate(value, 1):
             where = f"rule {i}"
             if not isinstance(r, dict):
-                problems += bad(f"{where} should be an object with a pattern or words, and a message")
+                problems += bad(f"{where} should be a table with a pattern or words, and a message")
                 continue
             if not r.get("message"):
                 problems += bad(f"{where} has no message")
@@ -274,7 +341,7 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
                 problems += bad(f"entry {i} needs a name and a {url} starting with http")
     elif s.kind == "money":
         if not isinstance(value, dict):
-            return bad("should be an object, such as {'GBP': 1.27}")
+            return bad("should be a table, such as { GBP = 1.27 }")
         for code, rate in value.items():
             if code.startswith("_"):
                 continue
@@ -301,7 +368,7 @@ def problems(raw: dict[str, Any]) -> list[str]:
     out = []
     old = sorted(k for k in raw if k in OLD)
     if old:
-        out.append(f"old setting names ({', '.join(old)}): run ./scout init to update config.json")
+        out.append(f"old setting names ({', '.join(old)}): run ./scout init to update them")
     for k in raw:
         if k.startswith("_") or k in SETTINGS or k in OLD:
             continue
@@ -313,6 +380,14 @@ def problems(raw: dict[str, Any]) -> list[str]:
                 out.append(f"{k}: missing ({s.help})")
             continue
         out += _check(k, raw[k], s)
+    days = raw.get("office_days_max", 5)
+    if isinstance(days, int) and not 1 <= days <= 5:
+        out.append(f"office_days_max: {days} should be 1 to 5")
+    office = {"hybrid", "on-site"} & set(raw.get("work_setup") or [])
+    if office and not [p for p in raw.get("commutable") or [] if str(p).strip()]:
+        out.append(
+            f"commutable: needed for {' and '.join(sorted(office))} roles (places you could reach for office days)"
+        )
     cur = raw.get("currency") or ""
     if cur and str(cur).upper() not in places.CURRENCIES:
         out.append(f"currency: {cur!r} isn't known: use one of {', '.join(places.CURRENCIES)}")
@@ -347,7 +422,7 @@ def resolve(c: dict[str, Any]) -> dict[str, Any]:
     return c
 
 
-def load(raw: dict[str, Any], where: str = "config.json") -> dict[str, Any]:
+def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
     """Check a config and return it with defaults and paths, or stop with every mistake listed."""
     found = problems(raw)
     if found:
@@ -359,7 +434,102 @@ def load(raw: dict[str, Any], where: str = "config.json") -> dict[str, Any]:
     return resolve(with_defaults(raw))
 
 
-# ---------- upgrading an older config.json ----------
+# ---------- writing config.toml and its schema ----------
+
+
+def sentence(text: str) -> str:
+    """A help fragment as a sentence: a capital first letter and a full stop."""
+    text = text.strip()
+    return (text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")) if text else ""
+
+
+def comment(text: str) -> list[str]:
+    """Text as TOML comment lines."""
+    return [f"# {line}" for line in textwrap.wrap(text, 98)] if text else []
+
+
+def to_toml(c: dict[str, Any], schema: str = "") -> str:
+    """A config as config.toml, with a comment above every setting.
+
+    Settings the config doesn't set are written commented out at their default, so the file
+    shows every option without fixing defaults that a later version may improve. Anything
+    that isn't a setting is kept at the end, where the next check will point it out.
+    """
+    lines = [f"#:schema {schema}", ""] if schema else []
+    lines += [
+        "# Settings for agentic-job-scout. Edit freely: every run checks this file first and says what",
+        "# to fix. docs/configuration.md explains each setting. A line starting with # is a comment;",
+        "# remove the # in front of a setting to change it from its default.",
+    ]
+    for k, s in SETTINGS.items():
+        if k in SECTIONS:
+            heading, note = SECTIONS[k]
+            lines += ["", "", f"# ---- {heading} ----"] + (["", *comment(note)] if note else [])
+        lines += ["", *comment(sentence(s.help))]
+        if k in c:
+            lines.append(f"{k} = {files.toml_value(c[k])}")
+        else:
+            default = "" if s.default is REQUIRED else s.default
+            lines += [f"# {line}" for line in f"{k} = {files.toml_value(default)}".splitlines()]
+    extra = {k: v for k, v in c.items() if k not in SETTINGS and not k.startswith("_")}
+    if extra:
+        lines += ["", "", "# ---- Not settings: the next check will name these ----", ""]
+        lines += [f"{files.toml_key(k)} = {files.toml_value(v)}" for k, v in extra.items()]
+    return "\n".join(lines) + "\n"
+
+
+def _schema_of(key: str, s: Setting) -> dict[str, Any]:
+    text = {"type": "string"}
+    rule = {
+        "type": "object",
+        "properties": {
+            "words": {"type": "array", "items": text, "description": "A word list that the rule looks for."},
+            "pattern": {"type": "string", "description": "A regular expression, instead of words."},
+            "message": {"type": "string", "description": "What the check says when the rule is broken."},
+            "level": {"enum": ["fail", "warn"], "description": "warn: a warning to reread, not a failure."},
+            "skip_if_gap": {"type": "boolean", "description": "Allow it in a sentence that admits a gap."},
+            "unless": {"type": "string", "description": "A regular expression that excuses the sentence."},
+            "in": {"enum": ["CV", "Cover letter"], "description": "Check one document only (doc_bans)."},
+        },
+        "required": ["message"],
+        "additionalProperties": False,
+    }
+    url = "careers_url" if key == "watchlist" else "url"
+    kinds: dict[str, dict[str, Any]] = {
+        "text": text,
+        "path": text,
+        "number": {"type": "integer", "minimum": 0},
+        "choice": {"enum": list(s.choices)},
+        "list": {"type": "array", "items": {"enum": list(s.choices)} if s.choices else text},
+        "words": {"type": "array", "items": text},
+        "times": {"type": "array", "items": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}},
+        "days": {"anyOf": [{"enum": ["daily", "weekdays"]}, {"type": "array", "items": {"enum": DAYS}}]},
+        "rules": {"type": "array", "items": rule},
+        "places": {
+            "type": "array",
+            "items": {"type": "object", "properties": {"name": text, url: text}, "required": ["name", url]},
+        },
+        "money": {"type": "object", "additionalProperties": {"type": "number", "exclusiveMinimum": 0}},
+    }
+    out = dict(kinds[s.kind]) | {"description": sentence(s.help)}
+    if s.default is not REQUIRED:
+        out["default"] = s.default
+    return out
+
+
+def schema() -> dict[str, Any]:
+    """A JSON Schema for config.toml, so editors can complete settings and explain them on hover."""
+    return {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "agentic-job-scout settings (config.toml)",
+        "type": "object",
+        "properties": {k: _schema_of(k, s) for k, s in SETTINGS.items()},
+        "required": [k for k, s in SETTINGS.items() if s.default is REQUIRED],
+        "additionalProperties": False,
+    }
+
+
+# ---------- upgrading an older config ----------
 
 # What the code used to hard-wire, so an upgraded config searches exactly as before.
 LEGACY_SEARCH_TERMS = [
@@ -389,7 +559,7 @@ LEGACY_OUTSIDE = ["native mobile", "backend services", "data engineering", "DevO
 
 
 def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """An older config.json in today's form, and a line for each change made.
+    """An older config in today's form, and a line for each change made.
 
     Regular expressions are kept exactly, as `re:` entries, so nothing searches differently.
     """
@@ -421,7 +591,7 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
             raise ConfigError(
                 f"Your role notes are in '{roles}', but the tracker now expects a folder called Roles. "
                 f"Rename that folder to '{parent + '/' if parent else ''}Roles' in Obsidian (so links update), "
-                "change roles_folder in config.json to match, then run ./scout init again."
+                "change roles_folder in your config to match, then run ./scout init again."
             )
         c["tracker_folder"] = parent
         notes.append(f"roles_folder and runs_folder are now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")

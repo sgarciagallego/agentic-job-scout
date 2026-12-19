@@ -1,12 +1,12 @@
 """Countries, regions and currencies: where you live decides what counts as reachable and how pay reads.
 
-`country` in config.json picks an entry in COUNTRIES. Its currency is the default for pay
+`country` in config.toml picks an entry in data/places.toml. Its currency is the default for pay
 (the salary floor, estimates and conversions) unless `currency` names another. Accepted and
 blocked places default from the country too, unless `locations_ok` or `locations_blocked`
 are set by hand.
 
 Exchange rates are rough and only used to check foreign pay against your floor. Override
-any of them with `fx_to_usd` in config.json (units of US dollars per unit of the currency).
+any of them with `fx_to_usd` in config.toml (units of US dollars per unit of the currency).
 """
 
 from __future__ import annotations
@@ -14,211 +14,16 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# Rough rates, US dollars per unit, December 2026.
-CURRENCIES: dict[str, dict[str, Any]] = {
-    "GBP": {"symbol": "£", "usd": 1.27},
-    "EUR": {"symbol": "€", "usd": 1.08},
-    "USD": {"symbol": "$", "usd": 1.0},
-    "CAD": {"symbol": "CA$", "usd": 0.73},
-    "AUD": {"symbol": "A$", "usd": 0.66},
-    "NZD": {"symbol": "NZ$", "usd": 0.60},
-    "CHF": {"symbol": "CHF ", "usd": 1.12},
-    "SEK": {"symbol": "SEK ", "usd": 0.095},
-    "NOK": {"symbol": "NOK ", "usd": 0.093},
-    "DKK": {"symbol": "DKK ", "usd": 0.145},
-    "PLN": {"symbol": "PLN ", "usd": 0.25},
-    "INR": {"symbol": "₹", "usd": 0.012},
-    "SGD": {"symbol": "S$", "usd": 0.74},
-}
+from . import files
 
-REGIONS: dict[str, list[str]] = {
-    "Europe": ["Europe", "EMEA"],
-    "North America": ["North America", "Americas"],
-    "APAC": ["APAC", "Asia Pacific", "Asia-Pacific"],
-}
-ANYWHERE = ["Worldwide", "Anywhere", "Global"]
-
-# short: how the review names it; places: words in a location that mean this country;
-# eu: whether "EU" includes it (the UK isn't in the EU); jobicy: that board's geo filter.
-COUNTRIES: dict[str, dict[str, Any]] = {
-    "United Kingdom": {
-        "code": "GB",
-        "short": "UK",
-        "currency": "GBP",
-        "region": "Europe",
-        "eu": False,
-        "jobicy": "uk",
-        "places": [
-            "UK",
-            "United Kingdom",
-            "Great Britain",
-            "Britain",
-            "England",
-            "Scotland",
-            "Wales",
-            "Northern Ireland",
-            "London",
-            "Manchester",
-            "Edinburgh",
-            "Bristol",
-            "Cambridge",
-        ],
-    },
-    "Ireland": {
-        "code": "IE",
-        "short": "Ireland",
-        "currency": "EUR",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "ireland",
-        "places": ["Ireland", "Dublin", "Cork"],
-    },
-    "Germany": {
-        "code": "DE",
-        "short": "Germany",
-        "currency": "EUR",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "germany",
-        "places": ["Germany", "Deutschland", "Berlin", "Munich", "Hamburg"],
-    },
-    "France": {
-        "code": "FR",
-        "short": "France",
-        "currency": "EUR",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "france",
-        "places": ["France", "Paris", "Lyon"],
-    },
-    "Spain": {
-        "code": "ES",
-        "short": "Spain",
-        "currency": "EUR",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "spain",
-        "places": ["Spain", "España", "Madrid", "Barcelona", "Valencia"],
-    },
-    "Portugal": {
-        "code": "PT",
-        "short": "Portugal",
-        "currency": "EUR",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "portugal",
-        "places": ["Portugal", "Lisbon", "Porto"],
-    },
-    "Netherlands": {
-        "code": "NL",
-        "short": "Netherlands",
-        "currency": "EUR",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "netherlands",
-        "places": ["Netherlands", "Holland", "Amsterdam", "Rotterdam"],
-    },
-    "Poland": {
-        "code": "PL",
-        "short": "Poland",
-        "currency": "PLN",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "poland",
-        "places": ["Poland", "Warsaw", "Krakow", "Kraków"],
-    },
-    "Sweden": {
-        "code": "SE",
-        "short": "Sweden",
-        "currency": "SEK",
-        "region": "Europe",
-        "eu": True,
-        "jobicy": "sweden",
-        "places": ["Sweden", "Stockholm"],
-    },
-    "Switzerland": {
-        "code": "CH",
-        "short": "Switzerland",
-        "currency": "CHF",
-        "region": "Europe",
-        "eu": False,
-        "jobicy": "switzerland",
-        "places": ["Switzerland", "Zurich", "Zürich", "Geneva"],
-    },
-    "United States": {
-        "code": "US",
-        "short": "US",
-        "currency": "USD",
-        "region": "North America",
-        "eu": False,
-        "jobicy": "usa",
-        "places": ["US", "USA", "U.S.", "United States", "New York", "San Francisco", "Seattle", "Austin"],
-    },
-    "Canada": {
-        "code": "CA",
-        "short": "Canada",
-        "currency": "CAD",
-        "region": "North America",
-        "eu": False,
-        "jobicy": "canada",
-        "places": ["Canada", "Toronto", "Vancouver", "Montreal"],
-    },
-    "Australia": {
-        "code": "AU",
-        "short": "Australia",
-        "currency": "AUD",
-        "region": "APAC",
-        "eu": False,
-        "jobicy": "australia",
-        "places": ["Australia", "Sydney", "Melbourne"],
-    },
-    "New Zealand": {
-        "code": "NZ",
-        "short": "New Zealand",
-        "currency": "NZD",
-        "region": "APAC",
-        "eu": False,
-        "jobicy": "",
-        "places": ["New Zealand", "Auckland", "Wellington"],
-    },
-    "India": {
-        "code": "IN",
-        "short": "India",
-        "currency": "INR",
-        "region": "APAC",
-        "eu": False,
-        "jobicy": "india",
-        "places": ["India", "Bangalore", "Bengaluru", "Hyderabad", "Pune"],
-    },
-    "Singapore": {
-        "code": "SG",
-        "short": "Singapore",
-        "currency": "SGD",
-        "region": "APAC",
-        "eu": False,
-        "jobicy": "singapore",
-        "places": ["Singapore"],
-    },
-}
-
-
-# How each currency is written before a number. "$" alone means US dollars, so "CA$" and "A$" aren't read as it.
-# Prefixed symbols need a non-letter before them, so "US$" isn't read as "S$" and "CA$" isn't read as "A$".
-SYMBOL_PATTERNS: dict[str, str] = {
-    "GBP": r"£",
-    "EUR": r"€",
-    "USD": r"(?:US\$|(?<![A-Za-z])\$)",
-    "CAD": r"(?<![A-Za-z])(?:CA|C)\$",
-    "AUD": r"(?<![A-Za-z])(?:AU|A)\$",
-    "NZD": r"(?<![A-Za-z])NZ\$",
-    "CHF": r"CHF",
-    "SEK": r"SEK",
-    "NOK": r"NOK",
-    "DKK": r"DKK",
-    "PLN": r"PLN",
-    "INR": r"₹|(?<![A-Za-z])Rs\.?(?=\s?\d)",  # "Rs 15,00,000", never the end of "years"
-    "SGD": r"(?<![A-Za-z])S\$",
-}
+# The tables themselves are in data/places.toml (or your copy of it), with a comment on each field.
+_REF = files.reference("places")
+CURRENCIES: dict[str, dict[str, Any]] = _REF["currencies"]
+REGIONS: dict[str, list[str]] = _REF["regions"]
+ANYWHERE: list[str] = _REF["anywhere"]
+COUNTRIES: dict[str, dict[str, Any]] = _REF["countries"]
+# How each currency is written before a number in adverts, as a regular expression.
+SYMBOL_PATTERNS: dict[str, str] = {code: c["pattern"] for code, c in CURRENCIES.items()}
 
 
 def find_country(answer: str) -> str | None:

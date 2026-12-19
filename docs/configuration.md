@@ -1,18 +1,34 @@
 # Configuration
 
-Every setting lives in `config.json`, which is kept out of git. `./scout init` writes it for you from `config.example.json` and your answers; to write it by hand, copy `config.example.json` and replace everything in [square brackets]. For setup and daily use, see the [README](../README.md).
+Every setting lives in `config.toml`, in `~/.config/agentic-job-scout/` (or `$XDG_CONFIG_HOME/agentic-job-scout/`), outside the code, so updating the code never touches it. `./scout init` writes it for you from your answers, with a comment above every setting. Run it again after an update and it asks only for the settings you haven't answered yet, such as where you'd work, so each question comes once. Settings you haven't changed are there too, commented out at their default: remove the `#` in front of one to change it. To write it by hand, copy `config.example.toml` there and replace everything in [square brackets]. For setup and daily use, see the [README](../README.md); to change prompts and reference lists, see [Customising](customising.md).
+
+## The file format
+
+`config.toml` is [TOML](https://toml.io), the format of Python's own `pyproject.toml`:
+
+```toml
+# A line starting with # is a comment.
+applicant_name = "Alex Example"          # text goes in quotes
+salary_floor = 60000                     # numbers don't
+job_titles = ["frontend", "web developer*"]
+doc_bans = [
+  { pattern = "—", message = "contains an em dash" },
+]
+```
+
+In VS Code, the recommended Even Better TOML extension completes setting names and shows each one's help as you type, from `config.schema.json`.
 
 ## Mistakes are caught, not ignored
 
-Every run checks `config.json` before it does anything (`settings.py`). A misspelt key, a number in quotes, a broken pattern or a placeholder left in stops the run with a list of what to fix, for example:
+Every run checks `config.toml` before it does anything (`settings.py`). A misspelt key, a number in quotes, a broken pattern or a placeholder left in stops the run with a list of what to fix, for example:
 
 ```
-config.json needs fixing before the pipeline can run:
+config.toml needs fixing before the pipeline can run:
   - salary_flor: not a setting; did you mean 'salary_floor'?
   - tracker_min_fit: 'medium' isn't an option; did you mean 'Medium'?
 ```
 
-`./scout init` runs the same check without starting a run. Leave a setting out and it takes the default shown in its table. Keys starting with `_` are notes for people and are ignored.
+`./scout init` runs the same check without starting a run. Leave a setting out, or commented out, and it takes the default shown in its table.
 
 After changing a search rule, run `python3 -m unittest` if you've changed the code too, and read the next run note's "Check the rules" list.
 
@@ -27,9 +43,9 @@ The search rules are lists of plain words and phrases, not regular expressions:
 | `"next.js"` | Next.js, NextJS | |
 | `"engineer*"` | engineer, engineers, engineering | |
 | `"accessibility or wcag"` | either, counted as one entry | |
-| `"re:\\bgo\\b"` | a regular expression, for anything the rest can't say | |
+| `'re:\bgo\b'` | a regular expression, for anything the rest can't say | |
 
-Case never matters. Inside JSON, a backslash is written twice, which is why the `re:` example shows `\\b`.
+Case never matters. Write a regular expression in 'single quotes', so its backslashes are read as typed; inside "double quotes" each backslash is written twice.
 
 ## About you
 
@@ -41,14 +57,29 @@ Case never matters. Inside JSON, a backslash is written twice, which is why the 
 | `field` | `software engineering` | The kind of work you do. A job whose core isn't this is rated Low. |
 | `outside_field` | none | Disciplines outside your field, such as "native mobile" or "data engineering". A must-have in one of them is a hard gap. |
 
+### In your own words
+
+These make your cover letters sound like you. Write them yourself; `./scout init` asks for them, and any can stay empty.
+
+| Key | Default | What it does |
+|---|---|---|
+| `elevator_pitch` | empty | Who you are in two or three sentences, as you'd say it to someone you've just met. The deep research writes letter openings in its voice. |
+| `personal_values` | none | What matters to you in work, such as "accessibility" or "mentoring". The research looks for what a company shares with them. |
+| `personal_interests` | none | Interests outside work you'd happily talk about. Used the same way, and only where there's a true connection. |
+| `right_to_work` | empty | Your right to work, as your CV and letters should say it, such as "British citizen with the right to work in the UK". `./scout check` warns when a CV leaves it out. Empty leaves it out. |
+
 ## Where you live and what you'll take
 
 | Key | Default | What it does |
 |---|---|---|
-| `country` | `United Kingdom` | Where you live. It sets which places count as reachable and the job feeds' country filters. The countries known are in `places.py`. |
+| `country` | `United Kingdom` | Where you live. It sets which places count as reachable and the job feeds' country filters. The countries known are in `data/places.toml`; [Customising](customising.md) says how to add one. |
+| `home` | empty | Where you live, as a town or area, such as `"Leeds"`. `./scout init` offers it as the first of your `commutable` places. |
+| `work_setup` | `["remote"]` | The kinds of work you'd take: any of `"remote"`, `"hybrid"` and `"on-site"`. |
+| `commutable` | none | A word list of places you could reach for office days, such as `["Leeds", "York"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. |
+| `office_days_max` | `5` | For hybrid roles, the most office days a week you'd do, 1 to 5. A hybrid advert that asks for more ("3 days a week in the office") is dropped, and Claude is told the limit. |
 | `currency` | your country's own | The currency for pay, such as `GBP` or `EUR`. |
 | `salary_floor` | `0` (no floor) | Drops adverts whose stated pay tops out below this, a year, in your currency. Adverts with no pay pass. Foreign pay is converted at rough built-in rates. |
-| `fx_to_usd` | built in | Overrides for those rates, in US dollars per unit: `{"GBP": 1.27}`. |
+| `fx_to_usd` | built in | Overrides for those rates, in US dollars per unit: `{ GBP = 1.27 }`. |
 | `employment` | `permanent full-time only` | What employment you accept, in words, for Claude. |
 | `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule a listing out when they're the only ones named. Leave them empty unless the defaults get something wrong. |
 
@@ -123,22 +154,22 @@ After changing `run_days` or `run_times`, run `./scout schedule` so the timer ma
 
 Each `doc_bans` or `claim_rules` entry has a `message` and either `words` (a word list) or `pattern` (a regular expression):
 
-```json
-"claim_rules": [
-  {"words": ["Kubernetes"], "message": "names Kubernetes, which you've only tried", "skip_if_gap": true},
-  {"pattern": "—", "message": "contains an em dash"}
+```toml
+claim_rules = [
+  { words = ["Kubernetes"], message = "names Kubernetes, which you've only tried", skip_if_gap = true },
+  { pattern = "—", message = "contains an em dash" },
 ]
 ```
 
-Optional fields: `"level": "warn"` makes it a warning to reread instead of a failure; `"skip_if_gap": true` allows it in a sentence that admits a gap ("I haven't used Kubernetes"); `"in": "CV"` or `"in": "Cover letter"` checks one document only (`doc_bans`).
+Optional fields: `level = "warn"` makes it a warning to reread instead of a failure; `skip_if_gap = true` allows it in a sentence that admits a gap ("I haven't used Kubernetes"); `in = "CV"` or `in = "Cover letter"` checks one document only (`doc_bans`); `unless` is a regular expression that excuses the sentence.
 
 ## Extra sources
 
 `watchlist` lists companies to check every run, whatever careers site they use:
 
-```json
-"watchlist": [
-  {"name": "Example Ltd", "careers_url": "https://example.com/careers"}
+```toml
+watchlist = [
+  { name = "Example Ltd", careers_url = "https://example.com/careers" },
 ]
 ```
 
@@ -146,9 +177,9 @@ A `careers_url` on a supported ATS (Ashby, Greenhouse, Lever, Workable, Recruite
 
 `manual_check` lists careers pages the pipeline can't read. The run note links them every day so they're checked on purpose:
 
-```json
-"manual_check": [
-  {"name": "Example Ltd", "url": "https://example.com/jobs", "note": "search for your title"}
+```toml
+manual_check = [
+  { name = "Example Ltd", url = "https://example.com/jobs", note = "search for your title" },
 ]
 ```
 
@@ -158,12 +189,17 @@ A `careers_url` on a supported ATS (Ashby, Greenhouse, Lever, Workable, Recruite
 |---|---|---|
 | `keep_run_files_days` | `7` | Days to keep each run's raw listings and discards. Claude's verdicts are kept for calibration. |
 
-## Updating an older config.json
+## Updating from an older version
 
-Older versions used other names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder`. A run stops if it finds them. `./scout init` lists each change, keeps a dated copy of the old file, and rewrites it. Old regular expressions are kept as `re:` entries, so the search works exactly as before; swap them for plain words whenever you like.
+Older versions kept settings in `config.json`, in the project folder. `./scout init` moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>.bak`. Until then, runs stop and say so.
 
-## data/companies.json
+Older versions also used other names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder`. A run stops if it finds them. `./scout init` lists each change, keeps a dated copy of the old file, and writes the new one. Old regular expressions are kept as `re:` entries, so the search works exactly as before; swap them for plain words whenever you like.
 
-The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`. Discovery adds to it; you can add a board by hand.
+## Company lists
+
+The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
+
+- `data/companies.json` ships with the code: a starting list of public boards that's the same for everyone. Runs never change it.
+- `state/companies.json` is yours, and stays out of git. Discovery and direct checks add the boards they find for your job titles here, and you can add a board by hand. A board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.

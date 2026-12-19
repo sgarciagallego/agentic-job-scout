@@ -344,13 +344,15 @@ def write_run_note(
     # Audit: drops that look like your kind of role, so a wrong rule shows up instead of losing jobs silently.
     yours = matcher(cfg["core_titles"] or cfg["job_titles"])
     risky = [
-        d for d in stats.get("discards", []) if yours.search(d["title"]) and d["rule"] not in ("location", "not remote")
+        d
+        for d in stats.get("discards", [])
+        if yours.search(d["title"]) and d["rule"] not in ("location", "not remote", "not in reach")
     ]
     if risky:
         lines += [
             "## Check the rules",
             "",
-            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.json` needs changing.",
+            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.toml` needs changing.",
             "",
         ]
         lines += [f"- {d['rule']}: [{d['co']}, {d['title']}]({d['url']})" for d in risky[:25]] + [""]

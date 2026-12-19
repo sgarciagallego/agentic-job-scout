@@ -32,12 +32,17 @@ repos:
         language: system
         types: [json]
         exclude: ^\.vscode/  # VS Code's settings are JSON with comments (JSONC), not plain JSON
+      - id: check-toml
+        name: TOML files parse
+        entry: python3 -c "import tomllib, sys; [tomllib.load(open(f, 'rb')) for f in sys.argv[1:]]"
+        language: system
+        types: [toml]
       - id: unittest
         name: unit tests
         entry: python3 -m unittest --quiet
         language: system
         pass_filenames: false
-        files: \.(py|json)$
+        files: \.(py|json|toml|md|css)$  # prompts, reference lists and templates are tested too
       - id: conventional-commit
         name: Conventional Commits message
         entry: python3 scripts/check_commit_msg.py

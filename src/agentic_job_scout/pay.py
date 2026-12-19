@@ -7,7 +7,7 @@ In order:
    from ITJobsWatch (permanent adverts, last 6 months), matched on seniority and React
    vs general frontend. This is a market figure, not the company's, and says so.
 
-Figures are in the pay currency from config.json (see places.py).
+Figures are in the pay currency from config.toml (see data/places.toml).
 
 Levels.fyi is not used: its terms (27 Nov 2026) ban automated access.
 ITJobsWatch data is CC BY-NC-SA; this is personal, non-commercial use, credited in

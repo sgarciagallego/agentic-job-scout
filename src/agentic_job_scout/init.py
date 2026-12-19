@@ -4,13 +4,14 @@
 Asks a few plain questions (press Enter to take the default in brackets), then:
 
 1. checks what's installed (Python, Claude Code or the API key, and the optional tools);
-2. writes config.json from config.example.json with your answers;
+2. writes ~/.config/agentic-job-scout/config.toml with your answers, a comment on every setting;
 3. creates your folders and an Evidence.md to fill in, if you don't have one;
 4. optionally schedules the runs (see schedule.py).
 
-Run it again at any time to check the setup. On an existing config.json it checks every
-setting, offers to update old setting names (keeping a backup), and asks for your master
-CV and documents folder if they aren't set. It never overwrites an Evidence.md.
+Run it again at any time to check the setup. On an existing config.toml it checks every
+setting and asks for anything missing, changing only those lines, so your own comments stay.
+A config.json from an older version is moved into config.toml, and kept as a backup. It
+never overwrites an Evidence.md.
 """
 
 from __future__ import annotations
@@ -18,15 +19,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
-from . import common, places, roles, schedule, settings
-from .common import ROOT, SCOUT
+from . import common, files, places, roles, schedule, settings
+from .common import LEGACY_CONFIG, ROOT, SCOUT
+
+SCHEMA = (ROOT / "config.schema.json").as_uri()  # for editors: see docs/customising.md
 
 
 def ask(question: str, default: str, use_defaults: bool) -> str:
@@ -90,6 +95,20 @@ def check_tools(backend: str) -> list[str]:
     return problems
 
 
+def check_own_files() -> list[str]:
+    """List your own copies of shipped files, and any mistakes in your prompts. Returns the problems."""
+    mine = files.overrides()
+    if not mine:
+        return []
+    print(f"\nYour own copies, in {files.user_dir()} (see docs/customising.md):")
+    problems = []
+    for rel in mine:
+        found = files.prompt_problems(Path(rel).stem) if rel.startswith("prompts/") else []
+        print(f"  {'ok ' if not found else '-- '} {rel}" + "".join(f": {f}" for f in found))
+        problems += found
+    return problems
+
+
 def days_answer(answer: str) -> str | list[str]:
     """'daily', 'weekdays', or 'Mon, Thu' as a list of days."""
     a = answer.strip().lower()
@@ -100,9 +119,9 @@ def days_answer(answer: str) -> str | list[str]:
     return [d.strip()[:3].title() for d in answer.split(",") if d.strip()]
 
 
-def build_config(example: dict[str, Any], answers: dict[str, str]) -> dict[str, Any]:
-    """config.example.json with the answers filled in."""
-    c = dict(example)
+def build_config(example: dict[str, Any], answers: dict[str, str], own: dict[str, Any] | None = None) -> dict[str, Any]:
+    """config.example.toml with the answers filled in, and the answers in your own words."""
+    c = dict(example) | (own or {})
     career = answers["career_dir"].rstrip("/")
     titles = [t.strip() for t in answers["titles"].split(",") if t.strip()]
     c.update(
@@ -128,6 +147,149 @@ def build_config(example: dict[str, Any], answers: dict[str, str]) -> dict[str, 
     return c
 
 
+# The questions only you can answer, as (setting, question). Empty answers are fine: each one
+# just leaves that part out of your letters.
+OWN_WORDS = [
+    ("elevator_pitch", "Who you are in two or three sentences, as you'd say it to someone you've just met"),
+    ("personal_values", "What matters to you in work (several with commas)"),
+    ("personal_interests", "Interests outside work you'd happily talk about (several with commas)"),
+    (
+        "right_to_work",
+        "Your right to work, as your CV should say it, such as 'British citizen with the right to work in the UK'",
+    ),
+]
+
+
+def in_your_own_words(d: bool, only: set[str] | None = None) -> dict[str, Any]:
+    """Ask the questions only you can answer, as settings; `only` limits them to those settings."""
+    print(
+        "\nIn your own words. These make your cover letters sound like you, and let Claude find what you\n"
+        "share with a company. Write them as you'd say them; Enter skips any of them.\n"
+    )
+    out: dict[str, Any] = {}
+    for setting, question in OWN_WORDS:
+        if only is None or setting in only:
+            answer = ask(question, "", d)
+            out[setting] = (
+                [x.strip() for x in answer.split(",") if x.strip()] if setting.startswith("personal_") else answer
+            )
+    return out
+
+
+WORK_SETUPS = ("remote", "hybrid", "on-site")
+
+
+def work_setup_answer(answer: str) -> list[str]:
+    """'1, 2', 'remote hybrid' or 'on-site' as the work_setup list, in a fixed order; [] if none is recognised."""
+    picked = set()
+    for word in answer.lower().replace(",", " ").split():
+        way = WORK_SETUPS[int(word) - 1] if word in ("1", "2", "3") else word
+        picked.add({"onsite": "on-site", "office": "on-site"}.get(way, way))
+    return [w for w in WORK_SETUPS if w in picked]
+
+
+def where_you_work(d: bool, only: set[str] | None = None, setup: list[str] | None = None) -> dict[str, Any]:
+    """Ask how and where you'd work; `only` limits it to those settings, `setup` is your work_setup so far."""
+    print("\nHow and where you'd work\n")
+    out: dict[str, Any] = {}
+    if only is None or "home" in only:
+        out["home"] = ask("Where you live, as a town or area (Enter to skip)", "", d)
+    setup = setup or ["remote"]
+    if only is None or "work_setup" in only:
+        print("  1 remote    2 hybrid    3 on-site")
+        while not (setup := work_setup_answer(ask("Which would you take? Pick one or more, such as 1, 2", "1", d))):
+            print("  Pick at least one of 1, 2 and 3.")
+        out["work_setup"] = setup
+    if {"hybrid", "on-site"} & set(setup) and (only is None or {"commutable", "work_setup"} & only):
+        home = out.get("home", "")
+        while not (near := ask_list("Places you could reach for office days (several with commas)", home, d)):
+            print("  Hybrid and on-site roles need at least one place.")
+        out["commutable"] = near
+    if "hybrid" in setup and (only is None or {"office_days_max", "work_setup"} & only):
+        while (days := ask("For hybrid roles, the most office days a week you'd do (1 to 5)", "2", d)) not in tuple(
+            "12345"
+        ):
+            print("  A number from 1 to 5.")
+        out["office_days_max"] = int(days)
+    return out
+
+
+def _words(answer: str) -> list[str]:
+    return [x.strip() for x in answer.split(",") if x.strip()]
+
+
+def _claims(answer: str) -> list[dict[str, Any]]:
+    """Tools you've only tried, as claim rules: the letter's gap paragraph may still name them."""
+    return [
+        {"pattern": rf"\b{re.escape(t)}\b", "message": f"claims {t}, which you've only tried", "skip_if_gap": True}
+        for t in _words(answer)
+    ]
+
+
+def _bans(answer: str) -> list[dict[str, Any]]:
+    return [{"pattern": re.escape(w), "message": f"contains {w}"} for w in _words(answer)]
+
+
+def _watchlist(answer: str) -> list[dict[str, str]]:
+    """'Acme https://acme.com/careers, https://jobs.example.org' as watchlist entries; a missing name comes from the address."""
+    out = []
+    for item in _words(answer):
+        url = next((w for w in item.split() if w.startswith("http")), "")
+        if not url:
+            print(f"  skipped {item!r}: it needs a careers page starting with http")
+            continue
+        name = item.replace(url, "").strip() or urlparse(url).hostname.removeprefix("www.").split(".")[0].title()  # type: ignore[union-attr]
+        out.append({"name": name, "careers_url": url})
+    return out
+
+
+# The rest of what only you can answer, as (setting, heading, question, how to read the answer).
+# Lists of rules and companies are added to what's there; the rest replace it.
+YOUR_RULES: list[tuple[str, str, str, Any]] = [
+    ("off_stack_must_haves", "Your skills", "Skills you don't have, so an advert requiring one is a hard gap", _words),
+    ("adjacent_stack", "Your skills", "Tools close to yours you'd pick up quickly, so they're only a soft gap", _words),
+    (
+        "outside_field",
+        "Your skills",
+        "Disciplines that aren't yours, such as native mobile or data engineering",
+        _words,
+    ),
+    ("never", "Roles to leave out", "Kinds of role to always leave out, such as gambling or defence", _words),
+    ("employment", "Roles to leave out", "What employment you'd take, in words", str.strip),
+    ("title_exclude", "Roles to leave out", "Words that rule a job title out, such as intern or lead", _words),
+    ("claim_rules", "Your CV and letters", "Tools you've only tried, which they must never claim", _claims),
+    ("doc_bans", "Your CV and letters", "Words or punctuation they must never contain", _bans),
+    ("locale", "Your CV and letters", "Spelling for your letters, such as en-GB or en-US", str.strip),
+    (
+        "watchlist",
+        "Companies to watch",
+        "Companies to check every run, as a name and careers page, such as Acme https://acme.com/careers",
+        _watchlist,
+    ),
+]
+ADDED = {"claim_rules", "doc_bans", "watchlist"}
+
+
+def your_rules(d: bool, start: dict[str, Any], only: set[str] | None = None) -> dict[str, Any]:
+    """Ask the rest of what only you can answer; `start` gives the defaults shown. Enter keeps them."""
+    out: dict[str, Any] = {}
+    heading = ""
+    for setting, group, question, read in YOUR_RULES:
+        if only is not None and setting not in only:
+            continue
+        if group != heading:
+            heading = group
+            print(f"\n{group}\n")
+        current = start.get(setting, settings.SETTINGS[setting].default)
+        if setting in ADDED:
+            out[setting] = list(current) + read(ask(question + " (several with commas; Enter for none)", "", d))
+        elif isinstance(current, list):
+            out[setting] = read(ask(question + " (several with commas)", ", ".join(current), d))
+        else:
+            out[setting] = read(ask(question, str(current), d))
+    return out
+
+
 def new_config(d: bool) -> dict[str, Any]:
     """Ask the setup questions and return the new config."""
     print("About you\n")
@@ -135,7 +297,7 @@ def new_config(d: bool) -> dict[str, Any]:
     print(f"  Countries: {', '.join(places.COUNTRIES)}")
     country = places.find_country(ask("The country you live in", "United Kingdom", d))
     if not country:
-        sys.exit("That country isn't in the list yet: add it to COUNTRIES in places.py, or pick the nearest.")
+        sys.exit("That country isn't in the list yet: add it to data/places.toml (see docs/customising.md).")
     home = places.COUNTRIES[country]
     currency = ask(f"Currency for pay ({', '.join(places.CURRENCIES)})", home["currency"], d).upper()
     if currency not in places.CURRENCIES:
@@ -152,6 +314,10 @@ def new_config(d: bool) -> dict[str, Any]:
     )
     first_title = titles.split(",")[0].strip()
     candidate = ask("You in one line, for Claude", f"a {first_title} in {home['short']}", d)
+    own = where_you_work(d)
+    own |= in_your_own_words(d)
+    example = files.read_toml(ROOT / "config.example.toml")
+    own |= your_rules(d, example | {"locale": home["locale"]})
 
     print("\nWhere things go\n")
     notes = ask("Folder for the tracker notes (an Obsidian vault, or any folder)", "~/Notes", d)
@@ -169,7 +335,6 @@ def new_config(d: bool) -> dict[str, Any]:
     times = ask("What times, 24-hour (several with commas)", "07:00", d)
     backend = ask("Claude via your Claude Code login or an API key? (claude-code/api)", "claude-code", d)
 
-    example = json.loads((ROOT / "config.example.json").read_text())
     return build_config(
         example,
         {
@@ -191,26 +356,39 @@ def new_config(d: bool) -> dict[str, Any]:
             "times": times,
             "backend": backend,
         },
+        own,
     )
 
 
-def save(path: Path, cfg: dict[str, Any], backup: bool) -> None:
-    if backup and path.exists():
-        # The time as well as the date: a second save the same day must not replace the first backup.
+def backup(path: Path) -> None:
+    """Copy a file aside before changing it. The time as well as the date: a second save the same day keeps the first."""
+    if path.exists():
         kept = path.with_name(f"{path.name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
         shutil.copy(path, kept)
         print(f"  kept the old one as {kept.name}")
-    path.write_text(json.dumps(settings.order(cfg), indent=2, ensure_ascii=False) + "\n")
 
 
-def existing_config(path: Path, d: bool) -> dict[str, Any]:
-    """The current config.json: updated from old setting names, with the paths asked for if missing."""
-    print("config.json already exists, so it's checked rather than replaced.\n")
-    try:
-        raw: dict[str, Any] = json.loads(path.read_text())
-    except ValueError as e:
-        sys.exit(f"config.json isn't valid JSON: {e}. Look for a missing comma or quote near there.")
-    changed = False
+def save(path: Path, cfg: dict[str, Any]) -> None:
+    """Write the whole config.toml, a comment above every setting."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(settings.to_toml(cfg, SCHEMA))
+
+
+def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
+    """Change only these settings in config.toml, keeping every other line and comment."""
+    backup(path)
+    text = files.set_toml(path.read_text(), changes)
+    if text is None:  # a changed setting spans several lines: write the file afresh
+        print("  rewrote config.toml in full; any comments of your own are in the backup")
+        save(path, cfg)
+    else:
+        path.write_text(text)
+
+
+def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[str, Any], bool]:
+    """A config checked and completed: (the config, the settings changed, whether to rewrite it whole)."""
+    changes: dict[str, Any] = {}
+    whole = False
     if settings.OLD & set(raw):
         new, notes = settings.upgrade(raw)
         print("It uses some old setting names. Updating it would:")
@@ -219,9 +397,9 @@ def existing_config(path: Path, d: bool) -> dict[str, Any]:
             "Your filters work exactly as before. Job sites are now asked for search_terms, set to the searches\n"
             "the code made before; Workday sites are searched with the first four of those instead of single words."
         )
-        if not yes("Update config.json?", d, default=True):
+        if not yes("Update it?", d, default=True):
             sys.exit("Left as it is. The pipeline needs the new names, so run ./scout init again when you're ready.")
-        raw, changed = new, True
+        raw, whole = new, True
     current = raw.get("master_cv") or ""
     master = str(Path(current).expanduser()) if current else ""
     if not master or not Path(master).is_file():
@@ -230,24 +408,70 @@ def existing_config(path: Path, d: bool) -> dict[str, Any]:
             print(f"Your master CV isn't at {master} right now.")
         answer = ask("Your master CV (the full one tailored CVs start from); Enter to keep this", current, d)
         if answer != current:
-            raw["master_cv"], changed = answer, True
+            changes["master_cv"] = answer
+    if missing := {"home", "work_setup"} - set(raw):
+        changes |= where_you_work(d, missing)
+    elif {"hybrid", "on-site"} & set(raw["work_setup"]) and (missing := {"commutable", "office_days_max"} - set(raw)):
+        changes |= where_you_work(d, missing, raw["work_setup"])
+    if missing := {setting for setting, _ in OWN_WORDS if setting not in raw}:
+        changes |= in_your_own_words(d, missing)
+    if missing := {setting for setting, *_ in YOUR_RULES if setting not in raw}:
+        home = places.COUNTRIES.get(raw.get("country") or "United Kingdom", {})
+        changes |= your_rules(d, {"locale": home.get("locale", "en-GB")}, missing)
     if "documents_dir" not in raw:
         answer = ask("Where to save tailored CVs and cover letters, one folder per role; type none to skip", "none", d)
-        raw["documents_dir"], changed = ("" if answer.lower() == "none" else answer), True
-    problems = settings.problems(raw)
-    if problems:
-        print("\nconfig.json needs fixing:")
+        changes["documents_dir"] = "" if answer.lower() == "none" else answer
+    return raw | changes, changes, whole
+
+
+def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
+    """Your checked settings, written to config.toml when anything changed, and whether they existed before."""
+    path = common.config_path()  # JOB_SCOUT_CONFIG if set, as every other command reads
+    legacy = not path.exists() and LEGACY_CONFIG.exists() and "JOB_SCOUT_CONFIG" not in os.environ
+    if not path.exists() and not legacy:
+        raw = new_config(d)
+        if problems := settings.problems(raw):
+            sys.exit("Those answers don't work yet:\n" + "\n".join(f"  - {p}" for p in problems))
+        save(path, raw)
+        print(f"\nWrote {path}.")
+        return raw, False
+    if legacy:
+        print(f"Your settings are in {LEGACY_CONFIG}, from an older version. They move to {path},")
+        print("with a comment on every setting; config.json is kept as a backup.\n")
+        try:
+            raw = json.loads(LEGACY_CONFIG.read_text())
+        except ValueError as e:
+            sys.exit(f"{LEGACY_CONFIG} isn't valid JSON: {e}. Fix it, then run ./scout init again.")
+        raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # its notes are comments in config.toml now
+    else:
+        print(f"{path} already exists, so it's checked rather than replaced.\n")
+        raw = files.read_toml(path)
+    raw, changes, whole = existing_config(raw, d)
+    if problems := settings.problems(raw):
+        print("\nYour settings need fixing:")
         print("\n".join(f"  - {p}" for p in problems))
         print("Every setting is described in docs/configuration.md.")
-        if changed and yes("Save the changes made so far anyway?", d, default=True):
-            save(path, raw, backup=True)
+        if (legacy or changes or whole) and yes("Save the changes made so far anyway?", d, default=True):
+            write(path, raw, changes, legacy or whole)
         sys.exit(1)
-    if changed:
-        save(path, raw, backup=True)
-        print("Updated config.json.")
+    if legacy or changes or whole:
+        write(path, raw, changes, legacy or whole)
+        print(f"Updated {path}.")
     else:
         print("Every setting checks out.")
-    return raw
+    if legacy:
+        moved = LEGACY_CONFIG.with_name(f"config.json.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
+        LEGACY_CONFIG.rename(moved)
+        print(f"  {LEGACY_CONFIG.name} is now {moved.name}")
+    return raw, True
+
+
+def write(path: Path, raw: dict[str, Any], changes: dict[str, Any], whole: bool) -> None:
+    if whole:
+        backup(path)
+        save(path, raw)
+    else:
+        update(path, raw, changes)
 
 
 def main() -> None:
@@ -258,17 +482,7 @@ def main() -> None:
     os.chdir(ROOT)
 
     print("agentic-job-scout setup. Press Enter to take the default in brackets.\n")
-    config_path = common.config_path()  # JOB_SCOUT_CONFIG if set, as every other command reads
-    existed = config_path.exists()
-    if existed:
-        raw = existing_config(config_path, d)
-    else:
-        raw = new_config(d)
-        problems = settings.problems(raw)
-        if problems:
-            sys.exit("Those answers don't work yet:\n" + "\n".join(f"  - {p}" for p in problems))
-        save(config_path, raw, backup=False)
-        print("\nWrote config.json.")
+    raw, existed = settings_file(d)
     cfg = settings.load(raw)
     if flat := roles.flat_notes(cfg):
         print(f"\n{len(flat)} role notes use the older one-file layout, which runs no longer read.")
@@ -283,6 +497,7 @@ def main() -> None:
 
     print("\nChecking tools:")
     problems = check_tools(cfg["claude_backend"])
+    problems += check_own_files()
 
     print("\nFolders:")
     for name in ("runs", "state"):
@@ -295,7 +510,7 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
         print(f"  ok  {folder}")
     if not evidence.exists():
-        shutil.copy(ROOT / "examples" / "Evidence.md", evidence)
+        shutil.copy(files.find("templates/Evidence.md"), evidence)
         print(f"  new {evidence}: fill this in before the first run")
     if not existed:  # the tracker views; on an existing setup, ./scout tracker rewrites them when you ask
         r = subprocess.run([sys.executable, str(SCOUT), "tracker"], check=False, capture_output=True, text=True)
@@ -310,7 +525,7 @@ def main() -> None:
 
     print("\nNext:")
     print(f"  1. Fill in {evidence}: Claude judges every advert against it.")
-    print("  2. Read config.json once: docs/configuration.md explains each setting in plain words.")
+    print(f"  2. Read {common.config_path()} once: each setting has a comment, and docs/configuration.md says more.")
     print("  3. Try it: ./scout run --no-discover --limit 10   (reviews 10 adverts and writes their notes)")
     if problems:
         print("\nFix first: " + ", ".join(problems) + ".")

@@ -22,7 +22,6 @@ coverage figure from `coverage`.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import urllib.error
@@ -32,7 +31,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from .collect import board
-from .common import COMPANIES, USER_AGENT, Job, is_web, key, load_state, save_state
+from .common import USER_AGENT, Job, add_companies, is_web, key, load_state, save_state
 from .liveness import BOARD, slug_of
 
 log = logging.getLogger(__name__)
@@ -218,17 +217,10 @@ def coverage(batch: list[Job]) -> dict[str, int]:
 
 
 def add_boards(entries: list[dict[str, Any]]) -> int:
-    """Add boards to companies.json if they aren't there yet. Returns how many were added."""
-    path = COMPANIES
-    companies = json.loads(path.read_text())
-    have = {(c["ats"], c["slug"].lower()) for c in companies}
-    new = []
-    for e in entries:
-        k = (e["ats"], e["slug"].lower())
-        if k not in have:
-            have.add(k)
-            new.append({"ats": e["ats"], "slug": e["slug"]})
+    """Add boards to your companies list if they aren't there yet. Returns how many were added."""
+    new = add_companies([{"ats": e["ats"], "slug": e["slug"]} for e in entries])
     if new:
-        path.write_text(json.dumps(companies + new, indent=0))
-        log.info("added %d boards to companies.json: %s", len(new), ", ".join(f"{e['ats']}:{e['slug']}" for e in new))
+        log.info(
+            "added %d boards to state/companies.json: %s", len(new), ", ".join(f"{e['ats']}:{e['slug']}" for e in new)
+        )
     return len(new)

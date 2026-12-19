@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import places
+from . import files, places
 from .common import config
 
 STATUSES = ["Shortlisted", "Ready to apply", "Applied", "Interviewing", "Offer", "Rejected", "Not applying"]
@@ -109,40 +109,6 @@ PROPERTY_TYPES = {
     "advert_changed": "date",
     "research": "checkbox",
 }
-
-# Text is mixed towards the theme's normal text colour so every pill keeps readable contrast
-# (WCAG 1.4.3, 4.5:1) in light and dark themes; the tint and border carry the colour.
-CSS = """/* Job search tracker: coloured badges for the Bases table and Kanban cards. Written by tracker.py. */
-.jt-pill {
-  display: inline-block;
-  padding: 0.05em 0.65em;
-  border-radius: 999px;
-  font-size: var(--font-ui-smaller);
-  font-weight: var(--font-semibold);
-  line-height: 1.7;
-  white-space: nowrap;
-  --jt: var(--color-base-50-rgb, 128, 128, 128);
-  color: color-mix(in srgb, rgb(var(--jt)) 55%, var(--text-normal));
-  background-color: rgba(var(--jt), 0.14);
-  border: 1px solid rgba(var(--jt), 0.45);
-}
-.jt-s-shortlisted { --jt: var(--color-cyan-rgb); }
-.jt-s-ready-to-apply { --jt: var(--color-blue-rgb); }
-.jt-s-applied { --jt: var(--color-purple-rgb); }
-.jt-s-interviewing { --jt: var(--color-yellow-rgb); }
-.jt-s-offer { --jt: var(--color-green-rgb); }
-.jt-s-rejected { --jt: var(--color-red-rgb); }
-.jt-s-not-applying { --jt: var(--color-orange-rgb); }
-.jt-r-high { --jt: var(--color-green-rgb); }
-.jt-r-medium { --jt: var(--color-yellow-rgb); }
-.jt-r-low { --jt: var(--color-base-50-rgb, 128, 128, 128); }
-.jt-l-open { --jt: var(--color-green-rgb); }
-.jt-l-closed { --jt: var(--color-red-rgb); }
-.jt-due { --jt: var(--color-orange-rgb); }
-.jt-check { --jt: var(--color-yellow-rgb); }
-.jt-changed { --jt: var(--color-purple-rgb); }
-.jt-researched { --jt: var(--color-cyan-rgb); }
-"""
 
 
 def view(
@@ -269,7 +235,7 @@ def main() -> None:
     )
     snippets = vault / ".obsidian" / "snippets"
     snippets.mkdir(parents=True, exist_ok=True)
-    (snippets / "job-tracker.css").write_text(CSS)
+    (snippets / "job-tracker.css").write_text(files.find("templates/job-tracker.css").read_text())
     types_file = vault / ".obsidian" / "types.json"
     types = json.loads(types_file.read_text()) if types_file.exists() else {"types": {}}
     types["types"].update(PROPERTY_TYPES)

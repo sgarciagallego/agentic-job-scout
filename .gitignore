@@ -3,6 +3,6 @@ runs/
 state/
 __pycache__/
 .venv/
-# Your own settings; start from config.example.json
-config.json
+# Settings from before config.toml (which lives in ~/.config/agentic-job-scout/); ./scout init moves them
+/config.json
 config.json.*.bak

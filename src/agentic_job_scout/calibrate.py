@@ -21,10 +21,15 @@ import collections
 import json
 import re
 
-from . import roles
+from . import files, roles, settings
 from .common import RUNS, Config, config, today
 from .liveness import frontmatter
 from .verify_claims import TOOLS
+
+# data/gap-labels.toml: what else counts as a gap, as word lists, and tools counted as one.
+_LABELS = files.reference("gap-labels")
+GAP_LABELS = {label: settings.matcher(words) for label, words in _LABELS["gaps"].items()}
+SAME_TOOL: dict[str, str] = _LABELS["same_tool"]
 
 MIN = 5
 CHOSE = ("Ready to apply", "Applied", "Interviewing", "Offer", "Rejected")
@@ -92,6 +97,7 @@ def report(cfg: Config) -> str:
 
     # 3. outcomes
     lines += ["## Do higher ratings get more interviews?", ""]
+    start = len(lines)
     for fit in ("High", "Medium", "Low"):
         done = [n for n in notes if n["skills_fit"] == fit and n["status"] in (*WON, "Rejected")]
         waiting = [n for n in notes if n["skills_fit"] == fit and n["status"] == "Applied"]
@@ -100,6 +106,8 @@ def report(cfg: Config) -> str:
             lines += [
                 f"- {fit} fit: interviews from {rate(won, len(done)) if done else '0 decided'}; {len(waiting)} still waiting."
             ]
+    if len(lines) == start:
+        lines += ["- No applications yet. This fills in once roles reach Applied."]
     lines += [""]
 
     # 4. blockers
@@ -116,18 +124,8 @@ def report(cfg: Config) -> str:
             found -= {
                 a for a in found for b in found if a != b and b.startswith(a + " ")
             }  # "React" inside "React Native"
-            for phrase, label in [
-                (r"\d+\+? years", "years of experience"),
-                (r"senior", "seniority"),
-                (r"backend|back-end|full[- ]stack", "backend or full-stack work"),
-                (r"A/B|experiment", "experimentation"),
-                (r"\btest", "automated testing"),
-                (r"US only|United States|Americas|North America", "US or Americas only"),
-                (r"contract", "contract role"),
-                (r"\bAI\b|LLM|agent", "AI or LLM product work"),
-            ]:
-                if re.search(phrase, g, re.I):
-                    found.add(label)
+            found = {SAME_TOOL.get(t, t) for t in found}
+            found |= {label for label, pattern in GAP_LABELS.items() if pattern.search(g)}
             gaps.update(found)
     lines += [
         "## What keeps ruling roles out?",
@@ -143,9 +141,18 @@ def report(cfg: Config) -> str:
     return "\n".join(lines) + "\n"
 
 
+def own_sections(old: str, report: str) -> str:
+    """The `## ` sections of the old note that the report doesn't write, such as your own TODO list."""
+    ours = set(re.findall(r"(?m)^## .*$", report))
+    kept = [s for s in re.split(r"(?m)^(?=## )", old) if s.startswith("## ") and s.splitlines()[0] not in ours]
+    return "".join("\n" + s.rstrip() + "\n" for s in kept)
+
+
 def write(cfg: Config) -> str:
+    path = cfg["tracker_dir"] / "Calibration.md"
     text = report(cfg)
-    (cfg["tracker_dir"] / "Calibration.md").write_text(text)
+    text += own_sections(path.read_text(), text) if path.exists() else ""
+    path.write_text(text)
     return text
 
 

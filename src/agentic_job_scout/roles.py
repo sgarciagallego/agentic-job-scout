@@ -141,7 +141,7 @@ def documents_note(cfg: Config, name: str) -> str:
     folder = documents_folder(cfg, name)
     if folder is None:
         return "\n".join(
-            [*lines, "No documents folder is set. Set `documents_dir` in config.json to keep tailored CVs here.", ""]
+            [*lines, "No documents folder is set. Set `documents_dir` in config.toml to keep tailored CVs here.", ""]
         )
     files = sorted(p for p in folder.glob("*") if p.is_file() and not p.name.startswith(".")) if folder.is_dir() else []
     lines += [f"Folder: [{folder}]({file_url(folder)})", ""]

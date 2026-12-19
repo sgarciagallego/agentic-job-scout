@@ -5,11 +5,13 @@
 
 Each argument is a role's folder in documents_dir, or any part of its name that matches
 only one folder. Checks:
-- the CV and cover letter have the page counts in config.json (cv_pages, letter_pages);
-- none of the `doc_bans` in config.json (for example a tool you only tested, kept off the CV);
+- the CV and cover letter have the page counts in config.toml (cv_pages, letter_pages);
+- none of the `doc_bans` in config.toml (for example a tool you only tested, kept off the CV);
+- the cover letter asks nothing about location or logistics, and the CV states your
+  right_to_work if config.toml has one;
 - the cover letter passes the technical-storyteller prose check (en-GB);
 - every number and tool in both documents is backed by Profile/Evidence.md, and none of
-  the claim rules in config.json is broken (verify_claims.py).
+  the claim rules in config.toml is broken (verify_claims.py).
 Exits non-zero if anything fails.
 """
 
@@ -48,10 +50,27 @@ def pdf(path: str) -> tuple[int, str]:
     return pages, text
 
 
+# Logistics are for the interview: a letter never asks about them.
+LOGISTICS = re.compile(r"locat|remote|relocat|visa|sponsor|time ?zone|hybrid|office|based\b|right to work|commut", re.I)
+
+
+def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str], list[str]]:
+    """Failures and warnings from the rules every application follows, for one document's text."""
+    bad, warn = [], []
+    flat = re.sub(r"\s+", " ", text)
+    if label == "Cover letter":
+        asks = [q.strip() for q in re.findall(r"[^.?!]*\?", flat) if LOGISTICS.search(q)]
+        asks += re.findall(r"[^.?!]*\bquestion (?:about|on) (?:the )?(?:location|remote)[^.?!]*", flat, re.I)
+        bad += [f'asks about location or logistics; leave that for the interview: "…{q.strip()[-100:]}"' for q in asks]
+    if label == "CV" and right_to_work and re.sub(r"\s+", " ", right_to_work).lower() not in flat.lower():
+        warn.append(f"doesn't state your right to work ('{right_to_work}', from right_to_work in config.toml)")
+    return bad, warn
+
+
 def find(name: str) -> Path:
     """The documents folder whose name is, or uniquely contains, `name`."""
     if APPS is None or not APPS.is_dir():
-        raise SystemExit("No documents folder: set documents_dir in config.json to where your tailored CVs go")
+        raise SystemExit("No documents folder: set documents_dir in config.toml to where your tailored CVs go")
     hits = [d for d in APPS.iterdir() if d.is_dir() and name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if exact or len(hits) == 1:
@@ -61,7 +80,8 @@ def find(name: str) -> Path:
 
 def check(folder: Path) -> tuple[list[str], list[str]]:
     """Failures and warnings for one application folder."""
-    bad = []
+    bad: list[str] = []
+    early_warn: list[str] = []
     letters = sorted(folder.glob(f"{NAME} - Cover letter (*).html"))
     cvs = [p for p in folder.glob(f"{NAME} - *.html") if "Cover letter" not in p.name]
     if not cvs:
@@ -81,7 +101,10 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         for ban in _cfg.get("doc_bans", []):
             if ban.get("in", label) == label and rule_regex(ban).search(text):
                 bad.append(f"{label}: {ban['message']}")
-    warn = []
+        fails, warns = own_rules(label, text, _cfg.get("right_to_work", ""))
+        bad += [f"{label}: {f}" for f in fails]
+        early_warn += [f"{label}: {w}" for w in warns]
+    warn = early_warn
     # Claims: numbers, tools and rules checked against Profile/Evidence.md (see verify_claims.py).
     for name, (fails, warns) in check_folder(folder).items():
         label = "Cover letter" if "Cover letter" in name else "CV"

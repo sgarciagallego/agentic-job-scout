@@ -20,7 +20,8 @@ More detail lives in `docs/`:
 
 - [`docs/how-it-works.md`](docs/how-it-works.md): each stage, skills fit, discovery, edited adverts, company research, calibration and closed roles.
 - [`docs/applications.md`](docs/applications.md): drafting an application, the rules every application follows, and what the checks test.
-- [`docs/configuration.md`](docs/configuration.md): every setting in `config.json`, in plain words.
+- [`docs/configuration.md`](docs/configuration.md): every setting in `config.toml`, in plain words.
+- [`docs/customising.md`](docs/customising.md): changing the prompts, reference lists and templates for yourself.
 
 <a id="how-it-works"></a>
 
@@ -28,7 +29,7 @@ More detail lives in `docs/`:
 
 | # | Stage | Who | What happens |
 |---|---|---|---|
-| 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to `data/companies.json`. |
+| 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list in `state/companies.json`. |
 | 1 | Collect | `collect.py`, straight after | Downloads every listing from about 1,900 company boards and nine job feeds. |
 | 2 | Gate | `gate.py` | Drops listings that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
@@ -74,7 +75,7 @@ Optional:
 
    Any folder works; the examples below assume this one.
 
-2. **Run the setup.** It asks plain questions (press Enter for the defaults): who you are, where you live, the job titles you want, what you're best at, where your notes, master CV and tailored documents go, and when to run. Then it checks your tools, writes `config.json`, creates your folders and an `Evidence.md` to fill in, and offers to schedule the runs.
+2. **Run the setup.** It asks plain questions (press Enter for the defaults): who you are, where you live and whether you'd work remote, hybrid (and how many office days) or on-site, what you care about in your own words, the job titles you want, what you're best at, the skills you don't have, roles to leave out, what your CV must never claim, companies to watch, where your notes, master CV and tailored documents go, and when to run. Then it checks your tools, writes your settings to `~/.config/agentic-job-scout/config.toml`, creates your folders and an `Evidence.md` to fill in, and offers to schedule the runs.
 
    ```sh
    ./scout init
@@ -82,7 +83,7 @@ Optional:
 
 3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it. The template shows the shape and says what to write in each part.
 
-4. **Read `config.json` once.** The search rules are lists of plain words, such as `"title_exclude": ["intern", "contract*"]`. Add words that rule out roles you don't want, and the skills you don't have to `off_stack_must_haves`. If you make a mistake, the next run stops and says which setting and why. Every setting is in [`docs/configuration.md`](docs/configuration.md).
+4. **Read `config.toml` once.** Every setting has a comment saying what it does. The search rules are lists of plain words, such as `title_exclude = ["intern", "contract*"]`. Add words that rule out roles you don't want, and the skills you don't have to `off_stack_must_haves`. If you make a mistake, the next run stops and says which setting and why. Every setting is in [`docs/configuration.md`](docs/configuration.md).
 
 5. **Try it.**
 
@@ -121,7 +122,7 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 - **Tracked adverts that changed,** and listings **reviewed again after an edit**.
 - **Tracked roles:** which Shortlisted or Ready to apply roles have closed.
 - **Sources:** how many boards and feeds answered and how many listings each gave. A source that had listings last run and none today is named.
-- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.json`.
+- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
 
 ### Following up
 
@@ -135,7 +136,7 @@ Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. 
 
 | Command | What it does |
 |---|---|
-| `./scout init` | Set up, or check an existing setup and update an older `config.json` |
+| `./scout init` | Set up, or check an existing setup and move an older `config.json` to `config.toml` |
 | `./scout run` | A full run now (discovery first, if it's due) |
 | `./scout run --no-discover` | A run without looking for new companies first |
 | `./scout schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop |
@@ -154,7 +155,7 @@ Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. 
 
 ## 🔧 Configuration
 
-Your settings live in `config.json`, not in the code. It's kept out of git: `./scout init` writes it from `config.example.json`. Every run checks it first: anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix. The settings you're most likely to change:
+Your settings live in `~/.config/agentic-job-scout/config.toml`, outside the code, with a comment above each one. `./scout init` writes it; in VS Code, the recommended TOML extension completes and explains each setting as you type. Every run checks it first: anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix. The settings you're most likely to change:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -194,7 +195,7 @@ tail -50 runs/pipeline.log                           # what the last timed run d
 
 | Problem | What to check |
 |---|---|
-| A run stops with "config.json needs fixing" | Fix each setting it lists; [`docs/configuration.md`](docs/configuration.md) says what each one takes. `./scout init` checks it again without running. |
+| A run stops with "config.toml needs fixing" | Fix each setting it lists; [`docs/configuration.md`](docs/configuration.md) says what each one takes. `./scout init` checks it again without running. |
 | No notification after a scheduled run | `./scout schedule --show`, then `tail runs/pipeline.log`. The PC may have been off; the run happens when it wakes. |
 | "Job search failed" alert | `tail -50 runs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
 | "Some sources or reviews failed" | `grep "review failed" runs/pipeline.log`. Usually an expired Claude login: run `claude` once in a terminal. On the `api` backend, check the key in `~/.config/agentic-job-scout/env` and your Console credit balance. Failed listings aren't remembered, so they're reviewed again the next day. |
@@ -202,13 +203,13 @@ tail -50 runs/pipeline.log                           # what the last timed run d
 | A role's `Application Documents` note is out of date | It's refreshed on every run and by `./scout check`. Check `documents_dir` points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
 | A role was rejected but should be reviewed again | Remove its URL from `state/seen.json`. |
 | Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
-| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: update its entry in `data/companies.json`. |
+| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new board to `state/companies.json`. |
 
 <a id="development"></a>
 
 ## 🧑‍💻 Development
 
-`runs/`, `state/`, `.venv/` and your `config.json` aren't tracked.
+`runs/`, `state/` and `.venv/` aren't tracked, and your settings live outside the project, in `~/.config/agentic-job-scout/`.
 
 ```sh
 python3 -m unittest                          # rules and helpers, instant
@@ -227,11 +228,12 @@ pre-commit install
 - **VS Code:** open the folder and accept the recommended extensions (Ruff and Mypy Type Checker). `.vscode/settings.json` turns off Pylance's own type checks, so the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
 - **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
 - **Style:** PEP 8 and PEP 257, type hints on every function, `logging` for diagnostics and `print` only for a command's own output. Ruff's and mypy's settings are in `pyproject.toml`.
-- **Tests use their own settings** (`tests/config.json`, a frontend engineer in the UK), never your `config.json`, so they give the same results on any machine.
+- **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK) and the shipped prompts and lists, never your own, so they give the same results on any machine.
+- **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
 - **After changing a rule or the review prompt,** run both test commands.
 - **When the pipeline gets a role wrong,** add the listing from `runs/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
 - **Layout:** the code is one package in `src/agentic_job_scout/` (the src layout), with `cli.py` mapping each `./scout` command to a module. `./scout` only puts `src/` on the import path, so nothing needs installing to run or test it.
-- **To add a company,** add its board to `data/companies.json` (see [`docs/configuration.md`](docs/configuration.md#datacompaniesjson)).
+- **To add a company,** add its board to `state/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
 
 <a id="data-sources-and-terms"></a>
 
@@ -239,7 +241,7 @@ pre-commit install
 
 - **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
-- **Company lists:** `data/companies.json` is compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
+- **Company lists:** `data/companies.json`, and the boards discovery adds to `state/companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
 
 If your application PDFs carry anything private, such as a password to your portfolio or your home address, don't upload or share them anywhere except the application itself.
 

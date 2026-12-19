@@ -33,6 +33,16 @@ REMOTE_IN_TEXT = re.compile(
 )
 REMOTE_ANYWHERE = re.compile(r"remote|anywhere|worldwide|work from home|distributed", re.I)
 HYBRID = re.compile(r"\bhybrid\b|on-?site", re.I)
+ONSITE = re.compile(r"on-?site|in[- ]office|office[- ]based|in[- ]person", re.I)
+NUMBER = r"([1-5]|one|two|three|four|five)"
+# "3 days a week in the office", "in the office two days per week", "2 days a week on-site"
+OFFICE_DAYS = re.compile(
+    rf"\b{NUMBER}(?:\s*(?:-|to)\s*[1-5])?\s*days?\s*(?:a|per|each|/)\s*week\s*(?:in|at|on|from)[- ](?:[\w'-]+ ){{0,3}}?"
+    r"(?:office|studio|site|hq|headquarters)|"
+    rf"\b(?:in|at) (?:[\w'-]+ ){{0,3}}?(?:office|studio|hq)\s*{NUMBER}(?:\s*(?:-|to)\s*[1-5])?\s*days?\s*(?:a|per|each|/)\s*week",
+    re.I,
+)
+WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
 REMOTE_ONLY_BOARDS = {"himalayas", "jobicy", "remotive", "wwr"}
 # Words in a location that aren't places, so "Remote (Remote)" or "Remote job (None)" name no country.
 NOT_A_PLACE = re.compile(
@@ -116,7 +126,7 @@ def age_days(job: Job) -> int | None:
 
 @dataclass
 class Rules:
-    """The gate's rules from config.json, compiled once per run."""
+    """The gate's rules from config.toml, compiled once per run."""
 
     cfg: Config
 
@@ -131,6 +141,9 @@ class Rules:
         home = places.country(c)
         self.currency, self.usd, self.floor = home["currency"], places.rates(c), places.floor(c)
         self.us_based = home["code"] == "US"
+        self.work_setup = set(c["work_setup"])
+        self.commutable = matcher(c["commutable"]) if c["commutable"] else NEVER
+        self.office_days_max = c["office_days_max"]
         ok = c.get("locations_ok") or places.locations_ok(home)
         blocked = c.get("locations_blocked") or places.locations_blocked(home)
         self.location_ok = places.place_pattern(ok)
@@ -161,16 +174,9 @@ def remote_elsewhere(loc: str, r: Rules) -> bool:
     return bool(NOT_A_PLACE.sub(" ", loc).strip())
 
 
-def drop_reason(j: Job, r: Rules) -> str | None:
-    """The first hard rule the listing breaks, or None if it passes.
-
-    Sets off_stack and years on the listing along the way, because the off-stack rule and
-    the ranking both need them.
-    """
-    title, loc, text = j["title"], j["loc"], j["text"]
-    exclude = r.core_title_exclude if r.core_title.search(title) else r.title_exclude
-    if not r.title_include.search(title) or exclude.search(title):
-        return "title"
+def remote_reason(j: Job, r: Rules) -> str | None:
+    """Why a role doesn't pass as remote from where you live, or None if it does."""
+    loc, text = j["loc"], j["text"]
     if not r.location_ok.search(loc) or (r.location_blocked.search(loc) and not r.reachable.search(loc)):
         return "location"
     if remote_elsewhere(loc, r):
@@ -183,6 +189,51 @@ def drop_reason(j: Job, r: Rules) -> str | None:
         return "not remote"
     if j["src"] not in REMOTE_ONLY_BOARDS and not REMOTE_ANYWHERE.search(loc + " " + text):
         return "not remote"
+    return None
+
+
+def in_reach(loc: str, r: Rules) -> bool:
+    """Whether an office or hybrid role is in a place you could get to, and a way you'd work.
+
+    A location that says neither hybrid nor on-site passes if you'd take either; the review reads
+    the advert for the details.
+    """
+    if not ({"hybrid", "on-site"} & r.work_setup) or not r.commutable.search(loc):
+        return False
+    if re.search(r"\bhybrid\b", loc, re.I):
+        return "hybrid" in r.work_setup
+    if ONSITE.search(loc):
+        return "on-site" in r.work_setup
+    return True
+
+
+def office_days(text: str) -> int | None:
+    """The office days a week an advert asks for, the lower end of a range, or None if it doesn't say."""
+    m = OFFICE_DAYS.search(text)
+    if not m:
+        return None
+    n = m.group(1) or m.group(2)
+    return int(n) if n.isdigit() else WORDS[n.lower()]
+
+
+def drop_reason(j: Job, r: Rules) -> str | None:
+    """The first hard rule the listing breaks, or None if it passes.
+
+    Sets off_stack and years on the listing along the way, because the off-stack rule and
+    the ranking both need them.
+    """
+    title, loc, text = j["title"], j["loc"], j["text"]
+    exclude = r.core_title_exclude if r.core_title.search(title) else r.title_exclude
+    if not r.title_include.search(title) or exclude.search(title):
+        return "title"
+    if in_reach(loc, r):
+        days = office_days(text)
+        if days and days > r.office_days_max and "on-site" not in r.work_setup:
+            return "too many office days"
+    elif "remote" not in r.work_setup:
+        return "not in reach"
+    elif drop := remote_reason(j, r):
+        return drop
     if re.search(r"contract|part|temporary|intern", j["employment"], re.I) or (
         CONTRACT.search(text) and "permanent" not in text.lower()
     ):

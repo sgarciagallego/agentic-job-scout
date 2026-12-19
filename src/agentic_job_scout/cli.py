@@ -11,7 +11,7 @@ import sys
 
 # command: (module, function, what it does)
 COMMANDS: dict[str, tuple[str, str, str]] = {
-    "init": ("init", "main", "set up, or check an existing setup and update an older config.json"),
+    "init": ("init", "main", "set up, or check an existing setup and move an older config.json to config.toml"),
     "run": ("run", "main", "a full run now: discovery first if it's due, then collect, review and publish"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),

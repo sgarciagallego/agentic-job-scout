@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import llm, places
+from . import files, llm, places
 from .common import Config, Job
 
 SCHEMA: dict[str, Any] = {
@@ -55,59 +55,25 @@ def schema(home: dict[str, Any]) -> dict[str, Any]:
     return SCHEMA | {"properties": SCHEMA["properties"] | {"remote": remote}}
 
 
-RULES = """You screen job adverts for one candidate, {name}, {candidate}. Answer two separate questions.
-
-1. skills_fit: their skills only. Location, contract type and the never list must not affect this rating.
-- High: the core of the job is their proven strengths ({strengths}), and any gaps are nice-to-haves or one small
-  soft gap.
-- Medium: the core of the job is their field and stack, but one or more must-haves are soft gaps. Soft gaps are:
-  up to 1 year short of the years asked; adjacent duties they haven't led (growth, A/B testing, analytics, data
-  visualisation); domain or industry experience; operating system or tooling familiarity; an academic record or
-  degree; a skill their evidence covers only thinly; tools and frameworks close to their stack ({adjacent}, or
-  similar ones not listed), because they know what sits underneath; and soft skills or ways of working
-  (security-minded, ownership, communication, mentoring, stakeholder work) that their evidence doesn't mention. Name each one in gaps, marking soft skills "not yet evidenced".
-- Low: a hard must-have is a different language, a framework outside their stack, or a discipline outside
-  {field} ({outside}), such as {off}; or a must-have asks for years of a specific technology they have never used ("3+ years of GraphQL"); or four or more
-  must-haves are gaps of any kind, because then the job isn't centred on their strengths; or the job's core is not
-  {field}; or it asks for more than 1 year more than they have overall.
-
-When you are unsure whether they have a skill in their field or a soft skill, or unsure whether such a gap is hard
-or soft, treat it as soft (Medium) and set needs_check true. A discipline outside {field} is never soft. Use Low only
-when you are confident a hard must-have is missing. Also set needs_check true when any gap is a soft skill "not yet evidenced" or when confidence is Low, so they can judge it themselves.
-
-2. Eligibility. The role is eligible only if ALL of these hold:
-- Its employment terms fit what they accept ({employment}), or the advert doesn't say otherwise.
-- It is remote and open to someone living in {country}.
-- It is not one of these: {never}.
-
-decision: include when skills_fit is High or Medium AND the role is eligible; otherwise exclude.
-{mission_rule}
-
-mission: High for education, health, climate, charities, public good, B Corps or open source; Medium for media or
-broadly useful products; Low otherwise.
-company_name: the employer's name as it writes it in the advert ("ClickHouse", "Rare Candy"), not a web address
-or job board ID. If the advert is posted by a recruiter or job board, the hiring company's name if given.
-remote: where someone may work from, as one value: {short} when the advert names {country} or a place in it,
-{region} when it names {region_terms}, Worldwide when it says anywhere or worldwide or names no restriction at all,
-Unclear when it is remote but the countries are unstated and other signs (pay, benefits or a company based only in
-another country) cast doubt.
-employment: "Permanent full-time" only when the advert says so (or plainly implies it, such as an employee
-benefits package with no end date); otherwise "Not stated".
-eligibility_note: one short sentence on anything about location, travel, office days or employment terms they
-should know (for example "Remote, but expects a London visit each month"). Empty if nothing.
-Write what_they_do in one short sentence. In gaps, name each must-have or major duty they can't evidence, in plain
-British English, no dashes. In reason, give the deciding point in one sentence: if excluded, say whether it was skills
-or eligibility. Never invent experience they don't have.
-confidence: how sure you are of the verdict given what the advert actually says (Low when it's vague or short).
-would_change: the one or two facts that would flip the verdict, phrased as things to check (for example "whether
-the role is permanent", "whether applicants in {country} are accepted"). Empty if nothing would.
-"""
+def where_they_work(cfg: Config, country: str) -> str:
+    """The eligibility rule for location, from work_setup: 'remote and open to someone living in the UK', and so on."""
+    setup = cfg["work_setup"]
+    ways = [f"remote and open to someone living in {country}"] if "remote" in setup else []
+    near = ", ".join(cfg["commutable"])
+    if "hybrid" in setup:
+        days = cfg["office_days_max"]
+        most = "" if days >= 5 else f" asking at most {days} office day{'s' if days > 1 else ''} a week"
+        ways.append(f"hybrid{most}, with the office in or near {near}")
+    if "on-site" in setup:
+        ways.append(f"on-site in or near {near}")
+    return " or ".join(ways)
 
 
 def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
     """Claude's verdict on one advert, or {"decision": "error", ...} if the call fails."""
     home = places.country(cfg)
-    system = RULES.format(
+    system = files.prompt(
+        "review",
         country=home["name"],
         short=home["short"],
         region=home["region"],
@@ -120,6 +86,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         adjacent=", ".join(cfg["adjacent_stack"]) or "none listed",
         field=cfg["field"],
         employment=cfg["employment"],
+        where=where_they_work(cfg, home["name"]),
         mission_rule=cfg["mission_rule"],
         outside=", ".join(cfg["outside_field"]) or "anything that isn't their field",
     )

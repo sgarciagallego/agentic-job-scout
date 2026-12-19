@@ -1,0 +1,103 @@
+# Customising
+
+The parts of agentic-job-scout you're most likely to want to change are plain files, not code: what Claude is asked, the lists the checks rely on, and the files copied out for you. This page says where each one is, how to change it for yourself, and how to check the change worked. For your settings, see [Configuration](configuration.md).
+
+## What you can change
+
+Each of these files ships with the code. The table says what each one controls and what it's written in.
+
+| File | What it controls | Format |
+|---|---|---|
+| `prompts/review.md` | How Claude rates each advert's skills fit and eligibility | Markdown with front matter |
+| `prompts/research.md` | The rules for all company research: sources, citations, tone | Markdown with front matter |
+| `prompts/research-deep.md` | The sections of the deep research before an application | Markdown with front matter |
+| `data/places.toml` | Countries, regions, currencies and exchange rates | TOML |
+| `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
+| `data/gap-labels.toml` | What `Calibration.md` counts as the gaps that keep ruling roles out | TOML |
+| `templates/Evidence.md` | The `Evidence.md` that `./scout init` gives you to fill in | Markdown |
+| `templates/job-tracker.css` | The colours of the tracker's status pills in Obsidian | CSS |
+
+Your settings live in `config.toml`, in `~/.config/agentic-job-scout/`. The pipeline writes `data/companies.json` and everything in `state/` and `runs/` itself, so they aren't meant for editing by hand, and they stay JSON for that reason.
+
+## Change a file for yourself
+
+Don't edit the shipped file. Copy it to the same path under `~/.config/agentic-job-scout/` (or `$XDG_CONFIG_HOME/agentic-job-scout/`) and edit the copy:
+
+```sh
+mkdir -p ~/.config/agentic-job-scout/prompts
+cp prompts/research-deep.md ~/.config/agentic-job-scout/prompts/
+```
+
+Your copy replaces the shipped one from the next run. Updating the code never touches it, so a `git pull` can't overwrite your changes or clash with them, even when the shipped file changes in the same places.
+
+The catch is that you also miss any improvements to that file. After updating, compare your copy with the shipped one and bring over what you want:
+
+```sh
+diff ~/.config/agentic-job-scout/prompts/research-deep.md prompts/research-deep.md
+```
+
+Delete your copy to go back to the shipped version. For a change that should reach everyone who uses the tool, edit the shipped file instead and open a pull request.
+
+## Prompts
+
+A prompt file starts with front matter between `+++` lines, written in TOML. It says what the prompt is for and lists its placeholders. The prompt itself follows, in Markdown:
+
+```markdown
++++
+description = "The rules for all company research, light and deep: which sources to use and how to cite them. The deep research adds prompts/research-deep.md after this."
+used_by = "research.py, for the light research on each new role and for ./scout research"
+
+[placeholders]
+name = "your first name (first_name)"
+candidate = "you in one line (candidate)"
++++
+
+You research an employer for {{name}}, {{candidate}} deciding whether to apply.
+```
+
+A placeholder in double braces, such as `{{name}}`, is filled in from your settings when the prompt is sent. The front matter isn't sent to Claude.
+
+You can reword anything in the prompt and move placeholders around. Two mistakes stop the run with a message, so Claude never gets a broken prompt:
+
+- a placeholder in the text that isn't listed under `[placeholders]`, which is usually a typo such as `{{nmae}}`
+- a placeholder listed there that the code doesn't fill in
+
+To use a setting the prompt doesn't have yet, the code has to pass it in as well: see `review_one` in `review.py` or `ask` in `research.py`.
+
+In `review.md`, keep the field names Claude is asked for (`skills_fit`, `decision`, `gaps` and the rest), because the code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`.
+
+## Reference lists
+
+The files in `data/` are TOML, with a comment above each part saying what its fields mean.
+
+To add a country, copy an entry under `[countries]` in `data/places.toml` and change every field. Its `currency` must be a code under `[currencies]`, and its `region` a name under `[regions]`. `./scout init` lists the new country straight away.
+
+To make the claim check aware of a tool your field uses, add it to `tools` in `data/tools.toml`, spelt the way adverts spell it.
+
+The gap labels in `data/gap-labels.toml` are word lists, written the same way as the [word lists in your settings](configuration.md#word-lists).
+
+## Check a change
+
+Run the tests after editing any of these files:
+
+```sh
+python3 -m unittest
+```
+
+They check that every TOML file parses, that each country points at a real currency and region, that each currency pattern is a valid regular expression, and that every prompt fills in completely. The tests ignore your copies in `~/.config` and check the shipped files. For your own copies, run `./scout init`: it lists each one, loads your reference lists the way a run does, and checks your prompts' placeholders.
+
+A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They take about a minute and use your Claude plan or API key:
+
+```sh
+JOB_PIPELINE_REVIEW=1 python3 -m unittest
+```
+
+## For contributors
+
+Each setting is described once, in `SETTINGS` in `src/agentic_job_scout/settings.py`. The comments in `config.toml`, the template `config.example.toml` and the editor schema `config.schema.json` are all made from it. After adding or changing a setting, rebuild the two shipped files:
+
+```sh
+python3 scripts/build_reference.py
+```
+
+The tests fail while either file is out of date. A new setting that only the user can answer, such as their right to work, also belongs in the questions `./scout init` asks: `where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`. Setup asks each of them once, for any config that doesn't have the setting yet.

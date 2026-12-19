@@ -20,7 +20,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from . import places
-from .common import COMPANIES, Job, clean, config, get, get_json
+from .common import Job, clean, config, get, get_json, load_companies
 from .settings import matcher
 
 _cfg = config()
@@ -655,7 +655,7 @@ Task = tuple[Callable[[Any], list[Job]], Any]
 
 def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Every listing from the company boards, feeds and search sites, and each source's health."""
-    companies: list[dict[str, str]] = json.loads(COMPANIES.read_text())
+    companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
     tasks: list[Task] = [(board, c) for c in companies]

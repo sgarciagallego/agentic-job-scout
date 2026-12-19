@@ -13,7 +13,7 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
    you haven't used something ("new to", "haven't", "not yet") are skipped, because naming a
    gap honestly is fine.
-3. Rules: the hard rules in config.json "claim_rules" (tools you've only tried, wording
+3. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
    you must never use, and so on).
 
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import roles
+from . import files, roles
 from .common import config
 from .settings import rule_regex
 
@@ -37,117 +37,7 @@ EVIDENCE = Path(_cfg["evidence_file"])
 MASTER: Path | None = _cfg["master_cv_path"]
 NAME: str = _cfg["applicant_name"]
 
-TOOLS = [
-    "React",
-    "Next.js",
-    "TypeScript",
-    "JavaScript",
-    "Node.js",
-    "Vue",
-    "Angular",
-    "Svelte",
-    "SvelteKit",
-    "Remix",
-    "Gatsby",
-    "Astro",
-    "Nuxt",
-    "Redux",
-    "Zustand",
-    "MobX",
-    "GraphQL",
-    "Apollo",
-    "tRPC",
-    "Prisma",
-    "Zod",
-    "Tailwind",
-    "Sass",
-    "Less",
-    "CSS Modules",
-    "styled-components",
-    "Emotion",
-    "Storybook",
-    "Chromatic",
-    "Jest",
-    "Vitest",
-    "Cypress",
-    "Playwright",
-    "Testing Library",
-    "axe-core",
-    "Lighthouse",
-    "Biome",
-    "ESLint",
-    "Prettier",
-    "Turborepo",
-    "pnpm",
-    "Vite",
-    "Webpack",
-    "Figma",
-    "Storyblok",
-    "Prismic",
-    "DatoCMS",
-    "Contentful",
-    "Sanity",
-    "Strapi",
-    "Payload",
-    "WordPress",
-    "Drupal",
-    "Shopify",
-    "Kentico",
-    "Vercel",
-    "Netlify",
-    "Cloudflare",
-    "AWS",
-    "Azure",
-    "GCP",
-    "Docker",
-    "Kubernetes",
-    "Terraform",
-    "PostgreSQL",
-    "Postgres",
-    "MySQL",
-    "MongoDB",
-    "Redis",
-    "Supabase",
-    "Firebase",
-    "SQL",
-    "Python",
-    "Django",
-    "PHP",
-    "Laravel",
-    "Ruby",
-    "Rails",
-    "Go",
-    "Rust",
-    "Java",
-    "Kotlin",
-    "Swift",
-    "React Native",
-    "Flutter",
-    "Express",
-    "Motion",
-    "Framer Motion",
-    "GSAP",
-    "Three.js",
-    "WebGL",
-    "D3",
-    "Amplitude",
-    "Optimizely",
-    "LaunchDarkly",
-    "Segment",
-    "Google Analytics",
-    "Algolia",
-    "Stripe",
-    "MCP",
-    "Claude Code",
-    "OpenAI",
-    "LangChain",
-    "n8n",
-    "Zapier",
-    "Sentry",
-    "Datadog",
-    "GitHub Actions",
-    "Jira",
-]
+TOOLS: list[str] = files.reference("tools")["tools"]  # data/tools.toml
 NEGATED = re.compile(
     r"haven't|have not|hasn't|not yet|new to|never|no experience|don't have|didn't|learning|"
     r"would be new|gap|unfamiliar|not used|isn't something",
@@ -174,10 +64,13 @@ def text_of(path: Path) -> list[str]:
 
 
 def sources(folder: Path) -> tuple[str, str]:
-    """What claims may rest on (Evidence.md outside Known gaps, plus the master CV), and the advert."""
+    """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
     ev = EVIDENCE.read_text()
     supported = ev.split("## Known gaps")[0]
     master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
+    # Your own words in config.toml count as evidence too: an interest or value may name a tool or a number.
+    own = [_cfg.get("elevator_pitch", ""), *_cfg.get("personal_values", []), *_cfg.get("personal_interests", [])]
+    master += "\n" + "\n".join([*own, _cfg.get("right_to_work", "")])
     # The advert is the role's Ad note in the vault; older application folders kept their own copy.
     candidates = [_cfg["roles_dir"] / folder.name / f"{roles.AD}.md", folder / "Job advert.md"]
     advert = next((p.read_text() for p in candidates if p.exists()), "")

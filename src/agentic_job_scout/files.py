@@ -1,0 +1,191 @@
+"""The files people edit: where they live, how they're read, and how settings are written.
+
+Everything someone might want to change without touching the code is a plain file:
+
+- prompts/*.md: what Claude is asked. Markdown, with TOML front matter between `+++` lines
+  that describes the prompt and lists its {{placeholders}}.
+- data/*.toml: reference lists, such as countries, currencies and the tools the claim check
+  knows. TOML, with comments.
+- templates/: files copied out for you, such as the Evidence.md template and the tracker's CSS.
+
+Each one ships with the code. To change one for yourself, copy it to the same path under
+~/.config/agentic-job-scout/ (or $XDG_CONFIG_HOME/agentic-job-scout/) and edit the copy: it's
+used instead of the shipped file, and updating the code never overwrites it. Your settings,
+config.toml, live in that folder too.
+
+This module imports nothing else from the package, so any module can use it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tomllib
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+# The project folder: src/agentic_job_scout/ sits two levels down.
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def user_dir() -> Path:
+    """Your own folder: config.toml, the API key file and any files you've changed."""
+    if home := os.environ.get("JOB_SCOUT_HOME"):
+        return Path(home).expanduser()
+    base = os.environ.get("XDG_CONFIG_HOME") or "~/.config"
+    return Path(base).expanduser() / "agentic-job-scout"
+
+
+def find(relative: str) -> Path:
+    """Your copy of a shipped file if you have one, otherwise the shipped file."""
+    mine = user_dir() / relative
+    return mine if mine.is_file() else ROOT / relative
+
+
+def read_toml(path: Path) -> dict[str, Any]:
+    """A TOML file, or a stop that names the file and the line with the mistake."""
+    try:
+        return tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as e:
+        raise SystemExit(f"{path} isn't valid TOML: {e}. Check the quotes, commas and brackets there.") from e
+
+
+def reference(name: str) -> dict[str, Any]:
+    """data/<name>.toml, or your copy of it."""
+    return read_toml(find(f"data/{name}.toml"))
+
+
+# ---------- prompts ----------
+
+FRONT = re.compile(r"\A\+\+\+\n(.*?)\n\+\+\+\n", re.S)
+PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+
+
+def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
+    """prompts/<name>.md (your copy, unless `shipped`) as its front matter and its text."""
+    path = ROOT / f"prompts/{name}.md" if shipped else find(f"prompts/{name}.md")
+    text = path.read_text()
+    m = FRONT.match(text)
+    if not m:
+        raise SystemExit(f"{path} should start with front matter between +++ lines (see docs/customising.md)")
+    try:
+        meta = tomllib.loads(m.group(1))
+    except tomllib.TOMLDecodeError as e:
+        raise SystemExit(f"{path}: the front matter isn't valid TOML: {e}") from e
+    return meta, text[m.end() :].strip() + "\n"
+
+
+def prompt(name: str, /, **values: str) -> str:
+    """A prompt with its {{placeholders}} filled in.
+
+    Every placeholder must be listed under [placeholders] in the front matter, and every
+    listed one must be given, so a typo in an edited prompt stops with a clear message
+    instead of sending Claude a literal {{nmae}}.
+    """
+    meta, body = prompt_file(name)
+    declared = set(meta.get("placeholders", {}))
+    used = set(PLACEHOLDER.findall(body))
+    where = f"prompts/{name}.md"
+    if unknown := used - declared:
+        raise SystemExit(f"{where} uses {', '.join(sorted(unknown))}, which aren't listed under [placeholders]")
+    if missing := declared - set(values):
+        raise SystemExit(f"{where} lists {', '.join(sorted(missing))}, which the code doesn't fill in")
+    return PLACEHOLDER.sub(lambda m: str(values[m.group(1)]), body)
+
+
+# ---------- writing TOML ----------
+# tomllib only reads. These write the few shapes settings take, the way a person would type them.
+
+
+def toml_string(s: str) -> str:
+    """A string in TOML: 'single quotes' for patterns with backslashes, so they read as typed."""
+    if "\\" in s and "'" not in s and "\n" not in s:
+        return f"'{s}'"
+    return json.dumps(s, ensure_ascii=False)  # a JSON string is a valid TOML basic string
+
+
+def toml_key(k: str) -> str:
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else toml_string(k)
+
+
+def toml_value(v: Any, width: int = 100) -> str:
+    """A value in TOML. Long lists go one entry per line."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int | float):
+        return repr(v)
+    if isinstance(v, str):
+        return toml_string(v)
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{toml_key(k)} = {toml_value(x)}" for k, x in v.items()) + " }" if v else "{}"
+    if isinstance(v, list):
+        items = [toml_value(x) for x in v]
+        one_line = "[" + ", ".join(items) + "]"
+        if len(one_line) <= width and not any(isinstance(x, dict) for x in v):
+            return one_line
+        return "[\n" + "".join(f"  {i},\n" for i in items) + "]"
+    raise TypeError(f"can't write {type(v).__name__} as TOML")
+
+
+def set_toml(text: str, updates: dict[str, Any]) -> str | None:
+    """A TOML file's text with some top-level settings set, keeping everything else, comments included.
+
+    A setting already on one line is replaced there; one written commented out at its default
+    ("# key = ...") is filled in where it is; any other is added at the end. Returns None when a
+    setting spans several lines, so the caller rewrites the whole file instead.
+    """
+    lines = text.splitlines()
+    added = []
+    for key, value in updates.items():
+        new = f"{key} = {toml_value(value)}"
+        live = [i for i, line in enumerate(lines) if re.match(rf"{re.escape(key)}\s*=", line)]
+        dormant = [i for i, line in enumerate(lines) if re.match(rf"#\s*{re.escape(key)}\s*=", line)]
+        if live:
+            i = live[0]
+            try:
+                tomllib.loads(lines[i])  # the whole value is on this line
+            except tomllib.TOMLDecodeError:
+                return None
+            lines[i : i + 1] = new.splitlines()
+        elif dormant and "\n" not in new:
+            i = dormant[0]
+            end = i + 1
+            if lines[i].rstrip().endswith("["):  # a commented-out list over several lines: replace them all
+                end = next(j for j in range(i, len(lines)) if lines[j].strip() == "# ]") + 1
+            lines[i:end] = [new]
+        else:
+            added.append(new)
+    if added:
+        lines += ["", f"# Added by ./scout init on {date.today():%d %B %Y}", *added]
+    return "\n".join(lines) + "\n"
+
+
+EDITABLE = ("prompts", "data", "templates")
+
+
+def overrides() -> list[str]:
+    """The shipped files you have your own copy of, as paths relative to the project."""
+    mine = user_dir()
+    return sorted(
+        str(p.relative_to(mine))
+        for folder in EDITABLE
+        for p in (mine / folder).glob("*")
+        if p.is_file() and (ROOT / p.relative_to(mine)).is_file()
+    )
+
+
+def prompt_problems(name: str) -> list[str]:
+    """Mistakes in your copy of a prompt, without sending it: placeholders it can't fill, or front matter it lacks."""
+    try:
+        meta, body = prompt_file(name)
+    except SystemExit as e:
+        return [str(e)]
+    declared, used = set(meta.get("placeholders", {})), set(PLACEHOLDER.findall(body))
+    shipped = set(prompt_file(name, shipped=True)[0]["placeholders"])  # what the code fills in
+    out = [
+        f"prompts/{name}.md uses {{{{{p}}}}}, which isn't listed under [placeholders]" for p in sorted(used - declared)
+    ]
+    out += [f"prompts/{name}.md lists {p}, which the code doesn't fill in" for p in sorted(declared - shipped)]
+    return out

@@ -3,13 +3,13 @@
 
 The registry (github.com/career-ops-hq/career-ops, folder employers/) lists tens of
 thousands of company job boards on the ATS types this pipeline reads. This script checks
-each board not yet in companies.json, titles and locations only, and adds any board with a
+each board not yet in either companies list (data/ and state/), titles and locations only, and adds any board with a
 role the gate's title and location rules would keep. run.py starts it before collecting,
 every `discover_every_days`, and then polls those boards in full. Boards that didn't answer are skipped for a week, and the
 registry itself is downloaded again once a week.
 
   ./scout discover              sweep the registry (stops after 40 minutes; the rest wait a day)
-  ./scout discover --dry-run    sweep, but don't change companies.json
+  ./scout discover --dry-run    sweep, but don't change state/companies.json
 
 Data credit, as the licences require: employer registry by career-ops contributors,
 CC BY 4.0 (https://github.com/career-ops-hq/career-ops/tree/main/employers). Some rows
@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from .collect import SourceDownError, board, title_ok, workday_search
-from .common import COMPANIES, Config, config, get_json, load_state, save_state, setup_logging
+from .common import Config, add_companies, config, get_json, load_companies, load_state, save_state, setup_logging
 from .gate import Rules
 
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
@@ -120,8 +120,7 @@ def main() -> None:
     def keeps(j: dict[str, Any]) -> bool:
         return title_ok(j["title"]) and bool(loc_ok.search(j.get("loc") or ""))
 
-    companies = json.loads(COMPANIES.read_text())
-    have = {(c["ats"], c["slug"].lower()) for c in companies}
+    have = {(c["ats"], c["slug"].lower()) for c in load_companies()}
     status = load_state("registry_status.json", {})
     now = time.time()
 
@@ -184,8 +183,12 @@ def main() -> None:
     save_state("registry_status.json", status)
     save_state("discover_last.json", {"date": time.strftime("%Y-%m-%d"), "checked": len(rows), "kept": found})
     if found:
-        COMPANIES.write_text(json.dumps(companies + found, indent=0))
-        log.info("companies.json now has %d boards", len(companies) + len(found))
+        add_companies(found)
+        log.info(
+            "state/companies.json now has %d of the %d boards",
+            len(load_state("companies.json", [])),
+            len(load_companies()),
+        )
 
 
 def cli() -> None:

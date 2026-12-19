@@ -1,0 +1,15 @@
+# Keeps the actions in .github/workflows up to date. They're pinned to a commit SHA with the version in a
+# comment, and Dependabot updates both. One grouped pull request a week, with a Conventional Commits
+# message (ci(deps): bump ...), so the commit checker passes and release-please leaves it out of the changelog.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope

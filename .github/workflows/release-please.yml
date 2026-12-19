@@ -7,14 +7,15 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-  issues: write # release-please labels its pull requests
-  pull-requests: write
+permissions: {} # none by default; the one job asks for what it needs (zizmor: excessive-permissions)
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write # release-please labels its pull requests
+      pull-requests: write
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:

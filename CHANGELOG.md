@@ -4,6 +4,19 @@ Notable changes to agentic-job-scout, newest first. Versions follow [Semantic Ve
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [2.1.0](https://github.com/sgarciagallego/agentic-job-scout/compare/v2.0.1...v2.1.0) (2026-12-19)
+
+
+### Added
+
+* **cli:** colour, symbols and clearer questions, following clig.dev and NO_COLOR ([7f9d1c3](https://github.com/sgarciagallego/agentic-job-scout/commit/7f9d1c3880ddb64e8fc3abd7de89f3cb1433c97f))
+* **init:** show what's already set when setup runs again, and add --version ([34fd7d8](https://github.com/sgarciagallego/agentic-job-scout/commit/34fd7d8010331b260c9bc23cc379f298df65bd54))
+
+
+### Fixed
+
+* **llm:** mark headless Claude runs so the project's Stop hook skips them ([4b9e479](https://github.com/sgarciagallego/agentic-job-scout/commit/4b9e47989967a6e14f6a4579fff355a760734a16))
+
 ## [2.0.1](https://github.com/sgarciagallego/agentic-job-scout/compare/v2.0.0...v2.0.1) (2026-12-19)
 
 

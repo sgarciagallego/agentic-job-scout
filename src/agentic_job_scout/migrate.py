@@ -31,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import files, roles
+from . import files, roles, ui
 from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, save_state
 from .liveness import frontmatter
 
@@ -142,25 +142,30 @@ def main() -> None:
     cfg = config()
     moves = plan(cfg)
     if not moves:
-        print(f"Nothing to move: every role in {cfg['roles_dir']} already has its own folder.")
+        ui.ok("Nothing to move", f"every role in {ui.short(cfg['roles_dir'])} already has its own folder")
         return
     for m in moves:
-        print(f"{m['old'].stem}\n  -> Roles/{m['name']}/" + (f"   (skipped: {m['skip']})" if m["skip"] else ""))
+        if m["skip"]:
+            ui.warn(m["old"].stem, f"skipped: {m['skip']}")
+        else:
+            ui.item(f"{m['old'].stem}  {ui.symbol('→', '->')}  Roles/{m['name']}/")
         if m["docs_old"] and m["docs_old"] != m["docs_new"] and not m["skip"]:
-            print(f"  documents folder renamed to {m['name']}")
+            ui.hint(f"documents folder renamed to {m['name']}")
     if skipped := [m for m in moves if m["skip"]]:
-        print(f"\n{len(skipped)} skipped: rename those notes in Obsidian so their names differ, then run this again.")
+        print()
+        ui.warn(f"{len(skipped)} skipped", "rename those notes in Obsidian so their names differ, then run this again")
     renames = {m["old"].stem: m["name"] for m in moves if not m["skip"]}
     links = relink(Path(cfg["vault"]), cfg, renames, apply=False)
-    print(f"\n{len(renames)} roles to move; links to them in {links} notes to update.")
+    print()
+    ui.say(f"{len(renames)} roles to move; links to them in {links} notes to update.")
     if not args.apply:
-        print("Nothing changed. Run again with --apply to do it.")
+        ui.hint("Nothing changed. Run again with --apply to do it.")
         return
 
     files.make_dir(BACKUPS)
     backup = BACKUPS / f"migrate-roles-{datetime.now():%Y-%m-%d-%H%M%S}"
     shutil.copytree(cfg["roles_dir"], backup / "Roles")
-    print(f"Backed up the Roles folder to {backup}")
+    ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     fps = load_state("fingerprints.json", {})
     done: dict[str, str] = {}  # old note name: new folder name, for each note moved so far
     try:
@@ -219,13 +224,13 @@ def main() -> None:
             done[old.stem] = m["name"]
             if f"tracked:{old.stem}" in fps:
                 fps[f"tracked:{m['name']}"] = fps.pop(f"tracked:{old.stem}")
-            print(f"  moved {m['name']}")
+            ui.ok(f"Moved {m['name']}")
     finally:
         # Even if a note fails partway, the ones already moved (their old files deleted) get their
         # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
         save_state("fingerprints.json", fps)
-        print(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes.")
-    print("Done. Run ./scout tracker so the tracker reads the new Index notes.")
+        ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
+    ui.say("Done. Run ./scout tracker so the tracker reads the new Index notes.")
 
 
 if __name__ == "__main__":

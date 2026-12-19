@@ -134,6 +134,8 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 
 Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. If you'd rather have a command on your `PATH`, `pipx install .` (or `pip install .`) adds `job-scout`, which takes the same commands. Your settings and data stay in your own folders either way.
 
+In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention; `FORCE_COLOR=1` keeps it on when output isn't a terminal.
+
 | Command | What it does |
 |---|---|
 | `./scout init` | Set up, or check an existing setup and move an older `config.json` to `config.toml` |

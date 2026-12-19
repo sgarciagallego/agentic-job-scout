@@ -24,7 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import roles
+from . import roles, ui
 from .common import config
 from .settings import rule_regex
 from .verify_claims import check_folder
@@ -152,11 +152,15 @@ def main() -> None:
         folder = find(name)
         bad, warn = check(folder)
         roles.refresh_documents(_cfg)  # so the role's Application Documents note lists the new files
-        print(f"{folder.name}: {'OK' if not bad else 'FAIL'}")
+        ui.heading(folder.name)
         for b in bad:
-            print(f"  - {b}")
+            ui.fail(b)
         for w in warn:
-            print(f"  ~ {w}")
+            ui.warn(w)
+        if bad:
+            ui.say(f"{len(bad)} to fix before sending.", "  ")
+        else:
+            ui.ok("Ready to send" + (f", with {len(warn)} to reread" if warn else ""))
         failed |= bool(bad)
     sys.exit(1 if failed else 0)
 

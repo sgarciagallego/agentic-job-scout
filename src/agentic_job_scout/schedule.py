@@ -24,7 +24,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import files
+from . import files, ui
 from .common import LOGS, ROOT, Config, config
 
 UNITS = files.SHIPPED / "systemd"
@@ -165,7 +165,7 @@ def install(cfg: Config, python: str) -> None:
         systemctl("disable", "--now", RETIRED[0])
         for n in old:
             (USER_UNITS / n).unlink(missing_ok=True)
-            print(f"  removed {n} (discovery now runs at the start of each run)")
+            ui.ok(f"Removed {n}", "discovery now runs at the start of each run")
         systemctl("reset-failed", RETIRED[0])  # or systemd keeps listing the removed timer
     for name in SERVICES:
         target = USER_UNITS / name
@@ -176,14 +176,14 @@ def install(cfg: Config, python: str) -> None:
             # Edited by hand: keep it under a dated name, so a later run can't overwrite the backup.
             kept = target.with_name(f"{target.name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
             shutil.copy(target, kept)
-            print(f"  kept your edited copy as {kept.name}: copy back any lines you added")
+            ui.warn(f"Kept your edited copy as {kept.name}", "copy back any lines you added")
         target.write_text(new)
-        print(f"  wrote {target}")
+        ui.ok(f"Wrote {ui.short(target)}")
     timer = USER_UNITS / TIMER
     if timer.is_symlink():
         timer.unlink(missing_ok=True)
     timer.write_text(timer_text(cfg))
-    print(f"  wrote {timer}")
+    ui.ok(f"Wrote {ui.short(timer)}")
     systemctl("daemon-reload")
     systemctl("enable", "--now", TIMER)
     systemctl("restart", TIMER)  # so a changed schedule takes effect now
@@ -191,7 +191,7 @@ def install(cfg: Config, python: str) -> None:
 
 def off() -> None:
     systemctl("disable", "--now", TIMER)
-    print("Scheduled runs are off. ./scout schedule turns them back on.")
+    ui.ok("Scheduled runs are off", "./scout schedule turns them back on")
 
 
 def python_for(cfg: Config) -> str:
@@ -212,13 +212,14 @@ def main() -> None:
     if args.off:
         off()
         return
-    print(f"Runs {describe(cfg)}.")
+    print(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     if args.show:
         return
     python = python_for(cfg)
     if not shutil.which("systemctl"):
-        print("No systemd here. Add these lines with `crontab -e` instead:\n")
-        print("\n".join(cron_line(cfg, python)))
+        ui.say("No systemd here. Add these lines with crontab -e instead:")
+        for line in cron_line(cfg, python):
+            print(f"  {line}")
         sys.exit(0)
     install(cfg, python)
     subprocess.run(["systemctl", "--user", "list-timers", TIMER, "--no-pager"], check=False)

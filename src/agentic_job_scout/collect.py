@@ -21,7 +21,7 @@ from typing import Any
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import places
+from . import places, ui
 from .common import Job, clean, config, get, get_json, load_companies
 from .settings import matcher
 
@@ -688,7 +688,10 @@ def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, 
 
 def main() -> None:
     jobs, health = collect()
-    print(f"{len(jobs)} listings, {sum(not h['ok'] for h in health.values())} sources down")
+    down = sum(not h["ok"] for h in health.values())
+    ui.ok(
+        f"{len(jobs):,} listings", f"{down} source{'s' if down != 1 else ''} down" if down else "every source answered"
+    )
 
 
 if __name__ == "__main__":

@@ -8,12 +8,13 @@ import json
 import logging
 import os
 import re
+import sys
 import urllib.request
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
-from . import files, settings
+from . import files, settings, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the XDG Base Directory folders, so deleting or updating the project never
@@ -69,11 +70,32 @@ def config() -> Config:
     return settings.load(files.read_toml(path), str(path))
 
 
+class TerminalFormatter(logging.Formatter):
+    """Log lines for a person at a terminal: the time dimmed, warnings and errors in colour."""
+
+    LEVELS: ClassVar[dict[int, str]] = {logging.WARNING: ui.YELLOW, logging.ERROR: ui.RED, logging.CRITICAL: ui.RED}
+
+    def format(self, record: logging.LogRecord) -> str:
+        when = ui.paint(self.formatTime(record, "%H:%M:%S"), ui.DIM, stream=sys.stderr)
+        text = record.getMessage()
+        if colour := self.LEVELS.get(record.levelno):
+            text = ui.paint(f"{record.levelname.lower()}: {text}", colour, stream=sys.stderr)
+        if record.exc_info:
+            text += "\n" + self.formatException(record.exc_info)
+        return f"{when} {text}"
+
+
 def setup_logging() -> None:
-    """Log to stderr with a timestamp; the systemd unit and cron line append it to LOGS/pipeline.log."""
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
-    )
+    """Log to stderr. In a terminal, short and in colour; otherwise (the systemd unit and cron line append
+    it to LOGS/pipeline.log) in full, with the date, level and module on every line."""
+    handler = logging.StreamHandler()
+    if ui.styled(sys.stderr):
+        handler.setFormatter(TerminalFormatter())
+    else:
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+        )
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 
 def is_web(url: str) -> bool:

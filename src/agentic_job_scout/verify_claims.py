@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import files, roles
+from . import files, roles, ui
 from .common import config
 from .settings import rule_regex
 
@@ -148,13 +148,16 @@ def main() -> None:
     bad = False
     for name in sys.argv[1:]:
         folder = find(name)
-        print(folder.name)
+        ui.heading(folder.name)
         for f, (fails, warns) in check_folder(folder).items():
-            print(f"  {f}: {'OK' if not fails else 'FAIL'}")
+            if fails:
+                ui.fail(f, f"{len(fails)} claim{'s' if len(fails) != 1 else ''} to fix")
+            else:
+                ui.ok(f)
             for x in fails:
-                print(f"    - {x}")
+                ui.item(x)
             for x in warns:
-                print(f"    ~ {x}")
+                ui.item(f"reread: {x}")
             bad |= bool(fails)
     sys.exit(1 if bad else 0)
 

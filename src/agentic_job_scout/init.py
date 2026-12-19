@@ -28,37 +28,43 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import common, files, places, relocate, roles, schedule, settings
+from . import common, files, places, relocate, roles, schedule, settings, ui
 from .common import LEGACY_CONFIG, ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
 
 
-def ask(question: str, default: str, use_defaults: bool) -> str:
+COMMAS = "Separate several with commas."
+
+
+def ask(question: str, default: str, use_defaults: bool, note: str = "", hint: str = "") -> str:
+    """Your answer, or `default` on Enter (or with --defaults). `note` shows instead of an empty default,
+    and `hint` (examples, rules) on a dim line above the question, so the question itself stays short."""
     if use_defaults:
         return default
-    answer = input(f"{question} [{default}]: ").strip()
-    return answer or default
+    return ui.ask(question, default, note, hint)
 
 
-def ask_list(question: str, default: str, use_defaults: bool) -> list[str]:
+def ask_list(question: str, default: str, use_defaults: bool, hint: str = "") -> list[str]:
     """A comma-separated answer as a list: 'a, b ,c' gives ['a', 'b', 'c']."""
-    return [x.strip() for x in ask(question, default, use_defaults).split(",") if x.strip()]
+    return [x.strip() for x in ask(question, default, use_defaults, hint=hint).split(",") if x.strip()]
 
 
 def yes(question: str, use_defaults: bool, default: bool = False) -> bool:
-    if use_defaults:
-        return default
-    answer = input(f"{question} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
-    return default if not answer else answer.startswith("y")
+    return default if use_defaults else ui.confirm(question, default)
 
 
 def check_tools(backend: str) -> list[str]:
     """Problems that stop the pipeline, printing a line for each tool checked."""
     problems = []
 
-    def line(ok: bool, text: str, fix: str = "") -> None:
-        print(f"  {'ok ' if ok else '-- '} {text}" + (f": {fix}" if not ok and fix else ""))
+    def line(ok: bool, text: str, fix: str = "", optional: bool = False) -> None:
+        if ok:
+            ui.ok(text)
+        elif optional:
+            ui.warn(text, fix)
+        else:
+            ui.fail(text, fix)
 
     py_ok = sys.version_info >= (3, 12)
     line(py_ok, f"Python {sys.version.split()[0]}", "Python 3.12 or later is needed")
@@ -91,7 +97,7 @@ def check_tools(backend: str) -> list[str]:
         ("node", "the cover letter prose check"),
         ("systemctl", "scheduled runs (cron works too: see ./scout schedule)"),
     ]:
-        line(shutil.which(tool) is not None, f"{tool} (optional)", f"needed only for {why}")
+        line(shutil.which(tool) is not None, f"{tool} (optional)", f"needed only for {why}", optional=True)
     return problems
 
 
@@ -100,11 +106,14 @@ def check_own_files() -> list[str]:
     mine = files.overrides()
     if not mine:
         return []
-    print(f"\nYour own copies, in {files.user_dir()} (see docs/customising.md):")
+    ui.heading(f"Your own copies, in {ui.short(files.user_dir())}")
     problems = []
     for rel in mine:
         found = files.prompt_problems(Path(rel).stem) if rel.startswith("prompts/") else []
-        print(f"  {'ok ' if not found else '-- '} {rel}" + "".join(f": {f}" for f in found))
+        if found:
+            ui.fail(rel, "; ".join(found))
+        else:
+            ui.ok(rel)
         problems += found
     return problems
 
@@ -149,27 +158,34 @@ def build_config(example: dict[str, Any], answers: dict[str, str], own: dict[str
 
 # The questions only you can answer, as (setting, question). Empty answers are fine: each one
 # just leaves that part out of your letters.
+# (setting, question, hint): the question short, the hint the examples and rules shown above it.
 OWN_WORDS = [
-    ("elevator_pitch", "Who you are in two or three sentences, as you'd say it to someone you've just met"),
-    ("personal_values", "What matters to you in work (several with commas)"),
-    ("personal_interests", "Interests outside work you'd happily talk about (several with commas)"),
+    (
+        "elevator_pitch",
+        "How would you introduce yourself to someone you've just met?",
+        "Two or three sentences, as you'd say them. Your letters are written to sound like this.",
+    ),
+    ("personal_values", "What matters to you in work?", "Such as honesty or a mission you believe in. " + COMMAS),
+    ("personal_interests", "What do you enjoy outside work?", "Things you'd happily talk about. " + COMMAS),
     (
         "right_to_work",
-        "Your right to work, as your CV should say it, such as 'British citizen with the right to work in the UK'",
+        "What's your right to work, as your CV should state it?",
+        "Such as: British citizen with the right to work in the UK.",
     ),
 ]
 
 
 def in_your_own_words(d: bool, only: set[str] | None = None) -> dict[str, Any]:
     """Ask the questions only you can answer, as settings; `only` limits them to those settings."""
-    print(
-        "\nIn your own words. These make your cover letters sound like you, and let Claude find what you\n"
-        "share with a company. Write them as you'd say them; Enter skips any of them.\n"
+    ui.heading("In your own words")
+    ui.hint(
+        "These make your cover letters sound like you, and let Claude find what you share with a company. "
+        "Write them as you'd say them; Enter skips any of them."
     )
     out: dict[str, Any] = {}
-    for setting, question in OWN_WORDS:
+    for setting, question, hint in OWN_WORDS:
         if only is None or setting in only:
-            answer = ask(question, "", d)
+            answer = ask(question, "", d, "optional", hint)
             out[setting] = (
                 [x.strip() for x in answer.split(",") if x.strip()] if setting.startswith("personal_") else answer
             )
@@ -190,26 +206,26 @@ def work_setup_answer(answer: str) -> list[str]:
 
 def where_you_work(d: bool, only: set[str] | None = None, setup: list[str] | None = None) -> dict[str, Any]:
     """Ask how and where you'd work; `only` limits it to those settings, `setup` is your work_setup so far."""
-    print("\nHow and where you'd work\n")
+    ui.heading("How and where you'd work")
     out: dict[str, Any] = {}
     if only is None or "home" in only:
-        out["home"] = ask("Where you live, as a town or area (Enter to skip)", "", d)
+        out["home"] = ask("Which town or area do you live in?", "", d, "optional")
     setup = setup or ["remote"]
     if only is None or "work_setup" in only:
-        print("  1 remote    2 hybrid    3 on-site")
-        while not (setup := work_setup_answer(ask("Which would you take? Pick one or more, such as 1, 2", "1", d))):
-            print("  Pick at least one of 1, 2 and 3.")
+        hint = "1 remote    2 hybrid    3 on-site    Pick one or more, such as 1, 2."
+        while not (setup := work_setup_answer(ask("Which ways of working would you take?", "1", d, hint=hint))):
+            ui.warn("Pick at least one of 1, 2 and 3.")
         out["work_setup"] = setup
     if {"hybrid", "on-site"} & set(setup) and (only is None or {"commutable", "work_setup"} & only):
         home = out.get("home", "")
-        while not (near := ask_list("Places you could reach for office days (several with commas)", home, d)):
-            print("  Hybrid and on-site roles need at least one place.")
+        while not (near := ask_list("Which places could you get to for office days?", home, d, COMMAS)):
+            ui.warn("Hybrid and on-site roles need at least one place.")
         out["commutable"] = near
     if "hybrid" in setup and (only is None or {"office_days_max", "work_setup"} & only):
-        while (days := ask("For hybrid roles, the most office days a week you'd do (1 to 5)", "2", d)) not in tuple(
-            "12345"
-        ):
-            print("  A number from 1 to 5.")
+        while (
+            days := ask("At most, how many office days a week for a hybrid role?", "2", d, hint="A number from 1 to 5.")
+        ) not in tuple("12345"):
+            ui.warn("A number from 1 to 5.")
         out["office_days_max"] = int(days)
     return out
 
@@ -236,7 +252,7 @@ def _watchlist(answer: str) -> list[dict[str, str]]:
     for item in _words(answer):
         url = next((w for w in item.split() if w.startswith("http")), "")
         if not url:
-            print(f"  skipped {item!r}: it needs a careers page starting with http")
+            ui.warn(f"Skipped {item!r}", "it needs a careers page starting with http")
             continue
         name = item.replace(url, "").strip() or urlparse(url).hostname.removeprefix("www.").split(".")[0].title()  # type: ignore[union-attr]
         out.append({"name": name, "careers_url": url})
@@ -245,25 +261,64 @@ def _watchlist(answer: str) -> list[dict[str, str]]:
 
 # The rest of what only you can answer, as (setting, heading, question, how to read the answer).
 # Lists of rules and companies are added to what's there; the rest replace it.
-YOUR_RULES: list[tuple[str, str, str, Any]] = [
-    ("off_stack_must_haves", "Your skills", "Skills you don't have, so an advert requiring one is a hard gap", _words),
-    ("adjacent_stack", "Your skills", "Tools close to yours you'd pick up quickly, so they're only a soft gap", _words),
+# (setting, heading, question, hint, how the answer is read). Lists get "Separate several with commas."
+YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
+    (
+        "off_stack_must_haves",
+        "Your skills",
+        "Which skills don't you have?",
+        "An advert that requires one is a hard gap.",
+        _words,
+    ),
+    (
+        "adjacent_stack",
+        "Your skills",
+        "Which tools could you pick up quickly?",
+        "Ones close to what you know, so an advert requiring one is only a soft gap.",
+        _words,
+    ),
     (
         "outside_field",
         "Your skills",
-        "Disciplines that aren't yours, such as native mobile or data engineering",
+        "Which disciplines aren't yours?",
+        "Such as native mobile or data engineering.",
         _words,
     ),
-    ("never", "Roles to leave out", "Kinds of role to always leave out, such as gambling or defence", _words),
-    ("employment", "Roles to leave out", "What employment you'd take, in words", str.strip),
-    ("title_exclude", "Roles to leave out", "Words that rule a job title out, such as intern or lead", _words),
-    ("claim_rules", "Your CV and letters", "Tools you've only tried, which they must never claim", _claims),
-    ("doc_bans", "Your CV and letters", "Words or punctuation they must never contain", _bans),
-    ("locale", "Your CV and letters", "Spelling for your letters, such as en-GB or en-US", str.strip),
+    (
+        "never",
+        "Roles to leave out",
+        "Which kinds of role should always be left out?",
+        "Such as gambling or defence.",
+        _words,
+    ),
+    (
+        "employment",
+        "Roles to leave out",
+        "What employment would you take?",
+        "In words, such as permanent full-time only.",
+        str.strip,
+    ),
+    (
+        "title_exclude",
+        "Roles to leave out",
+        "Which words in a job title rule it out?",
+        "Such as intern or lead.",
+        _words,
+    ),
+    (
+        "claim_rules",
+        "Your CV and letters",
+        "Which tools have you only tried?",
+        "Your CV and letters will never claim experience with them.",
+        _claims,
+    ),
+    ("doc_bans", "Your CV and letters", "What must your CV and letters never contain?", "Words or punctuation.", _bans),
+    ("locale", "Your CV and letters", "Which spelling should your letters use?", "Such as en-GB or en-US.", str.strip),
     (
         "watchlist",
         "Companies to watch",
-        "Companies to check every run, as a name and careers page, such as Acme https://acme.com/careers",
+        "Which companies should every run check?",
+        "A name and careers page for each, such as Acme https://acme.com/careers.",
         _watchlist,
     ),
 ]
@@ -274,66 +329,90 @@ def your_rules(d: bool, start: dict[str, Any], only: set[str] | None = None) -> 
     """Ask the rest of what only you can answer; `start` gives the defaults shown. Enter keeps them."""
     out: dict[str, Any] = {}
     heading = ""
-    for setting, group, question, read in YOUR_RULES:
+    for setting, group, question, hint, read in YOUR_RULES:
         if only is not None and setting not in only:
             continue
         if group != heading:
             heading = group
-            print(f"\n{group}\n")
+            ui.heading(group)
         current = start.get(setting, settings.SETTINGS[setting].default)
         if setting in ADDED:
-            out[setting] = list(current) + read(ask(question + " (several with commas; Enter for none)", "", d))
+            out[setting] = list(current) + read(ask(question, "", d, "optional", f"{hint} {COMMAS}"))
         elif isinstance(current, list):
-            out[setting] = read(ask(question + " (several with commas)", ", ".join(current), d))
+            out[setting] = read(ask(question, ", ".join(current), d, hint=f"{hint} {COMMAS}"))
         else:
-            out[setting] = read(ask(question, str(current), d))
+            out[setting] = read(ask(question, str(current), d, hint=hint))
     return out
 
 
 def new_config(d: bool) -> dict[str, Any]:
     """Ask the setup questions and return the new config."""
-    print("About you\n")
-    name = ask("Your full name, as on your CV", "Alex Example", d)
-    print(f"  Countries: {', '.join(places.COUNTRIES)}")
-    country = places.find_country(ask("The country you live in", "United Kingdom", d))
+    ui.heading("About you")
+    name = ask("What's your full name?", "Alex Example", d, hint="As it appears on your CV.")
+    country = places.find_country(
+        ask("Which country do you live in?", "United Kingdom", d, hint=f"One of: {', '.join(places.COUNTRIES)}.")
+    )
     if not country:
         sys.exit("That country isn't in the list yet: add it to data/places.toml (see docs/customising.md).")
     home = places.COUNTRIES[country]
-    currency = ask(f"Currency for pay ({', '.join(places.CURRENCIES)})", home["currency"], d).upper()
+    currency = ask(
+        "Which currency should pay be shown in?", home["currency"], d, hint=f"One of: {', '.join(places.CURRENCIES)}."
+    ).upper()
     if currency not in places.CURRENCIES:
         sys.exit(f"Use one of {', '.join(places.CURRENCIES)}.")
-    floor = ask(f"Lowest yearly salary you'd take, in {currency} (0 for no limit)", "0", d).replace(",", "")
+    floor = ask(
+        f"What's the lowest yearly salary you'd take, in {currency}?", "0", d, hint="A whole number; 0 means no limit."
+    ).replace(",", "")
     if not floor.isdigit():
         sys.exit("The salary must be a whole number, such as 60000.")
 
-    print("\nWhat you're looking for (separate several with commas)\n")
-    titles = ask("Job titles you want", "software engineer, software developer", d)
-    field = ask("Your field, in a few words", "software engineering", d)
+    ui.heading("What you're looking for")
+    titles = ask("Which job titles are you looking for?", "software engineer, software developer", d, hint=COMMAS)
+    field = ask("What's your field?", "software engineering", d, hint="In a few words.")
     strengths = ask(
-        "What you're best at, with proof (3 to 6 things)", "building and testing web applications, TypeScript", d
+        "What are you best at?",
+        "building and testing web applications, TypeScript",
+        d,
+        hint="Three to six things you can show proof of. " + COMMAS,
     )
     first_title = titles.split(",")[0].strip()
-    candidate = ask("You in one line, for Claude", f"a {first_title} in {home['short']}", d)
+    candidate = ask(
+        "How would you sum yourself up in one line?",
+        f"a {first_title} in {home['short']}",
+        d,
+        hint="Claude reads this alongside every advert.",
+    )
     own = where_you_work(d)
     own |= in_your_own_words(d)
     example = files.read_toml(files.SHIPPED / "config.example.toml")
     own |= your_rules(d, example | {"locale": home["locale"]})
 
-    print("\nWhere things go\n")
-    notes = ask("Folder for the tracker notes (an Obsidian vault, or any folder)", "~/Notes", d)
-    tracker = ask("The tracker's folder inside it", "Job Scout", d)
-    career = ask("Folder for your Evidence.md (your skills, with proof)", "~/Career", d)
-    master = ask("Your master CV (the full one tailored CVs start from); Enter if you have none", "", d)
+    ui.heading("Where things go")
+    notes = ask("Where should the tracker's notes go?", "~/Notes", d, hint="An Obsidian vault, or any folder.")
+    tracker = ask("Which folder inside it should the tracker use?", "Job Scout", d)
+    career = ask(
+        "Where should your Evidence.md go?",
+        "~/Career",
+        d,
+        hint="Evidence.md lists your skills with proof; Claude judges every advert against it.",
+    )
+    master = ask("Where's your master CV?", "", d, "optional", "The full CV that tailored ones start from.")
     documents = ask(
-        "Where to save tailored CVs and cover letters, one folder per role; type none to skip",
+        "Where should tailored CVs and cover letters go?",
         f"{career.rstrip('/')}/Applications",
         d,
+        hint="One folder per role. Type none to skip.",
     )
 
-    print("\nWhen it runs\n")
-    days = ask("Which days: daily, weekdays, or days such as Mon, Thu", "daily", d)
-    times = ask("What times, 24-hour (several with commas)", "07:00", d)
-    backend = ask("Claude via your Claude Code login or an API key? (claude-code/api)", "claude-code", d)
+    ui.heading("When it runs")
+    days = ask("Which days should it run?", "daily", d, hint="daily, weekdays, or days such as Mon, Thu.")
+    times = ask("At what times?", "07:00", d, hint="24-hour, such as 07:00. " + COMMAS)
+    backend = ask(
+        "How should it reach Claude?",
+        "claude-code",
+        d,
+        hint="claude-code uses your Claude Code login; api uses an API key.",
+    )
 
     return build_config(
         example,
@@ -365,7 +444,7 @@ def backup(path: Path) -> None:
     if path.exists():
         kept = path.with_name(f"{path.name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
         shutil.copy(path, kept)
-        print(f"  kept the old one as {kept.name}")
+        ui.ok(f"Backed up {path.name} as {kept.name}")
 
 
 def save(path: Path, cfg: dict[str, Any]) -> None:
@@ -379,7 +458,7 @@ def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
     backup(path)
     text = files.set_toml(path.read_text(), changes)
     if text is None:  # a changed setting spans several lines: write the file afresh
-        print("  rewrote config.toml in full; any comments of your own are in the backup")
+        ui.warn("Rewrote config.toml in full", "any comments of your own are in the backup")
         save(path, cfg)
     else:
         path.write_text(text)
@@ -391,13 +470,15 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
     whole = False
     if settings.OLD & set(raw):
         new, notes = settings.upgrade(raw)
-        print("It uses some old setting names. Updating it would:")
-        print("\n".join(f"  - {n}" for n in notes))
-        print(
-            "Your filters work exactly as before. Job sites are now asked for search_terms, set to the searches\n"
+        ui.heading("Old setting names")
+        ui.say("It uses some old setting names. Updating it would:")
+        for n in notes:
+            ui.item(n)
+        ui.say(
+            "Your filters work exactly as before. Job sites are now asked for search_terms, set to the searches "
             "the code made before; Workday sites are searched with the first four of those instead of single words."
         )
-        if not yes("Update it?", d, default=True):
+        if not yes("Update the setting names?", d, default=True):
             sys.exit("Left as it is. The pipeline needs the new names, so run ./scout init again when you're ready.")
         raw, whole = new, True
     current = raw.get("master_cv") or ""
@@ -405,21 +486,23 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
     if not master or not Path(master).is_file():
         if master:
             # Kept unless you type a new path: the file may only be missing for now (a drive not mounted, a sync).
-            print(f"Your master CV isn't at {master} right now.")
-        answer = ask("Your master CV (the full one tailored CVs start from); Enter to keep this", current, d)
+            ui.warn(f"Your master CV isn't at {ui.short(master)} right now.")
+        answer = ask("Where's your master CV?", current, d, "optional", "The full CV that tailored ones start from.")
         if answer != current:
             changes["master_cv"] = answer
     if missing := {"home", "work_setup"} - set(raw):
         changes |= where_you_work(d, missing)
     elif {"hybrid", "on-site"} & set(raw["work_setup"]) and (missing := {"commutable", "office_days_max"} - set(raw)):
         changes |= where_you_work(d, missing, raw["work_setup"])
-    if missing := {setting for setting, _ in OWN_WORDS if setting not in raw}:
+    if missing := {setting for setting, *_ in OWN_WORDS if setting not in raw}:
         changes |= in_your_own_words(d, missing)
     if missing := {setting for setting, *_ in YOUR_RULES if setting not in raw}:
         home = places.COUNTRIES.get(raw.get("country") or "United Kingdom", {})
         changes |= your_rules(d, {"locale": home.get("locale", "en-GB")}, missing)
     if "documents_dir" not in raw:
-        answer = ask("Where to save tailored CVs and cover letters, one folder per role; type none to skip", "none", d)
+        answer = ask(
+            "Where should tailored CVs and cover letters go?", "none", d, hint="One folder per role. Type none to skip."
+        )
         changes["documents_dir"] = "" if answer.lower() == "none" else answer
     return raw | changes, changes, whole
 
@@ -429,7 +512,7 @@ def point_schema(path: Path) -> None:
     first, sep, rest = path.read_text().partition("\n")
     if first.startswith("#:schema ") and first != f"#:schema {SCHEMA}":
         path.write_text(f"#:schema {SCHEMA}{sep}{rest}")
-        print("  pointed the editor's schema line at this version")
+        ui.ok(f"Updated the schema line in {ui.short(path)}", "so your editor checks it against this version")
 
 
 def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
@@ -441,37 +524,42 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         if problems := settings.problems(raw):
             sys.exit("Those answers don't work yet:\n" + "\n".join(f"  - {p}" for p in problems))
         save(path, raw)
-        print(f"\nWrote {path}.")
+        print()
+        ui.ok(f"Wrote {ui.short(path)}")
         return raw, False
     if legacy:
-        print(f"Your settings are in {LEGACY_CONFIG}, from an older version. They move to {path},")
-        print("with a comment on every setting; config.json is kept as a backup.\n")
+        ui.say(
+            f"Your settings are in {ui.short(LEGACY_CONFIG)}, from an older version. They move to "
+            f"{ui.short(path)}, with a comment on every setting; config.json is kept as a backup."
+        )
         try:
             raw = json.loads(LEGACY_CONFIG.read_text())
         except ValueError as e:
             sys.exit(f"{LEGACY_CONFIG} isn't valid JSON: {e}. Fix it, then run ./scout init again.")
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # its notes are comments in config.toml now
     else:
-        print(f"{path} already exists, so it's checked rather than replaced.\n")
+        ui.say(f"Checking your settings in {ui.short(path)}. Only missing ones are asked for.")
         point_schema(path)
         raw = files.read_toml(path)
     raw, changes, whole = existing_config(raw, d)
     if problems := settings.problems(raw):
-        print("\nYour settings need fixing:")
-        print("\n".join(f"  - {p}" for p in problems))
-        print("Every setting is described in docs/configuration.md.")
-        if (legacy or changes or whole) and yes("Save the changes made so far anyway?", d, default=True):
+        ui.heading("Your settings need fixing")
+        for problem in problems:
+            ui.fail(problem)
+        ui.hint("Every setting is described in docs/configuration.md.")
+        if (legacy or changes or whole) and yes("Save your answers so far anyway?", d, default=True):
             write(path, raw, changes, legacy or whole)
         sys.exit(1)
     if legacy or changes or whole:
+        print()
         write(path, raw, changes, legacy or whole)
-        print(f"Updated {path}.")
+        ui.ok(f"Updated {ui.short(path)}")
     else:
-        print("Every setting checks out.")
+        ui.ok("Every setting checks out")
     if legacy:
         moved = LEGACY_CONFIG.with_name(f"config.json.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
         LEGACY_CONFIG.rename(moved)
-        print(f"  {LEGACY_CONFIG.name} is now {moved.name}")
+        ui.ok(f"Kept {LEGACY_CONFIG.name} as {moved.name}")
     return raw, True
 
 
@@ -488,17 +576,19 @@ def move_saved_files(d: bool) -> None:
     todo = relocate.plan()
     if not todo:
         return
-    print(
-        f"\nOlder versions saved your data in the project, in {relocate.OLD_STATE.name}/ and {relocate.OLD_RUNS.name}/."
+    ui.heading("Your data")
+    ui.say(
+        f"Older versions saved your data in the project, in {relocate.OLD_STATE.name}/ and "
+        f"{relocate.OLD_RUNS.name}/. It now lives outside the code, so updating or deleting the project can't lose it:"
     )
-    print("It now lives outside the code, so updating or deleting the project can't lose it:")
-    print("\n".join(relocate.summary(todo)))
-    if not yes("Move it now?", d, default=True):
+    for line in relocate.summary(todo):
+        ui.item(line.strip())
+    if not yes("Move your data now?", d, default=True):
         sys.exit("Left where it is. Runs stop until it's moved, so run ./scout init again when you're ready.")
     moved, clashes = relocate.move()
-    print(f"  moved {len(moved)} files")
+    ui.ok(f"Moved {len(moved)} files")
     for old, new in clashes:
-        print(f"  left {old.relative_to(ROOT)}: {new} already exists. Keep whichever you want, and delete the other.")
+        ui.warn(f"Left {old.relative_to(ROOT)}", f"{ui.short(new)} already exists: keep one and delete the other")
     if clashes:
         sys.exit("Runs stop until those are sorted out. Then run ./scout init again.")
 
@@ -508,61 +598,79 @@ def main() -> None:
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
     args = ap.parse_args()
     d = args.defaults
+    if not d and not ui.interactive():
+        sys.exit("There's no terminal to answer questions on. Run ./scout init --defaults to take every default.")
 
-    print("agentic-job-scout setup. Press Enter to take the default in brackets.\n")
+    print(ui.paint("agentic-job-scout setup", ui.BOLD))
+    if not d:
+        ui.hint("Press Enter to take the default in brackets, and Ctrl+C to stop at any time.")
+    print()
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
     move_saved_files(d)
     if flat := roles.flat_notes(cfg):
-        print(f"\n{len(flat)} role notes use the older one-file layout, which runs no longer read.")
-        print("They need moving into one folder per role (backed up first). Until then, runs stop.")
+        ui.heading("Role notes")
+        ui.say(
+            f"{len(flat)} role notes use the older one-file layout, which runs no longer read. They need moving into "
+            "one folder per role (backed up first). Until then, runs stop."
+        )
         migrate, env = files.scout("migrate", "--apply")
-        if not d and yes("Move them now?", d, default=True):
+        if not d and yes("Move the role notes now?", d, default=True):
             # check=False: a failed move is reported here, and setup carries on to the tool checks.
             if subprocess.run(migrate, env=env, check=False).returncode:
-                print("The move stopped: see the messages above. Preview it with: ./scout migrate")
+                ui.fail("The move stopped", "see the messages above; preview it with ./scout migrate")
         else:
-            print("Preview it with: ./scout migrate   then add --apply")
+            ui.hint("Preview it with ./scout migrate, then add --apply.")
 
-    print("\nChecking tools:")
+    ui.heading("Tools")
     problems = check_tools(cfg["claude_backend"])
     problems += check_own_files()
 
-    print("\nFolders:")
+    ui.heading("Folders")
     for folder in (common.DATA, common.REVIEWS, common.STATE, common.LOGS, common.LISTINGS):
         files.make_dir(folder)
-    print(f"  ok  {common.DATA}  (your boards and Claude's verdicts: back this up)")
-    print(f"  ok  {common.STATE}  (seen adverts, fingerprints, logs)")
-    print(f"  ok  {common.CACHE}  (listings a run can fetch again)")
+    ui.ok(ui.short(common.DATA), "your boards and Claude's verdicts: back this up")
+    ui.ok(ui.short(common.STATE), "seen adverts, fingerprints, logs")
+    ui.ok(ui.short(common.CACHE), "listings a run can fetch again")
     evidence = Path(cfg["evidence_file"])
     folders = [evidence.parent, cfg["roles_dir"], cfg["runs_dir"]]
     if cfg["apps_dir"]:
         folders.append(cfg["apps_dir"])
     for folder in folders:
         folder.mkdir(parents=True, exist_ok=True)
-        print(f"  ok  {folder}")
+        ui.ok(ui.short(folder))
     if not evidence.exists():
         shutil.copy(files.find("templates/Evidence.md"), evidence)
-        print(f"  new {evidence}: fill this in before the first run")
+        ui.ok(f"Created {ui.short(evidence)}", "fill this in before the first run")
     if not existed:  # the tracker views; on an existing setup, ./scout tracker rewrites them when you ask
         tracker, env = files.scout("tracker")
         r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
-        print("  ok  tracker views" if r.returncode == 0 else f"  --  tracker views: {r.stderr.strip()[-200:]}")
+        if r.returncode == 0:
+            ui.ok("Tracker views")
+        else:
+            ui.fail("Tracker views", r.stderr.strip()[-200:])
 
-    if yes(f"\nRun it on a schedule ({schedule.describe(cfg)})?", d):
+    print()
+    when = schedule.describe(cfg)
+    if not d:
+        ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
+    if yes("Run it on a schedule?", d):
         if shutil.which("systemctl"):
             schedule.install(cfg, schedule.python_for(cfg))
         else:
-            print("No systemd here. Add these lines with `crontab -e`:\n")
-            print("\n".join(schedule.cron_line(cfg, schedule.python_for(cfg))))
+            ui.say("No systemd here. Add these lines with crontab -e:")
+            for cron in schedule.cron_line(cfg, schedule.python_for(cfg)):
+                print(f"  {cron}")
 
-    print("\nNext:")
-    print(f"  1. Fill in {evidence}: Claude judges every advert against it.")
-    print(f"  2. Read {common.config_path()} once: each setting has a comment, and docs/configuration.md says more.")
-    print("  3. Try it: ./scout run --no-discover --limit 10   (reviews 10 adverts and writes their notes)")
+    ui.heading("Next")
+    ui.step(1, f"Fill in {ui.short(evidence)}: Claude judges every advert against it.")
+    ui.step(
+        2,
+        f"Read {ui.short(common.config_path())} once: each setting has a comment, and docs/configuration.md says more.",
+    )
+    ui.step(3, "Try it with ./scout run --no-discover --limit 10, which reviews 10 adverts and writes their notes.")
     if problems:
-        print("\nFix first: " + ", ".join(problems) + ".")
-        sys.exit(1)
+        sys.exit("Fix these first: " + ", ".join(problems) + ".")
 
 
 if __name__ == "__main__":

@@ -7,8 +7,11 @@ Each command is a module's main(), run with the rest of the arguments, so
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from pathlib import Path
+
+from . import ui
 
 # command: (module, function, what it does)
 COMMANDS: dict[str, tuple[str, str, str]] = {
@@ -33,20 +36,46 @@ def program() -> str:
 
 def usage() -> str:
     width = max(map(len, COMMANDS))
-    rows = "\n".join(f"  {name:<{width}}  {about}" for name, (_, _, about) in COMMANDS.items())
+    rows = "\n".join(
+        f"  {ui.paint(f'{name:<{width}}', ui.BOLD, ui.CYAN)}  {about}" for name, (_, _, about) in COMMANDS.items()
+    )
     me = program()
-    return f"usage: {me} <command> [options]\n\ncommands:\n{rows}\n\n{me} <command> --help shows a command's options."
+    return (
+        f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] <command> [options]\n\n"
+        f"{ui.paint('commands:', ui.BOLD)}\n{rows}\n\n"
+        + ui.paint(f"{me} <command> --help shows a command's options.", ui.DIM)
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
     args = sys.argv[1:] if argv is None else argv
+    if "--no-color" in args:  # anywhere on the line; as NO_COLOR, so argparse's own help honours it too
+        args = [a for a in args if a != "--no-color"]
+        os.environ["NO_COLOR"] = "1"
     if not args or args[0] in ("-h", "--help", "help"):
         print(usage())
         return
     name, rest = args[0], args[1:]
     if name not in COMMANDS:
-        sys.exit(f"./scout: no command {name!r}.\n\n{usage()}")
+        ui.error(f"There's no command {name!r}.")
+        print(f"\n{usage()}", file=sys.stderr)
+        sys.exit(2)
     module, function, _ = COMMANDS[name]
+    try:
+        run(name, module, function, rest)
+    except SystemExit as e:
+        if isinstance(e.code, str):  # a message for the user: shown as an error, last on screen (clig.dev)
+            ui.error(e.code)
+            raise SystemExit(1) from None
+        raise
+    except (KeyboardInterrupt, EOFError):  # Ctrl+C, or Ctrl+D at a prompt: stop quietly, as a person asked
+        print(file=sys.stderr)
+        ui.error("Stopped.")
+        raise SystemExit(130) from None
+
+
+def run(name: str, module: str, function: str, rest: list[str]) -> None:
+    """Start one command, unless older data still needs moving first."""
     from . import relocate  # here, not at the top, so ./scout --help never reads the settings
 
     if name != "init" and relocate.pending():

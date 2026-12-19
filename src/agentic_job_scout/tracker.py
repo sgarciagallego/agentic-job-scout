@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import files, places
+from . import files, places, ui
 from .common import config
 
 STATUSES = ["Shortlisted", "Ready to apply", "Applied", "Interviewing", "Offer", "Rejected", "Not applying"]
@@ -240,7 +240,7 @@ def main() -> None:
     types = json.loads(types_file.read_text()) if types_file.exists() else {"types": {}}
     types["types"].update(PROPERTY_TYPES)
     types_file.write_text(json.dumps(types, indent=2))
-    print("tracker written")
+    ui.ok("Wrote the tracker views, CSS snippet and property types")
 
 
 if __name__ == "__main__":

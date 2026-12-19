@@ -4,6 +4,13 @@ Notable changes to agentic-job-scout, newest first. Versions follow [Semantic Ve
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [2.0.1](https://github.com/sgarciagallego/agentic-job-scout/compare/v2.0.0...v2.0.1) (2026-12-19)
+
+
+### Fixed
+
+* **publish:** match the coverage sentence to its numbers, and close up spaces in folder names ([de988dd](https://github.com/sgarciagallego/agentic-job-scout/commit/de988dd226dd35c8710f36953c0a34c3c3d9b996))
+
 ## [2.0.0] - 2026-12-19
 
 Settings move to a commented `config.toml`, your data moves out of the project, and setup asks for everything personal. After updating, run `./scout init`, then `./scout schedule`.

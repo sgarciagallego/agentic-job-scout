@@ -1,0 +1,16 @@
+name: Feature request
+description: A new job source, setting or check.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The job search problem, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: For a new job source, link its public job board or feed.

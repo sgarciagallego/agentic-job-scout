@@ -1,0 +1,70 @@
+# Terminal output and prompts
+
+Read this before changing what a command prints or asks. Everything a person reads goes through `src/agentic_job_scout/ui.py`; a command never prints ANSI codes of its own.
+
+## Output
+
+| Use | Helper | Looks like |
+|---|---|---|
+| A section | `ui.heading("Tools")` | A blank line, then bold text |
+| Something fine | `ui.ok("Python 3.15", "detail")` | Green ✓, with the detail dimmed |
+| Something to fix | `ui.fail(...)` | Red ✗ |
+| Something worth a look | `ui.warn(...)` | Yellow ! |
+| A list | `ui.item(...)` | A bullet, wrapped |
+| Numbered steps | `ui.step(1, ...)` | Wrapped lines line up under the text |
+| Names and values | `ui.pairs([(name, value), ...])` | Two aligned columns, each value cut to one line |
+| A side note | `ui.hint(...)` | Dimmed and indented |
+| A paragraph | `ui.say(...)` | Wrapped to the terminal, up to 88 columns |
+| A path | `ui.short(path)` | Your home folder shown as `~` |
+
+These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
+
+- **Colour only for a person.** Styling is on when the stream is a terminal, and off when it's piped or redirected, or `TERM=dumb`. [`NO_COLOR`](https://no-color.org/) (any value) or `--no-color` turns colour off but keeps bold and dim. [`FORCE_COLOR`](https://force-color.org/) turns styling on when output isn't a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
+- **Never colour alone.** Every status has its own symbol, and a terminal that can't show a symbol gets a word (`ok`, `x`).
+- **Say what changed.** When a command writes a file, it says which one, by its short path.
+- **Brief on success.** One line per thing done; detail only when something needs fixing.
+- **Logs are separate.** `logging` goes to stderr, with a short time in a terminal, and to `pipeline.log` in full. `print` and `ui` are for what a person reads.
+
+## Errors and exit codes
+
+Stop a command with `sys.exit("message")`. `cli.py` shows the message as a red ✗ line on stderr, last on screen where it's read, and exits with code 1. Write the message for a person: what's wrong, then how to fix it, such as "The salary must be a whole number, such as 60000."
+
+| Code | Means |
+|---|---|
+| 0 | Done |
+| 1 | Stopped with a message |
+| 2 | The command line was wrong, such as an unknown command (as argparse does) |
+| 130 | Stopped with Ctrl+C or Ctrl+D, with no traceback (128 plus SIGINT's number, as shells report it) |
+
+`--help` and `--version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask.
+
+## Questions
+
+Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). A question looks like this:
+
+```text
+
+  Such as: British citizen with the right to work in the UK.
+? What's your right to work, as your CV should state it? (optional)
+```
+
+- **The question is short and plain**, ending in a question mark: "Which town or area do you live in?", not "Where you live, as a town or area".
+- **Examples and rules go in the hint**, the dim line above it, after a blank line so it reads as part of this question: `hint="Such as gambling or defence."`. A list's hint ends "Separate several with commas."
+- **The default is in brackets**, and Enter takes it. With no default, the question says `(optional)`.
+- **Yes or no shows `[Y/n]` or `[y/N]`**, the capital being what Enter answers, and the question names its subject: "Move your data now?", not "Move it now?".
+- **Never require a prompt.** Without a terminal, `./scout init` stops and says to use `--defaults`, which takes every default without asking.
+- **Ctrl+C always works**, at any question.
+
+## Running setup again
+
+A second `./scout init` keeps what's set and fills in what's missing, as [`npm init`](https://docs.npmjs.com/cli/v11/commands/npm-init) ("strictly additive") and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
+
+1. **Already set:** every setting in `config.toml`, grouped as the file groups them, as names and values.
+2. **Still to answer:** a count of the settings that aren't set, then the questions for those only the user can answer. The rest use their defaults without asking.
+3. **Saved:** the file is backed up, then updated.
+
+A new setting that only the user can answer needs a question in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a rerun asks it.
+
+## Checking a change
+
+Tests use `TerminalOutput.Tty`, a `StringIO` that says it's a terminal, to check styling. To see a change for real without touching your own settings, point `JOB_SCOUT_CONFIG` and the XDG variables at a scratch folder and run the command in a terminal.

@@ -19,6 +19,20 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | Golden review cases (real Claude calls, about a minute, on the user's plan) | `JOB_PIPELINE_REVIEW=1 python3 -m unittest` |
 | Any command | `./scout <command>`; `./scout` lists them |
 
+## Before you change…
+
+Read the page for the area first. Each one gives the standard it follows and its sources.
+
+| Area | Read |
+|---|---|
+| What a command prints or asks, errors, `./scout init` | [docs/development/terminal-output.md](docs/development/terminal-output.md) |
+| Commits, releases, workflows, Dependabot, the repository's settings | [docs/development/releases-and-ci.md](docs/development/releases-and-ci.md) |
+| Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
+| A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
+| Prompts, reference lists, where files live | [docs/customising.md](docs/customising.md) |
+| A pipeline stage (discover, collect, gate, review, pay, publish) | [docs/how-it-works.md](docs/how-it-works.md) |
+| CV and cover letter drafting or checks | [docs/applications.md](docs/applications.md) |
+
 ## Boundaries
 
 **Always**
@@ -48,7 +62,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 
 ## Conventions
 
-The package uses the [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one module per pipeline stage or command in `src/agentic_job_scout/`, and a new command is a `main()` listed in `COMMANDS` in `cli.py`. The files it ships (`prompts/`, `data/`, `templates/`, `systemd/`, the settings template and schema) live inside the package, so a wheel carries them; a new one needs a pattern in `[tool.setuptools.package-data]`, which a test checks. Start another command with `files.scout()`, never by path to `./scout`. Print what a person reads through `ui.py` (`ui.ok`, `ui.fail`, `ui.warn`, `ui.heading`, `ui.ask`), never raw ANSI codes, so colour follows [clig.dev](https://clig.dev/#output) and `NO_COLOR`; stop a command with `sys.exit("message")`, which `cli.py` shows as an error. TOML is for files people edit and JSON for files the program writes.
+The package uses the [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one module per pipeline stage or command in `src/agentic_job_scout/`, and a new command is a `main()` listed in `COMMANDS` in `cli.py`. The files it ships (`prompts/`, `data/`, `templates/`, `systemd/`, the settings template and schema) live inside the package, so a wheel carries them; a new one needs a pattern in `[tool.setuptools.package-data]`, which a test checks. Start another command with `files.scout()`, never by path to `./scout`. Print what a person reads through `ui.py`, never raw ANSI codes, and stop a command with `sys.exit("message")`, which `cli.py` shows as an error ([terminal-output.md](docs/development/terminal-output.md)). TOML is for files people edit and JSON for files the program writes.
 
 Ruff and mypy, configured in `pyproject.toml`, enforce PEP 8 naming, import order, `pathlib`, log formatting, module docstrings and `from __future__ import annotations`. What they don't check is shown here:
 
@@ -85,3 +99,5 @@ floor = 60000
 ## Keeping this file useful
 
 Add a line when an agent makes the same mistake twice, and remove one when a tool starts enforcing it. A rule that must never be broken belongs in a check (a test, a Ruff rule or a hook), not only here.
+
+Keep this file to what's needed in every session, under 200 lines: every line is read on every task, and longer files are followed less closely ([Claude Code](https://code.claude.com/docs/en/memory)). Detail for one area goes in its page under `docs/development/`, linked from the table above, so it's read only when that area changes; that works in every agent, where `@` imports load everything at once and nested AGENTS.md files load differently from tool to tool ([AGENTS.md](https://agents.md/), [Codex](https://developers.openai.com/codex/guides/agents-md)).

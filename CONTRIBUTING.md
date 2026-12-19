@@ -4,12 +4,12 @@ Thanks for helping. Bug reports, fixes and new job sources are all welcome.
 
 ## Reporting a problem
 
-Open an issue with what you ran, what you expected and what happened, plus the relevant lines from `~/.local/state/agentic-job-scout/logs/pipeline.log`. Leave out your settings and anything personal: a job title and a country are usually enough to reproduce a problem. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
+Open an issue with the bug report form: what you ran, what you expected and what happened, the output of `./scout --version`, and the relevant lines from `~/.local/state/agentic-job-scout/logs/pipeline.log`. Leave out your settings and anything personal: a job title and a country are usually enough to reproduce a problem. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
 
 ## Making a change
 
 1. Set up the checks once, as [Development](README.md#development) in the README describes: Ruff, mypy, pre-commit and `pre-commit install`.
-2. Follow the conventions and boundaries in [AGENTS.md](AGENTS.md). They're written for coding agents, but they're the project's rules for everyone.
+2. Follow the conventions and boundaries in [AGENTS.md](AGENTS.md). They're written for coding agents, but they're the project's rules for everyone. The pages in [docs/development/](docs/development/standards.md) give the standard behind each one, with its sources.
 3. Add or update tests in `tests/test_pipeline.py`. A test never uses the network, Claude or your own settings.
 4. Update the README and `docs/` in the same change. Don't edit [CHANGELOG.md](CHANGELOG.md): it's written from commit messages when a release is made.
 5. Check it: `pre-commit run --all-files` must pass. After changing a rule or a prompt, run the golden review cases too (`JOB_PIPELINE_REVIEW=1 python3 -m unittest`, which uses your Claude plan).

@@ -61,6 +61,7 @@ def read_toml(path: Path) -> dict[str, Any]:
     except tomllib.TOMLDecodeError as e:
         raise SystemExit(f"{path} isn't valid TOML: {e}. Check the quotes, commas and brackets there.") from e
 
+
 # ✅ A personal value comes from the settings
 floor = cfg["salary_floor"]
 # ❌ Never hard-coded for one person

@@ -222,7 +222,28 @@ def main() -> None:
             print(f"  {line}")
         sys.exit(0)
     install(cfg, python)
-    subprocess.run(["systemctl", "--user", "list-timers", TIMER, "--no-pager"], check=False)
+    if when := next_run():
+        ui.ok(f"Next run: {when}", "up to 10 minutes after the time set, so runs don't all start at once")
+
+
+def next_run() -> str:
+    """When the timer fires next, as a person would say it, from systemd; empty if it won't say.
+
+    Read with systemctl show, not printed with list-timers: that table ends with a hint to pass
+    --all, which is systemctl's option, not this command's.
+    """
+    r = subprocess.run(
+        ["systemctl", "--user", "show", TIMER, "-p", "NextElapseUSecRealtime", "--value"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    raw = r.stdout.strip()  # such as "Sun 2026-12-20 07:03:34 GMT"
+    try:
+        at = datetime.strptime(" ".join(raw.split()[:3]), "%a %Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return raw
+    return f"{at:%A} {at.day} {at:%B} at {at:%H:%M}"
 
 
 if __name__ == "__main__":

@@ -207,6 +207,26 @@ class Setup(unittest.TestCase):
         cron = schedule.cron_line({"run_days": ["Mon", "Sun"], "run_times": ["06:05"]}, "python3")
         self.assertTrue(cron[0].startswith("5 6 * * 1,0 cd "))
 
+    def test_next_run_is_said_in_words_not_as_systemctls_table(self) -> None:
+        from types import SimpleNamespace
+
+        from agentic_job_scout import schedule
+
+        for raw, said in [
+            ("Sun 2026-12-20 07:03:34 GMT", "Sunday 20 December at 07:03"),
+            ("Mon 2026-06-01 13:30:00 BST", "Monday 1 June at 13:30"),
+            ("n/a", "n/a"),  # systemd's own words when it can't say
+            ("", ""),
+        ]:
+            with (
+                self.subTest(raw),
+                mock.patch(
+                    "agentic_job_scout.schedule.subprocess.run", return_value=SimpleNamespace(stdout=raw)
+                ) as run,
+            ):
+                self.assertEqual(schedule.next_run(), said)
+            self.assertEqual(run.call_args.args[0][:4], ["systemctl", "--user", "show", schedule.TIMER])
+
     def test_scheduled_runs_use_this_python_and_quote_paths(self) -> None:
         import sys
 

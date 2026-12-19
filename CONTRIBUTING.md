@@ -21,6 +21,10 @@ Open an issue with the bug report form: what you ran, what you expected and what
 
 Open a pull request against `main`. CI runs the same checks on Python 3.12 to 3.15 and checks every commit message.
 
+## Code of conduct
+
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Licence
 
 By contributing, you agree that your contribution is released under the [MIT licence](LICENCE).

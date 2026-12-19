@@ -1,0 +1,162 @@
+"""Tests for direct.py and collect.py: postings read straight from companies' own boards."""
+
+from __future__ import annotations
+
+import unittest
+from typing import Any
+
+from .support import CFG, listing
+
+
+class DirectPostings(unittest.TestCase):
+    def test_unread_platform_needs_a_200_for_the_full_name(self) -> None:
+        from unittest import mock
+
+        from agentic_job_scout import direct
+
+        def fake(url: str, timeout: float = 15) -> int:  # noqa: ARG001 - the same signature as direct.status
+            return 200 if url == "https://join.com/companies/save-my-exams" else 404
+
+        with mock.patch.object(direct, "status", side_effect=fake) as st:
+            self.assertEqual(direct.unread_platform("Save My Exams"), "Join: https://join.com/companies/save-my-exams")
+        self.assertFalse(any(c.args[0].endswith("/save") for c in st.call_args_list))  # no first-word guess
+
+    def test_board_only_history_counts_days_and_coverage_adds_up(self) -> None:
+        from unittest import mock
+
+        from agentic_job_scout import direct
+        from agentic_job_scout.publish import coverage_lines
+
+        store: dict[str, Any] = {}
+        jobs = [
+            listing(src="himalayas", co="Acme", board_only=True),
+            listing(src="himalayas", co="Beta", via="himalayas", direct=True),
+            listing(src="ashby", co="Gamma"),
+        ]
+        with (
+            mock.patch.object(direct, "load_state", side_effect=store.get),
+            mock.patch.object(direct, "save_state", side_effect=store.__setitem__),
+            mock.patch.object(direct, "unread_platform", return_value="Join: https://join.com/companies/acme"),
+        ):
+            direct.remember_board_only([jobs[0]])
+            direct.remember_board_only([jobs[0]])  # the same day twice counts once
+        h = store["board_only.json"]["acme"]
+        self.assertEqual(len(h["days"]), 1)
+        self.assertEqual(jobs[0]["platform"], "Join: https://join.com/companies/acme")
+        cov = direct.coverage(jobs)
+        self.assertEqual(cov, {"employer": 1, "board_and_direct": 1, "board_only": 1})
+        text = "\n".join(coverage_lines(CFG, {"coverage": cov, "board_only_history": store["board_only.json"]}))
+        self.assertIn("2 (66%) were on", text)
+        self.assertIn("and 1 was only on job boards", text)
+        self.assertIn("**Acme**, 1 day;", text)
+        self.assertIn("Join 1", text)
+        self.assertIn("Not measured", "\n".join(coverage_lines(CFG, {"coverage": None})))
+
+    def test_board_only_history_keeps_30_days_and_rechecks_unknown_platforms(self) -> None:
+        from datetime import date, timedelta
+        from unittest import mock
+
+        from agentic_job_scout import direct
+
+        old = (date.today() - timedelta(days=40)).isoformat()
+        week = (date.today() - timedelta(days=8)).isoformat()
+        store: dict[str, dict[str, Any]] = {
+            "board_only.json": {"acme": {"name": "Acme", "days": [old, week], "platform": None, "probed": week}}
+        }
+        with (
+            mock.patch.object(direct, "load_state", side_effect=store.get),
+            mock.patch.object(direct, "save_state", side_effect=store.__setitem__),
+            mock.patch.object(direct, "unread_platform", return_value="Join: x") as probe,
+        ):
+            direct.remember_board_only([listing(src="himalayas", co="Acme", board_only=True)])
+        h = store["board_only.json"]["acme"]
+        self.assertNotIn(old, h["days"])
+        self.assertEqual(len(h["days"]), 2)
+        probe.assert_called_once()
+        self.assertEqual(h["platform"], "Join: x")
+
+    def test_run_note_text_from_boards_cannot_add_links(self) -> None:
+        from agentic_job_scout.publish import md_text, md_url
+
+        self.assertNotIn("](", md_text("x](https://evil.example) [y"))
+        self.assertEqual(md_url("https://a.b/c d"), "<https://a.b/c%20d>")
+
+    def test_hibob_board_reads_the_job_ad_feed(self) -> None:
+        from unittest import mock
+
+        from agentic_job_scout import collect
+
+        feed = {
+            "jobAdDetails": [
+                {
+                    "id": "e404548d-07b8-4d81-80d3-52f5f6686ba2",
+                    "title": "Senior Software Engineer",
+                    "site": "Remote (UK)",
+                    "workspaceType": "Remote",
+                    "country": "United Kingdom",
+                    "publishedAt": "2026-12-10T15:52:47Z",
+                    "employmentType": "Permanent",
+                    "description": "<p>React and Next.js</p>",
+                }
+            ]
+        }
+        with mock.patch.object(collect, "get_json", return_value=feed) as get:
+            (j,) = collect.board({"ats": "hibob", "slug": "acme"})
+        self.assertEqual(get.call_args.kwargs["headers"], {"companyIdentifier": "acme"})
+        self.assertEqual(j["url"], "https://acme.careers.hibob.com/jobs/e404548d-07b8-4d81-80d3-52f5f6686ba2")
+        self.assertEqual((j["employment"], j["date"]), ("Permanent", "2026-12-10"))
+        self.assertIn("Remote (UK)", j["loc"])
+
+    def test_board_link_to_an_ats_counts_as_direct(self) -> None:
+        from agentic_job_scout import direct
+
+        self.assertEqual(
+            direct.ats_of("https://jobs.ashbyhq.com/bjakcareer/78d7e682"), {"ats": "ashby", "slug": "bjakcareer"}
+        )
+        self.assertIsNone(direct.ats_of("https://himalayas.app/companies/micro1/jobs/x"))
+
+    def test_slug_guesses_and_role_match(self) -> None:
+        from agentic_job_scout import direct
+
+        self.assertEqual(direct.slug_guesses("Save My Exams Ltd"), ["savemyexams", "save-my-exams", "save"])
+        a = listing(co="Acme", title="Senior Frontend Engineer (Remote, UK)")
+        self.assertTrue(direct.same_role(a, listing(co="acme", title="Senior Frontend Engineer")))
+        self.assertFalse(direct.same_role(a, listing(co="acme", title="Backend Engineer")))
+
+    def test_careers_page_jobposting(self) -> None:
+        from unittest import mock
+
+        from agentic_job_scout import collect
+
+        page = """<html><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
+            {"@type": "JobPosting", "title": "Frontend Engineer", "datePosted": "2026-12-10",
+             "hiringOrganization": {"@type": "Organization", "name": "Acme"},
+             "jobLocationType": "TELECOMMUTE", "applicantLocationRequirements": [{"@type": "Country", "name": "United Kingdom"}],
+             "employmentType": "FULL_TIME", "url": "https://acme.test/jobs/1",
+             "baseSalary": {"@type": "MonetaryAmount", "currency": "GBP", "value": {"minValue": 65000, "maxValue": 80000}},
+             "description": "<p>React and TypeScript.</p>"}]}</script></html>"""
+        with mock.patch.object(collect, "get", return_value=page):
+            jobs = collect.careers_page("https://acme.test/careers")
+        self.assertEqual(len(jobs), 1)
+        j = jobs[0]
+        self.assertEqual(
+            (j["co"], j["title"], j["url"], j["date"]),
+            ("Acme", "Frontend Engineer", "https://acme.test/jobs/1", "2026-12-10"),
+        )
+        self.assertEqual(j["loc"], "Remote (United Kingdom)")
+        self.assertEqual(j["pay"], "65000-80000 GBP")
+        self.assertIn("React and TypeScript.", j["text"])
+
+    def test_careers_page_follows_job_links(self) -> None:
+        from unittest import mock
+
+        from agentic_job_scout import collect
+
+        listing_page = (
+            '<a href="/jobs/frontend-engineer">Frontend Engineer</a><a href="https://other.test/jobs/x">x</a>'
+        )
+        job_page = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Frontend Engineer"}</script>'
+        pages = {"https://acme.test/careers": listing_page, "https://acme.test/jobs/frontend-engineer": job_page}
+        with mock.patch.object(collect, "get", side_effect=lambda u, **_: pages.get(u)):
+            jobs = collect.careers_page("https://acme.test/careers", "Acme")
+        self.assertEqual([(j["co"], j["url"]) for j in jobs], [("Acme", "https://acme.test/jobs/frontend-engineer")])

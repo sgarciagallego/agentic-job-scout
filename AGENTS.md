@@ -12,7 +12,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 |---|---|
 | Every check, as the commit hook runs them | `pre-commit run --all-files` |
 | All tests | `python3 -m unittest` |
-| One test class | `python3 -m unittest tests.test_pipeline.GateRules` |
+| One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
 | Rebuild the settings template and schema | `python3 scripts/build_reference.py` |
@@ -85,7 +85,7 @@ floor = 60000
 - Type settings and listings with the `Config` and `Job` aliases from `common.py`.
 - Name settings as `snake_case` nouns, with the unit when there is one: `office_days_max`, `keep_run_files_days`.
 - Name files and folders in lowercase with hyphens (`gap-labels.toml`), apart from Python modules and the conventional uppercase root files.
-- Name each test after the behaviour it checks, as a sentence, in a `TestCase` class per feature: `GateRules.test_hybrid_without_remote_wording_drops`. When the pipeline misjudges a real advert, add it to `tests/golden.json`.
+- Put a module's tests in `tests/test_<module>.py`, with shared helpers in `tests/support.py`. Name each test after the behaviour it checks, as a sentence, in a `TestCase` class per feature: `GateRules.test_hybrid_without_remote_wording_drops`. When the pipeline misjudges a real advert, add it to `tests/golden.json`.
 - Write commits as [Conventional Commits](https://www.conventionalcommits.org/) (the commit-msg hook checks them): `type(scope): summary`, scoped to the module or area, with a body that says why. A breaking change gets `!` and a `BREAKING CHANGE:` footer saying what the user must run.
 
 ## Gotchas

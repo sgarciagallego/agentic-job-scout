@@ -1,0 +1,217 @@
+"""Tests for files.py and relocate.py: where files live, and the files people edit."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from agentic_job_scout import calibrate, common, files, places
+
+from .support import CFG, EXAMPLE, TEST_CONFIG, listing
+
+
+class WhereFilesLive(unittest.TestCase):
+    """What runs save goes in the XDG Base Directory folders, never the project."""
+
+    def test_xdg_variables_must_be_absolute(self) -> None:
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "relative/state"}):
+            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "/srv/state"}):
+            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path("/srv/state"))
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": ""}):
+            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
+
+    def test_each_file_goes_to_its_kind_of_folder(self) -> None:
+        self.assertEqual(common.saved("companies.json"), common.DATA / "companies.json")
+        self.assertEqual(common.saved("seen.json"), common.STATE / "seen.json")
+        self.assertEqual(common.saved("registry.json"), common.CACHE / "registry.json")
+        for folder in (common.DATA, common.STATE, common.CACHE):
+            self.assertFalse(folder.is_relative_to(common.ROOT), folder)  # tests use a temporary folder
+
+    def test_folders_are_private_and_the_cache_is_tagged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}):
+            listings = files.make_dir(Path(tmp) / files.APP / "listings")
+            self.assertEqual(listings.stat().st_mode & 0o777, 0o700)
+            tag = (Path(tmp) / files.APP / "CACHEDIR.TAG").read_text()
+            self.assertTrue(tag.startswith("Signature: 8a477f597d28d172789f06886806bc55"))
+            private = files.make_dir(Path(tmp) / "elsewhere" / "deeper")
+            self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
+            self.assertFalse((Path(tmp) / "elsewhere" / "CACHEDIR.TAG").exists())
+
+    def test_old_folders_move_without_overwriting(self) -> None:
+        from agentic_job_scout import relocate
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_state, old_runs = root / "state", root / "runs"
+            data, state, cache = root / "data", root / "st", root / "cache"
+            for path, text in [
+                (old_state / "seen.json", "[1]"),
+                (old_state / "companies.json", "[2]"),
+                (old_state / "registry.json", "[3]"),
+                (old_state / ".seen.json.tmp", "half"),
+                (old_state / "backups" / "x.bak", "b"),
+                (old_runs / "2026-12-18_reviewed.json", "[4]"),
+                (old_runs / "2026-12-18_listings.json", "[5]"),
+                (old_runs / "pipeline.log", "log"),
+                (state / "fingerprints.json", "new"),
+                (old_state / "fingerprints.json", "old"),
+            ]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            with (
+                mock.patch.object(relocate, "OLD_STATE", old_state),
+                mock.patch.object(relocate, "OLD_RUNS", old_runs),
+                mock.patch.object(relocate, "ROOT", root),
+                mock.patch.object(relocate, "STATE", state),
+                mock.patch.object(relocate, "REVIEWS", data / "reviews"),
+                mock.patch.object(relocate, "LISTINGS", cache / "listings"),
+                mock.patch.object(relocate, "LOGS", state / "logs"),
+                mock.patch.object(relocate, "BACKUPS", data / "backups"),
+                mock.patch.dict(common.SAVED_IN, {"companies.json": data, "registry.json": cache}),
+                mock.patch.object(common, "STATE", state),
+                mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(root / "xdg-cache")}),
+            ):
+                moved, clashes = relocate.move()
+                self.assertEqual(len(moved), 7)
+                self.assertEqual(clashes, [(old_state / "fingerprints.json", state / "fingerprints.json")])
+                self.assertEqual((state / "fingerprints.json").read_text(), "new")  # never overwritten
+                self.assertEqual((old_state / "fingerprints.json").read_text(), "old")  # kept to sort out
+                self.assertEqual((data / "companies.json").read_text(), "[2]")
+                self.assertEqual((cache / "registry.json").read_text(), "[3]")
+                self.assertEqual((data / "backups" / "x.bak").read_text(), "b")
+                self.assertEqual((data / "reviews" / "2026-12-18_reviewed.json").read_text(), "[4]")
+                self.assertTrue((cache / "listings" / "2026-12-18_listings.json").exists())
+                self.assertTrue((state / "logs" / "pipeline.log").exists())
+                self.assertFalse(old_runs.exists())  # emptied, so removed
+                self.assertFalse((old_state / ".seen.json.tmp").exists())
+                (old_state / "fingerprints.json").unlink()
+                self.assertEqual(relocate.move(), ([], []))  # again: nothing left to do
+                self.assertFalse(old_state.exists())
+
+    def test_commands_stop_until_old_data_is_moved(self) -> None:
+        import contextlib
+        import io
+
+        from agentic_job_scout import cli, relocate
+
+        err = io.StringIO()
+        with (
+            mock.patch.object(relocate, "pending", return_value=True),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["calibrate"])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("./scout init", err.getvalue())
+
+
+class EditableFiles(unittest.TestCase):
+    """The prompts, reference lists and templates people edit, and config.toml."""
+
+    def test_the_files_made_from_settings_are_up_to_date(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("build", files.ROOT / "scripts" / "build_reference.py")
+        assert spec and spec.loader
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        hint = "run python3 scripts/build_reference.py"
+        self.assertEqual(EXAMPLE.read_text(), build.example_text(), hint)
+        self.assertEqual((files.SHIPPED / "config.schema.json").read_text(), build.schema_text(), hint)
+
+    def test_config_toml_round_trips(self) -> None:
+        from agentic_job_scout import settings
+
+        good = files.read_toml(TEST_CONFIG)
+        self.assertEqual(tomllib.loads(settings.to_toml(good)), good)
+        tricky = good | {
+            "doc_bans": [{"pattern": "\\[password\\]", "message": 'has "quotes"'}],
+            "fx_to_usd": {"GBP": 1.3},
+        }
+        self.assertEqual(tomllib.loads(settings.to_toml(tricky)), tricky)
+
+    def test_reference_lists_are_consistent(self) -> None:
+        for name, c in places.COUNTRIES.items():
+            with self.subTest(name):
+                self.assertIn(c["currency"], places.CURRENCIES)
+                self.assertIn(c["region"], places.REGIONS)
+                self.assertTrue(c["places"])
+        for code, pattern in places.SYMBOL_PATTERNS.items():
+            re.compile(pattern)
+            self.assertGreater(places.CURRENCIES[code]["usd"], 0)
+        tools = files.reference("tools")["tools"]
+        self.assertEqual(len(tools), len(set(tools)), "a tool is listed twice")
+        self.assertTrue(calibrate.GAP_LABELS)
+
+    def test_every_prompt_is_filled_in_completely(self) -> None:
+        from agentic_job_scout import research, review
+
+        with mock.patch("agentic_job_scout.llm.verdict", return_value={}) as verdict:
+            review.review_one(listing(), CFG, "evidence")
+        with (
+            mock.patch.object(research, "config", return_value=CFG),
+            mock.patch("agentic_job_scout.llm.research", return_value="") as asked,
+        ):
+            research.ask("advert", "research", "research-deep")
+        sent = [verdict.call_args.args[0], asked.call_args.args[0]]
+        for system in sent:
+            self.assertNotIn("{{", system)
+            self.assertNotIn("+++", system)  # the front matter isn't sent
+        self.assertIn("Alex", sent[0])
+
+    def test_a_prompt_typo_stops_with_a_clear_message(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"JOB_SCOUT_HOME": tmp}):
+            (Path(tmp) / "prompts").mkdir()
+            mine = Path(tmp) / "prompts" / "research.md"
+            mine.write_text('+++\n[placeholders]\nname = "your name"\n+++\nHello {{nmae}}.\n')
+            with self.assertRaises(SystemExit) as stop:
+                files.prompt("research", name="Alex")
+            self.assertIn("nmae", str(stop.exception))
+            mine.write_text('+++\n[placeholders]\nname = "your name"\n+++\nHello {{ name }}.\n')
+            self.assertEqual(files.prompt("research", name="Alex"), "Hello Alex.\n")  # your copy wins
+            self.assertEqual(files.overrides(), ["prompts/research.md"])
+            self.assertEqual(files.prompt_problems("research"), [])
+            mine.write_text('+++\n[placeholders]\nname = "x"\nhobby = "y"\n+++\n{{name}} {{hobby}} {{nmae}}\n')
+            found = files.prompt_problems("research")
+            self.assertEqual(len(found), 2, found)  # {{nmae}} isn't listed, and nothing fills hobby
+
+    def test_init_changes_only_the_lines_it_must(self) -> None:
+        text = '# my note\nmaster_cv = "/old"\n\n# Your pitch.\n# elevator_pitch = ""\n'
+        out = files.set_toml(text, {"master_cv": "/new", "elevator_pitch": "I build.", "right_to_work": "Irish"})
+        assert out is not None
+        self.assertIn("# my note", out)
+        self.assertEqual(
+            tomllib.loads(out), {"master_cv": "/new", "elevator_pitch": "I build.", "right_to_work": "Irish"}
+        )
+        self.assertIsNone(files.set_toml('title_exclude = [\n  "intern",\n]\n', {"title_exclude": ["x"]}))
+
+    def test_an_old_config_json_moves_to_config_toml(self) -> None:
+        from agentic_job_scout import init
+
+        good = files.read_toml(TEST_CONFIG) | {"_about": "a note", "documents_dir": ""}
+        good |= {k: "" for k, *_ in init.OWN_WORDS if k.endswith(("pitch", "work"))}
+        good |= {k: [] for k, *_ in init.OWN_WORDS if k.startswith("personal_")}
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / "config.json", Path(tmp) / "home" / "config.toml"
+            old.write_text(json.dumps(good | {"master_cv": ""}))
+            with (
+                mock.patch.object(init, "LEGACY_CONFIG", old),
+                mock.patch("agentic_job_scout.common.config_path", return_value=new),
+                mock.patch.dict(os.environ, {}, clear=False),
+                mock.patch("builtins.print"),
+            ):
+                os.environ.pop("JOB_SCOUT_CONFIG", None)
+                _, existed = init.settings_file(True)
+            self.assertTrue(existed)
+            self.assertFalse(old.exists())
+            self.assertEqual(len(list(Path(tmp).glob("config.json.*.bak"))), 1)
+            moved = files.read_toml(new)
+            self.assertNotIn("_about", moved)
+            self.assertEqual(moved["applicant_name"], good["applicant_name"])

@@ -1,0 +1,126 @@
+"""Tests for ui.py and cli.py: terminal output, prompts and how commands stop."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from agentic_job_scout import files
+
+
+class TerminalOutput(unittest.TestCase):
+    """Styling follows clig.dev, NO_COLOR and FORCE_COLOR: plain text wherever a person isn't watching."""
+
+    class Tty(io.StringIO):
+        encoding = "utf-8"
+
+        def isatty(self) -> bool:
+            return True
+
+    def env(self, **values: str) -> Any:
+        clean = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR", "TERM")}
+        return mock.patch.dict(os.environ, clean | values, clear=True)
+
+    def test_piped_output_is_never_styled(self) -> None:
+        from agentic_job_scout import ui
+
+        with self.env():
+            self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=io.StringIO()), "x")
+
+    def test_a_terminal_gets_bold_and_colour(self) -> None:
+        from agentic_job_scout import ui
+
+        with self.env():
+            self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=self.Tty()), "\033[1;31mx\033[0m")
+
+    def test_no_color_drops_colour_but_keeps_bold(self) -> None:
+        from agentic_job_scout import ui
+
+        with self.env(NO_COLOR="1"):
+            self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=self.Tty()), "\033[1mx\033[0m")
+            self.assertEqual(ui.paint("x", ui.RED, stream=self.Tty()), "x")
+
+    def test_term_dumb_turns_styling_off_and_force_color_on(self) -> None:
+        from agentic_job_scout import ui
+
+        with self.env(TERM="dumb"):
+            self.assertFalse(ui.styled(self.Tty()))
+        with self.env(FORCE_COLOR="1"):
+            self.assertTrue(ui.coloured(io.StringIO()))
+        with self.env(FORCE_COLOR="1", NO_COLOR="1"):  # NO_COLOR wins, as in Python itself
+            self.assertFalse(ui.styled(io.StringIO()))
+
+    def test_no_color_flag_works_anywhere_on_the_line(self) -> None:
+        from agentic_job_scout import cli
+
+        with self.env(), contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.main(["--help", "--no-color"])
+            self.assertEqual(os.environ.get("NO_COLOR"), "1")
+        self.assertIn("usage:", out.getvalue())
+
+    def test_symbols_fall_back_to_words_where_they_cannot_be_shown(self) -> None:
+        from agentic_job_scout import ui
+
+        ascii_out = io.TextIOWrapper(io.BytesIO(), encoding="ascii")
+        self.assertEqual(ui.symbol("✓", "ok", ascii_out), "ok")
+        self.assertEqual(ui.symbol("✓", "ok", self.Tty()), "✓")
+
+    def test_prompts_show_the_default_and_take_it_on_enter(self) -> None:
+        from agentic_job_scout import ui
+
+        with self.env(), mock.patch("builtins.input", return_value="") as typed:
+            self.assertEqual(ui.ask("Which days", "daily"), "daily")
+            self.assertEqual(typed.call_args.args[0], "? Which days [daily] ")
+            self.assertTrue(ui.confirm("Go on?", default=True))
+            self.assertEqual(typed.call_args.args[0], "? Go on? [Y/n] ")
+            ui.ask("Where you live", note="optional")
+            self.assertEqual(typed.call_args.args[0], "? Where you live (optional) ")
+
+    def test_paths_under_home_are_shown_with_a_tilde(self) -> None:
+        from agentic_job_scout import ui
+
+        self.assertEqual(ui.short(Path.home() / "Career" / "Evidence.md"), "~/Career/Evidence.md")
+        self.assertEqual(ui.short("/etc/hosts"), "/etc/hosts")
+
+    def test_version_prints_the_name_and_the_version_in_pyproject(self) -> None:
+        from agentic_job_scout import cli
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(["--version"])
+        project = files.read_toml(files.ROOT / "pyproject.toml")["project"]
+        self.assertEqual(out.getvalue(), f"agentic-job-scout {project['version']}\n")
+
+    def test_ctrl_c_or_ctrl_d_at_a_prompt_stops_without_a_traceback(self) -> None:
+        from agentic_job_scout import cli
+
+        for stop_key in (KeyboardInterrupt, EOFError):
+            err = io.StringIO()
+            with (
+                self.subTest(stop_key.__name__),
+                mock.patch.object(cli, "run", side_effect=stop_key),
+                contextlib.redirect_stderr(err),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                cli.main(["init"])
+            self.assertEqual(stop.exception.code, 130)
+            self.assertIn("Stopped.", err.getvalue())
+            self.assertNotIn("Traceback", err.getvalue())
+
+    def test_setup_without_a_terminal_says_how_to_take_the_defaults(self) -> None:
+        from agentic_job_scout import cli
+
+        err = io.StringIO()
+        with (
+            mock.patch("sys.stdin.isatty", return_value=False),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["init"])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("--defaults", err.getvalue())

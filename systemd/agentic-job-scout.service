@@ -10,8 +10,8 @@ Type=oneshot
 EnvironmentFile=-%h/.config/agentic-job-scout/env
 WorkingDirectory=%h/Projects/agentic-job-scout
 ExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/scout run
-StandardOutput=append:%h/Projects/agentic-job-scout/runs/pipeline.log
-StandardError=append:%h/Projects/agentic-job-scout/runs/pipeline.log
+StandardOutput=append:%h/.local/state/agentic-job-scout/logs/pipeline.log
+StandardError=append:%h/.local/state/agentic-job-scout/logs/pipeline.log
 # Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.
 TimeoutStartSec=150min
 Nice=10

@@ -2,7 +2,7 @@
 
 Job boards can't say what's new or edited since yesterday, and their posting dates
 reset on reposts, so each reviewed advert's fingerprint (title, location, pay and text)
-is stored in state/fingerprints.json. A reviewed listing whose fingerprint changes is
+is stored in fingerprints.json, in your state folder. A reviewed listing whose fingerprint changes is
 sent back to Claude; a tracked role whose advert changes gets an `advert_changed` date.
 """
 

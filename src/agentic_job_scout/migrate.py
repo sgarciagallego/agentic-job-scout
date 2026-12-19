@@ -15,10 +15,10 @@ For each "<Company>, <Role>.md" in the Roles folder it makes "Roles/<Company>, <
 
 It also renames the role's documents folder to match, moves "Job advert.md" and "Company
 research.md" out of it (they now live in the vault) into the backup, rewrites [[links]] to
-the old notes anywhere in the vault, and renames the role in state/fingerprints.json.
+the old notes anywhere in the vault, and renames the role in the saved fingerprints.
 
 Before changing anything it copies the Roles folder and the moved files to
-state/backups/migrate-roles-<date>/. Notes already in folders are left alone.
+backups/migrate-roles-<date>/ in your data folder (~/.local/share/agentic-job-scout). Notes already in folders are left alone.
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import roles
-from .common import RUNS, STATE, Config, config, load_state, save_state
+from . import files, roles
+from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, save_state
 from .liveness import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
@@ -53,7 +53,9 @@ def sections(body: str) -> tuple[str, dict[str, str]]:
 
 def saved_listing(url: str) -> dict[str, Any] | None:
     """The listing for an advert URL from any saved run, newest first."""
-    for f in sorted(RUNS.glob("*_reviewed.json"), reverse=True) + sorted(RUNS.glob("*_listings.json"), reverse=True):
+    for f in sorted(REVIEWS.glob("*_reviewed.json"), reverse=True) + sorted(
+        LISTINGS.glob("*_listings.json"), reverse=True
+    ):
         try:
             listings: list[dict[str, Any]] = json.loads(f.read_text())
             for j in listings:
@@ -155,7 +157,8 @@ def main() -> None:
         print("Nothing changed. Run again with --apply to do it.")
         return
 
-    backup = STATE / "backups" / f"migrate-roles-{datetime.now():%Y-%m-%d-%H%M%S}"
+    files.make_dir(BACKUPS)
+    backup = BACKUPS / f"migrate-roles-{datetime.now():%Y-%m-%d-%H%M%S}"
     shutil.copytree(cfg["roles_dir"], backup / "Roles")
     print(f"Backed up the Roles folder to {backup}")
     fps = load_state("fingerprints.json", {})

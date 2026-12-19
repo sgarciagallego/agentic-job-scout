@@ -22,7 +22,7 @@ import json
 import re
 
 from . import files, roles, settings
-from .common import RUNS, Config, config, today
+from .common import REVIEWS, Config, config, today
 from .liveness import frontmatter
 from .verify_claims import TOOLS
 
@@ -113,7 +113,7 @@ def report(cfg: Config) -> str:
     # 4. blockers
     gaps: collections.Counter[str] = collections.Counter()
     excluded = 0
-    for f in sorted(RUNS.glob("*_reviewed.json")):
+    for f in sorted(REVIEWS.glob("*_reviewed.json")):
         for j in json.loads(f.read_text()):
             v = j.get("verdict", {})
             if v.get("decision") != "exclude":

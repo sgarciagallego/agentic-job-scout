@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import common, files, places, roles, schedule, settings
+from . import common, files, places, relocate, roles, schedule, settings
 from .common import LEGACY_CONFIG, ROOT, SCOUT
 
 SCHEMA = (ROOT / "config.schema.json").as_uri()  # for editors: see docs/customising.md
@@ -474,6 +474,26 @@ def write(path: Path, raw: dict[str, Any], changes: dict[str, Any], whole: bool)
         update(path, raw, changes)
 
 
+def move_saved_files(d: bool) -> None:
+    """Offer to move what an older version saved in the project's state/ and runs/ to the XDG folders."""
+    todo = relocate.plan()
+    if not todo:
+        return
+    print(
+        f"\nOlder versions saved your data in the project, in {relocate.OLD_STATE.name}/ and {relocate.OLD_RUNS.name}/."
+    )
+    print("It now lives outside the code, so updating or deleting the project can't lose it:")
+    print("\n".join(relocate.summary(todo)))
+    if not yes("Move it now?", d, default=True):
+        sys.exit("Left where it is. Runs stop until it's moved, so run ./scout init again when you're ready.")
+    moved, clashes = relocate.move()
+    print(f"  moved {len(moved)} files")
+    for old, new in clashes:
+        print(f"  left {old.relative_to(ROOT)}: {new} already exists. Keep whichever you want, and delete the other.")
+    if clashes:
+        sys.exit("Runs stop until those are sorted out. Then run ./scout init again.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
@@ -484,6 +504,7 @@ def main() -> None:
     print("agentic-job-scout setup. Press Enter to take the default in brackets.\n")
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
+    move_saved_files(d)
     if flat := roles.flat_notes(cfg):
         print(f"\n{len(flat)} role notes use the older one-file layout, which runs no longer read.")
         print("They need moving into one folder per role (backed up first). Until then, runs stop.")
@@ -500,8 +521,11 @@ def main() -> None:
     problems += check_own_files()
 
     print("\nFolders:")
-    for name in ("runs", "state"):
-        (ROOT / name).mkdir(exist_ok=True)
+    for folder in (common.DATA, common.REVIEWS, common.STATE, common.LOGS, common.LISTINGS):
+        files.make_dir(folder)
+    print(f"  ok  {common.DATA}  (your boards and Claude's verdicts: back this up)")
+    print(f"  ok  {common.STATE}  (seen adverts, fingerprints, logs)")
+    print(f"  ok  {common.CACHE}  (listings a run can fetch again)")
     evidence = Path(cfg["evidence_file"])
     folders = [evidence.parent, cfg["roles_dir"], cfg["runs_dir"]]
     if cfg["apps_dir"]:

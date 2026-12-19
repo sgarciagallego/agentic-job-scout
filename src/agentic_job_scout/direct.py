@@ -11,12 +11,12 @@ through a job board, so for each board listing that passes the gate:
    later roles come direct and a wrong guess (another company with the same slug) isn't.
 4. A role with no direct posting keeps the board link and is marked `board_only`.
 
-Failed lookups are cached for a week in state/direct_misses.json, so the same company
+Failed lookups are cached for a week in direct_misses.json, so the same company
 isn't probed every day.
 
 To show what the pipeline can't see, a board-only company is also checked against hiring
 platforms the pipeline can't read yet (UNREAD), and every board-only company is kept in
-state/board_only.json with the days it was seen. The run note reports both, with a
+board_only.json with the days it was seen. The run note reports both, with a
 coverage figure from `coverage`.
 """
 
@@ -172,7 +172,7 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
 
 
 def remember_board_only(jobs: list[Job], workers: int = 8) -> dict[str, Any]:
-    """Record board-only companies in state/board_only.json, checking them for unread platforms.
+    """Record board-only companies in board_only.json, checking them for unread platforms.
 
     Only the last HISTORY_DAYS are kept, day by day. A company with no platform found is
     checked again after MISS_DAYS, so one failed check doesn't hide its platform for good.
@@ -221,6 +221,6 @@ def add_boards(entries: list[dict[str, Any]]) -> int:
     new = add_companies([{"ats": e["ats"], "slug": e["slug"]} for e in entries])
     if new:
         log.info(
-            "added %d boards to state/companies.json: %s", len(new), ", ".join(f"{e['ats']}:{e['slug']}" for e in new)
+            "added %d boards to your companies.json: %s", len(new), ", ".join(f"{e['ats']}:{e['slug']}" for e in new)
         )
     return len(new)

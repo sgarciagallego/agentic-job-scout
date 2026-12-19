@@ -27,9 +27,22 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calibrate, changes, direct, research, roles
+from . import calibrate, changes, direct, files, research, roles
 from .collect import collect
-from .common import RUNS, SCOUT, Config, Job, config, key, load_state, save_state, setup_logging, today
+from .common import (
+    LISTINGS,
+    LOGS,
+    REVIEWS,
+    SCOUT,
+    Config,
+    Job,
+    config,
+    key,
+    load_state,
+    save_state,
+    setup_logging,
+    today,
+)
 from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards
@@ -87,7 +100,7 @@ def prune(days: int) -> list[str]:
     cutoff = (date.today() - timedelta(days=days)).isoformat()
     gone = []
     for pattern in ("*_listings.json", "*_discards.jsonl"):
-        for f in RUNS.glob(pattern):
+        for f in LISTINGS.glob(pattern):
             if f.name[:4].isdigit() and f.name[:10] < cutoff:
                 f.unlink()
                 gone.append(f.name)
@@ -130,13 +143,13 @@ def discovery_due(cfg: Config) -> bool:
 
 
 def discover() -> None:
-    """Run discover.py to the end, logging to runs/discover.log, before collecting.
+    """Run discover.py to the end, logging to discover.log in LOGS, before collecting.
 
     It runs as its own process because it stops itself abruptly at its time limit. A failed
     or slow discovery never stops the run: today's boards are still collected.
     """
-    log.info("looking for new companies first (runs/discover.log)")
-    with (RUNS / "discover.log").open("a") as out:
+    log.info("looking for new companies first (%s)", LOGS / "discover.log")
+    with (LOGS / "discover.log").open("a") as out:
         try:
             r = subprocess.run(
                 [sys.executable, str(SCOUT), "discover"],
@@ -162,13 +175,13 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
             f"only {len(jobs)} listings, {down} of {len(health)} sources down: "
             "looks like a network problem, so nothing was changed"
         )
-    (RUNS / f"{today()}_listings.json").write_text(json.dumps(jobs, ensure_ascii=False))
+    (LISTINGS / f"{today()}_listings.json").write_text(json.dumps(jobs, ensure_ascii=False))
     return jobs, health
 
 
 def save_verdicts(batch: list[Job]) -> None:
     """Add this run's verdicts to today's file; a same-day rerun replaces only what it redid."""
-    out = RUNS / f"{today()}_reviewed.json"
+    out = REVIEWS / f"{today()}_reviewed.json"
     earlier = json.loads(out.read_text()) if out.exists() else []
     redone = {j["url"] for j in batch}
     out.write_text(json.dumps([j for j in earlier if j["url"] not in redone] + batch, ensure_ascii=False, indent=1))
@@ -191,7 +204,8 @@ def main() -> None:
     args = ap.parse_args()
     setup_logging()
     cfg, t0 = config(), time.time()
-    RUNS.mkdir(exist_ok=True)
+    for folder in (LISTINGS, REVIEWS, LOGS):
+        files.make_dir(folder)
     if flat := roles.flat_notes(cfg):
         # Unmoved notes are invisible to the pipeline, so a run would add every one of those roles again.
         sys.exit(
@@ -211,7 +225,7 @@ def main() -> None:
     edited = changes.flag_edited(jobs, seen, fingerprints)  # reviewed adverts that changed go back to Claude
     discards: list[dict[str, Any]] = []
     passed, dropped = gate(jobs, cfg, seen, known_roles(cfg), discards)
-    (RUNS / f"{today()}_discards.jsonl").write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in discards))
+    (LISTINGS / f"{today()}_discards.jsonl").write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in discards))
     batch = passed[: args.limit or cfg["max_reviews_per_run"]]
     # Board listings: swap in the employer's own posting where there is one.
     board_only = direct.resolve(batch) if not (args.source or args.dry_run) else []

@@ -30,12 +30,45 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 
 
+APP = "agentic-job-scout"
+# The cache folder's tag, from the Cache Directory Tagging Specification (bford.info/cachedir), so
+# backup tools such as Borg, restic and GNU tar can skip it.
+CACHEDIR_TAG = (
+    "Signature: 8a477f597d28d172789f06886806bc55\n"
+    "# This file is a cache directory tag created by agentic-job-scout.\n"
+    "# For information about cache directory tags, see https://bford.info/cachedir/\n"
+)
+
+
+def xdg(variable: str, default: str) -> Path:
+    """An XDG base folder: the variable when it holds an absolute path, else the default.
+
+    The XDG Base Directory spec says a relative path in one of these variables is invalid and
+    must be ignored.
+    """
+    value = os.environ.get(variable, "")
+    return Path(value) if value and Path(value).is_absolute() else Path(default).expanduser()
+
+
 def user_dir() -> Path:
     """Your own folder: config.toml, the API key file and any files you've changed."""
     if home := os.environ.get("JOB_SCOUT_HOME"):
         return Path(home).expanduser()
-    base = os.environ.get("XDG_CONFIG_HOME") or "~/.config"
-    return Path(base).expanduser() / "agentic-job-scout"
+    return xdg("XDG_CONFIG_HOME", "~/.config") / APP
+
+
+def make_dir(path: Path) -> Path:
+    """Create a folder, and any missing above it, readable only by you (0700, as the XDG spec asks).
+
+    Inside the cache folder it also writes the cache's CACHEDIR.TAG.
+    """
+    for folder in [*reversed(path.parents), path]:
+        if not folder.exists():
+            folder.mkdir(mode=0o700)
+    cache = xdg("XDG_CACHE_HOME", "~/.cache") / APP
+    if (path == cache or cache in path.parents) and not (cache / "CACHEDIR.TAG").exists():
+        (cache / "CACHEDIR.TAG").write_text(CACHEDIR_TAG)
+    return path
 
 
 def find(relative: str) -> Path:

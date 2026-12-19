@@ -17,7 +17,22 @@ Each of these files ships with the code. The table says what each one controls a
 | `templates/Evidence.md` | The `Evidence.md` that `./scout init` gives you to fill in | Markdown |
 | `templates/job-tracker.css` | The colours of the tracker's status pills in Obsidian | CSS |
 
-Your settings live in `config.toml`, in `~/.config/agentic-job-scout/`. The pipeline writes `data/companies.json` and everything in `state/` and `runs/` itself, so they aren't meant for editing by hand, and they stay JSON for that reason.
+Your settings live in `config.toml`, in `~/.config/agentic-job-scout/`. The files the pipeline writes for you are covered in [Where your files live](#where-your-files-live). They're JSON because the pipeline writes them, so they aren't meant for editing by hand.
+
+## Where your files live
+
+The project folder holds only the code and the files that ship with it. Everything that's yours lives in the four folders the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) sets out, so updating, re-cloning or deleting the project never touches it.
+
+| Folder | What's in it | Back it up? |
+|---|---|---|
+| `~/.config/agentic-job-scout/` | `config.toml`, the API key file, and your copies of shipped files | Yes |
+| `~/.local/share/agentic-job-scout/` | The boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
+| `~/.local/state/agentic-job-scout/` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
+| `~/.cache/agentic-job-scout/` | Each run's raw listings and the downloaded company registry | No: a run fetches them again |
+
+If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead. As the specification says, a relative path in one of these is ignored. The folders are created readable only by you. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
+
+Older versions kept this data in the project, in `state/` and `runs/`. `./scout init` shows where each file will go, asks, and moves them. A file it would write over stays where it is, for you to sort out. Until the move is done, every other command stops, so a run can't start again from empty folders.
 
 ## Change a file for yourself
 

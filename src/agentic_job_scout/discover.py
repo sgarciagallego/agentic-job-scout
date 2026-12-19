@@ -3,13 +3,13 @@
 
 The registry (github.com/career-ops-hq/career-ops, folder employers/) lists tens of
 thousands of company job boards on the ATS types this pipeline reads. This script checks
-each board not yet in either companies list (data/ and state/), titles and locations only, and adds any board with a
+each board not yet in either companies list (the shipped one and yours), titles and locations only, and adds any board with a
 role the gate's title and location rules would keep. run.py starts it before collecting,
 every `discover_every_days`, and then polls those boards in full. Boards that didn't answer are skipped for a week, and the
 registry itself is downloaded again once a week.
 
   ./scout discover              sweep the registry (stops after 40 minutes; the rest wait a day)
-  ./scout discover --dry-run    sweep, but don't change state/companies.json
+  ./scout discover --dry-run    sweep, but don't change your companies.json
 
 Data credit, as the licences require: employer registry by career-ops contributors,
 CC BY 4.0 (https://github.com/career-ops-hq/career-ops/tree/main/employers). Some rows
@@ -79,7 +79,7 @@ def registry() -> list[dict[str, str]]:
 
 
 def cached_registry() -> list[dict[str, str]]:
-    """The registry rows, downloaded again when the copy in state/ is a week old."""
+    """The registry rows, downloaded again when the saved copy is a week old."""
     reg = load_state("registry.json", {})
     if not reg or time.time() - reg.get("fetched", 0) > REFRESH_REGISTRY_DAYS * 86400:
         reg = {"fetched": time.time(), "rows": registry()}
@@ -185,7 +185,7 @@ def main() -> None:
     if found:
         add_companies(found)
         log.info(
-            "state/companies.json now has %d of the %d boards",
+            "your companies.json now has %d of the %d boards",
             len(load_state("companies.json", [])),
             len(load_companies()),
         )

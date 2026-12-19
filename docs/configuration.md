@@ -191,7 +191,7 @@ manual_check = [
 
 ## Updating from an older version
 
-Older versions kept settings in `config.json`, in the project folder. `./scout init` moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>.bak`. Until then, runs stop and say so.
+Older versions kept settings in `config.json`, in the project folder. `./scout init` moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>.bak`. Until then, runs stop and say so. The same goes for the data older versions kept in the project's `state/` and `runs/` folders: `./scout init` moves it to the folders in [Where your files live](customising.md#where-your-files-live).
 
 Older versions also used other names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder`. A run stops if it finds them. `./scout init` lists each change, keeps a dated copy of the old file, and writes the new one. Old regular expressions are kept as `re:` entries, so the search works exactly as before; swap them for plain words whenever you like.
 
@@ -200,6 +200,6 @@ Older versions also used other names: `salary_floor_gbp`, `title_include`, `fron
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 
 - `data/companies.json` ships with the code: a starting list of public boards that's the same for everyone. Runs never change it.
-- `state/companies.json` is yours, and stays out of git. Discovery and direct checks add the boards they find for your job titles here, and you can add a board by hand. A board in both is read once.
+- `~/.local/share/agentic-job-scout/companies.json` is yours, outside the project. Discovery and direct checks add the boards they find for your job titles here, and you can add a board by hand. A board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.

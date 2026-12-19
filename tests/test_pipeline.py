@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -455,14 +456,14 @@ class NoteProperties(unittest.TestCase):
 class CompanyLists(unittest.TestCase):
     """Runs read the shipped list and your own; they only ever write to your own."""
 
-    def test_new_boards_go_to_state_and_the_shipped_list_is_untouched(self) -> None:
+    def test_new_boards_go_to_your_list_and_the_shipped_list_is_untouched(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            shipped, mine = Path(tmp) / "data.json", Path(tmp) / "state" / "companies.json"
+            shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
             shipped.write_text(json.dumps([{"ats": "ashby", "slug": "Acme"}]))
             with (
                 mock.patch.object(common, "COMPANIES", shipped),
                 mock.patch.object(common, "MY_COMPANIES", mine),
-                mock.patch.object(common, "STATE", mine.parent),
+                mock.patch.dict(common.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = common.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
                 self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])
@@ -544,6 +545,93 @@ class WhereYouWork(unittest.TestCase):
         self.assertEqual(settings.problems(cfg), [])
         self.assertEqual(cfg["work_setup"], ["remote"])
         self.assertEqual(cfg["locale"], "en-GB")
+
+
+class WhereFilesLive(unittest.TestCase):
+    """What runs save goes in the XDG Base Directory folders, never the project."""
+
+    def test_xdg_variables_must_be_absolute(self) -> None:
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "relative/state"}):
+            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "/srv/state"}):
+            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path("/srv/state"))
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": ""}):
+            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
+
+    def test_each_file_goes_to_its_kind_of_folder(self) -> None:
+        self.assertEqual(common.saved("companies.json"), common.DATA / "companies.json")
+        self.assertEqual(common.saved("seen.json"), common.STATE / "seen.json")
+        self.assertEqual(common.saved("registry.json"), common.CACHE / "registry.json")
+        for folder in (common.DATA, common.STATE, common.CACHE):
+            self.assertFalse(folder.is_relative_to(common.ROOT), folder)  # tests use a temporary folder
+
+    def test_folders_are_private_and_the_cache_is_tagged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}):
+            listings = files.make_dir(Path(tmp) / files.APP / "listings")
+            self.assertEqual(listings.stat().st_mode & 0o777, 0o700)
+            tag = (Path(tmp) / files.APP / "CACHEDIR.TAG").read_text()
+            self.assertTrue(tag.startswith("Signature: 8a477f597d28d172789f06886806bc55"))
+            private = files.make_dir(Path(tmp) / "elsewhere" / "deeper")
+            self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
+            self.assertFalse((Path(tmp) / "elsewhere" / "CACHEDIR.TAG").exists())
+
+    def test_old_folders_move_without_overwriting(self) -> None:
+        from agentic_job_scout import relocate
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_state, old_runs = root / "state", root / "runs"
+            data, state, cache = root / "data", root / "st", root / "cache"
+            for path, text in [
+                (old_state / "seen.json", "[1]"),
+                (old_state / "companies.json", "[2]"),
+                (old_state / "registry.json", "[3]"),
+                (old_state / ".seen.json.tmp", "half"),
+                (old_state / "backups" / "x.bak", "b"),
+                (old_runs / "2026-12-18_reviewed.json", "[4]"),
+                (old_runs / "2026-12-18_listings.json", "[5]"),
+                (old_runs / "pipeline.log", "log"),
+                (state / "fingerprints.json", "new"),
+                (old_state / "fingerprints.json", "old"),
+            ]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            with (
+                mock.patch.object(relocate, "OLD_STATE", old_state),
+                mock.patch.object(relocate, "OLD_RUNS", old_runs),
+                mock.patch.object(relocate, "ROOT", root),
+                mock.patch.object(relocate, "STATE", state),
+                mock.patch.object(relocate, "REVIEWS", data / "reviews"),
+                mock.patch.object(relocate, "LISTINGS", cache / "listings"),
+                mock.patch.object(relocate, "LOGS", state / "logs"),
+                mock.patch.object(relocate, "BACKUPS", data / "backups"),
+                mock.patch.dict(common.SAVED_IN, {"companies.json": data, "registry.json": cache}),
+                mock.patch.object(common, "STATE", state),
+                mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(root / "xdg-cache")}),
+            ):
+                moved, clashes = relocate.move()
+                self.assertEqual(len(moved), 7)
+                self.assertEqual(clashes, [(old_state / "fingerprints.json", state / "fingerprints.json")])
+                self.assertEqual((state / "fingerprints.json").read_text(), "new")  # never overwritten
+                self.assertEqual((old_state / "fingerprints.json").read_text(), "old")  # kept to sort out
+                self.assertEqual((data / "companies.json").read_text(), "[2]")
+                self.assertEqual((cache / "registry.json").read_text(), "[3]")
+                self.assertEqual((data / "backups" / "x.bak").read_text(), "b")
+                self.assertEqual((data / "reviews" / "2026-12-18_reviewed.json").read_text(), "[4]")
+                self.assertTrue((cache / "listings" / "2026-12-18_listings.json").exists())
+                self.assertTrue((state / "logs" / "pipeline.log").exists())
+                self.assertFalse(old_runs.exists())  # emptied, so removed
+                self.assertFalse((old_state / ".seen.json.tmp").exists())
+                (old_state / "fingerprints.json").unlink()
+                self.assertEqual(relocate.move(), ([], []))  # again: nothing left to do
+                self.assertFalse(old_state.exists())
+
+    def test_commands_stop_until_old_data_is_moved(self) -> None:
+        from agentic_job_scout import cli, relocate
+
+        with mock.patch.object(relocate, "pending", return_value=True), self.assertRaises(SystemExit) as stop:
+            cli.main(["calibrate"])
+        self.assertIn("./scout init", str(stop.exception))
 
 
 class ApplicationRules(unittest.TestCase):
@@ -843,6 +931,24 @@ class Setup(unittest.TestCase):
         out = schedule.render_unit(unit, Path.home() / "code" / "scout", "/opt/venv/bin/python")
         self.assertEqual(out, "WorkingDirectory=%h/code/scout\nExecStart=/opt/venv/bin/python %h/code/scout/run.py")
 
+    def test_units_and_cron_log_to_your_state_folder(self) -> None:
+        from agentic_job_scout import schedule
+
+        unit = "StandardOutput=append:%h/.local/state/agentic-job-scout/logs/pipeline.log"
+        out = schedule.render_unit(unit, common.ROOT, "python3", Path.home() / "state" / "logs")
+        self.assertEqual(out, "StandardOutput=append:%h/state/logs/pipeline.log")
+        cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "python3")
+        self.assertIn(f">> {common.LOGS / 'pipeline.log'} 2>&1", cron[0])
+        shipped = (schedule.UNITS / "agentic-job-scout.service").read_text()
+        self.assertIn(schedule.DEFAULT_LOGS, shipped)
+        self.assertNotIn("runs/", shipped)
+
+    def test_units_from_the_previous_layout_are_not_taken_for_edits(self) -> None:
+        from agentic_job_scout import schedule
+
+        old = schedule.render_unit(schedule.PREVIOUS["agentic-job-scout.service"][0], common.ROOT, sys.executable)
+        self.assertIn(old, schedule.generated("agentic-job-scout.service"))
+
     def test_schedule_from_days_and_times(self) -> None:
         from agentic_job_scout import schedule
 
@@ -924,7 +1030,7 @@ class Setup(unittest.TestCase):
 
             with (
                 mock.patch.object(migrate, "config", return_value=cfg),
-                mock.patch.object(migrate, "STATE", vault / "state"),
+                mock.patch.object(migrate, "BACKUPS", vault / "backups"),
                 mock.patch.object(roles, "documents_note", side_effect=documents_note),
                 mock.patch.object(migrate, "saved_listing", return_value=None),  # not the real runs/ folder
                 mock.patch.object(migrate, "load_state", return_value={"tracked:Acme, Engineer": {"fp": "x"}}),

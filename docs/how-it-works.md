@@ -4,12 +4,12 @@ Each stage in detail. For setup and daily use, see the [README](../README.md).
 
 ## 0. Discover (`discover.py`)
 
-At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to your own list, `state/companies.json`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
+At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to your own list, `companies.json` in `~/.local/share/agentic-job-scout/`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
 
 - It uses modest concurrency, because these are shared public APIs, and stops after 40 minutes.
 - Boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
-- Boards that don't answer are skipped for a week (`state/registry_status.json`).
-- The registry itself is downloaded again weekly (`state/registry.json`).
+- Boards that don't answer are skipped for a week (`registry_status.json`, in your state folder).
+- The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
 
 ## 1. Collect (`collect.py`)
 
@@ -26,15 +26,15 @@ Applying on the employer's own careers page tends to get more replies than apply
 
 1. If the board already links to the employer's ATS, that link is kept.
 2. Otherwise the company's board is looked for on Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob, using slugs guessed from its name. If the same role is there, the listing switches to that posting and its advert.
-3. A board where the role was found is added to `state/companies.json`, so the company's later roles come direct.
-4. A role with no direct posting keeps the board link. Its note says so, and the run note lists it under "Only on job boards". Companies with no direct posting aren't looked up again for a week (`state/direct_misses.json`).
+3. A board where the role was found is added to your `companies.json`, so the company's later roles come direct.
+4. A role with no direct posting keeps the board link. Its note says so, and the run note lists it under "Only on job boards". Companies with no direct posting aren't looked up again for a week (`direct_misses.json`).
 
 ### Coverage: what the pipeline can't see
 
 No crawler sees every job, so the run note's **Coverage** section measures the gap instead of hiding it:
 
 - **Coverage share:** of the roles that passed the rules, how many were on an employer's board the pipeline reads, either found there or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline can't look.
-- **Only seen on job boards (last 30 days):** each board-only company, with how many days it's been seen and its latest role (`state/board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
+- **Only seen on job boards (last 30 days):** each board-only company, with how many days it's been seen and its latest role (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
 - **Platforms the pipeline can't read yet:** each new board-only company is checked against Join and Jobvite, which can be read for whether a company has an account. A platform that keeps coming up is the next reader to write. Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they can't be detected this way.
 - **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle (micro1's is one).
 
@@ -57,7 +57,7 @@ Rules only, no AI, so it's cheap and repeatable. A listing is dropped for the fi
 
 Missing information is never a reason to drop: no salary or a short advert passes on to the review.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker, and records every drop in `runs/<date>_discards.jsonl`. What's left is ranked by how many of your `boost_keywords` it mentions, then newest first. Adverts open for over 180 days go last.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker, and records every drop in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, then newest first. Adverts open for over 180 days go last.
 
 ## 3. Review (`review.py`)
 
@@ -135,7 +135,7 @@ Explanations go in the body, not the properties: the note opens with an "Eligibi
 
 ## Edited adverts (`changes.py`)
 
-Boards can't say what changed, and their posting dates reset when a job is reposted, so the pipeline stores a fingerprint of each advert it reviews: title, location, pay and text, in `state/fingerprints.json`.
+Boards can't say what changed, and their posting dates reset when a job is reposted, so the pipeline stores a fingerprint of each advert it reviews: title, location, pay and text, in `fingerprints.json`, in your state folder.
 
 - **A reviewed advert that changes** goes back to Claude. If it now fits, its note says "Advert edited".
 - **A tracked role whose advert changes** gets an `advert_changed` date and a purple "Advert changed" pill, and the run note lists it. Reread the advert before applying.
@@ -201,11 +201,15 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
   scripts/            developer tooling: the commit-message check, and build_reference.py
   tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.toml)
   systemd/            the run's service and the failure alert; ./scout schedule writes the timer
-  state/              not in git: companies.json (the boards your runs found),
-                      seen.json, fingerprints.json, market_pay.json, source_health.json,
-                      missing.json, registry.json, registry_status.json, discover_last.json
-  runs/               not in git: each day's listings and discards (deleted after 7 days), Claude's
-                      verdicts and the logs (kept)
+~/.config/agentic-job-scout/          your settings (config.toml) and copies of shipped files
+~/.local/share/agentic-job-scout/     worth backing up: companies.json (the boards your runs found),
+                                      reviews/<date>_reviewed.json (Claude's verdicts), market_pay.json,
+                                      standardise_overrides.json, backups/
+~/.local/state/agentic-job-scout/     history between runs: seen.json, fingerprints.json,
+                                      source_health.json, board_only.json, registry_status.json and the
+                                      rest, and logs/ (pipeline.log, discover.log)
+~/.cache/agentic-job-scout/           safe to delete: listings/ (each day's listings and discards,
+                                      deleted after keep_run_files_days) and registry.json
 <vault>/<tracker_folder>/
   Job search tracker.base   the tracker (Pipeline, Open roles, Applied, Follow up, All roles)
   Calibration.md            how Claude's ratings compare with your decisions

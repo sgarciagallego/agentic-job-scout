@@ -29,7 +29,7 @@ More detail lives in `docs/`:
 
 | # | Stage | Who | What happens |
 |---|---|---|---|
-| 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list in `state/companies.json`. |
+| 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list in `~/.local/share/agentic-job-scout/companies.json`. |
 | 1 | Collect | `collect.py`, straight after | Downloads every listing from about 1,900 company boards and nine job feeds. |
 | 2 | Gate | `gate.py` | Drops listings that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
@@ -142,7 +142,7 @@ Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. 
 | `./scout schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop |
 | `./scout run --no-review` | Collect and filter only, and list what Claude would review |
 | `./scout run --dry-run --limit 5` | Review five, but write nothing |
-| `./scout run --from runs/<date>_listings.json` | Rerun on saved listings without collecting |
+| `./scout run --from ~/.cache/agentic-job-scout/listings/<date>_listings.json` | Rerun on saved listings without collecting |
 | `./scout discover --dry-run` | See what discovery would add |
 | `./scout research "Acme"` | Deep company research before drafting, added to the role's `Research` note |
 | `./scout check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
@@ -178,15 +178,16 @@ Everything else is in [`docs/configuration.md`](docs/configuration.md).
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops without changing anything.
 - **Failures:** a crash or non-zero exit triggers `agentic-job-scout-failed.service`, a critical desktop alert.
-- **Logs:** `runs/pipeline.log` and `runs/discover.log`, with timestamps.
-- **Disk:** each run's listings (about 350 MB) and discards files are deleted after `keep_run_files_days`. Claude's verdicts (`runs/<date>_reviewed.json`) are kept, because calibration reads them all.
+- **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/agentic-job-scout/logs/`, with timestamps.
+- **Disk:** each run's listings (about 350 MB) and discards files are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/agentic-job-scout/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
+- **Where your files live:** your settings in `~/.config/agentic-job-scout/`, what's worth backing up in `~/.local/share/agentic-job-scout/`, history between runs in `~/.local/state/agentic-job-scout/`, and listings a run can fetch again in `~/.cache/agentic-job-scout/`. None of it is in the project, so updating or deleting the code can't lose it. [Customising](docs/customising.md#where-your-files-live) has the details.
 
 ```sh
 ./scout schedule --show                              # when it runs
 systemctl --user list-timers 'agentic-job-scout*'    # when it runs next
 systemctl --user start agentic-job-scout.service     # run now in the background
 ./scout schedule --off                               # stop the scheduled runs
-tail -50 runs/pipeline.log                           # what the last timed run did
+tail -50 ~/.local/state/agentic-job-scout/logs/pipeline.log   # what the last timed run did
 ```
 
 <a id="troubleshooting"></a>
@@ -196,20 +197,20 @@ tail -50 runs/pipeline.log                           # what the last timed run d
 | Problem | What to check |
 |---|---|
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [`docs/configuration.md`](docs/configuration.md) says what each one takes. `./scout init` checks it again without running. |
-| No notification after a scheduled run | `./scout schedule --show`, then `tail runs/pipeline.log`. The PC may have been off; the run happens when it wakes. |
-| "Job search failed" alert | `tail -50 runs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
-| "Some sources or reviews failed" | `grep "review failed" runs/pipeline.log`. Usually an expired Claude login: run `claude` once in a terminal. On the `api` backend, check the key in `~/.config/agentic-job-scout/env` and your Console credit balance. Failed listings aren't remembered, so they're reviewed again the next day. |
-| A role you expected never appeared | Search for it in `runs/<date>_discards.jsonl` to see which rule dropped it, or in `runs/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
+| No notification after a scheduled run | `./scout schedule --show`, then `tail ~/.local/state/agentic-job-scout/logs/pipeline.log`. The PC may have been off; the run happens when it wakes. |
+| "Job search failed" alert | `tail -50 ~/.local/state/agentic-job-scout/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
+| "Some sources or reviews failed" | `grep "review failed" ~/.local/state/agentic-job-scout/logs/pipeline.log`. Usually an expired Claude login: run `claude` once in a terminal. On the `api` backend, check the key in `~/.config/agentic-job-scout/env` and your Console credit balance. Failed listings aren't remembered, so they're reviewed again the next day. |
+| A role you expected never appeared | Search for it in `~/.cache/agentic-job-scout/listings/<date>_discards.jsonl` to see which rule dropped it, or in `~/.local/share/agentic-job-scout/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
 | A role's `Application Documents` note is out of date | It's refreshed on every run and by `./scout check`. Check `documents_dir` points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
-| A role was rejected but should be reviewed again | Remove its URL from `state/seen.json`. |
+| A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/agentic-job-scout/seen.json`. |
 | Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
-| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new board to `state/companies.json`. |
+| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new board to `~/.local/share/agentic-job-scout/companies.json`. |
 
 <a id="development"></a>
 
 ## 🧑‍💻 Development
 
-`runs/`, `state/` and `.venv/` aren't tracked, and your settings live outside the project, in `~/.config/agentic-job-scout/`.
+`.venv/` isn't tracked. Nothing you or the pipeline write lives in the project: your settings and data are in the XDG folders described under [Where your files live](docs/customising.md#where-your-files-live). Tests save to a temporary folder instead.
 
 ```sh
 python3 -m unittest                          # rules and helpers, instant
@@ -231,9 +232,9 @@ pre-commit install
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK) and the shipped prompts and lists, never your own, so they give the same results on any machine.
 - **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
 - **After changing a rule or the review prompt,** run both test commands.
-- **When the pipeline gets a role wrong,** add the listing from `runs/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
+- **When the pipeline gets a role wrong,** add the listing from `~/.cache/agentic-job-scout/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
 - **Layout:** the code is one package in `src/agentic_job_scout/` (the src layout), with `cli.py` mapping each `./scout` command to a module. `./scout` only puts `src/` on the import path, so nothing needs installing to run or test it.
-- **To add a company,** add its board to `state/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
+- **To add a company,** add its board to `~/.local/share/agentic-job-scout/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
 
 <a id="data-sources-and-terms"></a>
 
@@ -241,7 +242,7 @@ pre-commit install
 
 - **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
-- **Company lists:** `data/companies.json`, and the boards discovery adds to `state/companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
+- **Company lists:** `data/companies.json`, and the boards discovery adds to your own `companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
 
 If your application PDFs carry anything private, such as a password to your portfolio or your home address, don't upload or share them anywhere except the application itself.
 

@@ -15,16 +15,33 @@ from typing import Any
 
 from . import files, settings
 
-# The project folder. State and runs live there, so the tool runs from a clone (or an editable
-# install, pip install -e .), not from site-packages. Your settings live in files.user_dir().
+# The project folder holds only the code and the files that ship with it. Everything the pipeline
+# writes for you goes in the XDG Base Directory folders, so deleting or updating the project never
+# touches it (see docs/customising.md, "Where your files live"):
+#   files.user_dir()  ~/.config/agentic-job-scout       your settings and your copies of shipped files
+#   DATA              ~/.local/share/agentic-job-scout  what's worth backing up: your boards, Claude's verdicts
+#   STATE             ~/.local/state/agentic-job-scout  history between runs: seen adverts, fingerprints, logs
+#   CACHE             ~/.cache/agentic-job-scout        anything a run can fetch again: listings, the registry
 ROOT = files.ROOT
 LEGACY_CONFIG = ROOT / "config.json"  # where settings lived before config.toml
-STATE = ROOT / "state"
-RUNS = ROOT / "runs"
+DATA = files.xdg("XDG_DATA_HOME", "~/.local/share") / files.APP
+STATE = files.xdg("XDG_STATE_HOME", "~/.local/state") / files.APP
+CACHE = files.xdg("XDG_CACHE_HOME", "~/.cache") / files.APP
+REVIEWS = DATA / "reviews"  # <date>_reviewed.json: Claude's verdicts, kept for calibration
+BACKUPS = DATA / "backups"
+LOGS = STATE / "logs"  # pipeline.log and discover.log
+LISTINGS = CACHE / "listings"  # <date>_listings.json and _discards.jsonl, deleted after keep_run_files_days
 # The company job boards each run reads in full: a shared starting list that ships with the code,
-# plus the boards your own runs found (state/, kept out of git, because they follow your job titles).
+# plus the boards your own runs found, because they follow your job titles.
 COMPANIES = ROOT / "data" / "companies.json"
-MY_COMPANIES = STATE / "companies.json"
+MY_COMPANIES = DATA / "companies.json"
+# Which folder each saved file belongs in; anything not named here is state.
+SAVED_IN = {
+    "companies.json": DATA,
+    "market_pay.json": DATA,
+    "standardise_overrides.json": DATA,
+    "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
+}
 SCOUT = ROOT / "scout"  # the launcher, for starting one command from another
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) personal-job-search"}
 
@@ -54,7 +71,7 @@ def config() -> Config:
 
 
 def setup_logging() -> None:
-    """Log to stderr with a timestamp; the systemd units append it to runs/*.log."""
+    """Log to stderr with a timestamp; the systemd unit and cron line append it to LOGS/pipeline.log."""
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
     )
@@ -127,18 +144,24 @@ def key(job: Job) -> str:
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
 
 
+def saved(name: str) -> Path:
+    """Where a saved file lives: DATA, STATE or CACHE, as SAVED_IN says."""
+    return SAVED_IN.get(name, STATE) / name
+
+
 def load_state(name: str, default: Any) -> Any:
-    """Read state/<name>, or return `default` if it doesn't exist yet."""
-    p = STATE / name
+    """Read a saved file, or return `default` if it doesn't exist yet."""
+    p = saved(name)
     return json.loads(p.read_text()) if p.exists() else default
 
 
 def save_state(name: str, value: Any) -> None:
-    """Write state/<name> through a temporary file and a rename, so a crash can't corrupt it."""
-    STATE.mkdir(exist_ok=True)
-    tmp = STATE / f".{name}.tmp"
+    """Write a saved file through a temporary file and a rename, so a crash can't corrupt it."""
+    p = saved(name)
+    files.make_dir(p.parent)
+    tmp = p.with_name(f".{name}.tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
-    tmp.replace(STATE / name)
+    tmp.replace(p)
 
 
 def board_key(entry: dict[str, Any]) -> tuple[str, str]:
@@ -159,7 +182,7 @@ def load_companies() -> list[dict[str, str]]:
 
 
 def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Add boards to state/companies.json unless either list has them already. Returns the ones added."""
+    """Add boards to your own companies.json (in DATA) unless either list has them already. Returns the ones added."""
     have = {board_key(e) for e in load_companies()}
     new = []
     for e in entries:

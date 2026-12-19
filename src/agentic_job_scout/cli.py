@@ -40,5 +40,13 @@ def main(argv: list[str] | None = None) -> None:
     if name not in COMMANDS:
         sys.exit(f"./scout: no command {name!r}.\n\n{usage()}")
     module, function, _ = COMMANDS[name]
+    from . import relocate  # here, not at the top, so ./scout --help never reads the settings
+
+    if name != "init" and relocate.pending():
+        # A run now would start from empty folders: every advert reviewed again, your boards forgotten.
+        sys.exit(
+            f"Your data is still in the project's {relocate.OLD_STATE.name}/ and {relocate.OLD_RUNS.name}/ folders, "
+            "from an older version.\nRun ./scout init to move it (it shows where first). Nothing was changed."
+        )
     sys.argv = [f"./scout {name}", *rest]  # so each command's --help and usage show how it was started
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()

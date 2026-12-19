@@ -24,7 +24,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from .common import ROOT, Config, config
+from . import files
+from .common import LOGS, ROOT, Config, config
 
 UNITS = ROOT / "systemd"
 USER_UNITS = Path.home() / ".config" / "systemd" / "user"
@@ -33,6 +34,7 @@ SERVICES = ("agentic-job-scout.service", "agentic-job-scout-failed.service")
 # The separate discovery timer from before discovery joined the daily run.
 RETIRED = ("agentic-job-scout-discover.timer", "agentic-job-scout-discover.service")
 DEFAULT_REPO = "%h/Projects/agentic-job-scout"  # the path the unit files are written for
+DEFAULT_LOGS = "%h/.local/state/agentic-job-scout/logs"  # and where they log, XDG_STATE_HOME's default
 CRON_DAYS = {"Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6, "Sun": 0}
 
 
@@ -87,11 +89,17 @@ def timer_text(cfg: Config) -> str:
     return "\n".join(lines)
 
 
-def render_unit(text: str, repo: Path, python: str) -> str:
-    """A unit file pointed at this copy of the repo and the right Python."""
+def render_unit(text: str, repo: Path, python: str, logs: Path = LOGS) -> str:
+    """A unit file pointed at this copy of the repo, the right Python and your log folder."""
     home = str(Path.home())
-    where = str(repo).replace(home, "%h", 1) if str(repo).startswith(home) else str(repo)
-    return text.replace(DEFAULT_REPO, where).replace("/usr/bin/python3", python)
+
+    def short(path: Path) -> str:
+        return str(path).replace(home, "%h", 1) if str(path).startswith(home + "/") else str(path)
+
+    # The log folder first: DEFAULT_LOGS doesn't contain DEFAULT_REPO, so the order only matters for clarity.
+    return (
+        text.replace(DEFAULT_LOGS, short(logs)).replace(DEFAULT_REPO, short(repo)).replace("/usr/bin/python3", python)
+    )
 
 
 def cron_line(cfg: Config, python: str) -> list[str]:
@@ -99,7 +107,7 @@ def cron_line(cfg: Config, python: str) -> list[str]:
     dow = "*" if len(days) == 7 else ",".join(str(CRON_DAYS[d]) for d in days)
     return [
         f"{int(t[3:])} {int(t[:2])} * * {dow} cd {shlex.quote(str(ROOT))} && {shlex.quote(python)} scout run "
-        ">> runs/pipeline.log 2>&1"
+        f">> {shlex.quote(str(LOGS / 'pipeline.log'))} 2>&1"
         for t in cfg["run_times"]
     ]
 
@@ -110,7 +118,11 @@ def systemctl(*args: str) -> None:
 
 # Unit files earlier versions wrote, so updating from one isn't taken for a hand edit.
 PREVIOUS: dict[str, tuple[str, ...]] = {
+    "agentic-job-scout-failed.service": (
+        '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/Projects/agentic-job-scout/runs/pipeline.log"\n',
+    ),
     "agentic-job-scout.service": (
+        '[Unit]\nDescription=agentic-job-scout: look for new companies when due, then collect, filter, review and add to the tracker\nWants=network-online.target\nAfter=network-online.target\nOnFailure=agentic-job-scout-failed.service\n\n[Service]\nType=oneshot\n# Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.\nEnvironmentFile=-%h/.config/agentic-job-scout/env\nWorkingDirectory=%h/Projects/agentic-job-scout\nExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/scout run\nStandardOutput=append:%h/Projects/agentic-job-scout/runs/pipeline.log\nStandardError=append:%h/Projects/agentic-job-scout/runs/pipeline.log\n# Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.\nTimeoutStartSec=150min\nNice=10\n',
         """[Unit]
 Description=Job search pipeline: collect, filter, review, add to the Obsidian tracker
 Wants=network-online.target
@@ -142,6 +154,7 @@ def generated(name: str) -> set[str]:
 def install(cfg: Config, python: str) -> None:
     """Write the units, retire the old discovery timer, and turn the timer on."""
     USER_UNITS.mkdir(parents=True, exist_ok=True)
+    files.make_dir(LOGS)  # systemd appends to the log but won't create its folder
     old = [n for n in RETIRED if (USER_UNITS / n).exists() or (USER_UNITS / n).is_symlink()]
     if old:
         systemctl("disable", "--now", RETIRED[0])

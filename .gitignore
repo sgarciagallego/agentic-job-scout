@@ -1,4 +1,4 @@
-# Daily output and machine state: regenerated or personal, not code
+# Where older versions saved your data; it now lives in the XDG folders, and ./scout init moves it
 runs/
 state/
 __pycache__/

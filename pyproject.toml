@@ -15,8 +15,8 @@ dependencies = []  # standard library only
 [project.optional-dependencies]
 api = ["anthropic>=2"]  # only for claude_backend "api"
 
-# pip install -e . adds a job-scout command, the same as ./scout. Install it editable only: settings, state
-# and runs live in the project folder (see common.ROOT), not in site-packages.
+# pip install -e . adds a job-scout command, the same as ./scout. Install it editable only: the prompts, data
+# and templates are read from the project folder (common.ROOT), not from site-packages.
 [project.scripts]
 job-scout = "agentic_job_scout.cli:main"
 
@@ -47,7 +47,8 @@ extend-exclude = ["runs", "state"]
 # pycodestyle, Pyflakes, import order, bugbear, pyupgrade, simplify, naming, Ruff's own rules, plus the ones
 # that catch real bugs: unused arguments, blind excepts, security (S), Pylint errors and warnings (PLE, PLW),
 # implicit string concatenation, comprehensions, pathlib and logging format.
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF", "ARG", "BLE", "S", "PLE", "PLW", "ISC", "C4", "PTH", "G"]
+# D100 and D104: every module and package starts with a docstring (the rest of pydocstyle isn't used).
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF", "ARG", "BLE", "S", "PLE", "PLW", "ISC", "C4", "PTH", "G", "D100", "D104"]
 ignore = [
     "E501",    # long regexes and f-strings read better on one line; the formatter wraps the rest
     "RUF001",  # en-GB text uses typographic characters on purpose
@@ -60,6 +61,8 @@ ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["agentic_job_scout"]
+# Postponed annotations in every file (PEP 563), so type hints never run at import time on Python 3.12.
+required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.format]
 quote-style = "double"

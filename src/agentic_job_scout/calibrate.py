@@ -17,6 +17,8 @@ Rates are only shown from 5 roles up: "2 of 3" is an anecdote, not a rate. Nothi
 changes a rule by itself; it tells you which rule to look at.
 """
 
+from __future__ import annotations
+
 import collections
 import json
 import re

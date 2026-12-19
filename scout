@@ -5,6 +5,8 @@
 src/ on the import path, as installing it with pip install -e . would.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

@@ -50,7 +50,7 @@ from .pay import pay
 from .publish import known_roles, note_name, notify, write_note, write_run_note
 from .review import review
 
-log = logging.getLogger("run")
+log = logging.getLogger(__name__)
 
 ATS_TYPES = (
     "greenhouse",

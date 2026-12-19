@@ -18,6 +18,8 @@ LastRound AI (CC BY 4.0), ATS Career Page URLs by Latmay (CC BY 4.0), and kalil0
 ats-scrapers (MIT). Only board addresses are used.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import logging
@@ -53,7 +55,7 @@ TYPES = [
 ]
 REPO = "https://github.com/career-ops-hq/career-ops.git"
 CREDIT = "career-ops employer registry (CC BY 4.0)"
-log = logging.getLogger("discover")
+log = logging.getLogger(__name__)
 
 
 def registry() -> list[dict[str, str]]:

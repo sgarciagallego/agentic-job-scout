@@ -1,0 +1,86 @@
+# AGENTS.md
+
+agentic-job-scout is a personal job search pipeline: it collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md); this file holds what an agent can't find there.
+
+**Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system package manager (Fedora's dnf), not pip, so there's no virtual environment. Claude is reached through the Claude Code CLI, or the optional `anthropic` package for the `api` backend. The tracker is Obsidian Bases over Markdown notes.
+
+## Commands
+
+Run these from the project root. Everything runs from a clone, with nothing to install.
+
+| Task | Command |
+|---|---|
+| Every check, as the commit hook runs them | `pre-commit run --all-files` |
+| All tests | `python3 -m unittest` |
+| One test class | `python3 -m unittest tests.test_pipeline.GateRules` |
+| Lint and format | `ruff check --fix . && ruff format .` |
+| Type check | `mypy` |
+| Rebuild the settings template and schema | `python3 scripts/build_reference.py` |
+| Golden review cases (real Claude calls, about a minute, on the user's plan) | `JOB_PIPELINE_REVIEW=1 python3 -m unittest` |
+| Any command | `./scout <command>`; `./scout` lists them |
+
+## Boundaries
+
+**Always**
+
+- Finish with `pre-commit run --all-files` passing, and show its output.
+- Make anything specific to one person (names, places, skills, rules, preferences) a setting. Add it to `SETTINGS` in `settings.py`, to the questions `./scout init` asks (`where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`) and to `docs/configuration.md`, then rebuild the template and schema.
+- Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/customising.md#where-your-files-live).
+- Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/agentic-job-scout/` wins.
+- Update the README and `docs/` in the same change, in British English, plainly, with short sections and tables and no em dashes.
+- Follow the rules for CVs and cover letters in [docs/applications.md](docs/applications.md).
+
+**Ask first**
+
+- Before changing a format, layout or convention: find how established tools do it, and bring the user the practice and its sources.
+- Before a breaking change. It also needs `./scout init` to move the user's settings and data across: ask first, never write over a file, keep the original, and have other commands stop until it's done.
+- Before adding a dependency.
+- Before committing or pushing.
+
+**Never**
+
+- Write into the project folder at runtime.
+- Hard-code anything specific to one person.
+- Edit `config.example.toml` or `config.schema.json` by hand: they're generated from `SETTINGS`.
+- Let a test read the user's folders, use the network or call Claude. Mock `agentic_job_scout.llm`.
+- Commit personal data. `tests/config.toml` and `tests/golden.json` hold a fictional user and public adverts only.
+- Silence Ruff or mypy without a comment saying why.
+
+## Conventions
+
+The package uses the [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one module per pipeline stage or command in `src/agentic_job_scout/`, and a new command is a `main()` listed in `COMMANDS` in `cli.py`. TOML is for files people edit and JSON for files the program writes.
+
+Ruff and mypy, configured in `pyproject.toml`, enforce PEP 8 naming, import order, `pathlib`, log formatting, module docstrings and `from __future__ import annotations`. What they don't check is shown here:
+
+```python
+# ✅ From files.py: a docstring saying what comes back, and a stop that says how to fix the mistake
+def read_toml(path: Path) -> dict[str, Any]:
+    """A TOML file, or a stop that names the file and the line with the mistake."""
+    try:
+        return tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as e:
+        raise SystemExit(f"{path} isn't valid TOML: {e}. Check the quotes, commas and brackets there.") from e
+
+# ✅ A personal value comes from the settings
+floor = cfg["salary_floor"]
+# ❌ Never hard-coded for one person
+floor = 60000
+```
+
+- Type settings and listings with the `Config` and `Job` aliases from `common.py`.
+- Name settings as `snake_case` nouns, with the unit when there is one: `office_days_max`, `keep_run_files_days`.
+- Name files and folders in lowercase with hyphens (`gap-labels.toml`), apart from Python modules and the conventional uppercase root files.
+- Name each test after the behaviour it checks, as a sentence, in a `TestCase` class per feature: `GateRules.test_hybrid_without_remote_wording_drops`. When the pipeline misjudges a real advert, add it to `tests/golden.json`.
+- Write commits as [Conventional Commits](https://www.conventionalcommits.org/) (the commit-msg hook checks them): `type(scope): summary`, scoped to the module or area, with a body that says why. A breaking change gets `!` and a `BREAKING CHANGE:` footer saying what the user must run.
+
+## Gotchas
+
+- `config()` returns the settings plus derived paths (`tracker_dir`, `roles_dir`, `runs_dir`, `apps_dir`). Check raw settings with `settings.problems()` on the file's contents, not on `config()`'s result, or the derived paths are reported as unknown settings.
+- Every command except `./scout init` stops while the project still has an old `state/` or `runs/` folder, until init moves it. That's deliberate: a run from empty folders would review every advert again.
+- In `prompts/review.md`, the field names Claude is asked for are fixed by `SCHEMA` in `review.py` (and `LIGHT_SCHEMA` in `research.py` for research). Rename one in both places or the answer won't parse.
+- `tests/__init__.py` sets `JOB_SCOUT_CONFIG` and the XDG variables, so run tests through `python3 -m unittest`, never by running a test file with `python3` directly.
+- TOML format-on-save is off in `.vscode/settings.json`: the formatter's layout differs from `build_reference.py`'s, and a test compares them.
+
+## Keeping this file useful
+
+Add a line when an agent makes the same mistake twice, and remove one when a tool starts enforcing it. A rule that must never be broken belongs in a check (a test, a Ruff rule or a hook), not only here.

@@ -7,6 +7,8 @@ Sources are public APIs and feeds. LinkedIn and Indeed are left out on purpose:
 their terms ban automated collection.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import urllib.parse as up

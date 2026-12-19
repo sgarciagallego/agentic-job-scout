@@ -8,6 +8,8 @@ Everything they save goes in a temporary folder, never your own data, state or c
 They import the package from src/, so `python3 -m unittest` works from a clone without installing it.
 """
 
+from __future__ import annotations
+
 import atexit
 import os
 import shutil

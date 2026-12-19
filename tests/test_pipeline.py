@@ -32,7 +32,7 @@ from agentic_job_scout.publish import PROPERTIES, frontmatter_block, write_note
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text())
 TEST_CONFIG = Path(__file__).parent / "config.toml"
-EXAMPLE = files.ROOT / "config.example.toml"
+EXAMPLE = files.SHIPPED / "config.example.toml"
 CFG = config()
 
 
@@ -547,6 +547,22 @@ class WhereYouWork(unittest.TestCase):
         self.assertEqual(cfg["locale"], "en-GB")
 
 
+class Packaging(unittest.TestCase):
+    """A wheel carries every file the code reads from the package, so pip install works without a clone."""
+
+    def test_package_data_covers_every_shipped_file(self) -> None:
+        import fnmatch
+
+        patterns = tomllib.loads((common.ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]
+        shipped = [
+            p.relative_to(files.SHIPPED).as_posix()
+            for p in files.SHIPPED.rglob("*")
+            if p.is_file() and p.suffix not in (".py", ".pyc") and "__pycache__" not in p.parts
+        ]
+        missing = [f for f in shipped if not any(fnmatch.fnmatch(f, pat) for pat in patterns["agentic_job_scout"])]
+        self.assertEqual(missing, [])
+
+
 class WhereFilesLive(unittest.TestCase):
     """What runs save goes in the XDG Base Directory folders, never the project."""
 
@@ -680,7 +696,7 @@ class EditableFiles(unittest.TestCase):
         spec.loader.exec_module(build)
         hint = "run python3 scripts/build_reference.py"
         self.assertEqual(EXAMPLE.read_text(), build.example_text(), hint)
-        self.assertEqual((files.ROOT / "config.schema.json").read_text(), build.schema_text(), hint)
+        self.assertEqual((files.SHIPPED / "config.schema.json").read_text(), build.schema_text(), hint)
 
     def test_config_toml_round_trips(self) -> None:
         from agentic_job_scout import settings
@@ -967,7 +983,24 @@ class Setup(unittest.TestCase):
 
         self.assertEqual(schedule.python_for({"claude_backend": "claude-code"}), sys.executable)
         cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "/Apps/My Python/python3")
-        self.assertIn("'/Apps/My Python/python3' scout run", cron[0])
+        self.assertIn("'/Apps/My Python/python3' -m agentic_job_scout run", cron[0])
+
+    def test_shipped_unit_runs_the_package_from_this_copy(self) -> None:
+        from agentic_job_scout import schedule
+
+        shipped = (schedule.UNITS / "agentic-job-scout.service").read_text()
+        installed = Path("/opt/venv/lib/python3.12/site-packages")
+        unit = schedule.render_unit(shipped, common.ROOT, "/opt/venv/bin/python", code=installed)
+        self.assertIn("ExecStart=/opt/venv/bin/python -m agentic_job_scout run", unit)
+        self.assertIn(f"Environment=PYTHONPATH={installed}", unit)
+        self.assertNotIn("scout run", unit.replace("agentic_job_scout run", ""))
+
+    def test_one_command_can_start_another_from_any_folder(self) -> None:
+        import subprocess
+
+        cmd, env = files.scout("--help")
+        out = subprocess.run(cmd, env=env, cwd=tempfile.gettempdir(), capture_output=True, text=True, check=True)
+        self.assertIn("usage: ./scout", out.stdout)
 
     def test_rerunning_setup_keeps_a_master_cv_that_is_missing_for_now(self) -> None:
         from agentic_job_scout import init

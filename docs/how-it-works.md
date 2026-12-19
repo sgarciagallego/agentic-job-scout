@@ -170,14 +170,16 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
 ~/Projects/agentic-job-scout/
   scout               the launcher: ./scout <command> (./scout alone lists them)
   README.md, docs/    this documentation
-  config.example.toml the settings template; yours is ~/.config/agentic-job-scout/config.toml
-  config.schema.json  the settings' schema, for editors (both made from settings.py)
-  prompts/            what Claude is asked, one Markdown file each (see docs/customising.md)
   pyproject.toml      project metadata, the job-scout command, and the Ruff and mypy settings
-  data/
-    companies.json    the starting list of company job boards, the same for everyone
-    places.toml, tools.toml, gap-labels.toml   reference lists you can change (see docs/customising.md)
-  src/agentic_job_scout/   the code, one package (the src layout)
+  AGENTS.md           conventions and boundaries for coding agents
+  src/agentic_job_scout/   the code, one package (the src layout), and the files it ships with:
+    config.example.toml   the settings template; yours is ~/.config/agentic-job-scout/config.toml
+    config.schema.json    the settings' schema, for editors (both made from settings.py)
+    prompts/          what Claude is asked, one Markdown file each (see docs/customising.md)
+    data/             companies.json (the starting list of company job boards, the same for
+                      everyone), and places.toml, tools.toml and gap-labels.toml (see docs/customising.md)
+    templates/        files copied out for you: Evidence.md and the tracker's CSS
+    systemd/          the run's service and the failure alert; ./scout schedule writes the timer
     cli.py            the commands, each mapped to a module's main()
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the timer from run_days and run_times
@@ -197,10 +199,8 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     migrate.py        one-file role notes into folders
     llm.py            Claude, through Claude Code or the API
     common.py         paths, logging, HTTP, text cleaning and state helpers
-  templates/          files copied out for you: Evidence.md and the tracker's CSS
   scripts/            developer tooling: the commit-message check, and build_reference.py
   tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.toml)
-  systemd/            the run's service and the failure alert; ./scout schedule writes the timer
 ~/.config/agentic-job-scout/          your settings (config.toml) and copies of shipped files
 ~/.local/share/agentic-job-scout/     worth backing up: companies.json (the boards your runs found),
                                       reviews/<date>_reviewed.json (Claude's verdicts), market_pay.json,

@@ -33,7 +33,7 @@ LOGS = STATE / "logs"  # pipeline.log and discover.log
 LISTINGS = CACHE / "listings"  # <date>_listings.json and _discards.jsonl, deleted after keep_run_files_days
 # The company job boards each run reads in full: a shared starting list that ships with the code,
 # plus the boards your own runs found, because they follow your job titles.
-COMPANIES = ROOT / "data" / "companies.json"
+COMPANIES = files.SHIPPED / "data" / "companies.json"
 MY_COMPANIES = DATA / "companies.json"
 # Which folder each saved file belongs in; anything not named here is state.
 SAVED_IN = {
@@ -42,7 +42,6 @@ SAVED_IN = {
     "standardise_overrides.json": DATA,
     "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
 }
-SCOUT = ROOT / "scout"  # the launcher, for starting one command from another
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) personal-job-search"}
 
 # A listing as every stage passes it on: src, co, title, loc, date, url, pay, employment and text,

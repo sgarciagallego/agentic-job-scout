@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting lives in `config.toml`, in `~/.config/agentic-job-scout/` (or `$XDG_CONFIG_HOME/agentic-job-scout/`), outside the code, so updating the code never touches it. `./scout init` writes it for you from your answers, with a comment above every setting. Run it again after an update and it asks only for the settings you haven't answered yet, such as where you'd work, so each question comes once. Settings you haven't changed are there too, commented out at their default: remove the `#` in front of one to change it. To write it by hand, copy `config.example.toml` there and replace everything in [square brackets]. For setup and daily use, see the [README](../README.md); to change prompts and reference lists, see [Customising](customising.md).
+Every setting lives in `config.toml`, in `~/.config/agentic-job-scout/` (or `$XDG_CONFIG_HOME/agentic-job-scout/`), outside the code, so updating the code never touches it. `./scout init` writes it for you from your answers, with a comment above every setting. Run it again after an update and it asks only for the settings you haven't answered yet, such as where you'd work, so each question comes once. Settings you haven't changed are there too, commented out at their default: remove the `#` in front of one to change it. To write it by hand, copy `src/agentic_job_scout/config.example.toml` there and replace everything in [square brackets]. For setup and daily use, see the [README](../README.md); to change prompts and reference lists, see [Customising](customising.md).
 
 ## The file format
 
@@ -72,7 +72,7 @@ These make your cover letters sound like you. Write them yourself; `./scout init
 
 | Key | Default | What it does |
 |---|---|---|
-| `country` | `United Kingdom` | Where you live. It sets which places count as reachable and the job feeds' country filters. The countries known are in `data/places.toml`; [Customising](customising.md) says how to add one. |
+| `country` | `United Kingdom` | Where you live. It sets which places count as reachable and the job feeds' country filters. The countries known are in `data/places.toml` (inside `src/agentic_job_scout/`); [Customising](customising.md) says how to add one. |
 | `home` | empty | Where you live, as a town or area, such as `"Leeds"`. `./scout init` offers it as the first of your `commutable` places. |
 | `work_setup` | `["remote"]` | The kinds of work you'd take: any of `"remote"`, `"hybrid"` and `"on-site"`. |
 | `commutable` | none | A word list of places you could reach for office days, such as `["Leeds", "York"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. |
@@ -199,7 +199,7 @@ Older versions also used other names: `salary_floor_gbp`, `title_include`, `fron
 
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 
-- `data/companies.json` ships with the code: a starting list of public boards that's the same for everyone. Runs never change it.
+- `data/companies.json`, inside `src/agentic_job_scout/`, ships with the code: a starting list of public boards that's the same for everyone. Runs never change it.
 - `~/.local/share/agentic-job-scout/companies.json` is yours, outside the project. Discovery and direct checks add the boards they find for your job titles here, and you can add a board by hand. A board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.

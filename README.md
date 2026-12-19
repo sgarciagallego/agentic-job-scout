@@ -132,7 +132,7 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 
 ## 🔨 Commands
 
-Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. If you'd rather have a command on your `PATH`, `pip install -e .` adds `job-scout`, which takes the same commands (install it editable: settings, state and runs stay in this folder).
+Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them. If you'd rather have a command on your `PATH`, `pipx install .` (or `pip install .`) adds `job-scout`, which takes the same commands. Your settings and data stay in your own folders either way.
 
 | Command | What it does |
 |---|---|
@@ -242,7 +242,7 @@ pre-commit install
 
 - **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
-- **Company lists:** `data/companies.json`, and the boards discovery adds to your own `companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
+- **Company lists:** the shipped `data/companies.json`, and the boards discovery adds to your own `companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
 
 If your application PDFs carry anything private, such as a password to your portfolio or your home address, don't upload or share them anywhere except the application itself.
 

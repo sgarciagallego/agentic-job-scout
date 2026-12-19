@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from pathlib import Path
 
 # command: (module, function, what it does)
 COMMANDS: dict[str, tuple[str, str, str]] = {
@@ -25,10 +26,16 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 }
 
 
+def program() -> str:
+    """How the user started this: job-scout when installed with pip, ./scout from a clone."""
+    return "job-scout" if Path(sys.argv[0]).name == "job-scout" else "./scout"
+
+
 def usage() -> str:
     width = max(map(len, COMMANDS))
     rows = "\n".join(f"  {name:<{width}}  {about}" for name, (_, _, about) in COMMANDS.items())
-    return f"usage: ./scout <command> [options]\n\ncommands:\n{rows}\n\n./scout <command> --help shows a command's options."
+    me = program()
+    return f"usage: {me} <command> [options]\n\ncommands:\n{rows}\n\n{me} <command> --help shows a command's options."
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -48,5 +55,5 @@ def main(argv: list[str] | None = None) -> None:
             f"Your data is still in the project's {relocate.OLD_STATE.name}/ and {relocate.OLD_RUNS.name}/ folders, "
             "from an older version.\nRun ./scout init to move it (it shows where first). Nothing was changed."
         )
-    sys.argv = [f"./scout {name}", *rest]  # so each command's --help and usage show how it was started
+    sys.argv = [f"{program()} {name}", *rest]  # so each command's --help and usage show how it was started
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()

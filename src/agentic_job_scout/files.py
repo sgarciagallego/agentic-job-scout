@@ -8,7 +8,8 @@ Everything someone might want to change without touching the code is a plain fil
   knows. TOML, with comments.
 - templates/: files copied out for you, such as the Evidence.md template and the tracker's CSS.
 
-Each one ships with the code. To change one for yourself, copy it to the same path under
+Each one ships inside the package (src/agentic_job_scout/), so a clone and a pip install
+both have them, and is read through importlib.resources. To change one for yourself, copy it to the same path under
 ~/.config/agentic-job-scout/ (or $XDG_CONFIG_HOME/agentic-job-scout/) and edit the copy: it's
 used instead of the shipped file, and updating the code never overwrites it. Your settings,
 config.toml, live in that folder too.
@@ -18,16 +19,33 @@ This module imports nothing else from the package, so any module can use it.
 
 from __future__ import annotations
 
+import importlib.resources
 import json
 import os
 import re
+import sys
 import tomllib
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-# The project folder: src/agentic_job_scout/ sits two levels down.
-ROOT = Path(__file__).resolve().parents[2]
+# The files that ship with the code: prompts/, data/, templates/, systemd/ and the settings template
+# and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
+SHIPPED = Path(str(importlib.resources.files(__package__ or "agentic_job_scout")))
+# A clone's top folder, src/agentic_job_scout/ being two levels down. Only a clone has one that
+# matters: it's where older versions kept config.json, state/ and runs/.
+ROOT = SHIPPED.parents[1]
+
+
+def scout(*args: str) -> tuple[list[str], dict[str, str]]:
+    """The command line and environment that run another ./scout command, from a clone or an install.
+
+    The new process starts as `python -m agentic_job_scout`, with this package's folder on its
+    path, so a clone works without installing it.
+    """
+    where = str(SHIPPED.parent)
+    path = os.pathsep.join(p for p in (where, os.environ.get("PYTHONPATH", "")) if p)
+    return [sys.executable, "-m", "agentic_job_scout", *args], {**os.environ, "PYTHONPATH": path}
 
 
 APP = "agentic-job-scout"
@@ -74,7 +92,7 @@ def make_dir(path: Path) -> Path:
 def find(relative: str) -> Path:
     """Your copy of a shipped file if you have one, otherwise the shipped file."""
     mine = user_dir() / relative
-    return mine if mine.is_file() else ROOT / relative
+    return mine if mine.is_file() else SHIPPED / relative
 
 
 def read_toml(path: Path) -> dict[str, Any]:
@@ -98,7 +116,7 @@ PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 
 def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     """prompts/<name>.md (your copy, unless `shipped`) as its front matter and its text."""
-    path = ROOT / f"prompts/{name}.md" if shipped else find(f"prompts/{name}.md")
+    path = SHIPPED / f"prompts/{name}.md" if shipped else find(f"prompts/{name}.md")
     text = path.read_text()
     m = FRONT.match(text)
     if not m:
@@ -199,13 +217,13 @@ EDITABLE = ("prompts", "data", "templates")
 
 
 def overrides() -> list[str]:
-    """The shipped files you have your own copy of, as paths relative to the project."""
+    """The shipped files you have your own copy of, as paths such as prompts/review.md."""
     mine = user_dir()
     return sorted(
         str(p.relative_to(mine))
         for folder in EDITABLE
         for p in (mine / folder).glob("*")
-        if p.is_file() and (ROOT / p.relative_to(mine)).is_file()
+        if p.is_file() and (SHIPPED / p.relative_to(mine)).is_file()
     )
 
 

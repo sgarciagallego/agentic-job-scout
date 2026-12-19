@@ -15,13 +15,16 @@ dependencies = []  # standard library only
 [project.optional-dependencies]
 api = ["anthropic>=2"]  # only for claude_backend "api"
 
-# pip install -e . adds a job-scout command, the same as ./scout. Install it editable only: the prompts, data
-# and templates are read from the project folder (common.ROOT), not from site-packages.
+# pip install . (or pipx install .) adds a job-scout command, the same as ./scout in a clone. The prompts,
+# reference lists, templates and unit files ship inside the package, listed under package-data below.
 [project.scripts]
 job-scout = "agentic_job_scout.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]  # src layout: the code can only be imported as the package, never by accident from the root
+
+[tool.setuptools.package-data]
+agentic_job_scout = ["prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "systemd/*", "*.toml", "*.json"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -27,13 +27,14 @@ from pathlib import Path
 from . import files
 from .common import LOGS, ROOT, Config, config
 
-UNITS = ROOT / "systemd"
+UNITS = files.SHIPPED / "systemd"
 USER_UNITS = Path.home() / ".config" / "systemd" / "user"
 TIMER = "agentic-job-scout.timer"
 SERVICES = ("agentic-job-scout.service", "agentic-job-scout-failed.service")
 # The separate discovery timer from before discovery joined the daily run.
 RETIRED = ("agentic-job-scout-discover.timer", "agentic-job-scout-discover.service")
-DEFAULT_REPO = "%h/Projects/agentic-job-scout"  # the path the unit files are written for
+DEFAULT_REPO = "%h/Projects/agentic-job-scout"  # the clone the unit files are written for
+DEFAULT_CODE = f"{DEFAULT_REPO}/src"  # and the folder holding the package in it
 DEFAULT_LOGS = "%h/.local/state/agentic-job-scout/logs"  # and where they log, XDG_STATE_HOME's default
 CRON_DAYS = {"Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6, "Sun": 0}
 
@@ -89,25 +90,28 @@ def timer_text(cfg: Config) -> str:
     return "\n".join(lines)
 
 
-def render_unit(text: str, repo: Path, python: str, logs: Path = LOGS) -> str:
-    """A unit file pointed at this copy of the repo, the right Python and your log folder."""
+def render_unit(text: str, repo: Path, python: str, logs: Path = LOGS, code: Path = files.SHIPPED.parent) -> str:
+    """A unit file pointed at this copy of the code, the right Python and your log folder.
+
+    `code` is the folder holding the package; `repo` only matters to unit files from older
+    versions, which ran the ./scout launcher in a clone.
+    """
     home = str(Path.home())
 
     def short(path: Path) -> str:
         return str(path).replace(home, "%h", 1) if str(path).startswith(home + "/") else str(path)
 
-    # The log folder first: DEFAULT_LOGS doesn't contain DEFAULT_REPO, so the order only matters for clarity.
-    return (
-        text.replace(DEFAULT_LOGS, short(logs)).replace(DEFAULT_REPO, short(repo)).replace("/usr/bin/python3", python)
-    )
+    # DEFAULT_CODE before DEFAULT_REPO, which it starts with.
+    out = text.replace(DEFAULT_LOGS, short(logs)).replace(DEFAULT_CODE, short(code)).replace(DEFAULT_REPO, short(repo))
+    return out.replace("/usr/bin/python3", python)
 
 
 def cron_line(cfg: Config, python: str) -> list[str]:
     days = day_list(cfg)
     dow = "*" if len(days) == 7 else ",".join(str(CRON_DAYS[d]) for d in days)
     return [
-        f"{int(t[3:])} {int(t[:2])} * * {dow} cd {shlex.quote(str(ROOT))} && {shlex.quote(python)} scout run "
-        f">> {shlex.quote(str(LOGS / 'pipeline.log'))} 2>&1"
+        f"{int(t[3:])} {int(t[:2])} * * {dow} cd && PYTHONPATH={shlex.quote(str(files.SHIPPED.parent))} "
+        f"{shlex.quote(python)} -m agentic_job_scout run >> {shlex.quote(str(LOGS / 'pipeline.log'))} 2>&1"
         for t in cfg["run_times"]
     ]
 
@@ -122,6 +126,7 @@ PREVIOUS: dict[str, tuple[str, ...]] = {
         '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/Projects/agentic-job-scout/runs/pipeline.log"\n',
     ),
     "agentic-job-scout.service": (
+        '[Unit]\nDescription=agentic-job-scout: look for new companies when due, then collect, filter, review and add to the tracker\nWants=network-online.target\nAfter=network-online.target\nOnFailure=agentic-job-scout-failed.service\n\n[Service]\nType=oneshot\n# Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.\nEnvironmentFile=-%h/.config/agentic-job-scout/env\nWorkingDirectory=%h/Projects/agentic-job-scout\nExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/scout run\nStandardOutput=append:%h/.local/state/agentic-job-scout/logs/pipeline.log\nStandardError=append:%h/.local/state/agentic-job-scout/logs/pipeline.log\n# Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.\nTimeoutStartSec=150min\nNice=10\n',
         '[Unit]\nDescription=agentic-job-scout: look for new companies when due, then collect, filter, review and add to the tracker\nWants=network-online.target\nAfter=network-online.target\nOnFailure=agentic-job-scout-failed.service\n\n[Service]\nType=oneshot\n# Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.\nEnvironmentFile=-%h/.config/agentic-job-scout/env\nWorkingDirectory=%h/Projects/agentic-job-scout\nExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/scout run\nStandardOutput=append:%h/Projects/agentic-job-scout/runs/pipeline.log\nStandardError=append:%h/Projects/agentic-job-scout/runs/pipeline.log\n# Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.\nTimeoutStartSec=150min\nNice=10\n',
         """[Unit]
 Description=Job search pipeline: collect, filter, review, add to the Obsidian tracker

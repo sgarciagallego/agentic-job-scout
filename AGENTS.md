@@ -27,7 +27,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 - Make anything specific to one person (names, places, skills, rules, preferences) a setting. Add it to `SETTINGS` in `settings.py`, to the questions `./scout init` asks (`where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`) and to `docs/configuration.md`, then rebuild the template and schema.
 - Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/customising.md#where-your-files-live).
 - Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/agentic-job-scout/` wins.
-- Update the README and `docs/` in the same change, in British English, plainly, with short sections and tables and no em dashes.
+- Update the README and `docs/` in the same change, in British English, plainly, with short sections and tables and no em dashes. Add a line under `## [Unreleased]` in `CHANGELOG.md` for anything a user would notice.
 - Follow the rules for CVs and cover letters in [docs/applications.md](docs/applications.md).
 
 **Ask first**
@@ -48,7 +48,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 
 ## Conventions
 
-The package uses the [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one module per pipeline stage or command in `src/agentic_job_scout/`, and a new command is a `main()` listed in `COMMANDS` in `cli.py`. TOML is for files people edit and JSON for files the program writes.
+The package uses the [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one module per pipeline stage or command in `src/agentic_job_scout/`, and a new command is a `main()` listed in `COMMANDS` in `cli.py`. The files it ships (`prompts/`, `data/`, `templates/`, `systemd/`, the settings template and schema) live inside the package, so a wheel carries them; a new one needs a pattern in `[tool.setuptools.package-data]`, which a test checks. Start another command with `files.scout()`, never by path to `./scout`. TOML is for files people edit and JSON for files the program writes.
 
 Ruff and mypy, configured in `pyproject.toml`, enforce PEP 8 naming, import order, `pathlib`, log formatting, module docstrings and `from __future__ import annotations`. What they don't check is shown here:
 

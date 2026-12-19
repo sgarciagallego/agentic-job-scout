@@ -33,7 +33,6 @@ from .common import (
     LISTINGS,
     LOGS,
     REVIEWS,
-    SCOUT,
     Config,
     Job,
     config,
@@ -149,10 +148,12 @@ def discover() -> None:
     or slow discovery never stops the run: today's boards are still collected.
     """
     log.info("looking for new companies first (%s)", LOGS / "discover.log")
+    discover_cmd, env = files.scout("discover")
     with (LOGS / "discover.log").open("a") as out:
         try:
             r = subprocess.run(
-                [sys.executable, str(SCOUT), "discover"],
+                discover_cmd,
+                env=env,
                 stdout=out,
                 stderr=subprocess.STDOUT,
                 timeout=DISCOVER_TIMEOUT,

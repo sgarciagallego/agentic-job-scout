@@ -29,9 +29,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import common, files, places, relocate, roles, schedule, settings
-from .common import LEGACY_CONFIG, ROOT, SCOUT
+from .common import LEGACY_CONFIG, ROOT
 
-SCHEMA = (ROOT / "config.schema.json").as_uri()  # for editors: see docs/customising.md
+SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
 
 
 def ask(question: str, default: str, use_defaults: bool) -> str:
@@ -316,7 +316,7 @@ def new_config(d: bool) -> dict[str, Any]:
     candidate = ask("You in one line, for Claude", f"a {first_title} in {home['short']}", d)
     own = where_you_work(d)
     own |= in_your_own_words(d)
-    example = files.read_toml(ROOT / "config.example.toml")
+    example = files.read_toml(files.SHIPPED / "config.example.toml")
     own |= your_rules(d, example | {"locale": home["locale"]})
 
     print("\nWhere things go\n")
@@ -424,6 +424,14 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
     return raw | changes, changes, whole
 
 
+def point_schema(path: Path) -> None:
+    """Point config.toml's #:schema line at this version's schema, which moves with the code."""
+    first, sep, rest = path.read_text().partition("\n")
+    if first.startswith("#:schema ") and first != f"#:schema {SCHEMA}":
+        path.write_text(f"#:schema {SCHEMA}{sep}{rest}")
+        print("  pointed the editor's schema line at this version")
+
+
 def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
     """Your checked settings, written to config.toml when anything changed, and whether they existed before."""
     path = common.config_path()  # JOB_SCOUT_CONFIG if set, as every other command reads
@@ -445,6 +453,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # its notes are comments in config.toml now
     else:
         print(f"{path} already exists, so it's checked rather than replaced.\n")
+        point_schema(path)
         raw = files.read_toml(path)
     raw, changes, whole = existing_config(raw, d)
     if problems := settings.problems(raw):
@@ -499,7 +508,6 @@ def main() -> None:
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
     args = ap.parse_args()
     d = args.defaults
-    os.chdir(ROOT)
 
     print("agentic-job-scout setup. Press Enter to take the default in brackets.\n")
     raw, existed = settings_file(d)
@@ -508,10 +516,10 @@ def main() -> None:
     if flat := roles.flat_notes(cfg):
         print(f"\n{len(flat)} role notes use the older one-file layout, which runs no longer read.")
         print("They need moving into one folder per role (backed up first). Until then, runs stop.")
-        migrate = [sys.executable, str(SCOUT), "migrate"]
+        migrate, env = files.scout("migrate", "--apply")
         if not d and yes("Move them now?", d, default=True):
             # check=False: a failed move is reported here, and setup carries on to the tool checks.
-            if subprocess.run([*migrate, "--apply"], check=False).returncode:
+            if subprocess.run(migrate, env=env, check=False).returncode:
                 print("The move stopped: see the messages above. Preview it with: ./scout migrate")
         else:
             print("Preview it with: ./scout migrate   then add --apply")
@@ -537,7 +545,8 @@ def main() -> None:
         shutil.copy(files.find("templates/Evidence.md"), evidence)
         print(f"  new {evidence}: fill this in before the first run")
     if not existed:  # the tracker views; on an existing setup, ./scout tracker rewrites them when you ask
-        r = subprocess.run([sys.executable, str(SCOUT), "tracker"], check=False, capture_output=True, text=True)
+        tracker, env = files.scout("tracker")
+        r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
         print("  ok  tracker views" if r.returncode == 0 else f"  --  tracker views: {r.stderr.strip()[-200:]}")
 
     if yes(f"\nRun it on a schedule ({schedule.describe(cfg)})?", d):

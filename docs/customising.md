@@ -4,7 +4,7 @@ The parts of agentic-job-scout you're most likely to want to change are plain fi
 
 ## What you can change
 
-Each of these files ships with the code. The table says what each one controls and what it's written in.
+Each of these files ships inside the package: in `src/agentic_job_scout/` in a clone, or in Python's `site-packages` when installed with pip. Paths here are relative to that folder, and they're also the paths your own copies use. The table says what each one controls and what it's written in.
 
 | File | What it controls | Format |
 |---|---|---|
@@ -40,7 +40,7 @@ Don't edit the shipped file. Copy it to the same path under `~/.config/agentic-j
 
 ```sh
 mkdir -p ~/.config/agentic-job-scout/prompts
-cp prompts/research-deep.md ~/.config/agentic-job-scout/prompts/
+cp src/agentic_job_scout/prompts/research-deep.md ~/.config/agentic-job-scout/prompts/
 ```
 
 Your copy replaces the shipped one from the next run. Updating the code never touches it, so a `git pull` can't overwrite your changes or clash with them, even when the shipped file changes in the same places.
@@ -48,7 +48,7 @@ Your copy replaces the shipped one from the next run. Updating the code never to
 The catch is that you also miss any improvements to that file. After updating, compare your copy with the shipped one and bring over what you want:
 
 ```sh
-diff ~/.config/agentic-job-scout/prompts/research-deep.md prompts/research-deep.md
+diff ~/.config/agentic-job-scout/prompts/research-deep.md src/agentic_job_scout/prompts/research-deep.md
 ```
 
 Delete your copy to go back to the shipped version. For a change that should reach everyone who uses the tool, edit the shipped file instead and open a pull request.

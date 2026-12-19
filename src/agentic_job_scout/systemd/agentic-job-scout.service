@@ -8,8 +8,10 @@ OnFailure=agentic-job-scout-failed.service
 Type=oneshot
 # Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.
 EnvironmentFile=-%h/.config/agentic-job-scout/env
-WorkingDirectory=%h/Projects/agentic-job-scout
-ExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/scout run
+# The folder holding the agentic_job_scout package: src/ in a clone, site-packages in an install.
+Environment=PYTHONPATH=%h/Projects/agentic-job-scout/src
+WorkingDirectory=%h
+ExecStart=/usr/bin/python3 -m agentic_job_scout run
 StandardOutput=append:%h/.local/state/agentic-job-scout/logs/pipeline.log
 StandardError=append:%h/.local/state/agentic-job-scout/logs/pipeline.log
 # Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.

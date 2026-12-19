@@ -17,13 +17,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+PACKAGE = ROOT / "src" / "agentic_job_scout"
 
 from agentic_job_scout import files, settings  # noqa: E402 - after the path is set
 
 
 def example_text() -> str:
     """config.example.toml as it should be: its current values, with settings.py's comments."""
-    values = files.read_toml(ROOT / "config.example.toml")
+    values = files.read_toml(PACKAGE / "config.example.toml")
     return settings.to_toml(values, "./config.schema.json")
 
 
@@ -32,8 +33,8 @@ def schema_text() -> str:
 
 
 def main() -> None:
-    (ROOT / "config.example.toml").write_text(example_text())
-    (ROOT / "config.schema.json").write_text(schema_text())
+    (PACKAGE / "config.example.toml").write_text(example_text())
+    (PACKAGE / "config.schema.json").write_text(schema_text())
     print("Rebuilt config.example.toml and config.schema.json")
 
 

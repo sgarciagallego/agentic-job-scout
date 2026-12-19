@@ -1,8 +1,8 @@
 # Changelog
 
-Notable changes to agentic-job-scout, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major version changes something you have to act on, a minor version adds features, and a patch fixes bugs.
+Notable changes to agentic-job-scout, newest first. Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major version changes something you have to act on, a minor version adds features, and a patch fixes bugs.
 
-## [Unreleased]
+After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
 ## [2.0.0] - 2026-12-19
 
@@ -39,6 +39,5 @@ Settings move to a commented `config.toml`, your data moves out of the project, 
 
 The first release: discovery across about 35,000 company job boards, collection from job feeds and company boards, a rules filter, Claude's review against your evidence, pay checks, company research, an Obsidian tracker, scheduled runs, and checks on your CV and cover letter.
 
-[Unreleased]: https://github.com/sgarciagallego/agentic-job-scout/compare/v2.0.0...HEAD
 [2.0.0]: https://github.com/sgarciagallego/agentic-job-scout/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/sgarciagallego/agentic-job-scout/releases/tag/v1.0.0

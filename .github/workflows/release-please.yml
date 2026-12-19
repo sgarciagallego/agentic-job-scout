@@ -1,0 +1,24 @@
+# Keeps a release pull request open with the next version and its changelog entry, worked out from the
+# Conventional Commits since the last release. Merging it tags the version and publishes the GitHub
+# Release. Settings: release-please-config.json; the current version: .release-please-manifest.json.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write # release-please labels its pull requests
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          # A fine-grained token for this repository (Contents and Pull requests: read and write), so
+          # CI runs on the release pull request: one opened with the default token starts no
+          # workflows. Without the secret it falls back to the default token, and CI is skipped there.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}

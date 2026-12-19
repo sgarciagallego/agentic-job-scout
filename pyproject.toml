@@ -10,7 +10,28 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENCE"]
+authors = [{ name = "Sergio Garcia Gallego" }]
+keywords = ["job search", "job board", "claude", "obsidian", "cover letter", "cv", "cli"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Office/Business",
+]
 dependencies = []  # standard library only
+
+# Shown as links wherever the package's metadata is read, such as pip show and PyPI.
+[project.urls]
+Homepage = "https://github.com/sgarciagallego/agentic-job-scout"
+Documentation = "https://github.com/sgarciagallego/agentic-job-scout#readme"
+Issues = "https://github.com/sgarciagallego/agentic-job-scout/issues"
+Changelog = "https://github.com/sgarciagallego/agentic-job-scout/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 api = ["anthropic>=2"]  # only for claude_backend "api"

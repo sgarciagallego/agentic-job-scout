@@ -11,7 +11,6 @@
   "mypy-type-checker.reportingScope": "workspace",
   // Ruff isn't a Python module here (dnf installs the binary), so point at it, as the hooks use it.
   "ruff.path": ["/usr/bin/ruff"],
-  "ruff.nativeServer": "on",
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.formatOnSave": true,
@@ -19,6 +18,12 @@
       "source.fixAll.ruff": "explicit",
       "source.organizeImports.ruff": "explicit"
     }
+  },
+  // Even Better TOML highlights the TOML files and the prompts' +++ front matter, and checks
+  // config.toml against config.schema.json. No format on save: config.example.toml is generated,
+  // and a test compares it with what scripts/build_reference.py writes.
+  "[toml]": {
+    "editor.formatOnSave": false
   },
   "files.exclude": {
     "**/__pycache__": true,

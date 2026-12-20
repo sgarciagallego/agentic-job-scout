@@ -4,6 +4,13 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.3.0](https://github.com/sgarciagallego/rolecrawl/compare/v4.2.0...v4.3.0) (2026-12-20)
+
+
+### Added
+
+* **pay:** estimate market pay for any kind of role, publish the image, and show what's drafting ([1440376](https://github.com/sgarciagallego/rolecrawl/commit/1440376583bce936d6adc3cd4127bc909ac140ec))
+
 ## [4.2.0](https://github.com/sgarciagallego/rolecrawl/compare/v4.1.1...v4.2.0) (2026-12-20)
 
 

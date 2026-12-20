@@ -49,3 +49,5 @@ class Board(unittest.TestCase):
     def test_due_is_the_closing_date(self) -> None:
         self.assertIn("note.closes", tracker.FORMULAS["due"])
         self.assertEqual(tracker.PROPERTY_TYPES["closes"], "date")
+        # Most adverts give no closing date. The card says so, where an empty field would show a dash.
+        self.assertTrue(tracker.FORMULAS["due"].endswith('"None stated")'))

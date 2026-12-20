@@ -55,10 +55,11 @@ def flag(prop: str, css: str, label: str) -> str:
 
 
 # The closing date as a pill: grey when it's more than a week off, orange inside a week, red once it has passed.
+# Most adverts give none, and an empty field shows as a dash that reads as broken, so that case says so in words.
 CLOSES = (
     'if(note.closes, html("<span class=\'jt-pill " + '
     'if(note.closes < today(), "jt-late", if(note.closes <= (today() + "7d"), "jt-due", "jt-soon")) + "\'>" + '
-    'if(note.closes < today(), "Closed ", "Closes ") + note.closes.format("D MMM") + "</span>"), "")'
+    'if(note.closes < today(), "Closed ", "Closes ") + note.closes.format("D MMM") + "</span>"), "None stated")'
 )
 
 FORMULAS = {

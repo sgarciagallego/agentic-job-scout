@@ -35,9 +35,9 @@ More detail lives in `docs/`:
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
 | 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker (its `Index`, the advert, a company profile and an application note), and writes a run note. |
-| 6 | Choose | You | Drag each card to Ready to apply or Not applying. |
-| 7 | Draft | Claude, when asked | Deep company research, then the CV and cover letter. |
-| 8 | Check | `check_docs.py` | Page counts, the application rules, and every claim against your evidence. |
+| 6 | Choose | You | Drag each card to Generate or Not applying. |
+| 7 | Draft | Claude (`watch.py`, `draft.py`) | Deep company research, then the CV and cover letter, as soon as the card moves. |
+| 8 | Check | `check_docs.py`, `draft.py` | Page counts, the application rules, every claim against your evidence, and whether the letter answers what the employer wants most. |
 | 9 | Submit | You | Apply on the company's site and move the card to Applied. |
 
 Stages 0 to 5 run on their own, on the days and at the times you choose. See [`docs/how-it-works.md`](docs/how-it-works.md) for each stage in full.
@@ -107,12 +107,20 @@ In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on 
 
 1. **After each run** a notification says how many roles were added. Open the tracker's **Pipeline** view.
 2. **Read each new role.** Its card shows skills, values, location, whether the listing is open, the closing date and pay. Its `Index` note has the summary, fit, gaps and what to check before applying; `Ad` has the advert word for word; `Company` has the employer's mission, values, culture, benefits and what employees say.
-3. **Drag each card** to Ready to apply or Not applying. When you pass, fill in `why_not`: the calibration report counts these reasons.
-4. **To apply,** run `./rolecrawl research "<Company>"`, then ask Claude Code to draft the CV and cover letter. They're saved in the role's folder, and its `Application` note links to them. See [`docs/applications.md`](docs/applications.md).
+3. **Drag each card** to Generate or Not applying. With `./rolecrawl watch` running, the move is acted on within a few seconds:
+
+   | You move a card to | What happens |
+   |---|---|
+   | Generate | It moves to Drafting while the role is researched in depth and its CV and cover letter are drafted and checked, then to Ready to apply. If a check still fails after two more attempts, it moves to Draft failed, with the reason in the role's `Application` note |
+   | Not applying | The role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason |
+
+4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [`docs/applications.md`](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
 6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
 
-Statuses run Shortlisted → Ready to apply → Applied → Interviewing → Offer, with Rejected and Not applying possible at any point. Each status is a column in the Pipeline view, so dragging a card changes it.
+Statuses run Shortlisted → Generate → Drafting → Ready to apply → Applied → Interviewing → Offer, with Draft failed, Rejected and Not applying beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished: a date there that is days old means the runs have stopped.
+
+Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived.
 
 ### The run note
 
@@ -120,7 +128,7 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 
 - **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
 - **Tracked adverts that changed,** and listings **reviewed again after an edit**.
-- **Tracked roles:** which Shortlisted or Ready to apply roles have closed.
+- **Tracked roles:** which roles you haven't applied for yet have closed.
 - **Sources:** how many boards and feeds answered and how many listings each gave. A source that had listings last run and none today is named.
 - **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
 
@@ -146,7 +154,9 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Rerun on saved listings without collecting |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
-| `./rolecrawl research "Acme"` | Deep company research before drafting, added to the role's `Research` note |
+| `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer |
+| `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
+| `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
 | `./rolecrawl claims "Acme"` | The claim check on its own |
 | `./rolecrawl calibrate` | The calibration report now |

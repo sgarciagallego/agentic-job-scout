@@ -147,6 +147,9 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # The lowest skills fit added to the tracker.
 # tracker_min_fit = "Medium"
 
+# API only: US dollars of Claude use a month at which every call stops; 0 for no limit.
+# monthly_budget = 0
+
 
 # ---- Company research ----
 
@@ -165,6 +168,23 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # research_effort = ""
 
 
+# ---- Drafting ----
+
+# The CV and cover letter written when you move a card to Generate, or run ./rolecrawl draft.
+
+# The model that drafts CVs and cover letters; empty means review_model.
+# draft_model = ""
+
+# API only: effort for drafting.
+# draft_effort = ""
+
+# Files that say how you write (a voice profile, samples, rules), given to Claude with every draft.
+# writing_guides = []
+
+# Roles drafted at the same time when you move several cards to Generate.
+# draft_workers = 3
+
+
 # ---- Files and folders ----
 
 # ~ means your home folder.
@@ -180,6 +200,10 @@ evidence_file = "~/Career/Evidence.md"
 
 # Your full master CV, which tailored CVs start from; empty if you have none.
 # master_cv = ""
+
+# A private TOML file of values kept out of your HTML, such as password = '...', filled in when a
+# PDF is made.
+# secrets_file = ""
 
 # A folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's
 # folder.
@@ -214,6 +238,10 @@ documents_dir = "~/Career/Applications"
 # Spelling for the cover letter prose check, such as en-GB or en-US.
 # locale = "en-GB"
 
+# The technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code
+# installed.
+# prose_check = ""
+
 # Phrases you use on purpose, so the prose check doesn't flag them.
 # signature_phrases = []
 
@@ -239,6 +267,10 @@ doc_bans = [
 
 
 # ---- Housekeeping ----
+
+# A web address that is sent a short JSON message when a run or a draft fails, such as a Home
+# Assistant webhook.
+# notify_url = ""
 
 # Days to keep each run's raw listings.
 # keep_run_files_days = 7

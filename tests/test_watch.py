@@ -1,0 +1,93 @@
+"""Tests for watch.py: what happens when a card is moved on the board."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import time
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+from rolecrawl import draft, notify, watch
+
+from .support import CFG
+
+
+class MovedCards(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.roles = Path(self.tmp.name) / "Roles"
+        self.cfg = CFG | {"roles_dir": self.roles, "draft_workers": 2, "run_times": ["10:00"], "run_days": "daily"}
+
+    def role(self, name: str, status: str, settled: bool = True) -> Path:
+        index = self.roles / name / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(f'---\ncompany: "{name}"\nstatus: {status}\n---\n')
+        if settled:
+            long_ago = time.time() - 60
+            os.utime(index, (long_ago, long_ago))
+        return index
+
+    def watcher(self) -> watch.Watcher:
+        w = watch.Watcher(self.cfg)
+        self.addCleanup(w.pool.shutdown)
+        return w
+
+    def test_generate_becomes_drafting_and_each_card_is_drafted_once(self) -> None:
+        a, b = self.role("Acme", "Generate"), self.role("Bolt", "Generate")
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
+            w = self.watcher()
+            w.look()
+            w.look()  # a second look while they're drafting starts nothing new
+            w.pool.shutdown(wait=True)
+        self.assertEqual(sorted(c.args[1].name for c in generate.call_args_list), ["Acme", "Bolt"])
+        for index in (a, b):
+            self.assertIn('status: "Drafting"', index.read_text())
+
+    def test_not_applying_moves_the_role_to_the_archive(self) -> None:
+        self.role("Acme", '"Not applying"')
+        self.role("Bolt", "Shortlisted")
+        self.watcher().look()
+        self.assertEqual(sorted(p.name for p in self.roles.iterdir()), ["Bolt"])
+        self.assertTrue((self.roles.parent / "Archive" / "Acme" / "Index.md").exists())
+
+    def test_a_note_still_being_written_is_left_for_the_next_look(self) -> None:
+        index = self.role("Acme", "Generate", settled=False)
+        with mock.patch.object(draft, "generate") as generate:
+            self.watcher().look()
+        generate.assert_not_called()
+        self.assertIn("status: Generate", index.read_text())
+
+    def test_a_failed_draft_is_reported(self) -> None:
+        self.role("Acme", "Generate")
+        failed = draft.Outcome(bad=["Cover letter: 2 pages, expected 1"])
+        with (
+            mock.patch.object(draft, "generate", return_value=failed),
+            mock.patch.object(notify, "send") as send,
+        ):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.finished()
+        send.assert_called_once_with(self.cfg, "Draft failed", "Acme: Cover letter: 2 pages, expected 1")
+
+    def test_a_role_left_in_drafting_by_a_stopped_watcher_is_queued_again(self) -> None:
+        index = self.role("Acme", "Drafting")
+        self.watcher().recover()
+        self.assertIn('status: "Generate"', index.read_text())
+
+    def test_a_run_is_due_once_for_each_slot_and_caught_up_the_same_day(self) -> None:
+        w = self.watcher()
+        with mock.patch.object(watch, "load_state", return_value={}):
+            self.assertIsNone(w.due(datetime(2026, 12, 21, 9, 59)))
+            self.assertEqual(w.due(datetime(2026, 12, 21, 10, 0)), "2026-12-21 10:00")
+            self.assertEqual(w.due(datetime(2026, 12, 21, 15, 30)), "2026-12-21 10:00")  # it was off at 10:00
+        with mock.patch.object(watch, "load_state", return_value={"last_run": "2026-12-21 10:00"}):
+            self.assertIsNone(w.due(datetime(2026, 12, 21, 15, 30)))
+            self.assertEqual(w.due(datetime(2026, 12, 22, 10, 1)), "2026-12-22 10:00")
+        with mock.patch.object(watch, "load_state", return_value={}):
+            self.cfg["run_days"] = ["Tue"]
+            self.assertIsNone(w.due(datetime(2026, 12, 21, 10, 0)))  # a Monday

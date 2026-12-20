@@ -21,6 +21,8 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
     "collect": ("collect", "main", "download today's listings and count them, nothing else"),
     "research": ("research", "main", 'deep company research before drafting: ./rolecrawl research "Acme"'),
+    "draft": ("draft", "main", 'draft and check a role\'s CV and cover letter: ./rolecrawl draft "Acme"'),
+    "watch": ("watch", "main", "act when you move a card: draft for Generate, archive for Not applying"),
     "check": ("check_docs", "main", 'check an application\'s CV and cover letter: ./rolecrawl check "Acme"'),
     "claims": ("verify_claims", "main", 'only the claim check: ./rolecrawl claims "Acme"'),
     "calibrate": ("calibrate", "main", "how Claude's ratings compare with your decisions"),

@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Draft a role's CV and cover letter, check them, and say whether they're ready.
+
+Usage:
+  ./rolecrawl draft "<Company or part of the role folder name>"
+
+Moving a card to Generate on the board does the same thing (see watch.py). One role at a
+time, start to finish:
+
+1. Research the role in depth if that hasn't been done: its Application note must say what
+   the employer wants most, with your evidence for each item.
+2. Draft the cover letter from the whole advert, that list, the company's profile, your
+   evidence and your own words, following prompts/draft-letter.md and your writing guides.
+3. Tailor your master CV to the role, following prompts/draft-cv.md.
+4. Save both as HTML in the role's documents folder and print them to PDF.
+5. Check them: the checks `./rolecrawl check` runs, then a separate reading of whether the
+   letter answers the top three things the employer wants, and whether it repeats another
+   of your letters.
+6. If a check fails, draft again with the failures listed, up to twice.
+
+Every draft starts from scratch: an earlier draft for the role is moved aside, never read.
+The reasons for wanting the job that a letter relies on are inferred, so they're listed at
+the top of the Application note's "Reasons to want this job" for you to check.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import shutil
+import sys
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from . import files, llm, render, research, roles, ui
+from .common import Config, config
+from .liveness import frontmatter, set_field
+
+ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed
+WORDS_A_PAGE = 330  # a one-page letter under a name and contact block, at the master CV's type size
+LETTER_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "plan": {"type": "string"},
+        "greeting": {"type": "string"},
+        "paragraphs": {"type": "array", "items": {"type": "string"}},
+        "sign_off": {"type": "string"},
+        "reasons_used": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["plan", "greeting", "paragraphs", "sign_off", "reasons_used"],
+}
+CV_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"body_html": {"type": "string"}},
+    "required": ["body_html"],
+}
+COVERAGE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "want": {"type": "string"},
+                    "answered": {"type": "string", "enum": ["Yes", "Partly", "No"]},
+                    "sentence": {"type": "string"},
+                },
+                "required": ["want", "answered", "sentence"],
+            },
+        },
+        "specific": {"type": "boolean"},
+        "why_generic": {"type": "string"},
+    },
+    "required": ["items", "specific", "why_generic"],
+}
+LETTER_STYLE = ".letter { font-size: 10.5pt; line-height: 1.5; }\n.letter p { margin: 0 0 8pt; }\n.letter .sig { margin-top: 10pt; }"
+PLAIN_HEAD = (
+    '<!doctype html>\n<html lang="{lang}">\n<head>\n<meta charset="utf-8">\n<title>{title}</title>\n<style>\n'
+    "@page {{ size: A4; margin: 18mm; }}\nbody {{ font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; }}\n"
+    "h1 {{ font-size: 20pt; margin: 0 0 12pt; }}\n</style>\n</head>\n<body>\n<h1>{name}</h1>\n"
+)
+USED = "**Used in the letter, inferred for you to check:**"
+
+
+class DraftError(RuntimeError):
+    """A draft that can't be started or finished; the message is what to fix."""
+
+
+@dataclass
+class Outcome:
+    """How a draft ended: the files written, what failed and what to reread."""
+
+    files: list[Path] = field(default_factory=list)
+    bad: list[str] = field(default_factory=list)
+    warn: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.bad
+
+
+# ---------- what the drafts are written from ----------
+
+
+def guides(cfg: Config) -> str:
+    """Your writing guides, one after another: how you write and what your writing must never do."""
+    parts = []
+    for entry in cfg.get("writing_guides") or []:
+        path = Path(entry).expanduser()
+        if not path.is_file():
+            raise DraftError(f"writing_guides names {entry}, which isn't a file. Fix or remove it in config.toml.")
+        parts.append(f'<guide file="{path.name}">\n{path.read_text().strip()}\n</guide>')
+    return "\n\n".join(parts)
+
+
+def top_wants(application: str, most: int = 3) -> list[str]:
+    """The first few things under "What they want most", each in the advert's words: the table's second column."""
+    table = roles.sections(application)[1].get(roles.WANT, "")
+    rows = [
+        [c.strip() for c in line.strip().strip("|").split("|")] for line in table.splitlines() if line.startswith("|")
+    ]
+    wants = [r[1] for r in rows if len(r) >= 3 and not set(r[1]) <= set("-: ") and r[0].strip("# ").isdigit()]
+    return wants[:most]
+
+
+def master_parts(cfg: Config) -> tuple[str, str]:
+    """The master CV split at its first section: (everything up to it, with the name and contact details; the rest)."""
+    path = cfg.get("master_cv_path")
+    if not path or not Path(path).is_file():
+        raise DraftError("A CV is tailored from your master CV: set master_cv in config.toml to its HTML file.")
+    text = Path(path).read_text()
+    m = re.search(r"(?i)<h2\b", text)
+    if not m:
+        raise DraftError(f"{path} has no <h2> section headings, so there's nowhere to split the header from the CV.")
+    return text[: m.start()], text[m.start() :]
+
+
+def other_openings(cfg: Config, folder: Path) -> list[str]:
+    """How your other cover letters open, so a new one doesn't open the same way."""
+    out = []
+    for other in sorted(roles.documents_folder(cfg, folder.name).parent.glob("*/* - Cover letter (*).html")):
+        if other.parent.name != folder.name:
+            paragraphs = letter_paragraphs(other.read_text())
+            if paragraphs:
+                out.append(paragraphs[0])
+    return out
+
+
+def letter_paragraphs(page: str) -> list[str]:
+    """The paragraphs of a cover letter's HTML as plain text, without the greeting and sign-off."""
+    body = page.split('<div class="letter">', 1)[-1]
+    paras = [
+        html.unescape(re.sub(r"<[^>]+>", "", p)).strip()
+        for p in re.findall(r"(?s)<p(?![^>]*class=\"sig\")[^>]*>(.*?)</p>", body)
+    ]
+    return [p for p in paras if len(p.split()) > 6]
+
+
+def brief(cfg: Config, folder: Path) -> tuple[str, str]:
+    """What a draft is written from: (what stays the same for every role, what is about this one)."""
+
+    def note(name: str) -> str:
+        path = folder / f"{name}.md"
+        return path.read_text() if path.is_file() else ""
+
+    company = roles.sections(note(roles.COMPANY))[1]
+    application = roles.sections(note(roles.APPLICATION))[1]
+    head, body = master_parts(cfg)
+    same = "\n\n".join(
+        part
+        for part in (
+            f"<about_them>\n{research.about_you(cfg)}\n</about_them>",
+            f"<evidence>\n{Path(cfg['evidence_file']).read_text()}\n</evidence>",
+            f"<master_cv>\n{head}{body}\n</master_cv>",
+            guides(cfg),
+        )
+        if part
+    )
+    prepared = "\n\n".join(f"## {h}\n\n{application[h]}" for h in roles.PREPARED if application.get(h))
+    profile = "\n\n".join(
+        f"## {h}\n\n{company[h]}" for h in ("Mission", "Values", "Culture", "Recent news") if company.get(h)
+    )
+    this = (
+        f"<advert>\n{note(roles.AD)[:20000]}\n</advert>\n\n<application_notes>\n{prepared}\n</application_notes>\n\n"
+        f"<company>\n{profile}\n</company>"
+    )
+    return same, this
+
+
+# ---------- the two documents as HTML ----------
+
+
+def linked(text: str) -> str:
+    """Plain text as HTML: escaped, with Markdown links as <a> and [name] placeholders kept for render.py to fill."""
+    out = html.escape(text, quote=False)
+    out = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', out)
+    return re.sub(r"\[(password)\]", r'<span class="todo">[\1]</span>', out)
+
+
+def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
+    """The cover letter's page: your master CV's header and styles, then the letter."""
+    name = cfg["applicant_name"]
+    title = f"{name}, Cover letter ({company})"
+    try:
+        head, _ = master_parts(cfg)
+        head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
+        head = head.replace("</style>", f"\n{LETTER_STYLE}\n</style>", 1) if ".letter" not in head else head
+    except DraftError:
+        head = PLAIN_HEAD.format(lang=cfg.get("locale", "en-GB"), title=html.escape(title), name=html.escape(name))
+    first = cfg.get("first_name") or name.split()[0]
+    lines = [f"<p>{linked(letter['greeting'].strip())}</p>"]
+    lines += [f"<p>{linked(p.strip())}</p>" for p in letter["paragraphs"] if p.strip()]
+    lines.append(f'<p class="sig">{linked(letter["sign_off"].strip())}<br>{html.escape(first)}</p>')
+    return head + '<div class="letter">\n' + "\n".join(lines) + "\n</div>\n</body>\n</html>\n"
+
+
+def cv_html(cfg: Config, company: str, body: str) -> str:
+    """The tailored CV's page: your master CV's header and styles, then the tailored sections."""
+    if re.search(r"(?i)<\s*(script|style|html|head|body|iframe|link)\b", body):
+        raise DraftError("the tailored CV came back with page elements it was told to leave out")
+    head, _ = master_parts(cfg)
+    title = f"{cfg['applicant_name']}, CV ({company})"
+    head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
+    return head + body.strip() + "\n</body>\n</html>\n"
+
+
+# ---------- the checks only a drafted letter needs ----------
+
+
+def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
+    """What a separate reading finds the letter doesn't answer, as failures. Empty when it answers them all."""
+    if not wants:
+        return []
+    listed = "\n".join(f"{i}. {w}" for i, w in enumerate(wants, 1))
+    prompt = f"<wants>\n{listed}\n</wants>\n\n<letter>\n" + "\n\n".join(paragraphs) + "\n</letter>\n\nReturn the JSON."
+    found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, model=cfg["review_model"])
+    bad = [
+        f'Cover letter: doesn\'t answer something they want most: "{want}"'
+        for want, item in zip(wants, found.get("items") or [], strict=False)
+        if item.get("answered") == "No"
+    ]
+    if found.get("specific") is False:
+        bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
+    return bad
+
+
+def sentences(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if len(s.split()) >= 8 and "http" not in s]
+
+
+def repeats(paragraphs: list[str], openings: list[str]) -> list[str]:
+    """Failures for an opening that another of your letters already uses, sentence for sentence."""
+    if not paragraphs:
+        return []
+    used = {re.sub(r"\W+", " ", s).lower().strip() for o in openings for s in sentences(o)}
+    mine = [s for s in sentences(paragraphs[0]) if re.sub(r"\W+", " ", s).lower().strip() in used]
+    return [f'Cover letter: opens with a sentence another of your letters uses: "{s[:90]}"' for s in mine]
+
+
+# ---------- one draft, start to finish ----------
+
+
+def set_aside(folder: Path, name: str) -> None:
+    """Move an earlier draft's files out of the way, into a dated hidden folder, so nothing is written over."""
+    old = [p for p in folder.glob(f"{name} - *") if p.suffix in (".html", ".pdf")]
+    if old:
+        aside = folder / ".earlier-drafts" / datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        aside.mkdir(parents=True)
+        for p in old:
+            shutil.move(str(p), aside / p.name)
+
+
+def draft(cfg: Config, folder: Path) -> Outcome:
+    """Draft, render and check the CV and cover letter for the role in `folder`."""
+    from . import check_docs  # here: it reads the settings when imported
+
+    index = (folder / f"{roles.INDEX}.md").read_text()
+    application_path = folder / f"{roles.APPLICATION}.md"
+    wants = top_wants(application_path.read_text()) if application_path.is_file() else []
+    if not wants:  # not researched in depth yet, or researched before the ranked list existed
+        research.deep(folder.name)
+        wants = top_wants(application_path.read_text())
+    if not wants:
+        raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at')
+    company = frontmatter(index, "company") or folder.name
+    name = cfg["applicant_name"]
+    docs = roles.documents_folder(cfg, folder.name)
+    docs.mkdir(parents=True, exist_ok=True)
+    set_aside(docs, name)
+    same, this = brief(cfg, folder)
+    model = str(cfg.get("draft_model") or cfg["review_model"])
+    who = {"name": cfg["first_name"], "candidate": cfg["candidate"]}
+    letter_rules = files.prompt("draft-letter", words=str(WORDS_A_PAGE * cfg["letter_pages"]), **who)
+    cv_rules = files.prompt("draft-cv", pages=str(cfg["cv_pages"]), **who)
+    openings = other_openings(cfg, folder)
+    avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
+    letter_path = docs / f"{name} - Cover letter ({company}).html"
+    cv_path = docs / f"{name} - {company}.html"
+    out = Outcome()
+    for _ in range(ATTEMPTS):
+        failed_letter = [b for b in out.bad if b.startswith("Cover letter")]
+        failed_cv = [b for b in out.bad if b.startswith("CV")]
+        if not letter_path.exists() or failed_letter:
+            fix = (
+                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {b}" for b in failed_letter)
+                if failed_letter
+                else ""
+            )
+            letter = llm.verdict(
+                letter_rules,
+                f"{this}\n\n<other_openings>\n{avoid}\n</other_openings>{fix}\n\nWrite the letter and return the JSON.",
+                LETTER_SCHEMA,
+                model=model,
+                context=same,
+                effort=cfg.get("draft_effort"),
+                timeout=600,
+            )
+            letter_path.write_text(letter_html(cfg, company, letter))
+            out.reasons = [str(r) for r in letter.get("reasons_used") or []]
+        if not cv_path.exists() or failed_cv:
+            fix = (
+                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {b}" for b in failed_cv)
+                if failed_cv
+                else ""
+            )
+            cv = llm.verdict(
+                cv_rules,
+                f"{this}{fix}\n\nTailor the CV and return the JSON.",
+                CV_SCHEMA,
+                model=model,
+                context=same,
+                effort=cfg.get("draft_effort"),
+                max_tokens=24000,
+                timeout=600,
+            )
+            cv_path.write_text(cv_html(cfg, company, str(cv["body_html"])))
+        for page in (cv_path, letter_path):
+            render.to_pdf(page, cfg)
+        out.bad, out.warn = check_docs.check(docs)
+        paragraphs = letter_paragraphs(letter_path.read_text())
+        out.bad += repeats(paragraphs, openings)
+        out.bad += coverage(cfg, wants, paragraphs)
+        if out.ok:
+            break
+    out.files = sorted(p for p in docs.glob(f"{name} - *") if p.suffix in (".html", ".pdf"))
+    return out
+
+
+def record(cfg: Config, folder: Path, out: Outcome) -> None:
+    """Write a draft's result into the role's Application note: reasons to check, documents and a log line."""
+    path = folder / f"{roles.APPLICATION}.md"
+    text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
+    top, body = roles.sections(text)
+    if out.reasons:
+        kept = body.get(roles.REASONS, "").split(USED)[0].strip()
+        used = "\n".join(
+            [USED, "", *[f"- {r}" for r in out.reasons], "", "Drop any that isn't true for you, then edit the letter."]
+        )
+        body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
+    text = roles.with_sections(top, body)
+    if out.ok:
+        line = "drafted the CV and cover letter; every check passed" + (
+            f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
+        )
+    else:
+        line = "the drafts were written but failed these checks: " + "; ".join(out.bad)
+    research.write_if_changed(path, roles.log_line(text, line))
+
+
+def set_status(index: Path, new: str, only_from: str | None = None) -> bool:
+    """Set a role's status, reading the note again first. With `only_from`, only when it still has that status.
+
+    You may have moved the card since the work started, so your move wins.
+    """
+    text = index.read_text()
+    if only_from is not None and frontmatter(text, "status") != only_from:
+        return False
+    index.write_text(set_field(text, "status", new))
+    return True
+
+
+def generate(cfg: Config, folder: Path) -> Outcome:
+    """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged."""
+    index = folder / f"{roles.INDEX}.md"
+    try:
+        out = draft(cfg, folder)
+    except Exception as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it, never lost in a log
+        out = Outcome(bad=[f"{type(e).__name__}: {e}"])
+        path = folder / f"{roles.APPLICATION}.md"
+        text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
+        research.write_if_changed(path, roles.log_line(text, f"the draft stopped: {e}"))
+    else:
+        record(cfg, folder, out)
+    set_status(index, "Ready to apply" if out.ok else "Draft failed", only_from="Drafting")
+    return out
+
+
+def main() -> None:
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+        raise SystemExit('usage: ./rolecrawl draft "<Company or part of the role folder name>"')
+    cfg = config()
+    folder = research.find_role(cfg, sys.argv[1])
+    index = folder / f"{roles.INDEX}.md"
+    ui.say(f"Drafting {folder.name}. This takes a few minutes.")
+    set_status(index, "Drafting")
+    out = generate(cfg, folder)
+    ui.heading(folder.name)
+    for b in out.bad:
+        ui.fail(b)
+    for w in out.warn:
+        ui.warn(w)
+    for f in out.files:
+        ui.item(ui.short(f))
+    if not out.ok:
+        sys.exit(
+            "The drafts need fixing before they're sent: the role is in Draft failed, and its Application note says why."
+        )
+    ui.ok("Ready to apply", 'check the reasons at the top of the Application note\'s "Reasons to want this job"')
+
+
+if __name__ == "__main__":
+    main()

@@ -44,7 +44,7 @@ def rate(part: int, whole: int) -> str:
 
 def report(cfg: Config) -> str:
     notes = []
-    for p in roles.index_notes(cfg):
+    for p in roles.index_notes(cfg, archived=True):  # the roles you passed on are half of what this measures
         t = p.read_text()
         notes.append(
             {k: frontmatter(t, k) for k in ("status", "skills", "confidence", "source", "why_not")}

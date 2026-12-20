@@ -23,11 +23,11 @@ import socket
 import subprocess
 import sys
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calibrate, changes, direct, files, places, research, roles
+from . import calibrate, changes, direct, files, llm, places, research, roles
 from .collect import collect
 from .common import (
     LISTINGS,
@@ -46,7 +46,7 @@ from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards
 from .pay import pay
-from .publish import known_roles, note_name, notify, write_note, write_run_note
+from .publish import known_roles, note_name, notify, write_note, write_run_note, write_status
 from .review import review
 
 log = logging.getLogger(__name__)
@@ -246,7 +246,11 @@ def main() -> None:
             )
         return
 
-    review(batch, cfg)
+    try:
+        review(batch, cfg)
+    except llm.BudgetError as e:
+        # Nothing is remembered as seen, so the next run with credit reviews these adverts.
+        sys.exit(f"Stopped before any role was added: {e}")
     for j in batch:
         if decision(j) == "include":
             j["pay_info"] = pay(j, jobs, cfg)
@@ -313,6 +317,8 @@ def main() -> None:
     roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
     prune(cfg["keep_run_files_days"])
     notify(added, stats)
+    spent = llm.spent() if cfg["claude_backend"] == "api" else None
+    write_status(cfg, len(added), datetime.now().strftime("%Y-%m-%d %H:%M"), spent)
     log.info("added %d roles in %.0fs", len(added), time.time() - t0)
 
 

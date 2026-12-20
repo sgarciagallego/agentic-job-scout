@@ -30,12 +30,19 @@ from .settings import rule_regex
 from .verify_claims import check_folder
 
 _cfg = config()
-APPS: Path | None = _cfg["apps_dir"]
+# Tailored documents live in documents_dir when it's set, and in each role's own folder when it isn't.
+APPS: Path | None = _cfg["apps_dir"] or _cfg["roles_dir"]
 NAME: str = _cfg["applicant_name"]
-PROSE = sorted(
-    str(p)
-    for p in (Path.home() / ".claude/plugins/cache/novicist/technical-storyteller").glob(
-        "*/skills/technical-storyteller-write/scripts/prose-check.mjs"
+# The prose check is a Node script from the technical-storyteller plugin: the one prose_check names,
+# or else the newest copy Claude Code has installed.
+PROSE = (
+    [str(_cfg["prose_check"])]
+    if _cfg.get("prose_check")
+    else sorted(
+        str(p)
+        for p in (Path.home() / ".claude/plugins/cache/novicist/technical-storyteller").glob(
+            "*/skills/technical-storyteller-write/scripts/prose-check.mjs"
+        )
     )
 )
 
@@ -70,7 +77,7 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
 def find(name: str) -> Path:
     """The documents folder whose name is, or uniquely contains, `name`."""
     if APPS is None or not APPS.is_dir():
-        raise SystemExit("No documents folder: set documents_dir in config.toml to where your tailored CVs go")
+        raise SystemExit(f"There's no folder at {APPS}: check vault, tracker_folder and documents_dir in config.toml")
     hits = [d for d in APPS.iterdir() if d.is_dir() and name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if exact or len(hits) == 1:

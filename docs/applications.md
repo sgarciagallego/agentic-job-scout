@@ -4,29 +4,57 @@ For setup and daily use, see the [README](../README.md).
 
 ## Drafting
 
-Drafting is started by hand, so each application gets read properly. The advert is already saved in the role's `Ad` note in the vault. In Claude Code, from this project's folder:
+Move a role's card to **Generate** on the board, or run `./rolecrawl draft "<Company>"`. With `./rolecrawl watch` running, the card is picked up within a few seconds:
 
-1. Run `./rolecrawl research "<Company>"`. It adds an "In depth" section to the role's `Research` note.
-2. Read it, and say which of the "possible reasons to want this job" are true for you, and which of the two openings you'd use, if either. Only those go in the letter.
-3. Ask Claude: "Draft the CV and cover letter for <Company, Role>", following [What goes in the letter](#what-goes-in-the-letter). It saves `<applicant_name> - <Company>.html` and `<applicant_name> - Cover letter (<Company>).html` in the role's folder in `documents_dir` (named exactly like the role's folder in the vault). It works from your `Evidence.md`, your master CV (`master_cv`), and the research's must-have table. It starts fresh every time: it never reads or reuses an earlier draft for the role, so a redraft shows what the research and your settings produce on their own.
-4. Turn them into PDFs next to the HTML, by printing to PDF from your browser, or with your own script.
-5. `./rolecrawl check "<Company>"` must say OK. It also refreshes the role's `Application Documents` note, so the new files are linked from the vault.
-6. Set the role's status to **Ready to apply**.
+| Step | What happens | Card |
+|---|---|---|
+| 1 | The role is researched in depth, if it hasn't been. Its `Application` note gets "What they want most": the four to six things the employer most wants, ranked, with your best evidence for each | Drafting |
+| 2 | The cover letter is drafted from the whole advert, that list, the company's profile, your `Evidence.md`, your own words and your `writing_guides` | Drafting |
+| 3 | Your master CV (`master_cv`) is tailored to the role | Drafting |
+| 4 | Both are saved as HTML in the role's folder and printed to PDF | Drafting |
+| 5 | They're checked (see [What the checks test](#what-the-checks-test)). A draft that fails is written again with the failures listed, up to twice | Drafting |
+| 6 | Passed | Ready to apply |
+| 6 | Still failing, or something stopped it | Draft failed |
 
-Form answers can go in `Form answers.md` in the same documents folder; it's linked from `Application Documents` too. Without `documents_dir`, the pipeline still finds and tracks roles, and the steps from 3 on are yours to do however you like.
+One role takes a few minutes. Several cards moved together are drafted at the same time, up to `draft_workers`.
+
+Then, with the card in **Ready to apply**:
+
+1. Open the role's `Application` note. Its Documents section links the PDFs, and its Log says what was checked and what to reread.
+2. Read "Used in the letter" at the top of "Reasons to want this job". The reasons are inferred from your settings and the research, so drop any that isn't true for you and edit the letter's HTML.
+3. Read both documents and change anything you wouldn't say.
+4. After editing the HTML, run `./rolecrawl check "<Company>"` so the PDFs are made again and checked.
+
+A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept, so you can fix them by hand and run `./rolecrawl check`, or move the card back to Generate to start again.
+
+Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read, so a redraft shows what the research and your settings produce on their own.
+
+Form answers can go in `Form answers.md` in the role's folder; it's listed under Documents too.
+
+### What you need
+
+| Thing | Setting | Why |
+|---|---|---|
+| A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its `<h2>` headings mark where the header ends |
+| Chromium or Chrome | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing |
+| Your writing guides | `writing_guides` | A voice profile and samples of your own writing. Without them a letter is correct and sounds like nobody |
+| A file of private values | `secrets_file` | Optional. Keeps something like a portfolio password out of the HTML: write `[password]` there, and the PDF gets the value |
 
 ## What goes in the letter
 
 One page, three to five short paragraphs, in this order:
 
-1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address"); otherwise the team. Match the company's tone, from the research's "Tone": "Hi Priya" and a friendly sign-off for an informal company, "Dear Priya" and "Kind regards" for a formal or regulated one.
-2. **Who you are.** Open with a sentence or two on what you do now and the role you're applying for. Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
-3. **Why them.** From the research's "How the letter could open", using only the reasons you confirmed. It's built from your `personal_values` and `personal_interests`, never from details of what you've done for this one company: what you share with them, said as a plain fact about you. Usually one or two sentences. When the research marks the match as close, it can run to three. A match is close only when what the company does or makes matches one of your `personal_interests` and its mission matches one of your `personal_values`: a line on its careers page doesn't count, because broad values fit almost any company. The extra sentences let your interest come across: more of what you care about, never more praise. Don't quote their website, tell them what their company does, or praise them. If no reason is true for you, leave this out.
-4. **What you'd bring.** One or two stories that match the advert's must-haves, each with a result from your evidence. Where the research shows a problem they're working on that your past work fits, offer that work as what you could bring ("I did something similar at…"), not as your reason for applying.
-5. **Gaps,** only where the research's "Gaps for the letter" says so: a must-have you don't have, in a sentence or two, with the nearest thing you've done and how you're closing it. Leave out the nice-to-haves you lack. Where you have the same kind of experience (another CMS where the advert says "ideally WordPress"), say what you've done, as a strength, rather than what you haven't. No apologies, and no "there are two things I don't have".
-6. **Close:** links, availability and a thank-you. Your right to work goes on the CV, not here.
+1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"); otherwise the team. Match the company's tone: "Hi Priya" and a friendly sign-off for an informal company, "Dear Priya" and "Kind regards" for a formal or regulated one.
+2. **Who you are and why them.** A sentence or two on what you do now and the role you're applying for. Leave your name out ("My name is", "I'm Sam"): it's already on the letter. Then the reason: one concrete fact about the company's product or the problem this team is working on, said in your own words and joined to your own work or interest, so it reads as why it matters to you. Never a quotation from their site, never their own description of themselves, never praise. A value on its own ("I value open communication") fits any company, so it only appears beside the fact that shows it. If no reason holds up, the letter says less.
+3. **What you'd bring.** The top three things under "What they want most", each answered with what you did, where, and what it changed, in the advert's own terms for skills and duties. Told at the level of the role and its outcome, not as a list of implementation details.
+4. **Gaps,** only where the research's "Gaps for the letter" says so. One of the top three that you lack is always answered: the nearest thing you've done and how you're closing it, in a sentence, with no apology. A nice-to-have you lack is left out. Where you have the same kind of experience (another CMS where the advert says "ideally WordPress"), say what you've done, as a strength.
+5. **Close:** where to see your work, availability and a thank-you. Your right to work goes on the CV, not here.
 
-Never ask about location, remote work, visas or the office in a letter: those are questions for the interview, and the research lists them under "Questions to ask them". `./rolecrawl check` fails a letter that asks.
+Never ask about location, remote work, visas or the office in a letter: those are questions for the interview, and the research lists them under "Questions to ask them". The check fails a letter that asks.
+
+### Why the letter answers the top three
+
+A letter can be well written and still miss the job. Requirements lists name tools, while the advert's opening often says what the job is for: a conversion problem, a migration, a team to lead. So the research ranks what the employer wants from the whole advert, and a second reading, separate from the one that wrote the letter, checks that each of the top three is answered with a specific piece of your work. A letter that leaves one out is drafted again.
 
 ### Where this comes from
 
@@ -36,6 +64,9 @@ UK careers services mostly agree on this shape. Each point below comes from at l
 |---|---|
 | Open with what you do now and why you're writing, not with your name | [Newcastle](https://ncl.ac.uk/careers/making-applications/applications/cover-letters/), [Scope](https://www.scope.org.uk/advice-and-support/writing-cover-letters), [Ben](https://ben.org.uk/how-we-help/for-me/articles/cover-letters/) |
 | Three to five short paragraphs, one side of A4 | [Ben](https://ben.org.uk/how-we-help/for-me/articles/cover-letters/), [York](https://www.york.ac.uk/students/work-volunteering-careers/apply/coverletters/) |
+| Say why this organisation in particular, and know what they do without repeating their website | [MIT CAPD](https://capd.mit.edu/resources/how-to-write-an-effective-cover-letter/), [Newcastle](https://www.ncl.ac.uk/careers/making-applications/applications/cover-letters/) |
+| Match the terms the employer uses in the advert, and back each statement with what you did and what happened | [National Careers Service](https://nationalcareers.service.gov.uk/careers-advice/covering-letter) |
+| Pick two or three things from the job description and give a specific example of each | [CU Boulder](https://www.colorado.edu/career/resumes-interviews/cover-letters) |
 | Their values in your own words, linked to your interests, and motivation in a sentence or two | [Purdue OWL](https://owl.purdue.edu/owl/job_search_writing/job_search_letters/cover_letters_1_quick_tips/showing_off_knowledge_of_company.html), [The Muse](https://www.themuse.com/advice/this-is-the-cover-letter-advice-everyone-misunderstands) |
 | Show enthusiasm through specifics, not declarations, with qualifications still the main part | [Robert Half](https://www.roberthalf.com/hk/en/insights/landing-job/how-to-show-enthusiasm-in-a-cover-letter), [The Muse](https://www.themuse.com/advice/how-to-show-youre-truly-excited-for-a-job-in-a-cover-letter-without-coming-off-desperate) |
 | People who fit a company's values tend to stay longer | [Kristof-Brown, Zimmerman and Johnson, 2005](https://leeds-faculty.colorado.edu/dahe7472/kristof%20zimmerman%202005.pdf) |
@@ -49,7 +80,9 @@ Career advisers also mostly agree on the gaps: lead with what you bring, don't a
 
 Employers now see many letters written by AI, and a letter that's only well tailored carries less weight than it did. What still stands out is what only you could have written. So:
 
-- Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./rolecrawl init` asks for them). The research uses them to find what you share with a company, and the pitch is the sample of your voice a letter should match: its sentence length, its words, its warmth.
+- Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./rolecrawl init` asks for them). The research uses them to find what you share with a company.
+- Point `writing_guides` at a voice profile and samples of your own writing. They are given to Claude with every draft, and nothing else does as much for how a letter sounds.
+- Give `Evidence.md` a line on what each project changed, even in words ("editors now publish without a developer"). A letter can only give a result your evidence has, and without one it falls back on describing how the work was done.
 - Mention an interest only where it connects to the company or the work. One true line is plenty.
 - Read the draft aloud and change anything you wouldn't say.
 
@@ -61,7 +94,7 @@ Employers now see many letters written by AI, and a letter that's only well tail
 
 ## Rules for every application
 
-Write your own rules down before the first draft, and give them to Claude with each request. Typical ones:
+Write your own rules down before the first draft, in a file listed in `writing_guides`. Typical ones:
 
 - Tools you've only tried, which must never be listed as experience.
 - How to word a skill you used on one project but not another.
@@ -70,14 +103,21 @@ Write your own rules down before the first draft, and give them to Claude with e
 
 Put the ones a pattern can catch in `claim_rules` and `doc_bans` in `config.toml`, so the checks enforce them.
 
-## What `check_docs.py` checks
+## What the checks test
+
+`./rolecrawl check "<Company>"` runs these, and so does every draft:
 
 - The CV and cover letter have `cv_pages` and `letter_pages` pages (2 and 1 by default).
-- None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a template placeholder left unfilled (`\[password\]`) or a punctuation mark you avoid.
+- None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a placeholder left unfilled or a punctuation mark you avoid.
 - The HTML hasn't changed since the PDF was rendered.
 - The cover letter asks nothing about location, remote work, visas or the office.
 - The CV states your `right_to_work`, if you set one (a warning).
-- The cover letter passes the technical-storyteller prose check. Long sentences show as a warning (`~`), not a failure.
+- The cover letter passes the technical-storyteller prose check, when the script is there (`prose_check`). Long sentences show as a warning (`~`), not a failure.
+
+A draft is also checked for two things only a new letter needs:
+
+- **It answers the advert.** A separate reading, by Claude with no part in writing it, says whether each of the top three things the employer wants is answered with a specific piece of your work, and whether the reason for applying would still be true with another company's name swapped in. Either fails the draft.
+- **It doesn't open like another of your letters.** A sentence in the first paragraph that another role's letter already uses fails the draft.
 
 Then the claim check, which `./rolecrawl claims "<Company>"` also runs on its own:
 

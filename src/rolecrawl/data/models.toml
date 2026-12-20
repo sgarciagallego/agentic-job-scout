@@ -1,0 +1,41 @@
+# What each Claude model costs on the Anthropic API, in US dollars for a million tokens, so a run can
+# add up what it spends and stop at monthly_budget in config.toml. Only the "api" backend is billed
+# this way. From https://platform.claude.com/docs/en/about-claude/pricing, read in December 2026:
+# check it when a model is added, and change your own copy of this file if a price moves.
+#
+# input: tokens sent. output: tokens written back, thinking included.
+# cache_write: tokens stored for reuse (the five-minute rate). cache_read: stored tokens used again.
+
+# A web search costs this much for each search, on top of its tokens.
+web_search = 0.01
+
+# Used for a model that isn't listed, so an unknown model is never counted as free.
+[models.default]
+input = 8.0
+output = 40.0
+cache_write = 10.0
+cache_read = 0.2
+
+[models."claude-haiku-5-5"]
+input = 0.1
+output = 0.5
+cache_write = 0.125
+cache_read = 0.01
+
+[models."claude-sonnet-5-5"]
+input = 2.0
+output = 10.0
+cache_write = 2.5
+cache_read = 0.1
+
+[models."claude-opus-5-5"]
+input = 4.0
+output = 20.0
+cache_write = 5.0
+cache_read = 0.2
+
+[models."claude-fable-5-2"]
+input = 8.0
+output = 40.0
+cache_write = 10.0
+cache_read = 0.2

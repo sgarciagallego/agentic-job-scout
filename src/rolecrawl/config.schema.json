@@ -283,6 +283,12 @@
       "description": "The lowest skills fit added to the tracker.",
       "default": "Medium"
     },
+    "monthly_budget": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "API only: US dollars of Claude use a month at which every call stops; 0 for no limit.",
+      "default": 0
+    },
     "max_research_per_run": {
       "type": "integer",
       "minimum": 0,
@@ -312,6 +318,37 @@
       "description": "API only: effort for research.",
       "default": ""
     },
+    "draft_model": {
+      "type": "string",
+      "description": "The model that drafts CVs and cover letters; empty means review_model.",
+      "default": ""
+    },
+    "draft_effort": {
+      "enum": [
+        "",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "API only: effort for drafting.",
+      "default": ""
+    },
+    "writing_guides": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Files that say how you write (a voice profile, samples, rules), given to Claude with every draft.",
+      "default": []
+    },
+    "draft_workers": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Roles drafted at the same time when you move several cards to Generate.",
+      "default": 3
+    },
     "vault": {
       "type": "string",
       "description": "Your Obsidian vault, or any folder for the notes."
@@ -328,6 +365,11 @@
     "master_cv": {
       "type": "string",
       "description": "Your full master CV, which tailored CVs start from; empty if you have none.",
+      "default": ""
+    },
+    "secrets_file": {
+      "type": "string",
+      "description": "A private TOML file of values kept out of your HTML, such as password = '...', filled in when a PDF is made.",
       "default": ""
     },
     "documents_dir": {
@@ -394,6 +436,11 @@
       "type": "string",
       "description": "Spelling for the cover letter prose check, such as en-GB or en-US.",
       "default": "en-GB"
+    },
+    "prose_check": {
+      "type": "string",
+      "description": "The technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code installed.",
+      "default": ""
     },
     "signature_phrases": {
       "type": "array",
@@ -544,6 +591,11 @@
       },
       "description": "Careers pages the run note reminds you to check by hand: name and url.",
       "default": []
+    },
+    "notify_url": {
+      "type": "string",
+      "description": "A web address that is sent a short JSON message when a run or a draft fails, such as a Home Assistant webhook.",
+      "default": ""
     },
     "keep_run_files_days": {
       "type": "integer",

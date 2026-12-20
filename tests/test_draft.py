@@ -1,0 +1,215 @@
+"""Tests for draft.py: a role's CV and cover letter drafted, checked and recorded, with Claude faked."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from rolecrawl import draft, llm, render, research, roles
+
+from .support import CFG
+
+MASTER = (
+    '<!doctype html>\n<html lang="en-GB">\n<head>\n<title>Alex Example, CV</title>\n<style>\nbody { font-size: 10pt; }\n'
+    '</style>\n</head>\n<body>\n<h1>Alex Example</h1>\n<p class="contact">Leeds</p>\n'
+    "<h2>Summary</h2>\n<p>Frontend engineer.</p>\n</body>\n</html>\n"
+)
+WANTS = """| # | What they want | Best evidence | Strength |
+|---|---|---|---|
+| 1 | "improve conversion in onboarding flows" | Signup rebuild at Acme | Partial |
+| 2 | "a strong product sensibility" | Calculator project | Strong |
+| 3 | "partner with design" | Design system work | Strong |
+| 4 | "product analytics" | None | Gap |
+"""
+LETTER = {
+    "plan": "conversion, product sense, design",
+    "greeting": "Hi team,",
+    "paragraphs": [
+        "I'm a frontend engineer applying for the console role, and your open component library is close to my own work.",
+        "At Acme I rebuilt signup. See [example.org/work](https://example.org/work) (password: [password]) & more.",
+    ],
+    "sign_off": "Best wishes,",
+    "reasons_used": ["Their open component library matches my design system work."],
+}
+
+
+class Pieces(unittest.TestCase):
+    def test_top_wants_are_the_first_three_rows_in_the_adverts_words(self) -> None:
+        note = roles.with_sections("# x\n", {roles.WANT: WANTS})
+        self.assertEqual(
+            draft.top_wants(note),
+            ['"improve conversion in onboarding flows"', '"a strong product sensibility"', '"partner with design"'],
+        )
+        self.assertEqual(draft.top_wants(roles.with_sections("# x\n", {roles.WANT: roles.NOT_PREPARED})), [])
+
+    def test_letter_text_becomes_safe_html_with_links_and_the_password_placeholder(self) -> None:
+        out = draft.linked("See [my work](https://example.org/a) (password: [password]) & <b>more</b>")
+        self.assertIn('<a href="https://example.org/a">my work</a>', out)
+        self.assertIn('<span class="todo">[password]</span>', out)
+        self.assertIn("&amp; &lt;b&gt;more", out)
+
+    def test_an_opening_another_letter_uses_fails(self) -> None:
+        first = "I'm a frontend engineer with six years of experience building accessible websites for charities."
+        self.assertEqual(len(draft.repeats([first + " I'd like to join Acme."], [first])), 1)
+        self.assertEqual(
+            draft.repeats(["I build design systems, and your open component library is why I'm writing."], [first]), []
+        )
+
+    def test_a_tailored_cv_cannot_bring_its_own_page_elements(self) -> None:
+        cfg = CFG | {"master_cv_path": None}
+        with self.assertRaises(draft.DraftError):
+            draft.cv_html(cfg, "Acme", "<script>x</script><h2>Summary</h2>")
+
+
+class WholeDraft(unittest.TestCase):
+    """One role drafted start to finish in a temporary vault, with Claude, the browser and the checks faked."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.folder = root / "Roles" / "Acme, Frontend Engineer"
+        self.folder.mkdir(parents=True)
+        (root / "CV.html").write_text(MASTER)
+        (root / "Evidence.md").write_text("# Evidence\n\nRebuilt signup at Acme.\n")
+        self.cfg = CFG | {
+            "roles_dir": root / "Roles",
+            "roles_folder": "J/Roles",
+            "apps_dir": None,
+            "master_cv_path": root / "CV.html",
+            "evidence_file": str(root / "Evidence.md"),
+            "writing_guides": [],
+        }
+        self.index = self.folder / "Index.md"
+        self.index.write_text('---\ncompany: "Acme"\nrole: "Frontend Engineer"\nstatus: "Drafting"\n---\n\n# Acme\n')
+        (self.folder / "Ad.md").write_text("# Acme\n\nImprove conversion in onboarding flows.\n")
+        (self.folder / "Application.md").write_text(
+            roles.application_note(self.cfg, self.folder.name, {roles.WANT: WANTS})
+        )
+        self.asked: list[str] = []
+
+    def claude(self, _rules: str, prompt: str, schema: dict[str, Any], **_: Any) -> dict[str, Any]:
+        """Stands in for llm.verdict: a letter, a CV or a coverage reading, by the schema asked for."""
+        if schema is draft.LETTER_SCHEMA:
+            self.asked.append("letter: " + prompt)
+            return LETTER
+        if schema is draft.CV_SCHEMA:
+            self.asked.append("cv: " + prompt)
+            return {"body_html": "<h2>Summary</h2>\n<p>Frontend engineer who improves conversion.</p>"}
+        self.asked.append("coverage: " + prompt)
+        return {"items": [{"want": "x", "answered": "Yes", "sentence": "y"}] * 3, "specific": True, "why_generic": ""}
+
+    def run_draft(self, checks: list[tuple[list[str], list[str]]]) -> draft.Outcome:
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=self.claude),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch.object(check_docs, "check", side_effect=checks),
+        ):
+            return draft.generate(self.cfg, self.folder)
+
+    def test_a_passing_draft_is_saved_recorded_and_moved_to_ready(self) -> None:
+        out = self.run_draft([([], ["Cover letter: 2 sentences over 30 words"])])
+        self.assertTrue(out.ok)
+        letter = (self.folder / "Alex Example - Cover letter (Acme).html").read_text()
+        cv = (self.folder / "Alex Example - Acme.html").read_text()
+        self.assertIn('<p class="contact">Leeds</p>', letter)  # the master CV's header and styles
+        self.assertIn("<p>Hi team,</p>", letter)
+        self.assertIn('<p class="sig">Best wishes,<br>Alex</p>', letter)
+        self.assertIn("improves conversion", cv)
+        self.assertNotIn("<h2>Summary</h2>\n<p>Frontend engineer.</p>", cv)
+        self.assertIn('status: "Ready to apply"', self.index.read_text())
+        note = (self.folder / "Application.md").read_text()
+        self.assertIn("- Their open component library matches my design system work.", note)
+        self.assertIn("every check passed, with 1 to reread", note.split("## Log")[1])
+        self.assertIn("Alex Example - Cover letter (Acme).html", note.split("## Documents")[1])
+
+    def test_the_letter_is_written_from_the_whole_advert_and_the_ranked_wants(self) -> None:
+        self.run_draft([([], [])])
+        letter_prompt = next(a for a in self.asked if a.startswith("letter"))
+        self.assertIn("Improve conversion in onboarding flows.", letter_prompt)
+        self.assertIn('"a strong product sensibility"', letter_prompt)
+        coverage = next(a for a in self.asked if a.startswith("coverage"))
+        self.assertIn('1. "improve conversion in onboarding flows"', coverage)
+        self.assertNotIn("product analytics", coverage)  # only the top three are held to
+
+    def test_a_failed_check_is_sent_back_and_only_that_document_is_redrafted(self) -> None:
+        out = self.run_draft([(["Cover letter: asks about location"], []), ([], [])])
+        self.assertTrue(out.ok)
+        kinds = [a.split(":")[0] for a in self.asked]
+        self.assertEqual(kinds, ["letter", "cv", "coverage", "letter", "coverage"])
+        second = [a for a in self.asked if a.startswith("letter")][1]
+        self.assertIn("The last draft failed these checks:\n- Cover letter: asks about location", second)
+
+    def test_a_draft_that_keeps_failing_goes_to_draft_failed_with_the_reason_logged(self) -> None:
+        out = self.run_draft([(["CV: 3 pages, expected 2"], [])] * draft.ATTEMPTS)
+        self.assertFalse(out.ok)
+        self.assertIn('status: "Draft failed"', self.index.read_text())
+        self.assertIn("CV: 3 pages, expected 2", (self.folder / "Application.md").read_text().split("## Log")[1])
+        self.assertTrue((self.folder / "Alex Example - Acme.html").exists())  # kept, to fix by hand
+
+    def test_an_error_mid_draft_is_written_where_you_will_see_it(self) -> None:
+        with mock.patch.object(draft, "draft", side_effect=draft.DraftError("no Chromium found")):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertEqual(out.bad, ["DraftError: no Chromium found"])
+        self.assertIn('status: "Draft failed"', self.index.read_text())
+        self.assertIn("the draft stopped: no Chromium found", (self.folder / "Application.md").read_text())
+
+    def test_your_own_move_during_a_draft_wins(self) -> None:
+        def moved(*_: Any) -> tuple[list[str], list[str]]:
+            self.index.write_text(self.index.read_text().replace('"Drafting"', "Not applying"))
+            return [], []
+
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=self.claude),
+            mock.patch.object(render, "to_pdf"),
+            mock.patch.object(check_docs, "check", side_effect=moved),
+        ):
+            draft.generate(self.cfg, self.folder)
+        self.assertIn("status: Not applying", self.index.read_text())
+
+    def test_an_earlier_draft_is_moved_aside_and_never_read(self) -> None:
+        old = self.folder / "Alex Example - Cover letter (Acme).html"
+        old.write_text("<p>An earlier letter, edited by hand.</p>")
+        self.run_draft([([], [])])
+        kept = list((self.folder / ".earlier-drafts").glob("*/Alex Example - Cover letter (Acme).html"))
+        self.assertEqual([p.read_text() for p in kept], ["<p>An earlier letter, edited by hand.</p>"])
+        self.assertFalse(any("An earlier letter" in a for a in self.asked))
+
+    def test_a_role_not_yet_researched_is_researched_first(self) -> None:
+        (self.folder / "Application.md").write_text(roles.application_note(self.cfg, self.folder.name))
+
+        def deep(name: str) -> Path:
+            path = self.folder / "Application.md"
+            path.write_text(roles.application_note(self.cfg, name, {roles.WANT: WANTS}))
+            return path
+
+        with mock.patch.object(research, "deep", side_effect=deep) as researched:
+            self.assertTrue(self.run_draft([([], [])]).ok)
+        researched.assert_called_once_with(self.folder.name)
+
+
+class Prompts(unittest.TestCase):
+    def test_the_deep_research_headings_are_the_notes_sections(self) -> None:
+        import re
+
+        from rolecrawl import files
+
+        body = files.prompt_file("research-deep", shipped=True)[1]
+        self.assertEqual(re.findall(r"(?m)^## (.+)$", body), [*roles.COMPANY_SECTIONS, *roles.PREPARED])
+
+    def test_the_drafting_prompts_fill_in(self) -> None:
+        from rolecrawl import files
+
+        letter = files.prompt("draft-letter", name="Alex", candidate="a frontend engineer", words="330")
+        self.assertIn("At most 330 words", letter)
+        self.assertIn("exactly 2 pages", files.prompt("draft-cv", name="Alex", candidate="x", pages="2"))
+        self.assertIn("Be strict.", files.prompt("draft-check"))
+        for field in draft.LETTER_SCHEMA["required"]:
+            self.assertIn(f"`{field}`", letter)

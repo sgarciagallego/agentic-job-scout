@@ -18,6 +18,11 @@ Two kinds of call, the same on both backends:
 On the API, both opt into server-side refusal fallbacks, so a request a safety classifier
 declines is re-run on the model Anthropic recommends instead of failing. The SDK retries
 rate limits and server errors itself.
+
+Every API answer's token counts are priced (data/models.toml) and added to usage.json in
+your state folder, by month. Once a month's total reaches `monthly_budget`, or Anthropic
+says the credit has run out, calls stop with a BudgetError, which ends the run instead of
+failing one advert at a time.
 """
 
 from __future__ import annotations
@@ -26,11 +31,14 @@ import copy
 import json
 import os
 import subprocess
+import threading
+from datetime import date
 from functools import cache
 from pathlib import Path
 from typing import Any
 
-from .common import config
+from . import files
+from .common import config, load_state, save_state
 
 # Short names kept from the `claude -p` days, so an old config still works.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
@@ -41,6 +49,78 @@ BLOCKED = ["glassdoor.com", "glassdoor.co.uk", "linkedin.com", "indeed.com", "in
 
 class ClaudeError(RuntimeError):
     """A call that came back without a usable answer."""
+
+
+class BudgetError(ClaudeError):
+    """No more calls this month: the budget is spent, or Anthropic says the credit has run out."""
+
+
+# What Anthropic's API says when the account, not the request, is the problem.
+OUT_OF_CREDIT = ("credit balance is too low", "reached your specified api usage limits", "enforced_spend_limit")
+_usage_lock = threading.Lock()
+
+
+def month() -> str:
+    return date.today().strftime("%Y-%m")
+
+
+def spent(when: str | None = None) -> float:
+    """US dollars of API use recorded for a month (this one by default)."""
+    log: dict[str, dict[str, float]] = load_state("usage.json", {})
+    return float(log.get(when or month(), {}).get("usd", 0.0))
+
+
+def cost(model: str, usage: Any) -> float:
+    """What one answer cost in US dollars, from its token counts and data/models.toml."""
+    ref = files.reference("models")
+    price = ref["models"].get(model) or ref["models"]["default"]
+
+    def n(field: str) -> int:
+        return int(getattr(usage, field, 0) or 0)
+
+    searches = int(getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0)
+    tokens = (
+        n("input_tokens") * price["input"]
+        + n("output_tokens") * price["output"]
+        + n("cache_creation_input_tokens") * price["cache_write"]
+        + n("cache_read_input_tokens") * price["cache_read"]
+    )
+    return float(tokens / 1_000_000 + searches * ref["web_search"])
+
+
+def record(model: str, usage: Any) -> None:
+    """Add one answer's tokens and cost to this month's total in usage.json."""
+    if usage is None:
+        return
+    with _usage_lock:
+        log = load_state("usage.json", {})
+        m = log.setdefault(month(), {"usd": 0.0, "calls": 0, "input_tokens": 0, "output_tokens": 0})
+        m["usd"] = round(m["usd"] + cost(model, usage), 6)
+        m["calls"] += 1
+        m["input_tokens"] += sum(
+            int(getattr(usage, f, 0) or 0)
+            for f in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        )
+        m["output_tokens"] += int(getattr(usage, "output_tokens", 0) or 0)
+        save_state("usage.json", log)
+
+
+def create(**request: Any) -> Any:
+    """One API request: refused when the month's budget is spent, and its cost recorded when it answers."""
+    budget = float(config().get("monthly_budget") or 0)
+    if budget and spent() >= budget:
+        raise BudgetError(
+            f"this month's API use has reached monthly_budget (${budget:.2f}). Calls start again next month, "
+            "or raise monthly_budget in config.toml."
+        )
+    try:
+        resp = client().beta.messages.create(**request)
+    except Exception as e:
+        if any(sign in str(e).lower() for sign in OUT_OF_CREDIT):
+            raise BudgetError(f"Anthropic stopped the request because the account is out of credit: {e}") from e
+        raise
+    record(str(request.get("model", "")), getattr(resp, "usage", None))
+    return resp
 
 
 @cache
@@ -150,20 +230,32 @@ def _check(resp: Any) -> None:
 
 
 def verdict(
-    rules: str, prompt: str, schema: dict[str, Any], *, model: str, context: str = "", effort: str | None = None
+    rules: str,
+    prompt: str,
+    schema: dict[str, Any],
+    *,
+    model: str,
+    context: str = "",
+    effort: str | None = None,
+    max_tokens: int = 16000,
+    timeout: float = 240,
 ) -> dict[str, Any]:
-    """One structured answer: the response is JSON matching `schema`."""
+    """One structured answer: the response is JSON matching `schema`.
+
+    `context` is cached on the API, so put what stays the same between calls there (the
+    evidence, the writing guides) and what changes in `prompt`.
+    """
     if backend() == "claude-code":
         args = ["--model", model, "--tools", "", "--system-prompt", rules]
         full = f"{context}\n\n{prompt}" if context else prompt
-        return _claude_code(args, full, schema, timeout=240)  # type: ignore[return-value]
+        return _claude_code(args, full, schema, timeout=timeout)  # type: ignore[return-value]
     opts = _options(model, effort)
     opts["output_config"] = {
         **opts.get("output_config", {}),
         "format": {"type": "json_schema", "schema": strict(schema)},
     }
-    resp = client().beta.messages.create(
-        max_tokens=16000,
+    resp = create(
+        max_tokens=max_tokens,
         system=_system(rules, context),
         messages=[{"role": "user", "content": prompt}],
         **opts,
@@ -213,9 +305,7 @@ def research(
     nudged = False
     for _ in range(12):  # resumes after pause_turn, plus one reminder to submit
         extra: dict[str, Any] = {"container": container} if container else {}
-        resp = client().beta.messages.create(
-            max_tokens=max_tokens, system=_system(rules), tools=tools, messages=messages, **opts, **extra
-        )
+        resp = create(max_tokens=max_tokens, system=_system(rules), tools=tools, messages=messages, **opts, **extra)
         _check(resp)
         if getattr(resp, "container", None):
             container = resp.container.id

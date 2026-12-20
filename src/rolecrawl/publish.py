@@ -59,9 +59,12 @@ def frontmatter_block(props: dict[str, Any]) -> list[str]:
 
 
 def known_roles(cfg: Config) -> set[str]:
-    """Company|title keys and advert URLs of every role already in the vault."""
+    """Company|title keys and advert URLs of every role already in the vault, archived ones included.
+
+    A role you passed on stays known, so it isn't added again when its advert is edited.
+    """
     known = set()
-    for p in roles.index_notes(cfg):
+    for p in roles.index_notes(cfg, archived=True):
         text = p.read_text()
         known.add(key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}))
         if advert := frontmatter(text, "advert"):
@@ -399,6 +402,36 @@ def write_run_note(
     p: Path = cfg["runs_dir"] / f"{today()}.md"
     p.write_text("\n".join(lines))
     return p
+
+
+def write_status(cfg: Config, added: int, when: str, spent: float | None = None) -> Path:
+    """Write Status.md beside the tracker: when the last run finished and what it added.
+
+    A notification can fail to arrive. A date here that is days old says the runs have
+    stopped, in the place you already look. `spent` is the month's API use, on that backend.
+    """
+    lines = [
+        "---",
+        "tags:",
+        "  - job-status",
+        "---",
+        "",
+        "# Job search status",
+        "",
+        f"- **Last run:** {when}, {added} role{'s' if added != 1 else ''} added",
+    ]
+    if spent is not None:
+        budget = float(cfg.get("monthly_budget") or 0)
+        limit = f" of ${budget:.2f}" if budget else ""
+        lines.append(f"- **Claude API this month:** ${spent:.2f}{limit}")
+    lines += [
+        "",
+        f"If the last run is older than your schedule says ({', '.join(cfg['run_times'])}), the runs have stopped.",
+        "",
+    ]
+    path: Path = cfg["tracker_dir"] / "Status.md"
+    path.write_text("\n".join(lines))
+    return path
 
 
 def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:

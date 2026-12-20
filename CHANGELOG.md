@@ -4,6 +4,14 @@ Notable changes to agentic-job-scout, newest first. Versions follow [Semantic Ve
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.1.0](https://github.com/sgarciagallego/rolecrawl/compare/v4.0.1...v4.1.0) (2026-12-20)
+
+
+### Added
+
+* **draft:** serve documents from a server, re-check a draft you edit, and draft from your own notes ([aec3f53](https://github.com/sgarciagallego/rolecrawl/commit/aec3f53d24f3c8bd966170318287aaf8b69747ff))
+* **draft:** serve documents from a server, re-check a draft you edit, and draft from your own notes ([ef0a4c9](https://github.com/sgarciagallego/rolecrawl/commit/ef0a4c97a329c67d89944d6daccea347afb508ef))
+
 ## [4.0.1](https://github.com/sgarciagallego/rolecrawl/compare/v4.0.0...v4.0.1) (2026-12-20)
 
 

@@ -2,86 +2,99 @@
 
 For setup on your own computer, see the [README](../README.md). This page is for a machine that is always on, so the daily run and the board don't depend on your computer being awake.
 
-On a server, one container does both jobs: `rolecrawl watch --runs` starts the daily run at `run_times` and acts when you move a card. It uses the Anthropic API, so it needs no Claude Code login.
+One container does both jobs: `rolecrawl watch --runs` starts the daily run at `run_times` and acts when you move a card.
 
 ## What you need
 
 | Thing | Why |
 |---|---|
-| Docker with Compose | The image carries Python, the Anthropic SDK, Chromium (for PDFs), poppler and Node |
-| An Anthropic API key | `claude_backend = "api"`. See [Spend](#spend) before the first run |
+| Docker with Compose | The image carries Python, Chromium (for PDFs), poppler and Node |
+| Claude | An Anthropic API key, or a token for your Claude subscription. See [Claude on a server](#claude-on-a-server) |
 | Your vault as real files on the server | rolecrawl reads and writes Markdown files. See [The vault](#the-vault) |
-| Your profile files | `Evidence.md`, your master CV with its fonts, and your writing guides |
+
+## Quick start
+
+1. **Make a folder for it and get the code.** Your settings and data live in this folder, beside the clone, not in it.
+
+   ```sh
+   mkdir ~/rolecrawl && cd ~/rolecrawl
+   git clone https://github.com/sgarciagallego/rolecrawl.git src
+   cp src/deploy/compose.yaml .
+   cp src/deploy/.env.example .env && chmod 600 .env
+   mkdir -p config profile data documents
+   ```
+
+2. **Edit `.env`:** your vault's folder, your time zone, and how to reach Claude. Each line has a comment.
+
+3. **Build the image and run the setup.** It asks the same questions as on a desktop. Answer with paths as the container sees them (the table below): `/vault` for the notes, `/profile` for your evidence and master CV.
+
+   ```sh
+   docker compose build
+   docker compose run --rm rolecrawl init
+   ```
+
+4. **Fill in your evidence and master CV** in `profile/`. Setup creates a template of each.
+
+5. **Try the pipeline on ten adverts,** then start it.
+
+   ```sh
+   docker compose run --rm rolecrawl run --no-discover --limit 10
+   docker compose up -d
+   ```
+
+6. **Move one card to Generate** in Obsidian and watch it go through Drafting to Ready to apply. `docker compose logs -f` shows each thing the watcher does.
 
 ## Folders
 
-Keep everything for the deployment in one folder, such as `~/docker/rolecrawl/`:
-
-| Folder on the server | In the container | Holds |
+| Folder beside `compose.yaml` | In the container | Holds |
 |---|---|---|
 | `config/rolecrawl/` | `/config/rolecrawl/` | `config.toml`, and `secrets.toml` if you use one |
-| `profile/` | `/profile/` (read-only) | `Evidence.md`, the master CV and its `fonts/`, your writing guides, `prose-check.mjs` |
+| `profile/` | `/profile/` (read-only) | Your master CV and its `fonts/`, and anything else your settings point at, such as writing guides |
 | `data/` | `/data/` | Everything rolecrawl saves: boards, verdicts, seen adverts, spend, logs. Back this up |
-| your vault's folder | `/vault/` | The notes |
-| `.env` | environment | `ANTHROPIC_API_KEY=...`, readable by you alone (`chmod 600`) |
+| `VAULT_DIR` in `.env` | `/vault/` | The notes |
+| `documents/` | `/documents/` | Drafted documents, if you set `documents_dir = "/documents"`. See [Documents](#documents) |
+| `.env` | environment | Your key or token, time zone and vault path. Private: `chmod 600` |
 
-## The compose file
+The container runs as user 1000. If the owner of the vault's folder has another ID (`id` shows yours), set `PUID` and `PGID` in `.env` before building, or the notes it writes won't be yours.
 
-```yaml
-services:
-  rolecrawl:
-    build:
-      context: ./src # a clone of this repository
-    image: rolecrawl:local
-    container_name: rolecrawl
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      - TZ=Europe/London # run_times are read in this time zone
-    volumes:
-      - ./config:/config
-      - ./profile:/profile:ro
-      - ./data:/data
-      - /path/to/your/vault:/vault
-    extra_hosts:
-      - host.docker.internal:host-gateway # only if notify_url points at this server
-```
+Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`: point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
-The container runs as user 1000. If the owner of the vault's folder has another ID, build with `--build-arg UID=... --build-arg GID=...`, or the notes it writes won't be yours.
+## Settings on a server
 
-## Settings that differ on a server
-
-Copy your `config.toml` across, then change these:
-
-| Setting | Value on the server |
+| Setting | Value |
 |---|---|
-| `claude_backend` | `"api"` |
-| `review_model`, `research_model`, `draft_model` | Full model IDs or the short names, as before |
-| `monthly_budget` | A number of dollars. Don't leave it at 0 |
+| `claude_backend` | `"api"` or `"claude-code"`, to match `.env` |
+| `monthly_budget` | On the API, a number of dollars. Don't leave it at 0 |
 | `vault` | `"/vault"` |
-| `evidence_file`, `master_cv` | Paths under `/profile/` |
-| `writing_guides`, `prose_check` | Paths under `/profile/` |
+| `evidence_file`, `master_cv` | Paths under `/profile/`, or under `/vault/` |
+| `writing_guides`, `prose_check` | Paths under `/profile/` or `/vault/` |
 | `secrets_file` | `"/config/rolecrawl/secrets.toml"`, if you use one |
-| `documents_dir` | `""`, so drafts are saved in each role's folder in the vault and reach your other devices |
-| `notify_url` | See [Alerts](#alerts) |
+| `documents_dir`, `documents_url` | See [Documents](#documents) |
+| `notify_url`, `heartbeat_url` | See [Alerts](#alerts) |
 
-`run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` isn't used in a container.
+`run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` isn't used in a container. After changing `config.toml`, run `docker compose restart rolecrawl`.
 
-## First start
+## Claude on a server
 
-1. Check the settings without starting anything: `docker compose run --rm rolecrawl init --defaults`. It lists what's missing.
-2. Try the pipeline on ten adverts: `docker compose run --rm rolecrawl run --no-discover --limit 10`.
-3. Start it: `docker compose up -d`. `docker compose logs -f` shows each look that does something.
-4. Move one card to Generate in Obsidian and watch it go through Drafting to Ready to apply.
+| | Anthropic API | Claude subscription |
+|---|---|---|
+| In `config.toml` | `claude_backend = "api"` | `claude_backend = "claude-code"` |
+| In `.env` | `ANTHROPIC_API_KEY=...` | `CLAUDE_CODE_OAUTH_TOKEN=...` and `CLAUDE_CODE=1` |
+| Where it comes from | The Claude Console | `claude setup-token`, run on a computer where you're signed in to Claude Code |
+| Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
+| Lasts | Until you revoke the key | [A year](https://code.claude.com/docs/en/authentication): renew it with `claude setup-token` |
+
+`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. When Claude can't be reached (a token that has expired, a usage limit, a spent budget), the run stops with the reason, cards wait in Generate, and you get one alert.
 
 ## Moving from your own computer
 
 Do these in order, so no advert is reviewed twice and two machines never write to the vault at once:
 
-1. On your computer, stop the schedule: `./rolecrawl schedule --off`.
-2. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the boards your runs found and every advert already seen.
-3. If you kept drafts in `documents_dir`, copy each role's files into its folder in the vault.
-4. Start the container and check the next scheduled run in `Status.md`, beside the tracker.
+1. On your computer, stop the schedule and the watcher: `./rolecrawl schedule --off`.
+2. Follow the [quick start](#quick-start) on the server as far as building the image, but copy your `config.toml` to `config/rolecrawl/` instead of running the setup, and change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
+3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the boards your runs found and every advert already seen.
+4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
+5. Start the container and check the next scheduled run in `Status.md`, beside the tracker.
 
 Keep the old schedule off. To go back, stop the container before turning it on again.
 
@@ -134,31 +147,13 @@ There are two places a drafted CV and cover letter can live on a server:
 | The role's folder in the vault | `documents_dir = ""` | Your sync tool, on every device | Reading PDFs offline in Obsidian. A copy sits on each device, and Obsidian can't display the HTML |
 | A folder on the server, outside the vault | `documents_dir` and `documents_url` | A browser, over your home network or VPN | One copy, on the server. PDF and HTML both open in any browser |
 
-For the second, mount a folder into the container as `/documents`, set `documents_dir = "/documents"`, and serve the same folder read-only with a small web server. Set `documents_url` to its address, and each role's `Application` note links there.
+For the second, set `documents_dir = "/documents"` in `config.toml`, and start the small web server that ships in `compose.yaml`:
 
-```yaml
-  documents:
-    image: nginx:1.29-alpine # pin a version
-    container_name: rolecrawl-documents
-    restart: unless-stopped
-    ports:
-      - "8085:80" # reachable on your home network and VPN only: don't forward it from your router
-    volumes:
-      - /path/to/documents:/usr/share/nginx/html:ro
-      - ./documents.conf:/etc/nginx/conf.d/default.conf:ro
+```sh
+docker compose --profile documents up -d
 ```
 
-`documents.conf` turns on a plain listing and nothing else:
-
-```nginx
-server {
-    listen 80;
-    root /usr/share/nginx/html;
-    charset utf-8;
-    autoindex on;
-    add_header X-Robots-Tag "noindex, nofollow" always;
-}
-```
+It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), as a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
 A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it; put it behind your reverse proxy with an access list if that matters.
 
@@ -208,4 +203,10 @@ An alert can only tell you about a failure that rolecrawl is running to notice. 
 
 ## Updating
 
-`git pull` in the clone, then `docker compose up -d --build`. Read the release notes first: a breaking change says what to run, and it's run the same way, with `docker compose run --rm rolecrawl init`.
+```sh
+git -C src pull
+docker compose build
+docker compose up -d
+```
+
+Read the [release notes](../CHANGELOG.md) first. After a breaking change (a new major version), run `docker compose run --rm rolecrawl init` before `up`: it shows what it will convert, backs it up and asks.

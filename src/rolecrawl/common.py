@@ -160,11 +160,23 @@ def job_id(job: Job) -> str:
     return hashlib.sha1(job["url"].encode(), usedforsecurity=False).hexdigest()[:16]
 
 
+def _place_words() -> re.Pattern[str]:
+    """Words in a title that say where a role is, not what it is: every country and region in data/places.toml."""
+    from . import places  # here: places reads its reference file, which most callers of this module never need
+
+    names = [p for c in places.COUNTRIES.values() for p in c["places"]]
+    names += [t for terms in places.REGIONS.values() for t in terms] + places.ANYWHERE + ["remote", "EU"]
+    return re.compile(r"\b(" + "|".join(sorted({re.escape(n.lower()) for n in names}, key=len, reverse=True)) + r")\b")
+
+
+_PLACE_WORDS = _place_words()
+
+
 def key(job: Job) -> str:
     """Company and title, normalised, to catch the same role posted on several boards."""
 
     def norm(s: str | None) -> str:
-        s = re.sub(r"\(.*?\)|\b(uk|remote|emea|europe|united kingdom)\b", " ", (s or "").lower())
+        s = _PLACE_WORDS.sub(" ", re.sub(r"\(.*?\)", " ", (s or "").lower()))
         return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"

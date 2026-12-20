@@ -68,7 +68,7 @@ A letter can be well written and still miss the job. Requirements lists name too
 
 ### Where this comes from
 
-UK careers services mostly agree on this shape. Each point below comes from at least one of them:
+This is the shape UK careers services mostly agree on, and the defaults follow it. Conventions differ elsewhere (length, formality, what goes in the header): change `prompts/draft-letter.md` to suit where you apply ([customising](customising.md)). Each point below comes from at least one of them:
 
 | Point | Sources |
 |---|---|

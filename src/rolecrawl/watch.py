@@ -12,7 +12,8 @@ Index note. This reads every Index note's status every couple of seconds and act
 - Generate: the card moves to Drafting, the CV and cover letter are drafted and checked
   (draft.py), and it moves to Ready to apply, or to Draft failed with the reason in the role's
   Application note. Several cards are drafted at once, up to `draft_workers`.
-- Not applying: the role's folder moves to Archive/, beside Roles/. It leaves the board, and
+- Not applying: after a minute, so a slip can be dragged back, the role's folder moves to
+  Archive/, beside Roles/. It leaves the board, and
   is still remembered, so it isn't found again and still counts in the calibration report.
   `./rolecrawl restore "<Company>"` brings one back.
 
@@ -41,11 +42,15 @@ from pathlib import Path
 from . import draft, files, notify, roles, ui
 from .common import LOGS, Config, config, load_state, save_state, setup_logging
 from .liveness import frontmatter
+from .publish import write_watcher_status
 from .schedule import day_list
 
 log = logging.getLogger("watch")
 POLL = 2.0  # seconds between looks at the board
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
+ARCHIVE_AFTER = (
+    60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
+)
 PAUSE = 30 * 60  # how long to hold new drafts after Claude couldn't be reached, before trying one again
 GENERATE, DRAFTING, NOT_APPLYING = "Generate", "Drafting", "Not applying"
 
@@ -62,6 +67,10 @@ class Watcher:
         self.run: subprocess.Popen[bytes] | None = None
         self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
+        self.waiting = ""  # why drafting is paused, for the status note
+        self.shown: tuple[tuple[str, ...], str] | None = (
+            None  # what Status.md last said, so it's written on change only
+        )
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting by a watcher that was stopped mid-draft."""
@@ -100,7 +109,16 @@ class Watcher:
         self.finished()
         if self.runs:
             self.daily_run()
+        self.show()
         return clean
+
+    def show(self) -> None:
+        """Keep Status.md saying what is being drafted, written only when that changes."""
+        waiting = self.waiting if time.time() < self.paused_until else ""
+        now = (tuple(sorted(self.drafting)), waiting)
+        if now != self.shown:
+            self.shown = now
+            write_watcher_status(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), list(now[0]), waiting)
 
     def card(self, index: Path, now: float) -> None:
         """Act on one card: draft it, archive it, or check a draft you edited."""
@@ -113,7 +131,8 @@ class Watcher:
                 log.info("drafting %s", name)
                 self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
         elif status == NOT_APPLYING:
-            log.info("archived %s", roles.archive(self.cfg, index.parent).name)
+            if now - index.stat().st_mtime >= ARCHIVE_AFTER:
+                log.info("archived %s", roles.archive(self.cfg, index.parent).name)
         else:
             self.edited_drafts(index.parent, now)
 
@@ -151,6 +170,7 @@ class Watcher:
                         f"{out.paused} Cards in Generate stay there and are drafted once that's fixed.",
                     )
                 self.paused_until = time.time() + PAUSE
+                self.waiting = out.paused
             elif out.ok:
                 log.info("%s is ready to apply", name)
             else:

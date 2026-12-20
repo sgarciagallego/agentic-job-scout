@@ -33,7 +33,8 @@ Read the page for the area first. Each one gives the standard it follows and its
 | Prompts, reference lists, where files live | [docs/customising.md](docs/customising.md) |
 | A pipeline stage (discover, collect, gate, review, pay, publish), the board, the watcher, role notes | [docs/how-it-works.md](docs/how-it-works.md) |
 | CV and cover letter drafting or checks | [docs/applications.md](docs/applications.md) |
-| The container image or running on a server | [docs/deployment.md](docs/deployment.md) |
+| The container image or running on a server | [docs/deployment.md](docs/deployment.md), [docs/vault-sync.md](docs/vault-sync.md) |
+| Notifications and the status note | [docs/alerts.md](docs/alerts.md) |
 
 ## Boundaries
 

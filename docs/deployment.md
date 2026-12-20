@@ -26,7 +26,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 2. **Edit `.env`:** your vault's folder, your time zone, and how to reach Claude. Each line has a comment.
 
-3. **Build the image and run the setup.** It asks the same questions as on a desktop. Answer with paths as the container sees them (the table below): `/vault` for the notes, `/profile` for your evidence and master CV.
+3. **Get the image and run the setup.** To pull a published image instead of building, set `ROLECRAWL_IMAGE` in `.env` and replace `docker compose build` with `docker compose pull`. It asks the same questions as on a desktop. Answer with paths as the container sees them (the table below): `/vault` for the notes, `/profile` for your evidence and master CV.
 
    ```sh
    docker compose build
@@ -84,7 +84,7 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 | Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
 | Lasts | Until you revoke the key | [A year](https://code.claude.com/docs/en/authentication): renew it with `claude setup-token` |
 
-`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. When Claude can't be reached (a token that has expired, a usage limit, a spent budget), the run stops with the reason, cards wait in Generate, and you get one alert.
+`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. When Claude can't be reached (a token that has expired, a usage limit, a spent budget), the run stops with the reason, cards wait in Generate, and you get one alert.
 
 ## Moving from your own computer
 
@@ -108,35 +108,7 @@ rolecrawl needs the vault as a folder of Markdown files on the server. How it ge
 | Obsidian Sync | Obsidian's headless client keeps a folder in step ([obsidian.md/help/sync/headless](https://obsidian.md/help/sync/headless)) |
 | Self-hosted LiveSync | The notes are in CouchDB as chunks, not files, so something must mirror them to a folder. See below |
 
-### Self-hosted LiveSync
-
-The plugin's author publishes a command-line client built from the same code, with a `daemon` command that keeps a folder and the database in step in both directions ([its README](https://github.com/vrtmrz/obsidian-livesync/blob/main/src/apps/cli/README.md)). Run it as its own container, sharing the vault's folder with rolecrawl. Don't read or write the CouchDB documents directly: the format is not a stable interface, and with encryption on it can't be written by hand.
-
-A second writer on your vault can damage every device at once, because deletions sync too. The client is young and has had bugs that deleted files. Before pointing it at your real database:
-
-1. Back up: replicate the database to a second one in CouchDB, and keep a copy of the vault's folder from a device.
-2. Point the client at the copy, not the original, and at an empty folder.
-3. Check each of these against the copy:
-
-   | Check | Why |
-   |---|---|
-   | Your setup URI works with your encryption and path obfuscation settings | It shares the plugin's code, but confirm it |
-   | A note edited on your phone changes on the server, and how long it takes | This is the delay before a moved card is seen |
-   | A new folder with several files written at once reaches Obsidian | rolecrawl creates a folder per role; an earlier version missed files in new folders |
-   | Files arrive with their contents, not empty | An open issue reports empty files |
-   | Restarting the client several times deletes nothing | An earlier version marked present files as deleted at start-up |
-   | A note edited on two sides at once | See which side wins and whether a conflict is reported |
-
-   Three things that showed up when this was set up for real:
-
-   - **A container may not reach your public sync address.** Point the client at CouchDB's own address on the Docker network instead (`http://couchdb:5984`), with `remote-set`.
-   - **A copy made by CouchDB replication won't decrypt** until you also copy the `_local/obsidian_livesync_sync_parameters` document, which replication leaves behind. It holds the encryption salt.
-   - **The real database refuses a new device at first** ("The remote database is locked and this device is not yet accepted"). That is LiveSync's normal handling of an unknown device. Run `fetch --force --write-settings` into an empty folder, then start the daemon.
-
-4. Pin the image to a version close to your plugin's. Don't use `latest`, and don't restart it automatically without limit: its start-up check stops when many files look missing, and a restart loop would get past that.
-5. Limit it to the tracker's folder if its ignore file allows, so a fault can't reach the rest of your vault.
-
-rolecrawl is written to sit beside a sync tool: it waits until a note has been still for three seconds, writes each new note once, changes one property at a time, and never rewrites what you've typed.
+For Self-hosted LiveSync, [Syncing a LiveSync vault to a server](vault-sync.md) has the steps, and the checks to make against a copy of your database before a second writer goes near the real one.
 
 ## Documents
 
@@ -173,39 +145,13 @@ If your Claude plan includes monthly API credit, claim it in your Claude account
 
 ## Alerts
 
-`notify_url` is sent one JSON message when something needs you: `{"title": "...", "message": "...", "text": "title: message"}`. What that covers is listed under [Alerts](how-it-works.md#alerts-notifypy).
-
-| Service | Set `notify_url` to | Notes |
-|---|---|---|
-| [ntfy](https://docs.ntfy.sh/publish/) | `https://ntfy.sh/your-topic?tpl=yes&t={{.title}}&m={{.message}}` | The template turns the JSON into a title and a message. Pick a topic name nobody could guess, or use your own ntfy server |
-| Home Assistant | `http://your-server:8123/api/webhook/a-long-random-string` | With the automation below |
-| A chat webhook in the Slack style | The webhook's address | It reads `text` |
-
-A Home Assistant automation with a webhook trigger and a notify action:
-
-```yaml
-alias: Job search alert
-triggers:
-  - trigger: webhook
-    webhook_id: a-long-random-string
-    allowed_methods: [POST]
-    local_only: true
-actions:
-  - action: notify.mobile_app_your_phone
-    data:
-      title: "{{ trigger.json.title }}"
-      message: "{{ trigger.json.message }}"
-```
-
-Find your phone's notify action under Developer tools, Actions: it's named after the device, and a wrong name fails without a notification. Home Assistant's automation format changes between versions, so build the automation in its editor if this doesn't load as written. The webhook's ID is the only secret, so make it long.
-
-An alert can only tell you about a failure that rolecrawl is running to notice. For the runs themselves stopping (the server is off, the container is gone), set `heartbeat_url` to a check at a monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/): it expects a fetch after each run and tells you when one doesn't come. `Status.md`, beside the tracker, shows the same thing if you look.
+Set `notify_url` to be told when something needs you, and `heartbeat_url` to be told when the runs themselves stop. [Alerts](alerts.md) has what each is sent and a recipe for ntfy, Home Assistant, chat webhooks and Healthchecks.io.
 
 ## Updating
 
 ```sh
 git -C src pull
-docker compose build
+docker compose build # or: docker compose pull, with ROLECRAWL_IMAGE set
 docker compose up -d
 ```
 

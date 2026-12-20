@@ -10,7 +10,8 @@ services:
         CLAUDE_CODE: ${CLAUDE_CODE:-0}
         UID: ${PUID:-1000}
         GID: ${PGID:-1000}
-    image: rolecrawl:local
+    # ROLECRAWL_IMAGE in .env names a published image to pull. Left unset, the image is built from ./src.
+    image: ${ROLECRAWL_IMAGE:-rolecrawl:local}
     container_name: rolecrawl
     restart: unless-stopped
     env_file: .env

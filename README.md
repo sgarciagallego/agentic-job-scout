@@ -22,7 +22,8 @@ More detail lives in `docs/`:
 - [`docs/applications.md`](docs/applications.md): drafting an application, the rules every application follows, and what the checks test.
 - [`docs/configuration.md`](docs/configuration.md): every setting in `config.toml`, in plain words.
 - [`docs/customising.md`](docs/customising.md): changing the prompts, reference lists and templates for yourself.
-- [`docs/deployment.md`](docs/deployment.md): running it in a container on a server that's always on.
+- [`docs/deployment.md`](docs/deployment.md): running it in a container on a server that's always on, with [`docs/vault-sync.md`](docs/vault-sync.md) for a vault synced by Self-hosted LiveSync.
+- [`docs/alerts.md`](docs/alerts.md): being told when a run stops or a draft needs you.
 
 <a id="how-it-works"></a>
 
@@ -134,7 +135,7 @@ For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip inst
    | You move a card to | What happens |
    |---|---|
    | Generate | It moves to Drafting while the role is researched in depth and its CV and cover letter are drafted and checked, then to Ready to apply. If a check still fails after two more attempts, it moves to Draft failed, with the reason in the role's `Application` note |
-   | Not applying | The role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason. `./rolecrawl restore "<Company>"` brings it back |
+   | Not applying | After a minute, the role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason. `./rolecrawl restore "<Company>"` brings it back |
 
 4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [`docs/applications.md`](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
@@ -254,33 +255,7 @@ tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run d
 
 ## 🧑‍💻 Development
 
-`.venv/` isn't tracked. Nothing you or the pipeline write lives in the project: your settings and data are in the XDG folders described under [Where your files live](docs/customising.md#where-your-files-live). Tests save to a temporary folder instead.
-
-```sh
-python3 -m unittest                          # rules and helpers, instant
-ROLECRAWL_REVIEW=1 python3 -m unittest    # also Claude's verdicts on the golden cases (a minute, uses your login)
-ruff check . && ruff format --check .        # lint and format
-mypy                                         # type check, strict (settings in pyproject.toml)
-```
-
-Git hooks run Ruff, mypy, the JSON and TOML checks and the tests before each commit, and check the commit message follows [Conventional Commits](https://www.conventionalcommits.org/) with commitlint's standard rules (`fix(gate): …`, `feat: …`, `docs: …`). GitHub Actions runs the same checks on every push and pull request, on Python 3.12 to 3.15, and installs the wheel to check it works outside a clone. Set the hooks up once:
-
-```sh
-sudo dnf install ruff python3-mypy pre-commit   # or: pip install ruff mypy pre-commit
-pre-commit install
-```
-
-- **VS Code:** open the folder and accept the recommended extensions (Ruff and Mypy Type Checker). `.vscode/settings.json` turns off Pylance's own type checks, so the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
-- **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
-- **Style:** PEP 8 and PEP 257, type hints on every function, `logging` for diagnostics, and `ui.py` for what a person reads (see [Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
-- **Standards:** [docs/development/standards.md](docs/development/standards.md) lists the standard each part follows and what enforces it.
-- **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK) and the shipped prompts and lists, never your own, so they give the same results on any machine.
-- **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
-- **After changing a rule or the review prompt,** run both test commands.
-- **When the pipeline gets a role wrong,** add the listing from `~/.cache/rolecrawl/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
-- **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for security problems. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
-- **Layout:** the code is one package in `src/rolecrawl/` (the src layout), with `cli.py` mapping each `./rolecrawl` command to a module. `./rolecrawl` only puts `src/` on the import path, so nothing needs installing to run or test it.
-- **To add a company,** add its board to `~/.local/share/rolecrawl/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
+To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the set-up, the checks and how to make a change. [AGENTS.md](AGENTS.md) holds the conventions, for people and coding agents alike, and [CHANGELOG.md](CHANGELOG.md) lists what changed in each version. Report a security problem as [SECURITY.md](SECURITY.md) describes.
 
 <a id="data-sources-and-terms"></a>
 

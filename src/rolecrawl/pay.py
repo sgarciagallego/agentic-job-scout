@@ -3,9 +3,9 @@
 In order:
 1. pay stated in the listing (including Greenhouse and Ashby pay fields);
 2. the same company's other adverts that state pay, from this run's listings;
-3. for frontend roles, for candidates in the UK paid in pounds only: the UK market rate for the job title
-   from ITJobsWatch (permanent adverts, last 6 months), matched on seniority and React
-   vs general frontend. This is a market figure, not the company's, and says so.
+3. where published salary data covers your country and currency (data/market-pay.toml: so far the UK,
+   from ITJobsWatch): the market rate for the kind of role, by its title and seniority. This is a
+   market figure, not the company's, and says so.
 
 Figures are in the pay currency from config.toml (see data/places.toml).
 
@@ -22,16 +22,14 @@ import time
 import urllib.parse as up
 from typing import Any
 
-from . import places
+from . import files, places
 from .common import Config, Job, get, load_state, save_state
 from .gate import amounts, pay_range
+from .settings import matcher
 
-PAGES = {
-    ("senior", "react"): "senior react developer",
-    ("mid", "react"): "react developer",
-    ("senior", "frontend"): "senior front-end developer",
-    ("mid", "frontend"): "front-end developer",
-}
+# data/market-pay.toml: where the salary source applies, and which of its pages fits a title.
+_MARKET = files.reference("market-pay")
+SENIOR = re.compile(r"\b(senior|sr\.?|lead|staff|principal)\b", re.I)
 
 
 def round5k(n: float) -> int:
@@ -47,7 +45,7 @@ def itjobswatch(title: str) -> dict[str, Any] | None:
         return hit
     page = get(f"https://www.itjobswatch.co.uk/jobs/uk/{up.quote(title)}.do", timeout=20)
     if not page:
-        return hit
+        return hit  # the site didn't answer: keep what was known, and ask again next time
     text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
 
     def first(label: str) -> int | None:
@@ -65,18 +63,30 @@ def itjobswatch(title: str) -> dict[str, Any] | None:
         "fetched": time.time(),
         "title": title,
     }
-    if not data["median"]:
-        return hit
+    # A page with no figures is remembered too, so a title the source doesn't cover isn't asked for every run.
     cache[title] = data
     save_state("market_pay.json", cache)
     return data
 
 
 def market(job_title: str, text: str) -> dict[str, Any] | None:
-    """ITJobsWatch figures for the closest page: senior or not, React or general frontend."""
-    level = "senior" if re.search(r"\b(senior|sr\.?|lead|staff)\b", job_title, re.I) else "mid"
-    stack = "react" if re.search(r"react|next\.?js", job_title + " " + text[:3000], re.I) else "frontend"
-    return itjobswatch(PAGES[(level, stack)])
+    """Published figures for the page that fits this title, or None when none fits or it has too few salaries.
+
+    The senior page is tried first for a senior title, then the page for the role at any level.
+    """
+    for entry in _MARKET["pages"]:
+        words = matcher(entry["titles"])
+        if not (words.search(job_title) or (entry.get("in_text") and words.search(text[:3000]))):
+            continue
+        names = [entry["page"]]
+        if SENIOR.search(job_title):
+            names.insert(0, f"senior {entry['page']}")
+        for name in names:
+            found = itjobswatch(name)
+            if found and found.get("median") and (found.get("n") or 0) >= _MARKET["min_salaries"]:
+                return found
+        return None  # the first entry that fits decides: a broader page would be a different job
+    return None
 
 
 # The fixed values of a note's pay_basis property.
@@ -126,11 +136,8 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             "pay_advertised": advertised,
             "detail": detail,
         }
-    # The ITJobsWatch pages are for frontend and React roles in the UK: any other role would get the wrong figure.
-    frontend = re.search(
-        r"front[- ]?end|\breact\b|next\.?js|\bui (engineer|developer)|web (developer|engineer)", job["title"], re.I
-    )
-    m = market(job["title"], job["text"]) if frontend and home["code"] == "GB" and code == "GBP" else None
+    covered = home["code"] == _MARKET["country"] and code == _MARKET["currency"]
+    m = market(job["title"], job["text"]) if covered else None
     if m and m.get("median"):
         detail = (
             f"UK market rate, not this company's: ITJobsWatch '{m['title']}', permanent adverts, {m['period']}: "

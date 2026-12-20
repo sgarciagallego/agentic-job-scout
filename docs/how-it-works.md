@@ -218,6 +218,7 @@ Claude gets web search and page fetching only, with no files, commands or MCP se
 | Generate | Sets Drafting, then drafts the role ([Drafting](#drafting-draftpy)). Up to `draft_workers` roles at once |
 | Not applying | Moves the role's folder to `Archive/`, beside `Roles/` |
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
+| Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 
 Three rules keep it safe beside a sync tool and beside you:
 
@@ -235,7 +236,7 @@ With `--runs`, the watcher also starts the daily run at each of `run_times` on `
 
 See [docs/applications.md](applications.md) for the steps and what goes in a letter. How it's built:
 
-- **One role at a time, from the whole advert.** Each draft is its own request, given the full `Ad` note, the `Application` note's prepared sections, the company's profile, `Evidence.md`, the master CV, your own words and your `writing_guides`. What is the same for every role (evidence, master CV, guides) is sent first so the API can cache it.
+- **One role at a time, from the whole advert.** Each draft is its own request, given the full `Ad` note, the `Application` note's prepared sections, the company's profile, `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first so the API can cache it.
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles, so every letter looks like your CV and no draft can break the layout.
 - **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
 - **Checked by a separate reading.** After the usual checks, a second request, which didn't write the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again.

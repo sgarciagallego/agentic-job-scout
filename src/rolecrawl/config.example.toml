@@ -209,6 +209,9 @@ evidence_file = "~/Career/Evidence.md"
 # folder.
 documents_dir = "~/Career/Applications"
 
+# The web address documents_dir is served at, if it is; a role's Application note then links there.
+# documents_url = ""
+
 
 # ---- When it runs ----
 

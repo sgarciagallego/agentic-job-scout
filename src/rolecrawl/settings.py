@@ -137,6 +137,11 @@ SETTINGS: dict[str, Setting] = {
         "",
         "a folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's folder",
     ),
+    "documents_url": S(
+        "text",
+        "",
+        "the web address documents_dir is served at, if it is; a role's Application note then links there",
+    ),
     # When it runs
     "run_days": S("days", "daily", '"daily", "weekdays", or a list of days such as ["Mon", "Thu"]'),
     "run_times": S("times", ["07:00"], 'times of day to run, 24-hour, such as ["07:00"] or ["07:00", "13:00"]'),

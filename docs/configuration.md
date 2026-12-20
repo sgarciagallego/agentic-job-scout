@@ -138,6 +138,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. |
 | `master_cv` | none | Your full master CV, which tailored CVs start from. The claim check trusts what's in it. |
 | `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. Keep it readable by you alone (`chmod 600`). |
+| `documents_url` | none | The web address `documents_dir` is served at, when it's on a server with a web server in front of it. Each role's `Application` note then links its documents there, so any of your devices can open them. See [Running on a server](deployment.md#documents). |
 | `documents_dir` | none | A folder outside the vault for tailored CVs, cover letters and form answers, one folder per role, named like the role's folder in the vault. Leave it empty to keep them in each role's own folder in the vault, where they sync to your other devices. |
 
 Paths can start with `~` for your home folder.

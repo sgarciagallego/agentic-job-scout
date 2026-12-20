@@ -181,6 +181,7 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
         if part
     )
     prepared = "\n\n".join(f"## {h}\n\n{application[h]}" for h in roles.PREPARED if application.get(h))
+    mine = my_notes(note(roles.INDEX))
     profile = "\n\n".join(
         f"## {h}\n\n{company[h]}" for h in ("Mission", "Values", "Culture", "Recent news") if company.get(h)
     )
@@ -188,7 +189,15 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
         f"<advert>\n{note(roles.AD)[:20000]}\n</advert>\n\n<application_notes>\n{prepared}\n</application_notes>\n\n"
         f"<company>\n{profile}\n</company>"
     )
+    if mine:
+        this += f"\n\n<my_notes>\n{mine}\n</my_notes>"
     return same, this
+
+
+def my_notes(index: str) -> str:
+    """What you wrote under "My notes" in a role's Index, or '' when it's empty or still the placeholder."""
+    text = index.split(f"## {roles.MY_NOTES}", 1)[1].strip() if f"## {roles.MY_NOTES}" in index else ""
+    return "" if text.startswith("Yours: the pipeline never writes") else text
 
 
 # ---------- the two documents as HTML ----------
@@ -369,6 +378,45 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
     else:
         line = "the drafts were written but failed these checks: " + "; ".join(out.bad)
     research.write_if_changed(path, roles.log_line(text, line))
+
+
+def edited(cfg: Config, folder: Path) -> list[Path]:
+    """The role's drafts whose HTML you've changed since its PDF was made."""
+    docs = roles.documents_folder(cfg, folder.name)
+    pages = docs.glob(f"{cfg['applicant_name']} - *.html") if docs.is_dir() else []
+    return sorted(
+        p
+        for p in pages
+        if not p.with_suffix(".pdf").exists() or p.stat().st_mtime > p.with_suffix(".pdf").stat().st_mtime
+    )
+
+
+def recheck(cfg: Config, folder: Path) -> Outcome:
+    """Print a role's edited drafts to PDF again, run the checks, and log the result in its Application note.
+
+    An edit is yours, so nothing is redrafted: a check that fails is reported for you to fix.
+    A role in Draft failed whose drafts now pass moves to Ready to apply.
+    """
+    from . import check_docs  # here: it reads the settings when imported
+
+    out = Outcome()
+    try:
+        for page in edited(cfg, folder):
+            render.to_pdf(page, cfg)
+        out.bad, out.warn = check_docs.check(roles.documents_folder(cfg, folder.name))
+    except Exception as e:  # noqa: BLE001 - written where you'll see it, never lost in a log
+        out.bad = [f"{type(e).__name__}: {e}"]
+    path = folder / f"{roles.APPLICATION}.md"
+    text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
+    line = "your edit was printed to PDF again; " + (
+        "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
+        if out.ok
+        else "it fails these checks: " + "; ".join(out.bad)
+    )
+    research.write_if_changed(path, roles.log_line(text, line))
+    if out.ok:
+        set_status(folder / f"{roles.INDEX}.md", "Ready to apply", only_from="Draft failed")
+    return out
 
 
 def set_status(index: Path, new: str, only_from: str | None = None) -> bool:

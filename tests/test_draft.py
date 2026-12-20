@@ -213,3 +213,78 @@ class Prompts(unittest.TestCase):
         self.assertIn("Be strict.", files.prompt("draft-check"))
         for field in draft.LETTER_SCHEMA["required"]:
             self.assertIn(f"`{field}`", letter)
+
+
+class YourEditsAndNotes(WholeDraft):
+    """What you write and change is used: your notes steer a draft, and an edited draft is printed and checked again."""
+
+    def test_what_you_wrote_under_my_notes_reaches_the_draft(self) -> None:
+        self.index.write_text(
+            self.index.read_text() + "\n## My notes\n\n- Mention that I hike, and why it matters here.\n"
+        )
+        self.run_draft([([], [])])
+        letter_prompt = next(a for a in self.asked if a.startswith("letter"))
+        self.assertIn("<my_notes>\n- Mention that I hike, and why it matters here.\n</my_notes>", letter_prompt)
+
+    def test_the_placeholder_under_my_notes_is_not_sent_as_your_words(self) -> None:
+        self.index.write_text(
+            self.index.read_text() + "\n## My notes\n\nYours: the pipeline never writes below this heading.\n"
+        )
+        self.run_draft([([], [])])
+        self.assertFalse(any("<my_notes>" in a for a in self.asked))
+
+    def edit_the_letter(self) -> Path:
+        import os
+        import time
+
+        self.run_draft([([], [])])
+        letter = self.folder / "Alex Example - Cover letter (Acme).html"
+        for page in self.folder.glob("*.html"):
+            page.with_suffix(".pdf").write_text("pdf")  # the browser is faked, so stand in for its output
+        later = time.time() + 30
+        os.utime(letter, (later, later))
+        return letter
+
+    def test_only_the_draft_you_edited_counts_as_edited(self) -> None:
+        letter = self.edit_the_letter()
+        self.assertEqual(draft.edited(self.cfg, self.folder), [letter])
+
+    def test_an_edited_draft_is_printed_again_and_the_result_logged(self) -> None:
+        from rolecrawl import check_docs
+
+        letter = self.edit_the_letter()
+        with (
+            mock.patch.object(render, "to_pdf") as printed,
+            mock.patch.object(check_docs, "check", return_value=(["Cover letter: 2 pages, expected 1"], [])),
+            mock.patch.object(llm, "verdict") as claude,
+        ):
+            out = draft.recheck(self.cfg, self.folder)
+        printed.assert_called_once_with(letter, self.cfg)
+        claude.assert_not_called()  # your edit is yours: nothing is redrafted
+        self.assertFalse(out.ok)
+        log = (self.folder / "Application.md").read_text().split("## Log")[1]
+        self.assertIn("your edit was printed to PDF again; it fails these checks: Cover letter: 2 pages", log)
+        self.assertIn('status: "Ready to apply"', self.index.read_text())  # reported, not moved
+
+    def test_fixing_a_failed_draft_by_hand_moves_it_to_ready(self) -> None:
+        from rolecrawl import check_docs
+
+        self.edit_the_letter()
+        self.index.write_text(self.index.read_text().replace('"Ready to apply"', '"Draft failed"'))
+        with mock.patch.object(render, "to_pdf"), mock.patch.object(check_docs, "check", return_value=([], [])):
+            self.assertTrue(draft.recheck(self.cfg, self.folder).ok)
+        self.assertIn('status: "Ready to apply"', self.index.read_text())
+
+
+class DocumentLinks(unittest.TestCase):
+    def test_documents_served_from_a_server_are_linked_by_web_address(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            docs = Path(tmp) / "Acme, Frontend Engineer (UK)"
+            docs.mkdir()
+            (docs / "Alex Example - Acme.pdf").write_text("pdf")
+            cfg = CFG | {"apps_dir": Path(tmp), "documents_url": "http://server:8085/", "roles_dir": Path(tmp) / "r"}
+            section = roles.documents_section(cfg, docs.name)
+        self.assertEqual(
+            section,
+            "- [Alex Example - Acme.pdf](<http://server:8085/Acme%2C%20Frontend%20Engineer%20%28UK%29/Alex%20Example%20-%20Acme.pdf>)",
+        )

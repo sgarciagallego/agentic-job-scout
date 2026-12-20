@@ -23,7 +23,15 @@ Then, with the card in **Ready to apply**:
 1. Open the role's `Application` note. Its Documents section links the PDFs, and its Log says what was checked and what to reread.
 2. Read "Used in the letter" at the top of "Reasons to want this job". The reasons are inferred from your settings and the research, so drop any that isn't true for you and edit the letter's HTML.
 3. Read both documents and change anything you wouldn't say.
-4. After editing the HTML, run `./rolecrawl check "<Company>"` so the PDFs are made again and checked.
+
+### Changing a draft
+
+| You want | Do this | What happens |
+|---|---|---|
+| To edit the wording yourself | Edit the HTML and save | The watcher sees the HTML is newer than its PDF, prints it again, runs the checks and writes the result at the end of the `Application` note's Log. Nothing is redrafted: a check that fails is yours to fix. A role in Draft failed whose drafts now pass moves to Ready to apply |
+| A different draft | Write what you want under "My notes" in the role's `Index` (points to make, things to leave out, your own reason for wanting the job), then move the card back to Generate | The new draft is written from scratch with your notes in front of it. A reason you give there is used before any reason inferred from research |
+
+Without the watcher, run `./rolecrawl check "<Company>"` after an edit to check it; print the PDF yourself first.
 
 A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept, so you can fix them by hand and run `./rolecrawl check`, or move the card back to Generate to start again.
 

@@ -46,6 +46,7 @@ DEFAULT_LOGS = "%h/.local/state/rolecrawl/logs"  # and where they log, XDG_STATE
 OLD_REPO = "%h/Projects/agentic-job-scout"
 OLD_CODE = f"{OLD_REPO}/src"
 OLD_LOGS_DEFAULT = "%h/.local/state/agentic-job-scout/logs"
+OLD_CLONE = Path.home() / "Projects" / files.OLD_APP  # where OLD_REPO points
 OLD_LOGS = files.xdg("XDG_STATE_HOME", "~/.local/state") / files.OLD_APP / "logs"
 CRON_DAYS = {"Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6, "Sun": 0}
 
@@ -132,8 +133,13 @@ def cron_line(cfg: Config, python: str) -> list[str]:
     ]
 
 
-def systemctl(*args: str) -> None:
-    subprocess.run(["systemctl", "--user", *args], check=False)
+def systemctl(*args: str, quiet: bool = False) -> bool:
+    """Whether systemctl --user did it. Its own messages ("Created symlink ...") stay out of the
+    output; a failure is shown as a warning unless `quiet`, for a step that may fail harmlessly."""
+    r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, check=False)
+    if r.returncode and not quiet:
+        ui.warn(f"systemctl {' '.join(args)} didn't work", r.stderr.strip()[-200:])
+    return r.returncode == 0
 
 
 # The units version 2 shipped, before the rename.
@@ -201,7 +207,9 @@ def generated(name: str, logs: Path = LOGS) -> set[str]:
     pythons = {sys.executable, "/usr/bin/python3", str(ROOT / ".venv" / "bin" / "python")}
     shipped = UNITS / name
     templates = {*([shipped.read_text()] if shipped.exists() else []), *PREVIOUS.get(name, ())}
-    return {render_unit(t, ROOT, p, logs) for t in templates for p in pythons}
+    # This clone, and where it was before the rename: a unit written there is still one of ours.
+    clones = {(ROOT, files.SHIPPED.parent), (OLD_CLONE, OLD_CLONE / "src")}
+    return {render_unit(t, repo, p, logs, code) for t in templates for p in pythons for repo, code in clones}
 
 
 def retired() -> list[str]:
@@ -209,13 +217,14 @@ def retired() -> list[str]:
     return [n for n in RETIRED if (USER_UNITS / n).exists() or (USER_UNITS / n).is_symlink()]
 
 
+def is_on(timer: str = TIMER) -> bool:
+    """Whether a timer is switched on."""
+    return systemctl("is-enabled", timer, quiet=True)
+
+
 def was_on() -> bool:
     """Whether a timer from an earlier version is switched on."""
-    timers = [n for n in retired() if n.endswith(".timer")]
-    return any(
-        subprocess.run(["systemctl", "--user", "is-enabled", t], capture_output=True, check=False).returncode == 0
-        for t in timers
-    )
+    return any(is_on(n) for n in retired() if n.endswith(".timer"))
 
 
 def retire() -> None:
@@ -234,7 +243,8 @@ def retire() -> None:
         path.unlink(missing_ok=True)
         ui.ok(f"Removed {name}", RETIRED[name])
     for timer in timers:
-        systemctl("reset-failed", timer)  # or systemd keeps listing the removed timer
+        # Or systemd keeps listing the removed timer; it says "not loaded" when there's nothing to clear.
+        systemctl("reset-failed", timer, quiet=True)
 
 
 def install(cfg: Config, python: str) -> None:

@@ -226,6 +226,38 @@ class Setup(unittest.TestCase):
             systemctl.assert_any_call("disable", "--now", "agentic-job-scout.timer")
             self.assertEqual(schedule.retired(), [])
 
+    def test_an_old_unit_written_for_the_clone_before_its_rename_is_not_an_edit(self) -> None:
+        from rolecrawl import schedule
+
+        name = "agentic-job-scout.service"
+        old_clone = schedule.render_unit(
+            schedule.OLD_SERVICE, schedule.OLD_CLONE, sys.executable, schedule.OLD_LOGS, schedule.OLD_CLONE / "src"
+        )
+        self.assertIn("Projects/agentic-job-scout/src", old_clone)
+        self.assertIn(old_clone, schedule.generated(name, schedule.OLD_LOGS))
+
+    def test_systemctl_keeps_its_own_messages_out_and_warns_on_failure(self) -> None:
+        from types import SimpleNamespace
+
+        from rolecrawl import schedule
+
+        for code, quiet, shown in [(0, False, ""), (1, False, "not loaded"), (1, True, "")]:
+            done = SimpleNamespace(returncode=code, stdout="Created symlink ...", stderr="Unit x not loaded.")
+            out = io.StringIO()
+            with (
+                self.subTest(code=code, quiet=quiet),
+                mock.patch("rolecrawl.schedule.subprocess.run", return_value=done) as run,
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(out),
+            ):
+                self.assertEqual(schedule.systemctl("reset-failed", "x", quiet=quiet), code == 0)
+            self.assertTrue(run.call_args.kwargs["capture_output"])
+            self.assertNotIn("Created symlink", out.getvalue())
+            if shown:
+                self.assertIn(shown, out.getvalue())
+            else:
+                self.assertNotIn("not loaded", out.getvalue())
+
     def test_schedule_from_days_and_times(self) -> None:
         from rolecrawl import schedule
 

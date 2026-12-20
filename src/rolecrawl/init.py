@@ -669,12 +669,14 @@ def main() -> None:
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
     move_saved_files(d)
+    scheduled = False  # whether the units were written above, so the question at the end isn't asked again
     if shutil.which("systemctl") and schedule.retired():
         # An old timer would start code that no longer exists, so it goes now. If it was on, the
         # schedule carries on under the new name; if it was off, it stays off.
         ui.heading("Schedule")
         if schedule.was_on():
             schedule.install(cfg, schedule.python_for(cfg))
+            scheduled = True
         else:
             schedule.retire()
     if flat := roles.flat_notes(cfg):
@@ -723,7 +725,14 @@ def main() -> None:
     when = schedule.describe(cfg)
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
-    if yes("Run it on a schedule?", d):
+    if scheduled:
+        ui.ok("Runs on a schedule", "./rolecrawl schedule --off stops it")
+    elif shutil.which("systemctl") and schedule.is_on():
+        if yes("Keep running it on a schedule?", d, default=True):
+            schedule.install(cfg, schedule.python_for(cfg))
+        else:
+            schedule.off()
+    elif yes("Run it on a schedule?", d):
         if shutil.which("systemctl"):
             schedule.install(cfg, schedule.python_for(cfg))
         else:

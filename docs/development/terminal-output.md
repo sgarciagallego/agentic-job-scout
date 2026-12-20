@@ -44,7 +44,7 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 
 ```text
 
-  Such as: British citizen with the right to work in the UK.
+  Such as: Full right to work in the UK, no sponsorship needed. Leave your nationality out.
 ? What's your right to work, as your CV should state it? (optional)
 ```
 

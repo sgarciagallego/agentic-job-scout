@@ -52,7 +52,7 @@
     },
     "right_to_work": {
       "type": "string",
-      "description": "Your right to work, as your CV and letters should state it; empty to leave it out.",
+      "description": "Your right to work, as your CV should state it, without nationality; empty to leave it out.",
       "default": ""
     },
     "country": {

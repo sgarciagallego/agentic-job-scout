@@ -66,7 +66,7 @@ These make your cover letters sound like you. Write them yourself; `./scout init
 | `elevator_pitch` | empty | Who you are in two or three sentences, as you'd say it to someone you've just met. The deep research writes letter openings in its voice. |
 | `personal_values` | none | What matters to you in work, such as "accessibility" or "mentoring". The research looks for what a company shares with them. |
 | `personal_interests` | none | Interests outside work you'd happily talk about. Used the same way, and only where there's a true connection. |
-| `right_to_work` | empty | Your right to work, as your CV and letters should say it, such as "British citizen with the right to work in the UK". `./scout check` warns when a CV leaves it out. Empty leaves it out. |
+| `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the UK, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./scout check` warns when a CV leaves it out. Empty leaves it out. |
 
 ## Where you live and what you'll take
 

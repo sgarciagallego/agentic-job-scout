@@ -170,7 +170,7 @@ OWN_WORDS = [
     (
         "right_to_work",
         "What's your right to work, as your CV should state it?",
-        "Such as: British citizen with the right to work in the UK.",
+        "Such as: Full right to work in the UK, no sponsorship needed. Leave your nationality out.",
     ),
 ]
 

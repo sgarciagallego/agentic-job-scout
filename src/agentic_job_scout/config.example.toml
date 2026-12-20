@@ -39,7 +39,7 @@ field = "[Your field, such as: backend software engineering]"
 # Interests outside work you'd happily talk about, such as 'climbing'.
 # personal_interests = []
 
-# Your right to work, as your CV and letters should state it; empty to leave it out.
+# Your right to work, as your CV should state it, without nationality; empty to leave it out.
 # right_to_work = ""
 
 

@@ -60,7 +60,9 @@ SETTINGS: dict[str, Setting] = {
     ),
     "personal_values": S("list", [], "what matters to you in work, such as 'accessibility' or 'mentoring'"),
     "personal_interests": S("list", [], "interests outside work you'd happily talk about, such as 'climbing'"),
-    "right_to_work": S("text", "", "your right to work, as your CV and letters should state it; empty to leave it out"),
+    "right_to_work": S(
+        "text", "", "your right to work, as your CV should state it, without nationality; empty to leave it out"
+    ),
     # Where you live and what you'll take
     "country": S("choice", "United Kingdom", "the country you live in", tuple(places.COUNTRIES)),
     "home": S("text", "", "where you live, as a town or area, such as 'Leeds'; for hybrid and office roles"),

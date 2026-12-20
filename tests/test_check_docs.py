@@ -25,8 +25,8 @@ class ApplicationRules(unittest.TestCase):
     def test_the_cv_states_your_right_to_work(self) -> None:
         from agentic_job_scout.check_docs import own_rules
 
-        rtw = "British citizen with the right to work in the UK"
-        self.assertEqual(own_rules("CV", "Summary\nBritish citizen with the right\nto work in the UK.", rtw), ([], []))
+        rtw = "Full right to work in the UK"
+        self.assertEqual(own_rules("CV", "Summary\nFull right to work\nin the UK.", rtw), ([], []))
         self.assertEqual(len(own_rules("CV", "Summary\nFrontend engineer.", rtw)[1]), 1)
         self.assertEqual(own_rules("CV", "Summary\nFrontend engineer.", ""), ([], []))  # not set: not checked
 

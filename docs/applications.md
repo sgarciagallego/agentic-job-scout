@@ -8,7 +8,7 @@ Drafting is started by hand, so each application gets read properly. The advert 
 
 1. Run `./scout research "<Company>"`. It adds an "In depth" section to the role's `Research` note.
 2. Read it, and say which of the "possible reasons to want this job" are true for you, and which of the two openings you'd use, if either. Only those go in the letter. Better still, write the opening yourself in a line or two, and let Claude build the letter around it.
-3. Ask Claude: "Draft the CV and cover letter for <Company, Role>", following [What goes in the letter](#what-goes-in-the-letter). It saves `<applicant_name> - <Company>.html` and `<applicant_name> - Cover letter (<Company>).html` in the role's folder in `documents_dir` (named exactly like the role's folder in the vault). It works from your `Evidence.md`, your master CV (`master_cv`), the research's must-have table and the company's own words.
+3. Ask Claude: "Draft the CV and cover letter for <Company, Role>", following [What goes in the letter](#what-goes-in-the-letter). It saves `<applicant_name> - <Company>.html` and `<applicant_name> - Cover letter (<Company>).html` in the role's folder in `documents_dir` (named exactly like the role's folder in the vault). It works from your `Evidence.md`, your master CV (`master_cv`), and the research's must-have table.
 4. Turn them into PDFs next to the HTML, by printing to PDF from your browser, or with your own script.
 5. `./scout check "<Company>"` must say OK. It also refreshes the role's `Application Documents` note, so the new files are linked from the vault.
 6. Set the role's status to **Ready to apply**.
@@ -17,17 +17,31 @@ Form answers can go in `Form answers.md` in the same documents folder; it's link
 
 ## What goes in the letter
 
-One page, in this order:
+One page, three to five short paragraphs, in this order:
 
 1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address"); otherwise the team. Match the company's tone, from the research's "Tone": "Hi Priya" and a friendly sign-off for an informal company, "Dear Priya" and "Kind regards" for a formal or regulated one.
-2. **Why them.** A short first paragraph on why you're writing to this company in particular: what it does, makes or stands for, from the research's "How the letter could open", and why that matters to you. Use only the reasons you confirmed. Where one matches your `personal_values` or `personal_interests`, say so in your own terms. If no reason is true for you, open with the role instead.
-3. **Why you.** One or two stories that match the advert's must-haves, each with a result from your evidence.
-4. **Gaps,** only where the research's "Gaps for the letter" says so: a must-have you don't have, in a sentence or two, with the nearest thing you've done and how you're closing it. Leave out the nice-to-haves you lack. Where you have the same kind of experience (another CMS where the advert says "ideally WordPress"), say what you've done, as a strength, rather than what you haven't. No apologies, and no "there are two things I don't have".
-5. **Close:** links, availability, your `right_to_work` if you set one, and a thank-you.
+2. **Who you are.** Open with a sentence or two on what you do now and the role you're applying for. Not "My name is": your name is already on the letter.
+3. **Why them* One or two sentences at most, from the research's "How the letter could open". Use only the reasons you confirmed. Say what you share with them as a plain fact about you, in your own words: a value you hold, an interest, something you already do. Don't quote their website or tell them what their company does, and don't praise them: let the link speak for itself. This matters most when your values match theirs closely, where it's easiest to overdo it. If no reason is true for you, leave this out.
+4. **What you'd bring.** One or two stories that match the advert's must-haves, each with a result from your evidence. Where the research shows a problem they're working on that your past work fits, offer that work as what you could bring ("I did something similar at…"), not as your reason for applying.
+5. **Gaps,** only where the research's "Gaps for the letter" says so: a must-have you don't have, in a sentence or two, with the nearest thing you've done and how you're closing it. Leave out the nice-to-haves you lack. Where you have the same kind of experience (another CMS where the advert says "ideally WordPress"), say what you've done, as a strength, rather than what you haven't. No apologies, and no "there are two things I don't have".
+6. **Close:** links, availability and a thank-you. Your right to work goes on the CV, not here.
 
 Never ask about location, remote work, visas or the office in a letter: those are questions for the interview, and the research lists them under "Questions to ask them". `./scout check` fails a letter that asks.
 
-Career advisers mostly agree on the gaps: lead with what you bring, don't apologise, and name a missing requirement only when it's one the reader will check for, and then with what makes up for it.
+### Where this comes from
+
+UK careers services mostly agree on this shape. Each point below comes from at least one of them:
+
+| Point | Sources |
+|---|---|
+| Open with what you do now and why you're writing, not with your name | [Newcastle](https://ncl.ac.uk/careers/making-applications/applications/cover-letters/), [Scope](https://www.scope.org.uk/advice-and-support/writing-cover-letters), [Ben](https://ben.org.uk/how-we-help/for-me/articles/cover-letters/) |
+| Three to five short paragraphs, one side of A4 | [Ben](https://ben.org.uk/how-we-help/for-me/articles/cover-letters/), [York](https://www.york.ac.uk/students/work-volunteering-careers/apply/coverletters/) |
+| Their values in your own words, linked to your interests, and motivation in a sentence or two | [Purdue OWL](https://owl.purdue.edu/owl/job_search_writing/job_search_letters/cover_letters_1_quick_tips/showing_off_knowledge_of_company.html), [The Muse](https://www.themuse.com/advice/this-is-the-cover-letter-advice-everyone-misunderstands) |
+| Don't go overboard with compliments | [Prospects](https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/5-things-to-avoid-when-writing-a-cover-letter) |
+| What you can do for them, with examples, rather than what you want from the job | [Illinois Gies](https://giesgroups.illinois.edu/bcs/cover-letters/), [Illinois Grainger](https://ecs.grainger.illinois.edu/student-resources/resumes-letters/cover-letters), [Dartmouth](https://graduate.dartmouth.edu/node/2926) |
+| Right to work in a line on the CV, without nationality, and on the form when it asks | [CV Genius](https://cvgenius.com/blog/career-advice/right-to-work-in-uk), [Manchester](https://www.careers.manchester.ac.uk/applicationsinterviews/faqs/right-to-work/) |
+
+Career advisers also mostly agree on the gaps: lead with what you bring, don't apologise, and name a missing requirement only when it's one the reader will check for, and then with what makes up for it. The order of the middle paragraphs varies from one service to the next ([St Andrews](https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/)).
 
 ### Sounding like you
 
@@ -41,7 +55,7 @@ Employers now see many letters written by AI, and a letter that's only well tail
 
 - Full web addresses for every link (`github.com/you`, `linkedin.com/in/you`), never just "GitHub": applicant tracking systems and printed copies keep the text but lose the link.
 - If your portfolio has a password, give it on the CV as well as the letter, so a CV that's forwarded on its own still opens it.
-- Your `right_to_work`, if you set one, near the top.
+- Your `right_to_work`, if you set one, in one line with your contact details. Leave your nationality out: the line only needs to say you can work there. If the application form asks, answer it there too.
 
 ## Rules for every application
 

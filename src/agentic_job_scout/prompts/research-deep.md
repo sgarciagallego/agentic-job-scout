@@ -17,14 +17,17 @@ point inline as a Markdown link.
 
 ## Their words
 Phrases and priorities the company uses about itself and this role (from the advert, careers
-page, engineering blog or talks), quoted exactly, each with its source. These help a letter
-speak their language without copying it.
+page, engineering blog or talks), quoted exactly, each with its source. These are for {{name}}
+to understand what they care about. A letter restates them in its own words and never quotes
+them.
 
 ## Must-haves against the evidence
 A table: | Must-have (from the advert) | Evidence (from the evidence file only) | Strength |
 Strength is Strong, Partial or Gap. Quote or closely paraphrase the evidence file; never
-invent experience. Then the nice-to-haves in a second table the same way. For a nice-to-have
-they lack, put the nearest thing the evidence does show (another tool of the same kind, the
+invent experience. Where a must-have points to a problem they're working on, say in the
+Evidence column which past work could help with it. A letter offers that work as what {{name}}
+could bring, never as a reason for applying. Then the nice-to-haves in a second table the
+same way. For a nice-to-have they lack, put the nearest thing the evidence does show (another tool of the same kind, the
 same work in another setting), or "None".
 
 ## Gaps for the letter
@@ -52,14 +55,16 @@ stretch a match. Mark this list "For {{name}} to confirm: only use the
 ones that are true for you." Never write them as their feelings.
 
 ## How the letter could open
-Two short drafts of a letter's first paragraph, two or three sentences each, telling the
-company why {{name}} is writing to them in particular, before the letter turns to their
-experience. Each builds on one or two of the reasons above, and on something specific the
-company does, makes or stands for (a product, a stated value, a post, a decision), in their own
-words where it helps, linked to its source. Then one sentence linking it to the role. No
-flattery and nothing generic: if the sentence would work for another company, it isn't
-specific enough. First person, plain words. Where the about-you block has an elevator pitch,
-write in its voice: its sentence length, its words, its warmth. Mark them "Drafts: use one
+Two short drafts of a letter's first paragraph, two or three sentences each. Each starts with
+who {{name}} is now and the role they're applying for, never with "My name is". Then at most
+one sentence on why this company, built on one of the reasons above: something {{name}} shares
+with them, said as a plain fact about {{name}} (a value they hold, an interest, something they
+already do), in their own words. Don't quote the company, tell them what they do, or praise
+them, and use no words like "passionate", "inspired", "love" or "deeply". Keep it light even
+when the match is close: that's when a letter most easily reads as flattery. If the sentence
+would work for another company, it isn't specific enough. First person, plain words. Where the
+about-you block has an elevator pitch, write in its voice: its sentence length, its words, its
+warmth. Under each draft, link the source of the reason it uses. Mark them "Drafts: use one
 only if its reason is true for you."
 
 ## Questions to ask them

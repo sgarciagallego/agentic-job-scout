@@ -53,8 +53,11 @@ might care about, each with its source. Where the about-you block gives their va
 interests, prefer what the company shares with those, and say which one it matches; never
 stretch a match. Mark this list "For {{name}} to confirm: only use the
 ones that are true for you." Never write them as their feelings. After the list, one line:
-"Match: close" when three or more of the reasons match their values or interests, otherwise
-"Match: partial" or "Match: none".
+"Match: close" only when both are true: what the company does or makes matches one of their
+interests (outdoor trips for someone who hikes, not a culture line), and the company's own
+mission matches one of their values. A broad value such as communication or transparency
+fits almost any careers page, so a culture or careers-page line never counts towards a close
+match. Otherwise "Match: partial" when at least one reason matches, or "Match: none".
 
 ## How the letter could open
 Two short drafts of a letter's first paragraph, two to four sentences each. Each starts with

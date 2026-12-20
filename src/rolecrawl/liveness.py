@@ -13,7 +13,8 @@ from typing import Any
 from . import roles
 from .common import Config, Job, load_state, save_state
 
-CHECKED = ("Shortlisted", "Ready to apply")
+# Every status before you apply: these are the roles worth knowing have closed.
+CHECKED = ("Shortlisted", "Generate", "Drafting", "Draft failed", "Ready to apply")
 BOARD = [
     (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),
     (r"(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io/([^/?#]+)", "greenhouse"),

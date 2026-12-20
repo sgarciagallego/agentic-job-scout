@@ -19,9 +19,12 @@ SCHEMA: dict[str, Any] = {
     "properties": {
         "decision": {"type": "string", "enum": ["include", "exclude"]},
         "skills_fit": {"type": "string", "enum": ["High", "Medium", "Low"]},
-        "mission": {"type": "string", "enum": ["High", "Medium", "Low"]},
+        "values": {"type": "string", "enum": ["High", "Medium", "Low"]},
+        "values_why": {"type": "string"},
         "company_name": {"type": "string"},
         "remote": {"type": "string", "enum": ["UK", "Europe", "Worldwide", "Unclear"]},
+        "location": {"type": "string"},
+        "closes": {"type": "string"},
         "open_to_home": {"type": "string", "enum": ["Yes", "No", "Not stated"]},
         "location_evidence": {"type": "string"},
         "employment": {"type": "string", "enum": ["Permanent full-time", "Not stated"]},
@@ -36,9 +39,12 @@ SCHEMA: dict[str, Any] = {
     "required": [
         "decision",
         "skills_fit",
-        "mission",
+        "values",
+        "values_why",
         "company_name",
         "remote",
+        "location",
+        "closes",
         "open_to_home",
         "location_evidence",
         "employment",
@@ -126,6 +132,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         employment=cfg["employment"],
         where=where_they_work(cfg, home["name"]),
         mission_rule=cfg["mission_rule"],
+        values=", ".join(cfg.get("personal_values") or []) or "none given",
         outside=", ".join(cfg["outside_field"]) or "anything that isn't their field",
     )
     context = f"<evidence>\n{evidence}\n</evidence>"

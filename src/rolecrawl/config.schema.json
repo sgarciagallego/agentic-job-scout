@@ -241,7 +241,7 @@
     },
     "mission_rule": {
       "type": "string",
-      "description": "How much the company's mission counts.",
+      "description": "How much the company's mission and values count.",
       "default": "Mission only decides between roles that already fit. Never include a role for its mission alone."
     },
     "claude_backend": {
@@ -332,7 +332,7 @@
     },
     "documents_dir": {
       "type": "string",
-      "description": "Where tailored CVs and cover letters go, one folder per role; empty for none.",
+      "description": "A folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's folder.",
       "default": ""
     },
     "run_days": {

@@ -98,7 +98,7 @@ SETTINGS: dict[str, Setting] = {
     "mission_rule": S(
         "text",
         "Mission only decides between roles that already fit. Never include a role for its mission alone.",
-        "how much the company's mission counts",
+        "how much the company's mission and values count",
     ),
     "claude_backend": S("choice", "claude-code", "how to reach Claude", ("claude-code", "api")),
     "review_model": S("text", "sonnet", "the model for reviews: sonnet, opus, haiku or a full model ID"),
@@ -115,7 +115,11 @@ SETTINGS: dict[str, Setting] = {
     "tracker_folder": S("text", "Job Scout", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
     "evidence_file": S("path", REQUIRED, "Evidence.md: what Claude checks your skills against"),
     "master_cv": S("path", "", "your full master CV, which tailored CVs start from; empty if you have none"),
-    "documents_dir": S("path", "", "where tailored CVs and cover letters go, one folder per role; empty for none"),
+    "documents_dir": S(
+        "path",
+        "",
+        "a folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's folder",
+    ),
     # When it runs
     "run_days": S("days", "daily", '"daily", "weekdays", or a list of days such as ["Mon", "Thu"]'),
     "run_times": S("times", ["07:00"], 'times of day to run, 24-hour, such as ["07:00"] or ["07:00", "13:00"]'),

@@ -151,7 +151,7 @@ def main() -> None:
     for name in sys.argv[1:]:
         folder = find(name)
         bad, warn = check(folder)
-        roles.refresh_documents(_cfg)  # so the role's Application Documents note lists the new files
+        roles.refresh_documents(_cfg)  # so the role's Application note lists the new files
         ui.heading(folder.name)
         for b in bad:
             ui.fail(b)

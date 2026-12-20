@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import common, files, places, relocate, roles, schedule, settings, ui
+from . import common, files, places, relocate, restructure, roles, schedule, settings, ui
 from .common import LEGACY_CONFIG, ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
@@ -654,6 +654,36 @@ def move_saved_files(d: bool) -> None:
         sys.exit("Runs stop until those are sorted out. Then run ./rolecrawl init again.")
 
 
+def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to bring role folders in an older layout up to date, and rewrite the tracker to match."""
+    todo = restructure.pending(cfg)
+    if not todo:
+        return
+    ui.heading("Role notes")
+    ui.say(
+        f"{len(todo)} role folders use an older layout. Each will get a Company note and an Application note in "
+        "place of Research and Application Documents, and its Index will be rewritten into fixed sections, "
+        "with skills_fit, remote and mission becoming skills, location and values."
+    )
+    ui.hint(
+        f"The whole Roles folder is copied to {ui.short(common.BACKUPS)} first. Anything you wrote in an Index "
+        "is kept, under My notes. Until this is done, other commands stop."
+    )
+    if d or not yes("Convert the role notes now?", d, default=True):
+        ui.hint("Nothing changed. Run ./rolecrawl init again when you're ready.")
+        return
+    backup, converted, relinked = restructure.apply(cfg)
+    if backup:
+        ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
+    ui.ok(f"Converted {converted} role folders", f"links updated in {relinked} other notes")
+    tracker, env = files.command("tracker")
+    r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
+    if r.returncode == 0:
+        ui.ok("Tracker views", "rewritten for the new properties")
+    else:
+        ui.fail("Tracker views", r.stderr.strip()[-200:] or "run ./rolecrawl tracker")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
@@ -692,6 +722,8 @@ def main() -> None:
                 ui.fail("The move stopped", "see the messages above; preview it with ./rolecrawl migrate")
         else:
             ui.hint("Preview it with ./rolecrawl migrate, then add --apply.")
+
+    convert_role_notes(cfg, d)
 
     ui.heading("Tools")
     problems = check_tools(cfg["claude_backend"])

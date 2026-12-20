@@ -2,30 +2,81 @@
 
 Every role gets a folder in the tracker's Roles/ folder, named "<Company>, <Role> - <Location>":
 
-  Index.md                     the tracker's note: properties, fit, pay and what to check
-  Ad.md                        the advert, word for word, ending with a link to the source
-  Research.md                  mission, values, culture, benefits and what employees say
-  Application Documents.md     links to the tailored CV, cover letter and other files on this computer
+  Index.md         the tracker's note: properties, then summary, fit, gaps, what to check and your notes
+  Ad.md            the advert, word for word, and nothing else
+  Company.md       one profile of the employer: mission, values, culture, benefits, news, where they hire
+  Application.md   what you need to apply: what they want against your evidence, the documents, a log
 
-The tracker reads only Index.md. The tailored documents themselves live outside the vault, in
-`documents_dir`, in a folder with the same name as the role's.
+Each note has one job and the same sections in the same order in every role, and each fact
+has one home: values live in Index's properties, explanations in its body, the employer in
+Company, and the application in Application. The tracker reads only Index.md.
+
+The tailored CV and cover letter are saved in the role's own folder, beside these notes, so
+they sync with the vault. When `documents_dir` is set they go in a folder of the same name there.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 from .common import Config, Job, today
 
-INDEX, AD, RESEARCH, DOCUMENTS = "Index", "Ad", "Research", "Application Documents"
+INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
+NOTES = (INDEX, AD, COMPANY, APPLICATION)
+# Index.md's sections, in order. The pipeline never writes below the last one.
+SUMMARY, FIT, GAPS, BEFORE, MY_NOTES = "Summary", "Fit", "Gaps", "Before you apply", "My notes"
+# Company.md's sections, in order, and the field of the light research each comes from.
+COMPANY_SECTIONS = {
+    "Mission": "stands_for",
+    "Values": "values",
+    "Culture": "culture",
+    "Benefits": "benefits",
+    "What employees say": "employees_say",
+    "Certifications": "certifications",
+    "Recent news": "news",
+    "Red flags": "red_flags",
+    "Where they hire": "hires_from",
+    "Sources": "sources",
+}
+# Application.md's sections, in order. The deep research fills the first eight; the last two are kept by code.
+WANT, MUST_HAVES, LETTER_GAPS, THEIR_WORDS, ADDRESS, REASONS, OPENINGS, QUESTIONS = (
+    "What they want most",
+    "Must-haves against the evidence",
+    "Gaps for the letter",
+    "Their words",
+    "Who to address and tone",
+    "Reasons to want this job",
+    "How the letter could open",
+    "Questions to ask them",
+)
+PREPARED = (WANT, MUST_HAVES, LETTER_GAPS, THEIR_WORDS, ADDRESS, REASONS, OPENINGS, QUESTIONS)
+DOCUMENTS, LOG = "Documents", "Log"
+NOT_PREPARED = "Not prepared yet."
+NOT_FOUND = "Not found"
 UNSAFE = re.compile(r'[\\/:*?"<>|#^\[\]]')  # characters Obsidian or the file system can't use in a name
 
 
 def where_label(remote: str | None) -> str:
-    """The location part of a folder name, from the review's remote value."""
-    return "Remote" if not remote or remote == "Unclear" else remote
+    """The location part of a folder name, from the review's remote value; '' when the countries aren't stated."""
+    return "" if not remote or remote == "Unclear" else remote
+
+
+def sections(text: str) -> tuple[str, dict[str, str]]:
+    """A note split into what comes before its first "## " heading, and each section's body by heading."""
+    parts = re.split(r"(?m)^## +(.+?) *$", text)
+    return parts[0], {h.strip(): b.strip() for h, b in zip(parts[1::2], parts[2::2], strict=True)}
+
+
+def with_sections(top: str, body: dict[str, str]) -> str:
+    """A note from its top and its sections, in the order given, one blank line around each heading."""
+    out = [top.rstrip(), ""]
+    for heading, text in body.items():
+        out += [f"## {heading}", "", text.strip(), ""]
+    return "\n".join(out)
 
 
 def folder_name(company: str, title: str, where: str) -> str:
@@ -82,89 +133,111 @@ def file_url(p: Path) -> str:
 
 
 def ad_note(job: Job, company: str) -> str:
-    """Ad.md: the advert as the board gave it, then where it came from."""
-    head = ["---", "tags:", "  - job-advert", "---", "", f"# {company}: {job['title']}", ""]
-    facts = [f"- **Location:** {job['loc'] or 'not given'}"]
-    if job.get("pay"):
-        facts.append(f"- **Pay:** {job['pay']}")
-    if job.get("employment"):
-        facts.append(f"- **Employment:** {job['employment']}")
-    body = (job.get("text") or "").strip() or "The board gave no advert text: open the link below to read it."
-    return (
-        "\n".join(
-            [
-                *head,
-                *facts,
-                "",
-                "---",
-                "",
-                body,
-                "",
-                "---",
-                "",
-                f"Source: [{job['src']}]({job['url']}), copied {today()}.",
-            ]
-        )
-        + "\n"
-    )
+    """Ad.md: where the advert came from as properties, then the advert as the board gave it."""
+    body = (job.get("text") or "").strip() or "The board gave no advert text: open the advert link to read it."
+    head = [
+        "---",
+        f"advert: {json.dumps(job['url'], ensure_ascii=False)}",
+        f"source: {json.dumps(job['src'], ensure_ascii=False)}",
+        f"copied: {today()}",
+        "tags:",
+        "  - job-advert",
+        "---",
+        "",
+        f"# {company}: {job['title']}",
+        "",
+    ]
+    return "\n".join([*head, body, ""])
 
 
-def research_note(name: str, light: list[str] | None = None, deep: str | None = None) -> str:
-    """Research.md: the light research from the daily run, and the deep research once it's done."""
-    lines = ["---", "tags:", "  - job-research", "---", "", f"# {name}: company research", ""]
-    if light:
-        lines += light
-    if deep:
-        lines += [deep.strip(), ""]
-    if not light and not deep:
-        lines += ['Not researched yet. Run `./rolecrawl research "' + name + '"` before you apply.', ""]
-    return "\n".join(lines)
+def company_note(company: str, found: dict[str, str] | None = None, depth: str = "", researched: str = "") -> str:
+    """Company.md: every section in COMPANY_SECTIONS, "Not found" where the research has nothing.
 
-
-DEEP_START = "<!-- deep research -->"
-
-
-def with_deep(existing: str, deep_md: str) -> str:
-    """Research.md with its deep section replaced (or added), keeping the light research above it."""
-    keep = existing.split(DEEP_START, 1)[0]
-    keep = re.sub(r"^Not researched yet\..*\n?", "", keep, flags=re.M).rstrip()
-    return f"{keep}\n\n{DEEP_START}\n\n{deep_md.strip()}\n"
-
-
-def documents_folder(cfg: Config, name: str) -> Path | None:
-    """The folder for this role's tailored documents, or None when documents_dir isn't set."""
-    return cfg["apps_dir"] / name if cfg.get("apps_dir") else None
-
-
-def documents_note(cfg: Config, name: str) -> str:
-    """Application Documents.md: a link to every file in the role's documents folder."""
-    lines = ["---", "tags:", "  - job-documents", "---", "", f"# {name}: application documents", ""]
-    folder = documents_folder(cfg, name)
-    if folder is None:
-        return "\n".join(
-            [*lines, "No documents folder is set. Set `documents_dir` in config.toml to keep tailored CVs here.", ""]
-        )
-    files = sorted(p for p in folder.glob("*") if p.is_file() and not p.name.startswith(".")) if folder.is_dir() else []
-    lines += [f"Folder: [{folder}]({file_url(folder)})", ""]
-    if files:
-        lines += [f"- [{p.name}]({file_url(p)})" for p in files]
+    `found` maps a section's heading to its text. `depth` is "light" from the daily run or
+    "deep" from the research before an application, which replaces the light one.
+    """
+    found = found or {}
+    when = (researched or today()) if found else ""
+    head = ["---", f"researched: {when}".rstrip(), f'depth: "{depth}"', "tags:", "  - job-company"]
+    top = "\n".join([*head, "---", "", f"# {company}", ""])
+    if found:
+        top += "\nResearched by Claude with web search. Check anything you'll rely on.\n"
     else:
-        lines.append("Nothing yet. Files you save in the folder above are listed here after the next run.")
-    lines += ["", "Written by the pipeline: edits here are replaced. Put notes in Index instead.", ""]
-    return "\n".join(lines)
+        top += "\nNot researched yet. Moving the role to Generate researches the company first.\n"
+    return with_sections(top, {h: found.get(h) or NOT_FOUND for h in COMPANY_SECTIONS})
+
+
+def light_sections(research: dict[str, Any]) -> dict[str, str]:
+    """The light research (research.LIGHT_SCHEMA) as Company.md's sections."""
+    out = {}
+    for heading, field in COMPANY_SECTIONS.items():
+        value = research.get(field)
+        if isinstance(value, list):
+            value = "\n".join(f"- {v}" for v in value[:12])
+        if value:
+            out[heading] = str(value)
+    return out
+
+
+def documents_folder(cfg: Config, name: str) -> Path:
+    """Where this role's tailored documents are saved: its own folder, or one of the same name in documents_dir."""
+    return Path(cfg["apps_dir"] if cfg.get("apps_dir") else cfg["roles_dir"]) / name
+
+
+def document_files(cfg: Config, name: str) -> list[Path]:
+    """The role's documents: every file in its documents folder that isn't one of its notes or hidden."""
+    folder = documents_folder(cfg, name)
+    if not folder.is_dir():
+        return []
+    notes = {f"{n}.md" for n in NOTES}
+    return sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".") and p.name not in notes)
+
+
+def documents_section(cfg: Config, name: str) -> str:
+    """Application.md's Documents section: a link to each file, as a vault link or a file:// link outside it."""
+    files = document_files(cfg, name)
+    if not files:
+        return "None yet. Moving the role to Generate drafts the CV and cover letter."
+    if cfg.get("apps_dir"):
+        return "\n".join(f"- [{p.name}]({file_url(p)})" for p in files)
+    return "\n".join(f"- [[{cfg['roles_folder']}/{name}/{p.name}|{p.name}]]" for p in files)
+
+
+def application_note(cfg: Config, name: str, prepared: dict[str, str] | None = None, existing: str = "") -> str:
+    """Application.md: the prepared sections, then Documents and Log.
+
+    `prepared` replaces the sections it names. Everything else in `existing` is kept, so a
+    refresh of the document list doesn't lose the preparation or the log.
+    """
+    _, old = sections(existing)
+    new = old | (prepared or {})
+    top = "\n".join(["---", "tags:", "  - job-application", "---", "", f"# {name}: application", ""])
+    body = {h: new.get(h) or NOT_PREPARED for h in PREPARED}
+    body[DOCUMENTS] = documents_section(cfg, name)
+    body[LOG] = new.get(LOG) or "Nothing yet."
+    return with_sections(top, body)
+
+
+def log_line(text: str, line: str) -> str:
+    """An Application note with one dated line added to the end of its Log."""
+    top, body = sections(text)
+    entries = [e for e in body.get(LOG, "").splitlines() if e.startswith("- ")]
+    body[LOG] = "\n".join([*entries, f"- {today()}: {line}"])
+    return with_sections(top, body)
 
 
 def refresh_documents(cfg: Config) -> int:
-    """Rewrite each role's Application Documents.md whose file list changed. Returns how many changed.
+    """Rewrite each role's Application.md whose document list changed. Returns how many changed.
 
     Notes that are already right are left alone: every write is a new revision for sync tools
     such as Obsidian LiveSync.
     """
     changed = 0
     for index in index_notes(cfg):
-        p = index.parent / f"{DOCUMENTS}.md"
-        text = documents_note(cfg, name_of(index))
-        if not p.exists() or p.read_text() != text:
+        p = index.parent / f"{APPLICATION}.md"
+        old = p.read_text() if p.exists() else ""
+        text = application_note(cfg, name_of(index), existing=old)
+        if old != text:
             p.write_text(text)
             changed += 1
     return changed

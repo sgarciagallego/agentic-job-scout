@@ -23,14 +23,13 @@ because their terms ban automated collection.
 
 from __future__ import annotations
 
-import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
 from . import files, llm, places, roles
-from .common import Config, config, today
+from .common import Config, config
 from .liveness import frontmatter, set_field
 
 LIGHT_SCHEMA = {
@@ -62,6 +61,18 @@ LIGHT_SCHEMA = {
             "role on other listings, and whether they employ people in the candidate's country; 'Not found' if "
             "nothing says",
         },
+        "values_fit": {
+            "type": "string",
+            "enum": ["High", "Medium", "Low", "Not found"],
+            "description": "how well the company matches what matters to the candidate in work: High when its "
+            "mission or the way it works plainly matches two or more of those, Medium for one, Low for none, "
+            "Not found when you found too little to say",
+        },
+        "values_why": {
+            "type": "string",
+            "description": "one short sentence: which of the candidate's values match and what the company says "
+            "or does that shows it",
+        },
         "open_to_home": {
             "type": "string",
             "enum": ["Yes", "No", "Not found"],
@@ -80,6 +91,8 @@ LIGHT_SCHEMA = {
         "news",
         "red_flags",
         "hires_from",
+        "values_fit",
+        "values_why",
         "open_to_home",
         "sources",
     ],
@@ -102,42 +115,18 @@ def ask(
     )
 
 
-def light(company: str, title: str, url: str, about: str = "", country: str = "") -> dict[str, Any]:
+def light(company: str, title: str, url: str, about: str = "", country: str = "", values: str = "") -> dict[str, Any]:
     """Light research on one company, as a dict matching LIGHT_SCHEMA."""
     prompt = (
         f"Company: {company}\nRole they're hiring for: {title}\nAdvert: {url}\n"
-        f"What the advert says they do: {about}\nThe candidate lives in: {country or 'not given'}\n\n"
+        f"What the advert says they do: {about}\nThe candidate lives in: {country or 'not given'}\n"
+        f"What matters to the candidate in work: {values or 'not given'}\n\n"
         "Research this company and return the JSON."
     )
     r = ask(prompt, "research", schema=LIGHT_SCHEMA)
     if not isinstance(r, dict):
         raise TypeError("research came back without its JSON")
     return r
-
-
-def light_section(r: dict[str, Any]) -> list[str]:
-    """Research.md's light section, with its sources."""
-    rows = [
-        ("Mission", "stands_for"),
-        ("Values", "values"),
-        ("Culture", "culture"),
-        ("Benefits", "benefits"),
-        ("What employees say", "employees_say"),
-        ("Certifications", "certifications"),
-        ("Recent news", "news"),
-        ("Red flags", "red_flags"),
-        ("Where they hire", "hires_from"),
-    ]
-    lines = [
-        "## Overview",
-        "",
-        f"Researched {today()} by Claude with web search. Check anything you'll rely on.",
-        "",
-    ]
-    lines += [f"- **{label}:** {r.get(k) or 'Not found'}" for label, k in rows]
-    if r.get("sources"):
-        lines += ["", "Sources:", ""] + [f"- {s}" for s in r["sources"][:12]]
-    return [*lines, ""]
 
 
 def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> list[str]:
@@ -150,12 +139,13 @@ def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> 
     """
 
     country = places.country(cfg)["name"]
+    values = ", ".join(cfg.get("personal_values") or [])
 
     def one(job: dict[str, Any]) -> str | None:
         v = job["verdict"]
         try:
             job["research"] = light(
-                v.get("company_name") or job["co"], job["title"], job["url"], v.get("what_they_do", ""), country
+                v.get("company_name") or job["co"], job["title"], job["url"], v.get("what_they_do", ""), country, values
             )
         except Exception as e:  # noqa: BLE001 - reported in the log; the note is written without research
             return f"{job['co']}, {job['title']}: research failed ({e})"
@@ -213,13 +203,18 @@ def find_role(cfg: Config, name: str) -> Path:
 
 
 def deep(name: str) -> Path:
-    """Add the deep research to the role's Research.md and tick `research` on its Index."""
+    """Research a role in depth: rewrite its Company note, fill its Application note, tick `research` on its Index.
+
+    The answer comes back as one Markdown document whose "## " headings are the two notes'
+    sections (see roles.py), so each part is filed under the heading it belongs to.
+    """
     cfg = config()
     folder = find_role(cfg, name)
     note = folder / f"{roles.INDEX}.md"
     ad = folder / f"{roles.AD}.md"
     advert = ad.read_text() if ad.exists() else ""
-    url = frontmatter(note.read_text(), "advert")
+    index = note.read_text()
+    url = frontmatter(index, "advert")
     if not advert and not url:
         raise SystemExit(f"No saved advert or advert link for {folder.name}")
     evidence = Path(cfg["evidence_file"]).read_text()
@@ -231,19 +226,29 @@ def deep(name: str) -> Path:
     md = ask(prompt, "research", "research-deep", timeout=900)
     if not isinstance(md, str):
         raise TypeError("research came back as JSON instead of Markdown")
-    out = folder / f"{roles.RESEARCH}.md"
-    section = (
-        f"## In depth\n\nResearched {today()} by Claude with web search. Check anything you'll rely on, and "
-        "confirm the reasons to want the job before they're used.\n\n" + re.sub(r"(?m)^## ", "### ", md.strip())
+    _, found = roles.sections(md)
+    missing = [h for h in (*roles.COMPANY_SECTIONS, *roles.PREPARED) if h not in found]
+    if len(missing) > len(found):
+        raise ValueError(f"the research came back without its sections: {', '.join(missing[:4])}")
+    company = frontmatter(index, "company") or folder.name
+    write_if_changed(
+        folder / f"{roles.COMPANY}.md",
+        roles.company_note(company, {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}, "deep"),
     )
-    old = out.read_text() if out.exists() else roles.research_note(folder.name)
-    out.write_text(roles.with_deep(old, section))
-    t = set_field(note.read_text(), "research", True)
-    # Every write is a new revision for sync tools such as Obsidian LiveSync, so
-    # leave the note alone when nothing in it changes.
-    if t != note.read_text():
-        note.write_text(t)
-    return out
+    application = folder / f"{roles.APPLICATION}.md"
+    old = application.read_text() if application.exists() else ""
+    prepared = {h: found[h] for h in roles.PREPARED if h in found}
+    write_if_changed(
+        application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
+    )
+    write_if_changed(note, set_field(index, "research", True))
+    return application
+
+
+def write_if_changed(path: Path, text: str) -> None:
+    """Write a note only when its text differs: every write is a new revision for sync tools such as LiveSync."""
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)
 
 
 def main() -> None:

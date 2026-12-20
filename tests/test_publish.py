@@ -17,7 +17,8 @@ class NoteWithResearch(unittest.TestCase):
         verdict = {
             "decision": "include",
             "skills_fit": "High",
-            "mission": "Low",
+            "values": "Low",
+            "values_why": "The advert says nothing that matches.",
             "company_name": "Acme",
             "remote": "UK",
             "employment": "Not stated",
@@ -35,17 +36,25 @@ class NoteWithResearch(unittest.TestCase):
             age=1,
             date="2026-12-01",
             pay_info=pay(listing(pay="£70,000"), [], None),
-            research={"stands_for": "Good widgets.", "sources": ["https://example.org"]},
+            research={
+                "stands_for": "Good widgets.",
+                "values_fit": "High",
+                "values_why": "Open source, which matters to you.",
+                "sources": ["https://example.org"],
+            },
         )
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
             assert path is not None
             text = path.read_text()
-            research = (path.parent / "Research.md").read_text()
-        self.assertIn("research: true", text)
-        self.assertIn("## Overview", research)
-        self.assertIn("- **Mission:** Good widgets.", research)
-        self.assertIn("- **Red flags:** Not found", research)
+            company = (path.parent / "Company.md").read_text()
+        self.assertIn("## Mission\n\nGood widgets.", company)
+        self.assertIn("## Red flags\n\nNot found", company)
+        self.assertIn("## Sources\n\n- https://example.org", company)
+        self.assertIn('depth: "light"', company)
+        # The research has read the company's own pages, so its values rating replaces the review's.
+        self.assertIn('values: "High"', text)
+        self.assertIn("- **Values (High):** Open source, which matters to you.", text)
 
 
 class NoteProperties(unittest.TestCase):
@@ -53,7 +62,11 @@ class NoteProperties(unittest.TestCase):
         verdict = {
             "decision": "include",
             "skills_fit": "Medium",
-            "mission": "Low",
+            "values": "Medium",
+            "values_why": "Matches mentoring.",
+            "location": "Remote, worldwide",
+            "closes": "2027-01-15",
+            "open_to_home": "Not stated",
             "company_name": "Rare Candy",
             "remote": "Worldwide",
             "employment": "Not stated",
@@ -80,25 +93,33 @@ class NoteProperties(unittest.TestCase):
             siblings = sorted(p.name for p in path.parent.iterdir())
             ad = (path.parent / "Ad.md").read_text()
         self.assertEqual(path.parent.name, "Rare Candy, Frontend Engineer - Worldwide")
-        self.assertEqual(siblings, ["Ad.md", "Application Documents.md", "Index.md", "Research.md"])
-        self.assertIn("We use React and TypeScript.", ad)
-        self.assertTrue(ad.rstrip().endswith("copied " + __import__("rolecrawl.common").common.today() + "."))
-        self.assertIn("(https://example.com/1)", ad)
+        self.assertEqual(siblings, ["Ad.md", "Application.md", "Company.md", "Index.md"])
+        self.assertTrue(ad.rstrip().endswith("We use React and TypeScript. Fully remote within the UK."))
+        self.assertIn('advert: "https://example.com/1"', ad)
+        self.assertIn("copied: " + __import__("rolecrawl.common").common.today(), ad)
+        self.assertNotIn("**Location:**", ad)  # where and what it pays are Index's properties, said once
         keys = [ln.split(":")[0] for ln in text.split("\n---\n")[0].splitlines()[1:] if not ln.startswith("  ")]
         self.assertEqual(keys, PROPERTIES)
         for line in [
             'company: "Rare Candy"',
-            'remote: "Worldwide"',
+            'location: "Remote, worldwide"',
+            'skills: "Medium"',
+            'values: "Medium"',
+            "closes: 2027-01-15",
             "pay_min: 50000",
             "pay_max: 80000",
             'pay_basis: "Advertised"',
             "research: false",
             "posted: 2026-12-01",
             "# Rare Candy: Frontend Engineer",
-            "## Eligibility and pay",
-            "- **Note:** No country stated.",
+            "- **Terms:** No country stated.",
+            "- **Location:** the advert doesn't say which countries it's open to. Confirm before applying.",
+            "- **Skills (Medium):** React core.",
+            "- **Values (Medium):** Matches mentoring.",
         ]:
             self.assertIn(line, text)
+        headings = [ln[3:] for ln in text.splitlines() if ln.startswith("## ")]
+        self.assertEqual(headings, ["Summary", "Fit", "Gaps", "Before you apply", "My notes"])
 
     def test_every_property_in_order_with_standard_formats(self) -> None:
         lines = frontmatter_block(

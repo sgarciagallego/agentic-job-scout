@@ -47,7 +47,7 @@ def report(cfg: Config) -> str:
     for p in roles.index_notes(cfg):
         t = p.read_text()
         notes.append(
-            {k: frontmatter(t, k) for k in ("status", "skills_fit", "confidence", "source", "why_not")}
+            {k: frontmatter(t, k) for k in ("status", "skills", "confidence", "source", "why_not")}
             | {"name": roles.name_of(p)}
         )
     piped = [n for n in notes if n["source"]]  # added by the pipeline, not by hand
@@ -84,7 +84,7 @@ def report(cfg: Config) -> str:
     lines += [""]
 
     # 2. cut-off
-    medium = [n for n in notes if n["skills_fit"] == "Medium" and n["source"]]
+    medium = [n for n in notes if n["skills"] == "Medium" and n["source"]]
     passed_on = [n for n in medium if n["status"] == "Not applying"]
     lines += ["## Is letting Medium fits through right?", ""]
     if len(medium) >= 5 and len(passed_on) > len(medium) / 2:
@@ -101,8 +101,8 @@ def report(cfg: Config) -> str:
     lines += ["## Do higher ratings get more interviews?", ""]
     start = len(lines)
     for fit in ("High", "Medium", "Low"):
-        done = [n for n in notes if n["skills_fit"] == fit and n["status"] in (*WON, "Rejected")]
-        waiting = [n for n in notes if n["skills_fit"] == fit and n["status"] == "Applied"]
+        done = [n for n in notes if n["skills"] == fit and n["status"] in (*WON, "Rejected")]
+        waiting = [n for n in notes if n["skills"] == fit and n["status"] == "Applied"]
         if done or waiting:
             won = sum(n["status"] in WON for n in done)
             lines += [

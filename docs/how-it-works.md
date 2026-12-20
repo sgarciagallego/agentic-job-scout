@@ -95,11 +95,11 @@ Claude also answers whether the role is open to someone living in your country, 
 
 An advert that says nothing about countries is "Unclear", never "Worldwide".
 
-Claude also rates mission (a tiebreaker only), names the gaps, says how confident it is, and says what would change its mind.
+Claude also rates how well the employer matches your `personal_values` (a tiebreaker only), gives where the work is done and any closing date, names the gaps, says how confident it is, and says what would change its mind.
 
 ## 4. Pay (`pay.py`)
 
-In order: the advertised pay; the same company's other adverts that state pay; and, for frontend roles in the UK paid in pounds only, the UK market rate for the title from ITJobsWatch (permanent adverts, last six months, matched on seniority and React versus general frontend). Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it in the note's "Eligibility and pay" section. The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
+In order: the advertised pay; the same company's other adverts that state pay; and, for frontend roles in the UK paid in pounds only, the UK market rate for the title from ITJobsWatch (permanent adverts, last six months, matched on seniority and React versus general frontend). Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply" in the note. The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
 
 ## 5. Publish (`publish.py`, `research.py`)
 
@@ -107,23 +107,41 @@ Each new eligible role at or above `tracker_min_fit` is researched first. The re
 
 Every other role gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. Then:
 
-- Each role's **Application Documents** note is brought up to date with the files in its documents folder.
+- Each role's **Application** note is brought up to date with the documents saved for it.
 - The **run note** is written, **calibration** is updated, and a **desktop notification** is sent.
 
 ## Role folders
 
-Each role is a folder named "Company, Role - Location", where the location is the review's `remote` value ("Remote" when the countries are unclear). It's left off when the title already names it, as in "Frontend Engineer (UK)". The folder holds four notes:
+Each role is a folder named "Company, Role - Location", where the location is your country, your region or Worldwide. It's left off when the advert doesn't say which countries it's open to, or when the title already names it, as in "Frontend Engineer (UK)". The folder holds four notes, each with one job:
 
 | Note | What's in it |
 |---|---|
-| `Index` | The role's properties, which the tracker reads, then eligibility, pay, what they do, why it fits, gaps and what to check. Your own notes go here. |
-| `Ad` | The advert word for word, as the board gave it, ending with a link to the source. Adverts get edited or taken down, so this is the copy you applied to. |
-| `Research` | Mission, values, culture, benefits, what employees say, certifications, news and red flags, with sources. The deep research is added below before you apply. |
-| `Application Documents` | Links to the tailored CV, cover letter and anything else in the role's folder in `documents_dir`, as `file://` links on your computer. The pipeline rewrites it, so don't edit it. |
+| `Index` | The role's properties, which the tracker reads, then Summary, Fit, Gaps, Before you apply and My notes. |
+| `Ad` | The advert word for word, and nothing else. Adverts get edited or taken down, so this is the copy you applied to. Its link, source and copy date are properties. |
+| `Company` | One profile of the employer: Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources. |
+| `Application` | What you need to apply: What they want most, Must-haves against the evidence, Gaps for the letter, Their words, Who to address and tone, Reasons to want this job, How the letter could open, Questions to ask them, Documents and Log. |
 
-The tailored documents themselves stay outside the vault, in a folder of the same name in `documents_dir`, so the vault doesn't sync large PDFs.
+Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing, so you always know where to look. Each fact has one home:
 
-`./rolecrawl migrate` moves role notes from the older one-file layout into folders. Run it without options to see what it would do, then with `--apply`. It backs up the Roles folder first, renames the matching documents folders, and updates links to the old notes across the vault.
+| Kind of fact | Where it lives |
+|---|---|
+| A value the tracker sorts or filters by (location, pay, ratings, dates, status) | A property of `Index` |
+| Why a value is what it is | The body of `Index` |
+| Anything about the employer | `Company` |
+| Anything about applying | `Application` |
+
+The pipeline never writes below `Index`'s "My notes" heading: that part is yours. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one.
+
+The tailored CV and cover letter are saved in the role's own folder, beside its notes, so they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead.
+
+### Older layouts
+
+| From | To | How |
+|---|---|---|
+| One note per role | A folder per role | `./rolecrawl migrate` shows what it would do; `--apply` does it |
+| `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | `Company` and `Application` notes, and `skills`, `location` and `values` | `./rolecrawl init` offers it |
+
+Both copy the Roles folder to `backups/` in your data folder first. `./rolecrawl init` keeps anything you wrote in an `Index` under "My notes", and every other command stops until the conversion is done. It can't rate `values` for roles reviewed before the rating existed, so those stay empty.
 
 ## Role properties
 
@@ -132,18 +150,35 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | Group | Property | Values |
 |---|---|---|
 | The role | `company`, `role`, `advert`, `source` | The company's own name (from Claude's review), the advert's title and link, and the job board |
-| Where | `remote` | Your country, your region, Worldwide or Unclear |
+| Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
 | | `employment` | Permanent full-time or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
 | | `pay_basis` | Advertised, Company's other adverts, Reported salaries, Market rate or Unknown |
 | | `pay_advertised` | The advert's own wording, or empty |
-| Fit | `skills_fit`, `mission`, `confidence` | High, Medium or Low |
-| | `years_asked`, `needs_check`, `research` | A number, and two checkboxes |
-| Progress | `status`, `listing`, `found`, `posted`, `applied`, `advert_changed` | Status and Open or Closed, then dates |
+| Fit | `skills`, `values`, `confidence` | High, Medium or Low |
+| | `years_asked`, `needs_check`, `research` | A number, and two checkboxes. `research` is ticked once the role has been researched in depth |
+| Progress | `status`, `listing` | The board's column, and Open or Closed |
+| | `found`, `posted`, `closes`, `applied`, `advert_changed` | Dates. `closes` is the closing date, when the advert or its job board gives one |
 | Follow-up | `follow_up`, `contact`, `referral`, `why_not` | A date, text, a checkbox and text |
 | | `tags` | `job-role` |
 
-Explanations go in the body, not the properties: the note opens with an "Eligibility and pay" section giving the advert's own location, anything to know about travel or terms, and where the pay figures came from.
+`values` rates how well the employer matches your `personal_values`. The review rates it from the advert, and the light research, which has read the company's own pages, replaces that rating when it finds enough to say.
+
+## The board (`tracker.py`)
+
+The Pipeline view is a board with a column per status. A card shows only what decides your next move:
+
+| On the card | From | Shows |
+|---|---|---|
+| Company and role | `company`, `role` | A link to the role's `Index` |
+| Skills | `skills` | "Skills: High", coloured by rating |
+| Values | `values` | "Values: Medium", coloured by rating |
+| Location | `location` | "Remote, UK" |
+| Listing open | `listing` | "Listing: Open" or "Listing: Closed" |
+| Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed; nothing when no date is known |
+| Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
+
+The pills carry their own labels because a card shows values without property names. "Needs a look" and "Advert changed" are in the table views, under "To check".
 
 ## Edited adverts (`changes.py`)
 
@@ -156,8 +191,21 @@ The same advert can appear more than once in a run with slightly different text,
 
 ## Company research (`research.py`)
 
-- **Light (automatic):** each role a run adds gets its `Research` note: mission, values, culture, benefits, what employees say on Hacker News, Reddit and blogs, certifications such as B Corp (checked against the B Lab directory), news from the last year, and red flags. Every point has a source. The `Index` gets `research: true` and a cyan "Researched" pill. Up to `max_research_per_run` roles a day, within `research_minutes`. The research runs before the notes are saved, so each one is written once: a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` adds an "In depth" section to the role's `Research` note: the company in depth, their own words, each must-have against your evidence (Strong, Partial or Gap), possible reasons to want the job for you to confirm, and questions to ask them.
+- **Light (automatic):** each role a run adds gets its `Company` note: mission, values, culture, benefits, what employees say on Hacker News, Reddit and blogs, certifications such as B Corp (checked against the B Lab directory), news from the last year, red flags and where the employer hires. Every point has a source. It also rates the employer against your `personal_values`. Up to `max_research_per_run` roles a day, within `research_minutes`. The research runs before the notes are saved, so each one is written once: a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` rewrites the role's `Company` note in more depth and fills its `Application` note:
+
+  | Section | What it gives you |
+  |---|---|
+  | What they want most | The four to six things the employer most wants, ranked, each with your best evidence. It reads the duties and the team's problem as well as the requirements list, because what the job is for often isn't in the list |
+  | Must-haves against the evidence | Every other stated requirement, rated Strong, Partial or Gap |
+  | Gaps for the letter | A sentence for each gap worth naming, and the nice-to-haves to leave out |
+  | Their words | The company's own phrases, quoted with sources, for you to read |
+  | Who to address and tone | A name only when the advert gives one, and how formal to be |
+  | Reasons to want this job | Concrete facts about the product or the team's problem, tied to your own work or interests, for you to check |
+  | How the letter could open | Two drafts of the first paragraph |
+  | Questions to ask them | For the interview |
+
+  It ticks `research` on the role's `Index` and adds a line to the `Application` note's Log.
 
 Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are left out because their terms ban bots. Research can be wrong: check anything you'll rely on.
 
@@ -201,7 +249,8 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     direct.py         employers' own postings, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep
-    roles.py          the role folder layout: Index, Ad, Research and Application Documents
+    roles.py          the role folder layout: Index, Ad, Company and Application
+    restructure.py    brings role folders from an older layout to that one
     places.py         countries, regions and currencies, from data/places.toml
     files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check
@@ -226,7 +275,7 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
   Job search tracker.base   the tracker (Pipeline, Open roles, Applied, Follow up, All roles)
   Calibration.md            how Claude's ratings compare with your decisions
   Roles/<Company>, <Role> - <Location>/
-    Index.md, Ad.md, Research.md, Application Documents.md
+    Index.md, Ad.md, Company.md, Application.md
   Runs/                     one note per run
 <documents_dir>/<Company>, <Role> - <Location>/   the tailored CV, cover letter and form answers for each role
 ```

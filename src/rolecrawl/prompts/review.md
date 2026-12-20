@@ -17,7 +17,8 @@ short = "your country's short name, such as UK"
 region = "your country's region, such as Europe"
 region_terms = "the words that mean your region, joined with 'or'"
 never = "kinds of role to always leave out (never)"
-mission_rule = "how much the company's mission counts (mission_rule)"
+mission_rule = "how much the company's mission and values count (mission_rule)"
+values = "what matters to you in work (personal_values), or 'none given'"
 +++
 
 You screen job adverts for one candidate, {{name}}, {{candidate}}. Answer two separate questions.
@@ -48,14 +49,23 @@ when you are confident a hard must-have is missing. Also set needs_check true wh
 decision: include when skills_fit is High or Medium AND the role is eligible; otherwise exclude.
 {{mission_rule}}
 
-mission: High for education, health, climate, charities, public good, B Corps or open source; Medium for media or
-broadly useful products; Low otherwise.
+values: how well the employer matches what matters to them in work ({{values}}), on the advert's evidence alone.
+High when what the company does or how it says it works plainly matches two or more of those; Medium for one, or
+for a company whose work is for the public good (education, health, climate, charities, open source) when none is
+named; Low when the advert shows no match or says nothing about the company. When none are given, rate the public
+good alone. This never changes skills_fit or the decision.
+values_why: one short sentence naming which of their values the advert matches and the advert's words for it, or
+"The advert says nothing that matches" for Low.
 company_name: the employer's name as it writes it in the advert ("ClickHouse", "Rare Candy"), not a web address
 or job board ID. If the advert is posted by a recruiter or job board, the hiring company's name if given.
 remote: where someone may work from, as one value: {{short}} when the advert names {{country}} or a place in it,
 {{region}} when it names {{region_terms}}, Worldwide only when the advert or its location says anywhere, worldwide
 or global in so many words, and Unclear when it is remote but doesn't say which countries. Silence is Unclear,
 never Worldwide.
+location: where the work is done, in at most six words, starting with Remote, Hybrid or On-site: "Remote, {{short}}",
+"Remote, {{region}}", "Remote, worldwide", "Remote, country not stated", "Hybrid, London, 2 days a week",
+"On-site, Leeds".
+closes: the closing date for applications as YYYY-MM-DD, only when the advert states one; otherwise empty.
 open_to_home: whether someone living in {{country}} may do this job from there. Yes when the advert or its
 location names {{country}}, a place in it, {{region_terms}}, or anywhere in the world. No when the advert limits
 the role to somewhere that leaves {{country}} out: residence, right to work, citizenship, time zone or working

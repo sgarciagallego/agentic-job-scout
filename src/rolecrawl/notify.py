@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 
@@ -27,8 +28,15 @@ from .common import Config, get
 log = logging.getLogger("notify")
 
 
+def muted() -> bool:
+    """Whether alerts are switched off for this process: the test suite sets ROLECRAWL_NO_ALERTS."""
+    return bool(os.environ.get("ROLECRAWL_NO_ALERTS"))
+
+
 def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     """Send one notification every way that's set up."""
+    if muted():
+        return
     url = str(cfg.get("notify_url") or "")
     if url:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
@@ -43,5 +51,5 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:
     """Tell a monitoring service that a run finished, or that it stopped and why."""
     url = str(cfg.get("heartbeat_url") or "").rstrip("/")
-    if url and get(url if ok else f"{url}/fail", data=detail.encode() or None) is None:
+    if url and not muted() and get(url if ok else f"{url}/fail", data=detail.encode() or None) is None:
         log.warning("the heartbeat to heartbeat_url didn't arrive")

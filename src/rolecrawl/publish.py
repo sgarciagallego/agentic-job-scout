@@ -8,6 +8,7 @@ Existing notes are never overwritten, so statuses and notes you've edited stay a
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -472,7 +473,7 @@ def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: s
 
 def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
     """A desktop notification summarising the run, if notify-send is available."""
-    if not shutil.which("notify-send"):
+    if not shutil.which("notify-send") or os.environ.get("ROLECRAWL_NO_ALERTS"):
         return
     msg = f"{len(added)} new role{'s' if len(added) != 1 else ''} in your tracker" if added else "No new roles today"
     stats = stats or {}

@@ -14,6 +14,25 @@ from .support import CFG
 
 
 class Alerts(unittest.TestCase):
+    def setUp(self) -> None:
+        # The suite mutes every alert (tests/__init__.py). These tests are about alerts, with the sending faked.
+        import os
+
+        on = mock.patch.dict(os.environ)
+        on.start()
+        os.environ.pop("ROLECRAWL_NO_ALERTS", None)
+        self.addCleanup(on.stop)
+
+    def test_the_test_suite_itself_can_never_alert_you(self) -> None:
+        import os
+
+        os.environ["ROLECRAWL_NO_ALERTS"] = "1"
+        with mock.patch.object(notify, "get") as post, mock.patch("subprocess.run") as desktop:
+            notify.send(CFG | {"notify_url": "https://example.org/hook"}, "t", "m")
+            notify.heartbeat(CFG | {"heartbeat_url": "https://example.org/ping"}, ok=False)
+        post.assert_not_called()
+        desktop.assert_not_called()
+
     def test_one_message_serves_home_assistant_chat_webhooks_and_ntfy(self) -> None:
         with mock.patch.object(notify, "get", return_value="ok") as post, mock.patch("shutil.which", return_value=None):
             notify.send(CFG | {"notify_url": "https://example.org/hook"}, "Job search: the run stopped", "No network.")

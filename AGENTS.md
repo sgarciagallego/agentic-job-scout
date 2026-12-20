@@ -99,7 +99,7 @@ floor = 60000
 - A role's notes are rewritten whole only when they're created. After that, change `Index` with `set_field` and `Application` through `roles.application_note(existing=...)`, and write with `research.write_if_changed`: every write is a sync revision, and the user may be editing the same note on another device.
 - Change a role's `status` with `draft.set_status(..., only_from=...)`, which reads the note again first, so a card the user moved meanwhile isn't moved back.
 - Nothing in the default test run may reach Claude. `GoldenReview` (`tests/test_review.py`) is skipped unless `ROLECRAWL_REVIEW` is set, and `llm.py` sets `ROLECRAWL_HEADLESS=1` on every `claude -p`, which makes the Stop hook exit at once. Without both, a headless run fires the hook, the hook runs the tests, and the tests start more runs: one run reached 514 `claude` processes and ran the machine out of memory. Keep a class's decorators with it when moving tests.
-- `tests/__init__.py` sets `ROLECRAWL_CONFIG` and the XDG variables, so run tests through `python3 -m unittest`, never by running a test file with `python3` directly.
+- `tests/__init__.py` sets `ROLECRAWL_CONFIG` and the XDG variables, so run tests through `python3 -m unittest`, never by running a test file with `python3` directly. It also sets `ROLECRAWL_NO_ALERTS`, which mutes `notify.py`: a test about alerts unsets it and fakes the sending. `tests/support.py` moves every home path in `CFG` into the tests' temporary folder, so use `CFG`, never `config()`, for anything a test writes.
 - TOML format-on-save is off in `.vscode/settings.json`: the formatter's layout differs from `build_reference.py`'s, and a test compares them.
 
 ## Keeping this file useful

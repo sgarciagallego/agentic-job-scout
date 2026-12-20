@@ -50,12 +50,12 @@ Rules only, no AI, so it's cheap and repeatable. A listing is dropped for the fi
 4. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it doesn't for the UK.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
 6. **Contract or part-time.**
-7. **US only** wording in the advert, unless you live in the US.
+7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says: residence, right to work, citizenship, a "Remote (US)" label or US working hours. The places come from your `country` (or `locations_blocked`), and the EU counts from outside it. A sentence that also names a place you can work from ("based in the US or the UK") passes, and so does a company that is only based abroad.
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
 10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`, counted only in requirement lines (before any nice-to-have heading, and not softened by words like "ideally").
 
-Missing information is never a reason to drop: no salary or a short advert passes on to the review.
+Missing information is never a reason to drop: no salary or a short advert passes on to the review. A location of plain "Remote" passes too, but the gate notes any sign that the employer hires elsewhere (the office address the job board gives, or a US pension in the benefits) and hands that doubt to the review.
 
 It also skips anything already reviewed (unless the advert has changed since) or already in the tracker, and records every drop in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, then newest first. Adverts open for over 180 days go last.
 
@@ -85,6 +85,16 @@ When Claude is unsure, it rates the gap soft and sets `needs_check`, so the role
 
 Remote and open to someone in your `country`, or hybrid or on-site near your `commutable` places, as your `work_setup` allows (hybrid within `office_days_max`); employment that fits `employment` (or doesn't say otherwise); and not on the `never` list. A role is included when it's eligible and High or Medium.
 
+Claude also answers whether the role is open to someone living in your country, and quotes the advert's words for it:
+
+| Answer | What happens |
+|---|---|
+| Yes | Nothing more |
+| No | The role is left out, with the quoted words as the reason |
+| Not stated | The role is kept and marked "Needs a look", with "whether applicants in your country are accepted" as the thing to check |
+
+An advert that says nothing about countries is "Unclear", never "Worldwide".
+
 Claude also rates mission (a tiebreaker only), names the gaps, says how confident it is, and says what would change its mind.
 
 ## 4. Pay (`pay.py`)
@@ -93,7 +103,9 @@ In order: the advertised pay; the same company's other adverts that state pay; a
 
 ## 5. Publish (`publish.py`, `research.py`)
 
-Each new eligible role at or above `tracker_min_fit` gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. Then:
+Each new eligible role at or above `tracker_min_fit` is researched first. The research looks for where the employer hires, on its own careers page and on the same role elsewhere, because that is often where "US only" is written. A role it finds closed to your country is left out and listed in the run note with the finding.
+
+Every other role gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. Then:
 
 - Each role's **Application Documents** note is brought up to date with the files in its documents folder.
 - The **run note** is written, **calibration** is updated, and a **desktop notification** is sent.

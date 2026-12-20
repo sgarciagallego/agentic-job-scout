@@ -70,6 +70,10 @@ def money(amount: int | float | None, code: str) -> str:
     return "" if amount is None else f"{CURRENCIES[code]['symbol']}{round(amount):,}"
 
 
+# What adverts call the European Union and its wider single market.
+EU_TERMS = ["EU", "European Union", "EEA", "European Economic Area"]
+
+
 def region_terms(c: dict[str, Any]) -> list[str]:
     return REGIONS[c["region"]] + (["EU", "European Union"] if c["eu"] else [])
 

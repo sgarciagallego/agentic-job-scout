@@ -27,7 +27,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calibrate, changes, direct, files, research, roles
+from . import calibrate, changes, direct, files, places, research, roles
 from .collect import collect
 from .common import (
     LISTINGS,
@@ -278,6 +278,13 @@ def main() -> None:
     new = [j for j in to_add if not (cfg["roles_dir"] / note_name(j) / f"{roles.INDEX}.md").exists()]
     for problem in research.research_jobs(new, cfg):
         log.warning("%s", problem)
+    # Research can find what the advert left out: the employer doesn't hire where you live.
+    if closed := research.closed_to_home(new, places.country(cfg)["name"]):
+        for j in closed:
+            log.info("left out after research: %s, %s: %s", j["co"], j["title"], j["verdict"]["reason"])
+        to_add = [j for j in to_add if j not in closed]
+        left_out += closed
+        save_verdicts(closed)
     added = [p for p in (write_note(j, cfg) for j in to_add) if p]
     # Remember every reviewed listing by URL and by company and title (not errors, so they're retried).
     seen |= {v for j in batch if decision(j) != "error" for v in (j["url"], key(j))}

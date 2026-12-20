@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from rolecrawl.gate import gate
+from rolecrawl.gate import Rules, gate, where_doubt
 
 from .support import CFG, GOLDEN, listing
 
@@ -94,3 +94,70 @@ class GateRules(unittest.TestCase):
         job = listing(text="Solid experience with React and TypeScript. Fully remote. SQL a must.")
         passed, _ = gate([job], CFG, set(), set())
         self.assertEqual(passed[0]["off_stack"], ["SQL"])
+
+
+class RestrictedElsewhere(unittest.TestCase):
+    """Adverts whose location says remote while the text limits the role to somewhere else."""
+
+    def drops(self, text: str, cfg: dict[str, object] = CFG) -> dict[str, int]:
+        return gate([listing(loc="Remote", text=f"{text} Remote. React.")], cfg, set(), set())[1]
+
+    def test_wording_that_limits_the_role_to_another_country_drops(self) -> None:
+        for text in [
+            "Location: Fully Remote (US)",
+            "US citizen/visa only.",
+            "Applicants must be authorized to work in the United States.",
+            "Work from anywhere in the Continental U.S.",
+            "We keep PST hours.",
+            "This role is open to candidates based in the United States only.",
+            "Remote if you are located in the USA and reside in one of these states.",
+            "Remote (India)",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(self.drops(text), {"restricted elsewhere": 1})
+
+    def test_eu_residence_drops_only_when_home_is_outside_the_eu(self) -> None:
+        text = "You must be able to live and work in the EU, we don't offer immigration support."
+        self.assertEqual(self.drops(text), {"restricted elsewhere": 1})
+        self.assertEqual(self.drops(text, CFG | {"country": "Ireland"}), {})
+
+    def test_a_sentence_that_also_names_your_place_passes(self) -> None:
+        for text in [
+            "We're open to candidates based in Europe and the US.",
+            "You must be eligible to work in the EU or the UK.",
+            "Must be based in the U.S. or the UK.",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(self.drops(text), {})
+
+    def test_a_company_that_is_only_based_abroad_passes(self) -> None:
+        for text in [
+            "Flexible time off in the US, generous entitlement in other countries.",
+            "Our US-based team is growing. 401(k) for US staff.",
+            "Come and join us in building the future.",
+            "Charge an EV in the cheapest hours.",  # "est hours" inside a word isn't a US time zone
+        ]:
+            with self.subTest(text):
+                self.assertEqual(self.drops(text), {})
+
+    def test_someone_in_the_us_keeps_us_only_roles(self) -> None:
+        cfg = CFG | {"country": "United States"}
+        self.assertEqual(self.drops("Applicants must be authorized to work in the United States.", cfg), {})
+
+
+class WhereDoubt(unittest.TestCase):
+    """A location that names no place passes, and carries any sign that the employer hires elsewhere."""
+
+    def test_employer_address_abroad_flags_but_never_drops(self) -> None:
+        job = listing(loc="Remote (Remote)", text="React. Fully remote.", based="United States")
+        passed, dropped = gate([job], CFG, set(), set())
+        self.assertEqual(dropped, {})
+        self.assertIn("United States", passed[0]["where_doubt"])
+
+    def test_us_pension_flags_a_bare_remote_location(self) -> None:
+        job = listing(loc="Remote", text="React. Fully remote. Benefits: 401(k) match.")
+        self.assertIn("401(k)", where_doubt(job, Rules(CFG)))
+
+    def test_no_doubt_when_the_location_names_your_country(self) -> None:
+        job = listing(text="React. Fully remote. 401(k) for US staff.", based="United States")
+        self.assertEqual(where_doubt(job, Rules(CFG)), "")

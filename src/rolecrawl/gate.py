@@ -20,12 +20,12 @@ CONTRACT = re.compile(
     r"(contract|freelance) (role|position|basis|engagement)|\b(fixed[- ]term|day rate|ir35|part[- ]time|hourly rate|per hour|/hr)\b",
     re.I,
 )
-# Dropped unless the candidate lives in the US.
-US_ONLY = re.compile(
-    r"must (be|reside|live) (in|within) (the )?(us|united states)|us[- ]based only|located in the (us|united states)|"
-    r"(est|pst|cst) (hours|time ?zone)",
-    re.I,
-)
+# Working hours on a US clock; dropped unless the candidate lives in the US.
+US_HOURS = re.compile(r"\b(est|pst|cst) (hours|time ?zone)", re.I)
+# Signs in an advert that the employer hires in the US, whatever the location field says.
+US_BENEFITS = re.compile(r"401\s?\(?k\)?", re.I)
+# Where one sentence ends and the next begins. A capital before the full stop ("U.S. or the UK") isn't an end.
+SENTENCE_END = re.compile(r"\n|(?<=[a-z0-9)][.!?])\s+(?=[A-Z])")
 # Boards often tag a role "Hybrid" while the advert says it's remote (Bjak); plain wording like this wins.
 REMOTE_IN_TEXT = re.compile(
     r"(this|the) (role|position|job) is (fully )?remote|fully remote|remote[- ]first|100% remote",
@@ -149,6 +149,9 @@ class Rules:
         self.location_ok = places.place_pattern(ok)
         self.location_blocked = places.place_pattern(blocked)
         self.reachable = places.reachable(home)
+        self.home = places.place_pattern(home["places"])
+        # Places an advert can limit a role to that leave you out: everywhere blocked, and the EU from outside it.
+        self.restricted = restriction_pattern([*blocked, *([] if home["eu"] else places.EU_TERMS)])
         in_country = "|".join(map(re.escape, home["places"]))
         self.remote_here = re.compile(
             rf"remote,? but (candidates|applicants) must be based in (the )?({in_country})|"
@@ -172,6 +175,60 @@ def remote_elsewhere(loc: str, r: Rules) -> bool:
     if {m.group(0).lower() for m in r.location_ok.finditer(loc)} - {"remote"} or ANY_PLACE.search(loc):
         return False
     return bool(NOT_A_PLACE.sub(" ", loc).strip())
+
+
+def restriction_pattern(names: list[str]) -> re.Pattern[str]:
+    """Wording that limits a role to one of these places: residence, right to work, citizenship or "Remote (X)".
+
+    Each phrase ties the place to a requirement, so a company that is merely based there, or
+    "join us", doesn't match.
+    """
+    p = "|".join(map(re.escape, names))
+    place = rf"(?:the )?(?:continental )?(?:{p})(?!\w)"
+    return re.compile(
+        rf"must (?:be|reside|live|be based|be located|be resident|currently reside)(?: and work)? (?:in|within) {place}|"
+        rf"(?:authori[sz]ed|authori[sz]ation|eligible|eligibility|right|able|permitted|permission) to "
+        rf"(?:live and )?work in {place}|"
+        rf"(?:based|located|residing|resident) in {place} only|"
+        rf"only (?:open|available) to (?:candidates|applicants|people|those) (?:based |located |residing |living )?in {place}|"
+        rf"(?<!\w)(?:{p})[- ]based (?:candidates |applicants )?only|"
+        rf"remote \((?:{p})(?: only)?\)|remote,? (?:{p}) only|"
+        rf"(?<!\w)(?:{p}) (?:citizens?|residents?|citizenship|work authori[sz]ation)(?:[ /]\w+)? (?:only|required)|"
+        rf"if you(?: are|'re) (?:located|based|resident) in {place}|"
+        rf"anywhere in {place}",
+        re.I,
+    )
+
+
+def restricted_elsewhere(text: str, r: Rules) -> bool:
+    """Whether the advert limits the role to somewhere that leaves you out.
+
+    A sentence that also names a place you can work from ("based in the US or the UK") is
+    passed over: the advert is listing where it hires, and you're on the list.
+    """
+    for sentence in SENTENCE_END.split(text):
+        for m in r.restricted.finditer(sentence):
+            rest = sentence[: m.start()] + " " + sentence[m.end() :]
+            if not r.reachable.search(rest):
+                return True
+    return False
+
+
+def where_doubt(j: Job, r: Rules) -> str:
+    """Why it's unsure the role is open to you though no rule drops it, or '' when the location names a place for you.
+
+    A location of plain "Remote" passes the gate, because missing information is never a
+    reason to drop. This carries the doubt forward for the review and the tracker.
+    """
+    if r.reachable.search(j["loc"]):
+        return ""
+    signs = []
+    based = j.get("based", "")
+    if based and not r.home.search(based):
+        signs.append(f"the board gives the employer's place as {based}")
+    if not r.us_based and US_BENEFITS.search(j["text"]):
+        signs.append("the benefits include a 401(k), a US pension")
+    return "; ".join(signs)
 
 
 def remote_reason(j: Job, r: Rules) -> str | None:
@@ -238,8 +295,8 @@ def drop_reason(j: Job, r: Rules) -> str | None:
         CONTRACT.search(text) and "permanent" not in text.lower()
     ):
         return "contract or part-time"
-    if not r.us_based and US_ONLY.search(text):
-        return "US only"
+    if restricted_elsewhere(text, r) or (not r.us_based and US_HOURS.search(text)):
+        return "restricted elsewhere"
     if r.must_mention and len(text) > MIN_TEXT_FOR_STACK_CHECK and not r.must_mention.search(text):
         return "missing a must-mention word"
     top = pay_max(j, r.currency, r.usd)
@@ -300,6 +357,7 @@ def gate(
                 )
             continue
         score(j, rules)
+        j["where_doubt"] = where_doubt(j, rules)
         passed.append(j)
     # Best fit first; among equals, the newest (early applicants are seen first).
     passed.sort(key=lambda j: (-j["score"], j["age"] if j["age"] is not None else 99))

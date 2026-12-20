@@ -1,7 +1,7 @@
 """What the test modules share: the golden cases, the test settings and a listing to start from.
 
 The golden cases in tests/golden.json are real adverts with known answers. Add one whenever
-the pipeline gets a role wrong: copy the listing from ~/.cache/agentic-job-scout/listings/<date>_listings.json
+the pipeline gets a role wrong: copy the listing from ~/.cache/rolecrawl/listings/<date>_listings.json
 and set expect_gate ("pass" or "drop") and expect_review ("include", "exclude" or null).
 """
 
@@ -11,8 +11,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from agentic_job_scout import files
-from agentic_job_scout.common import config
+from rolecrawl import files
+from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text())
 

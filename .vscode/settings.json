@@ -4,7 +4,7 @@
   // so the editor shows the same problems as the pre-commit hooks and nothing else.
   "python.analysis.typeCheckingMode": "off",
   "python.defaultInterpreterPath": "/usr/bin/python3",
-  // src layout: tell Pylance where the package is, as ./scout and the tests do.
+  // src layout: tell Pylance where the package is, as ./rolecrawl and the tests do.
   "python.analysis.extraPaths": ["src"],
   "mypy-type-checker.importStrategy": "fromEnvironment",
   "mypy-type-checker.preferDaemon": true,

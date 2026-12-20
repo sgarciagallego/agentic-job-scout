@@ -13,21 +13,21 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from agentic_job_scout import common, files, settings
+from rolecrawl import common, files, settings
 
 from .support import CFG, EXAMPLE, TEST_CONFIG
 
 
 class WhereYouWork(unittest.TestCase):
     def test_work_setup_takes_numbers_or_names(self) -> None:
-        from agentic_job_scout.init import work_setup_answer
+        from rolecrawl.init import work_setup_answer
 
         self.assertEqual(work_setup_answer("2, 1"), ["remote", "hybrid"])
         self.assertEqual(work_setup_answer("onsite hybrid"), ["hybrid", "on-site"])
         self.assertEqual(work_setup_answer("somewhere"), [])
 
     def test_hybrid_asks_for_office_days_and_places(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         answers = iter(["Leeds", "1 2", "", "3"])  # home, setup, places (Enter keeps Leeds), days
         with mock.patch("builtins.input", lambda _: next(answers)), mock.patch("builtins.print"):
@@ -37,7 +37,7 @@ class WhereYouWork(unittest.TestCase):
         )
 
     def test_remote_only_skips_office_questions(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         answers = iter(["", "1"])
         with mock.patch("builtins.input", lambda _: next(answers)), mock.patch("builtins.print"):
@@ -50,7 +50,7 @@ class WhereYouWork(unittest.TestCase):
         self.assertTrue(any("office_days_max" in p for p in settings.problems(dict(CFG, office_days_max=6))))
 
     def test_review_rule_matches_the_setup(self) -> None:
-        from agentic_job_scout.review import where_they_work
+        from rolecrawl.review import where_they_work
 
         self.assertEqual(where_they_work(CFG, "United Kingdom"), "remote and open to someone living in United Kingdom")
         cfg = CFG | {"work_setup": ["remote", "hybrid"], "commutable": ["Leeds", "York"], "office_days_max": 2}
@@ -61,7 +61,7 @@ class WhereYouWork(unittest.TestCase):
         )
 
     def test_rules_from_your_answers(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         with mock.patch("builtins.print"):
             watch = init._watchlist("Acme https://acme.com/careers, https://www.example.org/jobs, no link")
@@ -77,7 +77,7 @@ class WhereYouWork(unittest.TestCase):
         self.assertFalse(settings.rule_regex(rule).search("I built it in Vuex"))
 
     def test_setup_with_every_default_checks_out(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         with mock.patch("builtins.print"):
             cfg = init.new_config(True)
@@ -87,10 +87,10 @@ class WhereYouWork(unittest.TestCase):
 
 
 class SetupRerun(unittest.TestCase):
-    """Running ./scout init again lists what's set and keeps it, as npm init and aws configure do."""
+    """Running ./rolecrawl init again lists what's set and keeps it, as npm init and aws configure do."""
 
     def test_values_read_on_one_line_as_config_toml_would(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         self.assertEqual(init.shown(True), "yes")
         self.assertEqual(init.shown(""), "(empty)")
@@ -100,7 +100,7 @@ class SetupRerun(unittest.TestCase):
         self.assertEqual(init.shown(str(Path.home() / "Notes")), "~/Notes")
 
     def test_rerun_lists_set_values_by_group_and_counts_the_rest(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out), mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
@@ -134,7 +134,7 @@ class Setup(unittest.TestCase):
     }
 
     def test_build_config_fills_in_the_answers(self) -> None:
-        from agentic_job_scout import init, settings
+        from rolecrawl import init, settings
 
         example = files.read_toml(EXAMPLE)
         c = init.build_config(example, self.ANSWERS)
@@ -146,7 +146,7 @@ class Setup(unittest.TestCase):
         self.assertEqual(settings.problems(c), [])  # every placeholder filled
 
     def test_your_own_words_go_into_the_config(self) -> None:
-        from agentic_job_scout import init, settings
+        from rolecrawl import init, settings
 
         example = files.read_toml(EXAMPLE)
         answers = iter(["I make data make sense.", "honesty, teaching", "running, chess", "Irish citizen"])
@@ -160,7 +160,7 @@ class Setup(unittest.TestCase):
             self.assertEqual(init.in_your_own_words(True, {"right_to_work"}), {"right_to_work": ""})
 
     def test_example_config_is_generic_and_flags_what_to_fill_in(self) -> None:
-        from agentic_job_scout import settings
+        from rolecrawl import settings
 
         example = files.read_toml(EXAMPLE)
         unfilled = {p.split(":")[0] for p in settings.problems(example)}
@@ -172,32 +172,62 @@ class Setup(unittest.TestCase):
             self.assertRegex(text, rf"(?m)^(# )?{k} = ")
 
     def test_units_point_at_this_copy_of_the_repo(self) -> None:
-        from agentic_job_scout import schedule
+        from rolecrawl import schedule
 
-        unit = "WorkingDirectory=%h/Projects/agentic-job-scout\nExecStart=/usr/bin/python3 %h/Projects/agentic-job-scout/run.py"
+        unit = "WorkingDirectory=%h/Projects/rolecrawl\nExecStart=/usr/bin/python3 %h/Projects/rolecrawl/run.py"
         out = schedule.render_unit(unit, Path.home() / "code" / "scout", "/opt/venv/bin/python")
         self.assertEqual(out, "WorkingDirectory=%h/code/scout\nExecStart=/opt/venv/bin/python %h/code/scout/run.py")
 
     def test_units_and_cron_log_to_your_state_folder(self) -> None:
-        from agentic_job_scout import schedule
+        from rolecrawl import schedule
 
-        unit = "StandardOutput=append:%h/.local/state/agentic-job-scout/logs/pipeline.log"
+        unit = "StandardOutput=append:%h/.local/state/rolecrawl/logs/pipeline.log"
         out = schedule.render_unit(unit, common.ROOT, "python3", Path.home() / "state" / "logs")
         self.assertEqual(out, "StandardOutput=append:%h/state/logs/pipeline.log")
         cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "python3")
         self.assertIn(f">> {common.LOGS / 'pipeline.log'} 2>&1", cron[0])
-        shipped = (schedule.UNITS / "agentic-job-scout.service").read_text()
+        shipped = (schedule.UNITS / "rolecrawl.service").read_text()
         self.assertIn(schedule.DEFAULT_LOGS, shipped)
         self.assertNotIn("runs/", shipped)
 
     def test_units_from_the_previous_layout_are_not_taken_for_edits(self) -> None:
-        from agentic_job_scout import schedule
+        from rolecrawl import schedule
 
-        old = schedule.render_unit(schedule.PREVIOUS["agentic-job-scout.service"][0], common.ROOT, sys.executable)
-        self.assertIn(old, schedule.generated("agentic-job-scout.service"))
+        name = "agentic-job-scout.service"
+        old = schedule.render_unit(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
+        self.assertIn(old, schedule.generated(name, schedule.OLD_LOGS))
+
+    def test_units_from_before_the_rename_still_point_at_this_copy(self) -> None:
+        from rolecrawl import schedule
+
+        unit = "PYTHONPATH=%h/Projects/agentic-job-scout/src\nWorkingDirectory=%h/Projects/agentic-job-scout"
+        out = schedule.render_unit(
+            unit, Path.home() / "code" / "rc", "python3", code=Path.home() / "code" / "rc" / "src"
+        )
+        self.assertEqual(out, "PYTHONPATH=%h/code/rc/src\nWorkingDirectory=%h/code/rc")
+
+    def test_old_units_are_retired_and_an_edited_one_kept(self) -> None:
+        import contextlib
+        import io
+
+        from rolecrawl import schedule
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(schedule, "USER_UNITS", Path(tmp)):
+            units = Path(tmp)
+            generated = schedule.render_unit(schedule.OLD_FAILED, common.ROOT, sys.executable, schedule.OLD_LOGS)
+            (units / "agentic-job-scout-failed.service").write_text(generated)
+            (units / "agentic-job-scout.service").write_text("[Service]\nExecStart=/my/own/thing\n")
+            (units / "agentic-job-scout.timer").write_text("[Timer]\n")
+            with mock.patch.object(schedule, "systemctl") as systemctl, contextlib.redirect_stdout(io.StringIO()):
+                schedule.retire()
+            left = sorted(p.name for p in units.iterdir())
+            self.assertEqual(len(left), 1)  # only the backup of the edited service
+            self.assertTrue(left[0].startswith("agentic-job-scout.service.") and left[0].endswith(".bak"))
+            systemctl.assert_any_call("disable", "--now", "agentic-job-scout.timer")
+            self.assertEqual(schedule.retired(), [])
 
     def test_schedule_from_days_and_times(self) -> None:
-        from agentic_job_scout import schedule
+        from rolecrawl import schedule
 
         self.assertEqual(schedule.on_calendar({"run_days": "daily", "run_times": ["07:00"]}), ["*-*-* 07:00:00"])
         weekdays = {"run_days": "weekdays", "run_times": ["07:00", "13:30"]}
@@ -210,7 +240,7 @@ class Setup(unittest.TestCase):
     def test_next_run_is_said_in_words_not_as_systemctls_table(self) -> None:
         from types import SimpleNamespace
 
-        from agentic_job_scout import schedule
+        from rolecrawl import schedule
 
         for raw, said in [
             ("Sun 2026-12-20 07:03:34 GMT", "Sunday 20 December at 07:03"),
@@ -220,9 +250,7 @@ class Setup(unittest.TestCase):
         ]:
             with (
                 self.subTest(raw),
-                mock.patch(
-                    "agentic_job_scout.schedule.subprocess.run", return_value=SimpleNamespace(stdout=raw)
-                ) as run,
+                mock.patch("rolecrawl.schedule.subprocess.run", return_value=SimpleNamespace(stdout=raw)) as run,
             ):
                 self.assertEqual(schedule.next_run(), said)
             self.assertEqual(run.call_args.args[0][:4], ["systemctl", "--user", "show", schedule.TIMER])
@@ -230,31 +258,31 @@ class Setup(unittest.TestCase):
     def test_scheduled_runs_use_this_python_and_quote_paths(self) -> None:
         import sys
 
-        from agentic_job_scout import schedule
+        from rolecrawl import schedule
 
         self.assertEqual(schedule.python_for({"claude_backend": "claude-code"}), sys.executable)
         cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "/Apps/My Python/python3")
-        self.assertIn("'/Apps/My Python/python3' -m agentic_job_scout run", cron[0])
+        self.assertIn("'/Apps/My Python/python3' -m rolecrawl run", cron[0])
 
     def test_shipped_unit_runs_the_package_from_this_copy(self) -> None:
-        from agentic_job_scout import schedule
+        from rolecrawl import schedule
 
-        shipped = (schedule.UNITS / "agentic-job-scout.service").read_text()
+        shipped = (schedule.UNITS / "rolecrawl.service").read_text()
         installed = Path("/opt/venv/lib/python3.12/site-packages")
         unit = schedule.render_unit(shipped, common.ROOT, "/opt/venv/bin/python", code=installed)
-        self.assertIn("ExecStart=/opt/venv/bin/python -m agentic_job_scout run", unit)
+        self.assertIn("ExecStart=/opt/venv/bin/python -m rolecrawl run", unit)
         self.assertIn(f"Environment=PYTHONPATH={installed}", unit)
-        self.assertNotIn("scout run", unit.replace("agentic_job_scout run", ""))
+        self.assertNotIn("scout run", unit.replace("rolecrawl run", ""))
 
     def test_one_command_can_start_another_from_any_folder(self) -> None:
         import subprocess
 
-        cmd, env = files.scout("--help")
+        cmd, env = files.command("--help")
         out = subprocess.run(cmd, env=env, cwd=tempfile.gettempdir(), capture_output=True, text=True, check=True)
-        self.assertIn("usage: ./scout", out.stdout)
+        self.assertIn("usage: ./rolecrawl", out.stdout)
 
     def test_rerunning_setup_keeps_a_master_cv_that_is_missing_for_now(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         good = files.read_toml(TEST_CONFIG)
         with mock.patch("builtins.print"):
@@ -263,7 +291,7 @@ class Setup(unittest.TestCase):
         self.assertNotIn("master_cv", changes)
 
     def test_runs_stop_while_old_one_file_notes_remain(self) -> None:
-        from agentic_job_scout import run
+        from rolecrawl import run
 
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "Acme, Frontend Engineer.md").write_text(
@@ -276,11 +304,11 @@ class Setup(unittest.TestCase):
                 self.assertRaises(SystemExit) as stop,
             ):
                 run.main()
-        self.assertIn("./scout migrate", str(stop.exception))
+        self.assertIn("./rolecrawl migrate", str(stop.exception))
         collect_listings.assert_not_called()
 
     def test_only_role_notes_count_as_old_notes(self) -> None:
-        from agentic_job_scout import roles
+        from rolecrawl import roles
 
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "Roles.md").write_text("A folder note, not a role.\n")
@@ -290,7 +318,7 @@ class Setup(unittest.TestCase):
         self.assertEqual(found, ["Acme, Engineer.md"])
 
     def test_a_failed_migration_still_relinks_the_notes_it_moved(self) -> None:
-        from agentic_job_scout import migrate
+        from rolecrawl import migrate
 
         with tempfile.TemporaryDirectory() as tmp:
             vault = Path(tmp)
@@ -302,7 +330,7 @@ class Setup(unittest.TestCase):
                 )
             (vault / "Daily.md").write_text("[[Acme, Engineer]]")
             cfg = CFG | {"vault": str(vault), "roles_dir": roles_dir, "roles_folder": "J/Roles", "apps_dir": None}
-            from agentic_job_scout import roles
+            from rolecrawl import roles
 
             real, calls = roles.documents_note, []
 
@@ -328,7 +356,7 @@ class Setup(unittest.TestCase):
             self.assertIn("tracked:Acme, Engineer - UK", saved.call_args.args[1])
 
     def test_config_backups_on_the_same_day_are_all_kept(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch("builtins.print"):
             path = Path(tmp) / "config.toml"
@@ -342,20 +370,20 @@ class Setup(unittest.TestCase):
         self.assertEqual(backups, ["v = 1\n", "v = 2\n"])
 
     def test_removed_characters_leave_no_double_spaces(self) -> None:
-        from agentic_job_scout import roles
+        from rolecrawl import roles
 
         name = roles.folder_name("Wansom AI", "Senior Full-Stack Engineer (Next.js / TypeScript)", "Worldwide")
         self.assertEqual(name, "Wansom AI, Senior Full-Stack Engineer (Next.js TypeScript) - Worldwide")
 
     def test_long_folder_names_never_end_in_a_space_or_dot(self) -> None:
-        from agentic_job_scout import roles
+        from rolecrawl import roles
 
         name = roles.folder_name("Acme", "Engineer" + " x" * 60 + " .tail", "UK")
         self.assertEqual(name, name.rstrip(". "))
         self.assertLessEqual(len(name), 120)
 
     def test_migration_finds_name_clashes_before_moving_anything(self) -> None:
-        from agentic_job_scout import migrate as module
+        from rolecrawl import migrate as module
 
         with tempfile.TemporaryDirectory() as tmp:
             for stem, role in (("Acme, Engineer", "Engineer"), ("Acme, Engineer UK", "Engineer")):
@@ -374,7 +402,7 @@ class Setup(unittest.TestCase):
             )
 
     def test_discovery_due_every_n_days(self) -> None:
-        from agentic_job_scout import run
+        from rolecrawl import run
 
         with (
             mock.patch.object(run, "load_state", return_value={"date": "2026-12-15"}),

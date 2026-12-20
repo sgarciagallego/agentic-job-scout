@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agentic_job_scout import calibrate
+from rolecrawl import calibrate
 
 
 class CalibrationNote(unittest.TestCase):

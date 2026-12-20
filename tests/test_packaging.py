@@ -6,7 +6,7 @@ import re
 import tomllib
 import unittest
 
-from agentic_job_scout import common, files
+from rolecrawl import common, files
 
 
 class Packaging(unittest.TestCase):
@@ -35,5 +35,5 @@ class Packaging(unittest.TestCase):
             for p in files.SHIPPED.rglob("*")
             if p.is_file() and p.suffix not in (".py", ".pyc") and "__pycache__" not in p.parts
         ]
-        missing = [f for f in shipped if not any(fnmatch.fnmatch(f, pat) for pat in patterns["agentic_job_scout"])]
+        missing = [f for f in shipped if not any(fnmatch.fnmatch(f, pat) for pat in patterns["rolecrawl"])]
         self.assertEqual(missing, [])

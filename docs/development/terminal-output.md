@@ -1,6 +1,6 @@
 # Terminal output and prompts
 
-Read this before changing what a command prints or asks. Everything a person reads goes through `src/agentic_job_scout/ui.py`; a command never prints ANSI codes of its own.
+Read this before changing what a command prints or asks. Everything a person reads goes through `src/rolecrawl/ui.py`; a command never prints ANSI codes of its own.
 
 ## Output
 
@@ -52,12 +52,12 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 - **Examples and rules go in the hint**, the dim line above it, after a blank line so it reads as part of this question: `hint="Such as gambling or defence."`. A list's hint ends "Separate several with commas."
 - **The default is in brackets**, and Enter takes it. With no default, the question says `(optional)`.
 - **Yes or no shows `[Y/n]` or `[y/N]`**, the capital being what Enter answers, and the question names its subject: "Move your data now?", not "Move it now?".
-- **Never require a prompt.** Without a terminal, `./scout init` stops and says to use `--defaults`, which takes every default without asking.
+- **Never require a prompt.** Without a terminal, `./rolecrawl init` stops and says to use `--defaults`, which takes every default without asking.
 - **Ctrl+C always works**, at any question.
 
 ## Running setup again
 
-A second `./scout init` keeps what's set and fills in what's missing, as [`npm init`](https://docs.npmjs.com/cli/v11/commands/npm-init) ("strictly additive") and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
+A second `./rolecrawl init` keeps what's set and fills in what's missing, as [`npm init`](https://docs.npmjs.com/cli/v11/commands/npm-init) ("strictly additive") and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
 
 1. **Already set:** every setting in `config.toml`, grouped as the file groups them, as names and values.
 2. **Still to answer:** a count of the settings that aren't set, then the questions for those only the user can answer. The rest use their defaults without asking.
@@ -67,4 +67,4 @@ A new setting that only the user can answer needs a question in `where_you_work`
 
 ## Checking a change
 
-Tests use `TerminalOutput.Tty`, a `StringIO` that says it's a terminal, to check styling. To see a change for real without touching your own settings, point `JOB_SCOUT_CONFIG` and the XDG variables at a scratch folder and run the command in a terminal.
+Tests use `TerminalOutput.Tty`, a `StringIO` that says it's a terminal, to check styling. To see a change for real without touching your own settings, point `ROLECRAWL_CONFIG` and the XDG variables at a scratch folder and run the command in a terminal.

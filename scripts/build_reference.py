@@ -17,9 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-PACKAGE = ROOT / "src" / "agentic_job_scout"
+PACKAGE = ROOT / "src" / "rolecrawl"
 
-from agentic_job_scout import files, settings  # noqa: E402 - after the path is set
+from rolecrawl import files, settings  # noqa: E402 - after the path is set
 
 
 def example_text() -> str:

@@ -9,7 +9,7 @@ from pathlib import Path
 
 class Claims(unittest.TestCase):
     def test_a_figure_with_a_plus_sign_is_still_checked(self) -> None:
-        from agentic_job_scout import verify_claims
+        from rolecrawl import verify_claims
 
         with tempfile.TemporaryDirectory() as tmp:
             cv = Path(tmp) / "cv.html"

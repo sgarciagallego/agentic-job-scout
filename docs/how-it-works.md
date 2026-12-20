@@ -4,7 +4,7 @@ Each stage in detail. For setup and daily use, see the [README](../README.md).
 
 ## 0. Discover (`discover.py`)
 
-At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to your own list, `companies.json` in `~/.local/share/agentic-job-scout/`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
+At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to your own list, `companies.json` in `~/.local/share/rolecrawl/`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
 
 - It uses modest concurrency, because these are shared public APIs, and stops after 40 minutes.
 - Boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
@@ -111,7 +111,7 @@ Each role is a folder named "Company, Role - Location", where the location is th
 
 The tailored documents themselves stay outside the vault, in a folder of the same name in `documents_dir`, so the vault doesn't sync large PDFs.
 
-`./scout migrate` moves role notes from the older one-file layout into folders. Run it without options to see what it would do, then with `--apply`. It backs up the Roles folder first, renames the matching documents folders, and updates links to the old notes across the vault.
+`./rolecrawl migrate` moves role notes from the older one-file layout into folders. Run it without options to see what it would do, then with `--apply`. It backs up the Roles folder first, renames the matching documents folders, and updates links to the old notes across the vault.
 
 ## Role properties
 
@@ -145,7 +145,7 @@ The same advert can appear more than once in a run with slightly different text,
 ## Company research (`research.py`)
 
 - **Light (automatic):** each role a run adds gets its `Research` note: mission, values, culture, benefits, what employees say on Hacker News, Reddit and blogs, certifications such as B Corp (checked against the B Lab directory), news from the last year, and red flags. Every point has a source. The `Index` gets `research: true` and a cyan "Researched" pill. Up to `max_research_per_run` roles a day, within `research_minutes`. The research runs before the notes are saved, so each one is written once: a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
-- **Deep (before drafting):** `./scout research "<Company>"` adds an "In depth" section to the role's `Research` note: the company in depth, their own words, each must-have against your evidence (Strong, Partial or Gap), possible reasons to want the job for you to confirm, and questions to ask them.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` adds an "In depth" section to the role's `Research` note: the company in depth, their own words, each must-have against your evidence (Strong, Partial or Gap), possible reasons to want the job for you to confirm, and questions to ask them.
 
 Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are left out because their terms ban bots. Research can be wrong: check anything you'll rely on.
 
@@ -167,19 +167,19 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
 ## Files
 
 ```
-~/Projects/agentic-job-scout/
-  scout               the launcher: ./scout <command> (./scout alone lists them)
+~/Projects/rolecrawl/
+  rolecrawl           the launcher: ./rolecrawl <command> (./rolecrawl alone lists them)
   README.md, docs/    this documentation
-  pyproject.toml      project metadata, the job-scout command, and the Ruff and mypy settings
+  pyproject.toml      project metadata, the rolecrawl command, and the Ruff and mypy settings
   AGENTS.md           conventions and boundaries for coding agents
-  src/agentic_job_scout/   the code, one package (the src layout), and the files it ships with:
-    config.example.toml   the settings template; yours is ~/.config/agentic-job-scout/config.toml
+  src/rolecrawl/      the code, one package (the src layout), and the files it ships with:
+    config.example.toml   the settings template; yours is ~/.config/rolecrawl/config.toml
     config.schema.json    the settings' schema, for editors (both made from settings.py)
     prompts/          what Claude is asked, one Markdown file each (see docs/customising.md)
     data/             companies.json (the starting list of company job boards, the same for
                       everyone), and places.toml, tools.toml and gap-labels.toml (see docs/customising.md)
     templates/        files copied out for you: Evidence.md and the tracker's CSS
-    systemd/          the run's service and the failure alert; ./scout schedule writes the timer
+    systemd/          the run's service and the failure alert; ./rolecrawl schedule writes the timer
     cli.py            the commands, each mapped to a module's main()
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the timer from run_days and run_times
@@ -201,14 +201,14 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     common.py         paths, logging, HTTP, text cleaning and state helpers
   scripts/            developer tooling: the commit-message check, and build_reference.py
   tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.toml)
-~/.config/agentic-job-scout/          your settings (config.toml) and copies of shipped files
-~/.local/share/agentic-job-scout/     worth backing up: companies.json (the boards your runs found),
+~/.config/rolecrawl/          your settings (config.toml) and copies of shipped files
+~/.local/share/rolecrawl/     worth backing up: companies.json (the boards your runs found),
                                       reviews/<date>_reviewed.json (Claude's verdicts), market_pay.json,
                                       standardise_overrides.json, backups/
-~/.local/state/agentic-job-scout/     history between runs: seen.json, fingerprints.json,
+~/.local/state/rolecrawl/     history between runs: seen.json, fingerprints.json,
                                       source_health.json, board_only.json, registry_status.json and the
                                       rest, and logs/ (pipeline.log, discover.log)
-~/.cache/agentic-job-scout/           safe to delete: listings/ (each day's listings and discards,
+~/.cache/rolecrawl/           safe to delete: listings/ (each day's listings and discards,
                                       deleted after keep_run_files_days) and registry.json
 <vault>/<tracker_folder>/
   Job search tracker.base   the tracker (Pipeline, Open roles, Applied, Follow up, All roles)

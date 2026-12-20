@@ -6,7 +6,7 @@ import json
 import unittest
 from typing import Any, ClassVar
 
-from agentic_job_scout import files
+from rolecrawl import files
 
 
 class ClaudeBackends(unittest.TestCase):
@@ -19,7 +19,7 @@ class ClaudeBackends(unittest.TestCase):
     }
 
     def test_strict_closes_every_object(self) -> None:
-        from agentic_job_scout import llm
+        from rolecrawl import llm
 
         s = llm.strict(self.SCHEMA)
         self.assertIs(s["additionalProperties"], False)
@@ -30,12 +30,12 @@ class ClaudeBackends(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
 
-        from agentic_job_scout import llm
+        from rolecrawl import llm
 
         out = SimpleNamespace(stdout=json.dumps({"structured_output": {"decision": "include"}}), stderr="")
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("agentic_job_scout.llm.subprocess.run", return_value=out) as run,
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=out) as run,
         ):
             v = llm.verdict("rules", "advert", self.SCHEMA, model="sonnet", context="evidence")
         self.assertEqual(v, {"decision": "include"})
@@ -48,15 +48,15 @@ class ClaudeBackends(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
 
-        from agentic_job_scout import llm
+        from rolecrawl import llm
 
         out = SimpleNamespace(stdout=json.dumps({"structured_output": {"decision": "include"}}), stderr="")
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("agentic_job_scout.llm.subprocess.run", return_value=out) as run,
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=out) as run,
         ):
             llm.verdict("rules", "advert", self.SCHEMA, model="sonnet")
-        self.assertEqual(run.call_args.kwargs["env"].get("JOB_SCOUT_HEADLESS"), "1")
+        self.assertEqual(run.call_args.kwargs["env"].get("ROLECRAWL_HEADLESS"), "1")
 
     def test_stop_hook_does_nothing_inside_a_marked_run(self) -> None:
         import subprocess
@@ -78,7 +78,7 @@ class ClaudeBackends(unittest.TestCase):
             hook = ["bash", str(files.ROOT / ".claude/hooks/check-before-stop.sh")]
             for marked in (True, False):
                 Path(tmp, "ran").unlink(missing_ok=True)
-                run_env = env | {"JOB_SCOUT_HEADLESS": "1"} if marked else env
+                run_env = env | {"ROLECRAWL_HEADLESS": "1"} if marked else env
                 subprocess.run(hook, input="{}", capture_output=True, text=True, env=run_env, timeout=10, check=False)
                 with self.subTest(marked=marked):
                     self.assertEqual(Path(tmp, "ran").exists(), not marked)
@@ -87,7 +87,7 @@ class ClaudeBackends(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
 
-        from agentic_job_scout import llm
+        from rolecrawl import llm
 
         paused = SimpleNamespace(
             stop_reason="pause_turn", content=[SimpleNamespace(type="text", text="searching")], container=None
@@ -112,7 +112,7 @@ class ClaudeBackends(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
 
-        from agentic_job_scout import llm
+        from rolecrawl import llm
 
         fake = mock.MagicMock()
         fake.beta.messages.create.return_value = SimpleNamespace(

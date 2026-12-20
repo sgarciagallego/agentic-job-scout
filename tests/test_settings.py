@@ -8,14 +8,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from agentic_job_scout import files, settings
+from rolecrawl import files, settings
 
 from .support import TEST_CONFIG
 
 
 class Settings(unittest.TestCase):
     def test_word_lists_read_like_plain_words(self) -> None:
-        from agentic_job_scout.settings import words_regex
+        from rolecrawl.settings import words_regex
 
         def hit(entry: str, text: str) -> bool:
             p = words_regex([entry])
@@ -34,7 +34,7 @@ class Settings(unittest.TestCase):
         self.assertIsNone(words_regex([]))
 
     def test_mistakes_are_named_not_ignored(self) -> None:
-        from agentic_job_scout import settings
+        from rolecrawl import settings
 
         good = files.read_toml(TEST_CONFIG)
         self.assertEqual(settings.problems(good), [])
@@ -64,19 +64,19 @@ class Settings(unittest.TestCase):
             settings.load(good | {"title_exclud": []})
 
     def test_upgrade_stops_when_roles_live_in_a_folder_not_called_roles(self) -> None:
-        from agentic_job_scout import settings
+        from rolecrawl import settings
 
         with self.assertRaises(settings.ConfigError) as stop:
             settings.upgrade({"roles_folder": "Work/Jobs", "runs_folder": "Work/Runs"})
         self.assertIn("Rename that folder to 'Work/Roles'", str(stop.exception))
 
     def test_a_plain_string_word_list_is_one_entry(self) -> None:
-        from agentic_job_scout.settings import each_regex
+        from rolecrawl.settings import each_regex
 
         self.assertEqual(len(each_regex("storybook")), 1)  # not s, t, o, r, ...
 
     def test_wrong_types_in_a_rule_are_listed_not_crashed_on(self) -> None:
-        from agentic_job_scout import settings
+        from rolecrawl import settings
 
         good = files.read_toml(TEST_CONFIG)
         for rule in ({"pattern": ["foo"], "message": "x"}, {"words": 5, "message": "x"}):
@@ -85,7 +85,7 @@ class Settings(unittest.TestCase):
                 self.assertTrue(found and "should be text" in found[0], found)
 
     def test_tracker_at_the_top_of_the_vault_has_no_leading_slash(self) -> None:
-        from agentic_job_scout import settings
+        from rolecrawl import settings
 
         new, _ = settings.upgrade({"roles_folder": "Roles", "runs_folder": "Runs"})
         good = files.read_toml(TEST_CONFIG)
@@ -94,7 +94,7 @@ class Settings(unittest.TestCase):
         self.assertEqual((c["tracker_dir"], c["roles_dir"]), (Path("/v"), Path("/v/Roles")))
 
     def test_old_config_upgrades_without_changing_the_search(self) -> None:
-        from agentic_job_scout import settings
+        from rolecrawl import settings
 
         old = {
             "title_include": "front[- ]?end|react",

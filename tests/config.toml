@@ -1,4 +1,4 @@
-# Settings for agentic-job-scout. Edit freely: every run checks this file first and says what
+# Settings for rolecrawl. Edit freely: every run checks this file first and says what
 # to fix. docs/configuration.md explains each setting. A line starting with # is a comment;
 # remove the # in front of a setting to change it from its default.
 
@@ -377,7 +377,7 @@ documents_dir = "~/Career/Applications"
 
 # ---- When it runs ----
 
-# After changing these, run ./scout schedule.
+# After changing these, run ./rolecrawl schedule.
 
 # "daily", "weekdays", or a list of days such as ["Mon", "Thu"].
 # run_days = "daily"
@@ -391,7 +391,7 @@ documents_dir = "~/Career/Applications"
 
 # ---- Checks on your CV and cover letter ----
 
-# What ./scout check tests before you send an application. Each rule is { words = [...] } or {
+# What ./rolecrawl check tests before you send an application. Each rule is { words = [...] } or {
 # pattern = '...' }, with a message; see docs/configuration.md for the optional fields.
 
 # Pages a CV must have.

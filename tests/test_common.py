@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agentic_job_scout import common
-from agentic_job_scout.common import clean, key
+from rolecrawl import common
+from rolecrawl.common import clean, key
 
 
 class CompanyLists(unittest.TestCase):
@@ -37,7 +37,7 @@ class Cleaning(unittest.TestCase):
         self.assertEqual(clean(raw), "Build with React.\nReact")
 
     def test_only_web_urls_are_fetched(self) -> None:
-        from agentic_job_scout.common import get
+        from rolecrawl.common import get
 
         with mock.patch("urllib.request.urlopen") as opened:
             self.assertIsNone(get("file:///etc/passwd"))  # a link on a careers page must never read a local file

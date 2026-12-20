@@ -12,7 +12,7 @@ class DirectPostings(unittest.TestCase):
     def test_unread_platform_needs_a_200_for_the_full_name(self) -> None:
         from unittest import mock
 
-        from agentic_job_scout import direct
+        from rolecrawl import direct
 
         def fake(url: str, timeout: float = 15) -> int:  # noqa: ARG001 - the same signature as direct.status
             return 200 if url == "https://join.com/companies/save-my-exams" else 404
@@ -24,8 +24,8 @@ class DirectPostings(unittest.TestCase):
     def test_board_only_history_counts_days_and_coverage_adds_up(self) -> None:
         from unittest import mock
 
-        from agentic_job_scout import direct
-        from agentic_job_scout.publish import coverage_lines
+        from rolecrawl import direct
+        from rolecrawl.publish import coverage_lines
 
         store: dict[str, Any] = {}
         jobs = [
@@ -56,7 +56,7 @@ class DirectPostings(unittest.TestCase):
         from datetime import date, timedelta
         from unittest import mock
 
-        from agentic_job_scout import direct
+        from rolecrawl import direct
 
         old = (date.today() - timedelta(days=40)).isoformat()
         week = (date.today() - timedelta(days=8)).isoformat()
@@ -76,7 +76,7 @@ class DirectPostings(unittest.TestCase):
         self.assertEqual(h["platform"], "Join: x")
 
     def test_run_note_text_from_boards_cannot_add_links(self) -> None:
-        from agentic_job_scout.publish import md_text, md_url
+        from rolecrawl.publish import md_text, md_url
 
         self.assertNotIn("](", md_text("x](https://evil.example) [y"))
         self.assertEqual(md_url("https://a.b/c d"), "<https://a.b/c%20d>")
@@ -84,7 +84,7 @@ class DirectPostings(unittest.TestCase):
     def test_hibob_board_reads_the_job_ad_feed(self) -> None:
         from unittest import mock
 
-        from agentic_job_scout import collect
+        from rolecrawl import collect
 
         feed = {
             "jobAdDetails": [
@@ -108,7 +108,7 @@ class DirectPostings(unittest.TestCase):
         self.assertIn("Remote (UK)", j["loc"])
 
     def test_board_link_to_an_ats_counts_as_direct(self) -> None:
-        from agentic_job_scout import direct
+        from rolecrawl import direct
 
         self.assertEqual(
             direct.ats_of("https://jobs.ashbyhq.com/bjakcareer/78d7e682"), {"ats": "ashby", "slug": "bjakcareer"}
@@ -116,7 +116,7 @@ class DirectPostings(unittest.TestCase):
         self.assertIsNone(direct.ats_of("https://himalayas.app/companies/micro1/jobs/x"))
 
     def test_slug_guesses_and_role_match(self) -> None:
-        from agentic_job_scout import direct
+        from rolecrawl import direct
 
         self.assertEqual(direct.slug_guesses("Save My Exams Ltd"), ["savemyexams", "save-my-exams", "save"])
         a = listing(co="Acme", title="Senior Frontend Engineer (Remote, UK)")
@@ -126,7 +126,7 @@ class DirectPostings(unittest.TestCase):
     def test_careers_page_jobposting(self) -> None:
         from unittest import mock
 
-        from agentic_job_scout import collect
+        from rolecrawl import collect
 
         page = """<html><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
             {"@type": "JobPosting", "title": "Frontend Engineer", "datePosted": "2026-12-10",
@@ -150,7 +150,7 @@ class DirectPostings(unittest.TestCase):
     def test_careers_page_follows_job_links(self) -> None:
         from unittest import mock
 
-        from agentic_job_scout import collect
+        from rolecrawl import collect
 
         listing_page = (
             '<a href="/jobs/frontend-engineer">Frontend Engineer</a><a href="https://other.test/jobs/x">x</a>'

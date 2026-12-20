@@ -11,7 +11,7 @@ class ApplicationRules(unittest.TestCase):
     """The rules check_docs applies to every application, whoever's it is."""
 
     def test_a_letter_never_asks_about_location(self) -> None:
-        from agentic_job_scout.check_docs import own_rules
+        from rolecrawl.check_docs import own_rules
 
         asks = (
             "One thing to check first.\nI'm in the UK, so could you tell me whether a UK-based\nengineer is possible?"
@@ -23,7 +23,7 @@ class ApplicationRules(unittest.TestCase):
         self.assertEqual(own_rules("CV", asks), ([], []))  # the rule is for letters
 
     def test_the_cv_states_your_right_to_work(self) -> None:
-        from agentic_job_scout.check_docs import own_rules
+        from rolecrawl.check_docs import own_rules
 
         rtw = "Full right to work in the UK"
         self.assertEqual(own_rules("CV", "Summary\nFull right to work\nin the UK.", rtw), ([], []))
@@ -31,7 +31,7 @@ class ApplicationRules(unittest.TestCase):
         self.assertEqual(own_rules("CV", "Summary\nFrontend engineer.", ""), ([], []))  # not set: not checked
 
     def test_research_reads_your_own_words(self) -> None:
-        from agentic_job_scout.research import about_you
+        from rolecrawl.research import about_you
 
         mine = about_you(CFG | {"elevator_pitch": "I build calm software.", "personal_interests": ["chess", "running"]})
         self.assertIn("I build calm software.", mine)

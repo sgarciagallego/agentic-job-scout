@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agentic_job_scout import common
+from rolecrawl import common
 
 
 class CommitMessages(unittest.TestCase):
@@ -24,7 +24,7 @@ class CommitMessages(unittest.TestCase):
         for message in [
             "fix(gate): keep remote roles that a board tags Hybrid",
             "docs: add AGENTS.md\n\nWhy it helps.",
-            "feat!: move settings\n\nBody.\n\nBREAKING CHANGE: run ./scout init",
+            "feat!: move settings\n\nBody.\n\nBREAKING CHANGE: run ./rolecrawl init",
             "Merge branch 'x'",
             "build: check footers\n\nBREAKING CHANGE footers need a colon.\n\nRefs: #1",
         ]:

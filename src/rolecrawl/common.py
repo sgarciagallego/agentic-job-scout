@@ -1,0 +1,220 @@
+"""Shared helpers for the job pipeline: settings, paths, logging, HTTP, text cleaning and state."""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+import logging
+import os
+import re
+import sys
+import urllib.request
+from datetime import date
+from pathlib import Path
+from typing import Any, ClassVar
+
+from . import files, settings, ui
+
+# The project folder holds only the code and the files that ship with it. Everything the pipeline
+# writes for you goes in the XDG Base Directory folders, so deleting or updating the project never
+# touches it (see docs/customising.md, "Where your files live"):
+#   files.user_dir()  ~/.config/rolecrawl       your settings and your copies of shipped files
+#   DATA              ~/.local/share/rolecrawl  what's worth backing up: your boards, Claude's verdicts
+#   STATE             ~/.local/state/rolecrawl  history between runs: seen adverts, fingerprints, logs
+#   CACHE             ~/.cache/rolecrawl        anything a run can fetch again: listings, the registry
+ROOT = files.ROOT
+LEGACY_CONFIG = ROOT / "config.json"  # where settings lived before config.toml
+DATA = files.xdg("XDG_DATA_HOME", "~/.local/share") / files.APP
+STATE = files.xdg("XDG_STATE_HOME", "~/.local/state") / files.APP
+CACHE = files.xdg("XDG_CACHE_HOME", "~/.cache") / files.APP
+REVIEWS = DATA / "reviews"  # <date>_reviewed.json: Claude's verdicts, kept for calibration
+BACKUPS = DATA / "backups"
+LOGS = STATE / "logs"  # pipeline.log and discover.log
+LISTINGS = CACHE / "listings"  # <date>_listings.json and _discards.jsonl, deleted after keep_run_files_days
+# The company job boards each run reads in full: a shared starting list that ships with the code,
+# plus the boards your own runs found, because they follow your job titles.
+COMPANIES = files.SHIPPED / "data" / "companies.json"
+MY_COMPANIES = DATA / "companies.json"
+# Which folder each saved file belongs in; anything not named here is state.
+SAVED_IN = {
+    "companies.json": DATA,
+    "market_pay.json": DATA,
+    "standardise_overrides.json": DATA,
+    "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
+}
+USER_AGENT = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) personal-job-search"}
+
+# A listing as every stage passes it on: src, co, title, loc, date, url, pay, employment and text,
+# plus whatever later stages add (score, verdict, pay_info and so on).
+Job = dict[str, Any]
+Config = dict[str, Any]
+
+
+def config_path() -> Path:
+    """~/.config/rolecrawl/config.toml, or the file ROLECRAWL_CONFIG names (the tests use tests/config.toml)."""
+    return Path(os.environ.get("ROLECRAWL_CONFIG") or files.user_dir() / "config.toml")
+
+
+def config() -> Config:
+    """Load config.toml, check every setting, and add defaults and the absolute paths the stages use.
+
+    A mistake stops the run with a list of what to fix (see settings.py), rather than
+    letting a typo switch a rule off without anyone noticing.
+    """
+    path = config_path()
+    if not path.exists():
+        if LEGACY_CONFIG.exists():
+            raise SystemExit(f"Your settings are still in {LEGACY_CONFIG}: run ./rolecrawl init to move them to {path}")
+        raise SystemExit(f"No {path}: run ./rolecrawl init to make one")
+    return settings.load(files.read_toml(path), str(path))
+
+
+class TerminalFormatter(logging.Formatter):
+    """Log lines for a person at a terminal: the time dimmed, warnings and errors in colour."""
+
+    LEVELS: ClassVar[dict[int, str]] = {logging.WARNING: ui.YELLOW, logging.ERROR: ui.RED, logging.CRITICAL: ui.RED}
+
+    def format(self, record: logging.LogRecord) -> str:
+        when = ui.paint(self.formatTime(record, "%H:%M:%S"), ui.DIM, stream=sys.stderr)
+        text = record.getMessage()
+        if colour := self.LEVELS.get(record.levelno):
+            text = ui.paint(f"{record.levelname.lower()}: {text}", colour, stream=sys.stderr)
+        if record.exc_info:
+            text += "\n" + self.formatException(record.exc_info)
+        return f"{when} {text}"
+
+
+def setup_logging() -> None:
+    """Log to stderr. In a terminal, short and in colour; otherwise (the systemd unit and cron line append
+    it to LOGS/pipeline.log) in full, with the date, level and module on every line."""
+    handler = logging.StreamHandler()
+    if ui.styled(sys.stderr):
+        handler.setFormatter(TerminalFormatter())
+    else:
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+        )
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+
+
+def is_web(url: str) -> bool:
+    """Whether a URL is http or https, the only schemes the pipeline fetches."""
+    return url.lower().startswith(("https://", "http://"))
+
+
+def get(url: str, timeout: float = 15, data: bytes | None = None, headers: dict[str, str] | None = None) -> str | None:
+    """Fetch a URL and return its body as text, or None on any failure.
+
+    Only http and https: many URLs come from adverts and careers pages, and urllib would
+    otherwise open a file: URL from one and read a local file.
+    """
+    if not is_web(url):
+        return None
+    req = urllib.request.Request(url, data=data, headers={**USER_AGENT, **(headers or {})})  # noqa: S310 - is_web
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
+            body: bytes = r.read()
+            return body.decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
+        return None
+
+
+def get_json(url: str, **kw: Any) -> Any:
+    """Fetch a URL and parse it as JSON, or return None if either step fails."""
+    body = get(url, **kw)
+    try:
+        return json.loads(body) if body else None
+    except ValueError:
+        return None
+
+
+HIDDEN = re.compile(
+    r'(?is)<(\w+)[^>]*style="[^"]*(display:\s*none|visibility:\s*hidden|font-size:\s*0)[^"]*"[^>]*>.*?</\1>'
+)
+INVISIBLE_CHARS = re.compile("[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]")
+
+
+def clean(text: str | None) -> str:
+    """Turn advert HTML (sometimes double-escaped) into plain text.
+
+    Text hidden from human readers is dropped, because it can carry instructions aimed at
+    AI screeners: elements styled invisible, and zero-width characters.
+    """
+    t = html.unescape(html.unescape(text or ""))
+    t = re.sub(r"(?s)<(script|style).*?</\1>", "", t)
+    t = HIDDEN.sub("", t)
+    t = INVISIBLE_CHARS.sub("", t)
+    t = re.sub(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t)
+    t = re.sub(r"<[^>]+>", "", t)
+    return re.sub(r"\n\s*\n+", "\n", t).strip()
+
+
+def job_id(job: Job) -> str:
+    """A short stable id for a listing, from its URL."""
+    return hashlib.sha1(job["url"].encode(), usedforsecurity=False).hexdigest()[:16]
+
+
+def key(job: Job) -> str:
+    """Company and title, normalised, to catch the same role posted on several boards."""
+
+    def norm(s: str | None) -> str:
+        s = re.sub(r"\(.*?\)|\b(uk|remote|emea|europe|united kingdom)\b", " ", (s or "").lower())
+        return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+    return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
+
+
+def saved(name: str) -> Path:
+    """Where a saved file lives: DATA, STATE or CACHE, as SAVED_IN says."""
+    return SAVED_IN.get(name, STATE) / name
+
+
+def load_state(name: str, default: Any) -> Any:
+    """Read a saved file, or return `default` if it doesn't exist yet."""
+    p = saved(name)
+    return json.loads(p.read_text()) if p.exists() else default
+
+
+def save_state(name: str, value: Any) -> None:
+    """Write a saved file through a temporary file and a rename, so a crash can't corrupt it."""
+    p = saved(name)
+    files.make_dir(p.parent)
+    tmp = p.with_name(f".{name}.tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
+    tmp.replace(p)
+
+
+def board_key(entry: dict[str, Any]) -> tuple[str, str]:
+    """A board's identity: its ATS and its slug, ignoring case."""
+    return entry["ats"], entry["slug"].lower()
+
+
+def load_companies() -> list[dict[str, str]]:
+    """Every board to read: the shipped list, then the ones your runs added, without repeats."""
+    out: list[dict[str, str]] = []
+    have: set[tuple[str, str]] = set()
+    for path in (COMPANIES, MY_COMPANIES):
+        for e in json.loads(path.read_text()) if path.exists() else []:
+            if board_key(e) not in have:
+                have.add(board_key(e))
+                out.append(e)
+    return out
+
+
+def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add boards to your own companies.json (in DATA) unless either list has them already. Returns the ones added."""
+    have = {board_key(e) for e in load_companies()}
+    new = []
+    for e in entries:
+        if board_key(e) not in have:
+            have.add(board_key(e))
+            new.append(e)
+    if new:
+        save_state(MY_COMPANIES.name, load_state(MY_COMPANIES.name, []) + new)
+    return new
+
+
+def today() -> str:
+    """Today's date as YYYY-MM-DD."""
+    return date.today().isoformat()

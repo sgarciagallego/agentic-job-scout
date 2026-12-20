@@ -1,6 +1,6 @@
 # AGENTS.md
 
-agentic-job-scout is a personal job search pipeline: it collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md); this file holds what an agent can't find there.
+rolecrawl is a personal job search pipeline: it collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md); this file holds what an agent can't find there.
 
 **Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system package manager (Fedora's dnf), not pip, so there's no virtual environment. Claude is reached through the Claude Code CLI, or the optional `anthropic` package for the `api` backend. The tracker is Obsidian Bases over Markdown notes.
 
@@ -17,8 +17,8 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
 | Rebuild the settings template and schema | `python3 scripts/build_reference.py` |
-| Golden review cases (real Claude calls, about a minute, on the user's plan) | `JOB_PIPELINE_REVIEW=1 python3 -m unittest` |
-| Any command | `./scout <command>`; `./scout` lists them |
+| Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
+| Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 
 ## Before you change…
 
@@ -26,7 +26,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 
 | Area | Read |
 |---|---|
-| What a command prints or asks, errors, `./scout init` | [docs/development/terminal-output.md](docs/development/terminal-output.md) |
+| What a command prints or asks, errors, `./rolecrawl init` | [docs/development/terminal-output.md](docs/development/terminal-output.md) |
 | Commits, releases, workflows, Dependabot, the repository's settings | [docs/development/releases-and-ci.md](docs/development/releases-and-ci.md) |
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
@@ -39,16 +39,16 @@ Read the page for the area first. Each one gives the standard it follows and its
 **Always**
 
 - Finish with `pre-commit run --all-files` passing, and show its output. In Claude Code, a Stop hook (`.claude/hooks/check-before-stop.sh`) runs it on uncommitted work and sends back any failure.
-- Make anything specific to one person (names, places, skills, rules, preferences) a setting. Add it to `SETTINGS` in `settings.py`, to the questions `./scout init` asks (`where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`) and to `docs/configuration.md`, then rebuild the template and schema.
+- Make anything specific to one person (names, places, skills, rules, preferences) a setting. Add it to `SETTINGS` in `settings.py`, to the questions `./rolecrawl init` asks (`where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`) and to `docs/configuration.md`, then rebuild the template and schema.
 - Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/customising.md#where-your-files-live).
-- Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/agentic-job-scout/` wins.
+- Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/rolecrawl/` wins.
 - Update the README and `docs/` in the same change, in British English, plainly, with short sections and tables and no em dashes. Don't edit `CHANGELOG.md`: release-please writes it from `feat` and `fix` commit summaries, so write those for a user.
 - Follow the rules for CVs and cover letters in [docs/applications.md](docs/applications.md).
 
 **Ask first**
 
 - Before changing a format, layout or convention: find how established tools do it, and bring the user the practice and its sources.
-- Before a breaking change. It also needs `./scout init` to move the user's settings and data across: ask first, never write over a file, keep the original, and have other commands stop until it's done.
+- Before a breaking change. It also needs `./rolecrawl init` to move the user's settings and data across: ask first, never write over a file, keep the original, and have other commands stop until it's done.
 - Before adding a dependency.
 - Before committing or pushing.
 
@@ -57,13 +57,13 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Write into the project folder at runtime.
 - Hard-code anything specific to one person.
 - Edit `config.example.toml` or `config.schema.json` by hand: they're generated from `SETTINGS`.
-- Let a test read the user's folders, use the network or call Claude. Mock `agentic_job_scout.llm`.
+- Let a test read the user's folders, use the network or call Claude. Mock `rolecrawl.llm`.
 - Commit personal data. `tests/config.toml` and `tests/golden.json` hold a fictional user and public adverts only.
 - Silence Ruff or mypy without a comment saying why.
 
 ## Conventions
 
-The package uses the [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one module per pipeline stage or command in `src/agentic_job_scout/`, and a new command is a `main()` listed in `COMMANDS` in `cli.py`. The files it ships (`prompts/`, `data/`, `templates/`, `systemd/`, the settings template and schema) live inside the package, so a wheel carries them; a new one needs a pattern in `[tool.setuptools.package-data]`, which a test checks. Start another command with `files.scout()`, never by path to `./scout`. Print what a person reads through `ui.py`, never raw ANSI codes, and stop a command with `sys.exit("message")`, which `cli.py` shows as an error ([terminal-output.md](docs/development/terminal-output.md)). TOML is for files people edit and JSON for files the program writes.
+The package uses the [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one module per pipeline stage or command in `src/rolecrawl/`, and a new command is a `main()` listed in `COMMANDS` in `cli.py`. The files it ships (`prompts/`, `data/`, `templates/`, `systemd/`, the settings template and schema) live inside the package, so a wheel carries them; a new one needs a pattern in `[tool.setuptools.package-data]`, which a test checks. Start another command with `files.command()`, never by path to `./rolecrawl`. Print what a person reads through `ui.py`, never raw ANSI codes, and stop a command with `sys.exit("message")`, which `cli.py` shows as an error ([terminal-output.md](docs/development/terminal-output.md)). TOML is for files people edit and JSON for files the program writes.
 
 Ruff and mypy, configured in `pyproject.toml`, enforce PEP 8 naming, import order, `pathlib`, log formatting, module docstrings and `from __future__ import annotations`. What they don't check is shown here:
 
@@ -92,10 +92,10 @@ floor = 60000
 ## Gotchas
 
 - `config()` returns the settings plus derived paths (`tracker_dir`, `roles_dir`, `runs_dir`, `apps_dir`). Check raw settings with `settings.problems()` on the file's contents, not on `config()`'s result, or the derived paths are reported as unknown settings.
-- Every command except `./scout init` stops while the project still has an old `state/` or `runs/` folder, until init moves it. That's deliberate: a run from empty folders would review every advert again.
+- Every command except `./rolecrawl init` stops while the project still has an old `state/` or `runs/` folder, until init moves it. That's deliberate: a run from empty folders would review every advert again.
 - In `prompts/review.md`, the field names Claude is asked for are fixed by `SCHEMA` in `review.py` (and `LIGHT_SCHEMA` in `research.py` for research). Rename one in both places or the answer won't parse.
-- Nothing in the default test run may reach Claude. `GoldenReview` (`tests/test_review.py`) is skipped unless `JOB_PIPELINE_REVIEW` is set, and `llm.py` sets `JOB_SCOUT_HEADLESS=1` on every `claude -p`, which makes the Stop hook exit at once. Without both, a headless run fires the hook, the hook runs the tests, and the tests start more runs: one run reached 514 `claude` processes and ran the machine out of memory. Keep a class's decorators with it when moving tests.
-- `tests/__init__.py` sets `JOB_SCOUT_CONFIG` and the XDG variables, so run tests through `python3 -m unittest`, never by running a test file with `python3` directly.
+- Nothing in the default test run may reach Claude. `GoldenReview` (`tests/test_review.py`) is skipped unless `ROLECRAWL_REVIEW` is set, and `llm.py` sets `ROLECRAWL_HEADLESS=1` on every `claude -p`, which makes the Stop hook exit at once. Without both, a headless run fires the hook, the hook runs the tests, and the tests start more runs: one run reached 514 `claude` processes and ran the machine out of memory. Keep a class's decorators with it when moving tests.
+- `tests/__init__.py` sets `ROLECRAWL_CONFIG` and the XDG variables, so run tests through `python3 -m unittest`, never by running a test file with `python3` directly.
 - TOML format-on-save is off in `.vscode/settings.json`: the formatter's layout differs from `build_reference.py`'s, and a test compares them.
 
 ## Keeping this file useful

@@ -5,9 +5,9 @@ from __future__ import annotations
 import unittest
 from typing import Any, ClassVar
 
-from agentic_job_scout import places
-from agentic_job_scout.gate import pay_max
-from agentic_job_scout.pay import pay
+from rolecrawl import places
+from rolecrawl.gate import pay_max
+from rolecrawl.pay import pay
 
 from .support import listing
 

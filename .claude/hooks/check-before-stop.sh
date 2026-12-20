@@ -11,7 +11,8 @@ set -u
 # Started by the pipeline itself (llm.py sets this on every claude -p): never run the checks there.
 # The checks run the tests, and a test that reached Claude would start more runs, each firing this
 # hook again. stop_hook_active below only stops one session looping on itself, not that.
-[ -n "${JOB_SCOUT_HEADLESS:-}" ] && exit 0
+# JOB_SCOUT_HEADLESS is the name before version 3, in case a run from an older copy is still going.
+[ -n "${ROLECRAWL_HEADLESS:-}${JOB_SCOUT_HEADLESS:-}" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 
 input=$(cat)

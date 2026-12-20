@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from agentic_job_scout import places
-from agentic_job_scout.gate import gate
+from rolecrawl import places
+from rolecrawl.gate import gate
 
 from .support import CFG, listing
 
@@ -29,7 +29,7 @@ class Countries(unittest.TestCase):
         self.assertEqual(len(gate([job], us, set(), set())[0]), 1)
 
     def test_review_remote_values_follow_the_country(self) -> None:
-        from agentic_job_scout import review
+        from rolecrawl import review
 
         enum = review.schema(places.country({"country": "Germany"}))["properties"]["remote"]["enum"]
         self.assertEqual(enum, ["Germany", "Europe", "Worldwide", "Unclear"])

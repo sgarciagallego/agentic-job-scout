@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unittest
 
-from agentic_job_scout.liveness import BOARD, set_field, slug_of
+from rolecrawl.liveness import BOARD, set_field, slug_of
 
 
 class Notes(unittest.TestCase):

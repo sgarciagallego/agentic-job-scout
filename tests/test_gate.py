@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agentic_job_scout.gate import gate
+from rolecrawl.gate import gate
 
 from .support import CFG, GOLDEN, listing
 
@@ -47,7 +47,7 @@ class GateRules(unittest.TestCase):
         self.assertEqual(gate([hybrid], cfg, set(), set())[1], {"not in reach": 1})  # hybrid wasn't picked
 
     def test_office_days_are_read_from_the_advert(self) -> None:
-        from agentic_job_scout.gate import office_days
+        from rolecrawl.gate import office_days
 
         for text, days in [
             ("We work 3 days a week in the office.", 3),

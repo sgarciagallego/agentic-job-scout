@@ -1,4 +1,4 @@
-# agentic-job-scout
+# rolecrawl
 
 Finds remote roles that fit your skills, adds them to an Obsidian tracker, and checks each application before you send it.
 
@@ -29,7 +29,7 @@ More detail lives in `docs/`:
 
 | # | Stage | Who | What happens |
 |---|---|---|---|
-| 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list in `~/.local/share/agentic-job-scout/companies.json`. |
+| 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list in `~/.local/share/rolecrawl/companies.json`. |
 | 1 | Collect | `collect.py`, straight after | Downloads every listing from about 1,900 company boards and nine job feeds. |
 | 2 | Gate | `gate.py` | Drops listings that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
@@ -56,7 +56,7 @@ You need three things:
 
 Optional:
 
-- Linux with systemd, for scheduled runs. Without it, `./scout schedule` prints a cron line instead, or run `./scout run` by hand.
+- Linux with systemd, for scheduled runs. Without it, `./rolecrawl schedule` prints a cron line instead, or run `./rolecrawl run` by hand.
 - Obsidian with Bases, to see the role notes as a tracker board. Without it, the notes are plain Markdown in any folder.
 - `poppler-utils` (`pdfinfo`, `pdftotext`), for checking the page counts and text of your CV and cover letter PDFs.
 - `libnotify` (`notify-send`), for a desktop alert after each run.
@@ -69,16 +69,16 @@ Optional:
 1. **Get the code.**
 
    ```sh
-   git clone https://github.com/sgarciagallego/agentic-job-scout.git ~/Projects/agentic-job-scout
-   cd ~/Projects/agentic-job-scout
+   git clone https://github.com/sgarciagallego/rolecrawl.git ~/Projects/rolecrawl
+   cd ~/Projects/rolecrawl
    ```
 
    Any folder works; the examples below assume this one.
 
-2. **Run the setup.** It asks plain questions (press Enter for the defaults): who you are, where you live and whether you'd work remote, hybrid (and how many office days) or on-site, what you care about in your own words, the job titles you want, what you're best at, the skills you don't have, roles to leave out, what your CV must never claim, companies to watch, where your notes, master CV and tailored documents go, and when to run. Then it checks your tools, writes your settings to `~/.config/agentic-job-scout/config.toml`, creates your folders and an `Evidence.md` to fill in, and offers to schedule the runs.
+2. **Run the setup.** It asks plain questions (press Enter for the defaults): who you are, where you live and whether you'd work remote, hybrid (and how many office days) or on-site, what you care about in your own words, the job titles you want, what you're best at, the skills you don't have, roles to leave out, what your CV must never claim, companies to watch, where your notes, master CV and tailored documents go, and when to run. Then it checks your tools, writes your settings to `~/.config/rolecrawl/config.toml`, creates your folders and an `Evidence.md` to fill in, and offers to schedule the runs.
 
    ```sh
-   ./scout init
+   ./rolecrawl init
    ```
 
 3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it. The template shows the shape and says what to write in each part.
@@ -88,18 +88,18 @@ Optional:
 5. **Try it.**
 
    ```sh
-   ./scout run --no-discover --limit 10
+   ./rolecrawl run --no-discover --limit 10
    ```
 
    This reads every job board, applies your rules and has Claude review the top 10. Reading the boards takes several minutes and downloads about 350 MB. It logs each step, then prints `added N roles in Ns`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Schedule it,** if setup didn't already: `./scout schedule`.
+6. **Schedule it,** if setup didn't already: `./rolecrawl schedule`.
 
-For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip install -e '.[api]'`, put `ANTHROPIC_API_KEY=...` in `~/.config/agentic-job-scout/env` (`chmod 600`), answer `api` in the setup, and run commands with `.venv/bin/python scout <command>`.
+For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip install -e '.[api]'`, put `ANTHROPIC_API_KEY=...` in `~/.config/rolecrawl/env` (`chmod 600`), answer `api` in the setup, and run commands with `.venv/bin/python scout <command>`.
 
-In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the status pills. `./scout tracker` rewrites the tracker views if you change them.
+In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the status pills. `./rolecrawl tracker` rewrites the tracker views if you change them.
 
 <a id="daily-use"></a>
 
@@ -108,7 +108,7 @@ In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on 
 1. **After each run** a notification says how many roles were added. Open the tracker's **Pipeline** view.
 2. **Read each new role.** Its `Index` note has the fit, pay and gaps; `Ad` has the advert word for word; `Research` has the company's mission, values, culture, benefits and what employees say. Pills show skills fit, "Needs a look" (a soft gap Claude wasn't sure about), "Advert changed" and "Researched".
 3. **Drag each card** to Ready to apply or Not applying. When you pass, fill in `why_not`: the calibration report counts these reasons.
-4. **To apply,** run `./scout research "<Company>"`, then ask Claude Code to draft the CV and cover letter. They're saved in the role's folder in `documents_dir`, and its `Application Documents` note links to them. See [`docs/applications.md`](docs/applications.md).
+4. **To apply,** run `./rolecrawl research "<Company>"`, then ask Claude Code to draft the CV and cover letter. They're saved in the role's folder in `documents_dir`, and its `Application Documents` note links to them. See [`docs/applications.md`](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
 6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
 
@@ -132,32 +132,32 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 
 ## 🔨 Commands
 
-Run these from `~/Projects/agentic-job-scout`. `./scout` on its own lists them, and `./scout --version` shows which version you have. If you'd rather have a command on your `PATH`, `pipx install .` (or `pip install .`) adds `job-scout`, which takes the same commands. Your settings and data stay in your own folders either way.
+Run these from `~/Projects/rolecrawl`. `./rolecrawl` on its own lists them, and `./rolecrawl --version` shows which version you have. If you'd rather have a command on your `PATH`, `pipx install .` (or `pip install .`) adds `rolecrawl`, which takes the same commands. Your settings and data stay in your own folders either way.
 
 In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention; `FORCE_COLOR=1` keeps it on when output isn't a terminal.
 
 | Command | What it does |
 |---|---|
-| `./scout init` | Set up, or check an existing setup and move an older `config.json` to `config.toml` |
-| `./scout run` | A full run now (discovery first, if it's due) |
-| `./scout run --no-discover` | A run without looking for new companies first |
-| `./scout schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop |
-| `./scout run --no-review` | Collect and filter only, and list what Claude would review |
-| `./scout run --dry-run --limit 5` | Review five, but write nothing |
-| `./scout run --from ~/.cache/agentic-job-scout/listings/<date>_listings.json` | Rerun on saved listings without collecting |
-| `./scout discover --dry-run` | See what discovery would add |
-| `./scout research "Acme"` | Deep company research before drafting, added to the role's `Research` note |
-| `./scout check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
-| `./scout claims "Acme"` | The claim check on its own |
-| `./scout calibrate` | The calibration report now |
-| `./scout tracker` | Rewrite the tracker views, CSS snippet and property types |
-| `./scout migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
+| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
+| `./rolecrawl run` | A full run now (discovery first, if it's due) |
+| `./rolecrawl run --no-discover` | A run without looking for new companies first |
+| `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop |
+| `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review |
+| `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing |
+| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Rerun on saved listings without collecting |
+| `./rolecrawl discover --dry-run` | See what discovery would add |
+| `./rolecrawl research "Acme"` | Deep company research before drafting, added to the role's `Research` note |
+| `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
+| `./rolecrawl claims "Acme"` | The claim check on its own |
+| `./rolecrawl calibrate` | The calibration report now |
+| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
+| `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
 
 <a id="configuration"></a>
 
 ## 🔧 Configuration
 
-Your settings live in `~/.config/agentic-job-scout/config.toml`, outside the code, with a comment above each one. `./scout init` writes it; in VS Code, the recommended TOML extension completes and explains each setting as you type. Every run checks it first: anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix. The settings you're most likely to change:
+Your settings live in `~/.config/rolecrawl/config.toml`, outside the code, with a comment above each one. `./rolecrawl init` writes it; in VS Code, the recommended TOML extension completes and explains each setting as you type. Every run checks it first: anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix. The settings you're most likely to change:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -165,7 +165,7 @@ Your settings live in `~/.config/agentic-job-scout/config.toml`, outside the cod
 | `strengths` | from setup | What you're proven at. High fit means the job's core is these |
 | `salary_floor` | 0 (none) | Drops adverts whose stated pay tops out below this, in your currency |
 | `master_cv`, `documents_dir` | from setup | Your master CV, and where tailored CVs and letters go |
-| `run_days`, `run_times` | daily, 07:00 | When it runs. Run `./scout schedule` after changing them |
+| `run_days`, `run_times` | daily, 07:00 | When it runs. Run `./rolecrawl schedule` after changing them |
 | `discover_every_days` | 1 | How often a run looks for new companies first; 0 for never |
 | `tracker_min_fit` | Medium | The lowest skills fit added to the tracker |
 | `max_reviews_per_run` | 100 | Claude reviews per run (they use your Claude plan) |
@@ -176,20 +176,21 @@ Everything else is in [`docs/configuration.md`](docs/configuration.md).
 
 ## 🩺 Operations
 
-- **Schedule:** one timer, written by `./scout schedule` from `run_days` and `run_times` (`Persistent=true`). Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
+- **Schedule:** one timer, written by `./rolecrawl schedule` from `run_days` and `run_times` (`Persistent=true`). Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops without changing anything.
-- **Failures:** a crash or non-zero exit triggers `agentic-job-scout-failed.service`, a critical desktop alert.
-- **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/agentic-job-scout/logs/`, with timestamps.
-- **Disk:** each run's listings (about 350 MB) and discards files are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/agentic-job-scout/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
-- **Where your files live:** your settings in `~/.config/agentic-job-scout/`, what's worth backing up in `~/.local/share/agentic-job-scout/`, history between runs in `~/.local/state/agentic-job-scout/`, and listings a run can fetch again in `~/.cache/agentic-job-scout/`. None of it is in the project, so updating or deleting the code can't lose it. [Customising](docs/customising.md#where-your-files-live) has the details.
+- **Failures:** a crash or non-zero exit triggers `rolecrawl-failed.service`, a critical desktop alert.
+- **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps.
+- **Disk:** each run's listings (about 350 MB) and discards files are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
+- **Upgrading from agentic-job-scout:** the project was renamed rolecrawl in version 3. After updating, run `./rolecrawl init` once: it moves your settings and data from the `agentic-job-scout` folders and replaces the old timer. Until then, other commands stop and say so.
+- **Where your files live:** your settings in `~/.config/rolecrawl/`, what's worth backing up in `~/.local/share/rolecrawl/`, history between runs in `~/.local/state/rolecrawl/`, and listings a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code can't lose it. [Customising](docs/customising.md#where-your-files-live) has the details.
 
 ```sh
-./scout schedule --show                              # when it runs
-systemctl --user list-timers 'agentic-job-scout*'    # when it runs next
-systemctl --user start agentic-job-scout.service     # run now in the background
-./scout schedule --off                               # stop the scheduled runs
-tail -50 ~/.local/state/agentic-job-scout/logs/pipeline.log   # what the last timed run did
+./rolecrawl schedule --show                          # when it runs
+systemctl --user list-timers 'rolecrawl*'            # when it runs next
+systemctl --user start rolecrawl.service             # run now in the background
+./rolecrawl schedule --off                           # stop the scheduled runs
+tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run did
 ```
 
 <a id="troubleshooting"></a>
@@ -198,15 +199,15 @@ tail -50 ~/.local/state/agentic-job-scout/logs/pipeline.log   # what the last ti
 
 | Problem | What to check |
 |---|---|
-| A run stops with "config.toml needs fixing" | Fix each setting it lists; [`docs/configuration.md`](docs/configuration.md) says what each one takes. `./scout init` checks it again without running. |
-| No notification after a scheduled run | `./scout schedule --show`, then `tail ~/.local/state/agentic-job-scout/logs/pipeline.log`. The PC may have been off; the run happens when it wakes. |
-| "Job search failed" alert | `tail -50 ~/.local/state/agentic-job-scout/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
-| "Some sources or reviews failed" | `grep "review failed" ~/.local/state/agentic-job-scout/logs/pipeline.log`. Usually an expired Claude login: run `claude` once in a terminal. On the `api` backend, check the key in `~/.config/agentic-job-scout/env` and your Console credit balance. Failed listings aren't remembered, so they're reviewed again the next day. |
-| A role you expected never appeared | Search for it in `~/.cache/agentic-job-scout/listings/<date>_discards.jsonl` to see which rule dropped it, or in `~/.local/share/agentic-job-scout/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
-| A role's `Application Documents` note is out of date | It's refreshed on every run and by `./scout check`. Check `documents_dir` points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
-| A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/agentic-job-scout/seen.json`. |
+| A run stops with "config.toml needs fixing" | Fix each setting it lists; [`docs/configuration.md`](docs/configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. |
+| No notification after a scheduled run | `./rolecrawl schedule --show`, then `tail ~/.local/state/rolecrawl/logs/pipeline.log`. The PC may have been off; the run happens when it wakes. |
+| "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
+| "Some sources or reviews failed" | `grep "review failed" ~/.local/state/rolecrawl/logs/pipeline.log`. Usually an expired Claude login: run `claude` once in a terminal. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Failed listings aren't remembered, so they're reviewed again the next day. |
+| A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it, or in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
+| A role's `Application Documents` note is out of date | It's refreshed on every run and by `./rolecrawl check`. Check `documents_dir` points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
+| A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/rolecrawl/seen.json`. |
 | Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
-| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new board to `~/.local/share/agentic-job-scout/companies.json`. |
+| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new board to `~/.local/share/rolecrawl/companies.json`. |
 
 <a id="development"></a>
 
@@ -216,7 +217,7 @@ tail -50 ~/.local/state/agentic-job-scout/logs/pipeline.log   # what the last ti
 
 ```sh
 python3 -m unittest                          # rules and helpers, instant
-JOB_PIPELINE_REVIEW=1 python3 -m unittest    # also Claude's verdicts on the golden cases (a minute, uses your login)
+ROLECRAWL_REVIEW=1 python3 -m unittest    # also Claude's verdicts on the golden cases (a minute, uses your login)
 ruff check . && ruff format --check .        # lint and format
 mypy                                         # type check, strict (settings in pyproject.toml)
 ```
@@ -235,10 +236,10 @@ pre-commit install
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK) and the shipped prompts and lists, never your own, so they give the same results on any machine.
 - **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
 - **After changing a rule or the review prompt,** run both test commands.
-- **When the pipeline gets a role wrong,** add the listing from `~/.cache/agentic-job-scout/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
+- **When the pipeline gets a role wrong,** add the listing from `~/.cache/rolecrawl/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for security problems. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
-- **Layout:** the code is one package in `src/agentic_job_scout/` (the src layout), with `cli.py` mapping each `./scout` command to a module. `./scout` only puts `src/` on the import path, so nothing needs installing to run or test it.
-- **To add a company,** add its board to `~/.local/share/agentic-job-scout/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
+- **Layout:** the code is one package in `src/rolecrawl/` (the src layout), with `cli.py` mapping each `./rolecrawl` command to a module. `./rolecrawl` only puts `src/` on the import path, so nothing needs installing to run or test it.
+- **To add a company,** add its board to `~/.local/share/rolecrawl/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
 
 <a id="data-sources-and-terms"></a>
 

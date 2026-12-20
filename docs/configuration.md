@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting lives in `config.toml`, in `~/.config/agentic-job-scout/` (or `$XDG_CONFIG_HOME/agentic-job-scout/`), outside the code, so updating the code never touches it. `./scout init` writes it for you from your answers, with a comment above every setting. Run it again after an update and it lists what's already set, keeping it, then asks only for the settings you haven't answered yet, such as where you'd work, so each question comes once. To change a setting that's set, edit the file. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you haven't changed are there too, commented out at their default: remove the `#` in front of one to change it. To write it by hand, copy `src/agentic_job_scout/config.example.toml` there and replace everything in [square brackets]. For setup and daily use, see the [README](../README.md); to change prompts and reference lists, see [Customising](customising.md).
+Every setting lives in `config.toml`, in `~/.config/rolecrawl/` (or `$XDG_CONFIG_HOME/rolecrawl/`), outside the code, so updating the code never touches it. `./rolecrawl init` writes it for you from your answers, with a comment above every setting. Run it again after an update and it lists what's already set, keeping it, then asks only for the settings you haven't answered yet, such as where you'd work, so each question comes once. To change a setting that's set, edit the file. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you haven't changed are there too, commented out at their default: remove the `#` in front of one to change it. To write it by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets]. For setup and daily use, see the [README](../README.md); to change prompts and reference lists, see [Customising](customising.md).
 
 ## The file format
 
@@ -28,7 +28,7 @@ config.toml needs fixing before the pipeline can run:
   - tracker_min_fit: 'medium' isn't an option; did you mean 'Medium'?
 ```
 
-`./scout init` runs the same check without starting a run. Leave a setting out, or commented out, and it takes the default shown in its table.
+`./rolecrawl init` runs the same check without starting a run. Leave a setting out, or commented out, and it takes the default shown in its table.
 
 After changing a search rule, run `python3 -m unittest` if you've changed the code too, and read the next run note's "Check the rules" list.
 
@@ -59,21 +59,21 @@ Case never matters. Write a regular expression in 'single quotes', so its backsl
 
 ### In your own words
 
-These make your cover letters sound like you. Write them yourself; `./scout init` asks for them, and any can stay empty.
+These make your cover letters sound like you. Write them yourself; `./rolecrawl init` asks for them, and any can stay empty.
 
 | Key | Default | What it does |
 |---|---|---|
 | `elevator_pitch` | empty | Who you are in two or three sentences, as you'd say it to someone you've just met. The deep research writes letter openings in its voice. |
 | `personal_values` | none | What matters to you in work, such as "accessibility" or "mentoring". The research looks for what a company shares with them. |
 | `personal_interests` | none | Interests outside work you'd happily talk about. Used the same way, and only where there's a true connection. |
-| `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the UK, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./scout check` warns when a CV leaves it out. Empty leaves it out. |
+| `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the UK, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./rolecrawl check` warns when a CV leaves it out. Empty leaves it out. |
 
 ## Where you live and what you'll take
 
 | Key | Default | What it does |
 |---|---|---|
-| `country` | `United Kingdom` | Where you live. It sets which places count as reachable and the job feeds' country filters. The countries known are in `data/places.toml` (inside `src/agentic_job_scout/`); [Customising](customising.md) says how to add one. |
-| `home` | empty | Where you live, as a town or area, such as `"Leeds"`. `./scout init` offers it as the first of your `commutable` places. |
+| `country` | `United Kingdom` | Where you live. It sets which places count as reachable and the job feeds' country filters. The countries known are in `data/places.toml` (inside `src/rolecrawl/`); [Customising](customising.md) says how to add one. |
+| `home` | empty | Where you live, as a town or area, such as `"Leeds"`. `./rolecrawl init` offers it as the first of your `commutable` places. |
 | `work_setup` | `["remote"]` | The kinds of work you'd take: any of `"remote"`, `"hybrid"` and `"on-site"`. |
 | `commutable` | none | A word list of places you could reach for office days, such as `["Leeds", "York"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. |
 | `office_days_max` | `5` | For hybrid roles, the most office days a week you'd do, 1 to 5. A hybrid advert that asks for more ("3 days a week in the office") is dropped, and Claude is told the limit. |
@@ -140,7 +140,7 @@ Paths can start with `~` for your home folder.
 | `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day. |
 | `discover_every_days` | `1` | Look for new companies at the start of a run every this many days. `0` turns discovery off. |
 
-After changing `run_days` or `run_times`, run `./scout schedule` so the timer matches.
+After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the timer matches.
 
 ## Checks on your CV and cover letter
 
@@ -191,15 +191,15 @@ manual_check = [
 
 ## Updating from an older version
 
-Older versions kept settings in `config.json`, in the project folder. `./scout init` moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>.bak`. Until then, runs stop and say so. The same goes for the data older versions kept in the project's `state/` and `runs/` folders: `./scout init` moves it to the folders in [Where your files live](customising.md#where-your-files-live).
+Older versions kept settings in `config.json`, in the project folder. `./rolecrawl init` moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>.bak`. Until then, runs stop and say so. The same goes for the data older versions kept in the project's `state/` and `runs/` folders: `./rolecrawl init` moves it to the folders in [Where your files live](customising.md#where-your-files-live).
 
-Older versions also used other names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder`. A run stops if it finds them. `./scout init` lists each change, keeps a dated copy of the old file, and writes the new one. Old regular expressions are kept as `re:` entries, so the search works exactly as before; swap them for plain words whenever you like.
+Older versions also used other names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder`. A run stops if it finds them. `./rolecrawl init` lists each change, keeps a dated copy of the old file, and writes the new one. Old regular expressions are kept as `re:` entries, so the search works exactly as before; swap them for plain words whenever you like.
 
 ## Company lists
 
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 
-- `data/companies.json`, inside `src/agentic_job_scout/`, ships with the code: a starting list of public boards that's the same for everyone. Runs never change it.
-- `~/.local/share/agentic-job-scout/companies.json` is yours, outside the project. Discovery and direct checks add the boards they find for your job titles here, and you can add a board by hand. A board in both is read once.
+- `data/companies.json`, inside `src/rolecrawl/`, ships with the code: a starting list of public boards that's the same for everyone. Runs never change it.
+- `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the boards they find for your job titles here, and you can add a board by hand. A board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.

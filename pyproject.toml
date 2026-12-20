@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]  # 77+ reads the SPDX licence fields below
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agentic-job-scout"
+name = "rolecrawl"
 version = "2.1.1"
 description = "Personal job search pipeline: collect adverts, filter, review with Claude, track in Obsidian."
 readme = "README.md"
@@ -28,28 +28,28 @@ dependencies = []  # standard library only
 
 # Shown as links wherever the package's metadata is read, such as pip show and PyPI.
 [project.urls]
-Homepage = "https://github.com/sgarciagallego/agentic-job-scout"
-Documentation = "https://github.com/sgarciagallego/agentic-job-scout#readme"
-Issues = "https://github.com/sgarciagallego/agentic-job-scout/issues"
-Changelog = "https://github.com/sgarciagallego/agentic-job-scout/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/sgarciagallego/rolecrawl"
+Documentation = "https://github.com/sgarciagallego/rolecrawl#readme"
+Issues = "https://github.com/sgarciagallego/rolecrawl/issues"
+Changelog = "https://github.com/sgarciagallego/rolecrawl/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 api = ["anthropic>=2"]  # only for claude_backend "api"
 
-# pip install . (or pipx install .) adds a job-scout command, the same as ./scout in a clone. The prompts,
+# pip install . (or pipx install .) adds a rolecrawl command, the same as ./rolecrawl in a clone. The prompts,
 # reference lists, templates and unit files ship inside the package, listed under package-data below.
 [project.scripts]
-job-scout = "agentic_job_scout.cli:main"
+rolecrawl = "rolecrawl.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]  # src layout: the code can only be imported as the package, never by accident from the root
 
 [tool.setuptools.package-data]
-agentic_job_scout = ["prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "systemd/*", "*.toml", "*.json"]
+rolecrawl = ["prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "systemd/*", "*.toml", "*.json"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src", "tests", "scripts", "scout"]
+files = ["src", "tests", "scripts", "rolecrawl"]
 mypy_path = "src"
 exclude = ["^runs/", "^state/", "^\\.venv/"]
 # Every function typed, no bare dict or list, no Any leaking out of a typed function, unused ignores reported.
@@ -63,7 +63,7 @@ ignore_missing_imports = true
 [tool.ruff]
 line-length = 120
 src = ["src"]
-extend-include = ["scout"]  # the launcher has no .py extension
+extend-include = ["rolecrawl"]  # the launcher has no .py extension
 target-version = "py312"
 extend-exclude = ["runs", "state"]
 
@@ -84,7 +84,7 @@ ignore = [
 "tests/*" = ["S101"]  # unittest's own asserts narrow types for mypy
 
 [tool.ruff.lint.isort]
-known-first-party = ["agentic_job_scout"]
+known-first-party = ["rolecrawl"]
 # Postponed annotations in every file (PEP 563), so type hints never run at import time on Python 3.12.
 required-imports = ["from __future__ import annotations"]
 

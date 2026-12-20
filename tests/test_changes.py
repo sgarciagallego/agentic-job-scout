@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from agentic_job_scout import changes
+from rolecrawl import changes
 
 from .support import listing
 

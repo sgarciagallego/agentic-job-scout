@@ -6,7 +6,7 @@ Each part of the project follows an established standard. This page lists them, 
 
 | Area | Standard | Enforced by |
 |---|---|---|
-| Layout | The [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one package in `src/agentic_job_scout/` | `pyproject.toml` (`packages.find`) |
+| Layout | The [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/): one package in `src/rolecrawl/` | `pyproject.toml` (`packages.find`) |
 | Packaging | [PyPA's pyproject.toml guide](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/): name, version, SPDX licence ([PEP 639](https://peps.python.org/pep-0639/)), authors, keywords, classifiers, urls | A test checks the classifiers match the Pythons CI tests |
 | Shipped files | Package data inside the package, read through `importlib.resources` | A test checks every shipped file is in `package-data`; CI installs the wheel and reads them |
 | Style | [PEP 8](https://peps.python.org/pep-0008/) and [PEP 257](https://peps.python.org/pep-0257/) | Ruff (`pyproject.toml`) |
@@ -21,7 +21,7 @@ Each part of the project follows an established standard. This page lists them, 
 | Where files live | The [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/): settings in `$XDG_CONFIG_HOME`, data in `$XDG_DATA_HOME`, state and logs in `$XDG_STATE_HOME`, cache in `$XDG_CACHE_HOME` | `common.py` and `files.py`; tests check each kind of file goes to its own folder |
 | Settings people edit | [TOML 1.0](https://toml.io/en/v1.0.0), with a comment on every setting and a [JSON Schema](https://json-schema.org/) for editors ([Taplo](https://taplo.tamasfe.dev/) and Even Better TOML read the `#:schema` line) | `scripts/build_reference.py` writes both from `SETTINGS`; a test compares them |
 | Files the program writes | JSON | `common.save_state` |
-| Your own copies | A file in `~/.config/agentic-job-scout/` wins over the shipped one, as Git and systemd overrides do | `files.find()` |
+| Your own copies | A file in `~/.config/rolecrawl/` wins over the shipped one, as Git and systemd overrides do | `files.find()` |
 
 ## Terminal output
 
@@ -46,5 +46,5 @@ The details are in [Commits, releases and CI](releases-and-ci.md).
 | Area | Standard | Enforced by |
 |---|---|---|
 | Docs and messages | British English, plain words, short sections and tables, no em dashes | Review |
-| CVs and cover letters | The rules in [docs/applications.md](../applications.md) | `./scout check` |
+| CVs and cover letters | The rules in [docs/applications.md](../applications.md) | `./rolecrawl check` |
 | Agent instructions | [AGENTS.md](https://agents.md/): one root file of facts needed in every session, under 200 lines ([Claude Code's guidance](https://code.claude.com/docs/en/memory)) and well under Codex's 32 KiB limit ([OpenAI](https://developers.openai.com/codex/guides/agents-md)), linking to these pages for the rest | Review; see "Keeping this file useful" in [AGENTS.md](../../AGENTS.md) |

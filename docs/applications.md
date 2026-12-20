@@ -6,11 +6,11 @@ For setup and daily use, see the [README](../README.md).
 
 Drafting is started by hand, so each application gets read properly. The advert is already saved in the role's `Ad` note in the vault. In Claude Code, from this project's folder:
 
-1. Run `./scout research "<Company>"`. It adds an "In depth" section to the role's `Research` note.
+1. Run `./rolecrawl research "<Company>"`. It adds an "In depth" section to the role's `Research` note.
 2. Read it, and say which of the "possible reasons to want this job" are true for you, and which of the two openings you'd use, if either. Only those go in the letter.
 3. Ask Claude: "Draft the CV and cover letter for <Company, Role>", following [What goes in the letter](#what-goes-in-the-letter). It saves `<applicant_name> - <Company>.html` and `<applicant_name> - Cover letter (<Company>).html` in the role's folder in `documents_dir` (named exactly like the role's folder in the vault). It works from your `Evidence.md`, your master CV (`master_cv`), and the research's must-have table. It starts fresh every time: it never reads or reuses an earlier draft for the role, so a redraft shows what the research and your settings produce on their own.
 4. Turn them into PDFs next to the HTML, by printing to PDF from your browser, or with your own script.
-5. `./scout check "<Company>"` must say OK. It also refreshes the role's `Application Documents` note, so the new files are linked from the vault.
+5. `./rolecrawl check "<Company>"` must say OK. It also refreshes the role's `Application Documents` note, so the new files are linked from the vault.
 6. Set the role's status to **Ready to apply**.
 
 Form answers can go in `Form answers.md` in the same documents folder; it's linked from `Application Documents` too. Without `documents_dir`, the pipeline still finds and tracks roles, and the steps from 3 on are yours to do however you like.
@@ -26,7 +26,7 @@ One page, three to five short paragraphs, in this order:
 5. **Gaps,** only where the research's "Gaps for the letter" says so: a must-have you don't have, in a sentence or two, with the nearest thing you've done and how you're closing it. Leave out the nice-to-haves you lack. Where you have the same kind of experience (another CMS where the advert says "ideally WordPress"), say what you've done, as a strength, rather than what you haven't. No apologies, and no "there are two things I don't have".
 6. **Close:** links, availability and a thank-you. Your right to work goes on the CV, not here.
 
-Never ask about location, remote work, visas or the office in a letter: those are questions for the interview, and the research lists them under "Questions to ask them". `./scout check` fails a letter that asks.
+Never ask about location, remote work, visas or the office in a letter: those are questions for the interview, and the research lists them under "Questions to ask them". `./rolecrawl check` fails a letter that asks.
 
 ### Where this comes from
 
@@ -49,7 +49,7 @@ Career advisers also mostly agree on the gaps: lead with what you bring, don't a
 
 Employers now see many letters written by AI, and a letter that's only well tailored carries less weight than it did. What still stands out is what only you could have written. So:
 
-- Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./scout init` asks for them). The research uses them to find what you share with a company, and the pitch is the sample of your voice a letter should match: its sentence length, its words, its warmth.
+- Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./rolecrawl init` asks for them). The research uses them to find what you share with a company, and the pitch is the sample of your voice a letter should match: its sentence length, its words, its warmth.
 - Mention an interest only where it connects to the company or the work. One true line is plenty.
 - Read the draft aloud and change anything you wouldn't say.
 
@@ -79,7 +79,7 @@ Put the ones a pattern can catch in `claim_rules` and `doc_bans` in `config.toml
 - The CV states your `right_to_work`, if you set one (a warning).
 - The cover letter passes the technical-storyteller prose check. Long sentences show as a warning (`~`), not a failure.
 
-Then the claim check, which `./scout claims "<Company>"` also runs on its own:
+Then the claim check, which `./rolecrawl claims "<Company>"` also runs on its own:
 
 - **Numbers:** every number must appear in `Evidence.md`, the master CV or the role's `Ad` note.
 - **Tools:** every technology named must be in `Evidence.md` or the master CV, outside "Known gaps". Sentences that admit a gap ("I haven't used Express") are fine.

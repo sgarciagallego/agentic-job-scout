@@ -17,7 +17,7 @@ gate dropped them. The workplace field is now read with the advert's wording.
 - **The scope** is the module or area, in lowercase: `gate`, `init`, `cli`, `release`.
 - **The summary** doesn't start like a sentence (`add …`, not `Add …`) and has no full stop. The whole header is at most 100 characters.
 - **The body** says why, after a blank line, with no line over 100 characters.
-- **A breaking change** gets `!` after the type or scope, and a `BREAKING CHANGE:` footer saying what the user must run, such as `./scout init`.
+- **A breaking change** gets `!` after the type or scope, and a `BREAKING CHANGE:` footer saying what the user must run, such as `./rolecrawl init`.
 
 A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool.
 

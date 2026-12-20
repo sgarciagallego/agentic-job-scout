@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agentic_job_scout import calibrate, common, files, places
+from rolecrawl import calibrate, common, files, places
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, listing
 
@@ -45,7 +45,7 @@ class WhereFilesLive(unittest.TestCase):
             self.assertFalse((Path(tmp) / "elsewhere" / "CACHEDIR.TAG").exists())
 
     def test_old_folders_move_without_overwriting(self) -> None:
-        from agentic_job_scout import relocate
+        from rolecrawl import relocate
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -95,11 +95,48 @@ class WhereFilesLive(unittest.TestCase):
                 self.assertEqual(relocate.move(), ([], []))  # again: nothing left to do
                 self.assertFalse(old_state.exists())
 
+    def test_folders_from_before_the_rename_move_without_overwriting(self) -> None:
+        from rolecrawl import relocate
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bases = {var: root / var.lower() for var, _ in files.XDG_BASES}
+            with mock.patch.dict(os.environ, {k: str(v) for k, v in bases.items()}):
+                config = bases["XDG_CONFIG_HOME"]
+                data = bases["XDG_DATA_HOME"]
+                (config / files.OLD_APP / "prompts").mkdir(parents=True)
+                (config / files.OLD_APP / "config.toml").write_text("mine")
+                (config / files.OLD_APP / "prompts" / "review.md").write_text("my prompt")
+                (data / files.OLD_APP).mkdir(parents=True)
+                (data / files.OLD_APP / "companies.json").write_text("old")
+                (data / files.OLD_APP / "seen.json").write_text("old seen")
+                (data / files.APP).mkdir(parents=True)
+                (data / files.APP / "companies.json").write_text("new")  # already there: never written over
+                self.assertTrue(relocate.pending())
+
+                moved, clashes = relocate.rename()
+
+                self.assertEqual(len(moved), 2)
+                self.assertEqual((config / files.APP / "config.toml").read_text(), "mine")
+                self.assertEqual((config / files.APP / "prompts" / "review.md").read_text(), "my prompt")
+                self.assertFalse((config / files.OLD_APP).exists())
+                self.assertEqual((data / files.APP / "seen.json").read_text(), "old seen")
+                self.assertEqual((data / files.APP / "companies.json").read_text(), "new")
+                self.assertEqual(
+                    clashes, [(data / files.OLD_APP / "companies.json", data / files.APP / "companies.json")]
+                )
+                self.assertTrue(relocate.pending())  # until the clash is sorted out
+
+                (data / files.OLD_APP / "companies.json").unlink()
+                relocate.rename()
+                self.assertFalse((data / files.OLD_APP).exists())
+                self.assertFalse(relocate.pending())
+
     def test_commands_stop_until_old_data_is_moved(self) -> None:
         import contextlib
         import io
 
-        from agentic_job_scout import cli, relocate
+        from rolecrawl import cli, relocate
 
         err = io.StringIO()
         with (
@@ -109,7 +146,7 @@ class WhereFilesLive(unittest.TestCase):
         ):
             cli.main(["calibrate"])
         self.assertEqual(stop.exception.code, 1)
-        self.assertIn("./scout init", err.getvalue())
+        self.assertIn("./rolecrawl init", err.getvalue())
 
 
 class EditableFiles(unittest.TestCase):
@@ -127,7 +164,7 @@ class EditableFiles(unittest.TestCase):
         self.assertEqual((files.SHIPPED / "config.schema.json").read_text(), build.schema_text(), hint)
 
     def test_config_toml_round_trips(self) -> None:
-        from agentic_job_scout import settings
+        from rolecrawl import settings
 
         good = files.read_toml(TEST_CONFIG)
         self.assertEqual(tomllib.loads(settings.to_toml(good)), good)
@@ -151,13 +188,13 @@ class EditableFiles(unittest.TestCase):
         self.assertTrue(calibrate.GAP_LABELS)
 
     def test_every_prompt_is_filled_in_completely(self) -> None:
-        from agentic_job_scout import research, review
+        from rolecrawl import research, review
 
-        with mock.patch("agentic_job_scout.llm.verdict", return_value={}) as verdict:
+        with mock.patch("rolecrawl.llm.verdict", return_value={}) as verdict:
             review.review_one(listing(), CFG, "evidence")
         with (
             mock.patch.object(research, "config", return_value=CFG),
-            mock.patch("agentic_job_scout.llm.research", return_value="") as asked,
+            mock.patch("rolecrawl.llm.research", return_value="") as asked,
         ):
             research.ask("advert", "research", "research-deep")
         sent = [verdict.call_args.args[0], asked.call_args.args[0]]
@@ -167,7 +204,7 @@ class EditableFiles(unittest.TestCase):
         self.assertIn("Alex", sent[0])
 
     def test_a_prompt_typo_stops_with_a_clear_message(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"JOB_SCOUT_HOME": tmp}):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
             (Path(tmp) / "prompts").mkdir()
             mine = Path(tmp) / "prompts" / "research.md"
             mine.write_text('+++\n[placeholders]\nname = "your name"\n+++\nHello {{nmae}}.\n')
@@ -211,7 +248,7 @@ class EditableFiles(unittest.TestCase):
         self.assertIsNone(files.set_toml('title_exclude = [\n  "intern",\n', {"title_exclude": ["x"]}))  # never closed
 
     def test_an_old_config_json_moves_to_config_toml(self) -> None:
-        from agentic_job_scout import init
+        from rolecrawl import init
 
         good = files.read_toml(TEST_CONFIG) | {"_about": "a note", "documents_dir": ""}
         good |= {k: "" for k, *_ in init.OWN_WORDS if k.endswith(("pitch", "work"))}
@@ -221,11 +258,11 @@ class EditableFiles(unittest.TestCase):
             old.write_text(json.dumps(good | {"master_cv": ""}))
             with (
                 mock.patch.object(init, "LEGACY_CONFIG", old),
-                mock.patch("agentic_job_scout.common.config_path", return_value=new),
+                mock.patch("rolecrawl.common.config_path", return_value=new),
                 mock.patch.dict(os.environ, {}, clear=False),
                 mock.patch("builtins.print"),
             ):
-                os.environ.pop("JOB_SCOUT_CONFIG", None)
+                os.environ.pop("ROLECRAWL_CONFIG", None)
                 _, existed = init.settings_file(True)
             self.assertTrue(existed)
             self.assertFalse(old.exists())

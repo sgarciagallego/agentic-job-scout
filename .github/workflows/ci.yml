@@ -67,9 +67,9 @@ jobs:
       - name: Run it and read every shipped file
         working-directory: ${{ runner.temp }}
         run: |
-          job-scout --help
+          rolecrawl --help
           python - <<'EOF'
-          from agentic_job_scout import common, files, places
+          from rolecrawl import common, files, places
           for name in ("review", "research", "research-deep"):
               meta, _ = files.prompt_file(name)
               files.prompt(name, **{key: "x" for key in meta["placeholders"]})

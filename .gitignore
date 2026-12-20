@@ -1,9 +1,9 @@
-# Where older versions saved your data; it now lives in the XDG folders, and ./scout init moves it
+# Where older versions saved your data; it now lives in the XDG folders, and ./rolecrawl init moves it
 runs/
 state/
 __pycache__/
 .venv/
-# Settings from before config.toml (which lives in ~/.config/agentic-job-scout/); ./scout init moves them
+# Settings from before config.toml (which lives in ~/.config/rolecrawl/); ./rolecrawl init moves them
 /config.json
 config.json.*.bak
 

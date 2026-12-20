@@ -7,12 +7,12 @@ body:
       value: >-
         Leave out your settings, CV and anything personal: a job title, a country and the advert's link are
         usually enough to reproduce a problem. For a security problem, use
-        [private reporting](https://github.com/sgarciagallego/agentic-job-scout/security/advisories/new) instead.
+        [private reporting](https://github.com/sgarciagallego/rolecrawl/security/advisories/new) instead.
   - type: input
     id: command
     attributes:
       label: What you ran
-      placeholder: ./scout run --no-discover --limit 10
+      placeholder: ./rolecrawl run --no-discover --limit 10
     validations:
       required: true
   - type: textarea
@@ -32,13 +32,13 @@ body:
     id: log
     attributes:
       label: Log lines
-      description: The relevant lines from ~/.local/state/agentic-job-scout/logs/pipeline.log.
+      description: The relevant lines from ~/.local/state/rolecrawl/logs/pipeline.log.
       render: text
   - type: input
     id: version
     attributes:
       label: Version
-      description: The output of ./scout --version.
-      placeholder: agentic-job-scout 2.0.1
+      description: The output of ./rolecrawl --version.
+      placeholder: rolecrawl 2.0.1
     validations:
       required: true

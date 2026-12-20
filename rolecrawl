@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Run rolecrawl from this folder, without installing it: ./rolecrawl <command>
+
+./rolecrawl with no command lists them. The code is in src/rolecrawl; this only puts
+src/ on the import path, as installing it with pip install -e . would.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from rolecrawl.cli import main
+
+main()

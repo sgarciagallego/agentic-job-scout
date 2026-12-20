@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from agentic_job_scout import files
+from rolecrawl import files
 
 
 class TerminalOutput(unittest.TestCase):
@@ -27,26 +27,26 @@ class TerminalOutput(unittest.TestCase):
         return mock.patch.dict(os.environ, clean | values, clear=True)
 
     def test_piped_output_is_never_styled(self) -> None:
-        from agentic_job_scout import ui
+        from rolecrawl import ui
 
         with self.env():
             self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=io.StringIO()), "x")
 
     def test_a_terminal_gets_bold_and_colour(self) -> None:
-        from agentic_job_scout import ui
+        from rolecrawl import ui
 
         with self.env():
             self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=self.Tty()), "\033[1;31mx\033[0m")
 
     def test_no_color_drops_colour_but_keeps_bold(self) -> None:
-        from agentic_job_scout import ui
+        from rolecrawl import ui
 
         with self.env(NO_COLOR="1"):
             self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=self.Tty()), "\033[1mx\033[0m")
             self.assertEqual(ui.paint("x", ui.RED, stream=self.Tty()), "x")
 
     def test_term_dumb_turns_styling_off_and_force_color_on(self) -> None:
-        from agentic_job_scout import ui
+        from rolecrawl import ui
 
         with self.env(TERM="dumb"):
             self.assertFalse(ui.styled(self.Tty()))
@@ -56,7 +56,7 @@ class TerminalOutput(unittest.TestCase):
             self.assertFalse(ui.styled(io.StringIO()))
 
     def test_no_color_flag_works_anywhere_on_the_line(self) -> None:
-        from agentic_job_scout import cli
+        from rolecrawl import cli
 
         with self.env(), contextlib.redirect_stdout(io.StringIO()) as out:
             cli.main(["--help", "--no-color"])
@@ -64,14 +64,14 @@ class TerminalOutput(unittest.TestCase):
         self.assertIn("usage:", out.getvalue())
 
     def test_symbols_fall_back_to_words_where_they_cannot_be_shown(self) -> None:
-        from agentic_job_scout import ui
+        from rolecrawl import ui
 
         ascii_out = io.TextIOWrapper(io.BytesIO(), encoding="ascii")
         self.assertEqual(ui.symbol("✓", "ok", ascii_out), "ok")
         self.assertEqual(ui.symbol("✓", "ok", self.Tty()), "✓")
 
     def test_prompts_show_the_default_and_take_it_on_enter(self) -> None:
-        from agentic_job_scout import ui
+        from rolecrawl import ui
 
         with self.env(), mock.patch("builtins.input", return_value="") as typed:
             self.assertEqual(ui.ask("Which days", "daily"), "daily")
@@ -82,22 +82,33 @@ class TerminalOutput(unittest.TestCase):
             self.assertEqual(typed.call_args.args[0], "? Where you live (optional) ")
 
     def test_paths_under_home_are_shown_with_a_tilde(self) -> None:
-        from agentic_job_scout import ui
+        from rolecrawl import ui
 
         self.assertEqual(ui.short(Path.home() / "Career" / "Evidence.md"), "~/Career/Evidence.md")
         self.assertEqual(ui.short("/etc/hosts"), "/etc/hosts")
 
+    def test_commands_name_the_clone_launcher_and_the_installed_command_apart(self) -> None:
+        from rolecrawl import cli
+
+        for argv0, said in [
+            (str(files.ROOT / "rolecrawl"), "./rolecrawl"),
+            ("/home/me/.local/bin/rolecrawl", "rolecrawl"),
+            ("-m", "./rolecrawl"),  # python3 -m rolecrawl, from a clone
+        ]:
+            with self.subTest(argv0), mock.patch("sys.argv", [argv0]):
+                self.assertEqual(cli.program(), said)
+
     def test_version_prints_the_name_and_the_version_in_pyproject(self) -> None:
-        from agentic_job_scout import cli
+        from rolecrawl import cli
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cli.main(["--version"])
         project = files.read_toml(files.ROOT / "pyproject.toml")["project"]
-        self.assertEqual(out.getvalue(), f"agentic-job-scout {project['version']}\n")
+        self.assertEqual(out.getvalue(), f"rolecrawl {project['version']}\n")
 
     def test_ctrl_c_or_ctrl_d_at_a_prompt_stops_without_a_traceback(self) -> None:
-        from agentic_job_scout import cli
+        from rolecrawl import cli
 
         for stop_key in (KeyboardInterrupt, EOFError):
             err = io.StringIO()
@@ -113,7 +124,7 @@ class TerminalOutput(unittest.TestCase):
             self.assertNotIn("Traceback", err.getvalue())
 
     def test_setup_without_a_terminal_says_how_to_take_the_defaults(self) -> None:
-        from agentic_job_scout import cli
+        from rolecrawl import cli
 
         err = io.StringIO()
         with (

@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agentic_job_scout.pay import pay
-from agentic_job_scout.publish import PROPERTIES, frontmatter_block, write_note
+from rolecrawl.pay import pay
+from rolecrawl.publish import PROPERTIES, frontmatter_block, write_note
 
 from .support import CFG, listing
 
@@ -82,7 +82,7 @@ class NoteProperties(unittest.TestCase):
         self.assertEqual(path.parent.name, "Rare Candy, Frontend Engineer - Worldwide")
         self.assertEqual(siblings, ["Ad.md", "Application Documents.md", "Index.md", "Research.md"])
         self.assertIn("We use React and TypeScript.", ad)
-        self.assertTrue(ad.rstrip().endswith("copied " + __import__("agentic_job_scout.common").common.today() + "."))
+        self.assertTrue(ad.rstrip().endswith("copied " + __import__("rolecrawl.common").common.today() + "."))
         self.assertIn("(https://example.com/1)", ad)
         keys = [ln.split(":")[0] for ln in text.split("\n---\n")[0].splitlines()[1:] if not ln.startswith("  ")]
         self.assertEqual(keys, PROPERTIES)

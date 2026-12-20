@@ -31,11 +31,25 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import files, roles, ui
+from . import files, restructure, roles, ui
 from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, save_state
 from .liveness import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
+# This command writes the four notes as they were before Company and Application: restructure.py
+# brings them up to date straight after, so there is one place that knows the current layout.
+RESEARCH, DOCUMENTS = restructure.OLD_RESEARCH, restructure.OLD_DOCUMENTS
+DEEP_START = restructure.DEEP_START
+
+
+def research_note(name: str, light: list[str] | None = None, deep: str | None = None) -> str:
+    """The older Research.md: the light research, then the deep research if there is any."""
+    lines = ["---", "tags:", "  - job-research", "---", "", f"# {name}: company research", ""]
+    if light:
+        lines += light
+    if deep:
+        lines += [deep.strip(), ""]
+    return "\n".join(lines)
 
 
 def sections(body: str) -> tuple[str, dict[str, str]]:
@@ -81,7 +95,7 @@ def plan(cfg: Config) -> list[dict[str, Any]]:
     for old in roles.flat_notes(cfg):
         text = old.read_text()
         company, title = frontmatter(text, "company") or old.stem.split(",")[0], frontmatter(text, "role")
-        name = roles.folder_name(company, title or old.stem, roles.where_label(frontmatter(text, "remote")))
+        name = roles.folder_name(company, title or old.stem, roles.where_label(frontmatter(text, "remote")) or "Remote")
         docs_old = cfg["apps_dir"] / old.stem if cfg["apps_dir"] else None
         docs_new = cfg["apps_dir"] / name if cfg["apps_dir"] else None
         docs_old = docs_old if docs_old and docs_old.is_dir() else None
@@ -198,15 +212,15 @@ def main() -> None:
             deep = None
             if deep_file and deep_file.exists():
                 deep_md = re.sub(r"(?m)^# .*\n", "", deep_file.read_text(), count=1).strip()
-                deep = f"{roles.DEEP_START}\n\n## In depth\n\n" + re.sub(r"(?m)^## ", "### ", deep_md)
-            (folder / f"{roles.RESEARCH}.md").write_text(roles.research_note(m["name"], light, deep))
+                deep = f"{DEEP_START}\n\n## In depth\n\n" + re.sub(r"(?m)^## ", "### ", deep_md)
+            (folder / f"{RESEARCH}.md").write_text(research_note(m["name"], light, deep))
 
             footer = [
                 "## In this folder",
                 "",
                 f"- {roles.link(cfg, m['name'], roles.AD, 'The advert, word for word')}",
-                f"- {roles.link(cfg, m['name'], roles.RESEARCH, 'Company research')}",
-                f"- {roles.link(cfg, m['name'], roles.DOCUMENTS, 'Application documents')}",
+                f"- {roles.link(cfg, m['name'], RESEARCH, 'Company research')}",
+                f"- {roles.link(cfg, m['name'], DOCUMENTS, 'Application documents')}",
                 "",
             ]
             (folder / f"{roles.INDEX}.md").write_text(head + sep + keep.rstrip() + "\n\n" + "\n".join(footer))
@@ -219,7 +233,6 @@ def main() -> None:
                         shutil.move(str(f), moved / f.name)
                 if m["docs_new"] != docs:
                     docs.rename(m["docs_new"])
-            (folder / f"{roles.DOCUMENTS}.md").write_text(roles.documents_note(cfg, m["name"]))
             old.unlink()
             done[old.stem] = m["name"]
             if f"tracked:{old.stem}" in fps:
@@ -230,7 +243,7 @@ def main() -> None:
         # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
         save_state("fingerprints.json", fps)
         ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
-    ui.say("Done. Run ./rolecrawl tracker so the tracker reads the new Index notes.")
+    ui.say("Done. Run ./rolecrawl init to bring the notes up to the current layout.")
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ More detail lives in `docs/`:
 | 2 | Gate | `gate.py` | Drops listings that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
-| 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker (its notes, the advert, company research and links to your documents), and writes a run note. |
+| 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker (its `Index`, the advert, a company profile and an application note), and writes a run note. |
 | 6 | Choose | You | Drag each card to Ready to apply or Not applying. |
 | 7 | Draft | Claude, when asked | Deep company research, then the CV and cover letter. |
 | 8 | Check | `check_docs.py` | Page counts, the application rules, and every claim against your evidence. |
@@ -106,9 +106,9 @@ In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on 
 ## 🚸 Daily use
 
 1. **After each run** a notification says how many roles were added. Open the tracker's **Pipeline** view.
-2. **Read each new role.** Its `Index` note has the fit, pay and gaps; `Ad` has the advert word for word; `Research` has the company's mission, values, culture, benefits and what employees say. Pills show skills fit, "Needs a look" (a soft gap Claude wasn't sure about), "Advert changed" and "Researched".
+2. **Read each new role.** Its card shows skills, values, location, whether the listing is open, the closing date and pay. Its `Index` note has the summary, fit, gaps and what to check before applying; `Ad` has the advert word for word; `Company` has the employer's mission, values, culture, benefits and what employees say.
 3. **Drag each card** to Ready to apply or Not applying. When you pass, fill in `why_not`: the calibration report counts these reasons.
-4. **To apply,** run `./rolecrawl research "<Company>"`, then ask Claude Code to draft the CV and cover letter. They're saved in the role's folder in `documents_dir`, and its `Application Documents` note links to them. See [`docs/applications.md`](docs/applications.md).
+4. **To apply,** run `./rolecrawl research "<Company>"`, then ask Claude Code to draft the CV and cover letter. They're saved in the role's folder, and its `Application` note links to them. See [`docs/applications.md`](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
 6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
 
@@ -204,7 +204,7 @@ tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run d
 | "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
 | "Some sources or reviews failed" | `grep "review failed" ~/.local/state/rolecrawl/logs/pipeline.log`. Usually an expired Claude login: run `claude` once in a terminal. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Failed listings aren't remembered, so they're reviewed again the next day. |
 | A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it, or in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
-| A role's `Application Documents` note is out of date | It's refreshed on every run and by `./rolecrawl check`. Check `documents_dir` points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
+| A role's `Application` note doesn't list its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
 | A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/rolecrawl/seen.json`. |
 | Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
 | A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new board to `~/.local/share/rolecrawl/companies.json`. |

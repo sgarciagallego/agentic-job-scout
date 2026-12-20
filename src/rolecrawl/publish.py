@@ -17,21 +17,23 @@ from typing import Any
 from . import roles
 from .common import Config, Job, key, today
 from .liveness import frontmatter
-from .research import light_section
 from .settings import matcher
 
 # Every role note's properties, in this order. Notes from the older one-file layout are moved
 # into folders by ./rolecrawl migrate, which keeps their properties as they are.
 PROPERTIES = [
     "company", "role", "advert", "source",                       # the role
-    "remote", "employment",                                       # where and on what terms
+    "location", "employment",                                     # where and on what terms
     "pay_min", "pay_max", "pay_basis", "pay_advertised",         # pay, a year, in your currency
-    "skills_fit", "mission", "confidence", "years_asked", "needs_check", "research",  # fit
-    "status", "listing", "found", "posted", "applied", "advert_changed",              # progress
+    "skills", "values", "confidence", "years_asked", "needs_check", "research",  # fit
+    "status", "listing", "found", "posted", "closes", "applied", "advert_changed",  # progress
     "follow_up", "contact", "referral", "why_not",               # follow-up
     "tags",
 ]  # fmt: skip
-DATES = {"found", "posted", "applied", "advert_changed", "follow_up"}
+DATES = {"found", "posted", "closes", "applied", "advert_changed", "follow_up"}
+RATINGS = ("High", "Medium", "Low")
+# What the tracker shows for where a role can be done from, when the review gave only its remote value.
+LOCATION_LABELS = {"Worldwide": "Remote, worldwide", "Unclear": "Remote, country not stated"}
 
 
 def frontmatter_block(props: dict[str, Any]) -> list[str]:
@@ -77,46 +79,56 @@ def note_name(job: Job) -> str:
     return roles.folder_name(company_of(job), job["title"], roles.where_label((job.get("verdict") or {}).get("remote")))
 
 
-def write_note(job: Job, cfg: Config) -> Path | None:
-    """Write a new role's folder, with its Index.md at status Shortlisted. None if it already exists.
+def location_of(job: Job) -> str:
+    """Where the role can be done from, in a few words: the review's own wording, or one built from its remote value."""
+    v = job.get("verdict") or {}
+    if v.get("location"):
+        return str(v["location"])
+    remote = v.get("remote") or "Unclear"
+    return LOCATION_LABELS.get(remote, f"Remote, {remote}")
 
-    Returns the Index.md path. Each file is written once: every write is a new revision for
-    sync tools such as Obsidian LiveSync.
+
+def values_of(job: Job) -> tuple[str, str]:
+    """The values rating and its reason: from the research when it rated them, otherwise from the review.
+
+    The research has read the company's own pages, where the review has only the advert.
     """
+    r, v = job.get("research") or {}, job.get("verdict") or {}
+    if r.get("values_fit") in RATINGS:
+        return r["values_fit"], str(r.get("values_why") or "")
+    return (v["values"] if v.get("values") in RATINGS else ""), str(v.get("values_why") or "")
+
+
+def a_date(value: Any) -> str | None:
+    """A YYYY-MM-DD date, or None for anything else."""
+    return value if isinstance(value, str) and re.match(r"\d{4}-\d{2}-\d{2}$", value) else None
+
+
+def bullets(text: str) -> str:
+    """A run of points separated by semicolons as a list, one point a line."""
+    points = [p.strip().rstrip(".") for p in re.split(r";\s+|\n+", text or "") if p.strip()]
+    return "\n".join(f"- {p[0].upper()}{p[1:]}" for p in points)
+
+
+def before_you_apply(job: Job) -> str:
+    """Index's "Before you apply" section: everything to check or know, one point a line, each said once."""
     v, p = job["verdict"], job["pay_info"]
-    props = {
-        "company": company_of(job),
-        "role": job["title"],
-        "advert": job["url"],
-        "source": job["src"],
-        "remote": v.get("remote") or "Unclear",
-        "employment": v.get("employment") or "Not stated",
-        "pay_min": p["pay_min"],
-        "pay_max": p["pay_max"],
-        "pay_basis": p["pay_basis"],
-        "pay_advertised": p["pay_advertised"],
-        "skills_fit": v["skills_fit"],
-        "mission": v["mission"],
-        "confidence": v.get("confidence", ""),
-        "years_asked": job.get("years"),
-        "needs_check": bool(v.get("needs_check")),
-        "research": bool(job.get("research")),
-        "status": "Shortlisted",
-        "listing": "Open",
-        "found": today(),
-        "posted": job["date"] if re.match(r"\d{4}-\d{2}-\d{2}$", job.get("date", "")) else None,
-        "referral": False,
-    }
-    fm = frontmatter_block(props)
-    eligibility = [f"- **Listed as:** {job['loc'] or 'no location given'}"]
+    points = []
+    if v.get("open_to_home") == "Not stated":
+        doubt = f" ({job['where_doubt']})" if job.get("where_doubt") else ""
+        points.append(
+            f"**Location:** the advert doesn't say which countries it's open to{doubt}. Confirm before applying."
+        )
+    elif v.get("location_evidence"):
+        points.append(f'**Location:** the advert says "{v["location_evidence"]}".')
     if v.get("eligibility_note"):
-        eligibility.append(f"- **Note:** {v['eligibility_note']}")
-    eligibility.append(f"- **Pay:** {p['detail']}")
+        points.append(f"**Terms:** {v['eligibility_note']}")
+    points.append(f"**Pay:** {p['detail']}")
     if job.get("via"):
-        eligibility.append(f"- **Found on:** {job['via']}. The advert link is the employer's own posting.")
+        points.append(f"**Found on:** {job['via']}. The advert link is the employer's own posting.")
     elif job.get("board_only"):
-        eligibility.append(
-            f"- **Found on:** {job['src']} only. No posting found on the employer's own careers page: "
+        points.append(
+            f"**Found on:** {job['src']} only. No posting found on the employer's own careers page: "
             "look for one before applying, as applying direct tends to work better."
             + (
                 f" They seem to post on {job['platform']}, which the pipeline can't read yet."
@@ -124,61 +136,84 @@ def write_note(job: Job, cfg: Config) -> Path | None:
                 else ""
             )
         )
-    body = [
-        f"# {company_of(job)}: {job['title']}",
-        "",
-        "## Eligibility and pay",
-        "",
-        *eligibility,
-        "",
-        "## What they do",
-        "",
-        v["what_they_do"],
-        "",
-        "## Why it fits",
-        "",
-        v["reason"],
-        "",
-        "## Gaps and notes",
-        "",
-        v["gaps"] or "None found.",
-        "",
-    ]
     if job.get("age") and job["age"] > 90:
-        body += [
-            "## Listing age",
-            "",
-            f"Posted {job['age']} days ago. Long-open adverts are often evergreen or ghost jobs: confirm it's a live opening before tailoring.",
-            "",
-        ]
+        points.append(
+            f"**Listing age:** posted {job['age']} days ago. Long-open adverts are often evergreen or ghost "
+            "jobs: confirm it's a live opening before tailoring."
+        )
     if job.get("edited"):
-        body += [
-            "## Advert edited",
-            "",
-            f"Reviewed again on {today()} because the advert changed after an earlier review.",
-            "",
-        ]
-    if v.get("would_change"):
-        body += ["## Check before applying", "", v["would_change"], ""]
+        points.append(
+            f"**Advert edited:** reviewed again on {today()} because the advert changed after an earlier review."
+        )
+    for check in re.split(r";\s+", v.get("would_change") or ""):
+        # The location question is already the first point when the advert doesn't say.
+        if check.strip() and not (v.get("open_to_home") == "Not stated" and "applicants in" in check):
+            points.append(f"**Check:** {check.strip().rstrip('.')}.")
+    return "\n".join(f"- {x}" for x in points)
+
+
+def index_body(job: Job) -> dict[str, str]:
+    """Index.md's sections, in order (see roles.py). Each fact is said once; values are in the properties."""
+    v = job["verdict"]
+    rating, why = values_of(job)
+    fit = [f"- **Skills ({v['skills_fit']}):** {v['reason']}"]
+    fit.append(f"- **Values ({rating}):** {why or 'No reason given.'}" if rating else "- **Values:** not rated.")
+    return {
+        roles.SUMMARY: v["what_they_do"],
+        roles.FIT: "\n".join(fit),
+        roles.GAPS: bullets(v["gaps"]) or "None found.",
+        roles.BEFORE: before_you_apply(job),
+        roles.MY_NOTES: "Yours: the pipeline never writes below this heading.",
+    }
+
+
+def write_note(job: Job, cfg: Config) -> Path | None:
+    """Write a new role's folder, with its Index.md at status Shortlisted. None if it already exists.
+
+    Returns the Index.md path. Each file is written once: every write is a new revision for
+    sync tools such as Obsidian LiveSync.
+    """
+    v, p = job["verdict"], job["pay_info"]
     name = note_name(job)
-    body += [
-        "## In this folder",
-        "",
-        f"- {roles.link(cfg, name, roles.AD, 'The advert, word for word')}",
-        f"- {roles.link(cfg, name, roles.RESEARCH, 'Company research')}",
-        f"- {roles.link(cfg, name, roles.DOCUMENTS, 'Application documents')}",
-        "",
-    ]
+    props = {
+        "company": company_of(job),
+        "role": job["title"],
+        "advert": job["url"],
+        "source": job["src"],
+        "location": location_of(job),
+        "employment": v.get("employment") or "Not stated",
+        "pay_min": p["pay_min"],
+        "pay_max": p["pay_max"],
+        "pay_basis": p["pay_basis"],
+        "pay_advertised": p["pay_advertised"],
+        "skills": v["skills_fit"],
+        "values": values_of(job)[0],
+        "confidence": v.get("confidence", ""),
+        "years_asked": job.get("years"),
+        "needs_check": bool(v.get("needs_check")),
+        "research": False,
+        "status": "Shortlisted",
+        "listing": "Open",
+        "found": today(),
+        "posted": a_date(job.get("date")),
+        "closes": a_date(job.get("closes")) or a_date(v.get("closes")),
+        "referral": False,
+    }
+    links = " · ".join(
+        f"[[{cfg['roles_folder']}/{name}/{note}|{label}]]"
+        for note, label in ((roles.AD, "Advert"), (roles.COMPANY, "Company"), (roles.APPLICATION, "Application"))
+    )
+    top = "\n".join([*frontmatter_block(props), f"# {company_of(job)}: {job['title']}", "", links, ""])
     folder: Path = cfg["roles_dir"] / name
     index = folder / f"{roles.INDEX}.md"
     if index.exists():
         return None
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{roles.AD}.md").write_text(roles.ad_note(job, company_of(job)))
-    light = light_section(job["research"]) if job.get("research") else None
-    (folder / f"{roles.RESEARCH}.md").write_text(roles.research_note(name, light))
-    (folder / f"{roles.DOCUMENTS}.md").write_text(roles.documents_note(cfg, name))
-    index.write_text("\n".join(fm + body))
+    light = roles.light_sections(job["research"]) if job.get("research") else None
+    (folder / f"{roles.COMPANY}.md").write_text(roles.company_note(company_of(job), light, "light" if light else ""))
+    (folder / f"{roles.APPLICATION}.md").write_text(roles.application_note(cfg, name))
+    index.write_text(roles.with_sections(top, index_body(job)))
     return index
 
 

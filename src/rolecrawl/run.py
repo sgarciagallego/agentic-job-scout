@@ -310,7 +310,7 @@ def main() -> None:
     }
     write_run_note(cfg, stats, added, left_out, borderline)
     calibrate.write(cfg)
-    roles.refresh_documents(cfg)  # each role's Application Documents note lists the files saved since
+    roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
     prune(cfg["keep_run_files_days"])
     notify(added, stats)
     log.info("added %d roles in %.0fs", len(added), time.time() - t0)

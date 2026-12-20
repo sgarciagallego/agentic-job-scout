@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> None:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
-    from . import files, relocate  # here, not at the top, so ./rolecrawl --help never reads the settings
+    from . import files, relocate, restructure  # here, not at the top, so ./rolecrawl --help never reads the settings
 
     if name != "init" and relocate.pending():
         # A run now would start from empty folders: every advert reviewed again, your boards forgotten.
@@ -111,6 +111,12 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
         sys.exit(
             f"Your settings or data are still in the {where}, from an older version.\n"
             f"Run {program()} init to move them (it shows where first). Nothing was changed."
+        )
+    if name not in ("init", "migrate") and restructure.pending_now():
+        # A run now would write new roles beside older ones the tracker no longer reads.
+        sys.exit(
+            "Your role notes use an older layout, from before each role had Company and Application notes.\n"
+            f"Run {program()} init to convert them (it backs them up and asks first). Nothing was changed."
         )
     sys.argv = [f"{program()} {name}", *rest]  # so each command's --help and usage show how it was started
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()

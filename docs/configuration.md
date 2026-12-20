@@ -64,7 +64,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | Key | Default | What it does |
 |---|---|---|
 | `elevator_pitch` | empty | Who you are in two or three sentences, as you'd say it to someone you've just met. The deep research writes letter openings in its voice. |
-| `personal_values` | none | What matters to you in work, such as "accessibility" or "mentoring". The research looks for what a company shares with them. |
+| `personal_values` | none | What matters to you in work, such as "accessibility" or "mentoring". The review and the research rate each employer against them (the `values` property), and the research looks for what a company shares with them. |
 | `personal_interests` | none | Interests outside work you'd happily talk about. Used the same way, and only where there's a true connection. |
 | `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the UK, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./rolecrawl check` warns when a CV leaves it out. Empty leaves it out. |
 
@@ -105,7 +105,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 |---|---|---|
 | `strengths` | required | Your proven strengths. High fit means the core of the job is these. |
 | `adjacent_stack` | none | Tools close to your stack. Requiring one is a soft gap (Medium), not a hard one. |
-| `mission_rule` | mission only breaks ties | How much the company's mission counts. |
+| `mission_rule` | mission only breaks ties | How much the company's mission and values count. |
 | `claude_backend` | `claude-code` | `claude-code` runs `claude -p` on your Claude plan, with no key. `api` uses the Anthropic API with `ANTHROPIC_API_KEY`, billed per token (see the README). |
 | `review_model` | `sonnet` | `sonnet`, `opus`, `haiku` or a full model ID. |
 | `review_effort` | model default | API only: `low`, `medium`, `high`, `xhigh` or `max`. |
@@ -128,7 +128,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `tracker_folder` | `Job Scout` | The tracker's folder inside the vault. It holds the tracker, `Calibration.md`, `Roles/` and `Runs/`. |
 | `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. |
 | `master_cv` | none | Your full master CV, which tailored CVs start from. The claim check trusts what's in it. |
-| `documents_dir` | none | Where tailored CVs, cover letters and form answers go, one folder per role, named like the role's folder in the vault. Empty if you don't keep them. |
+| `documents_dir` | none | A folder outside the vault for tailored CVs, cover letters and form answers, one folder per role, named like the role's folder in the vault. Leave it empty to keep them in each role's own folder in the vault, where they sync to your other devices. |
 
 Paths can start with `~` for your home folder.
 

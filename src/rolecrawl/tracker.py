@@ -17,7 +17,20 @@ from pathlib import Path
 from . import files, places, ui
 from .common import config
 
-STATUSES = ["Shortlisted", "Ready to apply", "Applied", "Interviewing", "Offer", "Rejected", "Not applying"]
+# The board's columns, in order. You move a card between them; the ones marked "pipeline" are set for you.
+STATUSES = [
+    "Shortlisted",  # pipeline: a new role that fits
+    "Generate",  # you: draft the CV and cover letter for this one
+    "Drafting",  # pipeline: a draft is being written
+    "Draft failed",  # pipeline: the draft stopped; the reason is in the role's Application note
+    "Ready to apply",  # pipeline: the drafts are written and checked
+    "Applied",
+    "Interviewing",
+    "Offer",
+    "Rejected",
+    "Not applying",  # you: the role leaves the board and is kept in Archive/
+]
+BEFORE_APPLYING = STATUSES[: STATUSES.index("Applied")]
 DONE = ["Applied", "Rejected", "Not applying", "Interviewing", "Offer"]
 
 
@@ -26,11 +39,15 @@ def q(s: str) -> str:
     return json.dumps(s, ensure_ascii=False)
 
 
-def pill(prop: str, prefix: str) -> str:
-    """A Bases formula that shows a property as a coloured pill, styled by its value."""
+def pill(prop: str, prefix: str, label: str = "") -> str:
+    """A Bases formula that shows a property as a coloured pill, styled by its value.
+
+    A card shows values without their property names, so a `label` goes inside the pill: "Skills: High".
+    """
+    shown = f"{label}: " if label else ""
     return (
         f'if(note.{prop}, html("<span class=\'jt-pill jt-{prefix}-" + note.{prop}.lower().replace(" ", "-") + '
-        f'"\'>" + note.{prop} + "</span>"), "")'
+        f'"\'>{shown}" + note.{prop} + "</span>"), "")'
     )
 
 
@@ -38,19 +55,26 @@ def flag(prop: str, css: str, label: str) -> str:
     return f'if(note.{prop}, html("<span class=\'jt-pill {css}\'>{label}</span>"), "")'
 
 
+# The closing date as a pill: grey when it's more than a week off, orange inside a week, red once it has passed.
+CLOSES = (
+    'if(note.closes, html("<span class=\'jt-pill " + '
+    'if(note.closes < today(), "jt-late", if(note.closes <= (today() + "7d"), "jt-due", "jt-soon")) + "\'>" + '
+    'if(note.closes < today(), "Closed ", "Closes ") + note.closes.format("D MMM") + "</span>"), "")'
+)
+
 FORMULAS = {
     # Every role's note is called Index, so the role's name comes from its properties instead.
     "role": 'file.asLink(note.company + ", " + note.role)',
-    "listing_pill": pill("listing", "l"),
-    "follow_up_due": 'if(note.follow_up && note.follow_up <= today(), html("<span class=\'jt-pill jt-due\'>Follow up</span>"), "")',
     "status_pill": pill("status", "s"),
-    "mission_pill": pill("mission", "r"),
-    "fit_pill": pill("skills_fit", "r"),
+    "skills_pill": pill("skills", "r", "Skills"),
+    "values_pill": pill("values", "r", "Values"),
+    "listing_pill": pill("listing", "l", "Listing"),
+    "due": CLOSES,
+    "follow_up_due": 'if(note.follow_up && note.follow_up <= today(), html("<span class=\'jt-pill jt-due\'>Follow up</span>"), "")',
     "flags": " + ".join(
         [
             flag("needs_check", "jt-check", "Needs a look"),
             flag("advert_changed", "jt-changed", "Advert changed"),
-            flag("research", "jt-researched", "Researched"),
         ]
     ),
     "advert_link": 'if(note.advert, link(note.advert, "Open advert"), "")',
@@ -58,40 +82,42 @@ FORMULAS = {
 
 
 def pay_formula(symbol: str) -> str:
-    """'£60k to £85k', 'Up to £75k' or 'Unknown', from the pay_min and pay_max numbers."""
+    """'£60k to £85k', 'Up to £75k' or 'Pay unknown', from the pay_min and pay_max numbers."""
     s = symbol.replace('"', "")
     return (
         f'if(note.pay_max, if(note.pay_min, "{s}" + (note.pay_min / 1000).toFixed(0) + "k to {s}", "Up to {s}") '
-        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), "Unknown")'
+        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), "Pay unknown")'
     )
 
 
 COLUMN_NAMES = {
     "formula.role": "Role",
     "formula.status_pill": "Status",
-    "formula.mission_pill": "Mission",
-    "formula.fit_pill": "Skills fit",
-    "formula.advert_link": "Advert",
+    "formula.skills_pill": "Skills",
+    "formula.values_pill": "Values",
+    "note.location": "Location",
+    "formula.listing_pill": "Listing open",
+    "formula.due": "Due",
     "formula.pay": "Pay",
+    "formula.advert_link": "Advert",
     "note.pay_basis": "Pay based on",
     "note.pay_advertised": "Advertised pay",
-    "note.remote": "Remote",
     "note.employment": "Employment",
     "note.found": "Found",
+    "note.posted": "Posted",
+    "note.closes": "Closes",
     "note.applied": "Applied",
     "note.status": "Status (edit)",
-    "note.mission": "Mission (edit)",
-    "note.skills_fit": "Skills fit (edit)",
-    "formula.listing_pill": "Listing",
-    "formula.follow_up_due": "Due",
-    "note.posted": "Posted",
+    "note.skills": "Skills (edit)",
+    "note.values": "Values (edit)",
+    "formula.follow_up_due": "Follow up",
     "note.follow_up": "Follow up on",
     "note.contact": "Contact",
     "note.referral": "Referral",
     "note.years_asked": "Years asked",
     "note.confidence": "Confidence",
     "note.why_not": "Why not",
-    "formula.flags": "Flags",
+    "formula.flags": "To check",
     "note.needs_check": "Needs a look",
     "note.advert_changed": "Advert changed on",
 }
@@ -100,6 +126,7 @@ PROPERTY_TYPES = {
     "found": "date",
     "applied": "date",
     "posted": "date",
+    "closes": "date",
     "follow_up": "date",
     "referral": "checkbox",
     "years_asked": "number",
@@ -109,6 +136,17 @@ PROPERTY_TYPES = {
     "advert_changed": "date",
     "research": "checkbox",
 }
+
+# What a card on the board shows, top to bottom: only what decides your next move.
+CARD = [
+    "formula.role",
+    "formula.skills_pill",
+    "formula.values_pill",
+    "note.location",
+    "formula.listing_pill",
+    "formula.due",
+    "formula.pay",
+]
 
 
 def view(
@@ -144,34 +182,20 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     for k, v in COLUMN_NAMES.items():
         y += [f"  {k}:", f"    displayName: {q(v)}"]
     y += ["views:"]
-    y += view(
-        "kanban",
-        "Pipeline",
-        [
-            "formula.role",
-            "formula.fit_pill",
-            "formula.flags",
-            "formula.listing_pill",
-            "formula.follow_up_due",
-            "formula.pay",
-            "note.remote",
-            "formula.advert_link",
-        ],
-        group="note.status",
-        group_order=STATUSES,
-    )
+    y += view("kanban", "Pipeline", CARD, group="note.status", group_order=STATUSES)
     y += view(
         "table",
         "Open roles",
         [
             "formula.role",
             "formula.status_pill",
+            "formula.skills_pill",
+            "formula.values_pill",
+            "note.location",
             "formula.listing_pill",
-            "formula.fit_pill",
-            "formula.flags",
-            "formula.mission_pill",
+            "formula.due",
             "formula.pay",
-            "note.remote",
+            "formula.flags",
             "note.employment",
             "note.years_asked",
             "formula.advert_link",
@@ -184,8 +208,8 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     y += view(
         "table",
         "Applied",
-        ["formula.role", "formula.status_pill", "note.applied", "note.remote", "formula.advert_link"],
-        filters=['note.status != "Shortlisted"', 'note.status != "Ready to apply"'],
+        ["formula.role", "formula.status_pill", "note.applied", "note.location", "formula.advert_link"],
+        filters=[f'note.status != "{s}"' for s in BEFORE_APPLYING],
         sort=[("note.applied", "DESC")],
     )
     y += view(
@@ -210,11 +234,11 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
         [
             "formula.role",
             "formula.status_pill",
-            "formula.fit_pill",
-            "formula.mission_pill",
+            "formula.skills_pill",
+            "formula.values_pill",
             "formula.pay",
             "note.pay_basis",
-            "note.remote",
+            "note.location",
             "note.employment",
             "note.confidence",
             "note.why_not",

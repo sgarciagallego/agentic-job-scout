@@ -362,20 +362,19 @@ class Setup(unittest.TestCase):
                 )
             (vault / "Daily.md").write_text("[[Acme, Engineer]]")
             cfg = CFG | {"vault": str(vault), "roles_dir": roles_dir, "roles_folder": "J/Roles", "apps_dir": None}
-            from rolecrawl import roles
 
-            real, calls = roles.documents_note, []
+            real, calls = migrate.research_note, []
 
-            def documents_note(c: dict[str, Any], name: str) -> str:
+            def research_note(name: str, *parts: Any) -> str:
                 calls.append(name)
                 if len(calls) == 2:  # the second note fails partway
                     raise OSError("disk full")
-                return real(c, name)
+                return real(name, *parts)
 
             with (
                 mock.patch.object(migrate, "config", return_value=cfg),
                 mock.patch.object(migrate, "BACKUPS", vault / "backups"),
-                mock.patch.object(roles, "documents_note", side_effect=documents_note),
+                mock.patch.object(migrate, "research_note", side_effect=research_note),
                 mock.patch.object(migrate, "saved_listing", return_value=None),  # not the real runs/ folder
                 mock.patch.object(migrate, "load_state", return_value={"tracked:Acme, Engineer": {"fp": "x"}}),
                 mock.patch.object(migrate, "save_state") as saved,

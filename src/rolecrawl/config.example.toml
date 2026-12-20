@@ -129,7 +129,7 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # Tools close to your stack: requiring one is a soft gap, not a hard one.
 # adjacent_stack = []
 
-# How much the company's mission counts.
+# How much the company's mission and values count.
 # mission_rule = "Mission only decides between roles that already fit. Never include a role for its mission alone."
 
 # How to reach Claude.
@@ -181,7 +181,8 @@ evidence_file = "~/Career/Evidence.md"
 # Your full master CV, which tailored CVs start from; empty if you have none.
 # master_cv = ""
 
-# Where tailored CVs and cover letters go, one folder per role; empty for none.
+# A folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's
+# folder.
 documents_dir = "~/Career/Applications"
 
 

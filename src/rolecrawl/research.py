@@ -23,7 +23,7 @@ because their terms ban automated collection.
 
 from __future__ import annotations
 
-import sys
+import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -147,7 +147,7 @@ def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> 
             job["research"] = light(
                 v.get("company_name") or job["co"], job["title"], job["url"], v.get("what_they_do", ""), country, values
             )
-        except llm.BudgetError as e:
+        except llm.UnavailableError as e:
             return f"research stopped: {e}"  # the reviews are already paid for, so the roles are still written
         except Exception as e:  # noqa: BLE001 - reported in the log; the note is written without research
             return f"{job['co']}, {job['title']}: research failed ({e})"
@@ -254,9 +254,12 @@ def write_if_changed(path: Path, text: str) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
-        raise SystemExit('usage: ./rolecrawl research "<Company or part of the role folder name>"')
-    print(deep(sys.argv[1]))
+    ap = argparse.ArgumentParser(
+        description="Research a role in depth before an application: its Company and Application notes.",
+        epilog='example: ./rolecrawl research "Acme"',
+    )
+    ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
+    print(deep(ap.parse_args().role))
 
 
 if __name__ == "__main__":

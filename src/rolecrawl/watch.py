@@ -14,6 +14,7 @@ Index note. This reads every Index note's status every couple of seconds and act
   Application note. Several cards are drafted at once, up to `draft_workers`.
 - Not applying: the role's folder moves to Archive/, beside Roles/. It leaves the board, and
   is still remembered, so it isn't found again and still counts in the calibration report.
+  `./rolecrawl restore "<Company>"` brings one back.
 
 It also notices when you edit a draft: an HTML file newer than its PDF is printed again and
 checked, and the result goes in the role's Application note.
@@ -37,7 +38,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import draft, files, notify, roles
+from . import draft, files, notify, roles, ui
 from .common import LOGS, Config, config, load_state, save_state, setup_logging
 from .liveness import frontmatter
 from .schedule import day_list
@@ -45,6 +46,7 @@ from .schedule import day_list
 log = logging.getLogger("watch")
 POLL = 2.0  # seconds between looks at the board
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
+PAUSE = 30 * 60  # how long to hold new drafts after Claude couldn't be reached, before trying one again
 GENERATE, DRAFTING, NOT_APPLYING = "Generate", "Drafting", "Not applying"
 
 
@@ -55,39 +57,65 @@ class Watcher:
         self.cfg, self.runs = cfg, runs
         self.pool = ThreadPoolExecutor(max(1, int(cfg.get("draft_workers") or 1)), thread_name_prefix="draft")
         self.drafting: dict[str, Future[draft.Outcome]] = {}
-        self.rechecked: dict[
-            Path, float
-        ] = {}  # each edited draft tried, by its HTML's time, so a failure isn't retried forever
+        # Each edited draft tried, by its HTML's time, so one that can't be printed isn't retried forever.
+        self.rechecked: dict[Path, float] = {}
         self.run: subprocess.Popen[bytes] | None = None
+        self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
+        self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting by a watcher that was stopped mid-draft."""
         for index in roles.index_notes(self.cfg):
-            if frontmatter(index.read_text(), "status") == DRAFTING and draft.set_status(index, GENERATE, DRAFTING):
-                log.info("%s was left in Drafting; queued again", roles.name_of(index))
-
-    def look(self) -> None:
-        """One look at the board: start a draft for each card in Generate, archive each in Not applying."""
-        now = time.time()
-        for index in roles.index_notes(self.cfg):
-            name = roles.name_of(index)
             try:
-                if now - index.stat().st_mtime < SETTLE:
-                    continue
-                status = frontmatter(index.read_text(), "status")
-            except OSError:
-                continue  # moved or mid-write: it'll be there on the next look
-            if status == GENERATE and name not in self.drafting:
-                if draft.set_status(index, DRAFTING, only_from=GENERATE):
-                    log.info("drafting %s", name)
-                    self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
-            elif status == NOT_APPLYING and name not in self.drafting:
-                log.info("archived %s", roles.archive(self.cfg, index.parent).name)
-            elif name not in self.drafting:
-                self.edited_drafts(index.parent, now)
+                if frontmatter(index.read_text(), "status") == DRAFTING and draft.set_status(index, GENERATE, DRAFTING):
+                    log.info("%s was left in Drafting; queued again", roles.name_of(index))
+            except (OSError, ValueError):
+                continue  # look() reports a note that can't be read
+
+    def look(self) -> bool:
+        """One look at the board: act on each card, report drafts that ended, start a run that is due.
+
+        Each card is handled on its own, so one note that can't be read never stops the
+        others, the drafts in progress or the daily run. Returns whether every card was read.
+        """
+        now, clean = time.time(), True
+        for index in roles.index_notes(self.cfg):
+            try:
+                self.card(index, now)
+                self.unreadable.discard(roles.name_of(index))
+            except FileNotFoundError:
+                continue  # moved or archived since the folder was listed
+            except Exception as e:
+                clean = False
+                name = roles.name_of(index)
+                if name not in self.unreadable:
+                    self.unreadable.add(name)
+                    log.exception("can't act on %s", name)
+                    notify.send(
+                        self.cfg,
+                        "Job search: a card is being skipped",
+                        f"The watcher can't read {name}/Index.md ({type(e).__name__}). Open the note and check its "
+                        "properties. Every other card is still being handled.",
+                    )
         self.finished()
         if self.runs:
             self.daily_run()
+        return clean
+
+    def card(self, index: Path, now: float) -> None:
+        """Act on one card: draft it, archive it, or check a draft you edited."""
+        name = roles.name_of(index)
+        if now - index.stat().st_mtime < SETTLE or name in self.drafting:
+            return
+        status = frontmatter(index.read_text(), "status")
+        if status == GENERATE:
+            if now >= self.paused_until and draft.set_status(index, DRAFTING, only_from=GENERATE):
+                log.info("drafting %s", name)
+                self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
+        elif status == NOT_APPLYING:
+            log.info("archived %s", roles.archive(self.cfg, index.parent).name)
+        else:
+            self.edited_drafts(index.parent, now)
 
     def edited_drafts(self, folder: Path, now: float) -> None:
         """Print and check again the drafts of this role that you've edited and finished saving."""
@@ -104,17 +132,34 @@ class Watcher:
         log.info("%s: edited draft %s", folder.name, "passes" if out.ok else "fails: " + "; ".join(out.bad))
 
     def finished(self) -> None:
-        """Report each draft that has ended, and tell you about the ones that failed."""
+        """Report each draft that has ended: tell you about a failure, and pause once if Claude can't be reached."""
         for name, future in list(self.drafting.items()):
             if not future.done():
                 continue
             del self.drafting[name]
-            out = future.result()  # generate() catches whatever went wrong and returns it as a failure
-            if out.ok:
+            try:
+                out = future.result()
+            except BaseException as e:
+                log.exception("the draft of %s ended without a result", name)
+                out = draft.Outcome(bad=[f"it ended unexpectedly ({type(e).__name__})"])
+            if out.paused:
+                if time.time() >= self.paused_until:  # the first card to hit it: say so once, not once a card
+                    log.warning("drafting paused for %d minutes: %s", PAUSE // 60, out.paused)
+                    notify.send(
+                        self.cfg,
+                        "Job search: drafting is waiting",
+                        f"{out.paused} Cards in Generate stay there and are drafted once that's fixed.",
+                    )
+                self.paused_until = time.time() + PAUSE
+            elif out.ok:
                 log.info("%s is ready to apply", name)
             else:
                 log.warning("draft failed for %s: %s", name, "; ".join(out.bad))
-                notify.send(self.cfg, "Draft failed", f"{name}: {out.bad[0]}")
+                notify.send(
+                    self.cfg,
+                    "Job search: a draft needs you",
+                    f"{name}: {out.bad[0]} The role's Application note has the rest.",
+                )
 
     def due(self, now: datetime) -> str | None:
         """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one.
@@ -128,7 +173,7 @@ class Watcher:
         return slots[-1] if slots and slots[-1] > done else None
 
     def daily_run(self) -> None:
-        """Start the daily run when one is due, and report the last one when it ends."""
+        """Start the daily run when one is due. The run reports its own failure (see run.py), so this only logs."""
         if self.run is not None:
             code = self.run.poll()
             if code is None:
@@ -136,7 +181,6 @@ class Watcher:
             self.run = None
             if code:
                 log.error("the run stopped with exit code %d", code)
-                notify.send(self.cfg, "Job search run failed", f"It stopped with an error. See {LOGS / 'pipeline.log'}")
             else:
                 log.info("the run finished")
         if slot := self.due(datetime.now()):
@@ -149,6 +193,18 @@ class Watcher:
 
     def idle(self) -> bool:
         return not self.drafting and self.run is None
+
+
+def restore() -> None:
+    """./rolecrawl restore "<Company>": bring a role back from Archive/ to the board, as Shortlisted."""
+    ap = argparse.ArgumentParser(
+        description="Bring a role you moved to Not applying back to the board, as Shortlisted.",
+        epilog='example: ./rolecrawl restore "Acme"',
+    )
+    ap.add_argument("role", help="a company's name, or any unique part of the archived role's folder name")
+    args = ap.parse_args()
+    target = roles.restore(config(), args.role)
+    ui.ok(f"Restored {target.name}", "it's back on the board under Shortlisted")
 
 
 def beat() -> None:
@@ -170,12 +226,14 @@ def main() -> None:
     last_beat = 0.0
     while True:
         try:
-            watcher.look()
-        except Exception:  # one bad note must not stop every other card being acted on
+            clean = watcher.look()
+        except Exception:
             log.exception("a look at the board failed; trying again")
+            clean = False
         if args.once and watcher.idle():
             return
-        if time.time() - last_beat > 30:
+        # Alive means the board is being read: a watcher that fails every look must show as unhealthy.
+        if clean and time.time() - last_beat > 30:
             beat()
             last_beat = time.time()
         time.sleep(POLL)

@@ -142,7 +142,7 @@ def new_index(text: str, link_line: str) -> str:
         ),
         roles.GAPS: old.get(roles.GAPS) or "\n".join(as_bullets(old.get("Gaps and notes", ""))) or "None found.",
         roles.BEFORE: "\n".join(before) or "Nothing recorded.",
-        roles.MY_NOTES: "\n\n".join(mine) or "Yours: the pipeline never writes below this heading.",
+        roles.MY_NOTES: "\n\n".join(mine) or roles.YOUR_NOTES,
     }
     return roles.with_sections("\n".join([new_properties(head), "---", "", title, "", link_line, ""]), body)
 

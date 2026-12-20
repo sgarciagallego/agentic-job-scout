@@ -82,7 +82,12 @@ class WholeDraft(unittest.TestCase):
             "master_cv_path": root / "CV.html",
             "evidence_file": str(root / "Evidence.md"),
             "writing_guides": [],
+            "secrets_file": str(root / "secrets.toml"),
         }
+        (root / "secrets.toml").write_text('password = "hunter2"\n')
+        browser = mock.patch.object(render, "browser", return_value="/usr/bin/chromium")
+        browser.start()
+        self.addCleanup(browser.stop)
         self.index = self.folder / "Index.md"
         self.index.write_text('---\ncompany: "Acme"\nrole: "Frontend Engineer"\nstatus: "Drafting"\n---\n\n# Acme\n')
         (self.folder / "Ad.md").write_text("# Acme\n\nImprove conversion in onboarding flows.\n")
@@ -125,7 +130,9 @@ class WholeDraft(unittest.TestCase):
         self.assertIn('status: "Ready to apply"', self.index.read_text())
         note = (self.folder / "Application.md").read_text()
         self.assertIn("- Their open component library matches my design system work.", note)
-        self.assertIn("every check passed, with 1 to reread", note.split("## Log")[1])
+        log = note.split("## Log")[1]
+        self.assertIn("drafting started at", log)  # so a card in Drafting says how long to expect
+        self.assertIn("every check passed, with 1 to reread", log)
         self.assertIn("Alex Example - Cover letter (Acme).html", note.split("## Documents")[1])
 
     def test_the_letter_is_written_from_the_whole_advert_and_the_ranked_wants(self) -> None:
@@ -155,9 +162,47 @@ class WholeDraft(unittest.TestCase):
     def test_an_error_mid_draft_is_written_where_you_will_see_it(self) -> None:
         with mock.patch.object(draft, "draft", side_effect=draft.DraftError("no Chromium found")):
             out = draft.generate(self.cfg, self.folder)
-        self.assertEqual(out.bad, ["DraftError: no Chromium found"])
+        self.assertEqual(out.bad, ["no Chromium found"])  # the message, without a Python class name in front
         self.assertIn('status: "Draft failed"', self.index.read_text())
-        self.assertIn("the draft stopped: no Chromium found", (self.folder / "Application.md").read_text())
+        log = (self.folder / "Application.md").read_text()
+        self.assertIn("the draft stopped: no Chromium found Move the card to Generate to try again", log)
+
+    def test_a_stop_raised_as_an_exit_is_still_a_failed_draft_not_a_dead_watcher(self) -> None:
+        # research.deep stops with SystemExit when a role has no advert; in a watcher thread that must not escape.
+        with mock.patch.object(draft, "draft", side_effect=SystemExit("No saved advert or advert link for Acme")):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertEqual(out.bad, ["No saved advert or advert link for Acme"])
+        self.assertIn('status: "Draft failed"', self.index.read_text())
+
+    def test_when_claude_cannot_be_reached_the_card_waits_in_generate(self) -> None:
+        for stop in (llm.SignInError("Claude isn't signed in."), llm.LimitError("limit"), llm.BudgetError("budget")):
+            with self.subTest(type(stop).__name__):
+                self.index.write_text(self.index.read_text().replace('"Generate"', '"Drafting"'))
+                with mock.patch.object(draft, "draft", side_effect=stop):
+                    out = draft.generate(self.cfg, self.folder)
+                self.assertEqual(out.paused, str(stop))
+                self.assertFalse(out.bad)
+                self.assertIn('status: "Generate"', self.index.read_text())
+        self.assertIn("drafting is waiting: Claude isn't signed in.", (self.folder / "Application.md").read_text())
+
+    def test_a_missing_setting_stops_before_an_earlier_draft_is_moved(self) -> None:
+        old = self.folder / "Alex Example - Cover letter (Acme).html"
+        old.write_text("<p>An earlier letter.</p>")
+        out = None
+        with mock.patch.object(llm, "verdict") as claude:
+            self.cfg["writing_guides"] = ["/nowhere/voice.md"]
+            out = draft.generate(self.cfg, self.folder)
+        claude.assert_not_called()
+        self.assertIn("writing_guides names /nowhere/voice.md", out.bad[0])
+        self.assertTrue(old.exists())
+        self.assertFalse((self.folder / ".earlier-drafts").exists())
+
+    def test_a_placeholder_with_no_value_fails_the_draft(self) -> None:
+        self.cfg["secrets_file"] = ""
+        out = self.run_draft([([], [])] * draft.ATTEMPTS)
+        self.assertIn(
+            'Cover letter: [password] isn\'t filled in. Add password = "..." to the file secrets_file', out.bad[0]
+        )
 
     def test_your_own_move_during_a_draft_wins(self) -> None:
         def moved(*_: Any) -> tuple[list[str], list[str]]:
@@ -227,11 +272,11 @@ class YourEditsAndNotes(WholeDraft):
         self.assertIn("<my_notes>\n- Mention that I hike, and why it matters here.\n</my_notes>", letter_prompt)
 
     def test_the_placeholder_under_my_notes_is_not_sent_as_your_words(self) -> None:
-        self.index.write_text(
-            self.index.read_text() + "\n## My notes\n\nYours: the pipeline never writes below this heading.\n"
-        )
-        self.run_draft([([], [])])
-        self.assertFalse(any("<my_notes>" in a for a in self.asked))
+        for placeholder in (roles.YOUR_NOTES, *roles.EARLIER_YOUR_NOTES):
+            self.assertEqual(draft.my_notes(f"# x\n\n## My notes\n\n{placeholder}\n"), "")
+        # Notes typed beneath the placeholder, without deleting it, still count.
+        typed = f"# x\n\n## My notes\n\n{roles.YOUR_NOTES}\n\n- Mention the hiking.\n"
+        self.assertEqual(draft.my_notes(typed), "- Mention the hiking.")
 
     def edit_the_letter(self) -> Path:
         import os
@@ -264,7 +309,9 @@ class YourEditsAndNotes(WholeDraft):
         self.assertFalse(out.ok)
         log = (self.folder / "Application.md").read_text().split("## Log")[1]
         self.assertIn("your edit was printed to PDF again; it fails these checks: Cover letter: 2 pages", log)
-        self.assertIn('status: "Ready to apply"', self.index.read_text())  # reported, not moved
+        self.assertIn("Fix them in the HTML and save it again.", log)
+        # Ready to apply must mean the documents are ready, so an edit that breaks a check moves the card.
+        self.assertIn('status: "Draft failed"', self.index.read_text())
 
     def test_fixing_a_failed_draft_by_hand_moves_it_to_ready(self) -> None:
         from rolecrawl import check_docs

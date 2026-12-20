@@ -72,7 +72,68 @@ class MovedCards(unittest.TestCase):
             w.look()
             w.pool.shutdown(wait=True)
             w.finished()
-        send.assert_called_once_with(self.cfg, "Draft failed", "Acme: Cover letter: 2 pages, expected 1")
+        send.assert_called_once()
+        title, message = send.call_args.args[1:]
+        self.assertEqual(title, "Job search: a draft needs you")
+        self.assertIn("Acme: Cover letter: 2 pages, expected 1", message)
+
+    def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
+        for name in ("Acme", "Bolt", "Core"):
+            self.role(name, "Generate")
+        waiting = draft.Outcome(paused="Claude isn't signed in.")
+        with (
+            mock.patch.object(draft, "generate", return_value=waiting) as generate,
+            mock.patch.object(notify, "send") as send,
+        ):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.finished()
+            started = generate.call_count
+            w.look()  # still paused: nothing new starts
+        self.assertEqual(generate.call_count, started)
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[1], "Job search: drafting is waiting")
+
+    def test_one_unreadable_note_is_reported_once_and_the_other_cards_still_move(self) -> None:
+        bad = self.role("Acme", "Generate")
+        bad.write_bytes(b"---\nstatus: \xff\xfe\n---\n")
+        long_ago = time.time() - 60
+        os.utime(bad, (long_ago, long_ago))
+        self.role("Bolt", '"Not applying"')
+        with mock.patch.object(notify, "send") as send:
+            w = self.watcher()
+            self.assertFalse(w.look())  # not a clean look, so the health check will show it
+            self.assertFalse(w.look())
+        self.assertTrue((self.roles.parent / "Archive" / "Bolt").exists())
+        send.assert_called_once()
+        self.assertIn("can't read Acme/Index.md", send.call_args.args[2])
+
+    def test_a_draft_that_dies_without_a_result_does_not_take_the_watcher_with_it(self) -> None:
+        self.role("Acme", "Generate")
+        with (
+            mock.patch.object(draft, "generate", side_effect=SystemExit("stop")),
+            mock.patch.object(notify, "send") as send,
+        ):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.finished()
+        send.assert_called_once()
+
+    def test_an_archived_role_can_be_restored_and_is_not_archived_again(self) -> None:
+        from rolecrawl import roles
+
+        self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        w.look()
+        back = roles.restore(self.cfg, "acme")
+        self.assertEqual(back, self.roles / "Acme")
+        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text())
+        long_ago = time.time() - 60
+        os.utime(back / "Index.md", (long_ago, long_ago))
+        w.look()
+        self.assertTrue((self.roles / "Acme").exists())
 
     def test_a_role_left_in_drafting_by_a_stopped_watcher_is_queued_again(self) -> None:
         index = self.role("Acme", "Drafting")

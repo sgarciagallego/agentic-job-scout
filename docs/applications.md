@@ -33,6 +33,8 @@ Then, with the card in **Ready to apply**:
 
 Without the watcher, run `./rolecrawl check "<Company>"` after an edit to check it; print the PDF yourself first.
 
+If Claude can't be reached (it isn't signed in, your plan's usage limit is reached, or the month's budget is spent), the card goes back to **Generate** and waits. You get one alert saying why, and it's drafted once that's fixed.
+
 A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept, so you can fix them by hand and run `./rolecrawl check`, or move the card back to Generate to start again.
 
 Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read, so a redraft shows what the research and your settings produce on their own.
@@ -46,7 +48,7 @@ Form answers can go in `Form answers.md` in the role's folder; it's listed under
 | A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its `<h2>` headings mark where the header ends |
 | Chromium or Chrome | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing |
 | Your writing guides | `writing_guides` | A voice profile and samples of your own writing. Without them a letter is correct and sounds like nobody |
-| A file of private values | `secrets_file` | Optional. Keeps something like a portfolio password out of the HTML: write `[password]` there, and the PDF gets the value |
+| A file of private values | `secrets_file` | Optional. Keeps a value out of the HTML: write one lower-case word in square brackets, such as `[password]`, and the PDF gets the value from the file's `password = "..."` line. A draft with a placeholder that has no value fails its checks, so it's never sent as written |
 
 ## What goes in the letter
 

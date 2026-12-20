@@ -186,3 +186,68 @@ class Budget(unittest.TestCase):
             self.assertRaises(llm.BudgetError),
         ):
             review.review_one(listing(), CFG, "evidence")
+
+
+class CannotBeReached(unittest.TestCase):
+    """Failures that would repeat for every advert are told apart from one advert's failure."""
+
+    def claude_code(self, stdout: str = "", stderr: str = "") -> Any:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        out = SimpleNamespace(stdout=stdout, stderr=stderr)
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=out),
+        ):
+            return llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+
+    def test_not_signed_in_says_how_to_sign_in(self) -> None:
+        from rolecrawl import llm
+
+        with self.assertRaises(llm.SignInError) as stop:
+            self.claude_code(json.dumps({"is_error": True, "result": "Not logged in · Please run /login"}))
+        self.assertIn("claude setup-token", str(stop.exception))
+
+    def test_a_usage_limit_is_its_own_kind_of_stop(self) -> None:
+        from rolecrawl import llm
+
+        with self.assertRaises(llm.LimitError):
+            self.claude_code(json.dumps({"is_error": True, "result": "Claude usage limit reached. Resets at 3pm."}))
+
+    def test_an_ordinary_error_is_not_mistaken_for_one(self) -> None:
+        from rolecrawl import llm
+
+        with self.assertRaises(llm.ClaudeError) as stop:
+            self.claude_code(json.dumps({"is_error": True, "result": "The model returned no verdict"}))
+        self.assertNotIsInstance(stop.exception, llm.UnavailableError)
+
+    def test_a_timeout_never_carries_the_prompt_into_a_note_or_an_alert(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        late = subprocess.TimeoutExpired(["claude", "-p", "--system-prompt", "SECRET RULES"], 600)
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", side_effect=late),
+            self.assertRaises(llm.ClaudeError) as stop,
+        ):
+            llm.verdict("SECRET RULES", "advert", {"type": "object"}, model="sonnet", timeout=600)
+        self.assertEqual(str(stop.exception), "Claude took longer than 10 minutes to answer.")
+
+    def test_claude_code_missing_says_what_to_install(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", side_effect=FileNotFoundError("claude")),
+            self.assertRaises(llm.SignInError) as stop,
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertIn("isn't installed", str(stop.exception))

@@ -25,6 +25,7 @@ the top of the Application note's "Reasons to want this job" for you to check.
 
 from __future__ import annotations
 
+import argparse
 import html
 import re
 import shutil
@@ -83,6 +84,9 @@ PLAIN_HEAD = (
     "h1 {{ font-size: 20pt; margin: 0 0 12pt; }}\n</style>\n</head>\n<body>\n<h1>{name}</h1>\n"
 )
 USED = "**Used in the letter, inferred for you to check:**"
+# A value kept out of the HTML, such as [password]: one lower-case word in square brackets, filled from secrets_file.
+PLACEHOLDER = re.compile(r"\[([a-z][a-z0-9_]*)\]")
+NEXT_STEP = "Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft."
 
 
 class DraftError(RuntimeError):
@@ -97,6 +101,8 @@ class Outcome:
     bad: list[str] = field(default_factory=list)
     warn: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
+    # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in Generate.
+    paused: str = ""
 
     @property
     def ok(self) -> bool:
@@ -195,9 +201,11 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
 
 
 def my_notes(index: str) -> str:
-    """What you wrote under "My notes" in a role's Index, or '' when it's empty or still the placeholder."""
-    text = index.split(f"## {roles.MY_NOTES}", 1)[1].strip() if f"## {roles.MY_NOTES}" in index else ""
-    return "" if text.startswith("Yours: the pipeline never writes") else text
+    """What you wrote under "My notes" in a role's Index, without the line a new note starts with."""
+    text = index.split(f"## {roles.MY_NOTES}", 1)[1] if f"## {roles.MY_NOTES}" in index else ""
+    for placeholder in (roles.YOUR_NOTES, *roles.EARLIER_YOUR_NOTES):
+        text = text.replace(placeholder, "")
+    return text.strip()
 
 
 # ---------- the two documents as HTML ----------
@@ -207,7 +215,7 @@ def linked(text: str) -> str:
     """Plain text as HTML: escaped, with Markdown links as <a> and [name] placeholders kept for render.py to fill."""
     out = html.escape(text, quote=False)
     out = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', out)
-    return re.sub(r"\[(password)\]", r'<span class="todo">[\1]</span>', out)
+    return PLACEHOLDER.sub(r'<span class="todo">[\1]</span>', out)
 
 
 def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
@@ -270,6 +278,41 @@ def repeats(paragraphs: list[str], openings: list[str]) -> list[str]:
     return [f'Cover letter: opens with a sentence another of your letters uses: "{s[:90]}"' for s in mine]
 
 
+def unfilled(cfg: Config, pages: list[Path]) -> list[str]:
+    """Failures for placeholders in the drafts that secrets_file has no value for, so they'd print as written."""
+    known = render.secrets(cfg)
+    bad = []
+    for page in pages:
+        label = "Cover letter" if "Cover letter" in page.name else "CV"
+        names = set(re.findall(r'<span class="todo">\[([^\]]+)\]</span>', page.read_text())) - set(known)
+        bad += [
+            f'{label}: [{n}] isn\'t filled in. Add {n} = "..." to the file secrets_file names in config.toml.'
+            for n in sorted(names)
+        ]
+    return bad
+
+
+def said(e: BaseException) -> str:
+    """What went wrong, in words for a note or an alert: our own messages as written, anything else named plainly."""
+    if isinstance(e, (DraftError, render.RenderError, llm.ClaudeError, SystemExit)):
+        return str(e)
+    if isinstance(e, FileNotFoundError) and e.filename:
+        return f"{e.filename} isn't installed or isn't there, and a draft needs it."
+    return f"something unexpected went wrong ({type(e).__name__}: {e})"
+
+
+def preflight(cfg: Config) -> None:
+    """Stop before any work or any file is moved if a draft couldn't finish: a setting or a tool is missing."""
+    master_parts(cfg)
+    guides(cfg)
+    if not Path(cfg["evidence_file"]).is_file():
+        raise DraftError(f"evidence_file in config.toml names {cfg['evidence_file']}, which isn't there.")
+    try:
+        render.browser()
+    except render.RenderError as e:
+        raise DraftError(str(e)) from e
+
+
 # ---------- one draft, start to finish ----------
 
 
@@ -287,6 +330,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     """Draft, render and check the CV and cover letter for the role in `folder`."""
     from . import check_docs  # here: it reads the settings when imported
 
+    preflight(cfg)
     index = (folder / f"{roles.INDEX}.md").read_text()
     application_path = folder / f"{roles.APPLICATION}.md"
     wants = top_wants(application_path.read_text()) if application_path.is_file() else []
@@ -350,6 +394,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         for page in (cv_path, letter_path):
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(docs)
+        out.bad += unfilled(cfg, [cv_path, letter_path])
         paragraphs = letter_paragraphs(letter_path.read_text())
         out.bad += repeats(paragraphs, openings)
         out.bad += coverage(cfg, wants, paragraphs)
@@ -376,7 +421,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
             f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
         )
     else:
-        line = "the drafts were written but failed these checks: " + "; ".join(out.bad)
+        line = "the drafts were written but failed these checks: " + "; ".join(out.bad) + f" {NEXT_STEP}"
     research.write_if_changed(path, roles.log_line(text, line))
 
 
@@ -401,21 +446,26 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
 
     out = Outcome()
     try:
-        for page in edited(cfg, folder):
+        pages = edited(cfg, folder)
+        for page in pages:
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(roles.documents_folder(cfg, folder.name))
-    except Exception as e:  # noqa: BLE001 - written where you'll see it, never lost in a log
-        out.bad = [f"{type(e).__name__}: {e}"]
+        out.bad += unfilled(cfg, pages)
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - written where you'll see it, never lost in a log
+        out.bad = [said(e)]
     path = folder / f"{roles.APPLICATION}.md"
     text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
     line = "your edit was printed to PDF again; " + (
         "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
         if out.ok
-        else "it fails these checks: " + "; ".join(out.bad)
+        else "it fails these checks: " + "; ".join(out.bad) + " Fix them in the HTML and save it again."
     )
     research.write_if_changed(path, roles.log_line(text, line))
+    index = folder / f"{roles.INDEX}.md"
     if out.ok:
-        set_status(folder / f"{roles.INDEX}.md", "Ready to apply", only_from="Draft failed")
+        set_status(index, "Ready to apply", only_from="Draft failed")
+    else:  # a card in Ready to apply must mean the documents are ready
+        set_status(index, "Draft failed", only_from="Ready to apply")
     return out
 
 
@@ -431,16 +481,32 @@ def set_status(index: Path, new: str, only_from: str | None = None) -> bool:
     return True
 
 
+def log(cfg: Config, folder: Path, line: str) -> None:
+    """Add one line to the Log of the role's Application note."""
+    path = folder / f"{roles.APPLICATION}.md"
+    text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
+    research.write_if_changed(path, roles.log_line(text, line))
+
+
 def generate(cfg: Config, folder: Path) -> Outcome:
-    """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged."""
+    """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged.
+
+    When no draft can be written right now (Claude isn't signed in, a usage limit, the budget),
+    the card goes back to Generate and the outcome says why, so it's drafted later, not failed.
+    """
     index = folder / f"{roles.INDEX}.md"
+    log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes 5 to 15 minutes.")
     try:
         out = draft(cfg, folder)
-    except Exception as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it, never lost in a log
-        out = Outcome(bad=[f"{type(e).__name__}: {e}"])
-        path = folder / f"{roles.APPLICATION}.md"
-        text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
-        research.write_if_changed(path, roles.log_line(text, f"the draft stopped: {e}"))
+    except llm.UnavailableError as e:
+        log(
+            cfg, folder, f"drafting is waiting: {e} The card is back in Generate and will be drafted once that's fixed."
+        )
+        set_status(index, "Generate", only_from="Drafting")
+        return Outcome(paused=str(e))
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
+        out = Outcome(bad=[said(e)])
+        log(cfg, folder, f"the draft stopped: {said(e)} Move the card to Generate to try again once that's fixed.")
     else:
         record(cfg, folder, out)
     set_status(index, "Ready to apply" if out.ok else "Draft failed", only_from="Drafting")
@@ -448,14 +514,20 @@ def generate(cfg: Config, folder: Path) -> Outcome:
 
 
 def main() -> None:
-    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
-        raise SystemExit('usage: ./rolecrawl draft "<Company or part of the role folder name>"')
+    ap = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        epilog='example: ./rolecrawl draft "Acme"',
+    )
+    ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
+    args = ap.parse_args()
     cfg = config()
-    folder = research.find_role(cfg, sys.argv[1])
+    folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
     ui.say(f"Drafting {folder.name}. This takes a few minutes.")
     set_status(index, "Drafting")
     out = generate(cfg, folder)
+    if out.paused:
+        sys.exit(f"No draft was written: {out.paused}")
     ui.heading(folder.name)
     for b in out.bad:
         ui.fail(b)

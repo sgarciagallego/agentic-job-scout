@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import socket
 import subprocess
 import sys
@@ -28,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import calibrate, changes, direct, files, llm, places, research, roles
+from . import notify as alerts
 from .collect import collect
 from .common import (
     LISTINGS,
@@ -194,7 +196,51 @@ def decision(job: Job) -> str | None:
     return None if found is None else str(found)
 
 
+def unfilled_evidence(cfg: Config) -> list[str]:
+    """The template's [placeholders] still in the evidence file: with these left in, every review judges nothing."""
+    evidence = Path(cfg["evidence_file"])
+    if not evidence.is_file():
+        sys.exit(
+            f"evidence_file in config.toml names {evidence}, which isn't there. ./rolecrawl init creates one to fill in."
+        )
+    template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text()))
+    return sorted(p for p in template if p in evidence.read_text())
+
+
 def main() -> None:
+    """A run, with any stop reported where you'll see it: Status.md, notify_url and heartbeat_url.
+
+    The same happens whether a timer, the watcher or you started it, so a run that stops is
+    never silent. A run you only asked to preview (--dry-run, --no-review) reports nothing.
+    """
+    preview = {"--dry-run", "--no-review", "-h", "--help"} & set(sys.argv[1:])
+    try:
+        run()
+    except SystemExit as e:
+        if isinstance(e.code, str) and not preview:
+            report_stop(e.code)
+        raise
+    except Exception as e:
+        if not preview:
+            report_stop(
+                f"an unexpected error ({type(e).__name__}: {e}). The log has the details: {LOGS / 'pipeline.log'}"
+            )
+        raise
+
+
+def report_stop(why: str) -> None:
+    """Say that a run stopped and why, every way that's set up. Never raises: the stop itself is what matters."""
+    try:
+        cfg = config()
+        when = datetime.now().strftime("%Y-%m-%d %H:%M")
+        write_status(cfg, when, problem=why.splitlines()[0])
+        alerts.send(cfg, "Job search: the run stopped", why.splitlines()[0])
+        alerts.heartbeat(cfg, ok=False, detail=why)
+    except (Exception, SystemExit):
+        log.exception("couldn't report that the run stopped")
+
+
+def run() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true", help="don't write notes or remember listings")
     ap.add_argument("--no-review", action="store_true", help="stop after the gate")
@@ -214,6 +260,11 @@ def main() -> None:
             "folders first: ./rolecrawl migrate (to preview), then add --apply. Nothing was changed."
         )
 
+    if not args.no_review and (left := unfilled_evidence(cfg)) and len(left) >= 3:
+        sys.exit(
+            f"{cfg['evidence_file']} still has {len(left)} of the template's placeholders in it, such as {left[0]}. "
+            "Claude judges every advert against this file, so fill it in first. Nothing was changed."
+        )
     if not args.source:
         if not wait_for_network():
             sys.exit("no network after 10 minutes; nothing was changed")
@@ -248,7 +299,7 @@ def main() -> None:
 
     try:
         review(batch, cfg)
-    except llm.BudgetError as e:
+    except llm.UnavailableError as e:
         # Nothing is remembered as seen, so the next run with credit reviews these adverts.
         sys.exit(f"Stopped before any role was added: {e}")
     for j in batch:
@@ -318,7 +369,8 @@ def main() -> None:
     prune(cfg["keep_run_files_days"])
     notify(added, stats)
     spent = llm.spent() if cfg["claude_backend"] == "api" else None
-    write_status(cfg, len(added), datetime.now().strftime("%Y-%m-%d %H:%M"), spent)
+    write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), len(added), spent)
+    alerts.heartbeat(cfg, ok=True)
     log.info("added %d roles in %.0fs", len(added), time.time() - t0)
 
 

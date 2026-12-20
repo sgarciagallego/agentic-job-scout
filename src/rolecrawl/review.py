@@ -144,7 +144,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         if v.get("decision") not in ("include", "exclude"):
             raise ValueError("no verdict")
         return settle_location(v, home["name"])
-    except llm.BudgetError:
+    except llm.UnavailableError:
         raise  # no point asking again for the next advert: the run stops and says why
     except Exception as e:  # noqa: BLE001 - recorded as an error verdict and retried next run
         return {"decision": "error", "reason": f"review failed: {e}"}

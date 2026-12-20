@@ -106,7 +106,7 @@ SETTINGS: dict[str, Setting] = {
     "max_reviews_per_run": S("number", 100, "adverts Claude reviews in one run"),
     "tracker_min_fit": S("choice", "Medium", "the lowest skills fit added to the tracker", ("High", "Medium")),
     "monthly_budget": S(
-        "number", 0, "API only: US dollars of Claude use a month at which every call stops; 0 for no limit"
+        "number", 0, "API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit"
     ),
     # Company research
     "max_research_per_run": S("number", 10, "new roles that get light company research in one run"),
@@ -126,7 +126,7 @@ SETTINGS: dict[str, Setting] = {
     "vault": S("path", REQUIRED, "your Obsidian vault, or any folder for the notes"),
     "tracker_folder": S("text", "Job Scout", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
     "evidence_file": S("path", REQUIRED, "Evidence.md: what Claude checks your skills against"),
-    "master_cv": S("path", "", "your full master CV, which tailored CVs start from; empty if you have none"),
+    "master_cv": S("path", "", "your full master CV as an HTML file, which tailored CVs start from; drafting needs it"),
     "secrets_file": S(
         "path",
         "",
@@ -166,6 +166,11 @@ SETTINGS: dict[str, Setting] = {
         "text",
         "",
         "a web address that is sent a short JSON message when a run or a draft fails, such as a Home Assistant webhook",
+    ),
+    "heartbeat_url": S(
+        "text",
+        "",
+        "a monitoring address fetched after each run, with /fail added when a run stops, such as a Healthchecks.io check",
     ),
     "keep_run_files_days": S("number", 7, "days to keep each run's raw listings"),
     "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
@@ -430,6 +435,9 @@ def problems(raw: dict[str, Any]) -> list[str]:
         out.append(
             f"commutable: needed for {' and '.join(sorted(office))} roles (places you could reach for office days)"
         )
+    for k in ("notify_url", "heartbeat_url", "documents_url"):
+        if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
+            out.append(f"{k}: {raw[k]!r} should be a web address starting with http:// or https://")
     cur = raw.get("currency") or ""
     if cur and str(cur).upper() not in places.CURRENCIES:
         out.append(f"currency: {cur!r} isn't known: use one of {', '.join(places.CURRENCIES)}")

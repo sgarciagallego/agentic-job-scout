@@ -28,9 +28,12 @@ class Board(unittest.TestCase):
             ],
         )
 
-    def test_pills_carry_their_own_label_because_cards_show_no_property_names(self) -> None:
+    def test_each_card_field_has_a_display_name_and_pills_dont_repeat_it(self) -> None:
+        # A card prints the display name above each value, so the pill holds the value alone.
+        for name in tracker.CARD[1:]:
+            self.assertIn(name, tracker.COLUMN_NAMES)
         for label in ("Skills: ", "Values: ", "Listing: "):
-            self.assertIn(label, self.yaml)
+            self.assertNotIn(label, self.yaml)
 
     def test_columns_follow_the_order_you_work_through_them(self) -> None:
         order = [ln.strip()[2:].strip('"') for ln in self.board.split("groupOrder:")[1].split("order:")[0].splitlines()]

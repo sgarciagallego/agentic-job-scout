@@ -39,15 +39,14 @@ def q(s: str) -> str:
     return json.dumps(s, ensure_ascii=False)
 
 
-def pill(prop: str, prefix: str, label: str = "") -> str:
+def pill(prop: str, prefix: str) -> str:
     """A Bases formula that shows a property as a coloured pill, styled by its value.
 
-    A card shows values without their property names, so a `label` goes inside the pill: "Skills: High".
+    The pill holds the value alone: a card prints each property's display name above it.
     """
-    shown = f"{label}: " if label else ""
     return (
         f'if(note.{prop}, html("<span class=\'jt-pill jt-{prefix}-" + note.{prop}.lower().replace(" ", "-") + '
-        f'"\'>{shown}" + note.{prop} + "</span>"), "")'
+        f'"\'>" + note.{prop} + "</span>"), "")'
     )
 
 
@@ -66,9 +65,9 @@ FORMULAS = {
     # Every role's note is called Index, so the role's name comes from its properties instead.
     "role": 'file.asLink(note.company + ", " + note.role)',
     "status_pill": pill("status", "s"),
-    "skills_pill": pill("skills", "r", "Skills"),
-    "values_pill": pill("values", "r", "Values"),
-    "listing_pill": pill("listing", "l", "Listing"),
+    "skills_pill": pill("skills", "r"),
+    "values_pill": pill("values", "r"),
+    "listing_pill": pill("listing", "l"),
     "due": CLOSES,
     "follow_up_due": 'if(note.follow_up && note.follow_up <= today(), html("<span class=\'jt-pill jt-due\'>Follow up</span>"), "")',
     "flags": " + ".join(
@@ -96,7 +95,7 @@ COLUMN_NAMES = {
     "formula.skills_pill": "Skills",
     "formula.values_pill": "Values",
     "note.location": "Location",
-    "formula.listing_pill": "Listing open",
+    "formula.listing_pill": "Listing",
     "formula.due": "Due",
     "formula.pay": "Pay",
     "formula.advert_link": "Advert",

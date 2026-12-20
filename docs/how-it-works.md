@@ -171,14 +171,14 @@ The Pipeline view is a board with a column per status. A card shows only what de
 | On the card | From | Shows |
 |---|---|---|
 | Company and role | `company`, `role` | A link to the role's `Index` |
-| Skills | `skills` | "Skills: High", coloured by rating |
-| Values | `values` | "Values: Medium", coloured by rating |
+| Skills | `skills` | High, Medium or Low, coloured by rating |
+| Values | `values` | High, Medium or Low, coloured by rating, or a dash for a role not rated yet |
 | Location | `location` | "Remote, UK" |
-| Listing open | `listing` | "Listing: Open" or "Listing: Closed" |
+| Listing | `listing` | Open or Closed |
 | Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed; nothing when no date is known |
 | Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
 
-The pills carry their own labels because a card shows values without property names. "Needs a look" and "Advert changed" are in the table views, under "To check".
+Obsidian prints each field's name above its value on a card, and a dash where there is none. "Needs a look" and "Advert changed" are in the table views, under "To check".
 
 ## Edited adverts (`changes.py`)
 

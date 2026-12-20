@@ -103,7 +103,12 @@ def check_tools(backend: str) -> list[str]:
         printer = True
     except render.RenderError:
         printer = False
-    line(printer, "Chromium or Chrome (optional)", "needed only for the PDFs of drafted CVs and letters", optional=True)
+    line(
+        printer,
+        "Chromium or Chrome (for drafting)",
+        "it prints drafted CVs and letters to PDF: install chromium",
+        optional=True,
+    )
     return problems
 
 
@@ -176,7 +181,7 @@ OWN_WORDS = [
     (
         "right_to_work",
         "What's your right to work, as your CV should state it?",
-        "Such as: Full right to work in the UK, no sponsorship needed. Leave your nationality out.",
+        "Such as: Full right to work in the country, no sponsorship needed. Leave your nationality out.",
     ),
 ]
 
@@ -402,19 +407,24 @@ def new_config(d: bool) -> dict[str, Any]:
 
     ui.heading("Where things go")
     notes = ask("Where should the tracker's notes go?", "~/Notes", d, hint="An Obsidian vault, or any folder.")
-    tracker = ask("Which folder inside it should the tracker use?", "Job Scout", d)
+    tracker = ask("Which folder inside it should the tracker use?", "Job search", d)
     career = ask(
         "Where should your Evidence.md go?",
         "~/Career",
         d,
         hint="Evidence.md lists your skills with proof; Claude judges every advert against it.",
     )
-    master = ask("Where's your master CV?", "", d, "optional", "The full CV that tailored ones start from.")
-    documents = ask(
-        "Where should tailored CVs and cover letters go?",
-        f"{career.rstrip('/')}/Applications",
+    master = ask(
+        "Where's your master CV, as an HTML file?",
+        f"{career.rstrip('/')}/Master CV.html",
         d,
-        hint="One folder per role. Type none to skip.",
+        hint="Tailored CVs are chosen from it. If there's no file there, a template is put there for you to fill in.",
+    )
+    documents = ask(
+        "Where should drafted CVs and cover letters go?",
+        "none",
+        d,
+        hint="none keeps them in each role's folder with its notes, so they sync with your vault. Or a folder.",
     )
 
     ui.heading("When it runs")
@@ -759,6 +769,11 @@ def main() -> None:
     if not evidence.exists():
         shutil.copy(files.find("templates/Evidence.md"), evidence)
         ui.ok(f"Created {ui.short(evidence)}", "fill this in before the first run")
+    master = cfg.get("master_cv_path")
+    if master and not Path(master).exists():
+        Path(master).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(files.find("templates/master-cv.html"), master)
+        ui.ok(f"Created {ui.short(Path(master))}", "fill this in before drafting an application")
     if not existed:  # the tracker views; on an existing setup, ./rolecrawl tracker rewrites them when you ask
         tracker, env = files.command("tracker")
         r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
@@ -778,7 +793,7 @@ def main() -> None:
             schedule.install(cfg, schedule.python_for(cfg))
         else:
             schedule.off()
-    elif yes("Run it on a schedule?", d):
+    elif yes("Run it on a schedule, and watch the board for cards you move?", d):
         if shutil.which("systemctl"):
             schedule.install(cfg, schedule.python_for(cfg))
         else:
@@ -787,12 +802,21 @@ def main() -> None:
                 print(f"  {cron}")
 
     ui.heading("Next")
-    ui.step(1, f"Fill in {ui.short(evidence)}: Claude judges every advert against it.")
-    ui.step(
-        2,
+    master = cfg.get("master_cv_path")
+    steps = [f"Fill in {ui.short(evidence)}: Claude judges every advert against it."]
+    if master:
+        steps.append(f"Fill in {ui.short(Path(master))}: each tailored CV is chosen from it.")
+    steps += [
         f"Read {ui.short(common.config_path())} once: each setting has a comment, and docs/configuration.md says more.",
-    )
-    ui.step(3, "Try it with ./rolecrawl run --no-discover --limit 10, which reviews 10 adverts and writes their notes.")
+        "Try it with ./rolecrawl run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
+        "Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
+        (
+            "Drag a card to Generate to have its CV and cover letter drafted. That needs the board watched: "
+            "./rolecrawl schedule starts the daily run and the watcher, or run ./rolecrawl watch yourself."
+        ),
+    ]
+    for n, step in enumerate(steps, 1):
+        ui.step(n, step)
     if problems:
         sys.exit("Fix these first: " + ", ".join(problems) + ".")
 

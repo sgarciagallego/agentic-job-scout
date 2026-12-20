@@ -19,8 +19,18 @@ COPY pyproject.toml README.md LICENCE ./
 COPY src ./src
 RUN pip install --no-cache-dir '.[api]'
 
+# Optional: the Claude Code CLI, for claude_backend = "claude-code" on a Claude subscription
+# (CLAUDE_CODE_OAUTH_TOKEN, made by `claude setup-token`). Left out by default, for the API backend.
+ARG CLAUDE_CODE=0
+RUN if [ "$CLAUDE_CODE" = "1" ]; then \
+        apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 USER rolecrawl
+RUN if [ "$CLAUDE_CODE" = "1" ]; then curl -fsSL https://claude.ai/install.sh | bash; fi
 ENV PYTHONUNBUFFERED=1 \
+    PATH=/home/rolecrawl/.local/bin:$PATH \
     XDG_CONFIG_HOME=/config \
     XDG_DATA_HOME=/data/share \
     XDG_STATE_HOME=/data/state \

@@ -22,6 +22,7 @@ More detail lives in `docs/`:
 - [`docs/applications.md`](docs/applications.md): drafting an application, the rules every application follows, and what the checks test.
 - [`docs/configuration.md`](docs/configuration.md): every setting in `config.toml`, in plain words.
 - [`docs/customising.md`](docs/customising.md): changing the prompts, reference lists and templates for yourself.
+- [`docs/deployment.md`](docs/deployment.md): running it in a container on a server that's always on.
 
 <a id="how-it-works"></a>
 
@@ -46,25 +47,29 @@ Stages 0 to 5 run on their own, on the days and at the times you choose. See [`d
 
 ## 📦️ Prerequisites
 
-You need three things:
+What you need depends on how far you take it:
 
-- **Python 3.12 or later.** The pipeline uses the standard library only, so there's nothing to install with pip.
-- **Git,** to get the code and for discovery, which downloads a registry of company job boards.
-- **Claude**, one of two ways:
-  - **Claude Code, logged in** (the default). Reviews and research run on your Claude plan (Pro, Max or Team), with no API key and no extra bill.
-  - **An Anthropic API key**, billed per token through the Claude Console, separately from any claude.ai plan. Pro includes no API credits.
+| To | You need | Fedora | Debian or Ubuntu |
+|---|---|---|---|
+| Find and review roles | Python 3.12 or later, Git, and Claude (below) | `sudo dnf install python3 git` | `sudo apt install python3 git` |
+| See them as a board | [Obsidian](https://obsidian.md) 1.14 or later, for its Kanban view. Without it the notes are plain Markdown in a folder | from obsidian.md | from obsidian.md |
+| Have CVs and cover letters drafted | Chromium or Chrome, which prints them to PDF, and poppler, which counts their pages. Your master CV as an HTML file: setup gives you a template | `sudo dnf install chromium poppler-utils` | `sudo apt install chromium poppler-utils` |
+| Run every day and act on the board | Linux with systemd. Without it, `./rolecrawl schedule` prints a cron line, and you run `./rolecrawl watch` yourself | included | included |
 
-Optional:
+Claude, one of two ways:
 
-- Linux with systemd, for scheduled runs. Without it, `./rolecrawl schedule` prints a cron line instead, or run `./rolecrawl run` by hand.
-- Obsidian with Bases, to see the role notes as a tracker board. Without it, the notes are plain Markdown in any folder.
-- `poppler-utils` (`pdfinfo`, `pdftotext`), for checking the page counts and text of your CV and cover letter PDFs.
-- `libnotify` (`notify-send`), for a desktop alert after each run.
-- Node.js and the technical-storyteller plugin for Claude Code, for an extra prose check on cover letters. Without them that one check is skipped.
+- **Claude Code, logged in** (the default). Reviews, research and drafts run on your Claude plan (Pro, Max or Team), with no API key and no extra bill.
+- **An Anthropic API key**, billed per token through the Claude Console, separately from any claude.ai plan.
+
+Optional: `libnotify` (`notify-send`) for desktop alerts, and Node.js with a prose-check script (`prose_check` in [`docs/configuration.md`](docs/configuration.md)) for one extra check on cover letters.
+
+To run it on a server that's always on, in a container, see [`docs/deployment.md`](docs/deployment.md) instead.
 
 <a id="quick-start"></a>
 
 ## 🚀 Quick start
+
+From nothing to a drafted application. The first four steps take about half an hour, most of it writing your evidence.
 
 1. **Get the code.**
 
@@ -73,33 +78,50 @@ Optional:
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works; the examples below assume this one.
+   Any folder works; the examples assume this one.
 
-2. **Run the setup.** It asks plain questions (press Enter for the defaults): who you are, where you live and whether you'd work remote, hybrid (and how many office days) or on-site, what you care about in your own words, the job titles you want, what you're best at, the skills you don't have, roles to leave out, what your CV must never claim, companies to watch, where your notes, master CV and tailored documents go, and when to run. Then it checks your tools, writes your settings to `~/.config/rolecrawl/config.toml`, creates your folders and an `Evidence.md` to fill in, and offers to schedule the runs.
+2. **Run the setup.**
 
    ```sh
    ./rolecrawl init
    ```
 
-3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it. The template shows the shape and says what to write in each part.
+   It asks plain questions, with Enter for each default:
 
-4. **Read `config.toml` once.** Every setting has a comment saying what it does. The search rules are lists of plain words, such as `title_exclude = ["intern", "contract*"]`. Add words that rule out roles you don't want, and the skills you don't have to `off_stack_must_haves`. If you make a mistake, the next run stops and says which setting and why. Every setting is in [`docs/configuration.md`](docs/configuration.md).
+   - who you are, where you live and how you'd work (remote, hybrid, on-site)
+   - the job titles you want, what you're best at and the skills you don't have
+   - roles to leave out, and what your CV must never claim
+   - where your notes, evidence and master CV go, and when to run
 
-5. **Try it.**
+   Then it checks your tools, writes your settings to `~/.config/rolecrawl/config.toml`, creates your folders with an `Evidence.md` and a `Master CV.html` to fill in, and offers to run every day and watch the board.
+
+3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it, and every draft is written from it. The template says what to write in each part. A run stops while the template's placeholders are still in it.
+
+4. **Fill in `Master CV.html`**: everything you'd ever put on a CV. Each tailored CV is chosen from it. The template's comment explains its shape.
+
+5. **Try a run.**
 
    ```sh
    ./rolecrawl run --no-discover --limit 10
    ```
 
-   This reads every job board, applies your rules and has Claude review the top 10. Reading the boards takes several minutes and downloads about 350 MB. It logs each step, then prints `added N roles in Ns`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
+   This reads every job board, applies your rules and has Claude review the top 10. Reading the boards takes several minutes and downloads about 350 MB. It ends with a line such as `added 3 roles in 310s`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Schedule it,** if setup didn't already: `./rolecrawl schedule`.
+6. **Open the board.** In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
 
-For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip install -e '.[api]'`, put `ANTHROPIC_API_KEY=...` in `~/.config/rolecrawl/env` (`chmod 600`), answer `api` in the setup, and run commands with `.venv/bin/python scout <command>`.
+7. **Start the daily run and the watcher,** if setup didn't:
 
-In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the status pills. `./rolecrawl tracker` rewrites the tracker views if you change them.
+   ```sh
+   ./rolecrawl schedule
+   ```
+
+8. **Draft one.** Drag a card to **Generate**. Within a few seconds it moves to Drafting, and a few minutes later to Ready to apply, with the CV and cover letter linked from the role's `Application` note.
+
+Read `config.toml` once along the way: every setting has a comment, and a mistake stops the next run with the setting's name and how to fix it. All of them are in [`docs/configuration.md`](docs/configuration.md).
+
+For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip install -e '.[api]'`, put `ANTHROPIC_API_KEY=...` in `~/.config/rolecrawl/env` (`chmod 600`), answer `api` in the setup, and run commands with `.venv/bin/python rolecrawl <command>`.
 
 <a id="daily-use"></a>
 
@@ -187,21 +209,23 @@ Everything else is in [`docs/configuration.md`](docs/configuration.md).
 
 ## 🩺 Operations
 
-- **On a server:** to run it on a machine that is always on, in a container and on the Anthropic API, see [`docs/deployment.md`](docs/deployment.md).
-- **Schedule:** one timer, written by `./rolecrawl schedule` from `run_days` and `run_times` (`Persistent=true`). Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
+- **On a server:** to run it on a machine that is always on, in a container, see [`docs/deployment.md`](docs/deployment.md).
+- **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
+- **The watcher:** `rolecrawl-watch.service` runs while you're logged in and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops without changing anything.
-- **Failures:** a crash or non-zero exit triggers `rolecrawl-failed.service`, a critical desktop alert.
-- **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps.
+- **Failures:** a run that stops says why in `Status.md` beside the tracker, in a desktop alert, and at `notify_url` and `heartbeat_url` if you set them ([Alerts](docs/how-it-works.md#alerts-notifypy)). A crash also triggers `rolecrawl-failed.service`.
+- **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. The watcher logs to the journal.
 - **Disk:** each run's listings (about 350 MB) and discards files are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
-- **Upgrading from agentic-job-scout:** the project was renamed rolecrawl in version 3. After updating, run `./rolecrawl init` once: it moves your settings and data from the `agentic-job-scout` folders and replaces the old timer. Until then, other commands stop and say so.
+- **Upgrading:** `git pull`, read the [release notes](CHANGELOG.md), then run `./rolecrawl init`. It is safe to run any number of times. After a breaking change (a new major version) it shows what it will move or convert, backs it up and asks first; until then, other commands stop and say so. Version 3 renamed the project from agentic-job-scout, and version 4 converted role notes to the Company and Application layout. Then `./rolecrawl schedule` to pick up any change to the services.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, what's worth backing up in `~/.local/share/rolecrawl/`, history between runs in `~/.local/state/rolecrawl/`, and listings a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code can't lose it. [Customising](docs/customising.md#where-your-files-live) has the details.
 
 ```sh
 ./rolecrawl schedule --show                          # when it runs
 systemctl --user list-timers 'rolecrawl*'            # when it runs next
 systemctl --user start rolecrawl.service             # run now in the background
-./rolecrawl schedule --off                           # stop the scheduled runs
+./rolecrawl schedule --off                           # stop the scheduled runs and the watcher
+journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with your cards
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run did
 ```
 
@@ -212,9 +236,14 @@ tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run d
 | Problem | What to check |
 |---|---|
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [`docs/configuration.md`](docs/configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. |
-| No notification after a scheduled run | `./rolecrawl schedule --show`, then `tail ~/.local/state/rolecrawl/logs/pipeline.log`. The PC may have been off; the run happens when it wakes. |
+| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes. |
 | "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
-| "Some sources or reviews failed" | `grep "review failed" ~/.local/state/rolecrawl/logs/pipeline.log`. Usually an expired Claude login: run `claude` once in a terminal. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Failed listings aren't remembered, so they're reviewed again the next day. |
+| "The run stopped: Claude isn't signed in" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts. |
+| You moved a card to Generate and nothing happened | The watcher isn't running: `systemctl --user status rolecrawl-watch.service`, and `./rolecrawl schedule` to start it. If it is running, `journalctl --user -u rolecrawl-watch.service -n 50` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish. |
+| A card went back to Generate by itself | Drafting is waiting because Claude can't be reached (not signed in, a usage limit, the month's budget). The role's `Application` note says which, and it's drafted once that's fixed. |
+| A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft. |
+| A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](#prerequisites)), then move the card back to Generate. |
+| You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/`. |
 | A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it, or in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
 | A role's `Application` note doesn't list its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
 | A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/rolecrawl/seen.json`. |

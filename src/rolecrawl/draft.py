@@ -142,6 +142,8 @@ def master_parts(cfg: Config) -> tuple[str, str]:
     m = re.search(r"(?i)<h2\b", text)
     if not m:
         raise DraftError(f"{path} has no <h2> section headings, so there's nowhere to split the header from the CV.")
+    if "[Your name]" in text:
+        raise DraftError(f"{path} is still the template: fill in your master CV before drafting an application.")
     return text[: m.start()], text[m.start() :]
 
 

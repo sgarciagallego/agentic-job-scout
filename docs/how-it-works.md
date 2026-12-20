@@ -231,7 +231,7 @@ It polls rather than listening for file events. With a few dozen small notes tha
 
 Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things: the gate treats them as known, so a role you passed on isn't added again when its advert is edited, and the calibration report counts them.
 
-With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`, for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Don't use `--runs` and `./rolecrawl schedule` on the same machine.
+On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service that starts when you log in and starts again if it stops with an error. With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`, for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Don't use `--runs` and `./rolecrawl schedule` on the same machine.
 
 ## Drafting (`draft.py`)
 
@@ -294,6 +294,7 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
   README.md, docs/    this documentation
   pyproject.toml      project metadata, the rolecrawl command, and the Ruff and mypy settings
   Dockerfile          the image for running on a server (docs/deployment.md)
+  deploy/             the compose file, .env example and documents server config for that
   AGENTS.md           conventions and boundaries for coding agents
   src/rolecrawl/      the code, one package (the src layout), and the files it ships with:
     config.example.toml   the settings template; yours is ~/.config/rolecrawl/config.toml
@@ -302,8 +303,9 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     data/             companies.json (the starting list of company job boards, the same for
                       everyone), and places.toml, tools.toml, gap-labels.toml and models.toml
                       (see docs/customising.md)
-    templates/        files copied out for you: Evidence.md and the tracker's CSS
-    systemd/          the run's service and the failure alert; ./rolecrawl schedule writes the timer
+    templates/        files copied out for you: Evidence.md, a master CV and the tracker's CSS
+    systemd/          the run's service, the board watcher's service and the failure alert;
+                      ./rolecrawl schedule writes the timer
     cli.py            the commands, each mapped to a module's main()
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the timer from run_days and run_times

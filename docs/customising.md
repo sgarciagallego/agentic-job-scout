@@ -19,6 +19,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `data/gap-labels.toml` | What `Calibration.md` counts as the gaps that keep ruling roles out | TOML |
 | `data/models.toml` | What each Claude model costs on the API, for `monthly_budget` | TOML |
 | `templates/Evidence.md` | The `Evidence.md` that `./rolecrawl init` gives you to fill in | Markdown |
+| `templates/master-cv.html` | The master CV that `./rolecrawl init` gives you to fill in, when you have none | HTML |
 | `templates/job-tracker.css` | The colours of the tracker's status pills in Obsidian | CSS |
 
 Your settings live in `config.toml`, in `~/.config/rolecrawl/`. The files the pipeline writes for you are covered in [Where your files live](#where-your-files-live). They're JSON because the pipeline writes them, so they aren't meant for editing by hand.

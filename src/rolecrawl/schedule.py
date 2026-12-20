@@ -30,7 +30,8 @@ from .common import LOGS, ROOT, Config, config
 UNITS = files.SHIPPED / "systemd"
 USER_UNITS = Path.home() / ".config" / "systemd" / "user"
 TIMER = "rolecrawl.timer"
-SERVICES = ("rolecrawl.service", "rolecrawl-failed.service")
+WATCHER = "rolecrawl-watch.service"  # acts when you move a card; runs all the time, where the timer runs once a day
+SERVICES = ("rolecrawl.service", "rolecrawl-failed.service", WATCHER)
 # Units earlier versions installed, removed when these go in, and why.
 RETIRED = {
     "agentic-job-scout-discover.timer": "discovery now runs at the start of each run",
@@ -272,11 +273,18 @@ def install(cfg: Config, python: str) -> None:
     systemctl("daemon-reload")
     systemctl("enable", "--now", TIMER)
     systemctl("restart", TIMER)  # so a changed schedule takes effect now
+    systemctl("enable", WATCHER)
+    systemctl("restart", WATCHER)  # started, or started again on the code and settings as they are now
+    ui.ok(
+        "The board is being watched",
+        f"cards you move to Generate or Not applying are acted on; journalctl --user -u {WATCHER} shows what it did",
+    )
 
 
 def off() -> None:
     systemctl("disable", "--now", TIMER)
-    ui.ok("Scheduled runs are off", "./rolecrawl schedule turns them back on")
+    systemctl("disable", "--now", WATCHER, quiet=True)  # not there on an install from before the watcher
+    ui.ok("Scheduled runs and the board watcher are off", "./rolecrawl schedule turns them back on")
 
 
 def python_for(cfg: Config) -> str:

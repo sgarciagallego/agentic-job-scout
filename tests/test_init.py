@@ -444,3 +444,68 @@ class Setup(unittest.TestCase):
             self.assertTrue(run.discovery_due({"discover_every_days": 3}))
             self.assertFalse(run.discovery_due({"discover_every_days": 4}))
             self.assertFalse(run.discovery_due({"discover_every_days": 0}))
+
+
+class PlugAndPlay(unittest.TestCase):
+    """What a new user gets without being told to go and find it."""
+
+    def test_the_schedule_also_starts_the_board_watcher_and_off_stops_both(self) -> None:
+        from rolecrawl import schedule
+
+        with tempfile.TemporaryDirectory() as tmp:
+            calls: list[tuple[str, ...]] = []
+
+            def record(*args: str, **_: object) -> bool:
+                calls.append(args)
+                return True
+
+            with (
+                mock.patch.object(schedule, "USER_UNITS", Path(tmp)),
+                mock.patch.object(schedule, "LOGS", Path(tmp) / "logs"),
+                mock.patch.object(schedule, "systemctl", side_effect=record),
+                mock.patch.object(schedule, "retire"),
+                mock.patch("builtins.print"),
+            ):
+                schedule.install(CFG, "/usr/bin/python3")
+                unit = (Path(tmp) / "rolecrawl-watch.service").read_text()
+                schedule.off()
+        self.assertIn("-m rolecrawl watch", unit)
+        self.assertIn("Restart=on-failure", unit)
+        self.assertIn(("enable", "rolecrawl-watch.service"), calls)
+        self.assertIn(("restart", "rolecrawl-watch.service"), calls)
+        self.assertIn(("disable", "--now", "rolecrawl-watch.service"), calls)
+
+    def test_the_master_cv_template_splits_where_drafting_expects_and_is_refused_until_filled_in(self) -> None:
+        from rolecrawl import draft, files
+
+        template = files.find("templates/master-cv.html")
+        text = template.read_text()
+        self.assertLess(text.index('class="contact"'), text.index("<h2"))  # the header ends at the first section
+        self.assertIn(".letter", text)  # letters borrow these styles
+        with self.assertRaises(draft.DraftError) as stop:
+            draft.master_parts(CFG | {"master_cv_path": template})
+        self.assertIn("still the template", str(stop.exception))
+
+    def test_the_same_role_in_another_country_or_region_is_one_role(self) -> None:
+        from rolecrawl.common import key
+
+        base = key({"co": "Acme", "title": "Frontend Engineer"})
+        for title in ("Frontend Engineer - Germany", "Frontend Engineer (Remote, APAC)", "Frontend Engineer, Canada"):
+            with self.subTest(title):
+                self.assertEqual(key({"co": "Acme", "title": title}), base)
+        self.assertNotEqual(key({"co": "Acme", "title": "Backend Engineer"}), base)
+
+    def test_the_shipped_compose_file_matches_the_image(self) -> None:
+        from rolecrawl import files
+
+        root = files.ROOT
+        compose = (root / "deploy" / "compose.yaml").read_text()
+        dockerfile = (root / "Dockerfile").read_text()
+        for mount in ("/config", "/profile", "/data", "/vault", "/documents"):
+            self.assertIn(f":{mount}", compose)
+        for arg in ("CLAUDE_CODE", "UID", "GID"):
+            self.assertIn(f"ARG {arg}", dockerfile)
+            self.assertIn(f"{arg}:", compose)
+        env = (root / "deploy" / ".env.example").read_text()
+        for name in ("VAULT_DIR", "TZ", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "PUID", "PGID"):
+            self.assertIn(name, env)

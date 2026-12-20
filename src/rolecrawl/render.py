@@ -71,25 +71,27 @@ def to_pdf(source: Path, cfg: Config) -> Path:
         page = Path(work) / "page.html"
         page.write_text(filled(source.read_text(), secrets(cfg), assets))
         out = Path(work) / "page.pdf"
-        cmd = [
-            browser(),
-            "--headless",
-            "--disable-gpu",
-            "--no-pdf-header-footer",
-            f"--user-data-dir={Path(work) / 'browser'}",  # its own, so it never needs a home folder it can write to
-            "--disable-dev-shm-usage",  # a container's /dev/shm is too small for it
-            "--disable-crash-reporter",
-            f"--print-to-pdf={out}",
-        ]
+        cmd = [browser(), "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={out}"]
+        env = dict(os.environ)
         if os.geteuid() == 0 or Path("/.dockerenv").exists() or Path("/run/.containerenv").exists():
-            # Chromium's own sandbox needs kernel features a container doesn't give it, and it refuses to
-            # start as root. The container is the boundary there, and the page printed is one we wrote.
-            cmd.append("--no-sandbox")
-        # check=False: whether it worked is read from the PDF, which says more than the exit code.
-        # The browser and its crash handler write to their home, config and cache folders. They get the
-        # temporary folder for all three, so a read-only or missing home (as in a container) doesn't stop them.
-        env = os.environ | {"HOME": work, "XDG_CONFIG_HOME": f"{work}/config", "XDG_CACHE_HOME": f"{work}/cache"}
-        r = subprocess.run([*cmd, page.as_uri()], capture_output=True, text=True, timeout=120, check=False, env=env)
+            # In a container the browser's own sandbox lacks the kernel features it needs, its home may be
+            # missing or read-only, and /dev/shm is too small: the container is the boundary there, and the
+            # page printed is one we wrote. On a desktop these same options make some builds hang, so they
+            # are for containers only.
+            cmd += [
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-crash-reporter",
+                f"--user-data-dir={Path(work) / 'browser'}",
+            ]
+            env |= {"HOME": work, "XDG_CONFIG_HOME": f"{work}/config", "XDG_CACHE_HOME": f"{work}/cache"}
+        try:
+            # check=False: whether it worked is read from the PDF, which says more than the exit code.
+            r = subprocess.run([*cmd, page.as_uri()], capture_output=True, text=True, timeout=120, check=False, env=env)
+        except subprocess.TimeoutExpired:
+            raise RenderError(
+                f"the browser took longer than two minutes to print {source.name} and was stopped"
+            ) from None
         if not out.is_file() or out.stat().st_size == 0:
             raise RenderError(f"the browser made no PDF for {source.name}: {r.stderr.strip()[-200:]}")
         shutil.copyfile(out, pdf)

@@ -4,6 +4,27 @@ Notable changes to agentic-job-scout, newest first. Versions follow [Semantic Ve
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [3.0.0](https://github.com/sgarciagallego/rolecrawl/compare/v2.1.1...v3.0.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* the project is renamed rolecrawl. After updating, run ./rolecrawl init once to move your settings, data and schedule from the agentic-job-scout folders. Rename any JOB_SCOUT_CONFIG, JOB_SCOUT_HOME or JOB_PIPELINE_REVIEW you set to ROLECRAWL_CONFIG, ROLECRAWL_HOME or ROLECRAWL_REVIEW.
+
+### Added
+
+* rename the project to rolecrawl ([28dff5b](https://github.com/sgarciagallego/rolecrawl/commit/28dff5b4c767c7af6888b3d59be6f5fbc2372da9))
+
+
+### Fixed
+
+* **applications:** put the introduction first and keep why-them light in cover letters ([eb394ee](https://github.com/sgarciagallego/rolecrawl/commit/eb394ee1713aebd2a6273229d745e67bc5246269))
+* **init:** keep systemctl's output out of setup and stop asking about a schedule it just turned on ([64d98c2](https://github.com/sgarciagallego/rolecrawl/commit/64d98c20007c0b6f2413dd15bfb8d5183bf3ab12))
+* **research:** count a match as close only when the company's work and mission match yours ([f90aec2](https://github.com/sgarciagallego/rolecrawl/commit/f90aec2328de242376f8b54b5ef5cfa0d833cddc))
+* **research:** let a close match carry more interest in the opening, from your values and interests ([3c7da8f](https://github.com/sgarciagallego/rolecrawl/commit/3c7da8f52b063b1a8eea9418baca016ae653a8ce))
+* **research:** never open a letter draft with the applicant's name ([0eb7e98](https://github.com/sgarciagallego/rolecrawl/commit/0eb7e982d4b81ca6d4826a31165a720d40932d2a))
+* **schedule:** say when the next run is, not systemctl's timer table ([bb6209b](https://github.com/sgarciagallego/rolecrawl/commit/bb6209b3dd72b8067432efa6db9f217607d82059))
+
 ## [2.1.1](https://github.com/sgarciagallego/agentic-job-scout/compare/v2.1.0...v2.1.1) (2026-12-19)
 
 

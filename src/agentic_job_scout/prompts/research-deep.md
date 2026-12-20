@@ -56,7 +56,8 @@ ones that are true for you." Never write them as their feelings.
 
 ## How the letter could open
 Two short drafts of a letter's first paragraph, two or three sentences each. Each starts with
-who {{name}} is now and the role they're applying for, never with "My name is". Then at most
+who {{name}} is now and the role they're applying for. Never start with their name ("My name
+is", "I'm {{name}}"): it's already on the letter. Then at most
 one sentence on why this company, built on one of the reasons above: something {{name}} shares
 with them, said as a plain fact about {{name}} (a value they hold, an interest, something they
 already do), in their own words. Don't quote the company, tell them what they do, or praise

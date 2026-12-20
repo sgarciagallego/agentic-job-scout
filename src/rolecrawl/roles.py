@@ -93,9 +93,25 @@ def folder_name(company: str, title: str, where: str) -> str:
     return re.sub(r"\s{2,}", " ", UNSAFE.sub("", name))[:120].strip().rstrip(". ")
 
 
-def index_notes(cfg: Config) -> list[Path]:
-    """Every role's Index.md, sorted by folder name."""
-    return sorted(cfg["roles_dir"].glob(f"*/{INDEX}.md"))
+def archive_dir(cfg: Config) -> Path:
+    """Where roles you're not applying for are kept: Archive/, beside Roles/, so they're off the board but not forgotten."""
+    return Path(cfg["roles_dir"]).parent / "Archive"
+
+
+def index_notes(cfg: Config, archived: bool = False) -> list[Path]:
+    """Every role's Index.md, sorted by folder name; with `archived`, the archived roles' too."""
+    notes = sorted(cfg["roles_dir"].glob(f"*/{INDEX}.md"))
+    return notes + sorted(archive_dir(cfg).glob(f"*/{INDEX}.md")) if archived else notes
+
+
+def archive(cfg: Config, folder: Path) -> Path:
+    """Move a role's folder to Archive/, under a name that's free. Returns where it went."""
+    target = archive_dir(cfg) / folder.name
+    if target.exists():
+        target = target.with_name(f"{folder.name} ({today()})")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    folder.rename(target)
+    return target
 
 
 def flat_notes(cfg: Config) -> list[Path]:

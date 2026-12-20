@@ -105,16 +105,33 @@ SETTINGS: dict[str, Setting] = {
     "review_effort": S("choice", "", "API only: thinking effort", ("", "low", "medium", "high", "xhigh", "max")),
     "max_reviews_per_run": S("number", 100, "adverts Claude reviews in one run"),
     "tracker_min_fit": S("choice", "Medium", "the lowest skills fit added to the tracker", ("High", "Medium")),
+    "monthly_budget": S(
+        "number", 0, "API only: US dollars of Claude use a month at which every call stops; 0 for no limit"
+    ),
     # Company research
     "max_research_per_run": S("number", 10, "new roles that get light company research in one run"),
     "research_minutes": S("number", 12, "time allowed for that research"),
     "research_model": S("text", "", "the model for research; empty means review_model"),
     "research_effort": S("choice", "", "API only: effort for research", ("", "low", "medium", "high", "xhigh", "max")),
+    # Drafting
+    "draft_model": S("text", "", "the model that drafts CVs and cover letters; empty means review_model"),
+    "draft_effort": S("choice", "", "API only: effort for drafting", ("", "low", "medium", "high", "xhigh", "max")),
+    "writing_guides": S(
+        "list",
+        [],
+        "files that say how you write (a voice profile, samples, rules), given to Claude with every draft",
+    ),
+    "draft_workers": S("number", 3, "roles drafted at the same time when you move several cards to Generate"),
     # Files and folders
     "vault": S("path", REQUIRED, "your Obsidian vault, or any folder for the notes"),
     "tracker_folder": S("text", "Job Scout", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
     "evidence_file": S("path", REQUIRED, "Evidence.md: what Claude checks your skills against"),
     "master_cv": S("path", "", "your full master CV, which tailored CVs start from; empty if you have none"),
+    "secrets_file": S(
+        "path",
+        "",
+        "a private TOML file of values kept out of your HTML, such as password = '...', filled in when a PDF is made",
+    ),
     "documents_dir": S(
         "path",
         "",
@@ -128,6 +145,11 @@ SETTINGS: dict[str, Setting] = {
     "cv_pages": S("number", 2, "pages a CV must have"),
     "letter_pages": S("number", 1, "pages a cover letter must have"),
     "locale": S("text", "en-GB", "spelling for the cover letter prose check, such as en-GB or en-US"),
+    "prose_check": S(
+        "path",
+        "",
+        "the technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code installed",
+    ),
     "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check doesn't flag them"),
     "doc_bans": S("rules", [], "things a CV or letter must never contain"),
     "claim_rules": S("rules", [], "claims a CV or letter must never make"),
@@ -135,6 +157,11 @@ SETTINGS: dict[str, Setting] = {
     "watchlist": S("places", [], "companies checked every run: name and careers_url"),
     "manual_check": S("places", [], "careers pages the run note reminds you to check by hand: name and url"),
     # Housekeeping
+    "notify_url": S(
+        "text",
+        "",
+        "a web address that is sent a short JSON message when a run or a draft fails, such as a Home Assistant webhook",
+    ),
     "keep_run_files_days": S("number", 7, "days to keep each run's raw listings"),
     "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
 }
@@ -166,6 +193,10 @@ SECTIONS: dict[str, tuple[str, str]] = {
     ),
     "strengths": ("How Claude reviews", "How Claude rates each advert against your Evidence.md."),
     "max_research_per_run": ("Company research", "Light company research for each new role in the tracker."),
+    "draft_model": (
+        "Drafting",
+        "The CV and cover letter written when you move a card to Generate, or run ./rolecrawl draft.",
+    ),
     "vault": ("Files and folders", "~ means your home folder."),
     "run_days": ("When it runs", "After changing these, run ./rolecrawl schedule."),
     "cv_pages": (
@@ -179,7 +210,7 @@ SECTIONS: dict[str, tuple[str, str]] = {
         "Extra sources",
         'Companies to check every run, and careers pages to check by hand, as { name = "...", careers_url = "..." }.',
     ),
-    "keep_run_files_days": ("Housekeeping", ""),
+    "notify_url": ("Housekeeping", ""),
 }
 
 # Old names, from before word lists and role folders. upgrade() rewrites them.
@@ -415,7 +446,7 @@ def expand(p: str) -> str:
 
 def resolve(c: dict[str, Any]) -> dict[str, Any]:
     """Add the absolute paths the stages use."""
-    for k in ("evidence_file", "vault", "master_cv", "documents_dir"):
+    for k in ("evidence_file", "vault", "master_cv", "documents_dir", "secrets_file", "prose_check"):
         c[k] = expand(c[k])
     folder = c["tracker_folder"].strip("/")
     c["tracker_dir"] = Path(c["vault"]) / folder if folder else Path(c["vault"])

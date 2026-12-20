@@ -31,7 +31,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
 | Prompts, reference lists, where files live | [docs/customising.md](docs/customising.md) |
-| A pipeline stage (discover, collect, gate, review, pay, publish) | [docs/how-it-works.md](docs/how-it-works.md) |
+| A pipeline stage (discover, collect, gate, review, pay, publish), the board, the watcher, role notes | [docs/how-it-works.md](docs/how-it-works.md) |
 | CV and cover letter drafting or checks | [docs/applications.md](docs/applications.md) |
 
 ## Boundaries
@@ -93,7 +93,9 @@ floor = 60000
 
 - `config()` returns the settings plus derived paths (`tracker_dir`, `roles_dir`, `runs_dir`, `apps_dir`). Check raw settings with `settings.problems()` on the file's contents, not on `config()`'s result, or the derived paths are reported as unknown settings.
 - Every command except `./rolecrawl init` stops while the project still has an old `state/` or `runs/` folder, until init moves it. That's deliberate: a run from empty folders would review every advert again.
-- In `prompts/review.md`, the field names Claude is asked for are fixed by `SCHEMA` in `review.py` (and `LIGHT_SCHEMA` in `research.py` for research). Rename one in both places or the answer won't parse.
+- In `prompts/review.md`, the field names Claude is asked for are fixed by `SCHEMA` in `review.py` (and `LIGHT_SCHEMA` in `research.py` for research, the schemas in `draft.py` for drafting). Rename one in both places or the answer won't parse. The `##` headings in `prompts/research-deep.md` are fixed the same way by `COMPANY_SECTIONS` and `PREPARED` in `roles.py`, and a test compares them.
+- A role's notes are rewritten whole only when they're created. After that, change `Index` with `set_field` and `Application` through `roles.application_note(existing=...)`, and write with `research.write_if_changed`: every write is a sync revision, and the user may be editing the same note on another device.
+- Change a role's `status` with `draft.set_status(..., only_from=...)`, which reads the note again first, so a card the user moved meanwhile isn't moved back.
 - Nothing in the default test run may reach Claude. `GoldenReview` (`tests/test_review.py`) is skipped unless `ROLECRAWL_REVIEW` is set, and `llm.py` sets `ROLECRAWL_HEADLESS=1` on every `claude -p`, which makes the Stop hook exit at once. Without both, a headless run fires the hook, the hook runs the tests, and the tests start more runs: one run reached 514 `claude` processes and ran the machine out of memory. Keep a class's decorators with it when moving tests.
 - `tests/__init__.py` sets `ROLECRAWL_CONFIG` and the XDG variables, so run tests through `python3 -m unittest`, never by running a test file with `python3` directly.
 - TOML format-on-save is off in `.vscode/settings.json`: the formatter's layout differs from `build_reference.py`'s, and a test compares them.

@@ -209,6 +209,55 @@ The same advert can appear more than once in a run with slightly different text,
 
 Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are left out because their terms ban bots. Research can be wrong: check anything you'll rely on.
 
+## The watcher (`watch.py`)
+
+`./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note, and the watcher reads every `Index` note's status every two seconds:
+
+| Status it finds | What it does |
+|---|---|
+| Generate | Sets Drafting, then drafts the role ([Drafting](#drafting-draftpy)). Up to `draft_workers` roles at once |
+| Not applying | Moves the role's folder to `Archive/`, beside `Roles/` |
+| Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
+
+Three rules keep it safe beside a sync tool and beside you:
+
+- A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
+- A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays.
+- A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
+
+It polls rather than listening for file events. With a few dozen small notes that costs nothing, it behaves the same on every file system and inside a container, and it can't miss a note written into a folder made a moment before, which event watchers are known to do.
+
+Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things: the gate treats them as known, so a role you passed on isn't added again when its advert is edited, and the calibration report counts them.
+
+With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`, for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Don't use `--runs` and `./rolecrawl schedule` on the same machine.
+
+## Drafting (`draft.py`)
+
+See [docs/applications.md](applications.md) for the steps and what goes in a letter. How it's built:
+
+- **One role at a time, from the whole advert.** Each draft is its own request, given the full `Ad` note, the `Application` note's prepared sections, the company's profile, `Evidence.md`, the master CV, your own words and your `writing_guides`. What is the same for every role (evidence, master CV, guides) is sent first so the API can cache it.
+- **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles, so every letter looks like your CV and no draft can break the layout.
+- **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
+- **Checked by a separate reading.** After the usual checks, a second request, which didn't write the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again.
+- **PDFs** are printed by headless Chromium (`render.py`). Values in `secrets_file` are filled in on the way, in a private temporary copy.
+
+## Spend (`llm.py`)
+
+On the `api` backend every answer's token counts are priced from `data/models.toml` and added to `usage.json`, in your state folder, by month. Two things stop a run cleanly instead of failing one advert at a time:
+
+| What happens | Result |
+|---|---|
+| The month's total reaches `monthly_budget` | Every further call is refused until next month |
+| Anthropic answers that the account is out of credit or over its own spend limit | The same |
+
+A run stopped this way before any role is added remembers nothing as seen, so the next run with credit reviews the same adverts. `Status.md` shows the month's total after each run. The total is this program's own count: set a spend limit in the Claude Console as well, which also covers anything else using the key.
+
+The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([docs/customising.md](customising.md)).
+
+## Alerts (`notify.py`)
+
+A failed run or a failed draft is reported two ways, both optional: a JSON message to `notify_url`, and a desktop notification where `notify-send` exists. Neither can stop the pipeline. `Status.md` is the fallback: it's written at the end of every run, so an old date there means the runs have stopped even if no alert arrived.
+
 ## Calibration (`calibrate.py`)
 
 Each run rewrites `Calibration.md` in the tracker folder. It compares Claude's ratings with what you did:
@@ -237,7 +286,8 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     config.schema.json    the settings' schema, for editors (both made from settings.py)
     prompts/          what Claude is asked, one Markdown file each (see docs/customising.md)
     data/             companies.json (the starting list of company job boards, the same for
-                      everyone), and places.toml, tools.toml and gap-labels.toml (see docs/customising.md)
+                      everyone), and places.toml, tools.toml, gap-labels.toml and models.toml
+                      (see docs/customising.md)
     templates/        files copied out for you: Evidence.md and the tracker's CSS
     systemd/          the run's service and the failure alert; ./rolecrawl schedule writes the timer
     cli.py            the commands, each mapped to a module's main()
@@ -256,9 +306,12 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
     liveness.py       the closed-role check
     calibrate.py      Calibration.md
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
+    watch.py          acts when you move a card on the board
+    draft.py          stage 7: the CV and cover letter; render.py prints them to PDF
     check_docs.py     stage 8; verify_claims.py is its claim check
+    notify.py         failure alerts
     migrate.py        one-file role notes into folders
-    llm.py            Claude, through Claude Code or the API
+    llm.py            Claude, through Claude Code or the API, and what the API calls cost
     common.py         paths, logging, HTTP, text cleaning and state helpers
   scripts/            developer tooling: the commit-message check, and build_reference.py
   tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.toml)
@@ -268,14 +321,17 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
                                       standardise_overrides.json, backups/
 ~/.local/state/rolecrawl/     history between runs: seen.json, fingerprints.json,
                                       source_health.json, board_only.json, registry_status.json and the
-                                      rest, and logs/ (pipeline.log, discover.log)
+                                      rest, usage.json (API spend by month), and logs/ (pipeline.log,
+                                      discover.log)
 ~/.cache/rolecrawl/           safe to delete: listings/ (each day's listings and discards,
                                       deleted after keep_run_files_days) and registry.json
 <vault>/<tracker_folder>/
   Job search tracker.base   the tracker (Pipeline, Open roles, Applied, Follow up, All roles)
   Calibration.md            how Claude's ratings compare with your decisions
+  Status.md                 when the last run finished, and the month's API spend
   Roles/<Company>, <Role> - <Location>/
-    Index.md, Ad.md, Company.md, Application.md
+    Index.md, Ad.md, Company.md, Application.md, and the tailored CV and cover letter
+  Archive/                  the roles you moved to Not applying, in the same layout
   Runs/                     one note per run
-<documents_dir>/<Company>, <Role> - <Location>/   the tailored CV, cover letter and form answers for each role
+<documents_dir>/<Company>, <Role> - <Location>/   the tailored documents instead, if you set documents_dir
 ```

@@ -124,3 +124,65 @@ class ClaudeBackends(unittest.TestCase):
             self.assertRaises(llm.ClaudeError),
         ):
             llm.verdict("rules", "advert", self.SCHEMA, model="sonnet")
+
+
+class Budget(unittest.TestCase):
+    """API spend is added up, and calls stop at monthly_budget or when Anthropic says the credit is gone."""
+
+    def usage(self, **tokens: int) -> Any:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(server_tool_use=SimpleNamespace(web_search_requests=tokens.pop("searches", 0)), **tokens)
+
+    def test_an_answer_is_priced_from_its_tokens_and_searches(self) -> None:
+        from rolecrawl import llm
+
+        u = self.usage(input_tokens=1_000_000, output_tokens=100_000, cache_read_input_tokens=1_000_000, searches=5)
+        self.assertAlmostEqual(llm.cost("claude-sonnet-5-5", u), 2.0 + 1.0 + 0.1 + 0.05)
+        # A model that isn't in data/models.toml is priced at the dearest rate, never as free.
+        self.assertAlmostEqual(llm.cost("claude-next-9", self.usage(input_tokens=1_000_000)), 8.0)
+
+    def test_calls_stop_once_the_month_reaches_the_budget(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        saved: dict[str, Any] = {}
+        answer = SimpleNamespace(usage=self.usage(input_tokens=1_000_000, output_tokens=0))
+        client = mock.Mock()
+        client.beta.messages.create.return_value = answer
+        with (
+            mock.patch.object(llm, "config", return_value={"monthly_budget": 3}),
+            mock.patch.object(llm, "client", return_value=client),
+            mock.patch.object(llm, "load_state", side_effect=saved.get),
+            mock.patch.object(llm, "save_state", side_effect=saved.__setitem__),
+        ):
+            llm.create(model="claude-sonnet-5-5")  # $2
+            llm.create(model="claude-sonnet-5-5")  # $4: over, but only known once it's answered
+            with self.assertRaises(llm.BudgetError) as stop:
+                llm.create(model="claude-sonnet-5-5")
+        self.assertEqual(client.beta.messages.create.call_count, 2)
+        self.assertIn("monthly_budget ($3.00)", str(stop.exception))
+        self.assertEqual(saved["usage.json"][llm.month()]["calls"], 2)
+
+    def test_an_account_out_of_credit_stops_the_run_instead_of_failing_each_advert(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import llm, review
+
+        client = mock.Mock()
+        client.beta.messages.create.side_effect = RuntimeError("Your credit balance is too low to access the API")
+        with (
+            mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
+            mock.patch.object(llm, "client", return_value=client),
+            self.assertRaises(llm.BudgetError),
+        ):
+            llm.create(model="claude-sonnet-5-5")
+        from .support import CFG, listing
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=llm.BudgetError("out of credit")),
+            self.assertRaises(llm.BudgetError),
+        ):
+            review.review_one(listing(), CFG, "evidence")

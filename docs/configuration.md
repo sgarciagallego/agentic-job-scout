@@ -111,6 +111,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `review_effort` | model default | API only: `low`, `medium`, `high`, `xhigh` or `max`. |
 | `max_reviews_per_run` | `100` | Reviews in one run, about 5 minutes. Listings over the cap are reviewed first next time. |
 | `tracker_min_fit` | `Medium` | The lowest skills fit added to the tracker: `High` or `Medium`. |
+| `monthly_budget` | `0` (no limit) | API only: US dollars of Claude use a month at which every call stops. A run that reaches it ends with a message, and calls start again next month. See [Spend](how-it-works.md#spend-llmpy). |
 
 ## Company research
 
@@ -120,6 +121,14 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `research_minutes` | `12` | Time allowed for that research. |
 | `research_model`, `research_effort` | review's | The model and effort for research. |
 
+## Drafting
+
+| Key | Default | What it does |
+|---|---|---|
+| `draft_model`, `draft_effort` | review's | The model and effort for drafting CVs and cover letters. |
+| `writing_guides` | none | Files that say how you write: a voice profile, samples of your own writing, your rules. Claude is given all of them with every draft, so they count for more than anything else in how a letter sounds. Paths can start with `~`. |
+| `draft_workers` | `3` | Roles drafted at the same time when you move several cards to Generate. |
+
 ## Files and folders
 
 | Key | Default | What it does |
@@ -128,6 +137,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `tracker_folder` | `Job Scout` | The tracker's folder inside the vault. It holds the tracker, `Calibration.md`, `Roles/` and `Runs/`. |
 | `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. |
 | `master_cv` | none | Your full master CV, which tailored CVs start from. The claim check trusts what's in it. |
+| `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. Keep it readable by you alone (`chmod 600`). |
 | `documents_dir` | none | A folder outside the vault for tailored CVs, cover letters and form answers, one folder per role, named like the role's folder in the vault. Leave it empty to keep them in each role's own folder in the vault, where they sync to your other devices. |
 
 Paths can start with `~` for your home folder.
@@ -148,6 +158,7 @@ After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the time
 |---|---|---|
 | `cv_pages`, `letter_pages` | `2`, `1` | Pages each document must have. |
 | `locale` | `en-GB` | Spelling for the cover letter prose check. |
+| `prose_check` | none | The path to the technical-storyteller plugin's `prose-check.mjs`. Leave it empty on a machine with Claude Code, which is searched for the installed copy. Without either, the prose check is skipped. |
 | `signature_phrases` | none | Phrases you use on purpose, so the prose check doesn't flag them. |
 | `doc_bans` | a `[TODO` check | Things a CV or letter must never contain. |
 | `claim_rules` | none | Claims a CV or letter must never make. |
@@ -187,6 +198,7 @@ manual_check = [
 
 | Key | Default | What it does |
 |---|---|---|
+| `notify_url` | none | A web address that is sent `{"title": "...", "message": "..."}` as JSON when a run or a draft fails. A Home Assistant webhook automation can turn that into a notification on your phone. |
 | `keep_run_files_days` | `7` | Days to keep each run's raw listings and discards. Claude's verdicts are kept for calibration. |
 
 ## Updating from an older version

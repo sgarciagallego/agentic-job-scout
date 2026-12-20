@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import common, files, places, relocate, restructure, roles, schedule, settings, ui
+from . import common, files, places, relocate, render, restructure, roles, schedule, settings, ui
 from .common import LEGACY_CONFIG, ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
@@ -98,6 +98,12 @@ def check_tools(backend: str) -> list[str]:
         ("systemctl", "scheduled runs (cron works too: see ./rolecrawl schedule)"),
     ]:
         line(shutil.which(tool) is not None, f"{tool} (optional)", f"needed only for {why}", optional=True)
+    try:
+        render.browser()
+        printer = True
+    except render.RenderError:
+        printer = False
+    line(printer, "Chromium or Chrome (optional)", "needed only for the PDFs of drafted CVs and letters", optional=True)
     return problems
 
 
@@ -314,6 +320,13 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
     ),
     ("doc_bans", "Your CV and letters", "What must your CV and letters never contain?", "Words or punctuation.", _bans),
     ("locale", "Your CV and letters", "Which spelling should your letters use?", "Such as en-GB or en-US.", str.strip),
+    (
+        "writing_guides",
+        "Your CV and letters",
+        "Which files say how you write?",
+        "A voice profile, samples of your writing or your own rules, as paths. Every draft follows them.",
+        _words,
+    ),
     (
         "watchlist",
         "Companies to watch",

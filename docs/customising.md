@@ -11,9 +11,13 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `prompts/review.md` | How Claude rates each advert's skills fit and eligibility | Markdown with front matter |
 | `prompts/research.md` | The rules for all company research: sources, citations, tone | Markdown with front matter |
 | `prompts/research-deep.md` | The sections of the deep research before an application | Markdown with front matter |
+| `prompts/draft-letter.md` | How a cover letter is written, and in what order | Markdown with front matter |
+| `prompts/draft-cv.md` | How your master CV is tailored to a role | Markdown with front matter |
+| `prompts/draft-check.md` | How a drafted letter is read against what the employer wants | Markdown with front matter |
 | `data/places.toml` | Countries, regions, currencies and exchange rates | TOML |
 | `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
 | `data/gap-labels.toml` | What `Calibration.md` counts as the gaps that keep ruling roles out | TOML |
+| `data/models.toml` | What each Claude model costs on the API, for `monthly_budget` | TOML |
 | `templates/Evidence.md` | The `Evidence.md` that `./rolecrawl init` gives you to fill in | Markdown |
 | `templates/job-tracker.css` | The colours of the tracker's status pills in Obsidian | CSS |
 
@@ -81,7 +85,11 @@ You can reword anything in the prompt and move placeholders around. Two mistakes
 
 To use a setting the prompt doesn't have yet, the code has to pass it in as well: see `review_one` in `review.py` or `ask` in `research.py`.
 
-In `review.md`, keep the field names Claude is asked for (`skills_fit`, `decision`, `gaps` and the rest), because the code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`.
+In `review.md`, keep the field names Claude is asked for (`skills_fit`, `decision`, `gaps` and the rest), because the code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`, and so do the drafting prompts, with the schemas at the top of `draft.py`.
+
+In `research-deep.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`COMPANY_SECTIONS` and `PREPARED` in `roles.py`), and the answer is filed under the heading it comes back with. What a section should contain is yours to change.
+
+To change how your letters sound, start with `writing_guides` in `config.toml` rather than the drafting prompts: the guides are your voice, and the prompts are the shape of a letter.
 
 ## Reference lists
 

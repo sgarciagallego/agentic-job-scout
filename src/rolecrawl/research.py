@@ -147,6 +147,8 @@ def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> 
             job["research"] = light(
                 v.get("company_name") or job["co"], job["title"], job["url"], v.get("what_they_do", ""), country, values
             )
+        except llm.BudgetError as e:
+            return f"research stopped: {e}"  # the reviews are already paid for, so the roles are still written
         except Exception as e:  # noqa: BLE001 - reported in the log; the note is written without research
             return f"{job['co']}, {job['title']}: research failed ({e})"
         return None

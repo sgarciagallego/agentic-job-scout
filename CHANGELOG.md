@@ -4,6 +4,27 @@ Notable changes to agentic-job-scout, newest first. Versions follow [Semantic Ve
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.0.0](https://github.com/sgarciagallego/rolecrawl/compare/v3.0.0...v4.0.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **tracker:** role notes use new properties (skills, location, values in place of skills_fit, remote, mission) and new note names. Run ./rolecrawl init: it copies the Roles folder to your backups, converts every role and rewrites the tracker. Anything you wrote in an Index is kept under "My notes". Other commands stop until it's done.
+
+### Added
+
+* **deploy:** add a container image and a guide for running on a server ([4ffa1dc](https://github.com/sgarciagallego/rolecrawl/commit/4ffa1dc64c330da18230611944a6f690b9e1dc71))
+* **deploy:** add a container image and a guide for running on a server ([101825f](https://github.com/sgarciagallego/rolecrawl/commit/101825f10331bfeb3c186b935acf622279cc15c9))
+* **draft:** draft and check applications when you move a card to Generate ([9079c6a](https://github.com/sgarciagallego/rolecrawl/commit/9079c6ad577f2a4781fa0f039c4112c4e28081cc))
+* **draft:** draft and check applications when you move a card to Generate ([d69bb86](https://github.com/sgarciagallego/rolecrawl/commit/d69bb86e84f7b412d5ac9614739e76d61bf5dcb0))
+* **tracker:** give each role four notes with fixed sections, and a card that shows what you act on ([6d548be](https://github.com/sgarciagallego/rolecrawl/commit/6d548be5bda8115a5cf7a585877c5f3810c5d8ef))
+
+
+### Fixed
+
+* **gate:** stop roles limited to another country passing as remote ([4f204ee](https://github.com/sgarciagallego/rolecrawl/commit/4f204ee03588d6dd8b1a94dacdf805bef387eff4))
+* **gate:** stop roles limited to another country passing as remote ([b43a139](https://github.com/sgarciagallego/rolecrawl/commit/b43a13940f5c6714c5a923e25a1eda63e19197f1))
+
 ## [3.0.0](https://github.com/sgarciagallego/rolecrawl/compare/v2.1.1...v3.0.0) (2026-12-20)
 
 

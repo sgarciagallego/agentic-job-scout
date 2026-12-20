@@ -147,7 +147,7 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # The lowest skills fit added to the tracker.
 # tracker_min_fit = "Medium"
 
-# API only: US dollars of Claude use a month at which every call stops; 0 for no limit.
+# API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit.
 # monthly_budget = 0
 
 
@@ -198,7 +198,7 @@ vault = "~/Notes"
 # Evidence.md: what Claude checks your skills against.
 evidence_file = "~/Career/Evidence.md"
 
-# Your full master CV, which tailored CVs start from; empty if you have none.
+# Your full master CV as an HTML file, which tailored CVs start from; drafting needs it.
 # master_cv = ""
 
 # A private TOML file of values kept out of your HTML, such as password = '...', filled in when a
@@ -274,6 +274,10 @@ doc_bans = [
 # A web address that is sent a short JSON message when a run or a draft fails, such as a Home
 # Assistant webhook.
 # notify_url = ""
+
+# A monitoring address fetched after each run, with /fail added when a run stops, such as a
+# Healthchecks.io check.
+# heartbeat_url = ""
 
 # Days to keep each run's raw listings.
 # keep_run_files_days = 7

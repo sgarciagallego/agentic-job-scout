@@ -51,8 +51,47 @@ class ClaudeError(RuntimeError):
     """A call that came back without a usable answer."""
 
 
-class BudgetError(ClaudeError):
+class UnavailableError(ClaudeError):
+    """No call will work until something outside this run changes, so there is no point trying the next one.
+
+    Whoever catches it stops the run or pauses the drafting and says why once, instead of
+    failing every advert or every card with the same message.
+    """
+
+
+class BudgetError(UnavailableError):
     """No more calls this month: the budget is spent, or Anthropic says the credit has run out."""
+
+
+class SignInError(UnavailableError):
+    """Claude can't be reached as you: not signed in, or the key or token was refused."""
+
+
+class LimitError(UnavailableError):
+    """Your plan's usage limit is reached for now."""
+
+
+SIGNED_OUT = ("not logged in", "please run /login", "invalid api key", "authentication_error", "oauth token")
+AT_LIMIT = ("usage limit", "limit reached", "rate_limit_error", "rate limit")
+
+
+def unavailable(message: str) -> UnavailableError | None:
+    """The reason no call will work, read from an error's text, or None when it's an ordinary failure."""
+    low = message.lower()
+    if any(sign in low for sign in OUT_OF_CREDIT):
+        return BudgetError(f"Anthropic stopped the request because the account is out of credit: {message[:200]}")
+    if any(sign in low for sign in SIGNED_OUT):
+        how = (
+            "set ANTHROPIC_API_KEY where rolecrawl runs"
+            if backend() == "api"
+            else "run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with `claude setup-token`"
+        )
+        return SignInError(f"Claude isn't signed in. To fix it, {how}.")
+    if any(sign in low for sign in AT_LIMIT):
+        return LimitError(
+            f"Claude's usage limit is reached for now ({message[:120]}). Calls will work again when it resets."
+        )
+    return None
 
 
 # What Anthropic's API says when the account, not the request, is the problem.
@@ -116,8 +155,8 @@ def create(**request: Any) -> Any:
     try:
         resp = client().beta.messages.create(**request)
     except Exception as e:
-        if any(sign in str(e).lower() for sign in OUT_OF_CREDIT):
-            raise BudgetError(f"Anthropic stopped the request because the account is out of credit: {e}") from e
+        if stop := unavailable(str(e)):
+            raise stop from e
         raise
     record(str(request.get("model", "")), getattr(resp, "usage", None))
     return resp
@@ -171,13 +210,23 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
     if schema:
         cmd += ["--json-schema", json.dumps(schema)]
     # check=False: a failure is read from the JSON on stdout, which has the useful message.
-    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=ENV, check=False)
+    try:
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=ENV, check=False)
+    except subprocess.TimeoutExpired:
+        # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
+        raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
+    except FileNotFoundError:
+        raise SignInError(
+            'Claude Code (the `claude` command) isn\'t installed where rolecrawl runs. Install it, or set claude_backend = "api".'
+        ) from None
     try:
         out = json.loads(r.stdout)
     except json.JSONDecodeError as e:
-        raise ClaudeError(f"claude -p gave no JSON ({(r.stderr or r.stdout).strip()[:200]})") from e
+        said = (r.stderr or r.stdout).strip()[:200]
+        raise unavailable(said) or ClaudeError(f"Claude Code answered with something unreadable ({said})") from e
     if out.get("is_error"):
-        raise ClaudeError(str(out.get("result") or "claude -p failed")[:300])
+        said = str(out.get("result") or "Claude Code reported an error")[:300]
+        raise unavailable(said) or ClaudeError(said)
     if schema:
         found: dict[str, Any] = out.get("structured_output") or json.loads(out.get("result") or "{}")
         return found

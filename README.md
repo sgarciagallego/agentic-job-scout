@@ -112,7 +112,7 @@ In Obsidian, open `Job search tracker.base` in your tracker folder, and turn on 
    | You move a card to | What happens |
    |---|---|
    | Generate | It moves to Drafting while the role is researched in depth and its CV and cover letter are drafted and checked, then to Ready to apply. If a check still fails after two more attempts, it moves to Draft failed, with the reason in the role's `Application` note |
-   | Not applying | The role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason |
+   | Not applying | The role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason. `./rolecrawl restore "<Company>"` brings it back |
 
 4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [`docs/applications.md`](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
@@ -156,6 +156,7 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
+| `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
 | `./rolecrawl claims "Acme"` | The claim check on its own |

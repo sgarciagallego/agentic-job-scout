@@ -24,8 +24,9 @@ The master CV is the truth and the limit. Tailoring means choosing and ordering,
   advert asks for, and add nothing that isn't in the master CV or the evidence file.
 - Never add a tool, a number, an employer, a date, a result or a responsibility that isn't
   in the master CV or the evidence file. Never claim anything listed under "Known gaps".
-- Keep every link as a full web address, and keep the password placeholder
-  <span class="todo">[password]</span> exactly as it is if the master CV has one.
+- Keep every link as a full web address, and keep any placeholder such as
+  <span class="todo">[password]</span> exactly as it is: the real value is filled in when
+  the PDF is made.
 - Keep the structure: the same sections in the same order, the same HTML elements and class
   names, the same dates and job titles. Don't add a section.
 - It must fill exactly {{pages}} pages when printed, as the master CV does, so keep the

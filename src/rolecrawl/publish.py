@@ -166,7 +166,7 @@ def index_body(job: Job) -> dict[str, str]:
         roles.FIT: "\n".join(fit),
         roles.GAPS: bullets(v["gaps"]) or "None found.",
         roles.BEFORE: before_you_apply(job),
-        roles.MY_NOTES: "Yours: the pipeline never writes below this heading.",
+        roles.MY_NOTES: roles.YOUR_NOTES,
     }
 
 
@@ -404,32 +404,38 @@ def write_run_note(
     return p
 
 
-def write_status(cfg: Config, added: int, when: str, spent: float | None = None) -> Path:
-    """Write Status.md beside the tracker: when the last run finished and what it added.
+def write_status(
+    cfg: Config, when: str, added: int | None = None, spent: float | None = None, problem: str = ""
+) -> Path:
+    """Write Status.md beside the tracker: the last run that finished, and the last attempt if it stopped.
 
-    A notification can fail to arrive. A date here that is days old says the runs have
-    stopped, in the place you already look. `spent` is the month's API use, on that backend.
+    A notification can fail to arrive, so this is the health signal in the place you already
+    look. A run that stops says why here; a date that is days old says the runs themselves
+    have stopped. `spent` is the month's API use, on that backend.
     """
-    lines = [
-        "---",
-        "tags:",
-        "  - job-status",
-        "---",
-        "",
-        "# Job search status",
-        "",
-        f"- **Last run:** {when}, {added} role{'s' if added != 1 else ''} added",
-    ]
+    path: Path = cfg["tracker_dir"] / "Status.md"
+    last = f"- **Last run:** {when}, {added} role{'s' if added != 1 else ''} added"
+    if added is None:  # this attempt stopped: keep what the last finished run said
+        old = path.read_text() if path.exists() else ""
+        last = next(
+            (ln for ln in old.splitlines() if ln.startswith("- **Last run:**")), "- **Last run:** none has finished yet"
+        )
+    lines = ["---", "tags:", "  - job-status", "---", "", "# Job search status", "", last]
+    if problem:
+        lines.append(f"- **Last attempt:** {when}, stopped: {problem}")
     if spent is not None:
         budget = float(cfg.get("monthly_budget") or 0)
         limit = f" of ${budget:.2f}" if budget else ""
         lines.append(f"- **Claude API this month:** ${spent:.2f}{limit}")
     lines += [
         "",
-        f"If the last run is older than your schedule says ({', '.join(cfg['run_times'])}), the runs have stopped.",
+        (
+            f"Runs are due at {', '.join(cfg['run_times'])}. If the last run is older than that, and there is no "
+            "last attempt above saying why, the runs themselves have stopped: check that rolecrawl is still running."
+        ),
         "",
     ]
-    path: Path = cfg["tracker_dir"] / "Status.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines))
     return path
 
@@ -446,4 +452,4 @@ def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
     empty = (stats.get("health") or {}).get("went_empty") or []
     if empty or stats.get("errors"):
         msg += ". Some sources or reviews failed: see the run note"
-    subprocess.run(["notify-send", "-a", "Job search", "Job search", msg], check=False)
+    subprocess.run(["notify-send", "-a", "Job search", "Job search", msg], check=False, capture_output=True)

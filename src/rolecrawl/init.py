@@ -680,7 +680,8 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
     )
     ui.hint(
         f"The whole Roles folder is copied to {ui.short(common.BACKUPS)} first. Anything you wrote in an Index "
-        "is kept, under My notes. Until this is done, other commands stop."
+        "is kept, under My notes. Until this is done, other commands stop. To undo it afterwards, replace the "
+        "Roles folder with the copy."
     )
     if d or not yes("Convert the role notes now?", d, default=True):
         ui.hint("Nothing changed. Run ./rolecrawl init again when you're ready.")

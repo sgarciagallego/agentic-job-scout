@@ -51,8 +51,9 @@ The letter, in this order:
    closing it, as a plain fact, with no apology and no "although". Leave out every
    nice-to-have they lack.
 5. Close. Where to see their work, as full web addresses written as Markdown links, taken
-   from the contact details and summary of the master CV. If the master CV gives a password
-   for the portfolio as [password], write [password] exactly so; never write a real one.
+   from the contact details and summary of the master CV. Where the master CV has a value
+   kept private as one word in square brackets, such as [password], write it exactly so:
+   the real value is filled in when the PDF is made, and you never write one.
    Then availability and a thank-you, in a sentence of their own wording.
 
 Rules:

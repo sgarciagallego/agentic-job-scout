@@ -216,15 +216,16 @@ Claude gets web search and page fetching only, with no files, commands or MCP se
 | Status it finds | What it does |
 |---|---|
 | Generate | Sets Drafting, then drafts the role ([Drafting](#drafting-draftpy)). Up to `draft_workers` roles at once |
-| Not applying | Moves the role's folder to `Archive/`, beside `Roles/` |
+| Not applying | Moves the role's folder to `Archive/`, beside `Roles/`. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 
-Three rules keep it safe beside a sync tool and beside you:
+Four rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
+- Each card is handled on its own. A note that can't be read is reported once and skipped, and the container's health check fails while any card is being skipped.
 
 It polls rather than listening for file events. With a few dozen small notes that costs nothing, it behaves the same on every file system and inside a container, and it can't miss a note written into a folder made a moment before, which event watchers are known to do.
 
@@ -257,7 +258,18 @@ The prices in `data/models.toml` are a copy, dated in the file. Change your own 
 
 ## Alerts (`notify.py`)
 
-A failed run or a failed draft is reported two ways, both optional: a JSON message to `notify_url`, and a desktop notification where `notify-send` exists. Neither can stop the pipeline. `Status.md` is the fallback: it's written at the end of every run, so an old date there means the runs have stopped even if no alert arrived.
+You hear about something once, when it needs you, and never once for each advert or card:
+
+| What happened | Alert | What the pipeline does |
+|---|---|---|
+| A run stopped (no network, settings to fix, Claude can't be reached) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
+| A draft failed its checks after three attempts, or couldn't be finished | "A draft needs you", with the first failure | The card moves to Draft failed; the role's `Application` note has the rest |
+| Claude can't be reached while drafting: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate, and drafting pauses for 30 minutes before trying one again |
+| A role's `Index` can't be read | "A card is being skipped", once for that card | Every other card carries on |
+
+They go to `notify_url` and to a desktop notification where `notify-send` exists. Neither can stop the pipeline.
+
+Two things tell you when no alert can: `Status.md`, beside the tracker, shows the last run that finished and the last attempt if it stopped, with the reason. And `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops, so a monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can tell you when the runs themselves have stopped, which nothing running here can report.
 
 ## Calibration (`calibrate.py`)
 

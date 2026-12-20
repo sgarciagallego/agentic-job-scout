@@ -56,6 +56,12 @@ WANT, MUST_HAVES, LETTER_GAPS, THEIR_WORDS, ADDRESS, REASONS, OPENINGS, QUESTION
 PREPARED = (WANT, MUST_HAVES, LETTER_GAPS, THEIR_WORDS, ADDRESS, REASONS, OPENINGS, QUESTIONS)
 DOCUMENTS, LOG = "Documents", "Log"
 NOT_PREPARED = "Not prepared yet."
+NOT_RESEARCHED = "Not researched yet."
+# What a new Index has under "My notes" until you write there, now and in earlier versions.
+YOUR_NOTES = (
+    "Write your own notes here. They are never overwritten, and are read when your CV and cover letter are drafted."
+)
+EARLIER_YOUR_NOTES = ("Yours: the pipeline never writes below this heading.",)
 NOT_FOUND = "Not found"
 UNSAFE = re.compile(r'[\\/:*?"<>|#^\[\]]')  # characters Obsidian or the file system can't use in a name
 
@@ -102,6 +108,26 @@ def index_notes(cfg: Config, archived: bool = False) -> list[Path]:
     """Every role's Index.md, sorted by folder name; with `archived`, the archived roles' too."""
     notes = sorted(cfg["roles_dir"].glob(f"*/{INDEX}.md"))
     return notes + sorted(archive_dir(cfg).glob(f"*/{INDEX}.md")) if archived else notes
+
+
+def restore(cfg: Config, name: str) -> Path:
+    """Bring an archived role back to the board, as Shortlisted. `name` is, or uniquely contains, its folder's name."""
+    from .liveness import set_field  # here: liveness imports this module
+
+    hits = [d for d in sorted(archive_dir(cfg).glob("*")) if d.is_dir() and name.lower() in d.name.lower()]
+    exact = [d for d in hits if d.name.lower() == name.lower()]
+    if not (exact or len(hits) == 1):
+        found = ", ".join(d.name for d in hits) or "none"
+        raise SystemExit(f"{name}: matches {len(hits)} archived roles in {archive_dir(cfg)}: {found}")
+    folder = (exact or hits)[0]
+    target = Path(cfg["roles_dir"]) / folder.name
+    if target.exists():
+        raise SystemExit(f"{target} already exists, so {folder.name} can't be restored over it.")
+    index = folder / f"{INDEX}.md"
+    # The status first: back on the board as Not applying, it would be archived again within seconds.
+    index.write_text(set_field(index.read_text(), "status", "Shortlisted"))
+    folder.rename(target)
+    return target
 
 
 def archive(cfg: Config, folder: Path) -> Path:
@@ -180,7 +206,8 @@ def company_note(company: str, found: dict[str, str] | None = None, depth: str =
         top += "\nResearched by Claude with web search. Check anything you'll rely on.\n"
     else:
         top += "\nNot researched yet. Moving the role to Generate researches the company first.\n"
-    return with_sections(top, {h: found.get(h) or NOT_FOUND for h in COMPANY_SECTIONS})
+    empty = NOT_FOUND if found else NOT_RESEARCHED
+    return with_sections(top, {h: found.get(h) or empty for h in COMPANY_SECTIONS})
 
 
 def light_sections(research: dict[str, Any]) -> dict[str, str]:

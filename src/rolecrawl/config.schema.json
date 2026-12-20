@@ -286,7 +286,7 @@
     "monthly_budget": {
       "type": "integer",
       "minimum": 0,
-      "description": "API only: US dollars of Claude use a month at which every call stops; 0 for no limit.",
+      "description": "API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit.",
       "default": 0
     },
     "max_research_per_run": {
@@ -364,7 +364,7 @@
     },
     "master_cv": {
       "type": "string",
-      "description": "Your full master CV, which tailored CVs start from; empty if you have none.",
+      "description": "Your full master CV as an HTML file, which tailored CVs start from; drafting needs it.",
       "default": ""
     },
     "secrets_file": {
@@ -600,6 +600,11 @@
     "notify_url": {
       "type": "string",
       "description": "A web address that is sent a short JSON message when a run or a draft fails, such as a Home Assistant webhook.",
+      "default": ""
+    },
+    "heartbeat_url": {
+      "type": "string",
+      "description": "A monitoring address fetched after each run, with /fail added when a run stops, such as a Healthchecks.io check.",
       "default": ""
     },
     "keep_run_files_days": {

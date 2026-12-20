@@ -17,6 +17,7 @@ Exits non-zero if anything fails.
 
 from __future__ import annotations
 
+import argparse
 import html
 import re
 import subprocess
@@ -120,8 +121,12 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
     html_letter = letter.with_suffix(".html")
     if html_letter.exists() and PROSE:
         h = html_letter.read_text()
-        h = h[h.find('<p class="role-line">') :]
-        h = re.sub(r"(?s)<ul>.*?</ul>|<p class=\"sign\">.*?</p>", "", h)
+        # From where the letter starts: its own block, an older letter's role line, or else the whole body.
+        starts = [
+            i for i in (h.find('<div class="letter">'), h.find('<p class="role-line">'), h.find("<body")) if i >= 0
+        ]
+        h = h[starts[0] :] if starts else h
+        h = re.sub(r"(?s)<ul>.*?</ul>|<p class=\"(?:sign|sig|contact)\">.*?</p>", "", h)
         paras = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"(?s)<p[^>]*>(.*?)</p>", h)]
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
             f.write(html.unescape("\n\n".join(paras)))
@@ -152,10 +157,14 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
 
 
 def main() -> None:
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
+    ap = argparse.ArgumentParser(
+        description="Check an application's CV and cover letter before you send them.",
+        epilog='example: ./rolecrawl check "Acme"',
+    )
+    ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
+    args = ap.parse_args()
     failed = False
-    for name in sys.argv[1:]:
+    for name in args.role:
         folder = find(name)
         bad, warn = check(folder)
         roles.refresh_documents(_cfg)  # so the role's Application note lists the new files

@@ -39,15 +39,14 @@ def q(s: str) -> str:
     return json.dumps(s, ensure_ascii=False)
 
 
-def pill(prop: str, prefix: str, label: str = "") -> str:
+def pill(prop: str, prefix: str) -> str:
     """A Bases formula that shows a property as a coloured pill, styled by its value.
 
-    A card shows values without their property names, so a `label` goes inside the pill: "Skills: High".
+    The pill holds the value alone: a card prints each property's display name above it.
     """
-    shown = f"{label}: " if label else ""
     return (
         f'if(note.{prop}, html("<span class=\'jt-pill jt-{prefix}-" + note.{prop}.lower().replace(" ", "-") + '
-        f'"\'>{shown}" + note.{prop} + "</span>"), "")'
+        f'"\'>" + note.{prop} + "</span>"), "")'
     )
 
 
@@ -56,19 +55,20 @@ def flag(prop: str, css: str, label: str) -> str:
 
 
 # The closing date as a pill: grey when it's more than a week off, orange inside a week, red once it has passed.
+# Most adverts give none, and an empty field shows as a dash that reads as broken, so that case says so in words.
 CLOSES = (
     'if(note.closes, html("<span class=\'jt-pill " + '
     'if(note.closes < today(), "jt-late", if(note.closes <= (today() + "7d"), "jt-due", "jt-soon")) + "\'>" + '
-    'if(note.closes < today(), "Closed ", "Closes ") + note.closes.format("D MMM") + "</span>"), "")'
+    'if(note.closes < today(), "Closed ", "Closes ") + note.closes.format("D MMM") + "</span>"), "None stated")'
 )
 
 FORMULAS = {
     # Every role's note is called Index, so the role's name comes from its properties instead.
     "role": 'file.asLink(note.company + ", " + note.role)',
     "status_pill": pill("status", "s"),
-    "skills_pill": pill("skills", "r", "Skills"),
-    "values_pill": pill("values", "r", "Values"),
-    "listing_pill": pill("listing", "l", "Listing"),
+    "skills_pill": pill("skills", "r"),
+    "values_pill": pill("values", "r"),
+    "listing_pill": pill("listing", "l"),
     "due": CLOSES,
     "follow_up_due": 'if(note.follow_up && note.follow_up <= today(), html("<span class=\'jt-pill jt-due\'>Follow up</span>"), "")',
     "flags": " + ".join(
@@ -96,7 +96,7 @@ COLUMN_NAMES = {
     "formula.skills_pill": "Skills",
     "formula.values_pill": "Values",
     "note.location": "Location",
-    "formula.listing_pill": "Listing open",
+    "formula.listing_pill": "Listing",
     "formula.due": "Due",
     "formula.pay": "Pay",
     "formula.advert_link": "Advert",

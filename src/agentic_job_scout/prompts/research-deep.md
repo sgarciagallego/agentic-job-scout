@@ -52,18 +52,22 @@ Three to five specific, true things about this company that someone like them
 might care about, each with its source. Where the about-you block gives their values or
 interests, prefer what the company shares with those, and say which one it matches; never
 stretch a match. Mark this list "For {{name}} to confirm: only use the
-ones that are true for you." Never write them as their feelings.
+ones that are true for you." Never write them as their feelings. After the list, one line:
+"Match: close" when three or more of the reasons match their values or interests, otherwise
+"Match: partial" or "Match: none".
 
 ## How the letter could open
-Two short drafts of a letter's first paragraph, two or three sentences each. Each starts with
+Two short drafts of a letter's first paragraph, two to four sentences each. Each starts with
 who {{name}} is now and the role they're applying for. Never start with their name ("My name
-is", "I'm {{name}}"): it's already on the letter. Then at most
-one sentence on why this company, built on one of the reasons above: something {{name}} shares
-with them, said as a plain fact about {{name}} (a value they hold, an interest, something they
-already do), in their own words. Don't quote the company, tell them what they do, or praise
-them, and use no words like "passionate", "inspired", "love" or "deeply". Keep it light even
-when the match is close: that's when a letter most easily reads as flattery. If the sentence
-would work for another company, it isn't specific enough. First person, plain words. Where the
+is", "I'm {{name}}"): it's already on the letter. Then why this company: one sentence, or up
+to three when the match is close, so their interest comes across. Build it from one or more
+of the reasons above, and from the values and interests in the about-you block only: what
+{{name}} cares about or enjoys, in general terms, said as a plain fact about them. Never invent
+something they did (a trip, a route, an event, a project for this company). Don't quote the
+company, tell them what they do, or praise them, and use no words like "passionate",
+"inspired", "love" or "deeply". A close match gets more of what {{name}} cares about, never
+more praise: that's when a letter most easily reads as flattery. If a sentence would work for
+another company, it isn't specific enough. First person, plain words. Where the
 about-you block has an elevator pitch, write in its voice: its sentence length, its words, its
 warmth. Under each draft, link the source of the reason it uses. Mark them "Drafts: use one
 only if its reason is true for you."

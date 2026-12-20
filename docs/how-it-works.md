@@ -280,6 +280,7 @@ Each run looks for every Shortlisted or Ready to apply role on its company's boa
   rolecrawl           the launcher: ./rolecrawl <command> (./rolecrawl alone lists them)
   README.md, docs/    this documentation
   pyproject.toml      project metadata, the rolecrawl command, and the Ruff and mypy settings
+  Dockerfile          the image for running on a server (docs/deployment.md)
   AGENTS.md           conventions and boundaries for coding agents
   src/rolecrawl/      the code, one package (the src layout), and the files it ships with:
     config.example.toml   the settings template; yours is ~/.config/rolecrawl/config.toml

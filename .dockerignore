@@ -1,0 +1,7 @@
+# Only what the image is built from goes to the builder: the package and its metadata.
+*
+!pyproject.toml
+!README.md
+!LICENCE
+!src
+**/__pycache__

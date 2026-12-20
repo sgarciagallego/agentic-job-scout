@@ -70,3 +70,55 @@ class PayFields(unittest.TestCase):
         other = listing(url="https://example.com/2", title="Lead Frontend", pay="£80,000 - £100,000")
         p = pay(listing(), [other], self.RATES)
         self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (80000, 100000, "Company's other adverts"))
+
+
+class MarketPay(unittest.TestCase):
+    """A role with no pay data gets the market rate for its kind of work, where published data covers you."""
+
+    def figures(self, **pages: dict[str, Any]) -> Any:
+        from unittest import mock
+
+        from rolecrawl import pay as module
+
+        asked: list[str] = []
+
+        def lookup(name: str) -> dict[str, Any] | None:
+            asked.append(name)
+            return pages.get(name.replace(" ", "_").replace("-", "_"))
+
+        self.asked = asked
+        return mock.patch.object(module, "itjobswatch", side_effect=lookup)
+
+    def page(self, median: int, n: int = 200) -> dict[str, Any]:
+        return {"median": median, "p25": median - 10000, "p75": median + 10000, "n": n, "period": "x", "title": "t"}
+
+    def test_any_field_gets_its_own_page_not_only_frontend(self) -> None:
+        with self.figures(senior_data_engineer=self.page(75000), python_developer=self.page(70000)):
+            p = pay(listing(title="Senior Data Engineer", text="Spark and dbt."), [], None)
+            self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (65000, 85000, "Market rate"))
+            p = pay(listing(title="Python Developer", text="Django."), [], None)
+            self.assertEqual(p["pay_max"], 80000)
+
+    def test_a_senior_page_with_too_few_salaries_falls_back_to_the_role_at_any_level(self) -> None:
+        with self.figures(senior_ios_developer=self.page(90000, n=17), ios_developer=self.page(80000, n=44)):
+            p = pay(listing(title="Senior iOS Developer", text="Swift."), [], None)
+        self.assertEqual(self.asked, ["senior ios developer", "ios developer"])
+        self.assertEqual(p["pay_max"], 90000)
+
+    def test_a_tool_the_title_does_not_name_is_found_in_the_advert(self) -> None:
+        with self.figures(react_developer=self.page(65000)):
+            pay(listing(title="Software Engineer", text="We build in React and TypeScript."), [], None)
+        self.assertEqual(self.asked, ["react developer"])
+
+    def test_outside_the_sources_country_or_currency_pay_stays_unknown(self) -> None:
+        with self.figures(software_engineer=self.page(70000)):
+            for cfg in ({"country": "Germany"}, {"country": "United Kingdom", "currency": "EUR"}):
+                with self.subTest(cfg):
+                    p = pay(listing(title="Software Engineer", text="Go."), [], cfg)
+                    self.assertEqual(p["pay_basis"], "Unknown")
+        self.assertEqual(self.asked, [])
+
+    def test_a_title_no_page_fits_stays_unknown(self) -> None:
+        with self.figures():
+            p = pay(listing(title="Head of Partnerships", text="Sales."), [], None)
+        self.assertEqual((p["pay_basis"], self.asked), ("Unknown", []))

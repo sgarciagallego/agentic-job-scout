@@ -50,6 +50,20 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 When a new Python is released, add it to the matrix and the classifiers together; a test checks they match.
 
+## The container image
+
+`.github/workflows/publish-image.yml` builds the image from the `Dockerfile` when a release is published, and pushes it to GitHub's registry:
+
+| Image | For |
+|---|---|
+| `ghcr.io/sgarciagallego/rolecrawl:<version>` | The Anthropic API |
+| `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude subscription: the same image with the Claude Code CLI (`CLAUDE_CODE=1`) |
+
+Each also gets `<major>.<minor>`, `<major>` and `latest` tags, from [docker/metadata-action](https://github.com/docker/metadata-action)'s semver patterns. The job has `packages: write` and nothing else beyond reading the code.
+
+- **It needs the release to start it.** A release published with the default token starts no workflows, so this relies on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run the workflow by hand with the tag.
+- **The first image is private.** GitHub makes a new package private. Once, under the repository's Packages, open it and set its visibility to public, or `docker pull` asks for a login.
+
 ## Workflow security
 
 Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions), and the audits of [zizmor](https://docs.zizmor.sh/audits/):

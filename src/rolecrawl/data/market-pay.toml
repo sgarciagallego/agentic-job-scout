@@ -1,0 +1,101 @@
+# Market pay: what a role with no stated pay is likely to pay, from published salary data.
+# Used only when the advert gives no pay and none of the company's other adverts do.
+#
+# The one source so far is ITJobsWatch, which covers the UK in pounds: permanent adverts over the
+# last six months, as a median and the middle half. Its data is CC BY-NC-SA, for personal,
+# non-commercial use, and each estimate credits it. A page is fetched at most once every 30 days.
+# In any other country or currency, a role with no pay data stays "Unknown".
+
+# Where this source applies: your country's code and pay currency (data/places.toml) must match.
+country = "GB"
+currency = "GBP"
+
+# A page built from fewer salaries than this is left out: too few adverts to call it a market rate.
+min_salaries = 20
+
+# Which of the source's pages fits an advert. The first entry whose `titles` match the advert's
+# title is used, so put the narrower ones first. `titles` is a word list, as in config.toml.
+# `in_text = true` also looks in the opening of the advert, for a tool a title rarely names.
+# `page` is the page's name on ITJobsWatch; "senior " is tried in front of it for senior titles.
+# To add your field, add an entry with a page name that exists at itjobswatch.co.uk/jobs/uk/.
+
+[[pages]]
+titles = ["react", "next.js"]
+in_text = true
+page = "react developer"
+
+[[pages]]
+titles = ["front end", "ui engineer", "ui developer", "web developer", "web engineer"]
+page = "front-end developer"
+
+[[pages]]
+titles = ["full stack"]
+page = "full stack developer"
+
+[[pages]]
+titles = ["site reliability", "sre"]
+page = "site reliability engineer"
+
+[[pages]]
+titles = ["devops", "platform engineer"]
+page = "devops engineer"
+
+[[pages]]
+titles = ["machine learning", "ml engineer"]
+page = "machine learning engineer"
+
+[[pages]]
+titles = ["data scientist"]
+page = "data scientist"
+
+[[pages]]
+titles = ["data engineer", "analytics engineer"]
+page = "data engineer"
+
+[[pages]]
+titles = ["ios"]
+page = "ios developer"
+
+[[pages]]
+titles = ["android"]
+page = "android developer"
+
+[[pages]]
+titles = ["mobile"]
+page = "mobile developer"
+
+[[pages]]
+titles = ["python"]
+page = "python developer"
+
+[[pages]]
+titles = ["java"]
+page = "java developer"
+
+[[pages]]
+titles = ["security"]
+page = "security engineer"
+
+[[pages]]
+titles = ["qa", "test engineer", "quality engineer", "sdet"]
+page = "qa engineer"
+
+[[pages]]
+titles = ["engineering manager"]
+page = "engineering manager"
+
+[[pages]]
+titles = ["product manager"]
+page = "product manager"
+
+[[pages]]
+titles = ["ux designer", "product designer"]
+page = "ux designer"
+
+[[pages]]
+titles = ["software developer", "developer"]
+page = "software developer"
+
+[[pages]]
+titles = ["software engineer", "engineer"]
+page = "software engineer"

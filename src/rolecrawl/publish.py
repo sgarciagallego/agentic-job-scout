@@ -8,6 +8,7 @@ Existing notes are never overwritten, so statuses and notes you've edited stay a
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -404,30 +405,25 @@ def write_run_note(
     return p
 
 
-def write_status(
-    cfg: Config, when: str, added: int | None = None, spent: float | None = None, problem: str = ""
-) -> Path:
-    """Write Status.md beside the tracker: the last run that finished, and the last attempt if it stopped.
+STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now")
 
-    A notification can fail to arrive, so this is the health signal in the place you already
-    look. A run that stops says why here; a date that is days old says the runs themselves
-    have stopped. `spent` is the month's API use, on that backend.
-    """
+
+def status_lines(path: Path) -> dict[str, str]:
+    """What Status.md says now, by label, so a run and the watcher each change their own lines only."""
+    found = {}
+    for line in path.read_text().splitlines() if path.exists() else []:
+        m = re.match(r"- \*\*(.+?):\*\* (.*)$", line)
+        if m and m.group(1) in STATUS_LINES:
+            found[m.group(1)] = m.group(2)
+    return found
+
+
+def save_status(cfg: Config, lines: dict[str, str]) -> Path:
+    """Write Status.md from its lines, in a fixed order, only when something in it changed."""
     path: Path = cfg["tracker_dir"] / "Status.md"
-    last = f"- **Last run:** {when}, {added} role{'s' if added != 1 else ''} added"
-    if added is None:  # this attempt stopped: keep what the last finished run said
-        old = path.read_text() if path.exists() else ""
-        last = next(
-            (ln for ln in old.splitlines() if ln.startswith("- **Last run:**")), "- **Last run:** none has finished yet"
-        )
-    lines = ["---", "tags:", "  - job-status", "---", "", "# Job search status", "", last]
-    if problem:
-        lines.append(f"- **Last attempt:** {when}, stopped: {problem}")
-    if spent is not None:
-        budget = float(cfg.get("monthly_budget") or 0)
-        limit = f" of ${budget:.2f}" if budget else ""
-        lines.append(f"- **Claude API this month:** ${spent:.2f}{limit}")
-    lines += [
+    out = ["---", "tags:", "  - job-status", "---", "", "# Job search status", ""]
+    out += [f"- **{label}:** {lines[label]}" for label in STATUS_LINES if lines.get(label)]
+    out += [
         "",
         (
             f"Runs are due at {', '.join(cfg['run_times'])}. If the last run is older than that, and there is no "
@@ -435,14 +431,49 @@ def write_status(
         ),
         "",
     ]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines))
+    text = "\n".join(out)
+    if not path.exists() or path.read_text() != text:  # every write is a revision for a sync tool
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
     return path
+
+
+def write_status(
+    cfg: Config, when: str, added: int | None = None, spent: float | None = None, problem: str = ""
+) -> Path:
+    """Record a run in Status.md beside the tracker: one that finished, or an attempt that stopped and why.
+
+    A notification can fail to arrive, so this is the health signal in the place you already
+    look. A run that stops says why here; a date that is days old says the runs themselves
+    have stopped. `spent` is the month's API use, on that backend.
+    """
+    lines = status_lines(cfg["tracker_dir"] / "Status.md")
+    if added is None:  # this attempt stopped: keep what the last finished run said
+        lines.setdefault("Last run", "none has finished yet")
+        lines["Last attempt"] = f"{when}, stopped: {problem}"
+    else:
+        lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added"
+        lines.pop("Last attempt", None)
+    if spent is not None:
+        budget = float(cfg.get("monthly_budget") or 0)
+        lines["Claude API this month"] = f"${spent:.2f}" + (f" of ${budget:.2f}" if budget else "")
+    return save_status(cfg, lines)
+
+
+def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "") -> Path:
+    """Record in Status.md that the board is being watched, and what is being drafted or why drafting is waiting."""
+    lines = status_lines(cfg["tracker_dir"] / "Status.md")
+    lines["Watcher"] = f"running, last acted {when}" + (f". Drafting is waiting: {waiting}" if waiting else "")
+    if drafting:
+        lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."
+    else:
+        lines.pop("Drafting now", None)
+    return save_status(cfg, lines)
 
 
 def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
     """A desktop notification summarising the run, if notify-send is available."""
-    if not shutil.which("notify-send"):
+    if not shutil.which("notify-send") or os.environ.get("ROLECRAWL_NO_ALERTS"):
         return
     msg = f"{len(added)} new role{'s' if len(added) != 1 else ''} in your tracker" if added else "No new roles today"
     stats = stats or {}

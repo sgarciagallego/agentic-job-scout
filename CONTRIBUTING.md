@@ -8,12 +8,41 @@ Open an issue with the bug report form: what you ran, what you expected and what
 
 ## Making a change
 
-1. Set up the checks once, as [Development](README.md#development) in the README describes: Ruff, mypy, pre-commit and `pre-commit install`.
+1. Set up the checks once, as [Setting up and checking your work](#setting-up-and-checking-your-work) below describes: Ruff, mypy, pre-commit and `pre-commit install`.
 2. Follow the conventions and boundaries in [AGENTS.md](AGENTS.md). They're written for coding agents, but they're the project's rules for everyone. The pages in [docs/development/](docs/development/standards.md) give the standard behind each one, with its sources.
 3. Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings.
 4. Update the README and `docs/` in the same change. Don't edit [CHANGELOG.md](CHANGELOG.md): it's written from commit messages when a release is made.
 5. Check it: `pre-commit run --all-files` must pass. After changing a rule or a prompt, run the golden review cases too (`ROLECRAWL_REVIEW=1 python3 -m unittest`, which uses your Claude plan).
 6. Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/), such as `fix(gate): keep remote roles that a board tags Hybrid`. The commit-msg hook checks them. A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool, and put what they must do after a breaking change in the `BREAKING CHANGE:` footer.
+
+## Setting up and checking your work
+
+`.venv/` isn't tracked. Nothing you or the pipeline write lives in the project: your settings and data are in the XDG folders described under [Where your files live](docs/customising.md#where-your-files-live). Tests save to a temporary folder instead.
+
+```sh
+python3 -m unittest                          # rules and helpers, instant
+ROLECRAWL_REVIEW=1 python3 -m unittest    # also Claude's verdicts on the golden cases (a minute, uses your login)
+ruff check . && ruff format --check .        # lint and format
+mypy                                         # type check, strict (settings in pyproject.toml)
+```
+
+Git hooks run Ruff, mypy, the JSON and TOML checks and the tests before each commit, and check the commit message follows [Conventional Commits](https://www.conventionalcommits.org/) with commitlint's standard rules (`fix(gate): …`, `feat: …`, `docs: …`). GitHub Actions runs the same checks on every push and pull request, on Python 3.12 to 3.15, and installs the wheel to check it works outside a clone. Set the hooks up once:
+
+```sh
+sudo dnf install ruff python3-mypy pre-commit   # or: pip install ruff mypy pre-commit
+pre-commit install
+```
+
+- **VS Code:** open the folder and accept the recommended extensions (Ruff and Mypy Type Checker). `.vscode/settings.json` turns off Pylance's own type checks, so the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
+- **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
+- **Style:** PEP 8 and PEP 257, type hints on every function, `logging` for diagnostics, and `ui.py` for what a person reads (see [Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
+- **Standards:** [docs/development/standards.md](docs/development/standards.md) lists the standard each part follows and what enforces it.
+- **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK) and the shipped prompts and lists, never your own, so they give the same results on any machine.
+- **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
+- **After changing a rule or the review prompt,** run both test commands.
+- **When the pipeline gets a role wrong,** add the listing from `~/.cache/rolecrawl/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
+- **Layout:** the code is one package in `src/rolecrawl/` (the src layout), with `cli.py` mapping each `./rolecrawl` command to a module. `./rolecrawl` only puts `src/` on the import path, so nothing needs installing to run or test it.
+- **To add a company,** add its board to `~/.local/share/rolecrawl/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
 
 ## Releases
 

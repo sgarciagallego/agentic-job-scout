@@ -1,0 +1,66 @@
+# Builds the container image for each release and publishes it to GitHub's registry, so a server
+# install can pull it instead of building from a clone (docs/deployment.md). Two images per version:
+#
+#   ghcr.io/<owner>/rolecrawl:<version>              for the Anthropic API
+#   ghcr.io/<owner>/rolecrawl:<version>-claude-code  with the Claude Code CLI, for a Claude subscription
+#
+# plus <major>.<minor>, <major> and latest of each. It runs when a release is published. A release made
+# with the default token starts no workflows (see release-please.yml), so it can also be run by hand
+# for a version that's already tagged.
+name: publish image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to build, such as v4.1.0
+        required: true
+
+permissions: {} # none by default; the one job asks for what it needs (zizmor: excessive-permissions)
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # to push to ghcr.io
+    strategy:
+      matrix:
+        include:
+          - suffix: ""
+            claude_code: "0"
+          - suffix: -claude-code
+            claude_code: "1"
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=auto
+            suffix=${{ matrix.suffix }},onlatest=true
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=semver,pattern={{major}},value=${{ env.TAG }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          build-args: CLAUDE_CODE=${{ matrix.claude_code }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

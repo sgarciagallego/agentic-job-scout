@@ -8,6 +8,7 @@ and set expect_gate ("pass" or "drop") and expect_review ("include", "exclude" o
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,25 @@ TEST_CONFIG = Path(__file__).parent / "config.toml"
 EXAMPLE = files.SHIPPED / "config.example.toml"
 
 
-CFG = config()
+def _away_from_home(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The test settings with every path under your home folder moved into the tests' temporary folder.
+
+    tests/config.toml names folders such as ~/Notes, as a real config does. Nothing in a test may
+    read or write there, so a test that forgets to point a path somewhere of its own still can't.
+    """
+    home, away = str(Path.home()), str(Path(os.environ["XDG_DATA_HOME"]).parent / "home")
+    out: dict[str, Any] = {}
+    for k, v in cfg.items():
+        if isinstance(v, Path) and str(v).startswith(home):
+            out[k] = Path(away + str(v)[len(home) :])
+        elif isinstance(v, str) and v.startswith(home):
+            out[k] = away + v[len(home) :]
+        else:
+            out[k] = v
+    return out
+
+
+CFG = _away_from_home(config())
 
 
 def listing(**overrides: object) -> dict[str, Any]:

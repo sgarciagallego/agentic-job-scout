@@ -168,3 +168,66 @@ class EditedDrafts(MovedCards):
             w.look()
             w.look()  # the PDF is still missing, but the same edit isn't tried again
         recheck.assert_called_once()
+
+
+class Visibility(MovedCards):
+    """What the board and the status note show while the watcher works."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.cfg["tracker_dir"] = self.roles.parent
+
+    def status(self) -> str:
+        return (self.roles.parent / "Status.md").read_text()
+
+    def test_a_card_just_moved_to_not_applying_can_still_be_dragged_back(self) -> None:
+        index = self.role("Acme", '"Not applying"', settled=False)
+        recent = time.time() - 10  # settled, but inside the minute's grace
+        os.utime(index, (recent, recent))
+        self.watcher().look()
+        self.assertTrue(index.exists())
+
+    def test_the_status_note_says_what_is_being_drafted_and_clears_when_it_ends(self) -> None:
+        import threading
+
+        self.role("Acme", "Generate")
+        release = threading.Event()
+
+        def slow(*_: object) -> draft.Outcome:
+            release.wait(5)
+            return draft.Outcome()
+
+        with mock.patch.object(draft, "generate", side_effect=slow):
+            w = self.watcher()
+            w.look()
+            self.assertIn("- **Drafting now:** Acme. A draft usually takes 5 to 15 minutes.", self.status())
+            release.set()
+            w.pool.shutdown(wait=True)
+            w.look()
+        self.assertNotIn("Drafting now", self.status())
+        self.assertIn("- **Watcher:** running, last acted", self.status())
+
+    def test_the_status_note_says_why_drafting_is_waiting(self) -> None:
+        self.role("Acme", "Generate")
+        waiting = draft.Outcome(paused="Claude isn't signed in.")
+        with mock.patch.object(draft, "generate", return_value=waiting), mock.patch.object(notify, "send"):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.look()
+        self.assertIn("Drafting is waiting: Claude isn't signed in.", self.status())
+
+    def test_a_run_and_the_watcher_keep_each_others_lines(self) -> None:
+        from rolecrawl import publish
+
+        self.cfg["monthly_budget"] = 0
+        publish.write_status(self.cfg, "2026-12-21 10:05", added=2)
+        self.watcher().look()
+        publish.write_status(self.cfg, "2026-12-22 10:01", problem="No network.")
+        text = self.status()
+        for line in (
+            "- **Last run:** 2026-12-21 10:05, 2 roles added",
+            "- **Last attempt:** 2026-12-22 10:01",
+            "- **Watcher:**",
+        ):
+            self.assertIn(line, text)

@@ -199,7 +199,7 @@ manual_check = [
 
 | Key | Default | What it does |
 |---|---|---|
-| `notify_url` | none | A web address that is sent `{"title": "...", "message": "...", "text": "..."}` as JSON when something needs you. It works with Home Assistant webhooks, ntfy and chat webhooks in the Slack style: [recipes](deployment.md#alerts). The address is the only secret, so keep `config.toml` private. |
+| `notify_url` | none | A web address that is sent `{"title": "...", "message": "...", "text": "..."}` as JSON when something needs you. It works with Home Assistant webhooks, ntfy and chat webhooks in the Slack style: [recipes](alerts.md). The address is the only secret, so keep `config.toml` private. |
 | `heartbeat_url` | none | A monitoring address fetched after each run that finishes, with `/fail` added after one that stops. With a service such as Healthchecks.io, you're told when the runs themselves stop. |
 | `keep_run_files_days` | `7` | Days to keep each run's raw listings and discards. Claude's verdicts are kept for calibration. |
 

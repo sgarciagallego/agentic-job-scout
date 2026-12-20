@@ -99,7 +99,7 @@ Claude also rates how well the employer matches your `personal_values` (a tiebre
 
 ## 4. Pay (`pay.py`)
 
-In order: the advertised pay; the same company's other adverts that state pay; and, for frontend roles in the UK paid in pounds only, the UK market rate for the title from ITJobsWatch (permanent adverts, last six months, matched on seniority and React versus general frontend). Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply" in the note. The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
+In order: the advertised pay; the same company's other adverts that state pay; and, where published salary data covers your country and currency, the market rate for that kind of role. So far that is the UK in pounds, from ITJobsWatch (permanent adverts, last six months, by the title and its seniority). `data/market-pay.toml` lists which of its pages fits which titles, for some twenty kinds of role, and you can add your own ([customising](customising.md)). A page built from fewer than 20 salaries is left out, and anywhere else a role with no pay data stays "Unknown". Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply" in the note. The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
 
 ## 5. Publish (`publish.py`, `research.py`)
 
@@ -216,7 +216,7 @@ Claude gets web search and page fetching only, with no files, commands or MCP se
 | Status it finds | What it does |
 |---|---|
 | Generate | Sets Drafting, then drafts the role ([Drafting](#drafting-draftpy)). Up to `draft_workers` roles at once |
-| Not applying | Moves the role's folder to `Archive/`, beside `Roles/`. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
+| Not applying | After a minute, so a slip can be dragged back, moves the role's folder to `Archive/`, beside `Roles/`. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 
@@ -269,7 +269,7 @@ You hear about something once, when it needs you, and never once for each advert
 
 They go to `notify_url` and to a desktop notification where `notify-send` exists. Neither can stop the pipeline.
 
-Two things tell you when no alert can: `Status.md`, beside the tracker, shows the last run that finished and the last attempt if it stopped, with the reason. And `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops, so a monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can tell you when the runs themselves have stopped, which nothing running here can report.
+Two things tell you when no alert can. `Status.md`, beside the tracker, shows the last run that finished, the last attempt if it stopped and why, that the watcher is running, and which roles are being drafted or why drafting is waiting. It is rewritten only when one of those changes. And `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops, so a monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can tell you when the runs themselves have stopped, which nothing running here can report.
 
 ## Calibration (`calibrate.py`)
 

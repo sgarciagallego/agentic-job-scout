@@ -4,6 +4,15 @@ Notable changes to agentic-job-scout, newest first. Versions follow [Semantic Ve
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.0.1](https://github.com/sgarciagallego/rolecrawl/compare/v4.0.0...v4.0.1) (2026-12-20)
+
+
+### Fixed
+
+* **tracker:** say "None stated" under Due when an advert gives no closing date ([9c2aabd](https://github.com/sgarciagallego/rolecrawl/commit/9c2aabd471f082b936a7c07f5275ebb25af4b303))
+* **tracker:** show a pill's value alone, since a card already prints the property's name ([90ced36](https://github.com/sgarciagallego/rolecrawl/commit/90ced3644a5c19b2ba00241d914eb9feee6bdd39))
+* **tracker:** show each card field once, and say when there is no closing date ([c6e1845](https://github.com/sgarciagallego/rolecrawl/commit/c6e1845d84ef7a9e47d16a22a76420ddccd4b7ba))
+
 ## [4.0.0](https://github.com/sgarciagallego/rolecrawl/compare/v3.0.0...v4.0.0) (2026-12-20)
 
 

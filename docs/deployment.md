@@ -114,10 +114,55 @@ A second writer on your vault can damage every device at once, because deletions
    | Restarting the client several times deletes nothing | An earlier version marked present files as deleted at start-up |
    | A note edited on two sides at once | See which side wins and whether a conflict is reported |
 
+   Three things that showed up when this was set up for real:
+
+   - **A container may not reach your public sync address.** Point the client at CouchDB's own address on the Docker network instead (`http://couchdb:5984`), with `remote-set`.
+   - **A copy made by CouchDB replication won't decrypt** until you also copy the `_local/obsidian_livesync_sync_parameters` document, which replication leaves behind. It holds the encryption salt.
+   - **The real database refuses a new device at first** ("The remote database is locked and this device is not yet accepted"). That is LiveSync's normal handling of an unknown device. Run `fetch --force --write-settings` into an empty folder, then start the daemon.
+
 4. Pin the image to a version close to your plugin's. Don't use `latest`, and don't restart it automatically without limit: its start-up check stops when many files look missing, and a restart loop would get past that.
 5. Limit it to the tracker's folder if its ignore file allows, so a fault can't reach the rest of your vault.
 
 rolecrawl is written to sit beside a sync tool: it waits until a note has been still for three seconds, writes each new note once, changes one property at a time, and never rewrites what you've typed.
+
+## Documents
+
+There are two places a drafted CV and cover letter can live on a server:
+
+| Where | Setting | Reach them by | Suits |
+|---|---|---|---|
+| The role's folder in the vault | `documents_dir = ""` | Your sync tool, on every device | Reading PDFs offline in Obsidian. A copy sits on each device, and Obsidian can't display the HTML |
+| A folder on the server, outside the vault | `documents_dir` and `documents_url` | A browser, over your home network or VPN | One copy, on the server. PDF and HTML both open in any browser |
+
+For the second, mount a folder into the container as `/documents`, set `documents_dir = "/documents"`, and serve the same folder read-only with a small web server. Set `documents_url` to its address, and each role's `Application` note links there.
+
+```yaml
+  documents:
+    image: nginx:1.29-alpine # pin a version
+    container_name: rolecrawl-documents
+    restart: unless-stopped
+    ports:
+      - "8085:80" # reachable on your home network and VPN only: don't forward it from your router
+    volumes:
+      - /path/to/documents:/usr/share/nginx/html:ro
+      - ./documents.conf:/etc/nginx/conf.d/default.conf:ro
+```
+
+`documents.conf` turns on a plain listing and nothing else:
+
+```nginx
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    charset utf-8;
+    autoindex on;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+}
+```
+
+A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it; put it behind your reverse proxy with an access list if that matters.
+
+To edit a draft, open the folder from your computer over SFTP (most file managers and editors can) or an SSH remote editor, change the HTML and save. The watcher prints the PDF again and checks it.
 
 ## Spend
 

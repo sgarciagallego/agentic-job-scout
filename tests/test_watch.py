@@ -91,3 +91,19 @@ class MovedCards(unittest.TestCase):
         with mock.patch.object(watch, "load_state", return_value={}):
             self.cfg["run_days"] = ["Tue"]
             self.assertIsNone(w.due(datetime(2026, 12, 21, 10, 0)))  # a Monday
+
+
+class EditedDrafts(MovedCards):
+    def test_an_edited_draft_is_rechecked_once_even_if_printing_it_fails(self) -> None:
+        index = self.role("Acme", '"Ready to apply"')
+        page = index.parent / "Alex Example - Acme.html"
+        page.write_text("<p>edited</p>")
+        long_ago = time.time() - 60
+        os.utime(page, (long_ago, long_ago))
+        self.cfg["apps_dir"] = None
+        failed = draft.Outcome(bad=["RenderError: no browser"])
+        with mock.patch.object(draft, "recheck", return_value=failed) as recheck:
+            w = self.watcher()
+            w.look()
+            w.look()  # the PDF is still missing, but the same edit isn't tried again
+        recheck.assert_called_once()

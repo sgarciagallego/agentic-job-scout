@@ -15,6 +15,9 @@ Index note. This reads every Index note's status every couple of seconds and act
 - Not applying: the role's folder moves to Archive/, beside Roles/. It leaves the board, and
   is still remembered, so it isn't found again and still counts in the calibration report.
 
+It also notices when you edit a draft: an HTML file newer than its PDF is printed again and
+checked, and the result goes in the role's Application note.
+
 It reads status by polling, not by file events: with a few dozen small notes that costs
 nothing, it behaves the same on every file system and inside a container, and it can't miss
 a note written into a folder created a moment before, which event watchers are known to do.
@@ -52,6 +55,9 @@ class Watcher:
         self.cfg, self.runs = cfg, runs
         self.pool = ThreadPoolExecutor(max(1, int(cfg.get("draft_workers") or 1)), thread_name_prefix="draft")
         self.drafting: dict[str, Future[draft.Outcome]] = {}
+        self.rechecked: dict[
+            Path, float
+        ] = {}  # each edited draft tried, by its HTML's time, so a failure isn't retried forever
         self.run: subprocess.Popen[bytes] | None = None
 
     def recover(self) -> None:
@@ -77,9 +83,25 @@ class Watcher:
                     self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
             elif status == NOT_APPLYING and name not in self.drafting:
                 log.info("archived %s", roles.archive(self.cfg, index.parent).name)
+            elif name not in self.drafting:
+                self.edited_drafts(index.parent, now)
         self.finished()
         if self.runs:
             self.daily_run()
+
+    def edited_drafts(self, folder: Path, now: float) -> None:
+        """Print and check again the drafts of this role that you've edited and finished saving."""
+        pages = [
+            p
+            for p in draft.edited(self.cfg, folder)
+            if now - p.stat().st_mtime >= SETTLE and self.rechecked.get(p) != p.stat().st_mtime
+        ]
+        if not pages:
+            return
+        for p in pages:
+            self.rechecked[p] = p.stat().st_mtime
+        out = draft.recheck(self.cfg, folder)
+        log.info("%s: edited draft %s", folder.name, "passes" if out.ok else "fails: " + "; ".join(out.bad))
 
     def finished(self) -> None:
         """Report each draft that has ended, and tell you about the ones that failed."""

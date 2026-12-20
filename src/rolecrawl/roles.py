@@ -214,6 +214,10 @@ def documents_section(cfg: Config, name: str) -> str:
     files = document_files(cfg, name)
     if not files:
         return "None yet. Moving the role to Generate drafts the CV and cover letter."
+    if cfg.get("apps_dir") and cfg.get("documents_url"):
+        # Served over the web from another machine: a link any of your devices can open.
+        base = str(cfg["documents_url"]).rstrip("/")
+        return "\n".join(f"- [{p.name}](<{base}/{quote(name)}/{quote(p.name)}>)" for p in files)
     if cfg.get("apps_dir"):
         return "\n".join(f"- [{p.name}]({file_url(p)})" for p in files)
     return "\n".join(f"- [[{cfg['roles_folder']}/{name}/{p.name}|{p.name}]]" for p in files)

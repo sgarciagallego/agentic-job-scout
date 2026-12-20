@@ -48,8 +48,13 @@ def job(
     pay: Any = "",
     employment: Any = "",
     text: Any = "",
+    based: Any = "",
 ) -> Job:
-    """One listing in the shared shape; every value from a board is coerced to text."""
+    """One listing in the shared shape; every value from a board is coerced to text.
+
+    `based` is where the employer or its office is, when the board says so apart from the
+    role's location. It never drops a listing: an office address isn't a hiring rule.
+    """
     return {
         "src": src,
         "co": (co or "").strip(),
@@ -60,7 +65,36 @@ def job(
         "pay": str(pay or ""),
         "employment": str(employment or ""),
         "text": clean(text),
+        "based": based_in(based),
     }
+
+
+def based_in(parts: Any) -> str:
+    """The places a board gives for the employer, as one line without repeats or blanks.
+
+    A two-letter country code (Lever's "IN") is spelt out when places.toml knows it, so it
+    isn't read as a word.
+    """
+    codes = {c["code"]: name for name, c in places.COUNTRIES.items()}
+    out: list[str] = []
+    for part in [parts] if isinstance(parts, str) else list(parts or []):
+        text = codes.get(str(part or "").strip(), str(part or "").strip())
+        if text and text not in out:
+            out.append(text)
+    return "; ".join(out)
+
+
+def ashby_country(posting: dict[str, Any]) -> str:
+    """The country in an Ashby posting's address, or ''."""
+    return str(((posting.get("address") or {}).get("postalAddress") or {}).get("addressCountry") or "")
+
+
+def recruitee_location(offer: dict[str, Any]) -> str:
+    """Where a Recruitee offer is: its cities and countries, which `location` often leaves out ("Remote job")."""
+    spots = offer.get("locations") or [offer]
+    named = [", ".join(x for x in (s.get("city"), s.get("country")) if x) for s in spots if isinstance(s, dict)]
+    where = "; ".join(dict.fromkeys(n for n in named if n)) or str(offer.get("location") or "")
+    return f"{where} {'(Remote)' if offer.get('remote') else ''}".strip()
 
 
 def epoch(v: Any) -> str:
@@ -145,6 +179,7 @@ def board(entry: dict[str, str]) -> list[Job]:
                     j["absolute_url"],
                     pay,
                     text=j.get("content"),
+                    based=[o.get("location") or "" for o in j.get("offices") or []],
                 )
             )
     elif ats == "ashby":
@@ -164,6 +199,7 @@ def board(entry: dict[str, str]) -> list[Job]:
                     (j.get("compensation") or {}).get("compensationTierSummary") or "",
                     j.get("employmentType"),
                     j.get("descriptionPlain"),
+                    based=[ashby_country(j), *(ashby_country(x) for x in j.get("secondaryLocations") or [])],
                 )
             )
     elif ats == "lever":
@@ -184,6 +220,7 @@ def board(entry: dict[str, str]) -> list[Job]:
                     j.get("salaryRange") or "",
                     c.get("commitment"),
                     (j.get("descriptionPlain") or "") + "\n" + lists,
+                    based=[j.get("country") or "", c.get("department") or ""],
                 )
             )
     elif ats == "workable":
@@ -209,7 +246,7 @@ def board(entry: dict[str, str]) -> list[Job]:
                     "recruitee",
                     s,
                     j["title"],
-                    f"{j.get('location')} {'(Remote)' if j.get('remote') else ''}",
+                    recruitee_location(j),
                     j.get("published_at"),
                     j.get("careers_url"),
                     employment=j.get("employment_type_code"),
@@ -229,7 +266,7 @@ def board(entry: dict[str, str]) -> list[Job]:
                     s,
                     j.get("title"),
                     f"{loc} ({j.get('workplace_type')})",
-                    j.get("deadline_at") or "",
+                    "",  # the feed has a closing date (deadline_at) but no posting date
                     j.get("url"),
                     comp,
                     j.get("employment_type"),
@@ -467,7 +504,7 @@ def himalayas(q: str, page: int) -> list[Job]:
             "himalayas",
             j.get("companyName"),
             j.get("title"),
-            j.get("locationRestrictions") or "Worldwide",
+            ", ".join(j.get("locationRestrictions") or []) or "Worldwide",
             epoch(j.get("pubDate")),
             j.get("applicationLink") or j.get("guid"),
             f"{j.get('minSalary')}-{j.get('maxSalary')} {j.get('currency') or ''}" if j.get("minSalary") else "",

@@ -53,9 +53,19 @@ broadly useful products; Low otherwise.
 company_name: the employer's name as it writes it in the advert ("ClickHouse", "Rare Candy"), not a web address
 or job board ID. If the advert is posted by a recruiter or job board, the hiring company's name if given.
 remote: where someone may work from, as one value: {{short}} when the advert names {{country}} or a place in it,
-{{region}} when it names {{region_terms}}, Worldwide when it says anywhere or worldwide or names no restriction at all,
-Unclear when it is remote but the countries are unstated and other signs (pay, benefits or a company based only in
-another country) cast doubt.
+{{region}} when it names {{region_terms}}, Worldwide only when the advert or its location says anywhere, worldwide
+or global in so many words, and Unclear when it is remote but doesn't say which countries. Silence is Unclear,
+never Worldwide.
+open_to_home: whether someone living in {{country}} may do this job from there. Yes when the advert or its
+location names {{country}}, a place in it, {{region_terms}}, or anywhere in the world. No when the advert limits
+the role to somewhere that leaves {{country}} out: residence, right to work, citizenship, time zone or working
+hours in another country or region, or a remote area that doesn't include {{country}} (for example "Remote (US)",
+"must be authorised to work in the EU" for someone outside the EU, "PST hours"). Not stated when nothing says
+either way, including when the only location is the word "Remote". The employer's place and any doubt listed
+above the advert are signs, not rules: a company based abroad that says nothing about where it hires is Not
+stated, not No. A role that is No is not eligible.
+location_evidence: the advert's own words that decided open_to_home, quoted, at most 25 words. Empty when Not
+stated.
 employment: "Permanent full-time" only when the advert says so (or plainly implies it, such as an employee
 benefits package with no end date); otherwise "Not stated".
 eligibility_note: one short sentence on anything about location, travel, office days or employment terms they

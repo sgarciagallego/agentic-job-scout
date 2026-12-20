@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, roles
+from . import files, llm, places, roles
 from .common import Config, config, today
 from .liveness import frontmatter, set_field
 
@@ -56,6 +56,18 @@ LIGHT_SCHEMA = {
             "description": "what employees say about working there, from forums, reviews they wrote themselves and blogs",
         },
         "red_flags": {"type": "string", "description": "anything worth checking before applying; 'None found' if none"},
+        "hires_from": {
+            "type": "string",
+            "description": "the countries this role is open to, from the employer's own careers page and the same "
+            "role on other listings, and whether they employ people in the candidate's country; 'Not found' if "
+            "nothing says",
+        },
+        "open_to_home": {
+            "type": "string",
+            "enum": ["Yes", "No", "Not found"],
+            "description": "whether someone living in the candidate's country may do this role from there: No only "
+            "when a source you opened says so in words, Not found when nothing says either way",
+        },
         "sources": {"type": "array", "items": {"type": "string"}, "description": "URLs backing the points above"},
     },
     "required": [
@@ -67,6 +79,8 @@ LIGHT_SCHEMA = {
         "certifications",
         "news",
         "red_flags",
+        "hires_from",
+        "open_to_home",
         "sources",
     ],
 }
@@ -88,11 +102,12 @@ def ask(
     )
 
 
-def light(company: str, title: str, url: str, about: str = "") -> dict[str, Any]:
+def light(company: str, title: str, url: str, about: str = "", country: str = "") -> dict[str, Any]:
     """Light research on one company, as a dict matching LIGHT_SCHEMA."""
     prompt = (
         f"Company: {company}\nRole they're hiring for: {title}\nAdvert: {url}\n"
-        f"What the advert says they do: {about}\n\nResearch this company and return the JSON."
+        f"What the advert says they do: {about}\nThe candidate lives in: {country or 'not given'}\n\n"
+        "Research this company and return the JSON."
     )
     r = ask(prompt, "research", schema=LIGHT_SCHEMA)
     if not isinstance(r, dict):
@@ -111,6 +126,7 @@ def light_section(r: dict[str, Any]) -> list[str]:
         ("Certifications", "certifications"),
         ("Recent news", "news"),
         ("Red flags", "red_flags"),
+        ("Where they hire", "hires_from"),
     ]
     lines = [
         "## Overview",
@@ -133,11 +149,13 @@ def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> 
     and its note is written without it.
     """
 
+    country = places.country(cfg)["name"]
+
     def one(job: dict[str, Any]) -> str | None:
         v = job["verdict"]
         try:
             job["research"] = light(
-                v.get("company_name") or job["co"], job["title"], job["url"], v.get("what_they_do", "")
+                v.get("company_name") or job["co"], job["title"], job["url"], v.get("what_they_do", ""), country
             )
         except Exception as e:  # noqa: BLE001 - reported in the log; the note is written without research
             return f"{job['co']}, {job['title']}: research failed ({e})"
@@ -155,6 +173,22 @@ def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> 
         problems.append("research stopped at its time limit; the rest can be researched by hand")
     ex.shutdown(wait=False, cancel_futures=True)
     return problems
+
+
+def closed_to_home(jobs: list[dict[str, Any]], country: str) -> list[dict[str, Any]]:
+    """The researched jobs whose employer doesn't hire in `country`, each now excluded with the finding as its reason.
+
+    The review only has the advert. Research reads the employer's careers page and the same
+    role elsewhere, which is often where "US only" is written.
+    """
+    closed = [j for j in jobs if (j.get("research") or {}).get("open_to_home") == "No"]
+    for j in closed:
+        j["verdict"] |= {
+            "decision": "exclude",
+            "open_to_home": "No",
+            "reason": f"Research found it isn't open to someone living in {country}: {j['research'].get('hires_from', '')}",
+        }
+    return closed
 
 
 def about_you(cfg: Config) -> str:

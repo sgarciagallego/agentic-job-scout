@@ -150,7 +150,10 @@ class HelpOnly(unittest.TestCase):
     def test_every_command_helps_when_config_toml_is_not_valid_toml(self) -> None:
         self.assert_every_command_helps(config="vault = [\n")
 
-    def assert_every_command_helps(self, config: str | None) -> None:
+    def test_every_command_helps_when_config_toml_is_not_utf_8(self) -> None:
+        self.assert_every_command_helps(config='vault = "~/Notes"\n', encoding="latin-1", extra='name = "Zoë"\n')
+
+    def assert_every_command_helps(self, config: str | None, encoding: str = "utf-8", extra: str = "") -> None:
         import subprocess
         import sys
         import tempfile
@@ -162,7 +165,7 @@ class HelpOnly(unittest.TestCase):
                 settings = Path(home) / "config" / "config.toml"
                 if config is not None:
                     settings.parent.mkdir()
-                    settings.write_text(config)
+                    settings.write_text(config + extra, encoding=encoding)
                 before = sorted(p for p in Path(home).rglob("*") if p.is_file())
                 env = {
                     "HOME": home,

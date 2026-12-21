@@ -107,9 +107,11 @@ def find(relative: str) -> Path:
 def read_toml(path: Path) -> dict[str, Any]:
     """A TOML file, or a stop that names the file and the line with the mistake."""
     try:
-        return tomllib.loads(path.read_text())
+        return tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
         raise SystemExit(f"{path} isn't valid TOML: {e}. Check the quotes, commas and brackets there.") from e
+    except UnicodeDecodeError as e:  # TOML is UTF-8 only; an editor may have saved it in another encoding
+        raise SystemExit(f"{path} isn't valid TOML: it isn't saved as UTF-8. Save it again as UTF-8.") from e
 
 
 def reference(name: str) -> dict[str, Any]:

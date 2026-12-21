@@ -106,6 +106,7 @@ class Watcher:
         self.run: subprocess.Popen[bytes] | None = None
         self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
+        self.held: set[str] = set()  # roles whose archive waits for a file another program holds, logged once each
         self.waiting = ""  # why drafting is paused, for the status note
         self.shown: tuple[tuple[str, ...], str] | None = None  # what Status.md last said
         self.shown_at = 0.0
@@ -192,9 +193,21 @@ class Watcher:
                 self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
         elif status == NOT_APPLYING:
             if now - index.stat().st_mtime >= ARCHIVE_AFTER:
-                log.info("archived %s", roles.archive(self.cfg, index.parent).name)
+                self.archive(index.parent)
         else:
             self.edited_drafts(index.parent, now)
+
+    def archive(self, folder: Path) -> None:
+        """Move a role in Not applying to Archive/, or leave it for the next look while a file in it is held."""
+        try:
+            log.info("archived %s", roles.archive(self.cfg, folder).name)
+        except roles.BusyError:
+            # Not the alert for a note it cannot read: the note is fine, another program has a file open.
+            if folder.name not in self.held:
+                self.held.add(folder.name)
+                log.warning("cannot archive %s yet: a file in it is open in another program; trying again", folder.name)
+            return
+        self.held.discard(folder.name)
 
     def edited_drafts(self, folder: Path, now: float) -> None:
         """Print and check again the drafts of this role that you've edited and finished saving."""

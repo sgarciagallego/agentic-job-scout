@@ -14,7 +14,7 @@ from unittest import mock
 
 from rolecrawl import draft, notify, watch
 
-from .support import CFG
+from .support import CFG, held_files
 
 
 class MovedCards(unittest.TestCase):
@@ -55,6 +55,34 @@ class MovedCards(unittest.TestCase):
         self.watcher().look()
         self.assertEqual(sorted(p.name for p in self.roles.iterdir()), ["Bolt"])
         self.assertTrue((self.roles.parent / "Archive" / "Acme" / "Index.md").exists())
+
+    def test_a_role_another_program_holds_waits_in_not_applying_without_an_alert(self) -> None:
+        index = self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with (
+            held_files(None),
+            mock.patch.object(notify, "send") as alert,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            self.assertTrue(w.look())
+            self.assertTrue(w.look())
+        alert.assert_not_called()  # the note is fine: never "cannot read the properties"
+        self.assertEqual(
+            logs.output,
+            ["WARNING:watch:cannot archive Acme yet: a file in it is open in another program; trying again"],
+        )
+        self.assertTrue(index.exists())  # still on the board, in Not applying
+        w.look()  # let go: the next look archives it
+        self.assertTrue((self.roles.parent / "Archive" / "Acme" / "Index.md").exists())
+        self.assertNotIn("Acme", w.held)
+
+    def test_a_real_permission_problem_on_linux_is_still_alerted_and_never_taken_for_a_held_file(self) -> None:
+        self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with held_files(None, windows=False), mock.patch.object(notify, "send") as alert, self.assertLogs("watch"):
+            self.assertFalse(w.look())
+        alert.assert_called_once()
+        self.assertEqual(w.held, set())
 
     def test_a_note_still_being_written_is_left_for_the_next_look(self) -> None:
         index = self.role("Acme", "Generate", settled=False)

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from . import names
+from . import files, names
 from .common import Config, Job, today
 
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
@@ -196,20 +196,50 @@ def restore(cfg: Config, name: str) -> Path:
     if target.exists():
         raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
     index = folder / f"{INDEX}.md"
+    was = frontmatter(index.read_text(), "status")
     # The status first: back on the board as Not applying, it would be archived again within seconds.
-    if not set_status(index, names.SHORTLISTED, only_from=frontmatter(index.read_text(), "status")):
+    if not set_status(index, names.SHORTLISTED, only_from=was):
         raise SystemExit(f"{folder.name} changed while it was being restored. Run the command again.")
-    folder.rename(target)
+    try:
+        move(folder, target)
+    except BusyError:
+        set_status(index, was, only_from=names.SHORTLISTED)  # it stays archived, so it keeps the status it had
+        raise SystemExit(
+            f"{folder.name} could not be moved back: a file in it is open in another program. "
+            f"Close it and run {files.program()} restore again."
+        ) from None
     return target
 
 
+class BusyError(Exception):
+    """A role's folder could not be moved, because another program holds a file in it."""
+
+
+def move(folder: Path, target: Path) -> None:
+    """Rename a role's folder to `target`, waiting a moment for a file another program holds (files.replace).
+
+    A folder still held after that raises BusyError naming it. It is moved whole or not at all.
+    """
+    try:
+        files.replace(folder, target)
+    except PermissionError as e:
+        # On Linux or macOS a held file never refuses a rename, so this is a real permission problem. On Windows a
+        # rename onto a folder that exists is refused the same way: that is a name clash, never a busy folder.
+        if not files.held_here() or target.exists():
+            raise
+        raise BusyError(f"{folder.name}: a file in it is open in another program") from e
+
+
 def archive(cfg: Config, folder: Path) -> Path:
-    """Move a role's folder to Archive/, under a name that's free. Returns where it went."""
+    """Move a role's folder to Archive/, under a name that's free. Returns where it went.
+
+    Raises BusyError, and moves nothing, while another program holds a file in the folder.
+    """
     target = archive_dir(cfg) / folder.name
     if target.exists():
         target = target.with_name(f"{folder.name} ({today()})")
     target.parent.mkdir(parents=True, exist_ok=True)
-    folder.rename(target)
+    move(folder, target)
     return target
 
 

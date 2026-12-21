@@ -200,3 +200,42 @@ def nothing_slow_under_the_lock() -> Iterator[list[str]]:
         stack.enter_context(mock.patch("rolecrawl.llm.client", side_effect=refuse("llm.client")))
         stack.enter_context(mock.patch.object(time, "sleep", side_effect=sleep))
         yield tried
+
+
+class FakeClock:
+    """Stands in for the time module in files.replace: each sleep moves the clock on at once, never for real."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.slept: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+@contextlib.contextmanager
+def held_files(failures: int | None, windows: bool = True) -> Iterator[FakeClock]:
+    """Renames refused `failures` times with PermissionError, as Windows refuses one while a file is held, then let
+    through; refused every time when `failures` is None. files.replace's clock is faked, so nothing really waits.
+    With `windows` false, the system is one where a held file never refuses a rename, such as Linux.
+    """
+    real = Path.replace
+    refused = [0]
+
+    def replace(self: Path, target: Any) -> Path:
+        if failures is None or refused[0] < failures:
+            refused[0] += 1
+            raise PermissionError(13, "The process cannot access the file", str(self))
+        return real(self, target)
+
+    clock = FakeClock()
+    with (
+        mock.patch.object(files, "time", clock),
+        mock.patch.object(Path, "replace", replace),
+        mock.patch.object(files, "held_here", return_value=windows),
+    ):
+        yield clock

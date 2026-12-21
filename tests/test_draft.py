@@ -10,7 +10,7 @@ from unittest import mock
 
 from rolecrawl import draft, files, llm, render, research, roles
 
-from .support import CFG
+from .support import CFG, held_files
 
 MASTER = (
     '<!doctype html>\n<html lang="en-GB">\n<head>\n<title>Alex Example, CV</title>\n<style>\nbody { font-size: 10pt; }\n'
@@ -333,6 +333,30 @@ class WholeDraft(unittest.TestCase):
         kept = list((self.folder / ".earlier-drafts").glob("*/Alex Example - Cover letter (Acme).html"))
         self.assertEqual([p.read_text() for p in kept], ["<p>An earlier letter, edited by hand.</p>"])
         self.assertFalse(any("An earlier letter" in a for a in self.asked))
+
+    def test_an_earlier_draft_open_in_a_viewer_for_a_moment_is_still_set_aside(self) -> None:
+        old = self.folder / "Alex Example - Acme.pdf"
+        old.write_bytes(b"%PDF-1.4 earlier")
+        with held_files(2) as clock:
+            draft.set_aside(self.folder, "Alex Example")
+        self.assertFalse(old.exists())
+        kept = list((self.folder / ".earlier-drafts").glob("*/Alex Example - Acme.pdf"))
+        self.assertEqual([p.read_bytes() for p in kept], [b"%PDF-1.4 earlier"])
+        self.assertEqual(clock.slept, [files.REPLACE_POLL] * 2)
+
+    def test_an_earlier_draft_held_open_for_good_stops_the_draft_naming_the_file(self) -> None:
+        old = self.folder / "Alex Example - Acme.pdf"
+        old.write_bytes(b"%PDF-1.4 earlier")
+        with held_files(None), self.assertRaises(draft.DraftError) as stop:
+            draft.set_aside(self.folder, "Alex Example")
+        self.assertIn("Alex Example - Acme.pdf is open in another program", str(stop.exception))
+        self.assertEqual(old.read_bytes(), b"%PDF-1.4 earlier")
+
+    def test_off_windows_a_refused_set_aside_is_a_real_permission_error(self) -> None:
+        (self.folder / "Alex Example - Acme.pdf").write_bytes(b"%PDF-1.4 earlier")
+        with held_files(None, windows=False), self.assertRaises(PermissionError) as stop:
+            draft.set_aside(self.folder, "Alex Example")
+        self.assertNotIsInstance(stop.exception, draft.DraftError)
 
     def test_a_role_not_yet_researched_is_researched_first(self) -> None:
         (self.folder / "Application.md").write_text(roles.application_note(self.cfg, self.folder.name))

@@ -11,7 +11,8 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 - **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
 - **The watcher:** `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
 - **Node:** a scheduled run and the watcher start with a bare `PATH`. So for Claude Code's hooks and the cover letter's prose check, they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. Node installed another way is found on the `PATH` as usual.
-- **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
+- **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network, and logs that it's waiting.
+- **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
 - **Failures:** a run that stops says why in `Status.md` beside the tracker, and in a desktop alert. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). A crash also triggers `rolecrawl-failed.service`.
 - **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. The watcher logs to the journal.
@@ -231,7 +232,9 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |
 | "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts. Claude judges every advert against this file |
 | "only … listings, … sources down: looks like a network problem" | The run changed nothing and tries again next time. If it keeps happening, check your connection and the run note's "Sources" list |
-| "no network after 10 minutes" | The computer was offline when the run started. Nothing was changed |
+| "No network after 10 minutes" | A scheduled run started while the computer was offline, and the network never came back. Nothing was changed, and the next run tries again |
+| "No network: … didn't answer" | The computer was offline when you started the run, or started a preview. Check your connection, then run it again. Nothing was changed |
+| "… no network connection to wait for" | An unattended run found no network connection at all, only loopback. That happens in a container with networking off, or a sandbox. Nothing was changed |
 | No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes |
 | "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and tries again tomorrow |
 | "Claude isn't signed in" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |

@@ -237,7 +237,7 @@ rolecrawl is a tool you run for your own job search, not a service.
 
 - **It never applies for you.** You choose every role it drafts for, and you read every CV and cover letter before you send it.
 - **Claude can be wrong.** A review, a company's research or a draft can misread an advert or a page. The checks catch claims missing from your evidence, but they never replace reading.
-- **What it claims is yours.** Drafts are built only from your own `Evidence.md` and master CV. The claim check fails any number or tool missing from them.
+- **What it claims is yours.** Drafts are built only from your own `Evidence.md` and master CV. The claim check fails any number or tool missing from them. The one exception is a letter quoting the employer's own figure, which is a warning to reread.
 - **The sources' terms are yours to keep.** It's built to read job boards politely and within the terms they publish (see [Data sources and terms](#data-sources-and-terms)). If a source changes its terms, they win.
 - **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and keep your vault private.
 - **No warranty,** as the [MIT licence](LICENCE) says.

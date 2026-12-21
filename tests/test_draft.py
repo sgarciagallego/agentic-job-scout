@@ -172,6 +172,17 @@ class WholeDraft(unittest.TestCase):
         second = [a for a in self.asked if a.startswith("letter")][1]
         self.assertIn("The last draft failed these checks:\n- Cover letter: asks about location", second)
 
+    def test_an_adverts_number_in_the_cv_redrafts_it_and_one_the_letter_quotes_never_does(self) -> None:
+        cv_fail = "CV: number 47 comes only from the advert, so it is the employer's, not yours: remove it"
+        letter_warn = "Cover letter: number 300 comes only from the advert: reread that this sentence quotes"
+        out = self.run_draft([([cv_fail], [letter_warn]), ([], [letter_warn])])
+        self.assertTrue(out.ok)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "cv", "coverage"])
+        second_cv = [a for a in self.asked if a.startswith("cv")][1]
+        self.assertIn(f"The last draft failed these checks:\n- {cv_fail}", second_cv)
+        self.assertNotIn("number 300", second_cv)
+        self.assertIn("every check passed, with 1 to reread", (self.folder / "Application.md").read_text())
+
     def test_a_coverage_reading_that_leaves_a_want_out_never_redrafts_the_letter(self) -> None:
         def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
             if schema is draft.COVERAGE_SCHEMA:

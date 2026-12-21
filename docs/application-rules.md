@@ -48,7 +48,8 @@ A draft is also checked for two things only a new letter needs:
 
 Then the claim check, which `./rolecrawl check --claims "<Company>"` also runs on its own:
 
-- **Numbers:** every number must appear in `Evidence.md`, the master CV or the role's `Ad` note. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May"), phone numbers and WCAG versions. Numbers written as words ("seven sites") are not checked.
+- **Numbers:** every number must appear in `Evidence.md` or the master CV. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May"), phone numbers and WCAG versions. Numbers written as words ("seven sites") are not checked.
+- **Numbers from the advert:** a number found only in the role's `Ad` note is the employer's figure, never yours. On the CV it fails, since every line there is about you. In the cover letter it fails when its sentence says "I", "me" or "my". In any other sentence of the letter it is a warning to reread, such as "your 300 staff". A warning never fails the draft or starts a new one.
 - **Tools:** every technology named must be in `Evidence.md` or the master CV, outside "Known gaps". Sentences that admit a gap ("I haven't used Express") are fine.
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 

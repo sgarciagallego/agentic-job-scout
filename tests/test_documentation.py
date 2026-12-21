@@ -330,14 +330,19 @@ def command_options() -> dict[str, set[str]]:
     return out
 
 
-def reference_commands() -> dict[str, set[str]]:
-    """Each command docs/reference.md's Commands table names, with the options its rows give."""
+def reference_commands(deprecated: bool = False) -> dict[str, set[str]]:
+    """Each command docs/reference.md's Commands table names, with the options its rows give.
+
+    With `deprecated`, the commands in its "Deprecated commands" table instead, which the Commands table leaves out.
+    """
     text = (DOCS / "reference.md").read_text(encoding="utf-8")
-    section = text.split("## Commands", 1)[1].split("\n## ", 1)[0]
+    parts = text.split("## Commands", 1)[1].split("\n## ", 1)[0].split("\n### ")
+    section = "\n".join(p for p in parts if p.startswith("Deprecated commands") == deprecated)
     out: dict[str, set[str]] = {}
     for row in section.splitlines():
         if m := re.match(r"\|\s*`\./rolecrawl (\w+)", row):
-            out.setdefault(m.group(1), set()).update(re.findall(r"(--[a-z][a-z-]*)", row))
+            typed = row.split("|")[1] if deprecated else row  # the other cells name what replaces it
+            out.setdefault(m.group(1), set()).update(re.findall(r"(--[a-z][a-z-]*)", typed))
     return out
 
 
@@ -345,13 +350,33 @@ class CommandsInReference(unittest.TestCase):
     """Every command and option in --help appears in docs/reference.md, and every one there exists."""
 
     def test_every_command_has_a_row_and_every_row_names_a_command(self) -> None:
-        self.assertEqual(sorted(reference_commands()), sorted(command_options()))
+        from rolecrawl.cli import DEPRECATED
+
+        self.assertEqual(sorted(reference_commands()), sorted(command_options().keys() - DEPRECATED.keys()))
 
     def test_every_option_is_documented_and_every_documented_option_exists(self) -> None:
-        documented, actual = reference_commands(), command_options()
+        documented, actual = reference_commands() | reference_commands(deprecated=True), command_options()
         for name, options in actual.items():
             with self.subTest(command=name):
                 self.assertEqual(sorted(documented.get(name, set()) - {"--no-color"}), sorted(options))
+
+    def test_every_deprecated_command_has_one_row_with_its_replacement_and_when_it_goes(self) -> None:
+        # clig.dev, Future-proofing: say what to type instead. Releases and CI: the next major release removes it.
+        from rolecrawl.cli import COMMANDS, DEPRECATED, version
+
+        self.assertEqual(sorted(reference_commands(deprecated=True)), sorted(DEPRECATED))
+        table = reference_section("Commands").split("\n### Deprecated commands", 1)[-1].split("\n### ", 1)[0]
+        options = command_options()
+        for name, (instead, removed) in DEPRECATED.items():
+            with self.subTest(command=name):
+                self.assertIn(name, COMMANDS)  # it still runs
+                rows = [r for r in table.splitlines() if r.startswith(f"| `./rolecrawl {name}")]
+                self.assertEqual(len(rows), 1, rows)
+                self.assertIn(f"`./rolecrawl {instead}", rows[0])
+                self.assertIn(f"| {removed} |", rows[0])
+                command, *flags = instead.split()
+                self.assertLessEqual(set(flags), options[command])  # the replacement exists
+                self.assertEqual(int(removed.split(".")[0]), int(version().split(".")[0]) + 1)  # next major
 
 
 def add_options() -> set[str]:

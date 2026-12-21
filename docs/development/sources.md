@@ -31,6 +31,12 @@ For a source not listed here, look for a readable form before falling back to HT
 | Claude Code, hooks | <https://code.claude.com/docs/en/hooks.md> | <https://code.claude.com/docs/en/hooks> | 2026-12-21 |
 | Claude Code, best practices | <https://code.claude.com/docs/en/best-practices.md> | <https://code.claude.com/docs/en/best-practices> | 2026-12-21 |
 | Claude Code, GitHub Actions | <https://code.claude.com/docs/en/github-actions.md> | <https://code.claude.com/docs/en/github-actions> | 2026-12-21 |
+| Claude Code, CLI reference (`--tools`, `--max-turns`, `--max-budget-usd`) | <https://code.claude.com/docs/en/cli-reference.md> | <https://code.claude.com/docs/en/cli-reference> | 2026-12-21 |
+| Claude Code, permissions (`WebFetch(domain:…)`, `dontAsk`) | <https://code.claude.com/docs/en/permissions.md> | <https://code.claude.com/docs/en/permissions> | 2026-12-21 |
+| Anthropic API, web fetch tool | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool.md> | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool> | 2026-12-21 |
+| Anthropic API, web search tool | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool.md> | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool> | 2026-12-21 |
+| Obsidian help, HTML content, embeds and external images | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/HTML%20content.md>, and `Embed web pages.md`, `Basic formatting syntax.md` in the same folder | <https://obsidian.md/help/Editing+and+formatting/HTML+content> | 2026-12-21 |
+| Dataview, default settings (JavaScript queries off) | <https://raw.githubusercontent.com/blacksmithgu/obsidian-dataview/master/src/settings.ts> | <https://blacksmithgu.github.io/obsidian-dataview/> | 2026-12-21 |
 | Agent Skills specification | <https://agentskills.io/specification.md> (index: <https://agentskills.io/llms.txt>) | <https://agentskills.io/specification> | 2026-12-21 |
 | Codex, skills | <https://developers.openai.com/codex/skills.md> | <https://developers.openai.com/codex/skills> | 2026-12-21 |
 | Codex, AGENTS.md | <https://developers.openai.com/codex/guides/agents-md.md> | <https://developers.openai.com/codex/guides/agents-md> | 2026-12-21 |

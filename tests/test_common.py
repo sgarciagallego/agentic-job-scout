@@ -69,12 +69,18 @@ class Cleaning(unittest.TestCase):
         self.assertEqual(clean(raw), "Build with React.\nReact")
 
     def test_only_web_urls_are_fetched(self) -> None:
+        from rolecrawl import common
         from rolecrawl.common import get
 
-        with mock.patch("urllib.request.urlopen") as opened:
-            self.assertIsNone(get("file:///etc/passwd"))  # a link on a careers page must never read a local file
-            self.assertIsNone(get("ftp://example.com/jobs"))
-            opened.assert_not_called()
+        with (
+            mock.patch("urllib.request.urlopen") as system,
+            mock.patch.object(common.OPENER, "open") as guarded,
+        ):
+            for polite in (True, False):
+                self.assertIsNone(get("file:///etc/passwd", polite=polite))  # a careers page link never reads a file
+                self.assertIsNone(get("ftp://example.com/jobs", polite=polite))
+            system.assert_not_called()
+            guarded.assert_not_called()
 
     def test_key_ignores_location_words(self) -> None:
         self.assertEqual(

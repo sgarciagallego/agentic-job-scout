@@ -213,7 +213,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - requests to one site are spaced out, more where a site asks (Lever, one a second)
   - a site that answers "too many requests" is given the time it asks for, once, then left until the next run
   - the job feeds are read at most every six hours, inside what each publishes (Remotive: four calls a day)
-  - only public addresses are read, over `http` or `https`, so a link or a redirect cannot reach a device on your home network
+  - only public addresses are read, over `http` or `https`: a link or a redirect cannot reach a private or local address, such as your router's
   - a proxy set in `http_proxy` or `https_proxy` is not used for these reads
   - an answer over 50 MB is cut off and treated as no answer
 

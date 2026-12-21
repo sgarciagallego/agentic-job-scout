@@ -260,7 +260,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A role was rejected but should be reviewed again | See [Review a role again](#review-a-role-again) |
 | Pills show no colour in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings |
 | The log says "Refused to connect to …: it resolves to an address that is not public" | rolecrawl reads only public addresses. That site, or a redirect from it, named an address on a private or local network, so nothing was fetched. A careers page on your own network cannot go on your watchlist |
-| The log says "Refused a redirect from … to an address that is not http or https" | A site sent rolecrawl to another kind of address, such as `ftp` or `file`. Nothing was fetched from it |
+| The log says "Refused a redirect from … to an address that is not http or https" | A site sent rolecrawl to an `ftp` address. Nothing was fetched from it. Other kinds, such as `file`, are refused without this line |
 | The log says "Stopped reading …: its answer is over 50 MB" | The page was too large to be an advert or a job board, so it was treated as no answer |
 | A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: see [Add a company or a careers page](#add-a-company-or-a-careers-page) |
 | `./rolecrawl discover`, or `discover.log`, says it could not download the employer registry, or needs git | Discovery downloads the registry with git about once a week. Install git if it names it, and check the internet connection. A run still collects from the companies you have, and discovery tries again on the next run |

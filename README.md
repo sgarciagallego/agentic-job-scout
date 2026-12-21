@@ -213,6 +213,9 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - requests to one site are spaced out, more where a site asks (Lever, one a second)
   - a site that answers "too many requests" is given the time it asks for, once, then left until the next run
   - the job feeds are read at most every six hours, inside what each publishes (Remotive: four calls a day)
+  - only public addresses are read, over `http` or `https`, so a link or a redirect cannot reach a device on your home network
+  - a proxy set in `http_proxy` or `https_proxy` is not used for these reads
+  - an answer over 50 MB is cut off and treated as no answer
 
   The limits are in `data/hosts.toml`. Remotive's robots.txt covers its API, which it publishes for others to use under [Remotive's API terms](https://github.com/remotive-com/remote-jobs-api). So that path is read under those terms. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped.
 - **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. Himalayas, Remotive, RemoteOK and Jobicy ask for that.

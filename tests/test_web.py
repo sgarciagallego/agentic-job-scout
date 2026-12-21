@@ -1,11 +1,17 @@
-"""Tests for how the pipeline reads other websites: who it says it is, robots.txt, pacing and rate limits."""
+"""Tests for how the pipeline reads other websites: who it says it is, robots.txt, pacing, rate limits,
+the public addresses it may connect to and how much it reads."""
 
 from __future__ import annotations
 
 import io
+import ipaddress
+import json
+import socket
+import ssl
 import time
 import unittest
 import urllib.error
+import urllib.request
 from typing import Any
 from unittest import mock
 
@@ -15,7 +21,7 @@ from rolecrawl import common
 def answer(body: str = "ok", status: int = 200) -> Any:
     resp = mock.MagicMock()
     resp.__enter__.return_value = resp
-    resp.read.return_value = body.encode()
+    resp.read.side_effect = io.BytesIO(body.encode()).read
     resp.status = status
     return resp
 
@@ -36,7 +42,8 @@ class Robots(unittest.TestCase):
             return answer("page")
 
         self.fetched: list[Any] = []
-        return mock.patch("urllib.request.urlopen", side_effect=opener)
+        self.opener = opener
+        return mock.patch.object(common.OPENER, "open", side_effect=opener)
 
     def test_every_request_says_it_is_rolecrawl_with_a_link_to_the_project(self) -> None:
         with self.robots():
@@ -63,8 +70,11 @@ class Robots(unittest.TestCase):
             self.assertIsNone(common.get("https://remotive.com/api/other"))
 
     def test_your_own_addresses_skip_robots_and_pacing(self) -> None:
-        with self.robots("User-agent: *\nDisallow: /\n"):
+        guarded_patch = self.robots("User-agent: *\nDisallow: /\n")
+        with guarded_patch as guarded, mock.patch("urllib.request.urlopen", side_effect=self.opener) as system:
             self.assertEqual(common.get("https://hooks.example/notify", polite=False), "page")
+        system.assert_called_once()
+        guarded.assert_not_called()
 
     def test_requests_to_one_site_are_spaced_by_its_crawl_delay(self) -> None:
         with self.robots("User-agent: *\nCrawl-delay: 1\n"), mock.patch("time.sleep") as slept:
@@ -84,21 +94,21 @@ class RateLimits(unittest.TestCase):
 
     def test_too_many_requests_waits_as_asked_once_then_tries_again(self) -> None:
         calls = [self.busy("2"), answer("page")]
-        with mock.patch("urllib.request.urlopen", side_effect=calls), mock.patch("time.sleep") as slept:
+        with mock.patch.object(common.OPENER, "open", side_effect=calls), mock.patch("time.sleep") as slept:
             self.assertEqual(common.get("https://busy.example/x"), "page")
         self.assertIn(mock.call(2), slept.call_args_list)
 
     def test_a_retry_after_of_zero_asks_again_at_once(self) -> None:
         calls = [self.busy("0"), answer("page")]
-        with mock.patch("urllib.request.urlopen", side_effect=calls), mock.patch("time.sleep") as slept:
+        with mock.patch.object(common.OPENER, "open", side_effect=calls), mock.patch("time.sleep") as slept:
             self.assertEqual(common.get("https://busy.example/x"), "page")
         self.assertIn(mock.call(0), slept.call_args_list)
 
     def test_a_long_wait_or_a_second_refusal_leaves_the_site_for_next_time(self) -> None:
-        with mock.patch("urllib.request.urlopen", side_effect=[self.busy("600")]), mock.patch("time.sleep"):
+        with mock.patch.object(common.OPENER, "open", side_effect=[self.busy("600")]), mock.patch("time.sleep"):
             self.assertIsNone(common.get("https://busy.example/x"))
         with (
-            mock.patch("urllib.request.urlopen", side_effect=[self.busy("1"), self.busy("1")]),
+            mock.patch.object(common.OPENER, "open", side_effect=[self.busy("1"), self.busy("1")]),
             mock.patch("time.sleep"),
         ):
             self.assertIsNone(common.get("https://busy.example/x"))
@@ -117,3 +127,364 @@ class Feeds(unittest.TestCase):
             self.assertFalse(collect.feeds_due())
             saved["feeds.json"] = {"read": time.time() - 7 * 3600}
             self.assertTrue(collect.feeds_due())
+
+
+SMALL_LIMIT = 16 * 1024  # MAX_BODY in these tests, so none of them holds more than a few hundred kilobytes
+CEILING = 1024 * 1024  # a fake endless body refuses to serve more than this
+
+
+class Stream(io.RawIOBase):
+    """A server's side of a connection: `head`, then `body`, then `endless` bytes of padding when asked for."""
+
+    def __init__(self, head: bytes, body: bytes = b"", endless: bool = False) -> None:
+        self.data = io.BytesIO(head + body)
+        self.endless = endless
+        self.served = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        n = self.data.readinto(buffer)
+        if not n and self.endless:
+            if self.served > CEILING:
+                raise AssertionError(f"read past {CEILING} bytes: the body is not being cut off")
+            buffer[:] = b"x" * len(buffer)
+            n = len(buffer)
+        self.served += n
+        return n
+
+
+class FakeNet:
+    """The network as the tests see it: a resolver answering from `names`, and sockets served from `pages`.
+
+    `names` maps a host to its addresses, or to a list of answers given in turn. `pages` maps "host/path" to
+    (status, headers, body). Nothing here opens a real socket or asks a real resolver.
+    """
+
+    def __init__(self, names: dict[str, Any], pages: dict[str, tuple[int, dict[str, str], bytes]]) -> None:
+        self.names = names
+        self.pages = pages
+        self.looked_up: list[str] = []
+        self.connected: list[str] = []
+        self.streams: list[Stream] = []
+        self.endless = False
+
+    def getaddrinfo(self, host: str, port: int, *_: Any) -> list[Any]:
+        self.looked_up.append(host)
+        try:
+            answer: Any = [str(ipaddress.ip_address(host))]
+        except ValueError:
+            answer = self.names[host]
+        if answer and isinstance(answer[0], list):  # answers given in turn
+            answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        return [
+            (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in answer
+        ]
+
+    def socket(self, *_: Any) -> Any:
+        net = self
+
+        class Sock:
+            sent = b""
+
+            def settimeout(self, _t: Any) -> None:
+                pass
+
+            def setsockopt(self, *_: Any) -> None:
+                pass
+
+            def connect(self, sockaddr: Any) -> None:
+                net.connected.append(sockaddr[0])
+
+            def sendall(self, data: bytes) -> None:
+                self.sent += data
+
+            def makefile(self, *_: Any) -> Any:
+                lines = self.sent.decode().split("\r\n")
+                path = lines[0].split()[1]
+                host = next(h.split(":", 1)[1].strip() for h in lines if h.lower().startswith("host:"))
+                status, headers, body = net.pages.get(f"{host}{path}", (404, {}, b""))
+                head = f"HTTP/1.1 {status} X\r\n" + "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+                if net.endless:
+                    head += "Connection: close\r\n\r\n"  # no length: read until the server stops
+                else:
+                    head += f"Content-Length: {len(body)}\r\n\r\n"
+                stream = Stream(head.encode(), body, endless=net.endless)
+                net.streams.append(stream)
+                return io.BufferedReader(stream)
+
+            def close(self) -> None:
+                pass
+
+        return Sock()
+
+    def __enter__(self) -> FakeNet:
+        self.patches = [
+            mock.patch("socket.getaddrinfo", side_effect=self.getaddrinfo),
+            mock.patch("socket.socket", side_effect=self.socket),
+            mock.patch("socket.create_connection", side_effect=AssertionError("a second lookup")),
+            mock.patch("time.sleep"),
+        ]
+        for p in self.patches:
+            p.start()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        for p in reversed(self.patches):
+            p.stop()
+
+
+PUBLIC = "93.184.215.14"
+NOT_PUBLIC = {
+    "loopback": ["127.0.0.1", "::1"],
+    "private": ["10.0.0.1", "172.16.0.1", "192.168.1.1", "fc00::1"],
+    "link-local, cloud metadata included": ["169.254.169.254", "fe80::1", "fd00:ec2::254"],
+    "shared": ["100.64.0.1"],
+    "multicast": ["224.0.0.1", "ff02::1", "ff0e::1"],
+    "unspecified": ["0.0.0.0", "::"],  # noqa: S104 - an address the test expects refused
+    "reserved": ["240.0.0.1", "255.255.255.255", "::7f00:1", "fec0::1"],
+    "documentation": ["192.0.2.1", "2001:db8::1"],
+    "NAT64": ["64:ff9b::a9fe:a9fe", "64:ff9b:1::a00:1"],
+    "6to4": ["2002:c0a8:101::1"],
+    "IPv4-mapped IPv6": ["::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254"],
+}
+
+
+def page(body: str = "page", status: int = 200, **headers: str) -> tuple[int, dict[str, str], bytes]:
+    return status, headers, body.encode()
+
+
+class PublicAddressesOnly(unittest.TestCase):
+    """Every read of another site connects only to public addresses, over http or https (decision 0008)."""
+
+    def setUp(self) -> None:
+        common._robots.clear()
+        common._next_slot.clear()
+        self.addCleanup(common._robots.clear)
+        self.addCleanup(common._next_slot.clear)
+        for origin in ("http://jobs.example", "https://jobs.example", "http://inside.example", "http://hops.example"):
+            common._robots[origin] = (None, 0.0)
+        self.enterContext(mock.patch.object(common._log, "disabled", True))  # each refusal logs a warning
+
+    def test_a_fetch_to_a_private_loopback_or_special_address_is_refused(self) -> None:
+        for kind, addresses in NOT_PUBLIC.items():
+            for ip in addresses:
+                with self.subTest(kind=kind, ip=ip), FakeNet({"jobs.example": [ip]}, {"jobs.example/": page()}) as net:
+                    self.assertIsNone(common.get("http://jobs.example/"))
+                    self.assertEqual(net.connected, [])
+                    self.assertFalse(common.is_public(ip))
+
+    def test_an_address_typed_into_the_url_is_refused_the_same_way(self) -> None:
+        for url in ("http://127.0.0.1/", "http://[::ffff:127.0.0.1]/", "http://[fe80::1]/", "http://169.254.169.254/"):
+            host = url.split("/")[2]
+            common._robots[f"http://{host}"] = (None, 0.0)
+            with self.subTest(url=url), FakeNet({}, {f"{host}/": page()}) as net:
+                self.assertIsNone(common.get(url))
+                self.assertEqual(net.connected, [])
+
+    def test_a_public_address_is_read_as_before(self) -> None:
+        for ip in (PUBLIC, "2606:2800:21f:cb07:6820:80da:af6b:8b2c"):
+            with self.subTest(ip=ip), FakeNet({"jobs.example": [ip]}, {"jobs.example/": page("advert")}) as net:
+                self.assertEqual(common.get("http://jobs.example/"), "advert")
+                self.assertEqual(net.connected, [ip])
+
+    def test_a_name_with_one_public_and_one_private_address_is_refused(self) -> None:
+        with FakeNet({"jobs.example": [PUBLIC, "192.168.1.1"]}, {"jobs.example/": page()}) as net:
+            self.assertIsNone(common.get("http://jobs.example/"))
+        self.assertEqual(net.connected, [])
+
+    def test_a_name_that_answers_differently_the_second_time_still_reaches_the_checked_address(self) -> None:
+        rebinding = {"jobs.example": [[PUBLIC], ["127.0.0.1"]]}  # public when checked, loopback after
+        with FakeNet(rebinding, {"jobs.example/": page("advert")}) as net:
+            self.assertEqual(common.get("http://jobs.example/"), "advert")
+        self.assertEqual(net.connected, [PUBLIC])
+        self.assertEqual(net.looked_up, ["jobs.example"])  # looked up once, so nothing can answer again
+
+    def test_a_redirect_to_a_private_address_is_refused(self) -> None:
+        names = {"jobs.example": [PUBLIC], "inside.example": ["192.168.1.1"]}
+        for target in ("http://inside.example/admin", "http://127.0.0.1/", "http://[::ffff:10.0.0.1]/"):
+            pages = {"jobs.example/": page("", 302, Location=target), "inside.example/admin": page("router")}
+            with self.subTest(target=target), FakeNet(names, pages) as net:
+                self.assertIsNone(common.get("http://jobs.example/"))
+                self.assertEqual(net.connected, [PUBLIC])
+
+    def test_a_redirect_to_a_scheme_other_than_http_or_https_is_refused(self) -> None:
+        for target in ("file:///etc/passwd", "ftp://jobs.example/jobs", "data:text/plain,hello", "gopher://x/"):
+            pages = {"jobs.example/": page("", 302, Location=target)}
+            with (
+                self.subTest(target=target),
+                FakeNet({"jobs.example": [PUBLIC]}, pages) as net,
+                mock.patch.object(urllib.request.FTPHandler, "ftp_open", create=True) as ftp,
+                mock.patch.object(urllib.request.FileHandler, "file_open", create=True) as local,
+                mock.patch.object(urllib.request.DataHandler, "data_open", create=True) as data,
+            ):
+                self.assertIsNone(common.get("http://jobs.example/"))
+                self.assertEqual(net.connected, [PUBLIC])
+            for handler in (ftp, local, data):
+                handler.assert_not_called()
+
+    def test_five_redirects_are_followed_and_a_sixth_is_refused(self) -> None:
+        def chain(hops: int) -> dict[str, tuple[int, dict[str, str], bytes]]:
+            pages = {f"hops.example/{n}": page("", 302, Location=f"/{n + 1}") for n in range(hops)}
+            pages[f"hops.example/{hops}"] = page("the end")
+            return pages
+
+        with FakeNet({"hops.example": [PUBLIC]}, chain(5)):
+            self.assertEqual(common.get("http://hops.example/0"), "the end")
+        with FakeNet({"hops.example": [PUBLIC]}, chain(6)) as net:
+            self.assertIsNone(common.get("http://hops.example/0"))
+        self.assertEqual(len(net.connected), 6)  # the first request and five redirects, never the sixth
+
+    def test_a_redirects_own_body_is_never_read_in_full(self) -> None:
+        pages = {"jobs.example/": page("", 302, Location="/next"), "jobs.example/next": page("x")}
+        with mock.patch.object(common, "MAX_BODY", SMALL_LIMIT), FakeNet({"jobs.example": [PUBLIC]}, pages) as net:
+            net.endless = True  # every answer sends padding for as long as it is read
+            self.assertIsNone(common.get("http://jobs.example/"))  # the page after it is too large
+        self.assertLess(net.streams[0].served, 64 * 1024)  # the redirect's own body: its buffered head only
+        self.assertLessEqual(net.streams[1].served, SMALL_LIMIT + common.READ_CHUNK + 64 * 1024)
+
+    def test_a_proxy_in_the_environment_is_not_used(self) -> None:
+        proxies = {"http_proxy": "http://10.0.0.9:3128", "https_proxy": "http://10.0.0.9:3128", "no_proxy": ""}
+        with (
+            mock.patch.dict("os.environ", proxies),
+            FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert")}) as net,
+        ):
+            self.assertEqual(common.get("http://jobs.example/"), "advert")
+        self.assertEqual(net.connected, [PUBLIC])
+        kinds = (
+            urllib.request.ProxyHandler,
+            urllib.request.FTPHandler,
+            urllib.request.FileHandler,
+            urllib.request.DataHandler,
+        )
+        for opener in (common.OPENER, common.NO_REDIRECT_OPENER):
+            self.assertFalse([h for h in vars(opener)["handlers"] if isinstance(h, kinds)])
+
+    def test_https_still_checks_the_certificate_against_the_host_name(self) -> None:
+        wrapped: list[tuple[Any, str]] = []
+
+        def wrap(context: ssl.SSLContext, sock: Any, server_hostname: str = "", **_: Any) -> Any:
+            wrapped.append((context, server_hostname))
+            return sock
+
+        with (
+            FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert")}) as net,
+            mock.patch.object(ssl.SSLContext, "wrap_socket", autospec=True, side_effect=wrap),
+        ):
+            self.assertEqual(common.get("https://jobs.example/"), "advert")
+        self.assertEqual(net.connected, [PUBLIC])
+        context, name = wrapped[0]
+        self.assertEqual(name, "jobs.example")
+        self.assertTrue(context.check_hostname)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+
+    def test_robots_txt_is_read_through_the_guarded_opener(self) -> None:
+        common._robots.clear()
+        with FakeNet({"inside.example": ["192.168.1.1"]}, {"inside.example/robots.txt": page("")}) as net:
+            self.assertIsNone(common.get("http://inside.example/jobs"))  # unreachable robots.txt: nothing allowed
+        self.assertEqual(net.connected, [])
+
+    def test_a_status_check_sees_a_redirect_and_refuses_a_private_address(self) -> None:
+        from rolecrawl import direct
+
+        names = {"jobs.example": [PUBLIC], "inside.example": ["10.0.0.1"]}
+        pages = {"jobs.example/acme": page("", 302, Location="http://inside.example/")}
+        with FakeNet(names, pages) as net:
+            self.assertEqual(direct.status("http://jobs.example/acme"), 302)
+            self.assertIsNone(direct.status("http://inside.example/acme"))
+        self.assertEqual(net.connected, [PUBLIC])
+
+    def test_your_own_addresses_use_the_system_opener_and_neither_guarded_one(self) -> None:
+        with (
+            mock.patch("urllib.request.urlopen", return_value=answer("ok")) as system,
+            mock.patch.object(common.OPENER, "open") as guarded,
+            mock.patch.object(common.NO_REDIRECT_OPENER, "open") as unredirected,
+        ):
+            self.assertEqual(common.get("http://192.168.1.5/notify", polite=False), "ok")
+        system.assert_called_once()
+        guarded.assert_not_called()
+        unredirected.assert_not_called()
+
+
+class GuardedConnections(unittest.TestCase):
+    """CPython opens a connection's socket through `_create_connection`, a private name: this pins the guard."""
+
+    def setUp(self) -> None:
+        self.enterContext(mock.patch.object(common._log, "disabled", True))
+
+    def test_both_connections_open_their_socket_only_through_the_check(self) -> None:
+        for kind in (common.GuardedHTTPConnection, common.GuardedHTTPSConnection):
+            with (
+                self.subTest(kind=kind.__name__),
+                FakeNet({"inside.example": ["127.0.0.1"]}, {}) as net,
+                self.assertRaises(common.NotPublicError),
+            ):
+                kind("inside.example").connect()
+            self.assertEqual(net.connected, [])
+            self.assertEqual(net.looked_up, ["inside.example"])
+
+
+class BodySize(unittest.TestCase):
+    """A body over MAX_BODY is cut off and is no answer, so one page cannot fill the memory."""
+
+    def setUp(self) -> None:
+        common._robots.clear()
+        common._robots["http://jobs.example"] = (None, 0.0)
+        self.addCleanup(common._robots.clear)
+        self.enterContext(mock.patch.object(common._log, "disabled", True))
+
+    def test_a_body_over_the_limit_is_cut_off_and_is_no_answer(self) -> None:
+        with (
+            mock.patch.object(common, "MAX_BODY", SMALL_LIMIT),
+            FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("x")}) as net,
+        ):
+            net.endless = True
+            self.assertIsNone(common.get("http://jobs.example/"))
+        # Read a chunk at a time and stopped within one chunk of the limit (plus the buffered head).
+        self.assertLessEqual(net.streams[0].served, SMALL_LIMIT + common.READ_CHUNK + 64 * 1024)
+
+    def test_a_body_just_over_the_limit_is_no_answer_and_one_at_it_is_read(self) -> None:
+        with mock.patch.object(common, "MAX_BODY", SMALL_LIMIT):
+            for size, expected in ((common.MAX_BODY, True), (common.MAX_BODY + 1, False)):
+                pages = {"jobs.example/": page("x" * size)}
+                with self.subTest(size=size), FakeNet({"jobs.example": [PUBLIC]}, pages):
+                    self.assertEqual(common.get("http://jobs.example/") is not None, expected)
+
+    def test_a_large_board_under_the_limit_reads_as_before(self) -> None:
+        advert = {"title": "Frontend Engineer", "content": "<p>" + "Build accessible interfaces. " * 400 + "</p>"}
+        board = {"jobs": [dict(advert, id=n) for n in range(150)]}  # about 2 MB, read in many chunks
+        body = json.dumps(board)
+        with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/jobs": (200, {}, body.encode())}):
+            self.assertEqual(common.get_json("http://jobs.example/jobs"), board)
+
+
+class RefusalLog(unittest.TestCase):
+    """A refusal is logged by host alone: an address's path or query can hold something personal."""
+
+    def setUp(self) -> None:
+        common._robots.clear()
+        common._robots["http://jobs.example"] = (None, 0.0)
+        self.addCleanup(common._robots.clear)
+
+    def test_a_refused_address_is_logged_by_its_host_without_its_path(self) -> None:
+        url = "http://jobs.example/apply/jane-doe?email=jane%40example.org"
+        with FakeNet({"jobs.example": ["192.168.1.1"]}, {}), self.assertLogs("rolecrawl.common", "WARNING") as logged:
+            self.assertIsNone(common.get(url))
+        self.assertEqual(
+            logged.output,
+            [
+                "WARNING:rolecrawl.common:Refused to connect to jobs.example: it resolves to an address that is not public"
+            ],
+        )
+
+    def test_a_body_cut_off_is_logged_by_its_host_without_its_path(self) -> None:
+        with (
+            mock.patch.object(common, "MAX_BODY", 1024 * 1024),
+            FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/apply/jane-doe": page("x" * (1024 * 1024 + 1))}),
+            self.assertLogs("rolecrawl.common", "WARNING") as logged,
+        ):
+            self.assertIsNone(common.get("http://jobs.example/apply/jane-doe"))
+        self.assertEqual(
+            logged.output, ["WARNING:rolecrawl.common:Stopped reading jobs.example: its answer is over 1 MB"]
+        )

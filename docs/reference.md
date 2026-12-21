@@ -293,6 +293,7 @@ rolecrawl/                 a clone of the repository
 | `ROLECRAWL_CONFIG` | A settings file to use in place of `config.toml`. The tests use it to read `tests/config.toml` |
 | `ROLECRAWL_DEBUG` | Set to anything: a crash shows its full traceback on screen instead of writing a crash report |
 | `ROLECRAWL_NO_ALERTS` | Set to anything: no desktop notification, nothing sent to `notify_url` and no `heartbeat_url` fetch. The tests set it |
+| `http_proxy`, `https_proxy` | Not used to read other sites: those reads connect directly, and only to public addresses. Only `notify_url` and `heartbeat_url` go through them |
 | `NO_COLOR`, `FORCE_COLOR` | Turn colour off, or keep it on when output goes somewhere other than a terminal ([Commands](#commands)) |
 | `TERM` | `dumb` turns colour off |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |

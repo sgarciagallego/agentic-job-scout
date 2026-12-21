@@ -47,7 +47,7 @@ A part a source leaves out, such as a city, a work setup or a currency, is left 
 
 Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note's `posted` stays empty.
 
-Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review.
+Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach your home network. An answer over 50 MB is cut off, and a proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review.
 
 ## 2. Gate
 

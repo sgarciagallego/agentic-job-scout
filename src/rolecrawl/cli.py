@@ -11,7 +11,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import ui
+from . import names, ui
 
 # command: (module, function, what it does); {program} is what to type to run rolecrawl
 COMMANDS: dict[str, tuple[str, str, str]] = {
@@ -35,7 +35,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
 DEPRECATED: dict[str, tuple[str, str]] = {
-    "claims": ("check --claims", "5.0.0"),
+    "claims": (f"check {names.CLAIMS_OPTION}", "5.0.0"),
 }
 
 

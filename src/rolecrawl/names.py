@@ -59,6 +59,7 @@ DRAFT_OPTION = "--draft"  # add's option for the same: the role is added at Gene
 COMPANY_OPTION = "--company"  # the card's title
 TEXT_OPTION = "--text"  # the card's body
 DRY_RUN = "--dry-run"  # the rules only, writing nothing: on the command line only
+CLAIMS_OPTION = "--claims"  # check's option for the claim check alone, which the deprecated `claims` also runs
 WHY_FAILED = Field("why_failed")  # the watcher's reason, at Add failed
 ADDED_LINK = Field("added")  # the watcher's link to the role, at Added
 
@@ -180,6 +181,13 @@ NAMES = (
     ),
     Name("Draft the CV and cover letter", f"Drag the card to {GENERATE}", '`{program} draft "<Company>"`', "draft"),
     Name("Bring back an archived role", NOT_ON_BOARD, '`{program} restore "<Company>"`', "restore"),
+    Name(
+        "Check only an application's claims",
+        NOT_ON_BOARD,
+        f'`{{program}} check {CLAIMS_OPTION} "<Company>"`',
+        "check",
+        CLAIMS_OPTION,
+    ),
 )
 
 # Every other option of every command, which the board has no way to do: each is in no row above.
@@ -192,7 +200,5 @@ COMMAND_LINE_ONLY = {
     "migrate": ("--apply",),
 }
 
-# A deprecated alias, such as `claims` for `check --claims` (decision 0009), would go in a table of its own here:
-# DEPRECATED = {"claims": ("check --claims", "5.0.0")}, the old name, what to type instead and the version that
-# removes it. cli.py would read it to leave the alias off its command list and print the warning, and the test of
-# retired names would spare the old name beside the word "deprecated".
+# Deprecated aliases, such as `claims` for `check --claims`, stay in cli.DEPRECATED: one home and one use, read by
+# cli.py and by the tests, which hold the reference's Deprecated commands table to it.

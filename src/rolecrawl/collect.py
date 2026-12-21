@@ -601,8 +601,8 @@ def board(entry: dict[str, str]) -> list[Job]:
     if ats == "careers":
         return careers_page(s, entry.get("name", ""))
     if ats in READERS and not slug_ok(entry):
-        log.warning("skipped the %s board %r: its name holds characters no %s address can", ats, s, ats)
-        raise ValueError(f"{ats} board {s!r} has a name its ATS could never have")
+        log.warning("skipped the %s job board %r: its name holds characters no %s address can", ats, s, ats)
+        raise ValueError(f"{ats} job board {s!r} has a name its ATS could never have")
     read = READERS.get(ats)
     return read(s) if read else []
 

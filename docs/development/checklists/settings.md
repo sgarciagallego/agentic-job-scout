@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: settings and migration
 
-Use this for a new or changed setting, a change to what `./rolecrawl init` asks, or anything that changes how saved settings, data or notes are laid out. A new setting is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
+Use this for a new or changed setting, or a change to what `./rolecrawl init` asks. Use it too for anything that changes how saved settings, data or notes are laid out. A new setting is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
 
 ## A new setting
 
@@ -13,18 +13,18 @@ Use this for a new or changed setting, a change to what `./rolecrawl init` asks,
   Source: project rule, [Terminal output and prompts](../terminal-output.md#running-setup-again).
 - [ ] **It is named as a `snake_case` noun, with the unit when there is one:** `office_days_max`, `keep_run_files_days`.
   Source: project convention, AGENTS.md's Conventions.
-- [ ] **It has a row in [Configuration](../../configuration.md)** under the group it belongs to. A test fails while any setting in `SETTINGS` has no row there, or a row names a setting that doesn't exist.
+- [ ] **It has a row in [Configuration](../../configuration.md)** under the group it belongs to. A test fails while any setting in `SETTINGS` has no row there, or a row names no real setting.
   Source: project rule; OpenSSF Best Practices `documentation_interface`, "The project MUST provide reference documentation that describes the external interface (both input and output)" ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
 - [ ] **`config.example.toml` and `config.schema.json` are rebuilt with `python3 scripts/build_reference.py`, never edited by hand.** A test compares them with `SETTINGS`, and a Claude Code hook refuses an edit to either.
   Source: project rule, AGENTS.md's Never list.
-- [ ] **A wrong value stops with a message that names the file, the setting and how to fix it.** Add the check to `settings.problems()`, and test it on the file's raw contents, not on `config()`'s result, which adds derived paths.
+- [ ] **A wrong value stops with a message that names the file, the setting and how to fix it.** Add the check to `settings.problems()`, and test it on the file's raw contents. Test it not on `config()`'s result, which adds derived paths.
   Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); the second half is a project gotcha in AGENTS.md.
 
 ## Files the program writes
 
 - [ ] **TOML is for files people edit and JSON for files the program writes.**
   Source: project convention, AGENTS.md; TOML "aims to be a minimal configuration file format that's easy to read" ([TOML](https://raw.githubusercontent.com/toml-lang/toml/main/toml.md)).
-- [ ] **Nothing is written into the project folder at runtime.** State goes through `common.load_state` and `common.save_state`, folders through `files.make_dir`, into the XDG folders described in [Where your files live](../../customising.md#where-your-files-live).
+- [ ] **Nothing is written into the project folder at runtime.** State goes through `common.load_state` and `common.save_state`, folders through `files.make_dir`, into the XDG folders described in [Where your files live](../../reference.md#where-your-files-live).
   Source: project rule, AGENTS.md; the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) defines a separate base folder for configuration, data, state and cache.
 - [ ] **Shipped prompts, lists and templates are read through `files.find()`, `files.prompt()` or `files.reference()`,** so a user's own copy in `~/.config/rolecrawl/` wins.
   Source: project rule, AGENTS.md's Always list.

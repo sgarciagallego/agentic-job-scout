@@ -1,7 +1,13 @@
 <!-- Diátaxis: reference -->
 # Configuration
 
-Every setting lives in `config.toml`, in `~/.config/rolecrawl/` (or `$XDG_CONFIG_HOME/rolecrawl/`), outside the code, so updating the code never touches it. `./rolecrawl init` writes it for you from your answers, with a comment above every setting. Run it again after an update and it lists what's already set, keeping it, then asks only for the settings you haven't answered yet, such as where you'd work, so each question comes once. To change a setting that's set, edit the file. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you haven't changed are there too, commented out at their default: remove the `#` in front of one to change it. To write it by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets]. For setup and daily use, see the [README](../README.md); to change prompts and reference lists, see [Customising](customising.md).
+Every setting lives in `config.toml`, in `~/.config/rolecrawl/` (or `$XDG_CONFIG_HOME/rolecrawl/`). That's outside the code, so updating the code never touches it.
+
+`./rolecrawl init` writes it for you from your answers, with a comment above every setting. Run it again after an update, and it lists what's already set and keeps it. Then it asks only for settings you've left unanswered so far, such as where you'd work, so each question comes once.
+
+To change a setting that's set, edit the file. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you've left alone are there too, commented out at their default: remove the `#` in front of one to change it. To write the file by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets].
+
+For setup and daily use, see the [README](../README.md). To change prompts and reference lists, see [Customising](customising.md).
 
 ## The file format
 
@@ -21,7 +27,7 @@ In VS Code, the recommended Even Better TOML extension completes setting names a
 
 ## Mistakes are caught, not ignored
 
-Every run checks `config.toml` before it does anything (`settings.py`). A misspelt key, a number in quotes, a broken pattern or a placeholder left in stops the run with a list of what to fix, for example:
+Every run checks `config.toml` before it does anything (`settings.py`). A misspelt key, a number in quotes, a broken pattern or a placeholder left in stops the run. It lists what to fix, for example:
 
 ```
 config.toml needs fixing before the pipeline can run:
@@ -37,14 +43,14 @@ After changing a search rule, run `python3 -m unittest` if you've changed the co
 
 The search rules are lists of plain words and phrases, not regular expressions:
 
-| You write | It matches | It doesn't match |
+| You write | It matches | It never matches |
 |---|---|---|
 | `"java"` | Java, java | JavaScript (whole words only) |
 | `"front end"` | front end, front-end, frontend | |
 | `"next.js"` | Next.js, NextJS | |
 | `"engineer*"` | engineer, engineers, engineering | |
 | `"accessibility or wcag"` | either, counted as one entry | |
-| `'re:\bgo\b'` | a regular expression, for anything the rest can't say | |
+| `'re:\bgo\b'` | a regular expression, for anything the rest cannot say | |
 
 Case never matters. Write a regular expression in 'single quotes', so its backslashes are read as typed; inside "double quotes" each backslash is written twice.
 
@@ -55,7 +61,7 @@ Case never matters. Write a regular expression in 'single quotes', so its backsl
 | `applicant_name` | required | Your full name, as on your CV. CV and cover letter file names start with it. |
 | `first_name` | first word of `applicant_name` | How the prompts address you. |
 | `candidate` | required | You in one line, for Claude: "a frontend engineer in Leeds". |
-| `field` | `software engineering` | The kind of work you do. A job whose core isn't this is rated Low. |
+| `field` | `software engineering` | The kind of work you do. A job whose core is something else is rated Low. |
 | `outside_field` | none | Disciplines outside your field, such as "native mobile" or "data engineering". A must-have in one of them is a hard gap. |
 
 ### In your own words
@@ -90,12 +96,12 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 |---|---|---|
 | `job_titles` | required | A title must contain one of these to be considered. |
 | `title_exclude` | none | A title containing any of these is dropped: seniority, internships, contract work and so on. |
-| `core_titles` | none | Titles that plainly name your speciality. These only get `core_title_exclude`, so "Frontend Platform Engineer" isn't dropped for "platform". |
+| `core_titles` | none | Titles that plainly name your speciality. These only get `core_title_exclude`, so "Frontend Platform Engineer" survives "platform". |
 | `core_title_exclude` | none | The narrower exclusions for `core_titles`. |
 | `search_terms` | required | What job feeds and search sites are asked for. Your job titles are a good start. |
 | `advert_must_mention` | none | Every advert over 300 characters must mention one of these, such as your main language. Empty means no check. |
 | `boost_keywords` | none | Adverts mentioning more of these are reviewed first. Each entry counts once. |
-| `off_stack_must_haves` | none | Skills you don't have. These are matched exactly, capitals included, so "Go" isn't found in "go deep". |
+| `off_stack_must_haves` | none | Skills you lack. These are matched exactly, capitals included, so "Go" is never found in "go deep". |
 | `max_off_stack_terms` | `1` | How many of those an advert's requirements may name before it's dropped. Only requirement lines count, not nice-to-haves. |
 | `max_age_days` | `180` | Adverts open longer than this go to the back of the review queue. |
 | `never` | none | Kinds of role Claude must always leave out, in words. |
@@ -161,7 +167,7 @@ After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the time
 | `cv_pages`, `letter_pages` | `2`, `1` | Pages each document must have. |
 | `locale` | `en-GB` | Spelling for the cover letter prose check. |
 | `prose_check` | none | The path to the technical-storyteller plugin's `prose-check.mjs`. Leave it empty on a machine with Claude Code, which is searched for the installed copy. Without either, the prose check is skipped. |
-| `signature_phrases` | none | Phrases you use on purpose, so the prose check doesn't flag them. |
+| `signature_phrases` | none | Phrases you use on purpose, so the prose check leaves them alone. |
 | `doc_bans` | a `[TODO` check | Things a CV or letter must never contain. |
 | `claim_rules` | none | Claims a CV or letter must never make. |
 
@@ -174,7 +180,12 @@ claim_rules = [
 ]
 ```
 
-Optional fields: `level = "warn"` makes it a warning to reread instead of a failure; `skip_if_gap = true` allows it in a sentence that admits a gap ("I haven't used Kubernetes"); `in = "CV"` or `in = "Cover letter"` checks one document only (`doc_bans`); `unless` is a regular expression that excuses the sentence.
+Optional fields:
+
+- `level = "warn"` makes it a warning to reread instead of a failure.
+- `skip_if_gap = true` allows it in a sentence that admits a gap ("I haven't used Kubernetes").
+- `in = "CV"` or `in = "Cover letter"` checks one document only (`doc_bans`).
+- `unless` is a regular expression that excuses the sentence.
 
 ## Extra sources
 
@@ -186,9 +197,9 @@ watchlist = [
 ]
 ```
 
-A `careers_url` on a supported ATS (Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, Workday) is read as that job board. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, the pipeline can't see its jobs.
+A `careers_url` on a supported ATS (Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, Workday) is read as that job board. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, its jobs are out of the pipeline's sight.
 
-`manual_check` lists careers pages the pipeline can't read. The run note links them every day so they're checked on purpose:
+`manual_check` lists careers pages the pipeline cannot read. The run note links them every day so they're checked on purpose:
 
 ```toml
 manual_check = [
@@ -206,9 +217,7 @@ manual_check = [
 
 ## Updating from an older version
 
-Older versions kept settings in `config.json`, in the project folder. `./rolecrawl init` moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>.bak`. Until then, runs stop and say so. The same goes for the data older versions kept in the project's `state/` and `runs/` folders: `./rolecrawl init` moves it to the folders in [Where your files live](customising.md#where-your-files-live).
-
-Older versions also used other names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder`. A run stops if it finds them. `./rolecrawl init` lists each change, keeps a dated copy of the old file, and writes the new one. Old regular expressions are kept as `re:` entries, so the search works exactly as before; swap them for plain words whenever you like.
+Older versions used `config.json` and some other setting names. A run stops if it finds them, and `./rolecrawl init` moves them across. [Upgrading from an older version](operations.md#upgrading-from-an-older-version) lists each change.
 
 ## Company lists
 

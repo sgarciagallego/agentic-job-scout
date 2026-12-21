@@ -1,7 +1,7 @@
 <!-- Diátaxis: how-to -->
 # Running on a server
 
-For setup on your own computer, see the [README](../README.md). This page is for a machine that is always on, so the daily run and the board don't depend on your computer being awake.
+For setup on your own computer, see the [README](../README.md). This page is for a machine that is always on, so the daily run and the board keep going while your computer sleeps.
 
 One container does both jobs: `rolecrawl watch --runs` starts the daily run at `run_times` and acts when you move a card.
 
@@ -56,16 +56,16 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 | `documents/` | `/documents/` | Drafted documents, if you set `documents_dir = "/documents"`. See [Documents](#documents) |
 | `.env` | environment | Your key or token, time zone and vault path. Private: `chmod 600` |
 
-The container runs as user 1000. If the owner of the vault's folder has another ID (`id` shows yours), set `PUID` and `PGID` in `.env` before building, or the notes it writes won't be yours.
+The container runs as user 1000. If the owner of the vault's folder has another ID (`id` shows yours), set `PUID` and `PGID` in `.env` before building. Otherwise the notes it writes belong to someone else.
 
-Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`: point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
+Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`. Point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
 ## Settings on a server
 
 | Setting | Value |
 |---|---|
 | `claude_backend` | `"api"` or `"claude-code"`, to match `.env` |
-| `monthly_budget` | On the API, a number of dollars. Don't leave it at 0 |
+| `monthly_budget` | On the API, a number of dollars. Set one: 0 means no limit |
 | `vault` | `"/vault"` |
 | `evidence_file`, `master_cv` | Paths under `/profile/`, or under `/vault/` |
 | `writing_guides`, `prose_check` | Paths under `/profile/` or `/vault/` |
@@ -73,7 +73,7 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 | `documents_dir`, `documents_url` | See [Documents](#documents) |
 | `notify_url`, `heartbeat_url` | See [Alerts](#alerts) |
 
-`run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` isn't used in a container. After changing `config.toml`, run `docker compose restart rolecrawl`.
+`run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` has no part in a container. After changing `config.toml`, run `docker compose restart rolecrawl`.
 
 ## Claude on a server
 
@@ -83,18 +83,18 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 | In `.env` | `ANTHROPIC_API_KEY=...` | `CLAUDE_CODE_OAUTH_TOKEN=...` and `CLAUDE_CODE=1` |
 | Where it comes from | The Claude Console | `claude setup-token`, run on a computer where you're signed in to Claude Code |
 | Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
-| Lasts | Until you revoke the key | [A year](https://code.claude.com/docs/en/authentication): renew it with `claude setup-token` |
+| Lasts | Until you revoke the key | A year ([Claude Code authentication](https://code.claude.com/docs/en/authentication)): renew it with `claude setup-token` |
 
-`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. When Claude can't be reached (a token that has expired, a usage limit, a spent budget), the run stops with the reason, cards wait in Generate, and you get one alert.
+`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. Claude can be out of reach: a token that has expired, a usage limit, a spent budget. Then the run stops with the reason, cards wait in Generate, and you get one alert.
 
-On a subscription, rolecrawl runs the unmodified Claude Code with your own token, which Anthropic documents [for scripts](https://code.claude.com/docs/en/authentication). Your plan's limits [assume ordinary, individual use](https://code.claude.com/docs/en/legal-and-compliance), and a daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
+On a subscription, rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
 
 ## Moving from your own computer
 
 Do these in order, so no advert is reviewed twice and two machines never write to the vault at once:
 
 1. On your computer, stop the schedule and the watcher: `./rolecrawl schedule --off`.
-2. Follow the [quick start](#quick-start) on the server as far as building the image, but copy your `config.toml` to `config/rolecrawl/` instead of running the setup, and change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
+2. Follow the [quick start](#quick-start) on the server as far as building the image. Instead of running the setup, copy your `config.toml` to `config/rolecrawl/`. Change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
 3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen.
 4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
 5. Start the container and check the next scheduled run in `Status.md`, beside the tracker.
@@ -108,10 +108,10 @@ rolecrawl needs the vault as a folder of Markdown files on the server. How it ge
 | You sync with | On the server |
 |---|---|
 | Syncthing, a network share, or git | Point the `/vault` mount at the synced folder |
-| Obsidian Sync | Obsidian's headless client keeps a folder in step ([obsidian.md/help/sync/headless](https://obsidian.md/help/sync/headless)) |
+| Obsidian Sync | Obsidian's headless client keeps a folder in step ([Obsidian Sync headless help](https://obsidian.md/help/sync/headless)) |
 | Self-hosted LiveSync | The notes are in CouchDB as chunks, not files, so something must mirror them to a folder. See below |
 
-For Self-hosted LiveSync, [Syncing a LiveSync vault to a server](vault-sync.md) has the steps, and the checks to make against a copy of your database before a second writer goes near the real one.
+For Self-hosted LiveSync, [Syncing a LiveSync vault to a server](vault-sync.md) has the steps. It also has the checks to make against a copy of your database before a second writer goes near the real one.
 
 ## Documents
 
@@ -119,7 +119,7 @@ There are two places a drafted CV and cover letter can live on a server:
 
 | Where | Setting | Reach them by | Suits |
 |---|---|---|---|
-| The role's folder in the vault | `documents_dir = ""` | Your sync tool, on every device | Reading PDFs offline in Obsidian. A copy sits on each device, and Obsidian can't display the HTML |
+| The role's folder in the vault | `documents_dir = ""` | Your sync tool, on every device | Reading PDFs offline in Obsidian. A copy sits on each device, and Obsidian shows the PDF but not the HTML |
 | A folder on the server, outside the vault | `documents_dir` and `documents_url` | A browser, over your home network or VPN | One copy, on the server. PDF and HTML both open in any browser |
 
 For the second, set `documents_dir = "/documents"` in `config.toml`, and start the small web server that ships in `compose.yaml`:
@@ -128,11 +128,11 @@ For the second, set `documents_dir = "/documents"` in `config.toml`, and start t
 docker compose --profile documents up -d
 ```
 
-It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only until you set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. It's a plain listing with one folder per role. Each draft's HTML is sent with a Content Security Policy, so a draft shaped by a hostile advert can't run a script, send a form or load anything from another site in your browser. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
+It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only. Set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. Each draft's HTML is sent with a Content Security Policy. So a draft shaped by a hostile advert cannot run a script, send a form or load anything from another site in your browser. It's a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
 A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it; put it behind your reverse proxy with an access list if that matters.
 
-To edit a draft, open the folder from your computer over SFTP (most file managers and editors can) or an SSH remote editor, change the HTML and save. The watcher prints the PDF again and checks it.
+To edit a draft, open the folder from your computer over SFTP or an SSH remote editor. Most file managers and editors can. Change the HTML and save. The watcher prints the PDF again and checks it.
 
 ## Spend
 
@@ -142,9 +142,9 @@ To edit a draft, open the folder from your computer over SFTP (most file manager
 | A monthly spend limit on the key's workspace, in the Console | Stops everything using that key |
 | `monthly_budget` in `config.toml` | rolecrawl adds up its own calls and stops at this figure |
 
-Use all three. `Status.md` shows the month's total after each run. A typical month of one daily run and thirty drafts on a mid-priced model costs tens of dollars, and the caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) allow several times that, so the limits matter.
+Use all three. `Status.md` shows the month's total after each run. A typical month of one daily run and thirty drafts on a mid-priced model costs tens of dollars. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) allow several times that, so the limits matter.
 
-If your Claude plan includes monthly API credit, claim it in your Claude account's billing settings and make the key in the Console organisation it's linked to.
+If your Claude plan includes monthly API credit, claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
 
 ## Alerts
 

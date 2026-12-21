@@ -16,7 +16,7 @@ gate dropped them. The workplace field is now read with the advert's wording.
 
 - **The type** is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, in lowercase.
 - **The scope** is the module or area, in lowercase: `gate`, `init`, `cli`, `release`.
-- **The summary** doesn't start like a sentence (`add …`, not `Add …`) and has no full stop. The whole header is at most 100 characters.
+- **The summary** never starts like a sentence (`add …`, not `Add …`) and has no full stop. The whole header is at most 100 characters.
 - **The body** says why, after a blank line, with no line over 100 characters.
 - **A breaking change** gets `!` after the type or scope, and a `BREAKING CHANGE:` footer saying what the user must run, such as `./rolecrawl init`.
 
@@ -36,7 +36,7 @@ A `feat` or `fix` summary becomes a line in the changelog, so write it for someo
 
 Merging the release pull request bumps `pyproject.toml` and `.release-please-manifest.json`, writes the `CHANGELOG.md` entry, tags `vX.Y.Z` and publishes the GitHub Release. Nobody edits `CHANGELOG.md` by hand. Settings are in `release-please-config.json`.
 
-The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI wouldn't run on the release pull request.
+The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI would never run on the release pull request.
 
 ## CI in detail
 
@@ -46,17 +46,17 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 |---|---|
 | Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree (`requirements/lint.txt`) |
 | Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
-| Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`, then the command and every shipped file, from outside the clone |
+| Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`. From outside the clone, it runs `rolecrawl --help`, fills in the review and research prompts and loads the places list. It checks the company list, two templates and the settings template and schema are present |
 | Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python and architecture it serves |
 | Commit messages | Every commit in a pull request |
 
-`.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited: it works out the change's tier and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request can't change the rules it is judged by; only the pull request that adds the script, when the base branch has none, is judged by its own copy.
+`.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited. It works out the change's tier, and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request cannot change the rules it is judged by. Only the pull request that adds the script, when the base branch has none, is judged by its own copy.
 
 When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script.
 
 ### Pinned and hashed packages
 
-Every Python package a workflow or the image installs comes from a file in `requirements/`, with every version pinned and every file of it hashed, and is installed with `pip install --require-hashes --only-binary ':all:'` ([pip's secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/)). The project itself is then installed with `--no-deps --no-build-isolation`: pip can't hash a local folder, and an isolated build would fetch `setuptools` unchecked ([decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md)).
+Every Python package a workflow or the image installs comes from a file in `requirements/`, with every version pinned and every file of it hashed. It's installed with `pip install --require-hashes --only-binary ':all:'` ([pip's secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/)). The project itself is then installed with `--no-deps --no-build-isolation`: pip cannot hash a local folder, and an isolated build would fetch `setuptools` unchecked ([decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md)).
 
 | File | Installed by |
 |---|---|
@@ -71,7 +71,7 @@ Nobody edits them by hand. `scripts/lock_requirements.py` writes them, using onl
 python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
 ```
 
-Dependabot moves a version and its hashes. When a new version needs a package the file doesn't list, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions, and Dependabot proposes them in a pull request of their own: merge it once Fedora ships them (`dnf info ruff`). The script can't lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
+Dependabot moves a version and its hashes. When a new version needs a package missing from the file, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions, and Dependabot proposes them in a pull request of their own: merge it once Fedora ships them (`dnf info ruff`). The script cannot lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
 
 ## What a release publishes
 
@@ -79,7 +79,7 @@ Publishing a GitHub Release starts two workflows:
 
 | Workflow | Publishes |
 |---|---|
-| `publish-package.yml` | The sdist and wheel: attached to the release with a `SHA256SUMS` file, and published to [PyPI](https://pypi.org/p/rolecrawl) with Trusted Publishing, which needs no token and records the build's provenance ([PEP 740](https://peps.python.org/pep-0740/)) |
+| `publish-package.yml` | The sdist and wheel, attached to the release with a `SHA256SUMS` file. They're published to [PyPI](https://pypi.org/p/rolecrawl) with Trusted Publishing, which needs no token and records the build's provenance ([PEP 740](https://peps.python.org/pep-0740/)) |
 | `publish-image.yml` | The container image, to GitHub's registry |
 
 The images:
@@ -97,19 +97,19 @@ gh attestation verify oci://ghcr.io/sgarciagallego/rolecrawl:<version> --owner s
 
 Done once, by the maintainer:
 
-- **PyPI:** add a trusted publisher at pypi.org (Account, Publishing, add a pending publisher) for the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
+- **PyPI:** add a trusted publisher at pypi.org, under Account, Publishing, add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
 - **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
-- **The release token:** a release published with the default token starts no workflows, so both rely on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run each workflow by hand with the tag.
+- **The release token:** a release published with the default token starts no workflows. So both rely on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run each workflow by hand with the tag.
 
 ### Versions
 
-A major version means you have to do something, such as run `./rolecrawl init` to convert your notes. Keep them rare: change a format behind a deprecation in a minor release where you can, and gather breaking changes into one major release rather than several in a row.
+A major version means you have to do something, such as run `./rolecrawl init` to convert your notes. Keep them rare. Change a format behind a deprecation in a minor release where you can. Gather breaking changes into one major release rather than several in a row.
 
 ## Checks on the code
 
 | Workflow | When | Checks |
 |---|---|---|
-| `ci.yml` | Every pull request and push to `main` | Lint and types; the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`; the wheel installed outside the clone; every commit message |
+| `ci.yml` | Every pull request and push to `main` | Lint and types, and the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`. The wheel installed outside the clone, the hashed requirements, and every commit message |
 | `change-rules.yml` | Every pull request, and each edit to one | The tier, and what it owes: tests, docs, an issue, an accepted design note, a golden run; no hand edits to generated files |
 | `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
@@ -121,7 +121,8 @@ The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tes
 | Setting | Why |
 |---|---|
 | Ruleset "Protect main": no deletion, no force-push, changes only through a pull request, and CI's checks must pass. "What the change owes" is to be added to the required checks once it has run on one pull request | So nothing reaches `main` untested, including from the maintainer |
-| Ruleset "Protect release tags" | A published version can't be moved or deleted |
+| "Protect main" also requires a branch to be up to date with `main` before it merges. Turned on 2026-12-21 | Two pull requests that each passed broke `main` together. Each is now tested with the other's changes before it merges |
+| Ruleset "Protect release tags" | A published version can never be moved or deleted |
 | Squash merging only, with the pull request's title as the commit | One Conventional Commit per change, which is what release-please reads |
 | Merged branches deleted | No stale branches |
 | Secret scanning and push protection | A key pushed by mistake is caught before it's public |
@@ -135,10 +136,10 @@ The project has one maintainer, so pull requests need no approving review, and S
 
 Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions), and the audits of [zizmor](https://docs.zizmor.sh/audits/):
 
-- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA can't.
+- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA cannot.
 - **Grant the least the job needs.** `permissions` is read-only, or empty at the top of a workflow, with any writes granted to the one job that needs them.
 - **Leave no token behind.** Every checkout sets `persist-credentials: false` unless the job pushes.
 - **Keep actions current** with [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot): `.github/dependabot.yml` opens one grouped pull request a week, titled `ci(deps): bump …`, and updates both the SHA and the version comment. It also watches `requirements/` (`build(deps)`), the `Dockerfile` and `deploy/compose.yaml`, whose images are pinned to digests.
-- **Wait a week for a new release.** Every Dependabot entry has `cooldown: default-days: 7`, as zizmor's `dependabot-cooldown` audit recommends, so a compromised release has time to be caught and pulled. Security updates aren't delayed.
+- **Wait a week for a new release.** Every Dependabot entry has `cooldown: default-days: 7`, as zizmor's `dependabot-cooldown` audit recommends, so a compromised release has time to be caught and pulled. Security updates are never delayed.
 - **Pass values through `env:`.** No `${{ }}` expression goes inside a `run:` script, even one GitHub sets, such as a commit SHA (zizmor: `template-injection`).
 - **Scan what is pushed.** `publish-image.yml` builds and scans amd64 and arm64 separately before the multi-architecture push, which reuses those builds.

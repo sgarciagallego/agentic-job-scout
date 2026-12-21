@@ -1,17 +1,17 @@
 <!-- Diátaxis: reference -->
 # Checklist: dependencies, workflows and releases
 
-Use this for a new dependency, a change to anything in `pyproject.toml` but the version, the `Dockerfile`, anything in `.github/`, the Git hooks or the Claude Code settings, and for every commit message. Everything but the commit message is Ask tier, and `scripts/check_change.py` makes it so ([Workflow](../workflow.md)). The details are in [Commits, releases and CI](../releases-and-ci.md); the sources are listed in [Sources](../sources.md).
+Use this for a new dependency, and for a change to anything in `pyproject.toml` but the version. Use it for the `Dockerfile`, anything in `.github/`, the Git hooks, the Claude Code settings and every commit message. Everything but the commit message is Ask tier, and `scripts/check_change.py` makes it so ([Workflow](../workflow.md)). The details are in [Commits, releases and CI](../releases-and-ci.md); the sources are listed in [Sources](../sources.md).
 
 ## Dependencies
 
-- [ ] **The standard library first.** Ask the owner before adding any dependency, and say why the standard library can't do it.
+- [ ] **The standard library first.** Ask the owner before adding any dependency, and say why the standard library cannot do it.
   Source: project rule, AGENTS.md's Ask first list; OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "avoid adding obscure dependencies if a standard library or well-known package can do the same job. Do not add dependencies that may be malicious or hallucinated" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
-- [ ] **A proposed package is checked to exist, under that exact name, on PyPI, with its maintainers and history read,** before it is named in a design note.
+- [ ] **A proposed package is checked to exist on PyPI, under that exact name, with its maintainers and history read,** before a design note names it.
   Source: OpenSSF guide, Safe Dependency Selection: "one study found 19.7% proposed packages did not exist" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A Python package that CI or the image installs is in a file in `requirements/`, written by `scripts/lock_requirements.py`,** and installed with `--require-hashes`. No `pip install <name>` in a workflow or the `Dockerfile`.
   Source: pip, secure installs, "Enable Hash-checking mode, by passing `--require-hashes`" and "Disallow source distributions, by passing `--only-binary :all:`" ([pip](https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md)); OpenSSF Scorecard, Pinned-Dependencies ([checks](https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md)).
-- [ ] **Everything pinned has a Dependabot entry with `cooldown`,** so the pin doesn't go stale.
+- [ ] **Everything pinned has a Dependabot entry with `cooldown`,** so the pin never goes stale.
   Source: zizmor's `dependabot-cooldown` audit, "zizmor, however, recommends a cooldown of seven days by default" ([zizmor audits](https://docs.zizmor.sh/audits/#dependabot-cooldown)); GitHub, Dependabot options reference ([options](https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference)).
 - [ ] **A container base image or download is pinned by digest or checksum,** in the `Dockerfile` and in `deploy/compose.yaml`.
   Source: OpenSSF guide, "pin image versions using immutable digests (e.g., SHA256 hashes) instead of mutable tags like latest" and "include steps to verify integrity (like checksum verification or signature validation)" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).

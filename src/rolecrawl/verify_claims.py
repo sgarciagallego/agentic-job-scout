@@ -5,9 +5,13 @@
 
 Three checks, all on the HTML (what you'll render), sentence by sentence:
 
-1. Numbers: every number in the draft (5,475 redirects, a 30% drop, seven sites...) must
-   appear in Evidence.md, the master CV or the role's Ad note. Dates, phone numbers and
-   WCAG versions are allowed.
+1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
+   appear in Evidence.md, the master CV or the role's Ad note. A number that makes a claim is
+   always checked, however small: one with a % or "per cent", a multiplier ("3x"), money
+   ("£50"), a size ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by"
+   ("cut it by 12 minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years,
+   dates, phone numbers and WCAG versions are allowed. Numbers written as words ("seven
+   sites") aren't checked.
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
@@ -25,6 +29,7 @@ from __future__ import annotations
 import html
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -43,9 +48,20 @@ NEGATED = re.compile(
     r"would be new|gap|unfamiliar|not used|isn't something",
     re.I,
 )
-ALLOWED_NUMBER = re.compile(
-    r"^(19|20)\d\d$|^2\.[0-2]$|^[0-9]{1,2}$"
-)  # years, WCAG 2.x, and small counts are checked as words below
+# Years, WCAG 2.x, and plain counts of one or two digits ("3 years", "2 teams"), which are ordinary prose.
+ALLOWED_NUMBER = re.compile(r"^(19|20)\d\d$|^2\.[0-2]$|^[0-9]{1,2}$")
+# A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it.
+NUMBER = re.compile(
+    r"(?<![\w.])(?P<money>[£$€]\s?)?(?P<n>\d[\d,]*(?:\.\d+)?)"
+    r"(?P<unit>\s?%|\s?per\s?cent\b|[x×](?!\w)|(?:k|m|bn)(?!\w))?(?!\w)",
+    re.I,
+)
+# "by 12" before a month is a date ("by 12 May"); before anything else it's a change ("by 12 minutes").
+MONTH = (
+    r"\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+    r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+)
+SIZE = {"k": 1000, "m": 1000_000, "bn": 1000_000_000}
 
 
 def text_of(path: Path) -> list[str]:
@@ -81,8 +97,35 @@ def norm_num(s: str) -> str:
     return s.replace(",", "")
 
 
+def value(m: re.Match[str]) -> str:
+    """A matched number as one form, so "£40k", "40,000" and "40000" are the same number."""
+    n = norm_num(m["n"])
+    size = SIZE.get((m["unit"] or "").lower())
+    if size is None:
+        return n
+    scaled = Decimal(n) * size
+    return str(int(scaled)) if scaled == scaled.to_integral_value() else format(scaled.normalize(), "f")
+
+
 def numbers_in(s: str) -> set[str]:
-    return {norm_num(m.group(0)) for m in re.finditer(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w])", s)}
+    return {value(m) for m in NUMBER.finditer(s)}
+
+
+def unsupported_numbers(s: str, known: set[str]) -> set[str]:
+    """The numbers in a sentence that aren't in `known` and aren't allowed as ordinary prose."""
+    out = set()
+    for m in NUMBER.finditer(s):
+        n = norm_num(m["n"])
+        if value(m) in known:
+            continue
+        if m["money"] or m["unit"]:
+            out.add(n + (m["unit"] or "").lower() if m["unit"] and m["unit"].lower() in SIZE else n)  # "40k", "42"
+        elif re.search(r"\bby\s+$", s[: m.start()], re.I) and not re.match(MONTH, s[m.end() :], re.I):
+            if not re.match(r"^(19|20)\d\d$", n):
+                out.add(n)  # "by 12 minutes", but not "by 2024" or "by 12 May"
+        elif not ALLOWED_NUMBER.match(n):
+            out.add(n)
+    return out
 
 
 def tool_re(name: str) -> re.Pattern[str]:
@@ -108,9 +151,8 @@ def check_file(
         if re.search(r"\+\d{1,3}[\s\d()-]{6,}|@|https?://|www\.|\.com\b", s) and len(s) < 120:
             continue  # contact lines
         # 1. numbers
-        for n in numbers_in(s) - known_nums:
-            if not ALLOWED_NUMBER.match(n):
-                fails.append(f'number {n} isn\'t in Evidence.md, the master CV or the advert: "{s[:110]}"')
+        for n in unsupported_numbers(s, known_nums):
+            fails.append(f'number {n} isn\'t in Evidence.md, the master CV or the advert: "{s[:110]}"')
         # 2. tools
         if not NEGATED.search(s):
             for tool in TOOLS:

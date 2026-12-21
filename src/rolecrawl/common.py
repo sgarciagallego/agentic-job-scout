@@ -24,7 +24,7 @@ from . import files, settings, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the XDG Base Directory folders, so deleting or updating the project never
-# touches it (see docs/customising.md, "Where your files live"):
+# touches it (see docs/reference.md, "Where your files live"):
 #   files.user_dir()  ~/.config/rolecrawl       your settings and your copies of shipped files
 #   DATA              ~/.local/share/rolecrawl  what's worth backing up: your boards, Claude's verdicts
 #   STATE             ~/.local/state/rolecrawl  history between runs: seen adverts, fingerprints, logs

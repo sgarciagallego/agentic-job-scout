@@ -20,13 +20,13 @@ Use this for a new command or option, and for any change to what a command print
 
 - [ ] **Everything a person reads goes through `ui.py`.** No raw ANSI codes.
   Source: project rule, AGENTS.md's Conventions.
-- [ ] **Logs and errors go to stderr, and a result meant for another program (a path, a list) goes to stdout on its own.** Whether progress messages from `ui.py` move to stderr too is open with the owner; until then `ui.py` prints them to stdout, as [Terminal output and prompts](../terminal-output.md) says.
+- [ ] **Logs and errors go to stderr, and a result meant for another program (a path, a list) goes to stdout on its own.** Whether progress messages from `ui.py` move to stderr too is open with the owner. Until then `ui.py` prints them to stdout, as [Terminal output and prompts](../terminal-output.md) says.
   Source: clig.dev, "Send messaging to `stderr`. Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **A command that writes a file says which one, by its short path.**
   Source: clig.dev, "If you change state, tell the user" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
-- [ ] **Colour is off when the output isn't a terminal, when `NO_COLOR` is set to a value, or with `--no-color`.**
+- [ ] **Colour is off when the output is not a terminal, when `NO_COLOR` is set to a value, or with `--no-color`.**
   Source: clig.dev, "Disable color if your program is not in a terminal or the user requested it" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); NO_COLOR, "a `NO_COLOR` environment variable that, when present and not an empty string ... prevents the addition of ANSI color" ([NO_COLOR](https://raw.githubusercontent.com/jcs/no_color/master/index.md)).
-- [ ] **Colour never carries meaning alone.** Every status has its own symbol, and a word where the symbol can't be shown.
+- [ ] **Colour never carries meaning alone.** Every status has its own symbol, and a word where the symbol cannot be shown.
   Source: WCAG 2.2, 1.4.1 "Use of Color", "Color is not used as the only visual means of conveying information" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
 
 ## Errors

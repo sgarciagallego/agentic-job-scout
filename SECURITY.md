@@ -6,7 +6,7 @@ Only the latest release gets security fixes.
 
 ## Reporting a vulnerability
 
-Please don't open a public issue. Report it privately from the repository's **Security** tab, with **Report a vulnerability**, and include the steps to reproduce it and what an attacker could do.
+Please report it privately, never in a public issue. Use the repository's **Security** tab, with **Report a vulnerability**. Include the steps to reproduce it and what an attacker could do.
 
 | What happens | When |
 |---|---|
@@ -17,16 +17,16 @@ Please don't open a public issue. Report it privately from the repository's **Se
 
 ## What's in scope
 
-rolecrawl runs on your own machine or server. The parts worth a report are where it handles text it doesn't control, or secrets and files that are yours.
+rolecrawl runs on your own machine or server. The parts worth a report are where it handles text it does not control, or secrets and files that are yours.
 
 | Area | What protects it | In scope |
 |---|---|---|
-| Advert text and web pages | Passed to Claude marked as data, not instructions. Only `http` and `https` addresses are fetched | A way for an advert or a page to change what the pipeline does, or read or write files it shouldn't |
-| Drafted CVs and cover letters | A draft is shaped by advert text, so it's treated as untrusted (`render.py`). Scripts, frames, objects, forms, event attributes and `javascript:` links are removed from a tailored CV when it's saved, and again from any draft when it's printed. When printed, its fonts and images are embedded in the page, and a Content Security Policy lets it run nothing and load nothing at all. The documents server sends a policy with each draft's HTML that lets it run no script, send no form and load nothing from another site. The page with your private values filled in exists only in a temporary folder readable by you alone, for one print, and is never served or put on a command line | A draft that runs a script, or gets a local file or a secret into a PDF; a private value readable by another user while a PDF is made |
+| Advert text and web pages | Passed to Claude marked as data, not instructions. Only `http` and `https` addresses are fetched | A way for an advert or a page to change what the pipeline does, or read or write files outside its own |
+| Drafted CVs and cover letters | A draft is shaped by advert text, so it's treated as untrusted (`render.py`). Scripts, frames, objects, forms, event attributes and `javascript:` links are removed from a tailored CV when it's saved. They're removed again from any draft when it's printed. When printed, its fonts and images are embedded in the page, and a Content Security Policy lets it run nothing and load nothing at all. The documents server sends each draft's HTML with a policy that lets it run no script, send no form and load nothing from another site. The page with your private values filled in exists only for one print. It sits in a temporary folder readable by you alone, and is never served or put on a command line | A draft that runs a script, or gets a local file or a secret into a PDF. A private value readable by another user while a PDF is made |
 | Company research | Claude may search and read the web, and reads pages as data. LinkedIn, Indeed and Glassdoor are blocked | A page that gets research to send your data somewhere, or to fetch a blocked site |
-| Secrets | The API key or subscription token is read from the environment or `~/.config/rolecrawl/env`. Private values for PDFs are in `secrets_file`. Both should be readable by you alone (`chmod 600`) and are never written to notes, logs or alerts | A secret that reaches a note, a log, an alert, a PDF it wasn't meant for, or a command line |
-| Your notes | The pipeline writes only to the tracker's folder in your vault, writes each new note once, and changes one property at a time | A write outside the tracker's folder, or one that loses what you wrote |
-| Your files | Settings, data and logs are created readable only by you (0700) | Files created readable by others |
+| Secrets | The API key or subscription token is read from the environment. The scheduled services load it from `~/.config/rolecrawl/env`. Private values for PDFs are in `secrets_file`. Keep both readable by you alone (`chmod 600`). Neither is ever written to notes, logs or alerts | A secret that reaches a note, a log, an alert, a command line, or a PDF it was not meant for |
+| Your notes | In your vault, the pipeline writes only to the tracker's folder and two Obsidian files: `.obsidian/snippets/job-tracker.css` and `.obsidian/types.json`. Setup and `./rolecrawl tracker` write those two. Setup also copies its templates to the paths your settings give. `./rolecrawl migrate --apply` and setup's conversion of older role notes also update links to role notes in other notes across the vault. It writes each new note once, and changes one property at a time. With `documents_dir` set, drafts go there instead | A write anywhere else, or one that loses what you wrote |
+| Your files | The data, state and cache folders, logs included, are created readable only by you (0700). The settings folder and the vault's folders are created with your usual permissions | Data, state or logs created readable by others |
 | Outside programs | `claude`, `git`, `pdfinfo`, `node`, `systemctl`, `notify-send` and the browser are run with fixed arguments, never through a shell | Text from an advert reaching one of their command lines |
 | The documents server | It ships bound to this machine only (`127.0.0.1`), read-only, with no listing outside its folder | Anything it serves beyond the documents folder |
 

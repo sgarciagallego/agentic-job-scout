@@ -5,7 +5,7 @@ Every standard the checklists and development pages cite, in the form an agent r
 
 Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. A source that changes is caught by the scheduled link check and the quarterly audit ([Workflow](workflow.md#keeping-the-standard)).
 
-For a source not listed here, look for an `llms.txt`, a `.md` or `.md.txt` form of the page, a `_sources/` text file or the raw file in the project's own repository, before falling back to HTML.
+For a source not listed here, look for a readable form before falling back to HTML. That can be an `llms.txt`, or a `.md` or `.md.txt` form of the page. It can also be a `_sources/` text file, or the raw file in the project's own repository.
 
 ## Working practice
 
@@ -47,7 +47,7 @@ For a source not listed here, look for an `llms.txt`, a `.md` or `.md.txt` form 
 | GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | 2026-12-21 |
 | GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | 2026-12-21 |
 | pip, secure installs (hash-checking mode) | <https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md> | <https://pip.pypa.io/en/stable/topics/secure-installs/> | 2026-12-21 |
-| Dependabot's pip updater rewriting `--hash` lines (dependabot-core source; the docs don't say) | <https://raw.githubusercontent.com/dependabot/dependabot-core/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | <https://github.com/dependabot/dependabot-core/blob/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | 2026-12-21 |
+| Dependabot's pip updater rewriting `--hash` lines (dependabot-core source; the docs say nothing) | <https://raw.githubusercontent.com/dependabot/dependabot-core/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | <https://github.com/dependabot/dependabot-core/blob/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | 2026-12-21 |
 | PyPI JSON API | <https://raw.githubusercontent.com/pypi/warehouse/main/docs/user/api/json.md> | <https://docs.pypi.org/api/json/> | 2026-12-21 |
 | Docker, build best practices (pin base images) | <https://docs.docker.com/build/building/best-practices.md> | <https://docs.docker.com/build/building/best-practices/> | 2026-12-21 |
 | Docker, test before push with GitHub Actions | <https://docs.docker.com/build/ci/github-actions/test-before-push.md> | <https://docs.docker.com/build/ci/github-actions/test-before-push/> | 2026-12-21 |

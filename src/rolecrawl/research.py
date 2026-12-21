@@ -3,12 +3,12 @@
 
 Two depths:
 
-- Light (automatic): for each role the daily run adds to the tracker, the role's Research.md
+- Light (automatic): for each role the daily run adds to the tracker, the role's Company.md
   gets its mission, values, culture, benefits, what employees say about working there,
   certifications such as B Corp, recent news and red flags. It's researched before the notes
   are written, so they're written once. Every point carries its source link.
-- Deep (by hand, before drafting): `./rolecrawl research "<Company>"` adds an in-depth section to the
-  role's Research.md. On top of the light research it maps each must-have in the advert to
+- Deep (by hand, before drafting): `./rolecrawl research "<Company>"` rewrites the role's
+  Company.md in more depth and fills its Application.md. On top of the light research it maps each must-have in the advert to
   the evidence for it, says which gaps are worth naming in a letter, picks out the company's
   own words, lists reasons to want the job that you confirm before any of them go in a letter,
   drafts two openings that tell the company why you're writing to them in particular, and

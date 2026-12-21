@@ -6,7 +6,7 @@ license: MIT
 
 # Change workflow
 
-The rules live in [`docs/development/workflow.md`](../../../docs/development/workflow.md); this skill only points there, so it can't drift from them.
+The rules live in [`docs/development/workflow.md`](../../../docs/development/workflow.md); this skill only points there, so it never drifts from them.
 
 1. Read `docs/development/workflow.md` in full.
 2. Find the tier from its table, or run `PR_TITLE="<title>" PR_BODY="Tier: <tier>" python3 scripts/check_change.py --base origin/main --head HEAD` on the branch.

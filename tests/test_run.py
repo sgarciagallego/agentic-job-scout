@@ -476,6 +476,18 @@ class PipelineSteps(unittest.TestCase):
         self.assertEqual(why, "Stopped before any role was added: out of credit")
         self.assertEqual(p.trace.events[-1], "call review")
 
+    def test_a_run_past_the_day_limit_of_calls_stops_and_names_the_setting(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.review_error = llm.CallLimitError(400)
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        self.assertEqual(
+            why,
+            "Stopped before any role was added: today's limit of 400 calls to Claude is reached. Calls start again "
+            "at midnight, local time, or raise max_calls_per_day in config.toml.",
+        )
+        self.assertEqual(p.trace.events[-1], "call review")
+
     def test_an_evidence_file_still_full_of_placeholders_stops_the_run(self) -> None:
         def setup(p: Pipeline) -> None:
             p.placeholders += ["[Your job title]", "[Company]", "[A thing you built]"]

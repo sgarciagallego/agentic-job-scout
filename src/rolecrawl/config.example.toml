@@ -150,6 +150,9 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit.
 # monthly_budget = 0
 
+# Calls to Claude in one day, on either backend, at which calls stop until midnight; 0 for no limit.
+# max_calls_per_day = 400
+
 
 # ---- Company research ----
 

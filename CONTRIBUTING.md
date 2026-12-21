@@ -8,12 +8,18 @@ Open an issue with the bug report form: what you ran, what you expected and what
 
 ## Making a change
 
-1. Set up the checks once, as [Setting up and checking your work](#setting-up-and-checking-your-work) below describes: Ruff, mypy, pre-commit and `pre-commit install`.
-2. Follow the conventions and boundaries in [AGENTS.md](AGENTS.md). They're written for coding agents, but they're the project's rules for everyone. The pages in [docs/development/](docs/development/standards.md) give the standard behind each one, with its sources.
-3. Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings.
-4. Update the README and `docs/` in the same change. Don't edit [CHANGELOG.md](CHANGELOG.md): it's written from commit messages when a release is made.
-5. Check it: `pre-commit run --all-files` must pass. After changing a rule or a prompt, run the golden review cases too (`ROLECRAWL_REVIEW=1 python3 -m unittest`, which uses your Claude plan).
-6. Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/), such as `fix(gate): keep remote roles that a board tags Hybrid`. The commit-msg hook checks them. A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool, and put what they must do after a breaking change in the `BREAKING CHANGE:` footer.
+Every change follows [the workflow](docs/development/workflow.md), whoever makes it. In short:
+
+1. **Find its tier.** Ship (`docs`, `chore`, `style`, with no change to the Python in `src/rolecrawl/`), Show (a fix or a small feature in one module) or Ask (a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change, a convention). The workflow's table decides it from the paths you change, and `scripts/check_change.py` tells you. That is the least it can be: raise it yourself when a checklist says to, such as for personal data handled in a new way.
+2. **For Ask, write a design note first,** from [the template](docs/development/decisions/template.md), and wait for the maintainer to accept it before writing code.
+3. **For Show and Ask, open an issue** with the Planned change form, with acceptance criteria someone else can check.
+4. **Set up the checks once,** as [Setting up and checking your work](#setting-up-and-checking-your-work) below describes.
+5. **Follow the conventions and boundaries in [AGENTS.md](AGENTS.md).** They're written for coding agents, but they're the project's rules for everyone. Go through the [checklist](docs/development/workflow.md#checklists) for each area you touch; each item gives its rule and its source.
+6. **Add or update tests** in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
+7. **Update the docs in the same change,** as [Documentation](docs/development/documentation.md) says: a reference entry for every new command, option, setting, status, role property, file location and error message, and a how-to for every new task. Don't edit [CHANGELOG.md](CHANGELOG.md): it's written from commit messages when a release is made.
+8. **Check it:** `pre-commit run --all-files` must pass. After changing the review prompt, `review.py`, `llm.py` or a model, push, then run the golden review cases on that commit (`ROLECRAWL_REVIEW=1 python3 -m unittest`, which uses your Claude plan) and paste the result in the pull request.
+9. **Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/),** such as `fix(gate): keep remote roles that a board tags Hybrid`. The commit-msg hook checks them. A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool, and put what they must do after a breaking change in the `BREAKING CHANGE:` footer.
+10. **Open the pull request from the template,** naming the tier, the issue, the design note for Ask, the pages you changed and the checklists you went through.
 
 ## Setting up and checking your work
 
@@ -39,7 +45,7 @@ pre-commit install
 - **Standards:** [docs/development/standards.md](docs/development/standards.md) lists the standard each part follows and what enforces it.
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK) and the shipped prompts and lists, never your own, so they give the same results on any machine.
 - **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
-- **After changing a rule or the review prompt,** run both test commands.
+- **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit.
 - **When the pipeline gets a role wrong,** add the listing from `~/.cache/rolecrawl/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
 - **Layout:** the code is one package in `src/rolecrawl/` (the src layout), with `cli.py` mapping each `./rolecrawl` command to a module. `./rolecrawl` only puts `src/` on the import path, so nothing needs installing to run or test it.
 - **To add a company,** add its board to `~/.local/share/rolecrawl/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).

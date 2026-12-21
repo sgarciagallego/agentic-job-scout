@@ -1,0 +1,57 @@
+<!-- Diátaxis: reference -->
+# Checklist: documentation
+
+Use this for every change a user or contributor can see. The reasons and sources for each item are in [Documentation](../documentation.md); the sources are also listed in [Sources](../sources.md).
+
+## What the change owes
+
+- [ ] **Every new or changed command, option, setting, status, role property, file location and error message a user can meet has its reference entry:** commands, statuses, role properties and files in [Reference](../../reference.md), settings in [Configuration](../../configuration.md), errors in [Running and fixing it](../../operations.md#fixing-it) or their area's page.
+  Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); Diátaxis, reference "describes the machinery" ([Diátaxis](https://diataxis.fr/_sources/reference.rst.txt)).
+- [ ] **Every new task a user can do has a how-to, with numbered steps.**
+  Source: Diátaxis, how-to guides ([Diátaxis](https://diataxis.fr/_sources/how-to-guides.rst.txt)); GOV.UK, A to Z style guide, "Use numbered steps instead of bullet points to guide a user through a process".
+- [ ] **The README's overview and daily use are still true.**
+  Source: GitHub, about READMEs ([GitHub](https://docs.github.com/api/article/body?pathname=/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes)).
+- [ ] **The docs change in the same pull request as the code.**
+  Source: project rule, AGENTS.md's Always list.
+- [ ] **A `feat` or `fix` summary is written for someone using the tool,** since it becomes the changelog line.
+  Source: Keep a Changelog, "Changelogs are for humans, not machines" ([Keep a Changelog](https://raw.githubusercontent.com/olivierlacan/keep-a-changelog/main/source/en/1.1.0/index.html.haml)).
+
+## Each page
+
+- [ ] **A new page in `docs/` starts with `<!-- Diátaxis: <kind> -->` and is one kind only:** tutorial, how-to, reference or explanation.
+  Source: Diátaxis, "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)).
+- [ ] **A new page is linked from the README's Learn more, or from the page it belongs under.**
+  Source: project rule; OpenSSF Best Practices `documentation_basics` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
+
+## Words
+
+- [ ] **Plain British English,** with a term explained the first time it's used.
+  Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/) and the [A to Z style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/) ("Use UK English spelling and grammar").
+- [ ] **The active voice, "you" for the reader, and sentences of 25 words or fewer where you can.**
+  Source: GOV.UK, use clear language.
+- [ ] **Sentence case for headings; short sections; tables where the content is a table.**
+  Source: GOV.UK, A to Z style guide, "Capitalisation"; project rule, AGENTS.md.
+- [ ] **No em dashes.**
+  Source: project rule, set by the owner.
+- [ ] **Commands, file names, paths, settings and values in code font; placeholders as `<name>`, explained where used.**
+  Source: Google developer documentation style guide, [code in text](https://developers.google.com/style/code-in-text.md.txt) and [placeholders](https://developers.google.com/style/placeholders.md.txt).
+
+## Accessibility
+
+- [ ] **Link text says where it goes.** Never "click here" or "more".
+  Source: WCAG 2.2, 2.4.4 Link Purpose ([WCAG data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)); GOV.UK, [add links](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/).
+- [ ] **Every image has alt text.**
+  Source: WCAG 2.2, 1.1.1 Non-text Content.
+- [ ] **Headings go in order with no level skipped, and say what their section is about.**
+  Source: WCAG 2.2, 1.3.1 Info and Relationships and 2.4.6 Headings and Labels.
+- [ ] **No meaning is carried by colour or an emoji alone.**
+  Source: WCAG 2.2, 1.4.1 "Use of Color".
+
+## Agent instructions
+
+- [ ] **`AGENTS.md` stays under 200 lines and holds only what every session needs;** detail for one area goes in its page under `docs/development/`. A test checks the length and that every command and file it names exists.
+  Source: Claude Code, memory: "target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence" ([Claude Code](https://code.claude.com/docs/en/memory.md)); Codex reads at most 32 KiB of instructions by default ([Codex](https://developers.openai.com/codex/guides/agents-md.md)).
+- [ ] **Checklists, skills and subagent files state rules and steps, never a persona** ("You are a senior …").
+  Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions: "we are not currently recommending in the general case that the AI be told to respond from a particular viewpoint (e.g., a role or persona)" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
+- [ ] **A rule that must never be broken is a check (a test, a Ruff rule, a hook or CI), not only an instruction.**
+  Source: Claude Code, best practices: "For a rule you don't want left to Claude's judgment, use a hook, a deny rule, or a managed setting" ([Claude Code](https://code.claude.com/docs/en/best-practices.md)).

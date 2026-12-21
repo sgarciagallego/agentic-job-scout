@@ -12,13 +12,27 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 |---|---|
 | Every check, as the commit hook runs them | `pre-commit run --all-files` |
 | All tests | `python3 -m unittest` |
-| All tests, as an agent runs them (capped, so a runaway only kills its own scope) | `systemd-run --user --scope -p MemoryMax=3G -p TasksMax=150 timeout 150 python3 -m unittest` |
+| All tests, as an agent runs them (capped, so a runaway only kills its own scope) | `systemd-run --user --scope -p MemoryMax=3G -p TasksMax=300 timeout 150 python3 -m unittest` |
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
 | Rebuild the settings template and schema | `python3 scripts/build_reference.py` |
 | Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
+| The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |
+| Try a command in a throwaway home, offline, without Claude | `scripts/sandboxed.sh <command>` |
+
+## Every change has a tier
+
+Find it before you start; CI works it out too and fails a pull request that owes something ([workflow.md](docs/development/workflow.md)).
+
+| Tier | When | It owes |
+|---|---|---|
+| Ship | `docs`, `chore` or `style` that changes no Python in `src/rolecrawl/`, and no Ask rule applies | Checks pass |
+| Show | A `fix`, a `refactor`, a small `feat` in one module | An issue with acceptance criteria, tests, docs, the checklists, an independent review |
+| Ask | What `scripts/check_change.py` makes Ask: a new command or setting, a prompt or a schema Claude answers in, a status or role property, a feat that fetches, a dependency, a workflow or check, a breaking change, a convention. Raise a change to Ask yourself when it handles personal data in a new way | All of Show, and a design note in `docs/development/decisions/` the owner accepts before any code |
+
+For each area a change touches, go through its checklist in [docs/development/checklists/](docs/development/workflow.md#checklists); in Codex, Copilot and Claude Code each is also a skill in `.agents/skills/`. For Show and Ask, have the `reviewer` subagent read the diff against the acceptance criteria, and the `verifier` run any changed command (`.claude/agents/`).
 
 ## Before you change…
 
@@ -26,6 +40,8 @@ Read the page for the area first. Each one gives the standard it follows and its
 
 | Area | Read |
 |---|---|
+| Anything: which tier it is and what it owes | [docs/development/workflow.md](docs/development/workflow.md) |
+| Anything a user or contributor reads: the README, `docs/`, `--help`, an error message | [docs/development/documentation.md](docs/development/documentation.md) |
 | What a command prints or asks, errors, `./rolecrawl init` | [docs/development/terminal-output.md](docs/development/terminal-output.md) |
 | Commits, releases, workflows, Dependabot, the repository's settings | [docs/development/releases-and-ci.md](docs/development/releases-and-ci.md) |
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
@@ -47,6 +63,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/rolecrawl/` wins.
 - Update the README and `docs/` in the same change, in British English, plainly, with short sections and tables and no em dashes. Don't edit `CHANGELOG.md`: release-please writes it from `feat` and `fix` commit summaries, so write those for a user.
 - Follow the rules for CVs and cover letters in [docs/applications.md](docs/applications.md).
+- Give every user-facing change what [documentation.md](docs/development/documentation.md#what-every-change-owes) says it owes: a reference entry for each new or changed command, option, setting, status, role property, file location and error message, a how-to for each new task, and a README that is still true.
 
 **Ask first**
 

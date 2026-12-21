@@ -27,3 +27,8 @@ atexit.register(shutil.rmtree, _saved, ignore_errors=True)
 os.environ["ROLECRAWL_NO_ALERTS"] = "1"
 for _kind in ("DATA", "STATE", "CACHE"):
     os.environ[f"XDG_{_kind}_HOME"] = str(Path(_saved) / _kind.lower())
+# Nor may a test reach this repository through git. A commit hook runs the tests with GIT_DIR,
+# GIT_INDEX_FILE and the like set for the commit, and a test's `git init` in a temporary folder would
+# then re-initialise this repository instead and set core.bare, which stops git working in the checkout.
+for _name in [n for n in os.environ if n.startswith("GIT_")]:
+    del os.environ[_name]

@@ -1,6 +1,7 @@
+<!-- Diátaxis: reference -->
 # Standards this project follows
 
-Each part of the project follows an established standard. This page lists them, with the source and what enforces each one, so a change can be checked against the standard and not against memory. Where a check enforces a standard, the check wins: fix the code, not the check.
+Each part of the project follows an established standard. This page lists them, with the source and what enforces each one, so a change can be checked against the standard and not against memory. The readable form of every source is in [Sources](sources.md). Where a check enforces a standard, the check wins: fix the code, not the check.
 
 ## Code
 
@@ -34,7 +35,7 @@ The command line follows the [Command Line Interface Guidelines](https://clig.de
 | Commit messages | [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/), with commitlint's `config-conventional` rules | `scripts/check_commit_msg.py`, as a commit-msg hook and in CI |
 | Versions | [Semantic Versioning 2.0](https://semver.org/) | release-please works the version out from the commits |
 | Changelog | [Keep a Changelog 1.1](https://keepachangelog.com/en/1.1.0/) headings | release-please writes it; nobody edits it by hand |
-| Workflows | [GitHub's security hardening guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions): actions pinned to a commit SHA, least-privilege tokens, no stored credentials | Review, and the [zizmor](https://docs.zizmor.sh/) audits named in the workflow comments |
+| Workflows | [GitHub's security hardening guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions): actions pinned to a commit SHA, least-privilege tokens, no stored credentials | The [zizmor](https://docs.zizmor.sh/audits/) audits named in the workflow comments, CodeQL's `actions` analysis and OpenSSF Scorecard; zizmor itself isn't run (see the baseline audit) |
 | Action updates | [Dependabot version updates](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot), weekly and grouped | `.github/dependabot.yml` |
 | Community files | [GitHub's community profile](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/about-community-profiles-for-public-repositories): README, licence, contributing guide, code of conduct ([Contributor Covenant 3.0](https://www.contributor-covenant.org/version/3/0/)), security policy, issue forms and a pull request template | GitHub's community profile page |
 | Security reports | [Private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/configuring-private-vulnerability-reporting-for-a-repository) | `SECURITY.md`; the issue forms link to it |
@@ -45,6 +46,19 @@ The details are in [Commits, releases and CI](releases-and-ci.md).
 
 | Area | Standard | Enforced by |
 |---|---|---|
-| Docs and messages | British English, plain words, short sections and tables, no em dashes | Review |
+| Docs and messages | Plain British English after the [GOV.UK style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/), the [Google developer documentation style guide](https://developers.google.com/style/highlights.md.txt) for code and placeholders, short sections and tables, no em dashes ([Documentation](documentation.md)) | `tests/test_documentation.py`: `Writing` checks common American spellings and em dashes outside code; the rest by the reviewer subagent and the owner |
+| Kinds of page | [Diátaxis](https://diataxis.fr/_sources/index.rst.txt): each page in `docs/` is a tutorial, how-to, reference or explanation, and says which | `Kinds` in `tests/test_documentation.py` |
+| Reference that matches the code | [OpenSSF Best Practices](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md) `documentation_interface`, and [clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)'s help and documentation sections | `CommandsInReference`, `SettingsInConfiguration` and `BoardInReference` in `tests/test_documentation.py`; `scripts/check_change.py` in CI for new entries |
+| Accessibility | [WCAG 2.2](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json): link text, alt text, heading order, no meaning by colour alone | `Links` checks every link inside the repository resolves; the rest by the reviewer subagent and the owner |
 | CVs and cover letters | The rules in [docs/applications.md](../applications.md) | `./rolecrawl check` |
-| Agent instructions | [AGENTS.md](https://agents.md/): one root file of facts needed in every session, under 200 lines ([Claude Code's guidance](https://code.claude.com/docs/en/memory)) and well under Codex's 32 KiB limit ([OpenAI](https://developers.openai.com/codex/guides/agents-md)), linking to these pages for the rest | Review; see "Keeping this file useful" in [AGENTS.md](../../AGENTS.md) |
+| Agent instructions | [AGENTS.md](https://agents.md/): one root file of facts needed in every session, under 200 lines ([Claude Code's guidance](https://code.claude.com/docs/en/memory.md)) and well under Codex's 32 KiB limit ([OpenAI](https://developers.openai.com/codex/guides/agents-md.md)), linking to these pages for the rest | `AgentInstructions` in `tests/test_documentation.py`: the length, and that every file, command, function, setting, test and table it names exists |
+| Skills and subagents | The [Agent Skills specification](https://agentskills.io/specification.md)'s portable fields; [Claude Code subagents](https://code.claude.com/docs/en/sub-agents.md); no personas ([OpenSSF's guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)) | `tests/test_agent_setup.py` |
+
+## Changes
+
+| Area | Standard | Enforced by |
+|---|---|---|
+| How much a change owes | Three tiers after [Ship / Show / Ask](https://martinfowler.com/articles/ship-show-ask.html), each with a definition of done after the [Scrum Guide](https://scrumguides.org/scrum-guide.html) ([Workflow](workflow.md)) | `scripts/check_change.py`, in the Change rules workflow on every pull request |
+| Design notes | [Nygard's decision records](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions), in `docs/development/decisions/` | `scripts/check_change.py`: an Ask change links an accepted note |
+| Generated files | `config.example.toml` and `config.schema.json` come from `SETTINGS`; `CHANGELOG.md` from release-please | A Claude Code hook refuses hand edits; `scripts/check_change.py` fails a pull request that changes them otherwise; a test compares the first two with `SETTINGS` |
+| Complexity | Ruff's `C901` and `PLR0911` to `PLR0915` at today's worst function, and `ERA001` (no commented-out code) | Ruff (`pyproject.toml`); the limits only go down |

@@ -1,0 +1,61 @@
+name: Planned change
+description: A change someone is about to make, with what it must do. Show and Ask changes start here.
+labels: [planned]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Every Show and Ask change needs one of these before its pull request (see
+        [the workflow](https://github.com/sgarciagallego/rolecrawl/blob/main/docs/development/workflow.md)).
+        Leave out your settings, CV and anything personal.
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Tier
+      description: From the table in docs/development/workflow.md, or the output of scripts/check_change.py.
+      options:
+        - Show
+        - Ask
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What changes for someone using rolecrawl
+      description: The problem, then the change, in plain words.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: >-
+        What must be true when it's done, one per line, each something a reviewer can check against
+        the code and a test can show. Include the docs it needs.
+      placeholder: |
+        - [ ] ./rolecrawl add <url> puts the advert on the board under Shortlist
+        - [ ] An advert already tracked is reported and isn't an error
+        - [ ] docs/reference.md lists the command and its options
+    validations:
+      required: true
+  - type: input
+    id: design
+    attributes:
+      label: Design note
+      description: For an Ask change, the accepted note in docs/development/decisions/.
+      placeholder: docs/development/decisions/0002-add-an-advert-by-hand.md
+  - type: checkboxes
+    id: areas
+    attributes:
+      label: Checklists it touches
+      description: From docs/development/checklists/.
+      options:
+        - label: Prompts and golden cases
+        - label: Settings and migration
+        - label: Fetching and site terms
+        - label: Personal data
+        - label: Vault writes and sync safety
+        - label: CVs and cover letters
+        - label: Dependencies, workflows and releases
+        - label: Terminal output and commands
+        - label: Documentation

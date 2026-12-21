@@ -1,3 +1,4 @@
+<!-- Diátaxis: explanation -->
 # How the pipeline works
 
 Each stage in detail. For setup and daily use, see the [README](../README.md).

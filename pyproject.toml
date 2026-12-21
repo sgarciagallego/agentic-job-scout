@@ -73,13 +73,26 @@ extend-exclude = ["runs", "state"]
 # that catch real bugs: unused arguments, blind excepts, security (S), Pylint errors and warnings (PLE, PLW),
 # implicit string concatenation, comprehensions, pathlib and logging format.
 # D100 and D104: every module and package starts with a docstring (the rest of pydocstyle isn't used).
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF", "ARG", "BLE", "S", "PLE", "PLW", "ISC", "C4", "PTH", "G", "D100", "D104"]
+# C901 and PLR09xx: limits on how complex one function may get, and ERA001: no commented-out code.
+select = ["C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "ERA001", "E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF", "ARG", "BLE", "S", "PLE", "PLW", "ISC", "C4", "PTH", "G", "D100", "D104"]
 ignore = [
     "E501",    # long regexes and f-strings read better on one line; the formatter wraps the rest
     "RUF001",  # en-GB text uses typographic characters on purpose
     "S603",    # subprocess calls here run fixed tools (git, claude, pdfinfo, node, systemctl), never user text
     "S607",    # those tools are found on PATH on purpose, so dnf or Homebrew installs both work
 ]
+
+# Set at the worst function in the code on 2026-12-21, so they stop it getting worse. They only go down,
+# as the coverage floor only goes up: lower one when a refactor brings the worst case under it.
+# The worst today: settings._check (complexity 52, 50 branches), init.main (92 statements).
+[tool.ruff.lint.mccabe]
+max-complexity = 52
+
+[tool.ruff.lint.pylint]
+max-branches = 50
+max-returns = 16
+max-args = 10
+max-statements = 92
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]  # unittest's own asserts narrow types for mypy

@@ -1,13 +1,26 @@
-"""Tests for the documentation: every link reaches a real file and heading."""
+"""Tests for the documentation: links, writing, and that the docs and the code's own tables agree.
+
+The rules are in docs/development/documentation.md. Each test here replaces "Review" as the
+enforcer of one of them, so a page can't fall behind the code without a test failing.
+"""
 
 from __future__ import annotations
 
+import argparse
+import importlib
+import pkgutil
 import re
 import unittest
+from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
+import rolecrawl
 from rolecrawl import files
 
 ROOT = files.ROOT
+DOCS = ROOT / "docs"
+KINDS = ("tutorial", "how-to", "reference", "explanation")
 
 
 def anchors(markdown: str) -> set[str]:
@@ -20,16 +33,279 @@ def anchors(markdown: str) -> set[str]:
     return out
 
 
+def written_pages() -> list[Path]:
+    """Every Markdown page people or agents read: the root files, docs/, the agents' and GitHub's own.
+
+    CHANGELOG.md is left out (release-please writes it from commits) and so is CODE_OF_CONDUCT.md
+    (the Contributor Covenant, kept as published).
+    """
+    pages = [p for p in ROOT.glob("*.md") if p.name not in ("CHANGELOG.md", "CODE_OF_CONDUCT.md")]
+    pages += [*DOCS.rglob("*.md"), *(ROOT / ".agents").rglob("*.md"), *(ROOT / ".claude" / "agents").glob("*.md")]
+    pages += [*(ROOT / ".github").rglob("*.md"), *(ROOT / ".github" / "ISSUE_TEMPLATE").glob("*.yml")]
+    return sorted(pages)
+
+
+def prose(text: str) -> str:
+    """The words a person reads, without code, URLs, link targets, HTML comments or quotations.
+
+    A quotation keeps its source's spelling, as GOV.UK's style guide keeps American proper nouns.
+    """
+    text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"`[^`\n]*`", "", text)
+    text = re.sub(r"\]\([^)]*\)", "]", text)
+    text = re.sub(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d', "", text)
+    return re.sub(r"<?https?://\S+", "", text)
+
+
+# Common American spellings and their British forms (GOV.UK: "Use UK English spelling and grammar").
+# A list, not a dictionary: it catches the usual slips, not every word.
+AMERICAN = re.compile(
+    r"\b(colors?|colored|coloring|behaviors?|favorites?|favors?|honors?|neighbors?|labors?"
+    r"|centers?|centered|catalogs?|gray|defense|offense|canceled|canceling|labeled|labeling|modeled|modeling"
+    r"|traveled|traveling|fulfill|enroll"
+    r"|(?:organi|recogni|reali|customi|initiali|normali|prioriti|summari|standardi|optimi|authori|minimi|maximi"
+    r"|categori|synchroni|seriali|apologi|emphasi|finali|memori|personali|speciali|utili|visuali|saniti|analy)"
+    r"z(?:e|es|ed|ing|ation|ations|er|ers))\b",
+    re.I,
+)
+
+
 class Links(unittest.TestCase):
     def test_every_link_in_the_docs_reaches_a_file_and_a_heading_that_exist(self) -> None:
-        pages = [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]
-        for page in pages:
-            text = page.read_text()
+        for page in written_pages():
+            if page.suffix != ".md":
+                continue
+            text = page.read_text(encoding="utf-8")
             for m in re.finditer(r"\]\((?!https?:|mailto:)([^)\s]+)\)", text):
                 target = m.group(1).strip("<>")
                 path, _, fragment = target.partition("#")
                 dest = (page.parent / path).resolve() if path else page.resolve()
-                with self.subTest(page=page.name, link=target):
+                with self.subTest(page=str(page.relative_to(ROOT)), link=target):
                     self.assertTrue(dest.exists(), "no such file")
                     if fragment and dest.suffix == ".md":
-                        self.assertIn(fragment, anchors(dest.read_text()), "no such heading")
+                        self.assertIn(fragment, anchors(dest.read_text(encoding="utf-8")), "no such heading")
+
+
+class Writing(unittest.TestCase):
+    """British English and no em dashes, in every page's prose (docs/development/documentation.md)."""
+
+    def test_no_em_dashes_outside_code(self) -> None:
+        for page in written_pages():
+            for n, line in enumerate(prose(page.read_text(encoding="utf-8")).splitlines(), 1):
+                with self.subTest(page=str(page.relative_to(ROOT)), line=n):
+                    self.assertNotIn("\u2014", line, "use a colon, a comma, brackets or a new sentence")
+
+    def test_british_spelling_outside_code(self) -> None:
+        for page in written_pages():
+            found = sorted({m.group(0) for m in AMERICAN.finditer(prose(page.read_text(encoding="utf-8")))})
+            with self.subTest(page=str(page.relative_to(ROOT))):
+                self.assertEqual(found, [], "use the British spelling: colour, behaviour, organise")
+
+    def test_the_spelling_check_catches_american_words_and_spares_code(self) -> None:
+        sample = "We organize the color of `organize` and [NO_COLOR](https://no-color.org/) by behavior.\n"
+        self.assertEqual(
+            sorted(m.group(0) for m in AMERICAN.finditer(prose(sample))), ["behavior", "color", "organize"]
+        )
+        self.assertEqual(AMERICAN.findall(prose("Organise the colour and licence.")), [])
+
+
+class Kinds(unittest.TestCase):
+    """Each page in docs/ says which Diátaxis kind it is, on its first line."""
+
+    def test_every_page_in_docs_declares_one_diataxis_kind(self) -> None:
+        for page in DOCS.rglob("*.md"):
+            first = page.read_text(encoding="utf-8").splitlines()[0]
+            m = re.fullmatch(r"<!-- Diátaxis: ([a-z-]+) -->", first)
+            with self.subTest(page=str(page.relative_to(ROOT))):
+                self.assertIsNotNone(m, "start the page with <!-- Diátaxis: <kind> -->")
+                assert m
+                self.assertIn(m.group(1), KINDS)
+
+
+class _Parsed(BaseException):
+    """Raised in place of parsing, so a command's main() stops before it does anything."""
+
+    def __init__(self, parser: argparse.ArgumentParser) -> None:
+        self.parser = parser
+
+
+def command_options() -> dict[str, set[str]]:
+    """Every command in COMMANDS, with the options its --help shows (besides --help itself)."""
+    from rolecrawl import cli, ui
+
+    real = ui.parser
+
+    def capturing(*args: object, **kwargs: object) -> argparse.ArgumentParser:
+        parser = real(*args, **kwargs)  # type: ignore[arg-type]
+
+        def stop(*_: object, **__: object) -> None:
+            raise _Parsed(parser)
+
+        parser.parse_args = stop  # type: ignore[method-assign,assignment]
+        return parser
+
+    out = {}
+    for name, (module, function, _) in cli.COMMANDS.items():
+        mod = importlib.import_module(f"rolecrawl.{module}")
+        with (
+            mock.patch.object(ui, "parser", capturing),
+            mock.patch.object(mod, "setup_logging", lambda: None, create=True),
+            mock.patch("sys.argv", [name, "--help"]),
+        ):
+            try:
+                getattr(mod, function)()
+            except _Parsed as stopped:
+                parsed = stopped.parser
+            else:
+                raise AssertionError(f"{name} finished without building its parser through ui.parser")
+        out[name] = {o for a in parsed._actions for o in a.option_strings if o.startswith("--")} - {"--help"}
+    return out
+
+
+def reference_commands() -> dict[str, set[str]]:
+    """Each command docs/reference.md's Commands table names, with the options its rows give."""
+    text = (DOCS / "reference.md").read_text(encoding="utf-8")
+    section = text.split("## Commands", 1)[1].split("\n## ", 1)[0]
+    out: dict[str, set[str]] = {}
+    for row in section.splitlines():
+        if m := re.match(r"\|\s*`\./rolecrawl (\w+)", row):
+            out.setdefault(m.group(1), set()).update(re.findall(r"(--[a-z][a-z-]*)", row))
+    return out
+
+
+class CommandsInReference(unittest.TestCase):
+    """Every command and option in --help appears in docs/reference.md, and every one there exists."""
+
+    def test_every_command_has_a_row_and_every_row_names_a_command(self) -> None:
+        self.assertEqual(sorted(reference_commands()), sorted(command_options()))
+
+    def test_every_option_is_documented_and_every_documented_option_exists(self) -> None:
+        documented, actual = reference_commands(), command_options()
+        for name, options in actual.items():
+            with self.subTest(command=name):
+                self.assertEqual(sorted(documented.get(name, set()) - {"--no-color"}), sorted(options))
+
+
+def configuration_keys() -> set[str]:
+    """The settings docs/configuration.md gives an entry: a row of a Key table, or a paragraph that starts with one."""
+    keys: set[str] = set()
+    in_table = False
+    for line in (DOCS / "configuration.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("| Key "):
+            in_table = True
+        elif not line.startswith("|"):
+            in_table = False
+        if in_table and line.startswith("| `"):
+            keys.update(re.findall(r"`([a-z][a-z0-9_]*)`", line.split("|")[1]))
+        elif m := re.match(r"`([a-z][a-z0-9_]*)` (lists|is|sets)\b", line):
+            keys.add(m.group(1))
+    return keys
+
+
+class SettingsInConfiguration(unittest.TestCase):
+    def test_every_setting_has_an_entry_and_every_entry_is_a_setting(self) -> None:
+        from rolecrawl.settings import SETTINGS
+
+        keys = configuration_keys()
+        self.assertEqual(sorted(set(SETTINGS) - keys), [], "settings with no entry in docs/configuration.md")
+        self.assertEqual(sorted(keys - set(SETTINGS)), [], "entries in docs/configuration.md for no setting")
+
+
+def reference_section(heading: str) -> str:
+    text = (DOCS / "reference.md").read_text(encoding="utf-8")
+    return text.split(f"## {heading}", 1)[1].split("\n## ", 1)[0]
+
+
+class BoardInReference(unittest.TestCase):
+    """The board's statuses and every role property have their entries in docs/reference.md."""
+
+    def test_every_status_is_listed_in_order(self) -> None:
+        from rolecrawl.tracker import STATUSES
+
+        listed = re.findall(r"^\|\s*([A-Z][A-Za-z ]+?)\s*\|", reference_section("Statuses"), re.M)
+        self.assertEqual([s for s in listed if s != "Status"], STATUSES)
+
+    def test_every_role_property_is_listed_in_order_and_nothing_else(self) -> None:
+        from rolecrawl.publish import PROPERTIES
+
+        listed = []
+        for row in reference_section("Role properties").splitlines():
+            cells = row.split("|")
+            if row.startswith("|") and len(cells) > 3 and not set(cells[2].strip()) <= set("-"):
+                listed += re.findall(r"`([a-z_]+)`", cells[2])  # the Property column, not the Values
+        self.assertEqual(listed, PROPERTIES)
+
+
+def package_names() -> set[str]:
+    """Every name defined at the top of a module in the package."""
+    names: set[str] = set()
+    for info in pkgutil.iter_modules(rolecrawl.__path__):
+        if info.name == "__main__":  # importing it runs the command line
+            continue
+        names |= set(vars(importlib.import_module(f"rolecrawl.{info.name}")))
+    return names
+
+
+class AgentInstructions(unittest.TestCase):
+    """AGENTS.md stays short, and everything it names exists (it is read on every task, so a wrong name misleads)."""
+
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    spans: ClassVar[set[str]] = set(re.findall(r"`([^`\n]+)`", agents))
+
+    def test_it_is_under_200_lines(self) -> None:
+        self.assertLess(len(self.agents.splitlines()), 200)
+
+    def test_every_file_and_folder_it_names_exists(self) -> None:
+        historical = {"state/", "runs/"}  # the folders older versions used, named so init's move is explained
+        where = (ROOT, ROOT / "scripts", ROOT / "src" / "rolecrawl", ROOT / "src" / "rolecrawl" / "data")
+        for span in self.spans - historical:
+            if re.fullmatch(r"\.?[\w.-]+(/[\w.-]+)*/?", span) and (
+                "/" in span or re.search(r"\.(py|md|toml|json|sh|ya?ml)$", span)
+            ):
+                with self.subTest(path=span):
+                    self.assertTrue(any((base / span).exists() for base in where), "no such file or folder")
+
+    def test_every_command_it_names_exists(self) -> None:
+        from rolecrawl import cli
+
+        for span in self.spans:
+            for name in re.findall(r"\./rolecrawl (\w+)", span):
+                with self.subTest(command=span):
+                    self.assertIn(name, cli.COMMANDS)
+            for script in re.findall(r"python3 (scripts/\S+\.py)", span):
+                with self.subTest(script=script):
+                    self.assertTrue((ROOT / script).is_file())
+            for test in re.findall(r"\b(tests\.test_\w+)\.(\w+)", span):
+                with self.subTest(test=span):
+                    self.assertTrue(hasattr(importlib.import_module(test[0]), test[1]))
+
+    def test_every_function_setting_test_and_table_it_names_exists(self) -> None:
+        from rolecrawl.settings import SETTINGS
+        from tests.support import CFG
+
+        defined = package_names()
+        words = {"snake_case"}  # named as a convention, not as a thing in the code
+        for span in self.spans:
+            # A test first, as Class.test_name: it has the shape of module.attr too, and no module of that name.
+            if m := re.fullmatch(r"([A-Z]\w+)\.(test_\w+)", span):
+                with self.subTest(test=span):
+                    found = [p for p in (ROOT / "tests").glob("test_*.py") if f"class {m.group(1)}(" in p.read_text()]
+                    self.assertTrue(found and f"def {m.group(2)}(" in found[0].read_text(), "no such test")
+            elif (m := re.fullmatch(r"(\w+)\.(\w+)(\(.*\))?", span)) and m.group(2) not in ("py", "md", "toml", "json"):
+                module, attr = m.group(1), m.group(2)
+                with self.subTest(name=span):
+                    if module == "rolecrawl":
+                        self.assertTrue((ROOT / "src" / "rolecrawl" / f"{attr}.py").is_file(), "no such module")
+                    elif module == "sys":
+                        self.assertTrue(hasattr(__import__("sys"), attr))
+                    else:
+                        self.assertTrue((ROOT / "src" / "rolecrawl" / f"{module}.py").is_file(), "no such module")
+                        self.assertTrue(hasattr(importlib.import_module(f"rolecrawl.{module}"), attr))
+            elif re.fullmatch(r"[A-Z][A-Z_]{3,}", span) and not span.startswith("ROLECRAWL_"):
+                with self.subTest(name=span):
+                    self.assertIn(span, defined)
+            elif re.fullmatch(r"[a-z][a-z0-9]*(_[a-z0-9]+)+", span) and span not in words:
+                # A function, a setting, or one of the paths config() adds to the settings.
+                with self.subTest(name=span):
+                    self.assertIn(span, defined | set(SETTINGS) | set(CFG), "no function, setting or path of that name")

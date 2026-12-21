@@ -1,3 +1,4 @@
+<!-- Diátaxis: reference -->
 # Commits, releases and CI
 
 Read this before writing a commit, changing a workflow or making a release.
@@ -48,6 +49,8 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 | Install the wheel | `pip install .`, then the command and every shipped file, from outside the clone |
 | Commit messages | Every commit in a pull request |
 
+`.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited: it works out the change's tier and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request can't change the rules it is judged by; only the pull request that adds the script, when the base branch has none, is judged by its own copy.
+
 When a new Python is released, add it to the matrix and the classifiers together; a test checks they match.
 
 ## What a release publishes
@@ -87,6 +90,7 @@ A major version means you have to do something, such as run `./rolecrawl init` t
 | Workflow | When | Checks |
 |---|---|---|
 | `ci.yml` | Every pull request and push to `main` | Lint and types; the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`; the wheel installed outside the clone; every commit message |
+| `change-rules.yml` | Every pull request, and each edit to one | The tier, and what it owes: tests, docs, an issue, an accepted design note, a golden run; no hand edits to generated files |
 | `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
 
@@ -96,7 +100,7 @@ The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tes
 
 | Setting | Why |
 |---|---|
-| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request, and CI's checks must pass | So nothing reaches `main` untested, including from the maintainer |
+| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request, and CI's checks must pass. "What the change owes" is to be added to the required checks once it has run on one pull request | So nothing reaches `main` untested, including from the maintainer |
 | Ruleset "Protect release tags" | A published version can't be moved or deleted |
 | Squash merging only, with the pull request's title as the commit | One Conventional Commit per change, which is what release-please reads |
 | Merged branches deleted | No stale branches |

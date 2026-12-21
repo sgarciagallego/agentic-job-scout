@@ -43,7 +43,7 @@ pre-commit install
 - **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
 - **Style:** PEP 8 and PEP 257, type hints on every function, `logging` for diagnostics, and `ui.py` for what a person reads (see [Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
 - **Standards:** [docs/development/standards.md](docs/development/standards.md) lists the standard each part follows and what enforces it.
-- **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK) and the shipped prompts and lists, never your own, so they give the same results on any machine.
+- **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists, never your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
 - **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
 - **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit.
 - **When the pipeline gets a role wrong,** add the listing from `~/.cache/rolecrawl/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.

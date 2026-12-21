@@ -114,7 +114,7 @@ python3 -m unittest
 
 They check that every TOML file parses, that each country points at a real currency and region, that each currency pattern is a valid regular expression, and that every prompt fills in completely. The tests ignore your copies in `~/.config` and check the shipped files. For your own copies, run `./rolecrawl init`: it lists each one, loads your reference lists the way a run does, and checks your prompts' placeholders.
 
-A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They take about a minute and use your Claude plan or API key:
+A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`, judged against the test user's evidence in `tests/evidence.md`, never your own. They take about a minute and use your Claude plan or API key:
 
 ```sh
 ROLECRAWL_REVIEW=1 python3 -m unittest

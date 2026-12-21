@@ -41,7 +41,7 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     if url:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
         if get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None:
-            log.warning("the notification to notify_url didn't arrive: %s: %s", title, message)
+            log.warning("the notification to notify_url didn't arrive: %s", title)
     if shutil.which("notify-send"):
         level = ["-u", "critical"] if urgent else []
         # Its own complaints (no desktop session, no notification service) are not for the terminal or the log.

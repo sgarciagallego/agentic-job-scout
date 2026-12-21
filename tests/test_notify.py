@@ -46,6 +46,16 @@ class Alerts(unittest.TestCase):
             },
         )
 
+    def test_a_notification_that_does_not_arrive_is_logged_by_its_title_only(self) -> None:
+        with (
+            mock.patch.object(notify, "get", return_value=None),
+            mock.patch("shutil.which", return_value=None),
+            self.assertLogs("notify") as logs,
+        ):
+            notify.send(CFG | {"notify_url": "https://example.org/hook"}, "rolecrawl: a draft needs you", "Leeds")
+        self.assertIn("rolecrawl: a draft needs you", logs.output[0])
+        self.assertNotIn("Leeds", logs.output[0])
+
     def test_nothing_is_sent_when_nothing_is_set_up(self) -> None:
         with mock.patch.object(notify, "get") as post, mock.patch("shutil.which", return_value=None):
             notify.send(CFG | {"notify_url": ""}, "t", "m")

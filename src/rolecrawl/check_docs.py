@@ -33,18 +33,23 @@ _cfg = config()
 # Tailored documents live in documents_dir when it's set, and in each role's own folder when it isn't.
 APPS: Path | None = _cfg["apps_dir"] or _cfg["roles_dir"]
 NAME: str = _cfg["applicant_name"]
+# Where Claude Code keeps its plugins, by marketplace, plugin and version.
+PLUGINS = Path.home() / ".claude/plugins/cache"
+SCRIPT = "technical-storyteller/*/skills/technical-storyteller-write/scripts/prose-check.mjs"
+
+
+def installed_prose_checks(plugins: Path = PLUGINS) -> list[str]:
+    """Every copy of the prose check Claude Code has installed, from any marketplace, oldest version first."""
+
+    def version(p: Path) -> tuple[list[int], str]:
+        return [int(n) for n in re.findall(r"\d+", p.parents[3].name)], str(p)
+
+    return [str(p) for p in sorted(plugins.glob(f"*/{SCRIPT}"), key=version)]
+
+
 # The prose check is a Node script from the technical-storyteller plugin: the one prose_check names,
 # or else the newest copy Claude Code has installed.
-PROSE = (
-    [str(_cfg["prose_check"])]
-    if _cfg.get("prose_check")
-    else sorted(
-        str(p)
-        for p in (Path.home() / ".claude/plugins/cache/novicist/technical-storyteller").glob(
-            "*/skills/technical-storyteller-write/scripts/prose-check.mjs"
-        )
-    )
-)
+PROSE = [str(_cfg["prose_check"])] if _cfg.get("prose_check") else installed_prose_checks()
 
 
 def pdf(path: str) -> tuple[int, str]:
@@ -70,7 +75,7 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
         asks += re.findall(r"[^.?!]*\bquestion (?:about|on) (?:the )?(?:location|remote)[^.?!]*", flat, re.I)
         bad += [f'asks about location or logistics; leave that for the interview: "…{q.strip()[-100:]}"' for q in asks]
     if label == "CV" and right_to_work and re.sub(r"\s+", " ", right_to_work).lower() not in flat.lower():
-        warn.append(f"doesn't state your right to work ('{right_to_work}', from right_to_work in config.toml)")
+        warn.append("doesn't state your right to work as right_to_work in config.toml words it")
     return bad, warn
 
 

@@ -61,12 +61,14 @@ class MovedCards(unittest.TestCase):
         generate.assert_not_called()
         self.assertIn("status: Generate", index.read_text())
 
-    def test_a_failed_draft_is_reported(self) -> None:
+    def test_a_failed_draft_is_reported_without_quoting_your_letter(self) -> None:
         self.role("Acme", "Generate")
-        failed = draft.Outcome(bad=["Cover letter: 2 pages, expected 1"])
+        quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
+        failed = draft.Outcome(bad=[quote, "Cover letter: 2 pages, expected 1"])
         with (
             mock.patch.object(draft, "generate", return_value=failed),
             mock.patch.object(notify, "send") as send,
+            self.assertLogs("watch") as logs,
         ):
             w = self.watcher()
             w.look()
@@ -75,7 +77,8 @@ class MovedCards(unittest.TestCase):
         send.assert_called_once()
         title, message = send.call_args.args[1:]
         self.assertEqual(title, "rolecrawl: a draft needs you")
-        self.assertIn("Acme: Cover letter: 2 pages, expected 1", message)
+        self.assertEqual(message, "Acme: 2 checks failed; the role's Application note says which.")
+        self.assertNotIn("Leeds", "\n".join(logs.output))
 
     def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
         for name in ("Acme", "Bolt", "Core"):
@@ -168,6 +171,19 @@ class EditedDrafts(MovedCards):
             w.look()
             w.look()  # the PDF is still missing, but the same edit isn't tried again
         recheck.assert_called_once()
+
+    def test_an_edited_draft_that_fails_is_logged_without_quoting_it(self) -> None:
+        index = self.role("Acme", '"Ready to apply"')
+        page = index.parent / "Alex Example - Acme.html"
+        page.write_text("<p>edited</p>")
+        long_ago = time.time() - 60
+        os.utime(page, (long_ago, long_ago))
+        self.cfg["apps_dir"] = None
+        failed = draft.Outcome(bad=['Cover letter: asks about location or logistics: "…could I work from Leeds?"'])
+        with mock.patch.object(draft, "recheck", return_value=failed), self.assertLogs("watch") as logs:
+            self.watcher().look()
+        self.assertIn("Acme: edited draft fails: 1 check failed", "\n".join(logs.output))
+        self.assertNotIn("Leeds", "\n".join(logs.output))
 
 
 class Visibility(MovedCards):

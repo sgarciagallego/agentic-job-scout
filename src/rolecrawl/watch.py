@@ -57,6 +57,16 @@ STATUS_EVERY = (
 GENERATE, DRAFTING, NOT_APPLYING = "Generate", "Drafting", "Not applying"
 
 
+def failed(out: draft.Outcome) -> str:
+    """What a failed draft's log line and alert say: how many checks failed and where they're listed.
+
+    Never the failures themselves, which can quote your letter or CV: a log or an alert sent to
+    notify_url is no place for them. The role's Application note, in your own vault, has them in full.
+    """
+    n = len(out.bad)
+    return f"{n} {'check' if n == 1 else 'checks'} failed; the role's Application note says which"
+
+
 class Watcher:
     """The board's state between looks: which roles are being drafted, and the run in progress."""
 
@@ -153,7 +163,8 @@ class Watcher:
         for p in pages:
             self.rechecked[p] = p.stat().st_mtime
         out = draft.recheck(self.cfg, folder)
-        log.info("%s: edited draft %s", folder.name, "passes" if out.ok else "fails: " + "; ".join(out.bad))
+        # How many checks failed, never what they quote: a failure can hold a line of your letter.
+        log.info("%s: edited draft %s", folder.name, "passes" if out.ok else f"fails: {failed(out)}")
 
     def finished(self) -> None:
         """Report each draft that has ended: tell you about a failure, and pause once if Claude can't be reached."""
@@ -179,12 +190,8 @@ class Watcher:
             elif out.ok:
                 log.info("%s is ready to apply", name)
             else:
-                log.warning("draft failed for %s: %s", name, "; ".join(out.bad))
-                notify.send(
-                    self.cfg,
-                    "rolecrawl: a draft needs you",
-                    f"{name}: {out.bad[0]} The role's Application note has the rest.",
-                )
+                log.warning("draft failed for %s: %s", name, failed(out))
+                notify.send(self.cfg, "rolecrawl: a draft needs you", f"{name}: {failed(out)}.")
 
     def due(self, now: datetime) -> str | None:
         """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one.

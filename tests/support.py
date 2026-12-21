@@ -20,6 +20,9 @@ GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text())
 
 TEST_CONFIG = Path(__file__).parent / "config.toml"
 
+# The fictional user's evidence file, which the golden review cases are judged against.
+EVIDENCE = Path(__file__).parent / "evidence.md"
+
 
 EXAMPLE = files.SHIPPED / "config.example.toml"
 

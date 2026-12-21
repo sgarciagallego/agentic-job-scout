@@ -42,6 +42,68 @@ class CompanyLists(unittest.TestCase):
             self.assertEqual(json.loads(mine.read_text()), [{"ats": "lever", "slug": "beta"}])
 
 
+BAD_SLUGS = {
+    # Each would take its board's address to another host, or to another path on the same host
+    "recruitee": ["x.example/?", "x.example#", "a@x.example", "acme.example", "-acme", "acme-", ""],
+    "hibob": ["x.example/api?", "acme\r\nX-Other: 1"],
+    "teamtailor": ["x.example:8080/", "acme/"],
+    "ashby": ["..", ".", "../x", "a/b", "a?b", "a#b", "a%2F..", "a b", "a@b", ".hidden"],
+    "greenhouse": ["acme/../../x", "acme?x=1"],
+    "smartrecruiters": ["acme/postings/1?", "x" * 101],
+    "workday": ["acme/wd1/../x", "x.example/wd1/site", "acme/wd1", "acme/wdx/site", "acme/wd1/site/extra"],
+}
+
+
+class BoardSlugs(unittest.TestCase):
+    """A board's slug becomes part of its address, so only a slug its ATS could have is used."""
+
+    def test_every_shipped_board_has_a_slug_its_ats_can_have(self) -> None:
+        shipped = json.loads(common.COMPANIES.read_text())
+        self.assertGreater(len(shipped), 1000)
+        self.assertEqual([e for e in shipped if not common.slug_ok(e)], [])
+
+    def test_a_slug_that_would_change_the_host_or_path_is_refused(self) -> None:
+        for ats, slugs in BAD_SLUGS.items():
+            for slug in slugs:
+                with self.subTest(ats=ats, slug=slug):
+                    self.assertFalse(common.slug_ok({"ats": ats, "slug": slug}))
+
+    def test_slugs_as_real_boards_write_them_are_kept(self) -> None:
+        for ats, slug in (
+            ("ashby", "Vic.ai"),
+            ("lever", "trustedhousesitters.com"),
+            ("greenhouse", "acme_labs"),
+            ("breezy", "acme-" + "a" * 57),
+            ("workday", "pennmutual/wd1/_penn-careers"),
+            ("workday", "zebra/wd501/Zebra_careers"),
+        ):
+            with self.subTest(ats=ats, slug=slug):
+                self.assertTrue(common.slug_ok({"ats": ats, "slug": slug}))
+
+    def test_a_workday_board_number_in_another_scripts_digits_is_refused(self) -> None:
+        self.assertFalse(common.slug_ok({"ats": "workday", "slug": "acme/wd\u0661/site"}))
+
+    def test_a_board_on_no_ats_rolecrawl_reads_or_with_no_text_slug_is_refused(self) -> None:
+        for entry in ({"ats": "careers", "slug": "acme"}, {"ats": "ashby", "slug": None}, {"ats": "ashby"}):
+            with self.subTest(entry=entry):
+                self.assertFalse(common.slug_ok(entry))
+
+    def test_a_board_with_a_bad_slug_is_never_added_to_your_list(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
+            shipped.write_text("[]")
+            with (
+                mock.patch.object(common, "COMPANIES", shipped),
+                mock.patch.object(common, "MY_COMPANIES", mine),
+                mock.patch.dict(common.SAVED_IN, {"companies.json": mine.parent}),
+            ):
+                added = common.add_companies(
+                    [{"ats": "recruitee", "slug": "x.example/?"}, {"ats": "lever", "slug": "beta"}]
+                )
+            self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])
+            self.assertEqual(json.loads(mine.read_text()), [{"ats": "lever", "slug": "beta"}])
+
+
 class SavedFiles(unittest.TestCase):
     def test_every_file_with_a_folder_of_its_own_is_listed_in_reference(self) -> None:
         reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text()

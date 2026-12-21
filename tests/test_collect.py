@@ -1003,6 +1003,21 @@ def read_advert(url: str, pages: dict[str, Any], page: Any = None, **kw: str) ->
     return found, [u for u, _ in asked], fetch
 
 
+class BoardSlugsChecked(unittest.TestCase):
+    """A slug its ATS could never have never becomes a board's address, wherever the board came from."""
+
+    def test_a_board_with_a_bad_slug_is_skipped_without_a_request(self) -> None:
+        for ats, slug in (("recruitee", "x.example/?"), ("ashby", "../x"), ("workday", "x.example/wd1/s")):
+            with self.subTest(ats), self.assertRaises(ValueError), self.assertLogs("rolecrawl.collect", "WARNING"):
+                board(ats, {}, slug=slug)
+
+    def test_an_advert_address_with_an_odd_slug_tries_the_page_and_never_the_board(self) -> None:
+        found, asked, fetch = read_advert("https://jobs.ashbyhq.com/..%2F..%2Fx/1234567", {})
+        self.assertEqual(asked, [])
+        fetch.assert_called_once()
+        self.assertNotEqual(found.route, collect.Route.BOARD)
+
+
 class OneAdvertFromABoard(unittest.TestCase):
     """An address on a board rolecrawl reads goes through that board's reader, and the posting is picked out."""
 

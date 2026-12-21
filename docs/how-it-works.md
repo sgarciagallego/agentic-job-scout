@@ -195,12 +195,13 @@ Research can be wrong: check anything you'll rely on.
 
 `./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)).
 
-Four rules keep it safe beside a sync tool and beside you:
+Five rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
 - Each card is handled on its own. An unreadable note is reported once and skipped, and the container's health check fails while any card is being skipped.
+- A role moved out of `Roles/` while it's being researched or drafted is left where you put it. Its notes and card are not written back, the watcher's log says so, and no alert is sent. Drafts already saved in `documents_dir` stay there.
 
 It polls rather than listening for file events. With a few dozen small notes that costs nothing, and it behaves the same on every file system and inside a container. It also never misses a note written into a folder made a moment before, which event watchers are known to do.
 

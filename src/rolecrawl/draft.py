@@ -104,10 +104,12 @@ class Outcome:
     reasons: list[str] = field(default_factory=list)
     # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in Generate.
     paused: str = ""
+    # The role was moved or archived while it was drafted: nothing was saved, and there's nothing for you to fix.
+    moved: str = ""
 
     @property
     def ok(self) -> bool:
-        return not self.bad
+        return not self.bad and not self.moved
 
 
 # ---------- what the drafts are written from ----------
@@ -351,6 +353,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     company = frontmatter(index, "company") or folder.name
     name = cfg["applicant_name"]
     docs = roles.documents_folder(cfg, folder.name)
+    if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
+        raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     docs.mkdir(parents=True, exist_ok=True)
     set_aside(docs, name)
     same, this = brief(cfg, folder)
@@ -506,18 +510,28 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     """
     index = folder / f"{roles.INDEX}.md"
     log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes 5 to 15 minutes.")
+    # Moved or archived meanwhile: no note is left to write to, and none is made again.
+    moved = Outcome(
+        moved=f"{folder.name} was moved or archived while it was drafted, so its notes were left as they are."
+    )
     try:
         out = draft(cfg, folder)
     except llm.UnavailableError as e:
+        if not index.exists():
+            return moved
         log(
             cfg, folder, f"drafting is waiting: {e} The card is back in Generate and will be drafted once that's fixed."
         )
         set_status(index, "Generate", only_from="Drafting")
         return Outcome(paused=str(e))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
+        if not index.exists():
+            return moved
         out = Outcome(bad=[said(e)])
         log(cfg, folder, f"the draft stopped: {said(e)} Move the card to Generate to try again once that's fixed.")
     else:
+        if not index.exists():
+            return moved
         record(cfg, folder, out)
     set_status(index, "Ready to apply" if out.ok else "Draft failed", only_from="Drafting")
     return out
@@ -536,6 +550,8 @@ def main() -> None:
     out = generate(cfg, folder)
     if out.paused:
         sys.exit(f"No draft was written: {out.paused}")
+    if out.moved:
+        sys.exit(out.moved)
     ui.heading(folder.name)
     for b in out.bad:
         ui.fail(b)

@@ -174,6 +174,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `companies.json` | The job boards your runs found, added to the shipped list |
 | `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day. Kept, because calibration reads them all |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
+| `standardise_overrides.json` | Only if you used `scripts/standardise_notes.py`, from before version 1.0.0: the properties you set by hand for it. `./rolecrawl init` moved it here from the old `state/` folder. Nothing reads it now, so you can delete it |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
 

@@ -3,7 +3,7 @@
 
 ## Status
 
-Proposed
+Accepted, 2026-12-21
 
 ## Context
 
@@ -11,7 +11,7 @@ Proposed
 
 The owner asked: "Can we search what the standard name for each of these actions is across technologies, then we can map them to what our existing ones are, replace them, and link them between UI, docs and CLI."
 
-A first pass, in pull request 89 (the Assess column, [decision 0008](0008-add-an-advert-by-hand.md)), made unreleased names agree with released ones. The card's checkbox became "Generate when added", to match `--generate` and the Generate column, and an advert's address became its "link" everywhere. It added the table [The board and the command line](../../reference.md#the-board-and-the-command-line) and the test `OneNameForEachAction` in `tests/test_documentation.py`. That pass asked whether names agree with each other. This note asks the question before it: are they the names a user expects from the other tools they use?
+A first pass, in pull request 89 (the Assess column, [decision 0008](0008-add-an-advert-by-hand.md)), made unreleased names agree with released ones. The card's checkbox became "Generate when added", to match `--generate` and the Generate column, and an advert's address became its "link" everywhere. It added the table "The board and the command line" in [Reference](../../reference.md) (added by pull request 89) and the test `OneNameForEachAction` in `tests/test_documentation.py`. That pass asked whether names agree with each other. This note asks the question before it: are they the names a user expects from the other tools they use?
 
 ### What counts as released
 
@@ -160,6 +160,23 @@ GitHub links the two in its docs: "You can also mark a pull request as ready for
 
 ## Decision
 
+### The owner's decisions
+
+On 2026-12-21 the owner accepted every recommendation in this note as written: "I accept all of the suggestions as this is the industry terminology, and I prefer to go with the grain in this area, as it will be an easier learning curve." The planned change is issue #91. So these are decisions, not recommendations:
+
+- **Adding.** The columns are To add, Adding and Add failed, ending at Added, which is no column. The command stays `add`. `assess_problem` becomes `why_failed`.
+- **Drafting.** The option is `--draft`, not `--then-draft`, with the misreading set out under The Generate family accepted as a known cost. The property is `draft_when_added` and the label "Draft when added".
+- **Words a user reads.** The result word `tracked` becomes `already tracked`. "Stub card" becomes "a card you add" in user-facing text. The alerts become "drafting and adding are waiting", "adding is waiting" and "an advert could not be added".
+- **Before pull request 89 merges.** Everything above is unreleased, so it is renamed there, as The two lists says.
+- **Shortlisted stays.** The planned rename to Shortlist is dropped. This withdraws pull request G of [decision 0008](0008-add-an-advert-by-hand.md) and the rename in its section 8.
+- **In the next major release (5.0.0).** Generate becomes To draft. `init` rewrites the notes after a backup, and every other command stops until it is done.
+- **`claims` becomes `check --claims`.** `claims` stays as a deprecated alias from a minor release until that major release.
+- **In a minor release.** The card relabels ("Advert link", "Closes", "Advert") go in one.
+- **Kept.** Everything this note recommends keeping is kept, and everything under "Do not rename" stays as it is.
+- **Linking the names.** The names table in the code is to be built, in its own pull request after pull request 89. The board file, the help, the messages and the reference table are built from it or tested against it.
+
+### The recommendations as written
+
 We will name each concept once, with the standard name where the evidence gives one, as in the table below. Recommendations: **Keep**; **Rename now** (unreleased, in pull request 89 before it merges); **Relabel in a minor release** (released but stored nowhere a user's data depends on); **Rename in 5.0.0** (breaking); **Split**; or **Do not rename**, where the cost outweighs what it buys.
 
 ### The mapping
@@ -215,7 +232,7 @@ The owner is deciding between the column trio Assess, Assessing, Assess failed (
 
 ### The Generate family
 
-The action is drafting. The command is `draft`, the statuses are Drafting and Draft failed, the alert is "a draft needs you". Only the Generate column, and the unreleased `--generate` and its label, say generate. PowerShell lists Generate as a synonym to avoid, and command-line tools split on it. GitHub's `gh pr create --draft` is "draft" as a flag on a create command, but there it means "Mark pull request as a draft", a state of the thing created. So `add --draft` can be read as "add it as a draft". The help ("add each role at Generate, so the watcher drafts it") and the label "Draft when added" carry the meaning; if the owner finds the misreading likely, `--then-draft` is the plain alternative.
+The action is drafting. The command is `draft`, the statuses are Drafting and Draft failed, the alert is "a draft needs you". Only the Generate column, and the unreleased `--generate` and its label, say generate. PowerShell lists Generate as a synonym to avoid, and command-line tools split on it. GitHub's `gh pr create --draft` is "draft" as a flag on a create command, but there it means "Mark pull request as a draft", a state of the thing created. So `add --draft` can be read as "add it as a draft". The help ("add each role at Generate, so the watcher drafts it") and the label "Draft when added" carry the meaning. `--then-draft` was the plain alternative; the owner chose `--draft` and accepted this misreading as a known cost (2026-12-21).
 
 - **Now:** `--generate` becomes `--draft`, the label "Draft when added", and the property `generate` becomes `draft_when_added`, not `draft`. `rolecrawl tracker` writes each property's type into `.obsidian/types.json` for the whole vault, and a user may already have a `draft` property of their own, typed otherwise: the specific key leaves it alone. The test `test_an_option_named_after_a_column_matches_it` then matches no column, before and after 5.0.0 ("Draft" is not "To draft"), so it should be replaced by the `names.py` test below.
 - **In 5.0.0:** Generate becomes **To draft**, through the same `init` rewrite planned for Shortlisted: backup, ask, then `set_status(..., only_from="Generate")`. Worth it: cards rest at Generate only until the watcher picks them up, so few notes change, and the board then has one shape for both queues, "To add" and "To draft".
@@ -259,7 +276,7 @@ The action is drafting. The command is `draft`, the statuses are Drafting and Dr
 
 **One table in the code.** A module `names.py` holds each concept once: its status, property key, label, command, option, result word and alert, and any retired name with the version it goes. `tracker.STATUSES`, `COLUMN_NAMES`, `roles`' status constants, `add.BOARD_FIELDS` and the CSS class names read from it, so a rename is one edit.
 
-**One page in the docs.** The table [The board and the command line](../../reference.md#the-board-and-the-command-line) becomes "Names", a section of that reference page (Diátaxis kind: reference), not a new page. `scripts/build_reference.py` writes it from `names.py`, as it writes the settings template, and a test compares the two.
+**One page in the docs.** The table "The board and the command line" in [Reference](../../reference.md) becomes "Names", a section of that reference page (Diátaxis kind: reference), not a new page. `scripts/build_reference.py` writes it from `names.py`, as it writes the settings template, and a test compares the two.
 
 **What `OneNameForEachAction` would cover:**
 
@@ -278,7 +295,7 @@ The action is drafting. The command is `draft`, the statuses are Drafting and Dr
 - Pull request 89 grows by the "rename now" list. It costs no user anything, as none of it is released. Decision 0008 needs an amendment for the new names.
 - Until 5.0.0, "Draft when added" lands a role in Generate. The names table says so.
 - In 5.0.0, users run `rolecrawl init`, which rewrites notes at Generate after a backup. Scripts calling `claims` must call `check --claims`; they get a warning for a whole minor-release cycle first.
-- Dropping the Shortlist rename reverses an owner's decision and shrinks 5.0.0. Keeping it costs every note at Shortlisted a rewrite for a word the evidence ranks lower.
+- Dropping the Shortlist rename reverses the owner's earlier decision in 0008 and shrinks 5.0.0. Pull request G of 0008 is withdrawn.
 - Relabels in a minor release reach a user only when they run `rolecrawl tracker` or accept `init`'s offer.
-- A `names.py` and a generated reference section are new code and a new test, an Ask change of their own, with their own design note or an amendment to this one.
+- A `names.py` and a generated reference section are new code and a new test. They come in their own pull request after pull request 89, an Ask change that cites this note.
 - Teal's stage names came only from search snippets, and Material's site could not be read. Neither decides any row.

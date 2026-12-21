@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,6 +52,63 @@ class Printing(unittest.TestCase):
         ):
             render.browser()
         self.assertIn("install the chromium package", str(stop.exception))
+
+
+def fake_browser(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+    """Write a PDF where the command asks for one, as the browser would."""
+    out = next(arg.removeprefix("--print-to-pdf=") for arg in cmd if arg.startswith("--print-to-pdf="))
+    Path(out).write_bytes(b"%PDF-1.4 printed")
+    return subprocess.CompletedProcess(cmd, 0, "", "")
+
+
+class PrintingAnywhere(unittest.TestCase):
+    """os.geteuid exists only on Unix, so printing must not depend on it."""
+
+    def print_page(self, container: bool = False) -> tuple[list[str], dict[str, str]]:
+        """Print one page through a fake browser, in a container or not, and return its command and environment."""
+        real_exists = Path.exists
+
+        def exists(path: Path) -> bool:
+            if str(path) in ("/.dockerenv", "/run/.containerenv"):
+                return container
+            return real_exists(path)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(render, "browser", return_value="chromium"),
+            mock.patch.object(Path, "exists", exists),
+            mock.patch("subprocess.run", side_effect=fake_browser) as run,
+        ):
+            page = Path(tmp) / "Alex Example - Acme.html"
+            page.write_text("<p>Experience at Acme.</p>")
+            pdf = render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""})
+            self.assertEqual(pdf.read_bytes(), b"%PDF-1.4 printed")
+        return list(run.call_args.args[0]), run.call_args.kwargs["env"]
+
+    def assert_sandbox(self, cmd: list[str], env: dict[str, str], off: bool) -> None:
+        """The container-only options and home are all there when `off`, and none of them otherwise."""
+        for option in ("--no-sandbox", "--disable-dev-shm-usage", "--disable-crash-reporter"):
+            (self.assertIn if off else self.assertNotIn)(option, cmd)
+        self.assertEqual(any(a.startswith("--user-data-dir=") for a in cmd), off)
+        self.assertEqual(env["HOME"] != os.environ.get("HOME"), off)
+
+    def test_a_system_without_geteuid_still_prints_a_pdf(self) -> None:
+        geteuid = getattr(os, "geteuid", None)
+        if geteuid is not None:
+            del os.geteuid
+            self.addCleanup(setattr, os, "geteuid", geteuid)
+        self.assertFalse(hasattr(os, "geteuid"))
+        self.assert_sandbox(*self.print_page(), off=False)
+        self.assert_sandbox(*self.print_page(container=True), off=True)
+
+    def test_running_as_root_still_turns_off_the_browser_sandbox(self) -> None:
+        with mock.patch.object(os, "geteuid", return_value=0, create=True):
+            self.assert_sandbox(*self.print_page(), off=True)
+
+    def test_a_container_turns_off_the_sandbox_and_a_desktop_keeps_it(self) -> None:
+        with mock.patch.object(os, "geteuid", return_value=1000, create=True):
+            self.assert_sandbox(*self.print_page(container=True), off=True)
+            self.assert_sandbox(*self.print_page(), off=False)
 
 
 HOSTILE = """<!doctype html><html><head><title>CV</title>

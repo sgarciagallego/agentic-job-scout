@@ -68,7 +68,7 @@ From nothing to a drafted application. The first four steps take about half an h
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works; the examples assume this one.
+   Any folder works; the examples assume this one. You can also install it from PyPI with `pipx install rolecrawl`, and type `rolecrawl` wherever these steps say `./rolecrawl`.
 
 2. **Run the setup.**
 

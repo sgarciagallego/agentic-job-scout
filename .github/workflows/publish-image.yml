@@ -4,7 +4,8 @@
 #   ghcr.io/<owner>/rolecrawl:<version>              for the Anthropic API
 #   ghcr.io/<owner>/rolecrawl:<version>-claude-code  with the Claude Code CLI, for a Claude subscription
 #
-# plus <major>.<minor>, <major> and latest of each. It runs when a release is published. A release made
+# plus <major>.<minor>, <major> and latest of each, for amd64 and arm64. Each is scanned for known
+# vulnerabilities before it's pushed, and carries an SBOM and signed build provenance. It runs when a release is published. A release made
 # with the default token starts no workflows (see release-please.yml), so it can also be run by hand
 # for a version that's already tagged.
 name: publish image
@@ -26,6 +27,8 @@ jobs:
     permissions:
       contents: read
       packages: write # to push to ghcr.io
+      id-token: write # to sign the build's provenance
+      attestations: write # to publish it
     strategy:
       matrix:
         include:
@@ -40,7 +43,23 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
           persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # First for this machine only, to scan before anything is published.
+      - name: Build for the scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          build-args: CLAUDE_CODE=${{ matrix.claude_code }}
+          tags: rolecrawl:scan
+      - name: Scan for known vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: rolecrawl:scan
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true # a hole with no fix yet can't be closed by rebuilding; it's reported, not blocking
+          exit-code: "1"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -57,10 +76,19 @@ jobs:
             type=semver,pattern={{version}},value=${{ env.TAG }}
             type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
             type=semver,pattern={{major}},value=${{ env.TAG }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
+          platforms: linux/amd64,linux/arm64
           build-args: CLAUDE_CODE=${{ matrix.claude_code }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

@@ -195,12 +195,13 @@ Research can be wrong: check anything you'll rely on.
 
 `./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)).
 
-Four rules keep it safe beside a sync tool and beside you:
+Five rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
 - Each card is handled on its own. An unreadable note is reported once and skipped, and the container's health check fails while any card is being skipped.
+- A role moved out of `Roles/` while it's being researched or drafted is left where you put it. Its notes and card are not written back, the watcher's log says so, and no alert is sent. Drafts already saved in `documents_dir` stay there.
 
 It polls rather than listening for file events. With a few dozen small notes that costs nothing, and it behaves the same on every file system and inside a container. It also never misses a note written into a folder made a moment before, which event watchers are known to do.
 
@@ -215,7 +216,7 @@ See [Drafting and checking an application](applications.md) for the steps, and [
 - **One role at a time, from the whole advert.** Each draft is its own request. It's given the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it.
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles. So every letter looks like your CV, and no draft can break the layout.
 - **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
-- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again.
+- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check.
 - **PDFs** are printed by headless Chromium (`render.py`). Values in `secrets_file` are filled in on the way, in a private temporary copy.
 
 ### Why the letter answers the top three
@@ -255,7 +256,7 @@ The total is this program's own count. Set a spend limit in the Claude Console a
 
 ## Alerts
 
-You hear about something once, when it needs you, and never once for each advert or card. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details.
+You hear about something once, when it needs you, and never once for each advert or card. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details. The one exception is a first failure built only from fixed text and numbers, such as a page count, which the alert names.
 
 Two things tell you when no alert can:
 

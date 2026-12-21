@@ -83,6 +83,26 @@ class MovedCards(unittest.TestCase):
         )
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
+    def test_a_failed_draft_alert_names_a_first_failure_built_only_from_fixed_text_and_numbers(self) -> None:
+        from rolecrawl.common import plain
+
+        self.role("Acme", "Generate")
+        quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
+        failed = draft.Outcome(bad=[plain("CV", "{} pages, expected {}", 3, 2), quote])
+        with (
+            mock.patch.object(draft, "generate", return_value=failed),
+            mock.patch.object(notify, "send") as send,
+            self.assertLogs("watch") as logs,
+        ):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.finished()
+        message = send.call_args.args[2]
+        self.assertTrue(message.endswith("The first: CV: 3 pages, expected 2."), message)
+        self.assertNotIn("Leeds", message + "\n".join(logs.output))
+        self.assertIn("CV: 3 pages, expected 2", "\n".join(logs.output))
+
     def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
         for name in ("Acme", "Bolt", "Core"):
             self.role(name, "Generate")
@@ -114,6 +134,21 @@ class MovedCards(unittest.TestCase):
         self.assertTrue((self.roles.parent / "Archive" / "Bolt").exists())
         send.assert_called_once()
         self.assertIn("can't read the properties of Acme/Index.md", send.call_args.args[2])
+
+    def test_a_role_archived_while_it_was_drafted_is_logged_without_an_alert(self) -> None:
+        self.role("Acme", "Generate")
+        moved = draft.Outcome(moved="Acme was moved or archived while it was drafted, so nothing was saved.")
+        with (
+            mock.patch.object(draft, "generate", return_value=moved),
+            mock.patch.object(notify, "send") as send,
+            self.assertLogs("watch") as logs,
+        ):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.finished()
+        send.assert_not_called()
+        self.assertIn("Acme was moved or archived", "\n".join(logs.output))
 
     def test_a_draft_that_dies_without_a_result_does_not_take_the_watcher_with_it(self) -> None:
         self.role("Acme", "Generate")

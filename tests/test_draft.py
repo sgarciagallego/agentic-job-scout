@@ -172,6 +172,52 @@ class WholeDraft(unittest.TestCase):
         second = [a for a in self.asked if a.startswith("letter")][1]
         self.assertIn("The last draft failed these checks:\n- Cover letter: asks about location", second)
 
+    def test_a_coverage_reading_that_leaves_a_want_out_never_redrafts_the_letter(self) -> None:
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.COVERAGE_SCHEMA:
+                self.asked.append("coverage: " + prompt)
+                return {"items": [], "specific": True, "why_generic": ""}
+            return self.claude(rules, prompt, schema, **kw)
+
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=claude),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+        ):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertFalse(out.ok)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "coverage"])
+        self.assertIn('status: "Draft failed"', self.index.read_text())
+
+    def test_a_want_the_coverage_reading_says_is_not_answered_redrafts_the_letter(self) -> None:
+        readings = iter(["No", "Yes"])
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.COVERAGE_SCHEMA:
+                self.asked.append("coverage: " + prompt)
+                answer = next(readings)
+                return {
+                    "items": [{"want": "x", "answered": answer, "sentence": ""}] * 3,
+                    "specific": True,
+                    "why_generic": "",
+                }
+            return self.claude(rules, prompt, schema, **kw)
+
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=claude),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+        ):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "letter", "coverage"])
+        self.assertTrue(out.ok, out.bad)
+        second = [a for a in self.asked if a.startswith("letter")][1]
+        self.assertIn("doesn't answer something they want most", second)
+
     def test_a_draft_that_keeps_failing_goes_to_draft_failed_with_the_reason_logged(self) -> None:
         out = self.run_draft([(["CV: 3 pages, expected 2"], [])] * draft.ATTEMPTS)
         self.assertFalse(out.ok)
@@ -193,6 +239,36 @@ class WholeDraft(unittest.TestCase):
             out = draft.generate(self.cfg, self.folder)
         self.assertEqual(out.bad, ["No saved advert or advert link for Acme"])
         self.assertIn('status: "Draft failed"', self.index.read_text())
+
+    def test_a_role_archived_while_it_is_drafted_ends_quietly_without_writing(self) -> None:
+        archive = Path(self.tmp.name) / "Archive" / self.folder.name
+
+        def archived(*_: Any) -> draft.Outcome:
+            archive.parent.mkdir()
+            self.folder.rename(archive)
+            raise SystemExit(f"{self.folder.name} was moved or archived while it was being researched.")
+
+        with mock.patch.object(draft, "draft", side_effect=archived):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertFalse(out.ok)
+        self.assertEqual(out.bad, [])  # nothing for you to fix, so no Draft failed and no alert
+        self.assertIn("was moved or archived", out.moved)
+        self.assertFalse(self.folder.exists())  # nothing written back where the folder was
+        self.assertIn('status: "Drafting"', (archive / "Index.md").read_text())  # the archived note untouched
+
+    def test_a_role_archived_while_its_letter_is_written_keeps_its_notes_as_they_are(self) -> None:
+        archive = Path(self.tmp.name) / "Archive" / self.folder.name
+
+        def archived(*_: Any) -> draft.Outcome:
+            archive.parent.mkdir()
+            self.folder.rename(archive)
+            return draft.Outcome()  # the draft itself finished: its files went to documents_dir
+
+        with mock.patch.object(draft, "draft", side_effect=archived):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertIn("was moved or archived", out.moved)
+        self.assertFalse(self.folder.exists())
+        self.assertNotIn("every check passed", (archive / "Application.md").read_text())
 
     def test_when_claude_cannot_be_reached_the_card_waits_in_generate(self) -> None:
         for stop in (llm.SignInError("Claude isn't signed in."), llm.LimitError("limit"), llm.BudgetError("budget")):
@@ -340,6 +416,25 @@ class StatusChanges(unittest.TestCase):
             set_status.assert_called_once_with(index, "Drafting", only_from="Shortlisted")
             self.assertIn('status: "Drafting"', index.read_text())
 
+    def test_drafting_from_the_command_line_stops_with_a_message_when_the_role_was_archived(self) -> None:
+        moved = draft.Outcome(
+            moved="Acme was moved or archived while it was drafted, so its notes were left as they are."
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Roles" / "Acme"
+            folder.mkdir(parents=True)
+            (folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Shortlisted"\n---\n')
+            with (
+                mock.patch.object(draft, "config", return_value=CFG | {"roles_dir": Path(tmp) / "Roles"}),
+                mock.patch("sys.argv", ["draft", "Acme"]),
+                mock.patch.object(draft, "generate", return_value=moved),
+                mock.patch("rolecrawl.ui.fail") as fail,
+                self.assertRaises(SystemExit) as stop,
+            ):
+                draft.main()
+        self.assertEqual(stop.exception.code, moved.moved)
+        fail.assert_not_called()  # not reported as a failed draft
+
     def test_drafting_from_the_command_line_stops_if_the_card_moved_as_it_started(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "Roles" / "Acme"
@@ -415,7 +510,10 @@ class YourEditsAndNotes(WholeDraft):
 
         self.edit_the_letter()
         self.index.write_text(self.index.read_text().replace('"Ready to apply"', '"Draft failed"'))
-        with mock.patch.object(render, "to_pdf"), mock.patch.object(check_docs, "check", return_value=([], [])):
+        with (
+            mock.patch.object(render, "to_pdf"),
+            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+        ):
             self.assertTrue(draft.recheck(self.cfg, self.folder).ok)
         self.assertIn('status: "Ready to apply"', self.index.read_text())
 
@@ -437,13 +535,34 @@ class DocumentLinks(unittest.TestCase):
 class CoverageCheck(unittest.TestCase):
     """The separate reading of a letter against the top things the employer wants."""
 
-    def test_a_want_the_reading_leaves_out_fails_the_letter_instead_of_passing_unread(self) -> None:
+    def test_a_want_the_reading_leaves_out_twice_fails_the_draft_instead_of_passing_unread(self) -> None:
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}
-        with mock.patch.object(llm, "verdict", return_value=found):
+        silent = {"items": [], "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", side_effect=[found, silent]):
             bad = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
         self.assertEqual(len(bad), 2, bad)
         self.assertIn('"Lead a migration"', bad[0])
         self.assertIn('"Improve onboarding"', bad[1])
+        # The checker's gap, not the letter's: never sent back to the writer as something to fix.
+        self.assertFalse(any(b.startswith(("Cover letter", "CV")) for b in bad), bad)
+
+    def test_a_want_the_reading_leaves_out_is_asked_about_once_more(self) -> None:
+        first = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}
+        second = {"items": [{"want": "b", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", side_effect=[first, second]) as claude:
+            bad = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
+        self.assertEqual(bad, [])
+        again = claude.call_args_list[1].args[1]
+        self.assertIn("1. Lead a migration\n2. Improve onboarding", again)
+        self.assertNotIn("Ship a design system", again)
+
+    def test_a_want_answered_no_on_the_second_reading_fails_the_letter(self) -> None:
+        first = {"items": [], "specific": True, "why_generic": ""}
+        second = {"items": [{"want": "a", "answered": "No", "sentence": ""}], "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", side_effect=[first, second]):
+            bad = draft.coverage(CFG, ["Lead a migration"], ["Hi."])
+        self.assertEqual(len(bad), 1, bad)
+        self.assertTrue(bad[0].startswith("Cover letter"), bad)
 
     def test_every_want_answered_passes(self) -> None:
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}

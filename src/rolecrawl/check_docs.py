@@ -23,9 +23,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Literal
 
 from . import llm, roles, ui
-from .common import config
+from .common import config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder
 
@@ -135,16 +136,21 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         return [f"no CV HTML ({NAME} - <Company>.html)"], []
     cv = cvs[0].with_suffix(".pdf")
     letter = letters[0].with_suffix(".pdf") if letters else folder / "no cover letter.pdf"
-    for p, want, label in [(cv, _cfg["cv_pages"], "CV"), (letter, _cfg["letter_pages"], "Cover letter")]:
+    documents: list[tuple[Path, int, Literal["CV", "Cover letter"]]] = [
+        (cv, _cfg["cv_pages"], "CV"),
+        (letter, _cfg["letter_pages"], "Cover letter"),
+    ]
+    for p, want, label in documents:
+        # These three are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
         if not p.exists():
-            bad.append(f"{label}: no PDF next to the HTML (export or print it to PDF)")
+            bad.append(plain(label, "no PDF next to the HTML (export or print it to PDF)"))
             continue
         source_html = p.with_suffix(".html")
         if source_html.exists() and source_html.stat().st_mtime > p.stat().st_mtime:
-            bad.append(f"{label}: the HTML is newer than the PDF, so re-render it")
+            bad.append(plain(label, "the HTML is newer than the PDF, so re-render it"))
         pages, text = pdf(str(p))
         if pages != want:
-            bad.append(f"{label}: {pages} pages, expected {want}")
+            bad.append(plain(label, "{} pages, expected {}", pages, want))
         for ban in _cfg.get("doc_bans", []):
             if ban.get("in", label) == label and rule_regex(ban).search(text):
                 bad.append(f"{label}: {ban['message']}")

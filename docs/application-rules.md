@@ -43,12 +43,12 @@ A letter never asks about location, remote work, visas or the office. Those are 
 
 A draft is also checked for two things only a new letter needs:
 
-- **It answers the advert.** A separate reading, by Claude with no part in writing it, checks two things. Is each of the top three things the employer wants answered with a specific piece of your work? Would the reason for applying still be true with another company's name swapped in? A no to either fails the draft. So does a want the reading gives no answer for: the log says "the check didn't say whether it answers" it.
+- **It answers the advert.** A separate reading, by Claude with no part in writing it, checks two things. Is each of the top three things the employer wants answered with a specific piece of your work? Would the reason for applying still be true with another company's name swapped in? A no to either fails the draft. A want the reading gives no answer for is asked about once more, on its own. If the second reading also leaves it out, the draft fails with "Coverage check: the check didn't say whether it answers". The letter is not written again for that, since the gap is in the check.
 - **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft.
 
 Then the claim check, which `./rolecrawl claims "<Company>"` also runs on its own:
 
-- **Numbers:** every number must appear in `Evidence.md`, the master CV or the role's `Ad` note.
+- **Numbers:** every number must appear in `Evidence.md`, the master CV or the role's `Ad` note. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May"), phone numbers and WCAG versions. Numbers written as words ("seven sites") are not checked.
 - **Tools:** every technology named must be in `Evidence.md` or the master CV, outside "Known gaps". Sentences that admit a gap ("I haven't used Express") are fine.
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 

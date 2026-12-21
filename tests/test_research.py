@@ -47,6 +47,27 @@ class DeepResearchKeepsYourEdits(unittest.TestCase):
         self.assertIn("My note.", text)
         self.assertIn("research: true", text)
 
+    def test_a_role_archived_while_research_runs_stops_cleanly_and_writes_nothing(self) -> None:
+        archive = Path(self.tmp.name) / "Archive"
+
+        def slow_claude(*_: Any, **__: Any) -> str:
+            # The watcher archives the role, or you move its folder, while Claude is still researching.
+            archive.mkdir()
+            self.folder.rename(archive / self.folder.name)
+            return self.answer()
+
+        with (
+            mock.patch.object(research, "config", return_value=self.cfg),
+            mock.patch.object(research, "ask", side_effect=slow_claude),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            research.deep("Acme")
+        self.assertIsInstance(stop.exception.code, str)  # a message at a terminal, not a traceback
+        self.assertIn("Acme, Frontend Engineer was moved or archived", str(stop.exception.code))
+        self.assertFalse(self.folder.exists())  # nothing written back where the folder was
+        moved = archive / self.folder.name
+        self.assertEqual(sorted(p.name for p in moved.iterdir()), ["Ad.md", "Index.md"])
+
 
 class DeepResearch(unittest.TestCase):
     def test_a_missing_evidence_file_stops_with_how_to_make_one_before_asking_claude(self) -> None:

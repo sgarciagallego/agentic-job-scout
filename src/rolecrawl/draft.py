@@ -104,10 +104,12 @@ class Outcome:
     reasons: list[str] = field(default_factory=list)
     # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in Generate.
     paused: str = ""
+    # The role was moved or archived while it was drafted: nothing was saved, and there's nothing for you to fix.
+    moved: str = ""
 
     @property
     def ok(self) -> bool:
-        return not self.bad
+        return not self.bad and not self.moved
 
 
 # ---------- what the drafts are written from ----------
@@ -252,20 +254,32 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
 # ---------- the checks only a drafted letter needs ----------
 
 
-def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
-    """What a separate reading finds the letter doesn't answer, as failures. Empty when it answers them all."""
-    if not wants:
-        return []
+def read_coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> tuple[dict[str, str | None], dict[str, Any]]:
+    """One reading: each want's answer (None when the reading left it out), and the whole answer."""
     listed = "\n".join(f"{i}. {w}" for i, w in enumerate(wants, 1))
     prompt = f"<wants>\n{listed}\n</wants>\n\n<letter>\n" + "\n\n".join(paragraphs) + "\n</letter>\n\nReturn the JSON."
     found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, model=cfg["review_model"])
     items = found.get("items") or []
+    # Read by position, as the wants were numbered.
+    return {w: items[i].get("answered") if i < len(items) else None for i, w in enumerate(wants)}, found
+
+
+def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
+    """What a separate reading finds the letter doesn't answer, as failures. Empty when it answers them all.
+
+    A want the reading leaves out is asked about once more on its own. One still left out
+    fails the draft as the check's gap, not the letter's: it starts "Coverage check", so it
+    isn't sent back to the writer as something to fix.
+    """
+    if not wants:
+        return []
+    answers, found = read_coverage(cfg, wants, paragraphs)
+    if missing := [w for w, a in answers.items() if a is None]:
+        answers |= read_coverage(cfg, missing, paragraphs)[0]
     bad = []
-    for i, want in enumerate(wants):
-        # Read by position, as the wants were numbered. One the reading leaves out isn't known to be answered.
-        answered = items[i].get("answered") if i < len(items) else None
+    for want, answered in answers.items():
         if answered is None:
-            bad.append(f'Cover letter: the check didn\'t say whether it answers something they want most: "{want}"')
+            bad.append(f'Coverage check: the check didn\'t say whether it answers something they want most: "{want}"')
         elif answered == "No":
             bad.append(f'Cover letter: doesn\'t answer something they want most: "{want}"')
     if found.get("specific") is False:
@@ -351,6 +365,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     company = frontmatter(index, "company") or folder.name
     name = cfg["applicant_name"]
     docs = roles.documents_folder(cfg, folder.name)
+    if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
+        raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     docs.mkdir(parents=True, exist_ok=True)
     set_aside(docs, name)
     same, this = brief(cfg, folder)
@@ -407,8 +423,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         paragraphs = letter_paragraphs(letter_path.read_text())
         out.bad += repeats(paragraphs, openings)
         out.bad += coverage(cfg, wants, paragraphs)
-        if out.ok:
-            break
+        if not any(b.startswith(("Cover letter", "CV")) for b in out.bad):
+            break  # it passed, or only the coverage check fell short: a new draft would fix nothing
     out.files = sorted(p for p in docs.glob(f"{name} - *") if p.suffix in (".html", ".pdf"))
     return out
 
@@ -506,18 +522,28 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     """
     index = folder / f"{roles.INDEX}.md"
     log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes 5 to 15 minutes.")
+    # Moved or archived meanwhile: no note is left to write to, and none is made again.
+    moved = Outcome(
+        moved=f"{folder.name} was moved or archived while it was drafted, so its notes were left as they are."
+    )
     try:
         out = draft(cfg, folder)
     except llm.UnavailableError as e:
+        if not index.exists():
+            return moved
         log(
             cfg, folder, f"drafting is waiting: {e} The card is back in Generate and will be drafted once that's fixed."
         )
         set_status(index, "Generate", only_from="Drafting")
         return Outcome(paused=str(e))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
+        if not index.exists():
+            return moved
         out = Outcome(bad=[said(e)])
         log(cfg, folder, f"the draft stopped: {said(e)} Move the card to Generate to try again once that's fixed.")
     else:
+        if not index.exists():
+            return moved
         record(cfg, folder, out)
     set_status(index, "Ready to apply" if out.ok else "Draft failed", only_from="Drafting")
     return out
@@ -536,6 +562,8 @@ def main() -> None:
     out = generate(cfg, folder)
     if out.paused:
         sys.exit(f"No draft was written: {out.paused}")
+    if out.moved:
+        sys.exit(out.moved)
     ui.heading(folder.name)
     for b in out.bad:
         ui.fail(b)

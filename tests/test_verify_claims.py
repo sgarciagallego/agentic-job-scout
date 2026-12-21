@@ -47,6 +47,43 @@ class Claims(unittest.TestCase):
         self.assertTrue(any("GraphQL" in f for f in fails), fails)
         self.assertFalse(any("7700" in f or "900123" in f for f in fails), fails)  # a phone line is skipped
 
+    def test_a_small_number_that_makes_a_claim_is_checked(self) -> None:
+        evidence = "Rebuilt the product pages in React."
+        for claim, number in [
+            ("I cut load times by 42% on the product pages.", "42"),
+            ("I cut load times by 42 per cent on the product pages.", "42"),
+            ("The rebuild made the pages 3x faster.", "3"),
+            ("The rebuild made the pages 2.5× faster.", "2.5"),
+            ("I saved the team £40k a year in licences.", "40k"),
+            ("The platform served 2m users a month.", "2m"),
+            ("The API handled 1bn requests a year.", "1bn"),
+            ("I won a $2m contract for the agency.", "2m"),
+            ("I saved the team $50 a month in hosting.", "50"),
+            ("I saved the team £2000 a year in hosting.", "2000"),
+            ("I cut the build time by 12 minutes.", "12"),
+            ("I grew sign-ups to 500k a month.", "500k"),
+            ("I cut the backlog by 12 decisions a week.", "12"),
+            ("I sped up the build by 5 junior developers' estimates.", "5"),
+        ]:
+            with self.subTest(claim):
+                fails, _ = self.check(f"<p>{claim}</p>", evidence)
+                self.assertEqual(len(fails), 1, fails)
+                self.assertIn(f"number {number} ", fails[0])
+
+    def test_a_small_claim_the_evidence_holds_passes(self) -> None:
+        letter = "<p>I cut load times by 42% and made the pages 3x faster.</p>"
+        self.assertEqual(self.check(letter, "Cut load times by 42 per cent, 3x faster.")[0], [])
+
+    def test_a_size_matches_the_same_number_written_out_in_full(self) -> None:
+        self.assertEqual(
+            self.check("<p>I saved £40k and served 2.5m users.</p>", "Saved £40,000; 2,500,000 users.")[0], []
+        )
+        self.assertEqual(self.check("<p>I saved £40,000 a year.</p>", "Saved £40k a year.")[0], [])
+
+    def test_small_counts_years_and_wcag_versions_stay_allowed(self) -> None:
+        letter = "<p>I have 3 years of React and led 2 teams.</p><p>I shipped it by 2024 and met WCAG 2.2 by 12 May and by 3 September.</p>"
+        self.assertEqual(self.check(letter, "Built React sites.")[0], [])
+
     def test_a_missing_evidence_file_stops_with_how_to_make_one(self) -> None:
         from unittest import mock
 

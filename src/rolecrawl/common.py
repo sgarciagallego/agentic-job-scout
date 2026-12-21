@@ -18,7 +18,7 @@ import urllib.request
 import urllib.robotparser
 from datetime import date
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal, LiteralString
 
 from . import files, settings, ui
 
@@ -46,6 +46,8 @@ MY_COMPANIES = DATA / "companies.json"
 SAVED_IN = {
     "companies.json": DATA,
     "market_pay.json": DATA,
+    # Nothing reads or writes it now. scripts/standardise_notes.py, gone before 1.0.0, took it as --overrides; a
+    # user may have kept it in state/: named here, relocate.py moves it in with your data rather than state.
     "standardise_overrides.json": DATA,
     "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
 }
@@ -56,6 +58,20 @@ ROBOTS_DAYS = 1  # RFC 9309: a cached robots.txt should not be used for more tha
 # plus whatever later stages add (score, verdict, pay_info and so on).
 Job = dict[str, Any]
 Config = dict[str, Any]
+
+
+class Plain(str):
+    """A check's failure built only from fixed text and numbers, by `plain`: safe for a log or an alert.
+
+    It quotes nothing from your letter, CV, evidence or settings, so a draft alert can show it.
+    """
+
+
+def plain(label: Literal["CV", "Cover letter"], template: LiteralString, *numbers: int) -> Plain:
+    """A failure such as "CV: 3 pages, expected 2". The template must be a literal, and only numbers fill it."""
+    if not all(type(n) is int for n in numbers):
+        raise TypeError("only whole numbers can fill a plain failure")
+    return Plain(f"{label}: " + template.format(*numbers))
 
 
 def config_path() -> Path:

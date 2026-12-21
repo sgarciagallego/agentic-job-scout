@@ -353,7 +353,9 @@ def set_aside(folder: Path, name: str) -> None:
 
 def draft(cfg: Config, folder: Path) -> Outcome:
     """Draft, render and check the CV and cover letter for the role in `folder`."""
-    from . import check_docs  # here: it reads the settings when imported
+    from . import check_docs  # here: only drafting's own checks need it
+
+    check_docs.load_settings()  # a mistake in config.toml stops it here, before anything is drafted
 
     preflight(cfg)
     index = (folder / f"{roles.INDEX}.md").read_text()
@@ -469,7 +471,9 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
     An edit is yours, so nothing is redrafted: a check that fails is reported for you to fix.
     A role in Draft failed whose drafts now pass moves to Ready to apply.
     """
-    from . import check_docs  # here: it reads the settings when imported
+    from . import check_docs  # here: only drafting's own checks need it
+
+    check_docs.load_settings()  # a mistake in config.toml stops it here, before anything is drafted
 
     out = Outcome()
     try:

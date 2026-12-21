@@ -22,18 +22,21 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from . import files, llm, roles, ui
 from .common import config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder
+from .verify_claims import load_settings as load_claim_settings
 
-_cfg = config()
+# Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
+_cfg: dict[str, Any]
 # Tailored documents live in documents_dir when it's set, and in each role's own folder when it isn't.
-APPS: Path | None = _cfg["apps_dir"] or _cfg["roles_dir"]
-NAME: str = _cfg["applicant_name"]
+APPS: Path | None
+NAME: str
 # Where Claude Code keeps its plugins, by marketplace, plugin and version.
 PLUGINS = Path.home() / ".claude/plugins/cache"
 SCRIPT = "technical-storyteller/*/skills/technical-storyteller-write/scripts/prose-check.mjs"
@@ -50,7 +53,40 @@ def installed_prose_checks(plugins: Path = PLUGINS) -> list[str]:
 
 # The prose check is a Node script from the technical-storyteller plugin: the one prose_check names,
 # or else the newest copy Claude Code has installed.
-PROSE = [str(_cfg["prose_check"])] if _cfg.get("prose_check") else installed_prose_checks()
+PROSE: list[str]
+SETTINGS_NAMES = ("_cfg", "APPS", "NAME", "PROSE")
+
+
+_LOADING, _LOADED = threading.Lock(), threading.Event()
+
+
+def load_settings() -> None:
+    """Read the settings this module and verify_claims need, once, before the first use of any of them.
+
+    Drafting calls this before it starts, so a mistake in config.toml stops it before Claude is asked.
+    """
+    global _cfg, APPS, NAME, PROSE  # noqa: PLW0603 - set once, here, instead of when the module is imported
+    load_claim_settings()
+    with _LOADING:  # drafts are checked in the watcher's threads: one reads the settings, the others wait
+        if _LOADED.is_set():
+            return
+        _cfg = config()
+        APPS = _cfg["apps_dir"] or _cfg["roles_dir"]
+        NAME = _cfg["applicant_name"]
+        PROSE = [str(_cfg["prose_check"])] if _cfg.get("prose_check") else installed_prose_checks()
+        _LOADED.set()
+
+
+_load = load_settings
+
+
+def __getattr__(name: str) -> Any:
+    """A setting read by name from outside, such as check_docs.NAME, read from config.toml on first use."""
+    if name in SETTINGS_NAMES:
+        _load()
+        if name in globals():  # unittest.mock deletes a patched name, then asks for it, on its way out
+            return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def pdf(path: str) -> tuple[int, str]:
@@ -88,6 +124,7 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
 
 def find(name: str) -> Path:
     """The documents folder whose name is, or uniquely contains, `name`."""
+    _load()
     if APPS is None or not APPS.is_dir():
         raise SystemExit(f"There's no folder at {APPS}: check vault, tracker_folder and documents_dir in config.toml")
     hits = [d for d in APPS.iterdir() if d.is_dir() and name.lower() in d.name.lower()]
@@ -99,6 +136,7 @@ def find(name: str) -> Path:
 
 def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
+    _load()
     # A folder, not a file, so the letter's text is deleted however the check ends.
     with tempfile.TemporaryDirectory(prefix="rolecrawl-") as tmp:
         text = Path(tmp) / "letter.txt"
@@ -128,6 +166,7 @@ def prose_check(paras: list[str]) -> str:
 
 def check(folder: Path) -> tuple[list[str], list[str]]:
     """Failures and warnings for one application folder."""
+    _load()
     bad: list[str] = []
     early_warn: list[str] = []
     letters = sorted(folder.glob(f"{NAME} - Cover letter (*).html"))

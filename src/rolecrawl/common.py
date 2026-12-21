@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import html
 import json
@@ -86,15 +85,6 @@ def config() -> Config:
     letting a typo switch a rule off without anyone noticing.
     """
     path = config_path()
-    if {"-h", "--help"} & set(sys.argv[1:]):
-        # A command's help must work before setup, and with a config.toml that has mistakes, since the help
-        # may be how you find the fix (clig.dev). Some modules read the settings when they're imported, so
-        # the shipped example stands in, unchecked, for settings that are missing or won't load.
-        if path.exists():
-            with contextlib.suppress(SystemExit):
-                return settings.load(files.read_toml(path), str(path))
-        example = files.read_toml(files.SHIPPED / "config.example.toml")
-        return settings.resolve(settings.with_defaults(example))
     if not path.exists():
         if LEGACY_CONFIG.exists():
             raise SystemExit(

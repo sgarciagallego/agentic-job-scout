@@ -29,6 +29,7 @@ from __future__ import annotations
 import html
 import re
 import sys
+import threading
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -37,10 +38,41 @@ from . import files, roles, ui
 from .common import config, read_evidence
 from .settings import rule_regex
 
-_cfg = config()
-EVIDENCE = Path(_cfg["evidence_file"])
-MASTER: Path | None = _cfg["master_cv_path"]
-NAME: str = _cfg["applicant_name"]
+# Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
+_cfg: dict[str, Any]
+EVIDENCE: Path
+MASTER: Path | None
+NAME: str
+SETTINGS_NAMES = ("_cfg", "EVIDENCE", "MASTER", "NAME")
+
+
+_LOADING, _LOADED = threading.Lock(), threading.Event()
+
+
+def load_settings() -> None:
+    """Read the settings this module needs, once, before the first use of any of them."""
+    global _cfg, EVIDENCE, MASTER, NAME  # noqa: PLW0603 - set once, here, instead of when the module is imported
+    with _LOADING:  # drafts are checked in the watcher's threads: one reads the settings, the others wait
+        if _LOADED.is_set():
+            return
+        _cfg = config()
+        EVIDENCE = Path(_cfg["evidence_file"])
+        MASTER = _cfg["master_cv_path"]
+        NAME = _cfg["applicant_name"]
+        _LOADED.set()
+
+
+_load = load_settings
+
+
+def __getattr__(name: str) -> Any:
+    """A setting read by name from outside, such as verify_claims.EVIDENCE, read from config.toml on first use."""
+    if name in SETTINGS_NAMES:
+        _load()
+        if name in globals():  # unittest.mock deletes a patched name, then asks for it, on its way out
+            return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 TOOLS: list[str] = files.reference("tools")["tools"]  # data/tools.toml
 NEGATED = re.compile(
@@ -81,6 +113,7 @@ def text_of(path: Path) -> list[str]:
 
 def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
+    _load()
     ev = read_evidence(EVIDENCE)
     supported = ev.split("## Known gaps")[0]
     master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
@@ -174,6 +207,7 @@ def check_file(
 
 def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
     """Claim check results for every CV and letter HTML in an application folder."""
+    _load()
     supported, advert = sources(folder)
     employer = folder.name.split(",")[0]
     return {

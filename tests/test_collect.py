@@ -696,3 +696,21 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
         },
     ],
 }
+
+
+class SettingsFirst(unittest.TestCase):
+    def test_collect_stops_on_a_settings_mistake_before_printing_anything(self) -> None:
+        import contextlib
+        import io
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(collect, "_load", side_effect=SystemExit("config.toml: a mistake")),
+            mock.patch.object(collect, "collect") as run,
+            mock.patch("sys.argv", ["rolecrawl collect"]),
+            contextlib.redirect_stdout(out),
+            self.assertRaises(SystemExit),
+        ):
+            collect.main()
+        self.assertEqual(out.getvalue(), "")
+        run.assert_not_called()

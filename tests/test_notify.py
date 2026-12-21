@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from rolecrawl import notify, publish
@@ -190,7 +191,25 @@ class StoppedRuns(unittest.TestCase):
 
 
 class HelpBeforeSetup(unittest.TestCase):
-    def test_a_commands_help_works_with_no_settings_file(self) -> None:
+    """A command's --help needs no settings: no command's module reads config.toml when it is imported."""
+
+    def test_no_command_module_reads_the_settings_when_imported(self) -> None:
+        import os
+        import subprocess
+        import sys
+
+        from rolecrawl import cli, files
+
+        modules = sorted({module for module, _, _ in cli.COMMANDS.values()})
+        load = "import importlib, sys\nfor m in sys.argv[1:]:\n    importlib.import_module('rolecrawl.' + m)"
+        with tempfile.TemporaryDirectory() as tmp:
+            env = os.environ | {"ROLECRAWL_CONFIG": str(Path(tmp) / "none.toml"), "PYTHONPATH": str(files.ROOT / "src")}
+            done = subprocess.run(
+                [sys.executable, "-c", load, *modules], env=env, cwd=tmp, capture_output=True, text=True, check=False
+            )
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+
+    def test_settings_come_only_from_config_toml_even_for_help(self) -> None:
         import os
 
         from rolecrawl import common
@@ -199,7 +218,72 @@ class HelpBeforeSetup(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(Path(tmp) / "none.toml")}),
         ):
-            with mock.patch("sys.argv", ["rolecrawl draft", "--help"]):
-                self.assertIn("vault", common.config())
-            with mock.patch("sys.argv", ["rolecrawl run"]), self.assertRaises(SystemExit):
-                common.config()
+            for argv in (["rolecrawl draft", "--help"], ["rolecrawl run"]):
+                with self.subTest(argv=argv), mock.patch("sys.argv", argv), self.assertRaises(SystemExit):
+                    common.config()
+
+    def test_settings_are_read_once_and_only_when_first_needed(self) -> None:
+        import importlib
+        import sys
+
+        import rolecrawl
+        from rolecrawl import collect
+
+        with (
+            mock.patch.dict(sys.modules),
+            mock.patch.object(rolecrawl, "collect", collect),  # the package keeps the module every other test uses
+            mock.patch("rolecrawl.common.config", return_value=CFG) as config,
+        ):
+            sys.modules.pop("rolecrawl.collect")
+            fresh = importlib.import_module("rolecrawl.collect")
+            config.assert_not_called()
+            self.assertEqual(fresh.QUERIES, list(CFG["search_terms"]))
+            self.assertTrue(fresh.title_ok("Frontend Engineer"))
+            config.assert_called_once()
+        self.assertIs(sys.modules["rolecrawl.collect"], collect)
+
+
+class SettingsReadOnce(unittest.TestCase):
+    def test_threads_that_need_the_settings_at_once_read_them_once_and_all_see_them(self) -> None:
+        import importlib
+        import sys
+        import threading
+        import time
+
+        import rolecrawl
+        from rolecrawl import check_docs, collect, verify_claims  # loaded, so each can be put back
+
+        def slow(*_: object) -> dict[str, object]:
+            time.sleep(0.05)  # long enough for every thread to arrive while the first is reading
+            return CFG
+
+        assert check_docs and collect and verify_claims
+        for name, needed in (("collect", "QUERIES"), ("verify_claims", "NAME"), ("check_docs", "PROSE")):
+            with (
+                self.subTest(name),
+                mock.patch.dict(sys.modules),
+                mock.patch.object(rolecrawl, name, getattr(rolecrawl, name)),
+                mock.patch.object(rolecrawl, "verify_claims", verify_claims),
+                mock.patch.object(rolecrawl, "collect", collect),
+                mock.patch.object(rolecrawl, "check_docs", check_docs),
+                mock.patch("rolecrawl.common.config", side_effect=slow) as config,
+            ):
+                for m in ("rolecrawl.check_docs", "rolecrawl.verify_claims", "rolecrawl.collect"):
+                    sys.modules.pop(m, None)
+                fresh = importlib.import_module(f"rolecrawl.{name}")
+                seen: list[object] = []
+
+                def use(module: Any, attribute: str, into: list[object]) -> None:
+                    module._load()
+                    into.append(vars(module).get(attribute))
+
+                threads = [threading.Thread(target=use, args=(fresh, needed, seen)) for _ in range(4)]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join()
+                self.assertEqual(len(seen), 4)
+                self.assertNotIn(None, seen)
+                self.assertEqual(
+                    config.call_count, 2 if name == "check_docs" else 1
+                )  # check_docs reads verify_claims' too

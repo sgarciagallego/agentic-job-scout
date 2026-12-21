@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 import urllib.parse as up
 from collections.abc import Callable, Iterable
@@ -24,21 +25,50 @@ from typing import Any
 from xml.etree import ElementTree
 
 from . import files, places, ui
-from .common import Job, clean, config, get, get_json, load_companies, load_state, save_state, setup_logging
+from .common import Config, Job, clean, config, get, get_json, load_companies, load_state, save_state, setup_logging
 from .settings import matcher
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
-_cfg = config()
-_home = places.country(_cfg)
-_inc, _exc = matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
-_core, _core_exc = matcher(_cfg["core_titles"]), matcher(_cfg["core_title_exclude"])
+# Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
+_cfg: Config
+_home: dict[str, Any]
+_inc: re.Pattern[str]
+_exc: re.Pattern[str]
+_core: re.Pattern[str]
+_core_exc: re.Pattern[str]
 # What job feeds and search sites are asked for (config "search_terms").
-QUERIES: list[str] = list(_cfg["search_terms"])
+QUERIES: list[str]
+SETTINGS_NAMES = ("_cfg", "_home", "_inc", "_exc", "_core", "_core_exc", "QUERIES")
+_LOADING, _LOADED = threading.Lock(), threading.Event()
+
+
+def _load() -> None:
+    """Read the settings this module needs, the first time any of them is needed."""
+    global _cfg, _home, _inc, _exc, _core, _core_exc, QUERIES  # noqa: PLW0603 - set once, here, not on import
+    with _LOADING:  # board readers run in threads: one reads the settings, the others wait
+        if _LOADED.is_set():
+            return
+        _cfg = config()
+        _home = places.country(_cfg)
+        _inc, _exc = matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
+        _core, _core_exc = matcher(_cfg["core_titles"]), matcher(_cfg["core_title_exclude"])
+        QUERIES = list(_cfg["search_terms"])
+        _LOADED.set()
+
+
+def __getattr__(name: str) -> Any:
+    """A setting read by name from outside, such as collect.QUERIES, read from config.toml on first use."""
+    if name in SETTINGS_NAMES:
+        _load()
+        if name in globals():  # unittest.mock deletes a patched name, then asks for it, on its way out
+            return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def title_ok(title: str) -> bool:
     """Whether a title could pass the gate; used to skip per-job detail calls for the rest."""
+    _load()
     return bool(_inc.search(title)) and not (_core_exc if _core.search(title) else _exc).search(title)
 
 
@@ -132,6 +162,7 @@ def must_json(url: str) -> Any:
 def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None) -> list[dict[str, Any]]:
     """Workday career sites have no full list endpoint for us, so search them for your search_terms.
     slug is tenant/wdN/site, as in the career-ops registry. Raises SourceDownError if the site fails."""
+    _load()
     tenant, wd, site = slug.split("/")
     url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
     found: dict[str, dict[str, Any]] = {}
@@ -581,6 +612,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
 
 
 def himalayas(q: str, page: int) -> list[Job]:
+    _load()
     d = get_json(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={_home['code']}&page={page}") or {}
     return [
         job(
@@ -599,6 +631,7 @@ def himalayas(q: str, page: int) -> list[Job]:
 
 
 def jobicy(tag: str) -> list[Job]:
+    _load()
     geo = f"&geo={_home['jobicy']}" if _home["jobicy"] else ""
     d = (
         get_json("https://jobicy.com/api/v2/remote-jobs?count=100" + geo + (f"&tag={up.quote(tag)}" if tag else ""))
@@ -745,6 +778,7 @@ def hn_hiring(_: object) -> list[Job]:
 
 
 def workable_search(q: str) -> list[Job]:
+    _load()
     out, tok = [], None
     for _ in range(4):
         u = f"https://jobs.workable.com/api/v1/jobs?query={up.quote(q)}&location={up.quote(_home['name'])}" + (
@@ -789,6 +823,7 @@ def feeds_due() -> bool:
 
 def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Every listing from the company boards, feeds and search sites, and each source's health."""
+    _load()
     companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
@@ -831,6 +866,7 @@ def main() -> None:
         "Download today's adverts from every job board and feed, and count them. Nothing is reviewed or saved.",
         [f"{files.program()} collect"],
     ).parse_args()
+    _load()  # a mistake in config.toml stops it before anything is printed
     setup_logging()
     ui.say("Reading every job board and feed. This takes a few minutes.")
     jobs, health = collect()

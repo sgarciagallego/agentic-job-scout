@@ -568,3 +568,29 @@ class CoverageCheck(unittest.TestCase):
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}
         with mock.patch.object(llm, "verdict", return_value=found):
             self.assertEqual(draft.coverage(CFG, ["One", "Two"], ["Hi."]), [])
+
+
+class SettingsFirst(unittest.TestCase):
+    """A mistake in config.toml stops drafting and rechecking before any work, as when it was read on import."""
+
+    def test_a_settings_mistake_stops_a_draft_before_claude_is_asked(self) -> None:
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(check_docs, "load_settings", side_effect=SystemExit("config.toml: a mistake")),
+            mock.patch.object(draft, "preflight") as preflight,
+            self.assertRaises(SystemExit),
+        ):
+            draft.draft(CFG, Path("Acme"))
+        preflight.assert_not_called()
+
+    def test_a_settings_mistake_stops_a_recheck_rather_than_being_reported_as_a_failed_check(self) -> None:
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(check_docs, "load_settings", side_effect=SystemExit("config.toml: a mistake")),
+            mock.patch.object(draft, "edited") as edited,
+            self.assertRaises(SystemExit),
+        ):
+            draft.recheck(CFG, Path("Acme"))
+        edited.assert_not_called()

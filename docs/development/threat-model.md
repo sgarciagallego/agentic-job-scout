@@ -115,11 +115,10 @@ Gaps:
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
 | Drafting pauses when Claude is out of reach | `watch.Watcher.finished`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
+| A body is read 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
+| A redirect's own body is closed unread | `common._WebRedirects` |
 
-Gaps:
-
-- `common.get` reads a whole body with no size limit.
-- On the `claude-code` backend there is no budget. Only your plan's usage limits stop calls.
+Gap: on the `claude-code` backend there is no budget. Only your plan's usage limits stop calls.
 
 ### Server-side request forgery
 
@@ -128,14 +127,18 @@ rolecrawl runs on your home network. A fetch to an address a site chose can reac
 | Mitigation today | Where |
 |---|---|
 | Only http and https are fetched | `common.is_web`, in `common.get` and `direct.status` |
+| Only public addresses are connected to. Every address a host resolves to is checked, and the socket connects to one from that same answer | `common.connect_public` and `common.is_public`, through `GuardedHTTPConnection` and `GuardedHTTPSConnection` |
+| A redirect is checked as it connects, followed at most five times, and only to http or https | `common.OPENER` (`_WebRedirects`) |
+| A status check follows no redirect, and is checked the same way | `common.NO_REDIRECT_OPENER`, in `direct.status` |
+| No proxy from the environment, and no FTP, file or data handler | `common.OPENER` and `common.NO_REDIRECT_OPENER`, built without `build_opener` |
 | robots.txt is followed and requests are paced | `common.allowed`, `common.wait_turn` |
 | `careers_page` follows links on the same host only | `collect.careers_page` |
 
-Gaps:
+Outside the rule, on purpose:
 
-- Nothing checks the address a host resolves to, before or after a redirect.
-- `urlopen` follows redirects by itself, and to FTP as well as the web.
-- `urlopen` uses any proxy the environment names.
+- `notify_url` and `heartbeat_url` are your own addresses, often on your home network. `common.get(polite=False)` opens them with the system's opener.
+- `discover.registry` runs `git clone` on a fixed address in the code.
+- `run.network_up` opens a socket to a fixed address only to see whether the network is up, and sends nothing.
 
 ### Notes that start work
 
@@ -167,12 +170,12 @@ A run and the watcher are separate processes. Several files are read, changed an
 | Mitigation today | Where |
 |---|---|
 | A crash cannot leave a half-written state file | `common.save_state` writes a temporary file, then renames it |
-
-Gap: no lock between processes. A write between another process's read and write is lost.
+| One lock between processes, held only while files are read and written, and released by the system if a process ends | `common.locked`, on `state.lock` in the state folder |
+| Each shared state file is read, changed and written under that lock | `common.update_state`, for the files in `common.SHARED_STATE` |
 
 ## What adding an advert by hand adds
 
-[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. None is in the code yet.
+[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. The rest are not in the code yet.
 
 | New threat | Proposed mitigation |
 |---|---|
@@ -190,9 +193,6 @@ Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-
 
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|
-| No address check after DNS or a redirect | Server-side request forgery | `common.get`, `_robots_for`, `direct.status` | Planned: A |
-| No limit on a body's size | Memory | `common.get` | Planned: A |
-| No lock between processes | Lost writes to state | `common.save_state`'s callers | Planned: B |
 | `draft.brief` builds its advert block by hand | Prompt injection | `draft.brief` | Planned: E |
 | `llm.BLOCKED` leaves out Levels.fyi, which the README says research is blocked from | A site whose terms ban bots | `llm.BLOCKED` | Planned: D |
 | Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Open: the follow-up round |

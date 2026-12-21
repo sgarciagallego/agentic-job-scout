@@ -15,6 +15,8 @@ Use this for a new job source, a change to how a site is read, or any new outbou
   Source: RFC 9309 section 2.4, "Crawlers SHOULD NOT use the cached version for more than 24 hours, unless the robots.txt file is unreachable" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
 - [ ] **Requests to one site are spaced out, by the gaps in `data/hosts.toml` or the site's own Crawl-delay, whichever is longer.** A site that answers "too many requests" gets the time it asks for, once, and is then left until the next run.
   Source: project rule, the README's [Data sources and terms](../../../README.md#data-sources-and-terms).
+- [ ] **A fetch of another site connects only to public addresses, over `http` or `https`.** `common.OPENER` and `common.NO_REDIRECT_OPENER` check every address a host resolves to when connecting, and after every redirect. They use no proxy from the environment. Never open another site with `urllib.request.urlopen` or `build_opener`.
+  Source: OWASP, Server-Side Request Forgery Prevention Cheat Sheet, "A second, unchecked DNS lookup between validation and connection can bypass these checks" ([OWASP](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)); [decision 0008](../decisions/0008-add-an-advert-by-hand.md), section 3.
 
 ## Which sites
 
@@ -29,6 +31,8 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 
 - [ ] **Everything a site returns is untrusted.** Check its format and size before use, never run it, and never use it as a file path without cleaning it.
   Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "treat all external inputs as untrusted and validate them" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
+- [ ] **A body is read a piece at a time, and one over `MAX_BODY` (50 MB) is no answer.** Read it with `common.read_capped()`, or with a size given to `read()`, never with an unbounded `read()`.
+  Source: OWASP LLM10, "inputs do not exceed reasonable size limits" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)); [decision 0008](../decisions/0008-add-an-advert-by-hand.md), section 3.
 - [ ] **An address from outside is untrusted input too.** That covers an address from an advert, a page, a feed, a redirect, the registry or a note in the vault. It is fetched only through `common.get()` or `direct.status()`, and never becomes a file path or part of a command.
   Source: OWASP, Server-Side Request Forgery Prevention Cheat Sheet, "verify the value against an allowed list of protocols (`HTTP` or `HTTPS`)" ([OWASP](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)); [Threat model](../threat-model.md#server-side-request-forgery).
 - [ ] **Text from a site that reaches Claude is marked as data** (see the [prompts checklist](prompts.md#what-goes-in)).

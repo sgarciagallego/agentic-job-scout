@@ -195,7 +195,7 @@ class StatusChecks(unittest.TestCase):
 
         common._robots["https://slow.example"] = (None, 1.0)
         with (
-            mock.patch.object(direct._opener, "open", return_value=self.answer(200)),
+            mock.patch.object(common.NO_REDIRECT_OPENER, "open", return_value=self.answer(200)),
             mock.patch("time.sleep") as slept,
         ):
             direct.status("https://slow.example/a")
@@ -209,13 +209,13 @@ class StatusChecks(unittest.TestCase):
 
         common._robots["https://busy.example"] = (None, 0.0)
         with (
-            mock.patch.object(direct._opener, "open", side_effect=[self.busy("2"), self.answer(200)]),
+            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=[self.busy("2"), self.answer(200)]),
             mock.patch("time.sleep") as slept,
         ):
             self.assertEqual(direct.status("https://busy.example/x"), 200)
         self.assertIn(mock.call(2), slept.call_args_list)
         with (
-            mock.patch.object(direct._opener, "open", side_effect=[self.busy("1"), self.busy("1")]) as asked,
+            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=[self.busy("1"), self.busy("1")]) as asked,
             mock.patch("time.sleep"),
         ):
             self.assertEqual(direct.status("https://busy.example/x"), 429)  # a second refusal: left for next time

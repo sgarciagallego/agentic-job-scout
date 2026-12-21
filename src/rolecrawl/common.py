@@ -6,10 +6,14 @@ import copy
 import errno
 import hashlib
 import html
+import http.client
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
+import ssl
 import sys
 import threading
 import time
@@ -21,7 +25,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any, ClassVar, Literal, LiteralString
+from typing import IO, Any, ClassVar, Literal, LiteralString
 
 from . import files, settings, ui
 
@@ -159,6 +163,175 @@ def user_agent() -> str:
     return f"rolecrawl/{version()} (+{PROJECT_URL})"
 
 
+# Every read of another site connects only to public addresses, over http or https (decision 0008, section 3).
+# Addresses reach a fetch from adverts, careers pages, feeds and redirects, and rolecrawl runs on your home
+# network, so one of them could otherwise point a fetch at a router or a server there (OWASP SSRF cheat sheet).
+_log = logging.getLogger(__name__)
+MAX_BODY = 50 * 1024 * 1024  # bytes: well above a whole board with every advert's text; past it, no answer
+MAX_REDIRECTS = 5
+READ_CHUNK = 64 * 1024  # bytes read at a time, so a body is cut off within one chunk of MAX_BODY
+# Named because Python judges them differently from version to version: NAT64 and 6to4 reach IPv4 hosts,
+# a private one included, through a gateway (OWASP's SSRF cheat sheet lists NAT64).
+TRANSLATED = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16"))
+
+
+class NotPublicError(OSError):
+    """A host that resolves to an address on a private, local or special-purpose network: never connected to."""
+
+
+def is_public(address: str) -> bool:
+    """Whether an IP address is globally reachable, judged in its IPv4 form when it is an IPv4-mapped IPv6 one.
+
+    Every class `ipaddress` knows is checked, not only `is_global`, because Python 3.12 to 3.15 count some
+    multicast, reserved and NAT64 addresses as global.
+    """
+    try:
+        ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        elif ip.is_site_local or any(ip in net for net in TRANSLATED):
+            return False
+    special = ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
+    return ip.is_global and not (special or ip.is_reserved or ip.is_unspecified)
+
+
+def connect_public(
+    address: tuple[str, int], timeout: object = None, source_address: tuple[str, int] | None = None
+) -> socket.socket:
+    """A socket connected to the host, refused unless every address it resolves to is public.
+
+    The host is looked up once, and the socket connects to an address from that same answer. So a name that
+    answers differently the second time, or a redirect, cannot reach a private address. It replaces
+    `socket.create_connection` in the guarded connections below, which would look the host up again.
+    """
+    host, port = address
+    answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    if not all(is_public(str(sockaddr[0])) for *_, sockaddr in answers):
+        _log.warning("Refused to connect to %s: it resolves to an address that is not public", host)
+        raise NotPublicError(f"{host} resolves to an address that is not public")
+    last: OSError = OSError(f"{host} resolves to no address")
+    for family, kind, proto, _, sockaddr in answers:
+        sock = socket.socket(family, kind, proto)
+        try:
+            if timeout is None or isinstance(timeout, int | float):
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+        except OSError as e:
+            sock.close()
+            last = e
+            continue
+        return sock
+    raise last
+
+
+class GuardedHTTPConnection(http.client.HTTPConnection):
+    """An HTTP connection that opens its socket through `connect_public`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # CPython opens the socket through this private name; GuardedConnections in tests/test_web.py pins it.
+        self._create_connection = connect_public
+
+
+class GuardedHTTPSConnection(http.client.HTTPSConnection):
+    """An HTTPS connection that opens its socket through `connect_public`, then checks the certificate as usual.
+
+    `HTTPSConnection.connect` wraps the socket with `server_hostname` set to the host name, so the
+    certificate is still checked against the name, not the address connected to.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_public
+
+
+class _GuardedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(GuardedHTTPConnection, req)
+
+
+class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self) -> None:
+        # The same as urllib's default: the certificate is required and must match the host name.
+        self.tls = ssl.create_default_context()
+        self.tls.set_alpn_protocols(["http/1.1"])
+        super().__init__(context=self.tls)
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(GuardedHTTPSConnection, req, context=self.tls)
+
+
+class _WebRedirects(urllib.request.HTTPRedirectHandler):
+    """Follows at most MAX_REDIRECTS redirects, and only to http or https."""
+
+    max_redirections = MAX_REDIRECTS
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: http.client.HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        if not is_web(newurl):
+            _log.warning("Refused a redirect from %s to an address that is not http or https", req.host)
+            raise urllib.error.HTTPError(
+                req.full_url, code, "redirect to a scheme other than http or https", headers, fp
+            )
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            fp.close()  # urllib would read a redirect's whole body, of any size, only to drop it
+        return new
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """Follows no redirect: urllib then raises it as an HTTPError with the redirect's status."""
+
+    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
+        return None
+
+
+def _guarded_opener(redirects: urllib.request.HTTPRedirectHandler) -> urllib.request.OpenerDirector:
+    """An opener built by hand, not by `build_opener`: no proxy from the environment, no FTP, files or data URLs."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.UnknownHandler(),
+        _GuardedHTTPHandler(),
+        _GuardedHTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        redirects,
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
+OPENER = _guarded_opener(_WebRedirects())
+NO_REDIRECT_OPENER = _guarded_opener(_NoRedirects())  # for direct.status, where a redirect means "no such company"
+
+
+def read_capped(r: IO[bytes], url: str) -> bytes | None:
+    """A response's body, read a piece at a time, or None once it passes MAX_BODY, so it never fills the memory."""
+    pieces: list[bytes] = []
+    size = 0
+    while piece := r.read(READ_CHUNK):
+        size += len(piece)
+        if size > MAX_BODY:
+            _log.warning(
+                "Stopped reading %s: its answer is over %d MB", urllib.parse.urlsplit(url).hostname, MAX_BODY >> 20
+            )
+            return None
+        pieces.append(piece)
+    return b"".join(pieces)
+
+
 _HOSTS = files.reference("hosts")
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}
@@ -179,7 +352,7 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
             text, status = "", 0
             req = urllib.request.Request(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})  # noqa: S310
             try:
-                with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310 - origin is http or https
+                with OPENER.open(req, timeout=10) as r:
                     text, status = r.read(500_000).decode("utf-8", "replace"), r.status
             except urllib.error.HTTPError as e:
                 status = e.code
@@ -251,7 +424,9 @@ def get(
 
     Only http and https: many URLs come from adverts and careers pages, and urllib would
     otherwise open a file: URL from one and read a local file. `polite` (every read of another
-    site) follows robots.txt and paces requests; it's off for your own addresses, such as notify_url.
+    site) follows robots.txt, paces requests and opens through OPENER, which connects only to
+    public addresses. It's off for your own addresses, such as notify_url, often on your home
+    network: those use the system's opener. A body over MAX_BODY is no answer either way.
     """
     if not is_web(url):
         return None
@@ -262,9 +437,9 @@ def get(
     req = urllib.request.Request(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})  # noqa: S310
     for attempt in (1, 2):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
-                body: bytes = r.read()
-                return body.decode("utf-8", "replace")
+            with OPENER.open(req, timeout=timeout) if polite else urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
+                body = read_capped(r, url)
+                return None if body is None else body.decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             if attempt == 1 and (wait := retry_after(e)) is not None:
                 time.sleep(wait)

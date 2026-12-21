@@ -33,6 +33,7 @@ from typing import Any
 
 from .collect import board
 from .common import (
+    NO_REDIRECT_OPENER,
     Job,
     add_companies,
     allowed,
@@ -64,25 +65,19 @@ UNREAD = {
 }
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:  # a redirect means "no such company" here
-        return None
-
-
-_opener = urllib.request.build_opener(_NoRedirect)
-
-
 def status(url: str, timeout: float = 15) -> int | None:
     """The HTTP status of a URL without following redirects, or None if it can't be reached.
 
-    Paced and checked against robots.txt as common.get is; it has its own opener only to see redirects.
+    Paced and checked against robots.txt as common.get is, and connecting only to public addresses. It opens
+    through NO_REDIRECT_OPENER only to see redirects: here a redirect means "no such company".
     """
     if not is_web(url) or not allowed(url):
         return None
     wait_turn(url)
     for attempt in (1, 2):
         try:
-            with _opener.open(urllib.request.Request(url, headers={"User-Agent": user_agent()}), timeout=timeout) as r:  # noqa: S310 - is_web
+            req = urllib.request.Request(url, headers={"User-Agent": user_agent()})  # noqa: S310 - is_web
+            with NO_REDIRECT_OPENER.open(req, timeout=timeout) as r:
                 code: int = r.status
                 return code
         except urllib.error.HTTPError as e:

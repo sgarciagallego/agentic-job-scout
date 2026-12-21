@@ -260,4 +260,6 @@ class NothingSlowUnderTheLock(unittest.TestCase):
                 socket.create_connection(("example.com", 443))  # outside the lock: refused, not counted
             with common.locked(), self.assertRaises(OSError):
                 socket.create_connection(("example.com", 443))
-        self.assertEqual(tried, ["socket.create_connection"])
+            with common.locked(), self.assertRaises(OSError):
+                common.connect_public(("example.com", 443))  # a guarded fetch looks the host up first
+        self.assertEqual(tried, ["socket.create_connection", "socket.getaddrinfo"])

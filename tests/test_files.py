@@ -203,6 +203,41 @@ class EditableFiles(unittest.TestCase):
             self.assertNotIn("+++", system)  # the front matter isn't sent
         self.assertIn("Alex", sent[0])
 
+    def test_the_code_fills_every_placeholder_each_shipped_prompt_uses(self) -> None:
+        from rolecrawl import research, review
+
+        from . import test_draft
+
+        supplied: dict[str, set[str]] = {}
+        real = files.prompt
+
+        def recorded(name: str, /, **values: str) -> str:
+            supplied.setdefault(name, set()).update(values)
+            return real(name, **values)
+
+        with mock.patch.object(files, "prompt", side_effect=recorded):
+            with mock.patch("rolecrawl.llm.verdict", return_value={}):
+                review.review_one(listing(), CFG, "evidence")
+            with (
+                mock.patch.object(research, "config", return_value=CFG),
+                mock.patch("rolecrawl.llm.research", return_value=""),
+            ):
+                research.ask("advert", "research", "research-deep")
+            whole = test_draft.WholeDraft("test_a_passing_draft_is_saved_recorded_and_moved_to_ready")
+            whole.setUp()
+            try:
+                whole.run_draft([([], [])])
+            finally:
+                whole.doCleanups()
+        shipped = sorted(p.stem for p in (files.SHIPPED / "prompts").glob("*.md"))
+        self.assertEqual(sorted(supplied), shipped)  # the code sends every shipped prompt
+        for name in shipped:
+            with self.subTest(name):
+                meta, body = files.prompt_file(name, shipped=True)
+                declared = set(meta.get("placeholders", {}))
+                self.assertLessEqual(set(files.PLACEHOLDER.findall(body)), declared)  # each one used is listed
+                self.assertLessEqual(declared, supplied[name])  # and the code fills each one listed
+
     def test_a_prompt_typo_stops_with_a_clear_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
             (Path(tmp) / "prompts").mkdir()

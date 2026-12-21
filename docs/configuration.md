@@ -165,7 +165,7 @@ After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the time
 | Key | Default | What it does |
 |---|---|---|
 | `cv_pages`, `letter_pages` | `2`, `1` | Pages each document must have. |
-| `locale` | `en-GB` | Spelling for the cover letter prose check. |
+| `locale` | `en-GB` | Your spelling, such as `en-GB` or `en-US`. The cover letter prose check uses it. The review and company research write in the language it names, such as British English. The names are under `[languages]` in `data/places.toml`. A code missing there is sent as its language and the code, such as "English (en-ZA)". |
 | `prose_check` | none | The path to the technical-storyteller plugin's `prose-check.mjs`. Leave it empty on a machine with Claude Code, which is searched for the installed copy. Without either, the prose check is skipped. |
 | `signature_phrases` | none | Phrases you use on purpose, so the prose check leaves them alone. |
 | `doc_bans` | a `[TODO` check | Things a CV or letter must never contain. |

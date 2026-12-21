@@ -74,7 +74,7 @@ It also skips anything already reviewed (unless the advert has changed since) or
 
 ## 3. Review
 
-Claude Sonnet reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` a day. It runs with no tools and treats the advert as data.
+Claude Sonnet reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` a day. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. Claude is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
 
 By default it goes through your Claude Code login (`claude -p`). With `claude_backend` set to `api`, it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `llm.py`). It answers two separate questions.
 
@@ -188,6 +188,8 @@ Claude gets web search and page fetching only, with no files, commands or MCP se
 
 - On the API, both tools refuse them.
 - In Claude Code, page fetching refuses them and their subdomains. Its search has no filter, so one may appear in results, but it cannot be read.
+
+The review and the research write in the language your `locale` names, such as British English for `en-GB`.
 
 Research can be wrong: check anything you'll rely on.
 

@@ -11,6 +11,18 @@ Europe = ["Europe", "EMEA"]
 "North America" = ["North America", "Americas"]
 APAC = ["APAC", "Asia Pacific", "Asia-Pacific"]
 
+# The language each locale code names, as the review and research prompts ask for it. `locale` in
+# config.toml picks one. A code missing here is sent as its language with the code after it, such
+# as "English (en-ZA)", or as the code alone when its language is missing too.
+[languages]
+en = "English"
+en-GB = "British English"
+en-IE = "Irish English"
+en-US = "American English"
+en-CA = "Canadian English"
+en-AU = "Australian English"
+en-NZ = "New Zealand English"
+
 # symbol: how pay is written in your notes.
 # usd: rough US dollars per unit (December 2026), only used to check foreign pay against your floor;
 #   fx_to_usd in config.toml overrides them.

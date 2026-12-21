@@ -163,6 +163,13 @@ class SchemaInPrompt(unittest.TestCase):
         from rolecrawl.review import SCHEMA
 
         body = files.prompt_file("review", shipped=True)[1]
-        missing = [f for f in SCHEMA["required"] if not re.search(rf"\b{re.escape(f)}\b", body)]
+
+        def defined(field: str) -> bool:
+            # Where the prompt says what goes in a field ("reason: ...", "In reason, ..."), not only a word in
+            # its prose: several names (reason, gaps, values, remote) are ordinary words too.
+            f = re.escape(field)
+            return bool(re.search(rf"(?:\b(?:In|Write|set) {f}\b|(?<![\w.]){f}:)", body))
+
+        missing = [f for f in SCHEMA["required"] if not defined(f)]
         self.assertEqual(missing, [], "rename a field in prompts/review.md and SCHEMA together")
         self.assertEqual(set(SCHEMA["required"]), set(SCHEMA["properties"]))  # every field is asked for

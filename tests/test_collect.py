@@ -860,3 +860,518 @@ class MissingParts(unittest.TestCase):
     def test_a_careers_page_salary_with_no_currency_leaves_it_out(self) -> None:
         posting = {"title": "Dev", "baseSalary": {"currency": None, "value": {"minValue": 50000, "maxValue": 60000}}}
         self.assertEqual(collect.posting_job(posting, "https://acme.test/jobs", "Acme")["pay"], "50000-60000")
+
+
+# ---------- one advert from its address (collect.advert) ----------
+
+UUID_A, UUID_B = "0b6e3a2c-1111-4c3d-9e8f-123456789abc", "0b6e3a2c-1111-4c3d-9e8f-123456789abd"
+
+
+def two_postings(ats: str, first: str, second: str) -> dict[str, Any]:
+    """A saved answer from a board's reader address holding two postings, at `first` and `second`."""
+    shapes: dict[str, tuple[str, Any]] = {
+        "greenhouse": (
+            "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true&pay_transparency=true",
+            {
+                "jobs": [
+                    {"title": "Frontend Engineer", "absolute_url": first},
+                    {"title": "Web Developer", "absolute_url": second},
+                ]
+            },
+        ),
+        "ashby": (
+            "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true",
+            {"jobs": [{"title": "Frontend Engineer", "jobUrl": first}, {"title": "Web Developer", "jobUrl": second}]},
+        ),
+        "lever": (
+            "https://api.lever.co/v0/postings/acme?mode=json",
+            [{"text": "Frontend Engineer", "hostedUrl": first}, {"text": "Web Developer", "hostedUrl": second}],
+        ),
+        "workable": (
+            "https://apply.workable.com/api/v1/widget/accounts/acme?details=true",
+            {"jobs": [{"title": "Frontend Engineer", "url": first}, {"title": "Web Developer", "url": second}]},
+        ),
+        "recruitee": (
+            "https://acme.recruitee.com/api/offers/",
+            {
+                "offers": [
+                    {"title": "Frontend Engineer", "careers_url": first},
+                    {"title": "Web Developer", "careers_url": second},
+                ]
+            },
+        ),
+        "pinpoint": (
+            "https://acme.pinpointhq.com/postings.json",
+            {"data": [{"title": "Frontend Engineer", "url": first}, {"title": "Web Developer", "url": second}]},
+        ),
+        "teamtailor": (
+            "https://acme.teamtailor.com/jobs.rss",
+            (
+                f"<rss><channel><item><title>Frontend Engineer</title><link>{first}</link></item>"
+                f"<item><title>Web Developer</title><link>{second}</link></item></channel></rss>"
+            ),
+        ),
+        "personio": (
+            "https://acme.jobs.personio.de/xml?language=en",
+            (
+                "<workzag-jobs>"
+                f"<position><id>{first}</id><name>Frontend Engineer</name></position>"
+                f"<position><id>{second}</id><name>Web Developer</name></position></workzag-jobs>"
+            ),
+        ),
+        "hibob": (
+            "https://acme.careers.hibob.com/api/job-ad",
+            {"jobAdDetails": [{"id": first, "title": "Frontend Engineer"}, {"id": second, "title": "Web Developer"}]},
+        ),
+        "breezy": (
+            "https://acme.breezy.hr/json",
+            [{"name": "Frontend Engineer", "url": first}, {"name": "Web Developer", "url": second}],
+        ),
+    }
+    address, answer = shapes[ats]
+    return {address: answer}
+
+
+# For each board a reader reads whole: the address you might give (with tracking parameters, a trailing slash,
+# a locale prefix or an apply page), the address its reader gives the posting, and the other posting's.
+# Personio and HiBob readers build the address from an id, so the id is what the saved answer holds.
+GIVEN: dict[str, tuple[str, str, str]] = {
+    "greenhouse": (
+        "https://boards.greenhouse.io/acme/jobs/4012345?gh_src=8a7b6c5d1&utm_source=linkedin",
+        "https://job-boards.greenhouse.io/acme/jobs/4012345",
+        "https://job-boards.greenhouse.io/acme/jobs/4012346",
+    ),
+    "ashby": (
+        f"https://jobs.ashbyhq.com/acme/{UUID_A}/application?utm_source=1234567",
+        f"https://jobs.ashbyhq.com/acme/{UUID_A}",
+        f"https://jobs.ashbyhq.com/acme/{UUID_B}",
+    ),
+    "lever": (
+        f"https://jobs.lever.co/acme/{UUID_A}/apply?lever-source=LinkedIn",
+        f"https://jobs.lever.co/acme/{UUID_A}",
+        f"https://jobs.lever.co/acme/{UUID_B}",
+    ),
+    "workable": (
+        "https://apply.workable.com/acme/j/3F4A5B6C7D/",
+        "https://apply.workable.com/j/3F4A5B6C7D",
+        "https://apply.workable.com/j/3F4A5B6C7E",
+    ),
+    "recruitee": (
+        "https://ACME.recruitee.com/o/frontend-engineer/?source=LinkedIn#apply",
+        "https://acme.recruitee.com/o/frontend-engineer",
+        "https://acme.recruitee.com/o/frontend-engineer-2",
+    ),
+    "pinpoint": (
+        f"https://acme.pinpointhq.com/en/postings/{UUID_A}?utm_medium=job_board",
+        f"https://acme.pinpointhq.com/en/postings/{UUID_A}",
+        f"https://acme.pinpointhq.com/en/postings/{UUID_B}",
+    ),
+    "teamtailor": (
+        "https://acme.teamtailor.com/en-GB/jobs/3681317-frontend-engineer/applications/new",
+        "https://acme.teamtailor.com/jobs/3681317-frontend-engineer",
+        "https://acme.teamtailor.com/jobs/36813170-web-developer",
+    ),
+    "personio": ("https://acme.jobs.personio.de/job/1234567?language=en&display=en", "1234567", "1234568"),
+    "hibob": (f"https://acme.careers.hibob.com/jobs/{UUID_A}", UUID_A, UUID_B),
+    "breezy": (
+        "https://acme.breezy.hr/p/123456abcdef-frontend-engineer?source=indeed",
+        "https://acme.breezy.hr/p/123456abcdef-frontend-engineer",
+        "https://acme.breezy.hr/p/123456fedcba-web-developer",
+    ),
+}
+
+
+def read_advert(url: str, pages: dict[str, Any], page: Any = None, **kw: str) -> tuple[collect.Advert, list[str], Any]:
+    """What collect.advert makes of `url`, with boards answering from `pages` and the page itself from `page`.
+
+    Returns the advert, every board address asked for, and the stand-in for common.fetch.
+    """
+    from rolecrawl import common
+
+    asked, get = answered(pages)
+    fetched = (
+        page
+        if isinstance(page, common.Fetched)
+        else common.Fetched(page, common.Refusal.NONE if page else common.Refusal.NO_ANSWER)
+    )
+    with (
+        mock.patch.object(collect, "get", side_effect=get),
+        mock.patch("rolecrawl.common.get", side_effect=get),
+        mock.patch("rolecrawl.common.fetch", return_value=fetched) as fetch,
+    ):
+        found = collect.advert(url, **kw)
+    return found, [u for u, _ in asked], fetch
+
+
+class OneAdvertFromABoard(unittest.TestCase):
+    """An address on a board rolecrawl reads goes through that board's reader, and the posting is picked out."""
+
+    def test_each_board_reader_picks_out_the_posting_and_keeps_the_readers_address(self) -> None:
+        for ats, (given, mine, other) in GIVEN.items():
+            with self.subTest(ats):
+                found, _, fetch = read_advert(given, two_postings(ats, mine, other))
+                self.assertEqual(found.outcome, collect.Outcome.FOUND)
+                self.assertEqual(found.route, collect.Route.BOARD)
+                assert found.job is not None
+                self.assertEqual(found.job["title"], "Frontend Engineer")
+                self.assertEqual(found.board, {"ats": ats, "slug": "acme"})
+                # The same listing a run's crawl of that board makes, address and all
+                crawl, _ = board(ats, two_postings(ats, mine, other))
+                self.assertIn(found.job, crawl)
+                self.assertEqual(found.others, crawl)
+                fetch.assert_not_called()
+
+    def test_a_posting_no_longer_on_the_board_is_never_taken_for_another(self) -> None:
+        cases = {
+            # Ids that share a prefix with the one given: 3681317 against 36813170, 123456abcdef against 123456fedcba
+            "teamtailor": (
+                "https://acme.teamtailor.com/jobs/3681317-frontend-engineer",
+                "https://acme.teamtailor.com/jobs/36813170-web-developer",
+            ),
+            "breezy": (
+                "https://acme.breezy.hr/p/123456abcdef-frontend-engineer",
+                "https://acme.breezy.hr/p/123456fedcba-web-developer",
+            ),
+            "greenhouse": (
+                "https://boards.greenhouse.io/acme/jobs/4012345",
+                "https://job-boards.greenhouse.io/acme/jobs/40123456",
+            ),
+        }
+        for ats, (given, other) in cases.items():
+            with self.subTest(ats):
+                found, _, fetch = read_advert(given, two_postings(ats, other, other + "-2"))
+                self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)  # the page itself was tried next
+                self.assertIsNone(found.job)
+                fetch.assert_called_once_with(given)
+
+    def test_digits_in_the_boards_own_name_never_match_every_posting(self) -> None:
+        pages = {
+            "https://boards-api.greenhouse.io/v1/boards/acme2024123456/jobs?content=true&pay_transparency=true": {
+                "jobs": [
+                    {
+                        "title": "Frontend Engineer",
+                        "absolute_url": "https://job-boards.greenhouse.io/acme2024123456/jobs/1",
+                    },
+                    {
+                        "title": "Web Developer",
+                        "absolute_url": "https://job-boards.greenhouse.io/acme2024123456/jobs/2",
+                    },
+                ]
+            }
+        }
+        found, _, _ = read_advert("https://job-boards.greenhouse.io/acme2024123456/jobs/7654321", pages)
+        self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
+
+    def test_digits_in_the_boards_own_name_never_match_its_only_posting(self) -> None:
+        pages = {
+            "https://boards-api.greenhouse.io/v1/boards/acme2024123456/jobs?content=true&pay_transparency=true": {
+                "jobs": [
+                    {"title": "Web Developer", "absolute_url": "https://job-boards.greenhouse.io/acme2024123456/jobs/1"}
+                ]
+            }
+        }
+        found, _, _ = read_advert("https://job-boards.greenhouse.io/acme2024123456/jobs/7654321", pages)
+        self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_ANSWER, None))
+
+    def test_an_apply_page_under_a_postings_address_picks_that_posting(self) -> None:
+        cases = {
+            "breezy": (
+                "https://acme.breezy.hr/p/54b80fa53f6d-ux-strategist/apply",
+                "https://acme.breezy.hr/p/54b80fa53f6d-ux-strategist",
+                "https://acme.breezy.hr/p/54b80fa53f6e-ux-strategist-2",
+            ),
+            "recruitee": (
+                "https://acme.recruitee.com/o/frontend-engineer/c/new?source=x",
+                "https://acme.recruitee.com/o/frontend-engineer",
+                "https://acme.recruitee.com/o/frontend-engineer-2",
+            ),
+        }
+        for ats, (given, mine, other) in cases.items():
+            with self.subTest(ats):
+                found, _, fetch = read_advert(given, two_postings(ats, mine, other))
+                assert found.job is not None
+                self.assertEqual((found.job["url"], found.route), (mine, collect.Route.BOARD))
+                fetch.assert_not_called()
+        # Only at a "/": frontend-engineer-2's apply page is never frontend-engineer's
+        given = "https://acme.recruitee.com/o/frontend-engineer-2/c/new"
+        found, _, _ = read_advert(
+            given, two_postings("recruitee", cases["recruitee"][1], "https://acme.recruitee.com/o/x")
+        )
+        self.assertIsNone(found.job)
+
+    def test_two_postings_at_the_same_address_match_neither(self) -> None:
+        page = "https://acme.example/careers"
+        found, _, _ = read_advert(
+            "https://boards.greenhouse.io/acme/jobs/4012345", two_postings("greenhouse", page, page)
+        )
+        self.assertIsNone(found.job)
+        self.assertIsNone(collect.pick(page, [{"url": page}, {"url": page + "/"}]))
+
+    def test_a_board_that_gives_no_answer_or_a_broken_one_tries_the_page_itself(self) -> None:
+        given = GIVEN["lever"][0]
+        for pages in ({}, {"https://api.lever.co/v0/postings/acme?mode=json": [{"hostedUrl": "x"}]}):
+            with self.subTest(pages=pages):
+                found, _, fetch = read_advert(given, pages)
+                fetch.assert_called_once_with(given)
+                self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
+
+    def test_a_workday_advert_is_read_from_the_details_address_built_from_its_path(self) -> None:
+        detail = {
+            "title": "Frontend Engineer",
+            "location": "London",
+            "externalUrl": "https://acme.wd3.myworkdayjobs.com/Careers/job/London/Frontend-Engineer_R-1234567",
+            "postedOn": "Posted Today",
+        }
+        api = "https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/Careers/job/London/Frontend-Engineer_R-1234567"
+        given = "https://acme.wd3.myworkdayjobs.com/en-US/Careers/job/London/Frontend-Engineer_R-1234567/apply?source=x"
+        found, asked, _ = read_advert(given, {api: {"jobPostingInfo": detail}})
+        self.assertEqual(asked, [api])  # no search: the reader would skip a title outside your job_titles
+        self.assertEqual(
+            (found.outcome, found.route, found.board),
+            (collect.Outcome.FOUND, collect.Route.BOARD, {"ats": "workday", "slug": "acme/wd3/Careers"}),
+        )
+        assert found.job is not None
+        # A run's crawl of the same board makes the same listing
+        search = [
+            {
+                "title": "Frontend Engineer",
+                "externalPath": "/job/London/Frontend-Engineer_R-1234567",
+                "postedOn": "Posted Today",
+            }
+        ]
+        _asked_crawl, get = answered({api: {"jobPostingInfo": detail}})
+        with (
+            mock.patch("rolecrawl.common.get", side_effect=get),
+            mock.patch.object(collect, "workday_search", return_value=search),
+            mock.patch.object(collect, "title_ok", return_value=True),
+        ):
+            self.assertEqual(collect.board({"ats": "workday", "slug": "acme/wd3/Careers"}), [found.job])
+        self.assertEqual(found.job["url"], detail["externalUrl"])
+
+    def test_a_workday_advert_without_a_posting_path_or_details_tries_the_page_itself(self) -> None:
+        for given in (
+            "https://acme.wd3.myworkdayjobs.com/en-US/Careers",
+            "https://acme.wd3.myworkdayjobs.com/Careers/job/London/Gone_R-1",
+        ):
+            with self.subTest(given):
+                found, _, fetch = read_advert(given, {})
+                fetch.assert_called_once_with(given)
+                self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
+
+    def test_a_smartrecruiters_advert_is_read_from_its_own_api_address(self) -> None:
+        detail = {
+            "id": "743999900097990",
+            "name": "Frontend Engineer",
+            "location": {"city": "Madrid", "country": "es"},
+            "postingUrl": "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend-engineer",
+            "jobAd": {"sections": {"a": {"text": "Words"}}},
+        }
+        api = "https://api.smartrecruiters.com/v1/companies/Acme/postings/743999900097990"
+        given = "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend-engineer?trid=abc"
+        found, asked, _ = read_advert(given, {api: detail})
+        self.assertEqual(asked, [api])
+        assert found.job is not None
+        self.assertEqual((found.route, found.board), (collect.Route.BOARD, {"ats": "smartrecruiters", "slug": "Acme"}))
+        # A run's crawl makes the same listing from the same details
+        listed = {"content": [detail | {"ref": api}]}
+        _, get = answered({"https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100": listed, api: detail})
+        with (
+            mock.patch.object(collect, "get", side_effect=get),
+            mock.patch("rolecrawl.common.get", side_effect=get),
+            mock.patch.object(collect, "title_ok", return_value=True),
+        ):
+            self.assertEqual(collect.board({"ats": "smartrecruiters", "slug": "Acme"}), [found.job])
+
+
+def ld_json(*postings: dict[str, Any]) -> str:
+    """A page carrying schema.org JobPosting markup for each posting."""
+    blocks = "".join(
+        f'<script type="application/ld+json">{json.dumps(p | {"@type": "JobPosting"})}</script>' for p in postings
+    )
+    return f"<html><head>{blocks}</head><body>Jobs</body></html>"
+
+
+class OneAdvertFromItsPage(unittest.TestCase):
+    """An address on no board rolecrawl reads is read for its JobPosting markup, through common.fetch."""
+
+    def test_a_page_with_one_posting_gives_that_posting(self) -> None:
+        page = ld_json(
+            {
+                "title": "Frontend Engineer",
+                "hiringOrganization": {"name": "Acme"},
+                "url": "https://acme.example/jobs/frontend",
+            }
+        )
+        found, _, fetch = read_advert("https://acme.example/jobs/frontend?ref=x", {}, page)
+        fetch.assert_called_once_with("https://acme.example/jobs/frontend?ref=x")
+        self.assertEqual(
+            (found.outcome, found.route, found.board), (collect.Outcome.FOUND, collect.Route.CAREERS, None)
+        )
+        assert found.job is not None
+        self.assertEqual(
+            (found.job["src"], found.job["co"], found.job["url"]),
+            ("careers", "Acme", "https://acme.example/jobs/frontend"),
+        )
+
+    def test_a_page_with_several_postings_gives_the_one_at_the_address(self) -> None:
+        page = ld_json(
+            {"title": "Web Developer", "url": "https://acme.example/jobs/web"},
+            {"title": "Frontend Engineer", "url": "https://acme.example/jobs/frontend"},
+        )
+        found, _, _ = read_advert("https://acme.example/jobs/frontend/", {}, page)
+        assert found.job is not None
+        self.assertEqual(found.job["title"], "Frontend Engineer")
+        found, _, _ = read_advert("https://acme.example/jobs", {}, page)
+        self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+
+    def test_a_page_with_no_posting_asks_for_the_text(self) -> None:
+        found, _, _ = read_advert("https://acme.example/jobs/frontend", {}, "<html>Apply now</html>")
+        self.assertEqual(found.outcome, collect.Outcome.NO_POSTING)
+
+    def test_a_posting_whose_own_address_is_not_http_keeps_the_address_given(self) -> None:
+        for odd in ("javascript:alert(1)", "/jobs/frontend", ""):
+            with self.subTest(odd):
+                page = ld_json({"title": "Frontend Engineer", "url": odd})
+                found, _, _ = read_advert("https://acme.example/jobs/frontend", {}, page)
+                assert found.job is not None
+                self.assertEqual(found.job["url"], "https://acme.example/jobs/frontend")
+
+    def test_a_greenhouse_board_embedded_on_an_employers_page_is_read_as_greenhouse(self) -> None:
+        given = "https://acme.example/careers?gh_jid=4012345&utm_source=x"
+        page = '<div id="grnhse_app"></div><script src="https://boards.greenhouse.io/embed/job_board/js?for=acme"></script>'
+        canonical = "https://acme.example/careers?gh_jid=4012345"
+        found, _, _ = read_advert(
+            given, two_postings("greenhouse", canonical, "https://acme.example/careers?gh_jid=4012346"), page
+        )
+        self.assertEqual((found.route, found.board), (collect.Route.BOARD, {"ats": "greenhouse", "slug": "acme"}))
+        assert found.job is not None
+        self.assertEqual(found.job["url"], canonical)
+
+    def test_an_embedded_greenhouse_board_without_the_posting_falls_back_to_the_markup(self) -> None:
+        given = "https://acme.example/careers?gh_jid=4012345"
+        page = '<script src="https://boards.greenhouse.io/embed/job_board/js?for=acme"></script>' + ld_json(
+            {"title": "Frontend Engineer"}
+        )
+        found, _, _ = read_advert(
+            given,
+            two_postings(
+                "greenhouse",
+                "https://acme.example/careers?gh_jid=1111111",
+                "https://acme.example/careers?gh_jid=2222222",
+            ),
+            page,
+        )
+        self.assertEqual(found.route, collect.Route.CAREERS)
+        assert found.job is not None
+        self.assertEqual(found.job["url"], given)
+
+    def test_each_refusal_and_failure_of_the_page_has_its_own_outcome(self) -> None:
+        from rolecrawl import common
+
+        cases = {
+            common.Refusal.ROBOTS: collect.Outcome.ROBOTS,
+            common.Refusal.NOT_PUBLIC: collect.Outcome.NOT_PUBLIC,
+            common.Refusal.NO_ANSWER: collect.Outcome.NO_ANSWER,
+            common.Refusal.NOT_WEB: collect.Outcome.BAD_ADDRESS,
+        }
+        for refused, outcome in cases.items():
+            with self.subTest(refused):
+                found, _, _ = read_advert("https://acme.example/jobs/1", {}, common.Fetched(None, refused))
+                self.assertEqual((found.outcome, found.job, found.route), (outcome, None, None))
+        self.assertEqual(set(collect.REFUSED), set(common.Refusal))
+
+
+class OneAdvertNeverFetched(unittest.TestCase):
+    """Never-read sites and pasted text: nothing is fetched."""
+
+    def test_an_address_on_a_never_read_site_asks_for_the_text_and_fetches_nothing(self) -> None:
+        for url in (
+            "https://www.linkedin.com/jobs/view/4012345678",
+            "https://uk.linkedin.com/jobs/view/frontend-4012345678",
+            "https://uk.indeed.com/viewjob?jk=abc",
+            "https://www.indeed.co.uk/viewjob?jk=abc",
+            "https://www.glassdoor.co.uk/job-listing/x",
+            "https://www.levels.fyi/jobs?jobId=123",
+            "https://levels.fyi/jobs",
+        ):
+            with self.subTest(url):
+                found, asked, fetch = read_advert(url, {})
+                self.assertEqual((found.outcome, found.job), (collect.Outcome.NEVER_READ, None))
+                self.assertEqual(asked, [])
+                fetch.assert_not_called()
+
+    def test_a_site_whose_name_only_ends_like_a_never_read_one_is_read(self) -> None:
+        found, _, fetch = read_advert("https://notlinkedin.com/jobs/1", {}, ld_json({"title": "Frontend Engineer"}))
+        fetch.assert_called_once()
+        self.assertEqual(found.outcome, collect.Outcome.FOUND)
+
+    def test_pasted_text_is_used_as_given_with_its_first_line_as_the_title(self) -> None:
+        text = "\n\n  Senior Frontend Engineer  \nWe use React.\n<script>hidden()</script>Remote in the UK."
+        found, asked, fetch = read_advert("https://www.linkedin.com/jobs/view/4012345678", {}, text=text)
+        self.assertEqual(asked, [])
+        fetch.assert_not_called()
+        self.assertEqual(
+            (found.outcome, found.route, found.board, found.others),
+            (collect.Outcome.FOUND, collect.Route.PASTED, None, []),
+        )
+        assert found.job is not None
+        self.assertEqual(found.job["title"], "Senior Frontend Engineer")
+        self.assertEqual(found.job["src"], "pasted")
+        self.assertEqual(found.job["url"], "https://www.linkedin.com/jobs/view/4012345678")
+        self.assertEqual(found.job["loc"], "")
+        self.assertIn("We use React.", found.job["text"])
+        self.assertNotIn("hidden()", found.job["text"])
+
+    def test_pasted_text_on_a_board_address_reads_no_board(self) -> None:
+        found, asked, fetch = read_advert(
+            GIVEN["lever"][0], two_postings("lever", *GIVEN["lever"][1:]), text="Frontend Engineer"
+        )
+        self.assertEqual((asked, found.route), ([], collect.Route.PASTED))
+        fetch.assert_not_called()
+
+    def test_pasted_text_on_a_board_address_is_named_as_a_crawl_of_that_board_names_it(self) -> None:
+        for given, company, address in (
+            (GIVEN["lever"][0], "acme", GIVEN["lever"][0].split("?")[0]),
+            (
+                "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend?trid=x",
+                "Acme",
+                "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend",
+            ),
+            (
+                "https://acme.wd3.myworkdayjobs.com/Careers/job/London/Dev_R-1",
+                "acme",
+                "https://acme.wd3.myworkdayjobs.com/Careers/job/London/Dev_R-1",
+            ),
+            ("https://uk.indeed.com/viewjob?jk=abc", "uk.indeed.com", "https://uk.indeed.com/viewjob?jk=abc"),
+        ):
+            with self.subTest(given):
+                found, _, _ = read_advert(given, {}, text="Frontend Engineer")
+                assert found.job is not None
+                self.assertEqual((found.job["co"], found.job["url"]), (company, address))
+
+    def test_a_pasted_title_is_cut_to_120_characters(self) -> None:
+        found, _, _ = read_advert("https://acme.example/1", {}, text="x" * 300)
+        assert found.job is not None
+        self.assertEqual(len(found.job["title"]), collect.TITLE_MAX)
+
+    def test_the_company_of_pasted_text_is_the_one_given_else_the_host_without_www(self) -> None:
+        for company, url, expected in (
+            ("Acme Ltd", "https://www.acme.example/jobs/1", "Acme Ltd"),
+            ("", "https://www.acme.example/jobs/1", "acme.example"),
+            ("  ", "https://careers.acme.example/1", "careers.acme.example"),
+        ):
+            with self.subTest(company=company, url=url):
+                found, _, _ = read_advert(url, {}, text="Frontend Engineer", company=company)
+                assert found.job is not None
+                self.assertEqual(found.job["co"], expected)
+
+    def test_pasted_text_with_no_words_left_once_cleaned_is_its_own_outcome(self) -> None:
+        found, _, _ = read_advert("https://acme.example/1", {}, text="<script>x()</script>\u200b")
+        self.assertEqual((found.outcome, found.job), (collect.Outcome.EMPTY_TEXT, None))
+
+    def test_an_address_that_is_not_http_or_https_is_its_own_outcome(self) -> None:
+        for url in ("ftp://acme.example/jobs", "file:///etc/passwd", "acme.example/jobs", ""):
+            with self.subTest(url):
+                found, asked, fetch = read_advert(url, {}, text="Frontend Engineer")
+                self.assertEqual((found.outcome, asked), (collect.Outcome.BAD_ADDRESS, []))
+                fetch.assert_not_called()

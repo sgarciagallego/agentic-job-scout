@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from rolecrawl.liveness import BOARD, set_field, slug_of
+from rolecrawl import liveness
+from rolecrawl.liveness import BOARD, board_of, set_field, slug_of
+
+from .support import CFG
 
 
 class Notes(unittest.TestCase):
@@ -20,3 +26,121 @@ class Notes(unittest.TestCase):
         url = "https://astrazeneca.wd3.myworkdayjobs.com/en-US/Careers/job/UK---Cambridge/Frontend_R-1"
         slugs = [slug_of(m, ats) for pattern, ats in BOARD if (m := re.search(pattern, url, re.I))]
         self.assertEqual(slugs, ["astrazeneca/wd3/Careers"])
+
+
+class BoardAddresses(unittest.TestCase):
+    """Which job board an advert's address is on: what liveness, direct.ats_of and a hand-added advert all read."""
+
+    def test_smartrecruiters_teamtailor_and_breezy_addresses_name_their_board(self) -> None:
+        # Shapes from public postings: SmartRecruiters' own (jobs.smartrecruiters.com/<company>/<id>-<title>),
+        # Teamtailor's own careers site and its job ids, and Breezy's <company>.breezy.hr/p/<id>-<title>.
+        cases = {
+            "https://jobs.smartrecruiters.com/smartrecruiters/743999900097990-product-designer": (
+                "smartrecruiters",
+                "smartrecruiters",
+            ),
+            "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend-engineer?trid=x": (
+                "smartrecruiters",
+                "Acme",
+            ),
+            "https://career.teamtailor.com/jobs/8049090-strategic-partnership-manager-chicago": (
+                "teamtailor",
+                "career",
+            ),
+            "https://polestar.teamtailor.com/jobs/7610594-customer-engagement-advisor-denmark/applications/new": (
+                "teamtailor",
+                "polestar",
+            ),
+            "https://acme.teamtailor.com": ("teamtailor", "acme"),
+            "https://shown-media.breezy.hr/p/aa5aa1ecfe83-content-writer": ("breezy", "shown-media"),
+            "https://blenderbox.breezy.hr/p/54b80fa53f6d-ux-strategist/apply": ("breezy", "blenderbox"),
+        }
+        for url, (ats, slug) in cases.items():
+            with self.subTest(url):
+                self.assertEqual(board_of(url), {"ats": ats, "slug": slug})
+
+    def test_the_providers_own_sites_and_lookalike_hosts_name_no_board(self) -> None:
+        for url in (
+            "https://www.teamtailor.com/en/pricing",
+            "https://app.teamtailor.com/companies/x",
+            "https://support.teamtailor.com/en/articles/6494824-job-id",
+            "https://acme.na.teamtailor.com/jobs/1234567-x",  # never read as a company called "na"
+            "https://acme.teamtailor.com.example.org/jobs/1",
+            "https://bixal.na.teamtailor-mail.com/",
+            "https://help.breezy.hr/en/articles/5376762-custom-career-portal-domain",
+            "https://breezy.hr/",
+            "https://acme.breezy.hr.example.org/p/1",
+            "https://www.smartrecruiters.com/smartrecruiters/74944235-experienced-seo-consultant-",
+            "https://careers.acme.example/jobs/1234567-frontend",
+            "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/0b6e3a2c-1111-4c3d-9e8f-123456789abc",
+        ):
+            with self.subTest(url):
+                self.assertIsNone(board_of(url))
+
+    def test_the_boards_recognised_before_are_recognised_as_before(self) -> None:
+        cases = {
+            "https://jobs.ashbyhq.com/bjakcareer/78d7e682": {"ats": "ashby", "slug": "bjakcareer"},
+            "https://job-boards.greenhouse.io/acme/jobs/4012345": {"ats": "greenhouse", "slug": "acme"},
+            "https://jobs.lever.co/acme/x": {"ats": "lever", "slug": "acme"},
+            "https://acme.recruitee.com/o/x": {"ats": "recruitee", "slug": "acme"},
+            "https://astrazeneca.wd3.myworkdayjobs.com/en-US/Careers/job/UK/Frontend_R-1": {
+                "ats": "workday",
+                "slug": "astrazeneca/wd3/Careers",
+            },
+        }
+        for url, entry in cases.items():
+            with self.subTest(url):
+                self.assertEqual(board_of(url), entry)
+
+
+def index(folder: Path, advert: str, status: str = "Shortlisted", listing: str = "Open") -> Path:
+    """A role's Index note with these properties, in its own folder under `folder`."""
+    note = folder / advert.rsplit("/", 1)[-1] / "Index.md"
+    note.parent.mkdir(parents=True)
+    note.write_text(f'---\nstatus: "{status}"\nadvert: "{advert}"\nlisting: "{listing}"\n---\n\n# Role\n')
+    return note
+
+
+class NewBoardsInLiveness(unittest.TestCase):
+    """Roles on the newly recognised boards are read and checked like any other tracked role."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cfg = CFG | {"roles_dir": Path(tmp.name) / "Roles", "tracker_dir": Path(tmp.name)}
+        self.tt = index(self.cfg["roles_dir"], "https://acme.teamtailor.com/jobs/3681317-frontend-engineer")
+        self.br = index(self.cfg["roles_dir"], "https://acme.breezy.hr/p/aa5aa1ecfe83-content-writer")
+        self.sr = index(self.cfg["roles_dir"], "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend")
+
+    def test_tracked_boards_include_teamtailor_breezy_and_smartrecruiters_roles(self) -> None:
+        self.assertEqual(
+            sorted(liveness.tracked_boards(self.cfg), key=lambda e: e["ats"]),
+            [
+                {"ats": "breezy", "slug": "acme"},
+                {"ats": "smartrecruiters", "slug": "Acme"},
+                {"ats": "teamtailor", "slug": "acme"},
+            ],
+        )
+
+    def test_a_role_missing_twice_from_a_board_that_answered_is_closed(self) -> None:
+        health = {"teamtailor:acme": {"ok": True}, "smartrecruiters:Acme": {"ok": True}, "breezy:acme": {"ok": True}}
+        misses: dict[str, int] = {}
+        with (
+            mock.patch.object(liveness, "load_state", side_effect=lambda *_: misses),
+            mock.patch.object(liveness, "save_state"),
+        ):
+            liveness.check(self.cfg, [], health)
+            checked, closed = liveness.check(self.cfg, [], health)
+        self.assertEqual((checked, len(closed)), (1, 1))
+        self.assertIn('listing: "Closed"', self.tt.read_text())
+        # SmartRecruiters' reader skips titles outside job_titles, so a role missing from it proves nothing
+        self.assertIn('listing: "Open"', self.sr.read_text())
+        # This Breezy id mixes letters and digits with no long number in it, so job_ids reads none
+        self.assertIn('listing: "Open"', self.br.read_text())
+
+    def test_a_role_still_on_its_board_stays_open(self) -> None:
+        live = [{"url": "https://acme.teamtailor.com/jobs/3681317-frontend-engineer"}]
+        with mock.patch.object(liveness, "load_state", return_value={}), mock.patch.object(liveness, "save_state"):
+            for _ in range(2):
+                liveness.check(self.cfg, live, {"teamtailor:acme": {"ok": True}})
+        self.assertIn('listing: "Open"', self.tt.read_text())

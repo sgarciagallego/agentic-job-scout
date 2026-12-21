@@ -355,3 +355,42 @@ class SharedStateFiles(unittest.TestCase):
         reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text()
         self.assertIn(f"| `{common.LOCK_FILE}` |", reference)
         self.assertIn("local disk", reference)
+
+
+class NeverRead(unittest.TestCase):
+    """Sites whose terms ban bots are never read, and research is blocked from the same list."""
+
+    def test_the_list_holds_the_four_sites_and_their_country_domains(self) -> None:
+        from rolecrawl import common
+
+        for site in (
+            "linkedin.com",
+            "lnkd.in",
+            "indeed.com",
+            "indeed.co.uk",
+            "glassdoor.com",
+            "glassdoor.de",
+            "levels.fyi",
+        ):
+            with self.subTest(site):
+                self.assertIn(site, common.NEVER_READ)
+
+    def test_research_is_blocked_from_exactly_the_never_read_list(self) -> None:
+        from rolecrawl import common, llm
+
+        self.assertEqual(llm.BLOCKED, list(common.NEVER_READ))
+        self.assertIn("levels.fyi", llm.BLOCKED)
+
+    def test_a_site_and_its_subdomains_are_never_read_and_a_lookalike_is(self) -> None:
+        from rolecrawl import common
+
+        for url in ("https://www.levels.fyi/jobs", "https://uk.linkedin.com/jobs/view/1", "HTTPS://WWW.Indeed.Co.UK/x"):
+            with self.subTest(url):
+                self.assertTrue(common.never_read(url))
+        for url in (
+            "https://notlinkedin.com/",
+            "https://linkedin.com.example.org/",
+            "https://acme.example/linkedin.com",
+        ):
+            with self.subTest(url):
+                self.assertFalse(common.never_read(url))

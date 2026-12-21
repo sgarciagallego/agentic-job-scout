@@ -45,7 +45,7 @@ from .common import (
     user_agent,
     wait_turn,
 )
-from .liveness import BOARD, slug_of
+from .liveness import board_of
 
 log = logging.getLogger(__name__)
 
@@ -103,10 +103,7 @@ def unread_platform(company: str) -> str | None:
 
 def ats_of(url: str) -> dict[str, Any] | None:
     """The {ats, slug} board an advert URL belongs to, or None if it isn't a known ATS."""
-    for pat, ats in BOARD:
-        if m := re.search(pat, url or "", re.I):
-            return {"ats": ats, "slug": slug_of(m, ats)}
-    return None
+    return board_of(url)
 
 
 def slug_guesses(company: str) -> list[str]:

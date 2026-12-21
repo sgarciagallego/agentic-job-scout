@@ -39,13 +39,13 @@ from pathlib import Path
 from typing import Any
 
 from . import files
-from .common import StateBusyError, config, load_state, update_state
+from .common import NEVER_READ, StateBusyError, config, load_state, update_state
 
 # Short names kept from the `claude -p` days, so an old config still works.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
-# Sites whose terms ban automated collection.
-BLOCKED = ["glassdoor.com", "glassdoor.co.uk", "linkedin.com", "indeed.com", "indeed.co.uk"]
+# Sites whose terms ban automated collection: research is blocked from them on both backends.
+BLOCKED = list(NEVER_READ)
 
 
 class ClaudeError(RuntimeError):

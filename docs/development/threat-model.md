@@ -61,7 +61,7 @@ Gaps:
 
 Gaps:
 
-- Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only three sites are blocked (`llm.BLOCKED`).
+- Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only the four never-read sites are blocked (`llm.BLOCKED`).
 - `llm.ENV` passes rolecrawl's whole environment, API key included, to each `claude -p`. Claude has no shell or file tools there, so it cannot read them.
 
 ### Supply chain (LLM03)
@@ -132,6 +132,7 @@ rolecrawl runs on your home network. A fetch to an address a site chose can reac
 | A status check follows no redirect, and is checked the same way | `common.NO_REDIRECT_OPENER`, in `direct.status` |
 | No proxy from the environment, and no FTP, file or data handler | `common.OPENER` and `common.NO_REDIRECT_OPENER`, built without `build_opener` |
 | robots.txt is followed and requests are paced | `common.allowed`, `common.wait_turn` |
+| LinkedIn, Indeed, Glassdoor and Levels.fyi are never fetched, and research is blocked from them | `common.NEVER_READ`, read by `collect.advert` and `llm.BLOCKED` |
 | `careers_page` follows links on the same host only | `collect.careers_page` |
 
 Outside the rule, on purpose:
@@ -175,7 +176,7 @@ A run and the watcher are separate processes. Several files are read, changed an
 
 ## What adding an advert by hand adds
 
-[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. The rest are not in the code yet.
+[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. Pull request D built the never-read list. The rest are not in the code yet.
 
 | New threat | Proposed mitigation |
 |---|---|
@@ -194,7 +195,6 @@ Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|
 | `draft.brief` builds its advert block by hand | Prompt injection | `draft.brief` | Planned: E |
-| `llm.BLOCKED` leaves out Levels.fyi, which the README says research is blocked from | A site whose terms ban bots | `llm.BLOCKED` | Planned: D |
 | Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Open: the follow-up round |
 | Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Open: the follow-up round |
 | Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` | Open: the follow-up round |

@@ -46,3 +46,17 @@ class Claims(unittest.TestCase):
         self.assertTrue(any("number 350" in f for f in fails), fails)
         self.assertTrue(any("GraphQL" in f for f in fails), fails)
         self.assertFalse(any("7700" in f or "900123" in f for f in fails), fails)  # a phone line is skipped
+
+    def test_a_missing_evidence_file_stops_with_how_to_make_one(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import verify_claims
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(verify_claims, "EVIDENCE", Path(tmp) / "Evidence.md"),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            verify_claims.sources(Path(tmp))
+        self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
+        self.assertIn("evidence_file", str(stop.exception.code))

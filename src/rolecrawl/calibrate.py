@@ -22,6 +22,7 @@ from __future__ import annotations
 import collections
 import json
 import re
+import sys
 
 from . import files, roles, settings, ui
 from .common import REVIEWS, Config, config, today
@@ -155,6 +156,11 @@ def own_sections(old: str, report: str) -> str:
 
 def write(cfg: Config) -> str:
     path = cfg["tracker_dir"] / "Calibration.md"
+    if not path.parent.is_dir():  # made by the first run; making it here could put it in the wrong vault
+        sys.exit(
+            f"There's no tracker at {ui.short(path.parent)}. Check vault and tracker_folder in config.toml, "
+            "or run ./rolecrawl tracker to make it."
+        )
     text = report(cfg)
     text += own_sections(path.read_text(), text) if path.exists() else ""
     path.write_text(text)

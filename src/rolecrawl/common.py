@@ -86,6 +86,15 @@ def config() -> Config:
     return settings.load(files.read_toml(path), str(path))
 
 
+def read_evidence(path: Path) -> str:
+    """The text of your evidence file, or a stop that says how to make one."""
+    if not path.is_file():
+        raise SystemExit(
+            f"evidence_file in config.toml names {path}, which isn't there. ./rolecrawl init creates one to fill in."
+        )
+    return path.read_text()
+
+
 class TerminalFormatter(logging.Formatter):
     """Log lines for a person at a terminal: the time dimmed, warnings and errors in colour."""
 

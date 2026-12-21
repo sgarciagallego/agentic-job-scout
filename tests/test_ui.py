@@ -203,3 +203,26 @@ class Bugs(unittest.TestCase):
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("That's a bug, not something you did", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
+
+
+class CommandName(unittest.TestCase):
+    def test_an_installed_copy_names_itself_as_typed_without_the_dot_slash(self) -> None:
+        import os
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import cli, relocate, restructure
+
+        seen: list[tuple[str, str]] = []
+        command = SimpleNamespace(main=lambda: seen.append((os.environ["ROLECRAWL_PROG"], cli.program())))
+        with (
+            mock.patch("sys.argv", ["/home/someone/.local/bin/rolecrawl"]),
+            mock.patch("importlib.import_module", return_value=command),
+            mock.patch.object(relocate, "pending", return_value=False),
+            mock.patch.object(restructure, "pending_now", return_value=False),
+            mock.patch.dict(os.environ, {}, clear=False),
+        ):
+            os.environ.pop("ROLECRAWL_PROGRAM", None)
+            cli.main(["calibrate"])
+        # Both the usage line and every message after the command starts.
+        self.assertEqual(seen, [("rolecrawl calibrate", "rolecrawl")])

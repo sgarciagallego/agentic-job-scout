@@ -138,9 +138,9 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
 6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
-7. **Add an advert the runs missed** with `./rolecrawl add <url>`. It is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the command line](docs/operations.md#add-an-advert-from-the-command-line).
+7. **Add an advert the runs missed.** On the board, click the plus on the To add column, type the company as the title and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way it is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the board](docs/operations.md#add-an-advert-from-the-board) and [from the command line](docs/operations.md#add-an-advert-from-the-command-line).
 
-Statuses run Shortlisted → Generate → Drafting → Ready to apply → Applied → Interviewing → Offer, with Draft failed, Rejected and Not applying beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
+Statuses run To add → Adding → Shortlisted → Generate → Drafting → Ready to apply → Applied → Interviewing → Offer, with Add failed, Draft failed, Rejected and Not applying beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
 
 Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived.
 
@@ -219,7 +219,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - an answer over 50 MB is cut off and treated as no answer
 
   The limits are in `data/hosts.toml`. Remotive's robots.txt covers its API, which it publishes for others to use under [Remotive's API terms](https://github.com/remotive-com/remote-jobs-api). So that path is read under those terms. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped.
-- **An advert you add by hand:** `./rolecrawl add` reads the one address you give, with the same rules. On a job board rolecrawl reads, it reads that board as a run does. Anywhere else, it reads the page itself. LinkedIn, Indeed, Glassdoor and Levels.fyi are never read: give the advert's text with `--text` instead. With `--text`, nothing is fetched.
+- **An advert you add by hand:** `./rolecrawl add` reads the one advert link you give, with the same rules. On a job board rolecrawl reads, it reads that board as a run does. Anywhere else, it reads the page itself. LinkedIn, Indeed, Glassdoor and Levels.fyi are never read: give the advert's text with `--text` instead. With `--text`, nothing is fetched.
 - **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. Himalayas, Remotive, RemoteOK and Jobicy ask for that.
 - **Unofficial endpoints:** Workday job boards and Workable's search are read through the addresses their own careers pages use, which neither publishes as an API. They can change or stop working without notice.
 - **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK marks its content as not for AI training, so turn model improvement off if that matters to you.

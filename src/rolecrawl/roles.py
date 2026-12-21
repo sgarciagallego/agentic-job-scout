@@ -147,7 +147,7 @@ def flat_notes(cfg: Config) -> list[Path]:
     """Role notes still in the older one-file layout, which the pipeline no longer reads.
 
     Only notes with company and role properties count, so a folder note or README in Roles/
-    doesn't stop every run or get migrated as a role.
+    doesn't stop every run or get migrated as a role. A card you add never counts (is_role_note).
     """
     if not cfg["roles_dir"].is_dir():
         return []
@@ -155,11 +155,64 @@ def flat_notes(cfg: Config) -> list[Path]:
 
 
 def is_role_note(text: str) -> bool:
-    """Whether a note's frontmatter has the company and role properties every role note has."""
-    if not text.startswith("---\n"):
+    """Whether a note's frontmatter has the company and role properties every role note has.
+
+    A card you add is never one, even when a view of yours gives it company and role keys.
+    """
+    if not text.startswith("---\n") or is_stub(text):
         return False
     head = text.split("\n---", 1)[0]
     return bool(re.search(r"^company:", head, re.M) and re.search(r"^role:", head, re.M))
+
+
+# ---------- cards you add: an advert you add from the board (decision 0008, section 1) ----------
+
+TO_ADD, ADDING, ADD_FAILED, ADDED = "To add", "Adding", "Add failed", "Added"
+STUB_STATUSES = (TO_ADD, ADDING, ADD_FAILED, ADDED)
+# What a stub holds besides its status: the link and the checkbox you fill in, and what the watcher writes.
+STUB_PROPERTIES = ("advert", "draft_when_added", "why_failed", "added")
+UNTITLED = re.compile(r"Untitled(?: \d+)?")  # the names Obsidian gives a new note before you type a title
+
+
+def is_stub(text: str) -> bool:
+    """Whether a note is a card you add: one whose status is To add, Adding, Add failed or Added."""
+    from .liveness import frontmatter  # here: liveness imports this module
+
+    return text.startswith("---\n") and frontmatter(text, "status") in STUB_STATUSES
+
+
+def stubs(cfg: Config) -> list[Path]:
+    """Every card you add: a note directly in Roles/, beside the role folders, at one of STUB_STATUSES."""
+    if not cfg["roles_dir"].is_dir():
+        return []
+    out = []
+    for p in sorted(cfg["roles_dir"].glob("*.md")):
+        try:
+            if p.is_file() and is_stub(p.read_text()):
+                out.append(p)
+        except (OSError, ValueError):  # gone since the folder was listed, or not text: no stub of yours
+            continue
+    return out
+
+
+def stub_company(stub: Path) -> str:
+    """The company's name from a stub's title, or "" while it is still Obsidian's Untitled."""
+    return "" if UNTITLED.fullmatch(stub.stem) else stub.stem
+
+
+def stub_body(text: str) -> str:
+    """Everything after a note's frontmatter, stripped: on a stub, the advert's text when you pasted it."""
+    if not text.startswith("---\n"):
+        return text.strip()
+    rest = text[4:].split("\n---", 1)
+    return rest[1].partition("\n")[2].strip() if len(rest) == 2 else ""
+
+
+def index_link(cfg: Config, index: Path) -> str:
+    """A wiki link to a role's Index by its full vault path, in Roles/ or Archive/, labelled with the role's name."""
+    where = "Archive" if archive_dir(cfg) in index.parents else "Roles"  # side by side in the tracker folder
+    base = str(cfg["roles_folder"]).removesuffix("Roles")
+    return f"[[{base}{where}/{index.parent.name}/{INDEX}|{index.parent.name}]]"
 
 
 def name_of(index: Path) -> str:

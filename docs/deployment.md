@@ -158,4 +158,4 @@ docker compose build # or: docker compose pull, with ROLECRAWL_IMAGE set
 docker compose up -d
 ```
 
-Read the [release notes](../CHANGELOG.md) first. After a breaking change (a new major version), run `docker compose run --rm rolecrawl init` before `up`: it shows what it will convert, backs it up and asks.
+Read the [release notes](../CHANGELOG.md) first. When an update changes the board, such as the To add column for adding an advert from the board, rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker`. Without a shell, the board is the way to add an advert by hand, so it needs those views. After a breaking change (a new major version), run `docker compose run --rm rolecrawl init` before `up`: it shows what it will convert, backs it up and asks.

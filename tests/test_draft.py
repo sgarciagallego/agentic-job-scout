@@ -398,6 +398,19 @@ class StatusChanges(unittest.TestCase):
                     found.append(f"{path.name}:{node.lineno} sets a status without only_from")
         self.assertEqual(found, [])
 
+    def test_a_status_and_the_properties_that_go_with_it_are_written_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "Acme.md"
+            stub.write_text("---\nstatus: Adding\nadvert: https://a/1\ndraft_when_added:\n---\nText\n")
+            with mock.patch.object(Path, "write_text", autospec=True, side_effect=Path.write_text) as write:
+                self.assertTrue(draft.set_status(stub, "Added", "Adding", {"added": "[[Roles/A/Index|A]]"}))
+                self.assertFalse(draft.set_status(stub, "Added", "Adding", {"added": "[[Roles/B/Index|B]]"}))
+            write.assert_called_once()
+            self.assertEqual(
+                stub.read_text(),
+                '---\nstatus: "Added"\nadvert: https://a/1\ndraft_when_added:\nadded: "[[Roles/A/Index|A]]"\n---\nText\n',
+            )
+
     def test_drafting_from_the_command_line_moves_the_card_only_from_where_it_was(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "Roles" / "Acme"

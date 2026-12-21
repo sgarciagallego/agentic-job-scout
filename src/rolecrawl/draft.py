@@ -30,6 +30,7 @@ import logging
 import re
 import shutil
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -501,16 +502,25 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
     return out
 
 
-def set_status(index: Path, new: str, only_from: str) -> bool:
+def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str | bool] | None = None) -> bool:
     """Set a role's status only if it still has the status `only_from`, reading the note again first.
 
     You may have moved the card since the work started, so your move wins. Every status change
-    goes through here: a test checks that nothing else writes `status`.
+    goes through here: a test checks that nothing else writes `status`. `fields` are properties
+    set in the same write, so a status and what goes with it are one sync revision. Their text
+    must be fixed words with no quotation mark, backslash or line break, as set_field writes it
+    inside quotes as it is.
     """
+    for name, value in (fields or {}).items():
+        if isinstance(value, str) and any(c in value for c in '"\\\n'):
+            raise ValueError(f"{name} would break the note's properties: it holds a quotation mark or a line break")
     text = index.read_text()
     if frontmatter(text, "status") != only_from:
         return False
-    index.write_text(set_field(text, "status", new))
+    out = set_field(text, "status", new)
+    for name, value in (fields or {}).items():
+        out = set_field(out, name, value)
+    index.write_text(out)
     return True
 
 

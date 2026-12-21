@@ -15,6 +15,8 @@ Use this for a new command or option, and for any change to what a command print
   Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); clig.dev, Documentation, "Provide web-based documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **A flag with a standard name uses it,** such as `--dry-run`, `--help`, `--version`.
   Source: clig.dev, "Use standard names for flags, if there is a standard" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **One name for each action and thing, wherever you meet it.** Columns, card fields, properties, commands, options, result words, messages, alerts and docs headings use the same word for the same thing. Where the board and the command line do the same thing, their words match. A released name wins over an unreleased one; renaming a released one waits for a major version. Each option of `rolecrawl add` with a board field is in `add.BOARD_FIELDS`. A test holds its word to the field's label, and to [The board and the command line](../../reference.md#the-board-and-the-command-line).
+  Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" and "Where possible, a CLI should follow patterns that already exist" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, set by the owner on 2026-12-21.
 
 ## Output
 

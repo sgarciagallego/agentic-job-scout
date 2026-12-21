@@ -18,18 +18,18 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
 | `./rolecrawl run --discover` | A run that looks for new companies first, even when discovery is not due |
-| `./rolecrawl add <url>` | Add an advert you found yourself, as a role under Shortlisted. It is fetched, held to the rules, reviewed, priced and researched, and always added. Give several addresses to add several ([Adding an advert by hand](#adding-an-advert-by-hand)) |
-| `./rolecrawl add --generate <url>` | The same, with the role added at Generate, so the watcher drafts it |
-| `./rolecrawl add --text <file> --company <name> <url>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one address only |
-| `./rolecrawl add --dry-run <url>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache |
-| `./rolecrawl add -` | Read the addresses from stdin, one a line. Blank lines and lines starting with `#` are skipped |
+| `./rolecrawl add <link>` | Add an advert you found yourself, as a role under Shortlisted. It is fetched, held to the rules, reviewed, priced and researched, and always added. Give several links to add several ([Adding an advert by hand](#adding-an-advert-by-hand)) |
+| `./rolecrawl add --draft <link>` | The same, and the role is drafted once added. It is added at the status Generate, the column whose cards the watcher drafts. There is no Draft column |
+| `./rolecrawl add --text <file> --company <name> <link>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one link only |
+| `./rolecrawl add --dry-run <link>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache |
+| `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
-| `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops |
+| `./rolecrawl watch` | Act on the board: add for To add, draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -43,17 +43,17 @@ A command that stops with a message exits with code 1. An unknown command exits 
 
 ### Adding an advert by hand
 
-`./rolecrawl add` prints one line on stdout for each address, and nothing else. Each line is the outcome, a tab, then the role's `Index` note or the address:
+`./rolecrawl add` prints one line on stdout for each link, and nothing else. Each line is the outcome, a tab, then the role's `Index` note or the link:
 
 | Outcome | Means | Then |
 |---|---|---|
 | `added` | The role was written | The path of its `Index` note |
-| `tracked` | The tracker has this role already, in `Roles/` or `Archive/`. Nothing was written | The path of its `Index` note |
-| `would add` | A dry run found the advert and applied the rules | The address |
-| `failed` | It could not be added. The message on stderr says why | The address |
-| `skipped` | Claude was out of reach, so this address was never tried | The address |
+| `already tracked` | The tracker has this role already, in `Roles/` or `Archive/`. Nothing was written | The path of its `Index` note |
+| `would add` | A dry run found the advert and applied the rules | The link |
+| `failed` | It could not be added. The message on stderr says why | The link |
+| `skipped` | Claude was out of reach, so this link was never tried | The link |
 
-Progress, warnings and errors go to stderr. It exits with code 0 when every address ends `added`, `tracked` or `would add`. Otherwise it tries every address, then exits with code 1. When Claude is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
+Progress, warnings and errors go to stderr. It exits with code 0 when every link ends `added`, `already tracked` or `would add`. Otherwise it tries every link, then exits with code 1. When Claude is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
 
 A role added by hand is always written, even where a run would have left it out. Its `Index` note's "Before you apply" starts with "Added by hand". That point names each reason a run would have left it out, with the setting behind each rule and threshold. It never asks anything, so it works the same from a script.
 
@@ -63,8 +63,11 @@ A role's `status` is its column on the board, in this order. The list lives in `
 
 | Status | Set by | Means |
 |---|---|---|
+| To add | You, with the plus on that column | To add this advert: a card you add with its advert link in `advert` ([Cards you add](#cards-you-add)) |
+| Adding | The watcher | The advert is being added |
+| Add failed | The watcher | The reason is in the card's `why_failed` |
 | Shortlisted | The run, or `./rolecrawl add` | A new role that fits, or one you added yourself |
-| Generate | You, or `./rolecrawl add --generate` | Draft the CV and cover letter for this one |
+| Generate | You, or `./rolecrawl add --draft` | Draft the CV and cover letter for this one |
 | Drafting | The watcher | A draft is being written |
 | Draft failed | The watcher | The draft stopped; the reason is at the end of the role's `Application` note |
 | Ready to apply | The watcher | The drafts are written and checked |
@@ -74,16 +77,44 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Rejected | You | The employer said no |
 | Not applying | You | The role leaves the board and is kept in `Archive/` |
 
+A card you add has one more status, Added, which is no column. The watcher sets it once the role exists, and the card leaves the board.
+
 ## What the watcher does
 
 `./rolecrawl watch` reads every `Index` note's status every two seconds and acts on what it finds:
 
 | Status it finds | What it does |
 |---|---|
+| To add, on a card you add unchanged for 30 seconds, with an advert link | Sets Adding and adds the advert, one card at a time, as `./rolecrawl add` does. Then sets Added, with `added` linking to the role, or Add failed, with the reason in `why_failed` |
+| To add, on a card you add unchanged for 30 seconds, with no advert link | Sets Add failed, with "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." |
+| To add, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in To add, and holds adding for 30 minutes, with one alert giving the reason |
+| Adding, when Claude is out of reach | Sets To add again, and holds adding and drafting for 30 minutes |
+| Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third time in a row, it sets Add failed instead, with one alert. Anything but another busy lock starts the count again. So does a restart of the watcher, or renaming the card |
+| Adding, when a check stops it three times in a row | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message |
+| Adding, when anything else stops it | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." |
+| Adding, when it starts, or once nothing is being added | Sets To add again: a stopped watcher, or a rename, left it there |
 | Generate | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
+
+## The board and the command line
+
+Each action has one name on the board and on the command line, so the words you learn on one route find you the other.
+
+| Action | On the board | On the command line |
+|---|---|---|
+| Add an advert you found | The plus on the To add column | `./rolecrawl add <link>` |
+| The advert's link | The card's "Advert link" field (`advert`) | `LINK` |
+| Draft the role once it is added | The card's "Draft when added" checkbox (`draft_when_added`). The role is added at Generate | `--draft`, which also adds it at Generate |
+| The company's name | The card's title | `--company` |
+| The advert's text, when the page cannot be read | The card's body, below the properties | `--text` |
+| Apply the rules only, writing nothing | Not on the board | `--dry-run` |
+| The role was written | The card goes to Added, with a link in `added` | `added` |
+| The tracker has the role already | The card goes to Added, with a link to that role | `already tracked` |
+| It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
+| Draft the CV and cover letter | Drag the card to Generate | `./rolecrawl draft "<Company>"` |
+| Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
 
 ## Role properties
 
@@ -105,6 +136,19 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | | `tags` | `job-role` |
 
 `values` rates how well the employer matches your `personal_values`. The review rates it from the advert. The light research reads the company's own pages, and replaces that rating when it finds enough to say.
+
+## Cards you add
+
+The plus on the To add column makes a card: a note in `Roles/`, beside the role folders, named after the title you type. rolecrawl reads it, and writes only its status and the two properties below. It never treats a card you add as a role note, so no command stops for one. A note directly in `Roles/` is a card you add while its `status` is To add, Adding, Add failed or Added.
+
+| Property | Written by | Values |
+|---|---|---|
+| `advert` | You | The advert's link, shown as "Advert link". Required |
+| `draft_when_added` | You | A checkbox, shown as "Draft when added": tick it to have the role drafted once added. A new role is added at Generate instead of Shortlisted. A role the tracker has already keeps its status |
+| `why_failed` | The watcher | Why it failed, in fixed words. It is emptied when the card is added again |
+| `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
+
+The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card set to Added can be deleted at any time. A card you add that you drag to any other column is left alone, and leaves the board.
 
 ## Role notes
 
@@ -147,8 +191,10 @@ The Pipeline view is a board with a column per status. A card shows only what de
 | Listing | `listing` | Open or Closed |
 | Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
 | Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
+| Advert link | `advert` | The advert's link, which you paste into a card you add |
+| Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status Generate, to be drafted |
 
-Obsidian prints each field's name above its value on a card, and a dash where there is none. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
+Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows, for now, as the advert's link and a dash. A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
 
 ## Alerts
 
@@ -156,7 +202,9 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 |---|---|---|
 | A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
-| Claude is out of reach while drafting: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate, and drafting pauses for 30 minutes before trying one again |
+| Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget | "Drafting and adding are waiting", once | Each card goes back to Generate or To add. Drafting and adding pause for 30 minutes before trying one again |
+| A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you drag it back to To add |
+| A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 
 Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. [Alerts](alerts.md) says how to receive them on your phone.
@@ -198,6 +246,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `standardise_overrides.json` | Only if you used `scripts/standardise_notes.py`, from before version 1.0.0: the properties you set by hand for it. `./rolecrawl init` moved it here from the old `state/` folder. Nothing reads it now, so you can delete it |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
+| `backups/tracker-<date>-<time>/` | A copy of the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it rewrote views that were out of date |
 
 ### History between runs: `~/.local/state/rolecrawl/`
 
@@ -240,11 +289,12 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | `<tracker_folder>/Calibration.md` | How Claude's ratings compare with your decisions |
 | `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, and the month's API spend |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
+| `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
 | `.../.earlier-drafts/<date>-<time>/` | Inside a role's folder: an earlier draft, set aside when the role was drafted again. Never read |
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
 | `<tracker_folder>/Runs/<date>.md` | One note per run |
 | `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it |
-| `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest |
+| `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest. It makes `draft_when_added` a checkbox, in every note of the vault |
 
 With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder.
 

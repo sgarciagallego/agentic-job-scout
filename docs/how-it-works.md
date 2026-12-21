@@ -145,19 +145,36 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 
 ## Adverts you add by hand
 
-`./rolecrawl add <url>` takes one advert through the same stages as a run, in this order ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md)):
+`./rolecrawl add <link>` takes one advert through the same stages as a run, in this order ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md)):
 
 1. **Read the advert.** A site in the never-read list (LinkedIn, Indeed, Glassdoor, Levels.fyi) is never fetched. With `--text`, nothing is fetched at all. On a job board rolecrawl reads, its board is read through the board's own reader, and the advert picked out. Anywhere else, the page itself is read for schema.org `JobPosting` markup. Every fetch follows robots.txt and reads only public addresses.
-2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `tracked`, and nothing is written. It is matched by its address, the address you typed, or its company and title. An advert a run reviewed and left out is assessed again.
+2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. An advert a run reviewed and left out is added again.
 3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, as missing information is never a reason to drop.
 4. **Claude's review, the pay and light research,** as for any role. The pay is always found, even for a role a run would leave out.
-5. **Publish.** The role's folder is written once, at Shortlisted, or at Generate with `--generate`. Its `source` is `by hand`.
+5. **Publish.** The role's folder is written once, at Shortlisted, or at Generate with `--draft`. Its `source` is `by hand`.
+
+On the board, a card you add does the same ([From the board](#from-the-board)).
 
 The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. It names the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It also names research finding it closed to where you live. Each rule and threshold names the setting behind it. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
 
-After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. When the advert's address is on a job board rolecrawl reads, that board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the board's reader missed the advert. For any other address, the role's note suggests adding its careers page to `watchlist`.
+After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. When the advert's link is on a job board rolecrawl reads, that board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
 An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. On the `api` backend, `monthly_budget` still applies to every call. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
+
+### From the board
+
+The plus on the To add column makes a card you add: a note in `Roles/`, beside the role folders. You type the company as its title, paste the advert's link into "Advert link" (`advert`), and may paste the text into its body. The watcher then takes it through the same steps as `./rolecrawl add` ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md), section 1):
+
+1. **It waits.** Obsidian renames the note as you type its title, and keeps its modification time. So the watcher waits until the card has been unchanged for 30 seconds by its own clock. It counts from when it first saw the card as it is now.
+2. **It checks.** A card with no advert link goes to Add failed. The link is the role's way to its advert, and how a duplicate is found. While old-layout role notes or an unfilled `Evidence.md` would stop a run, the card stays in To add.
+3. **It adds.** The card moves to Adding, and the advert is read, reviewed, priced and researched. One card is added at a time, in a thread of its own, so drafting and the daily run never wait for it.
+4. **It records the result.** The card moves to Added, with a link to the role in `added`, or to Add failed, with the reason in `why_failed`.
+
+Each move is one write, through the same rule as every other status change: only if the card is still where the work expected. So a card you move meanwhile stays where you put it. The reason written into a card is always in fixed words, never words from the advert or from Claude. The body reaches Claude only as advert text, marked as data.
+
+The card is never deleted or moved, so what you typed stays where you typed it. Added is no column, so the card leaves the board. Delete it whenever you like.
+
+When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. When the shared files stay busy, it goes back to To add and is tried again at the next look. Each try can repeat Claude's review and research, so the third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts.
 
 ## Role folders
 
@@ -180,7 +197,7 @@ The tailored CV and cover letter are saved in the role's own folder, beside its 
 
 ## The board
 
-The Pipeline view is a board with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). Anything that needs a closer look, such as "Needs a look" and "Advert changed", is in the table views instead, under "To check". That keeps the cards short enough to scan.
+The Pipeline view is a board with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. Anything that needs a closer look, such as "Needs a look" and "Advert changed", is in the table views instead, under "To check". That keeps the cards short enough to scan.
 
 ## Edited adverts
 
@@ -215,11 +232,12 @@ Research can be wrong: check anything you'll rely on.
 
 ## The watcher
 
-`./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)).
+`./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)). It reads every card you add in `Roles/` too ([From the board](#from-the-board)).
 
-Five rules keep it safe beside a sync tool and beside you:
+Seven rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
+- A card you add is left alone until it has been unchanged for 30 seconds, so you have finished typing.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
 - Each card is handled on its own. An unreadable note is reported once and skipped, and the container's health check fails while any card is being skipped.
@@ -306,7 +324,7 @@ You hear about something once, when it needs you, and never once for each advert
 
 Two things tell you when no alert can:
 
-- `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted or why drafting is waiting. It is rewritten only when one of those changes.
+- `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted or why drafting and adding are waiting. It is rewritten only when one of those changes.
 - `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. Nothing running here can report that.
 
 ## Calibration

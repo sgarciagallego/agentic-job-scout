@@ -1,28 +1,30 @@
 """Add an advert you found yourself: fetch it, hold it to the rules, review it, find its pay and research it.
 
 Usage:
-  ./rolecrawl add <url> [<url> ...]   add each advert as a role under Shortlisted
-  ./rolecrawl add --generate <url>    add it at Generate, so the watcher drafts it
-  ./rolecrawl add --text FILE <url>   use the advert's text from FILE when the page cannot be read
-  ./rolecrawl add --dry-run <url>     fetch it and apply the rules only: nothing sent to Claude or written
-  ./rolecrawl add -                   read the addresses from stdin, one a line
+  ./rolecrawl add <link> [<link> ...]   add each advert as a role under Shortlisted
+  ./rolecrawl add --draft <link>        add it at Generate, the column for drafting, so the watcher drafts it
+  ./rolecrawl add --text FILE <link>    use the advert's text from FILE when the page cannot be read
+  ./rolecrawl add --dry-run <link>      fetch it and apply the rules only: nothing sent to Claude or written
+  ./rolecrawl add -                     read the links from stdin, one a line
 
 A hand-added advert is always published, even where a run would have left it out: its Index note
-says which rule or threshold it would have failed, naming the setting behind it. `assess` does the
+says which rule or threshold it would have failed, naming the setting behind it. `add_advert` does the
 work for one advert, for this command and for the watcher (decision 0008, section 4).
 
-stdout carries one result line per address, tab-separated: the outcome, then the Index note's path
-or the address. Everything else goes to stderr.
+stdout carries one result line per link, tab-separated: the outcome, then the Index note's path
+or the link. Everything else goes to stderr. An advert's link is what the board's card calls
+"Advert link" and the role's `advert` property holds: one name for it everywhere you meet it.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import changes, collect, direct, files, gate, llm, places, publish, research, roles, run, ui
+from . import changes, collect, direct, files, gate, llm, places, publish, research, roles, run, tracker, ui
 from .collect import Outcome, Route
 from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
 from .pay import pay
@@ -30,16 +32,23 @@ from .review import review
 
 log = logging.getLogger(__name__)
 
-ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = "added", "tracked", "would add", "failed", "skipped"
+ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = "added", "already tracked", "would add", "failed", "skipped"
+LINK = "LINK"  # how --help names an advert's link: the card's "Advert link", the role's `advert`
+
+# One name for each action (owner's decision, 2026-12-21). Each option here that the board does with a card's
+# field, by the property behind it: the option's word is in that field's label, and a test holds it so.
+BOARD_FIELDS = {LINK: "advert", "--draft": "draft_when_added"}
+# The options the board does another way, or not at all: a test checks every option is in one of the two.
+BOARD_OTHERWISE = {"--company": "the card's title", "--text": "the card's body", "--dry-run": ""}
 
 # Why reading the advert failed, in fixed words that quote nothing, so the watcher can write them in a note too.
 READ_PROBLEMS = {
-    Outcome.BAD_ADDRESS: "The address is not a web address. Give one that starts with https:// or http://.",
-    Outcome.NEVER_READ: "The address is on a site rolecrawl never reads, as its terms ban automated reading.",
+    Outcome.BAD_ADDRESS: "The link is not a web link. Give one that starts with https:// or http://.",
+    Outcome.NEVER_READ: "The link is to a site rolecrawl never reads, as its terms ban automated reading.",
     Outcome.ROBOTS: "The site's robots.txt turns rolecrawl away, or could not be read, so the page was not read.",
-    Outcome.NOT_PUBLIC: "The address points at a private or local network address, and rolecrawl reads only public ones.",
-    Outcome.NO_ANSWER: "The page gave no answer, or an error. Check the address.",
-    Outcome.NO_POSTING: "The page was read, and no advert on it matched the address.",
+    Outcome.NOT_PUBLIC: "The link points at a private or local network address, and rolecrawl reads only public ones.",
+    Outcome.NO_ANSWER: "The page gave no answer, or an error. Check the link.",
+    Outcome.NO_POSTING: "The page was read, and no advert on it matched the link.",
     Outcome.EMPTY_TEXT: "The text given holds no words. Give the advert's text, with its title on the first line.",
 }
 REVIEW_FAILED = "Claude's review of the advert failed. Try again later."
@@ -63,7 +72,7 @@ EXCLUDED, BELOW_FIT, CLOSED = "excluded by the review", "skills fit under tracke
 
 @dataclass
 class Result:
-    """How assessing one advert ended.
+    """How adding one advert ended.
 
     `outcome` is ADDED, TRACKED, WOULD_ADD or FAILED. `index` is the role's Index note when it was added
     or was already tracked. `problem` says why it failed, in fixed words that quote nothing. `read` is how
@@ -79,8 +88,8 @@ class Result:
     archived: bool = False
 
 
-def assess(
-    cfg: Config, url: str, text: str = "", company: str = "", generate: bool = False, dry_run: bool = False
+def add_advert(
+    cfg: Config, url: str, text: str = "", company: str = "", draft: bool = False, dry_run: bool = False
 ) -> Result:
     """Fetch one advert, run the stages for it and publish it as a role, whatever a run would have made of it.
 
@@ -111,7 +120,7 @@ def assess(
     research_it(j, cfg)
     j["off_board"] = found.board is None  # the address is on no board rolecrawl reads: the note suggests watchlist
     with locked():
-        index = publish.publish(j, cfg, "Generate" if generate else "Shortlisted", (given,))
+        index = publish.publish(j, cfg, "Generate" if draft else "Shortlisted", (given,))
         if index is None:  # another process added it since the check above
             return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found.outcome)
         remember(j, given, found)
@@ -214,23 +223,27 @@ def remember(j: Job, given: str, found: collect.Advert) -> None:
 
 
 def options() -> tuple[list[str], str, str, bool, bool]:
-    """The addresses, the pasted text, the company, --generate and --dry-run, from the command line."""
+    """The links, the pasted text, the company, --draft and --dry-run, from the command line."""
     me = files.program()
     ap = ui.parser(
         "Add adverts you found yourself: each is reviewed, priced, researched and added to the tracker.",
         [
             f"{me} add https://jobs.example.com/acme/123",
-            f"{me} add --generate https://jobs.example.com/acme/123",
+            f"{me} add --draft https://jobs.example.com/acme/123",
             f"wl-paste | {me} add --text - https://jobs.example.com/acme/123",
-            f"{me} add - < adverts.txt          # one address a line",
+            f"{me} add - < adverts.txt          # one link a line",
             f"{me} add --dry-run https://jobs.example.com/acme/123",
         ],
     )
-    ap.add_argument("urls", nargs="+", metavar="URL", help="an advert's address; - reads addresses from stdin")
-    ap.add_argument("--generate", action="store_true", help="send each role straight to Generate once assessed")
-    ap.add_argument("--text", metavar="FILE", help="the advert's text, from FILE or from stdin with -, for one URL")
+    ap.add_argument("urls", nargs="+", metavar=LINK, help="an advert's link; - reads links from stdin")
     ap.add_argument(
-        "--company", metavar="NAME", help="the company's name, where the page does not give it, for one URL"
+        "--draft",
+        action="store_true",
+        help="draft each role once it is added: it is added at Generate, the column whose cards the watcher drafts",
+    )
+    ap.add_argument("--text", metavar="FILE", help="the advert's text, from FILE or from stdin with -, for one link")
+    ap.add_argument(
+        "--company", metavar="NAME", help="the company's name, where the page does not give it, for one link"
     )
     ap.add_argument(
         "--dry-run", action="store_true", help="fetch and apply the rules only: nothing is sent to Claude or written"
@@ -239,22 +252,22 @@ def options() -> tuple[list[str], str, str, bool, bool]:
     if args.urls.count("-") > 1:
         ap.error("give - once: stdin can be read only once")
     if args.text is not None and "-" in args.urls:
-        ap.error("--text describes one advert, so give its URL on the command line, not with -")
+        ap.error("--text describes one advert, so give its link on the command line, not with -")
     urls = addresses(args.urls)
     if not urls:
-        ap.error("no addresses were given: stdin held only blank lines and comments")
+        ap.error("no links were given: stdin held only blank lines and comments")
     if (args.text is not None or args.company) and len(urls) > 1:
-        ap.error("--text and --company describe one advert: give one URL with them")
+        ap.error("--text and --company describe one advert: give one link with them")
     text = pasted(args.text) if args.text is not None else ""
     if text is None:
         ap.error(f"--text {args.text}: no file there, or it cannot be read")
     elif len(text) > MAX_BODY:
         ap.error(f"--text {args.text}: the text is over {MAX_BODY >> 20} MB")
-    return urls, text or "", args.company or "", args.generate, args.dry_run
+    return urls, text or "", args.company or "", args.draft, args.dry_run
 
 
 def addresses(given: list[str]) -> list[str]:
-    """The addresses given, with - replaced by stdin's lines, skipping blank lines and lines starting with #."""
+    """The links given, with - replaced by stdin's lines, skipping blank lines and lines starting with #."""
     out: list[str] = []
     for u in given:
         lines = sys.stdin.read().splitlines() if u == "-" else [u]
@@ -274,7 +287,7 @@ def pasted(source: str) -> str | None:
 
 
 def result_line(outcome: str, where: str) -> None:
-    """One result on stdout, tab-separated: the outcome, then the Index note's path or the address."""
+    """One result on stdout, tab-separated: the outcome, then the Index note's path or the link."""
     colour = {ADDED: ui.GREEN, FAILED: ui.RED, SKIPPED: ui.YELLOW}.get(outcome)
     shown = ui.paint(outcome, colour, stream=sys.stdout) if colour else outcome
     print(f"{shown}\t{where}", flush=True)
@@ -297,24 +310,39 @@ def tell(url: str, r: Result) -> None:
         log.info("%s would be added. Without --dry-run, Claude reviews and researches it.", url)
 
 
+def board_hint(cfg: Config) -> None:
+    """On stderr, while your board has no To add column: how to add one, so adverts can be added from the board too."""
+    base = cfg["tracker_dir"] / tracker.BASE
+    try:
+        text = base.read_text() if base.is_file() else None
+    except (OSError, ValueError):
+        return
+    if text is not None and not re.search(rf'^\s*- "{roles.TO_ADD}"$', text, re.M):
+        log.info(
+            "Your board has no To add column yet. %s tracker adds it, so you can add adverts from the board too.",
+            files.program(),
+        )
+
+
 def main() -> None:
-    urls, text, company, generate, dry_run = options()
+    urls, text, company, draft, dry_run = options()
     setup_logging()
     cfg = config()
+    board_hint(cfg)
     run.stop_for_flat_notes(cfg)  # a stop before any address is tried, so stdout stays empty
     if not dry_run:
         run.stop_for_unfilled_evidence(cfg)
     failed = 0
     for n, url in enumerate(urls):
         try:
-            r = assess(cfg, url, text, company, generate, dry_run)
+            r = add_advert(cfg, url, text, company, draft, dry_run)
         except llm.UnavailableError as e:
             result_line(FAILED, url)
             for rest in urls[n + 1 :]:
                 result_line(SKIPPED, rest)
             sys.exit(
                 f"Stopped: {e}. Nothing was remembered for {url}, and {len(urls) - n - 1} more "
-                f"{'address was' if len(urls) - n - 1 == 1 else 'addresses were'} skipped. Run the command again once Claude can be reached."
+                f"{'link was' if len(urls) - n - 1 == 1 else 'links were'} skipped. Run the command again once Claude can be reached."
             )
         except StateBusyError as e:
             log.error("%s: %s", url, e)

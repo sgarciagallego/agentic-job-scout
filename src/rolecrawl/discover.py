@@ -33,7 +33,17 @@ from typing import Any
 
 from . import files, ui
 from .collect import SourceDownError, board, title_ok, workday_search
-from .common import Config, add_companies, config, get_json, load_companies, load_state, save_state, setup_logging
+from .common import (
+    Config,
+    add_companies,
+    config,
+    get_json,
+    load_companies,
+    load_state,
+    save_state,
+    setup_logging,
+    slug_ok,
+)
 from .gate import Rules
 
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
@@ -95,8 +105,10 @@ def registry() -> list[dict[str, str]]:
                     r = json.loads(line)
                 except ValueError:
                     continue
-                if r.get("ats") in TYPES and r.get("board"):
-                    rows.append({"ats": r["ats"], "slug": r["board"], "name": r.get("name", "")})
+                row = {"ats": r.get("ats"), "slug": r.get("board"), "name": r.get("name", "")}
+                # Anyone can propose a row, and its slug becomes an address: one its ATS could never have is left out.
+                if row["ats"] in TYPES and slug_ok(row):
+                    rows.append(row)
     return rows
 
 
@@ -111,7 +123,12 @@ def cached_registry() -> list[dict[str, str]]:
 
 
 def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]] | None:
-    """Titles and locations only. Greenhouse without content keeps each call small."""
+    """Titles and locations only, or None when the board gives no answer. Greenhouse without content keeps each call small.
+
+    A row saved by an older version is checked again here, before its slug becomes an address.
+    """
+    if not slug_ok(entry):
+        return None
     if entry["ats"] == "workday":
         try:
             return [

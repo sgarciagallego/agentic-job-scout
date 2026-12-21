@@ -23,7 +23,12 @@ RUN groupadd --gid "$GID" rolecrawl && useradd --uid "$UID" --gid "$GID" --creat
 WORKDIR /opt/rolecrawl
 COPY pyproject.toml README.md LICENCE ./
 COPY src ./src
-RUN pip install --no-cache-dir '.[api]'
+# Once rolecrawl is installed, pip and the packaging tools it carries are removed: nothing runs them,
+# and their own vendored copies of libraries would otherwise ship, and need patching, with the image.
+RUN pip install --no-cache-dir '.[api]' \
+    && pip uninstall --yes pip \
+    && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/site-packages/setuptools* \
+       /usr/local/lib/python3.13/site-packages/pkg_resources /usr/local/lib/python3.13/site-packages/_distutils_hack
 
 # Optional: the Claude Code CLI, for claude_backend = "claude-code" on a Claude subscription
 # (CLAUDE_CODE_OAUTH_TOKEN, made by `claude setup-token`). Left out by default, for the API backend.

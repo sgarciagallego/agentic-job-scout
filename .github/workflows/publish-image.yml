@@ -30,6 +30,7 @@ jobs:
       id-token: write # to sign the build's provenance
       attestations: write # to publish it
     strategy:
+      fail-fast: false # one image failing its scan doesn't stop the other being checked
       matrix:
         include:
           - suffix: ""

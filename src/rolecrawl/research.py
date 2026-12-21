@@ -104,7 +104,7 @@ def ask(
 ) -> dict[str, Any] | str:
     """Ask Claude with web search, following the named prompts/ files in order; JSON when a schema is given."""
     cfg = config()
-    who = {"name": cfg["first_name"], "candidate": cfg["candidate"]}
+    who = {"name": cfg["first_name"], "candidate": cfg["candidate"], "language": places.language(cfg)}
     return llm.research(
         "\n".join(files.prompt(p, **who) for p in instructions),
         prompt,

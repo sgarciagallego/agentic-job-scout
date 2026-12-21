@@ -15,7 +15,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `prompts/draft-letter.md` | How a cover letter is written, and in what order | Markdown with front matter |
 | `prompts/draft-cv.md` | How your master CV is tailored to a role | Markdown with front matter |
 | `prompts/draft-check.md` | How a drafted letter is read against what the employer wants | Markdown with front matter |
-| `data/places.toml` | Countries, regions, currencies and exchange rates | TOML |
+| `data/places.toml` | Countries, regions, currencies, exchange rates and the names of languages | TOML |
 | `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
 | `data/gap-labels.toml` | What `Calibration.md` counts as the gaps that keep ruling roles out | TOML |
 | `data/market-pay.toml` | Which published salary page fits which job titles, for market pay estimates | TOML |
@@ -80,6 +80,8 @@ To change a prompt:
 5. In `research-deep.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`COMPANY_SECTIONS` and `PREPARED` in `roles.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
 6. Run `./rolecrawl init`, which checks your prompts' placeholders.
 
+The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`. A copy made before it existed still works and keeps its own wording. To follow `locale`, put `{{language}}` where the copy names a language, and list it under `[placeholders]`.
+
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
 
 To change how your letters sound, start with `writing_guides` in `config.toml` rather than the drafting prompts. The guides are your voice, and the prompts are the shape of a letter.
@@ -92,7 +94,8 @@ To add a country:
 
 1. Copy an entry under `[countries]` in your copy of `data/places.toml`, and change every field.
 2. Make its `currency` a code under `[currencies]`, and its `region` a name under `[regions]`.
-3. Run `./rolecrawl init`, which lists the new country straight away.
+3. Make its `locale` a code under `[languages]`, or add one there with the name of its language, such as `en-ZA = "South African English"`.
+4. Run `./rolecrawl init`, which lists the new country straight away.
 
 To make the claim check aware of a tool your field uses, add it to `tools` in `data/tools.toml`, spelt the way adverts spell it.
 

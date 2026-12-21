@@ -137,6 +137,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         mission_rule=cfg["mission_rule"],
         values=", ".join(cfg.get("personal_values") or []) or "none given",
         outside=", ".join(cfg["outside_field"]) or "anything that isn't their field",
+        language=places.language(cfg),
     )
     context = f"<evidence>\n{evidence}\n</evidence>"
     prompt = f"{advert_block(job)}\n\n{files.DATA.format('advert')} Return the JSON verdict."

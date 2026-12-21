@@ -34,3 +34,31 @@ class Countries(unittest.TestCase):
         enum = review.schema(places.country({"country": "Germany"}))["properties"]["remote"]["enum"]
         self.assertEqual(enum, ["Germany", "Europe", "Worldwide", "Unclear"])
         self.assertIn("UK", review.SCHEMA["properties"]["remote"]["enum"])
+
+
+class Languages(unittest.TestCase):
+    """A locale code becomes the language Claude is asked to write in, from [languages] in data/places.toml."""
+
+    def test_each_known_locale_names_its_english(self) -> None:
+        self.assertEqual(places.language({"locale": "en-GB"}), "British English")
+        self.assertEqual(places.language({"locale": "en-US"}), "American English")
+        self.assertEqual(places.language({"locale": "en-AU"}), "Australian English")
+
+    def test_a_locale_is_matched_whatever_its_case_or_separator(self) -> None:
+        self.assertEqual(places.language({"locale": "en_us"}), "American English")
+        self.assertEqual(places.language({"locale": " EN-gb "}), "British English")
+
+    def test_an_unknown_region_falls_back_to_the_language_with_the_code(self) -> None:
+        self.assertEqual(places.language({"locale": "en-ZA"}), "English (en-ZA)")
+
+    def test_an_unknown_language_falls_back_to_the_code_itself(self) -> None:
+        self.assertEqual(places.language({"locale": "xx-YY"}), "xx-YY")
+
+    def test_an_empty_locale_means_the_shipped_default(self) -> None:
+        self.assertEqual(places.language({"locale": ""}), "British English")
+        self.assertEqual(places.language({}), "British English")
+
+    def test_every_country_suggests_a_locale_with_a_name(self) -> None:
+        for name, c in places.COUNTRIES.items():
+            with self.subTest(name):
+                self.assertIn(c["locale"], places.LANGUAGES)

@@ -189,6 +189,8 @@ Claude gets web search and page fetching only, with no files, commands or MCP se
 - On the API, both tools refuse them.
 - In Claude Code, page fetching refuses them and their subdomains. Its search has no filter, so one may appear in results, but it cannot be read.
 
+The review and the research write in the language your `locale` names, such as British English for `en-GB`.
+
 Research can be wrong: check anything you'll rely on.
 
 ## The watcher

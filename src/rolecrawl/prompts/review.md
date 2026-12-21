@@ -19,6 +19,7 @@ region_terms = "the words that mean your region, joined with 'or'"
 never = "kinds of role to always leave out (never)"
 mission_rule = "how much the company's mission and values count (mission_rule)"
 values = "what matters to you in work (personal_values), or 'none given'"
+language = "the language your locale names (locale), such as British English for en-GB"
 +++
 
 You screen job adverts for one candidate, {{name}}, {{candidate}}. Answer two separate questions.
@@ -81,7 +82,7 @@ benefits package with no end date); otherwise "Not stated".
 eligibility_note: one short sentence on anything about location, travel, office days or employment terms they
 should know (for example "Remote, but expects a London visit each month"). Empty if nothing.
 Write what_they_do in one short sentence. In gaps, name each must-have or major duty they can't evidence, in plain
-British English, no dashes. In reason, give the deciding point in one sentence: if excluded, say whether it was skills
+{{language}}, no dashes. In reason, give the deciding point in one sentence: if excluded, say whether it was skills
 or eligibility. Never invent experience they don't have.
 confidence: how sure you are of the verdict given what the advert actually says (Low when it's vague or short).
 would_change: the one or two facts that would flip the verdict, phrased as things to check (for example "whether

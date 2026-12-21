@@ -22,6 +22,9 @@ CURRENCIES: dict[str, dict[str, Any]] = _REF["currencies"]
 REGIONS: dict[str, list[str]] = _REF["regions"]
 ANYWHERE: list[str] = _REF["anywhere"]
 COUNTRIES: dict[str, dict[str, Any]] = _REF["countries"]
+# Locale codes and the language each names, for the prompts. A copy of places.toml from before
+# [languages] existed has none, and every locale then falls back as `language` says.
+LANGUAGES: dict[str, str] = _REF.get("languages", {})
 # How each currency is written before a number in adverts, as a regular expression.
 SYMBOL_PATTERNS: dict[str, str] = {code: c["pattern"] for code, c in CURRENCIES.items()}
 
@@ -46,6 +49,22 @@ def country(cfg: dict[str, Any]) -> dict[str, Any]:
     if name not in COUNTRIES:
         raise SystemExit(f"country {name!r} isn't known: use one of {', '.join(COUNTRIES)}")
     return {"name": name, **COUNTRIES[name], "currency": currency(cfg)}
+
+
+def language(cfg: dict[str, Any]) -> str:
+    """The language `locale` names, in words Claude reads, such as "British English" for en-GB.
+
+    The code is matched in any case, with "-" or "_". A locale missing from [languages] gets
+    its language with the code after it ("English (en-ZA)"), and an unknown language the code
+    alone, which Claude reads as well. An empty locale means the shipped default, en-GB.
+    """
+    code = (cfg.get("locale") or "").strip().replace("_", "-") or "en-GB"
+    names = {k.lower(): v for k, v in LANGUAGES.items()}
+    if name := names.get(code.lower()):
+        return name
+    if name := names.get(code.split("-")[0].lower()):
+        return f"{name} ({code})"
+    return code
 
 
 def currency(cfg: dict[str, Any]) -> str:

@@ -4,6 +4,17 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.3.5](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.4...v4.3.5) (2026-12-21)
+
+
+### Fixed
+
+* draft alerts, coverage retries and logs that keep your settings private ([#56](https://github.com/sgarciagallego/rolecrawl/issues/56)) ([72a9128](https://github.com/sgarciagallego/rolecrawl/commit/72a91281ae2a3f03d9fc4692352c45a1a1d727e2))
+* handle a role archived mid-research, an offline run, and a leftover data file ([#54](https://github.com/sgarciagallego/rolecrawl/issues/54)) ([e66ab4b](https://github.com/sgarciagallego/rolecrawl/commit/e66ab4bf705eb2255b9cda18200dd6715a9d599d))
+* **prompts:** mark the advert as data in the review, and write in your locale's language ([#61](https://github.com/sgarciagallego/rolecrawl/issues/61)) ([bc03e7a](https://github.com/sgarciagallego/rolecrawl/commit/bc03e7a2874c350527865d9cdf222fc100563afd))
+* **verify_claims:** check small numbers that make a claim, such as 42% or 3x faster ([#52](https://github.com/sgarciagallego/rolecrawl/issues/52)) ([eecab60](https://github.com/sgarciagallego/rolecrawl/commit/eecab60d2da37dfb9f1a28133ef4cbaa183c7fe4))
+* word messages plainly and name the command as you type it, rolecrawl or ./rolecrawl ([#63](https://github.com/sgarciagallego/rolecrawl/issues/63)) ([cf94c69](https://github.com/sgarciagallego/rolecrawl/commit/cf94c69fbaf82f119f58a419fc2cace6fa8b78de))
+
 ## [4.3.4](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.3...v4.3.4) (2026-12-21)
 
 

@@ -402,6 +402,143 @@ class WritingWithNoTools(unittest.TestCase):
             llm.writing("rules", "evidence", model="sonnet")
 
 
+class OnlyWhatRolecrawlSends(unittest.TestCase):
+    """Each claude -p carries only what rolecrawl sends: no CLAUDE.md, memory, hooks or plugins of yours.
+
+    Decision 0011 lists what Claude Code adds by itself and what turns each off.
+    """
+
+    ISOLATION: ClassVar[list[str]] = [
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project",
+        "--disable-slash-commands",
+        "--settings",
+        json.dumps(
+            {
+                "disableAllHooks": True,
+                "disableClaudeAiConnectors": True,
+                "pluginConfigs": {
+                    "cc-plugin-agents-md@builtin": {"options": {"instructionFiles": "managed-only"}},
+                    "agents-md@builtin": {"options": {"instructionFiles": "managed-only"}},
+                },
+            }
+        ),
+    ]
+
+    def call(self, kind: str, effect: Any = None) -> tuple[list[str], dict[str, str], Path, dict[str, Any]]:
+        """One faked call of `kind`: its command, its environment, its working folder, and what was in that folder."""
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        seen: dict[str, Any] = {}
+
+        def run(cmd: list[str], **kwargs: Any) -> Any:
+            folder = Path(kwargs["cwd"])
+            seen.update(cmd=cmd, env=kwargs["env"], cwd=folder, during=folder.is_dir())
+            if folder.is_dir():
+                seen.update(contents=sorted(folder.iterdir()), mode=folder.stat().st_mode & 0o777)
+            if effect:
+                raise effect
+            return SimpleNamespace(stdout=json.dumps({"result": "notes", "structured_output": {"a": {}}}), stderr="")
+
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", side_effect=run),
+            mock.patch.object(
+                llm, "CC_ENV", llm.claude_env(llm.ENV | {"CLAUDE_CODE_PLUGIN_DIRS": "/somewhere/plugins"})
+            ),
+        ):
+            try:
+                if kind == "verdict":
+                    llm.verdict("RULES", "advert", ClaudeBackends.SCHEMA, model="sonnet")
+                elif kind == "writing":
+                    llm.writing("RULES", "evidence", model="sonnet")
+                else:
+                    llm.research("RULES", "research Acme", model="sonnet")
+            except llm.ClaudeError:
+                if not effect:
+                    raise
+        return seen["cmd"], seen["env"], seen["cwd"], seen
+
+    def test_a_verdict_is_given_the_exact_command_with_no_tools_and_nothing_of_yours(self) -> None:
+        cmd, _, _, _ = self.call("verdict")
+        expected = ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", "", "--system-prompt"]
+        expected += ["RULES", *self.ISOLATION, "--json-schema", json.dumps(ClaudeBackends.SCHEMA)]
+        self.assertEqual(cmd, expected)
+
+    def test_research_is_given_the_exact_command_with_only_web_tools_and_nothing_of_yours(self) -> None:
+        from rolecrawl import llm
+
+        cmd, _, _, _ = self.call("research")
+        start = ["claude", "-p", "--output-format", "json", "--model", "sonnet"]
+        self.assertEqual(cmd, [*start, *llm.CC_WEB, "--append-system-prompt", "RULES", *self.ISOLATION])
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch")
+
+    def test_writing_is_given_the_exact_command_with_no_tools_and_nothing_of_yours(self) -> None:
+        cmd, _, _, _ = self.call("writing")
+        start = ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", ""]
+        self.assertEqual(cmd, [*start, "--system-prompt", "RULES", *self.ISOLATION])
+
+    def test_every_call_turns_off_memory_and_instruction_files_and_keeps_the_headless_mark(self) -> None:
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                _, env, _, _ = self.call(kind)
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1")
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"], "1")
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_ATTACHMENTS"], "1")
+                self.assertEqual(env["ROLECRAWL_HEADLESS"], "1")
+                self.assertNotIn("CLAUDE_CODE_PLUGIN_DIRS", env)
+
+    def test_sign_in_is_left_where_claude_code_looks_for_it(self) -> None:
+        from rolecrawl import llm
+
+        signed_in = {"HOME": "/home/someone", "CLAUDE_CODE_OAUTH_TOKEN": "token", "CLAUDE_CONFIG_DIR": "/elsewhere"}
+        env = llm.claude_env(llm.ENV | signed_in)
+        for name, value in signed_in.items():
+            self.assertEqual(env[name], value)
+        self.assertNotIn("--bare", self.ISOLATION)
+
+    def test_every_call_runs_in_a_new_empty_private_folder_outside_your_own(self) -> None:
+        from tests.support import CFG
+
+        project = Path(files.__file__).resolve().parents[2]
+        mine = [project, Path(CFG["vault"]).resolve(), Path.home().resolve()]
+        folders = []
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                _, _, cwd, seen = self.call(kind)
+                self.assertTrue(seen["during"])
+                self.assertEqual(seen["contents"], [])
+                self.assertEqual(seen["mode"], 0o700)
+                for own in mine:
+                    self.assertFalse(cwd.resolve().is_relative_to(own), f"{cwd} is inside {own}")
+                self.assertFalse(cwd.exists())
+                folders.append(cwd)
+        self.assertEqual(len(set(folders)), 3)
+
+    def test_the_folder_is_removed_when_claude_times_out(self) -> None:
+        import subprocess
+
+        _, _, cwd, seen = self.call("verdict", effect=subprocess.TimeoutExpired(["claude"], 1))
+        self.assertTrue(seen["during"])
+        self.assertFalse(cwd.exists())
+
+    def test_the_prose_check_keeps_the_environment_it_had(self) -> None:
+        from rolecrawl import llm
+
+        self.assertNotIn("CLAUDE_CODE_DISABLE_CLAUDE_MDS", llm.ENV)
+
+    def test_the_environment_every_call_gets_is_built_from_the_pipeline_s_own(self) -> None:
+        from rolecrawl import llm
+
+        self.assertEqual(llm.CC_ENV, llm.claude_env(llm.ENV))
+
+
 class NodeForHooks(unittest.TestCase):
     """The daily timer starts with a bare PATH, so the newest Node from nvm is added for Claude Code's hooks."""
 

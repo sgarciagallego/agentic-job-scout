@@ -123,6 +123,20 @@ An advert that says nothing about countries is "Unclear", never "Worldwide".
 
 Claude also rates how well the employer matches your `personal_values`, as a tiebreaker only. It gives where the work is done and any closing date, and names the gaps. It also says how confident it is, and what would change its mind.
 
+### What Claude Code is given
+
+Left alone, `claude -p` adds your own Claude Code setup to every request. That would include your CLAUDE.md files and Claude's memory of you. rolecrawl turns that off for every call it makes, the review, research and drafts alike:
+
+| Left out | How |
+|---|---|
+| The folder rolecrawl started in, and every folder above it | Each call starts in a new, empty folder in the system's temporary folder, readable by you alone. The folder is removed when the call ends |
+| Your CLAUDE.md, AGENTS.md and rule files, and Claude's memory of you | `CLAUDE_CODE_DISABLE_CLAUDE_MDS` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, and only managed instruction files allowed |
+| Your Claude Code settings, with their hooks, plugins, output style and synced skills | `--setting-sources project`, where the project is the empty folder |
+| A file named with `@` in the prompt, such as in an advert | `CLAUDE_CODE_DISABLE_ATTACHMENTS`: the `@` and the path stay plain text |
+| Hooks, skills, MCP servers and claude.ai connectors | `--settings` with hooks and connectors off, `--disable-slash-commands` and `--strict-mcp-config` |
+
+Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is no longer read. Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform and OS version. Settings your organisation manages still apply. [Decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
+
 ## 4. Pay
 
 Pay comes from the first of these that gives a figure:
@@ -261,7 +275,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 - Nothing is written until both steps have answered. If either fails, or the web step comes back without most of its sections, every note stays as it was. Run the research again.
 - A role archived during the web step is left alone, and the writing step never runs.
 - The writing step cannot search for something it notices in your evidence. It works from what the web step found.
-- On the `claude-code` backend, Claude Code adds context of its own to every request. That can include your `CLAUDE.md` files and its memory, so keep nothing private there.
+- On the `claude-code` backend, your own Claude Code setup is left out of both steps, CLAUDE.md files and memory included ([What Claude Code is given](#what-claude-code-is-given)).
 
 Each deep research is two calls to Claude, one more than before. `max_research_per_run` and `research_minutes` cap the light research in a run only, so they are unchanged. On the `api` backend, the extra call counts towards `monthly_budget`, and adds one to the month's calls in `usage.json`. The web step no longer carries your evidence in each of its requests.
 

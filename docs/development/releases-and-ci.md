@@ -44,14 +44,33 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 | Job | Checks |
 |---|---|
-| Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree |
+| Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree (`requirements/lint.txt`) |
 | Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
 | Install the wheel | `pip install .`, then the command and every shipped file, from outside the clone |
 | Commit messages | Every commit in a pull request |
 
 `.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited: it works out the change's tier and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request can't change the rules it is judged by; only the pull request that adds the script, when the base branch has none, is judged by its own copy.
 
-When a new Python is released, add it to the matrix and the classifiers together; a test checks they match.
+When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script.
+
+### Pinned and hashed packages
+
+Every Python package a workflow or the image installs comes from a file in `requirements/`, with every version pinned and every file of it hashed, and is installed with `pip install --require-hashes --only-binary ':all:'` ([pip's secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/)). The project itself is then installed with `--no-deps --no-build-isolation`: pip can't hash a local folder, and an isolated build would fetch `setuptools` unchecked ([decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md)).
+
+| File | Installed by |
+|---|---|
+| `requirements/lint.txt` | Lint and types: Ruff and mypy at Fedora's versions |
+| `requirements/test.txt` | Tests: coverage, on every Python in the matrix |
+| `requirements/build.txt` | Install the wheel, and `publish-package.yml`: `build` and `setuptools` |
+| `requirements/image.txt` | The `Dockerfile`: the `api` extra's packages and `setuptools`, for amd64 and arm64 |
+
+Nobody edits them by hand. `scripts/lock_requirements.py` writes them, using only pip and PyPI's JSON API, and checks each by downloading it with `--require-hashes` for every Python and architecture it serves:
+
+```sh
+python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
+```
+
+Dependabot moves a version and its hashes. Run the script again when CI's install fails because a new version needs a package the file doesn't list, or after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions: merge Dependabot's bump of one once Fedora ships it (`dnf info ruff`).
 
 ## What a release publishes
 
@@ -118,4 +137,7 @@ Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/
 - **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA can't.
 - **Grant the least the job needs.** `permissions` is read-only, or empty at the top of a workflow, with any writes granted to the one job that needs them.
 - **Leave no token behind.** Every checkout sets `persist-credentials: false` unless the job pushes.
-- **Keep actions current** with [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot): `.github/dependabot.yml` opens one grouped pull request a week, titled `ci(deps): bump …`, and updates both the SHA and the version comment.
+- **Keep actions current** with [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot): `.github/dependabot.yml` opens one grouped pull request a week, titled `ci(deps): bump …`, and updates both the SHA and the version comment. It also watches `requirements/` (`build(deps)`), the `Dockerfile` and `deploy/compose.yaml`, whose images are pinned to digests.
+- **Wait a week for a new release.** Every Dependabot entry has `cooldown: default-days: 7`, as zizmor's `dependabot-cooldown` audit recommends, so a compromised release has time to be caught and pulled. Security updates aren't delayed.
+- **Pass values through `env:`.** No `${{ }}` expression goes inside a `run:` script, even one GitHub sets, such as a commit SHA (zizmor: `template-injection`).
+- **Scan what is pushed.** `publish-image.yml` builds and scans amd64 and arm64 separately before the multi-architecture push, which reuses those builds.

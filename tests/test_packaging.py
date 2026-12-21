@@ -37,3 +37,44 @@ class Packaging(unittest.TestCase):
         ]
         missing = [f for f in shipped if not any(fnmatch.fnmatch(f, pat) for pat in patterns["rolecrawl"])]
         self.assertEqual(missing, [])
+
+
+def unchecked_installs(text: str) -> list[str]:
+    """Each pip install in a workflow or the Dockerfile that would fetch a package without checking its hash."""
+    bad = []
+    for line in text.splitlines():
+        if "pip install" not in line or line.lstrip().startswith("#"):
+            continue
+        hashed = "--require-hashes" in line and " -r requirements/" in line
+        local = "--no-deps" in line and "--no-build-isolation" in line  # the project itself, its packages hashed
+        if not (hashed or local):
+            bad.append(line.strip())
+    return bad
+
+
+class HashedInstalls(unittest.TestCase):
+    """Every package CI or the image installs is pinned and hash-checked (docs/development/decisions/0004)."""
+
+    def test_every_pip_install_checks_hashes(self) -> None:
+        sources = [*sorted((files.ROOT / ".github/workflows").glob("*.yml")), files.ROOT / "Dockerfile"]
+        for path in sources:
+            with self.subTest(path.name):
+                self.assertEqual(unchecked_installs(path.read_text()), [])
+
+    def test_the_check_catches_an_unchecked_install(self) -> None:
+        self.assertEqual(
+            unchecked_installs("      - run: pip install ruff==0.17.7"), ["- run: pip install ruff==0.17.7"]
+        )
+        self.assertEqual(
+            unchecked_installs("RUN pip install --no-cache-dir '.[api]'"), ["RUN pip install --no-cache-dir '.[api]'"]
+        )
+
+    def test_every_requirement_is_pinned_and_hashed(self) -> None:
+        for path in sorted((files.ROOT / "requirements").glob("*.txt")):
+            with self.subTest(path.name):
+                text = path.read_text()
+                entries = re.split(r"\n(?=[A-Za-z0-9])", text.split("\n", 4)[-1].strip())
+                self.assertTrue(entries)
+                for entry in entries:
+                    self.assertRegex(entry, r"^[a-z0-9-]+==\S+")
+                    self.assertIn("--hash=sha256:", entry)

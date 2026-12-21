@@ -1,17 +1,38 @@
-# Keeps the actions in .github/workflows up to date. They're pinned to a commit SHA with the version in a
-# comment, and Dependabot updates both. One grouped pull request a week, with a Conventional Commits
-# message (ci(deps): bump ...), so the commit checker passes and release-please leaves it out of the changelog.
+# Keeps every pinned dependency up to date: the actions in .github/workflows (pinned to a commit SHA
+# with the version in a comment), the Python packages in requirements/ (pinned and hashed), the
+# Dockerfile's base image and the compose file's images (pinned to digests). Dependabot updates the
+# pin and its SHA, hash or digest together. One grouped pull request a week per ecosystem, with a
+# Conventional Commits message, so the commit checker passes and release-please leaves it out of the
+# changelog. Each waits 7 days after a release before proposing it, as zizmor's dependabot-cooldown
+# audit recommends; security updates aren't delayed (docs/development/decisions/0004).
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
     commit-message:
       prefix: ci
+      include: scope
+  # requirements/*.txt, made by scripts/lock_requirements.py. Dependabot moves a version and rewrites its
+  # hashes; a new version that needs a dependency the file doesn't list fails CI until the script is
+  # run again. Ruff, mypy and coverage follow Fedora's versions: merge their bump once Fedora ships it.
+  - package-ecosystem: pip
+    directory: /requirements
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
       include: scope
   # The base image in the Dockerfile, pinned to a digest: Dependabot proposes the new digest when the
   # image is rebuilt upstream, such as for a security fix.
@@ -19,6 +40,18 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+  # The images in deploy/compose.yaml, pinned to digests in the same way.
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope

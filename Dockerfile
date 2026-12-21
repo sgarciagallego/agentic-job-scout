@@ -22,10 +22,15 @@ RUN groupadd --gid "$GID" rolecrawl && useradd --uid "$UID" --gid "$GID" --creat
 
 WORKDIR /opt/rolecrawl
 COPY pyproject.toml README.md LICENCE ./
+COPY requirements/image.txt ./requirements/image.txt
 COPY src ./src
+# The api extra's packages and setuptools, each file checked against its hash in requirements/image.txt
+# (made by scripts/lock_requirements.py, kept current by Dependabot). Then rolecrawl itself, built with
+# that setuptools: pip can't hash a local folder, and an isolated build would fetch setuptools unchecked.
 # Once rolecrawl is installed, pip and the packaging tools it carries are removed: nothing runs them,
 # and their own vendored copies of libraries would otherwise ship, and need patching, with the image.
-RUN pip install --no-cache-dir '.[api]' \
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements/image.txt \
+    && pip install --no-cache-dir --no-deps --no-build-isolation . \
     && pip uninstall --yes pip \
     && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/site-packages/setuptools* \
        /usr/local/lib/python3.13/site-packages/pkg_resources /usr/local/lib/python3.13/site-packages/_distutils_hack

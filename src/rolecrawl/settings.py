@@ -26,6 +26,7 @@ from __future__ import annotations
 import difflib
 import re
 import textwrap
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -297,114 +298,175 @@ def matcher(entries: list[str]) -> re.Pattern[str]:
 
 def _check(key: str, value: Any, s: Setting) -> list[str]:
     """Mistakes in one setting's value."""
+    check = _CHECKS.get(s.kind)
+    return check(key, value, s) if check else []
+
+
+def _bad(key: str, s: Setting, why: str) -> list[str]:
+    """One mistake in a setting, as a sentence that ends with what the setting is for."""
+    return [f"{key}: {why} ({s.help})"]
+
+
+def _check_text(key: str, value: Any, s: Setting) -> list[str]:
+    """Mistakes in a text or path setting."""
+    if not isinstance(value, str):
+        return _bad(key, s, f"should be text in quotes, not {value!r}")
+    if s.default is REQUIRED and not value.strip():
+        return _bad(key, s, "is empty")
+    if PLACEHOLDER.match(value):
+        return _bad(key, s, f"still has the example's placeholder {value!r}")
+    return []
+
+
+def _check_number(key: str, value: Any, s: Setting) -> list[str]:
+    """Mistakes in a whole-number setting."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return _bad(key, s, f"should be a whole number without quotes, not {value!r}")
+    if value < 0:
+        return _bad(key, s, "must be 0 or more")
+    return []
+
+
+def _check_choice(key: str, value: Any, s: Setting) -> list[str]:
+    """A choice that is not one of the setting's options, with the nearest one or the whole list."""
+    if value not in s.choices:
+        near = difflib.get_close_matches(str(value), [c for c in s.choices if c], n=1)
+        hint = f"; did you mean {near[0]!r}?" if near else f"; use one of: {', '.join(repr(c) for c in s.choices)}"
+        return _bad(key, s, f"{value!r} is not an option{hint}")
+    return []
+
+
+def _check_list(key: str, value: Any, s: Setting) -> list[str]:
+    """Mistakes in a list of text, or in a word list, where each entry must also be a pattern that works."""
+    if isinstance(value, str) and s.kind == "words":
+        value = [value]
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        return _bad(key, s, 'should be a list of text in square brackets, such as ["one", "two"]')
+    if s.not_empty and not [v for v in value if v.strip()]:
+        return _bad(key, s, "needs at least one entry")
+    if s.choices and (wrong := [v for v in value if v not in s.choices]):
+        return _bad(key, s, f"{', '.join(map(repr, wrong))} is not an option; use any of: {', '.join(s.choices)}")
     problems: list[str] = []
-
-    def bad(why: str) -> list[str]:
-        return [f"{key}: {why} ({s.help})"]
-
-    if s.kind in ("text", "path"):
-        if not isinstance(value, str):
-            return bad(f"should be text in quotes, not {value!r}")
-        if s.default is REQUIRED and not value.strip():
-            return bad("is empty")
-        if PLACEHOLDER.match(value):
-            return bad(f"still has the example's placeholder {value!r}")
-    elif s.kind == "number":
-        if isinstance(value, bool) or not isinstance(value, int):
-            return bad(f"should be a whole number without quotes, not {value!r}")
-        if value < 0:
-            return bad("must be 0 or more")
-    elif s.kind == "choice":
-        if value not in s.choices:
-            near = difflib.get_close_matches(str(value), [c for c in s.choices if c], n=1)
-            hint = f"; did you mean {near[0]!r}?" if near else f"; use one of: {', '.join(repr(c) for c in s.choices)}"
-            return bad(f"{value!r} is not an option{hint}")
-    elif s.kind in ("list", "words"):
-        if isinstance(value, str) and s.kind == "words":
-            value = [value]
-        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-            return bad('should be a list of text in square brackets, such as ["one", "two"]')
-        if s.not_empty and not [v for v in value if v.strip()]:
-            return bad("needs at least one entry")
-        if s.choices and (wrong := [v for v in value if v not in s.choices]):
-            return bad(f"{', '.join(map(repr, wrong))} is not an option; use any of: {', '.join(s.choices)}")
-        for v in value:
-            if PLACEHOLDER.match(v):
-                problems += bad(f"still has the example's placeholder {v!r}")
-            elif s.kind == "words":
-                try:
-                    pattern = words_regex([v])
-                except re.error as e:
-                    problems += bad(f"the entry {v!r} is not a valid pattern: {e}")
-                    continue
-                if pattern is not None and pattern.search(""):
-                    problems += bad(f"the entry {v!r} matches everything")
-    elif s.kind == "times":
-        if not isinstance(value, list) or not value:
-            return bad('should be a list of times, such as ["07:00"]')
-        for t in value:
-            if not (isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)):
-                problems += bad(f"{t!r} should be a 24-hour time like '07:00'")
-    elif s.kind == "days":
-        if value in ("daily", "weekdays"):
-            return []
-        if not isinstance(value, list) or not value:
-            return bad(f"{value!r} should be 'daily', 'weekdays' or a list of days")
-        for d in value:
-            if not isinstance(d, str) or d[:3].title() not in DAYS:
-                problems += bad(f"{d!r} is not a day: use {', '.join(DAYS)}")
-    elif s.kind == "rules":
-        if not isinstance(value, list):
-            return bad("should be a list of rules")
-        for i, r in enumerate(value, 1):
-            where = f"rule {i}"
-            if not isinstance(r, dict):
-                problems += bad(f"{where} should be a table with a pattern or words, and a message")
-                continue
-            if not r.get("message"):
-                problems += bad(f"{where} has no message")
-            if bool(r.get("pattern")) == bool(r.get("words")):
-                problems += bad(f"{where} needs either a pattern or words, not both or neither")
-            words = r.get("words")
-            wrong = [f for f in ("pattern", "unless", "message") if f in r and not isinstance(r[f], str)] + (
-                ["words"] if words is not None and not _text_list(words) else []
-            )
-            if wrong:
-                problems += bad(f"{where}: {', '.join(wrong)} should be text (words: a list of text)")
-                continue
+    for v in value:
+        if PLACEHOLDER.match(v):
+            problems += _bad(key, s, f"still has the example's placeholder {v!r}")
+        elif s.kind == "words":
             try:
-                rule_regex(r)
+                pattern = words_regex([v])
             except re.error as e:
-                problems += bad(f"{where}'s pattern has a mistake: {e}")
-            try:
-                re.compile(r.get("unless") or "")
-            except re.error as e:
-                problems += bad(f"{where}'s unless pattern has a mistake: {e}")
-            if r.get("level", "fail") not in ("fail", "warn"):
-                problems += bad(f"{where}'s level should be 'fail' or 'warn'")
-            if r.get("in", "CV") not in ("CV", "Cover letter"):
-                problems += bad(f"{where}'s 'in' should be 'CV' or 'Cover letter'")
-            unknown = set(r) - {"pattern", "words", "message", "level", "skip_if_gap", "unless", "in"}
-            if unknown:
-                problems += bad(f"{where} has unknown fields: {', '.join(sorted(unknown))}")
-    elif s.kind == "places":
-        if not isinstance(value, list):
-            return bad("should be a list")
-        for i, p in enumerate(value, 1):
-            url = "careers_url" if key == "watchlist" else "url"
-            if not isinstance(p, dict) or not p.get("name") or not str(p.get(url, "")).startswith("http"):
-                problems += bad(f"entry {i} needs a name and a {url} starting with http")
-    elif s.kind == "money":
-        if not isinstance(value, dict):
-            return bad("should be a table, such as { GBP = 1.27 }")
-        for code, rate in value.items():
-            if code.startswith("_"):
+                problems += _bad(key, s, f"the entry {v!r} is not a valid pattern: {e}")
                 continue
-            if code not in places.CURRENCIES:
-                problems += bad(f"{code!r} is an unknown currency: use one of {', '.join(places.CURRENCIES)}")
-            elif isinstance(rate, bool) or not isinstance(rate, int | float) or rate <= 0:
-                problems += bad(f"the rate for {code} should be a positive number")
+            if pattern is not None and pattern.search(""):
+                problems += _bad(key, s, f"the entry {v!r} matches everything")
     return problems
+
+
+def _check_times(key: str, value: Any, s: Setting) -> list[str]:
+    """Mistakes in a list of 24-hour times."""
+    if not isinstance(value, list) or not value:
+        return _bad(key, s, 'should be a list of times, such as ["07:00"]')
+    problems: list[str] = []
+    for t in value:
+        if not (isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)):
+            problems += _bad(key, s, f"{t!r} should be a 24-hour time like '07:00'")
+    return problems
+
+
+def _check_days(key: str, value: Any, s: Setting) -> list[str]:
+    """Mistakes in 'daily', 'weekdays' or a list of days."""
+    if value in ("daily", "weekdays"):
+        return []
+    if not isinstance(value, list) or not value:
+        return _bad(key, s, f"{value!r} should be 'daily', 'weekdays' or a list of days")
+    problems: list[str] = []
+    for d in value:
+        if not isinstance(d, str) or d[:3].title() not in DAYS:
+            problems += _bad(key, s, f"{d!r} is not a day: use {', '.join(DAYS)}")
+    return problems
+
+
+def _check_rules(key: str, value: Any, s: Setting) -> list[str]:
+    """Mistakes in a list of doc_bans or claim_rules tables, rule by rule."""
+    if not isinstance(value, list):
+        return _bad(key, s, "should be a list of rules")
+    return [p for i, r in enumerate(value, 1) for why in _rule_mistakes(f"rule {i}", r) for p in _bad(key, s, why)]
+
+
+def _rule_mistakes(where: str, r: Any) -> list[str]:
+    """What is wrong with one rule table, each naming the rule by `where`."""
+    if not isinstance(r, dict):
+        return [f"{where} should be a table with a pattern or words, and a message"]
+    found: list[str] = []
+    if not r.get("message"):
+        found.append(f"{where} has no message")
+    if bool(r.get("pattern")) == bool(r.get("words")):
+        found.append(f"{where} needs either a pattern or words, not both or neither")
+    words = r.get("words")
+    wrong = [f for f in ("pattern", "unless", "message") if f in r and not isinstance(r[f], str)] + (
+        ["words"] if words is not None and not _text_list(words) else []
+    )
+    if wrong:
+        found.append(f"{where}: {', '.join(wrong)} should be text (words: a list of text)")
+        return found
+    try:
+        rule_regex(r)
+    except re.error as e:
+        found.append(f"{where}'s pattern has a mistake: {e}")
+    try:
+        re.compile(r.get("unless") or "")
+    except re.error as e:
+        found.append(f"{where}'s unless pattern has a mistake: {e}")
+    if r.get("level", "fail") not in ("fail", "warn"):
+        found.append(f"{where}'s level should be 'fail' or 'warn'")
+    if r.get("in", "CV") not in ("CV", "Cover letter"):
+        found.append(f"{where}'s 'in' should be 'CV' or 'Cover letter'")
+    unknown = set(r) - {"pattern", "words", "message", "level", "skip_if_gap", "unless", "in"}
+    if unknown:
+        found.append(f"{where} has unknown fields: {', '.join(sorted(unknown))}")
+    return found
+
+
+def _check_places(key: str, value: Any, s: Setting) -> list[str]:
+    """Entries in watchlist or manual_check without a name and a web address."""
+    if not isinstance(value, list):
+        return _bad(key, s, "should be a list")
+    url = "careers_url" if key == "watchlist" else "url"
+    problems: list[str] = []
+    for i, p in enumerate(value, 1):
+        if not isinstance(p, dict) or not p.get("name") or not str(p.get(url, "")).startswith("http"):
+            problems += _bad(key, s, f"entry {i} needs a name and a {url} starting with http")
+    return problems
+
+
+def _check_money(key: str, value: Any, s: Setting) -> list[str]:
+    """Unknown currencies and rates that are not positive numbers in an exchange rate table."""
+    if not isinstance(value, dict):
+        return _bad(key, s, "should be a table, such as { GBP = 1.27 }")
+    problems: list[str] = []
+    for code, rate in value.items():
+        if code.startswith("_"):
+            continue
+        if code not in places.CURRENCIES:
+            problems += _bad(key, s, f"{code!r} is an unknown currency: use one of {', '.join(places.CURRENCIES)}")
+        elif isinstance(rate, bool) or not isinstance(rate, int | float) or rate <= 0:
+            problems += _bad(key, s, f"the rate for {code} should be a positive number")
+    return problems
+
+
+# The check for each kind of setting; a kind not listed here has nothing to check.
+_CHECKS: dict[str, Callable[[str, Any, Setting], list[str]]] = {
+    "text": _check_text,
+    "path": _check_text,
+    "number": _check_number,
+    "choice": _check_choice,
+    "list": _check_list,
+    "words": _check_list,
+    "times": _check_times,
+    "days": _check_days,
+    "rules": _check_rules,
+    "places": _check_places,
+    "money": _check_money,
+}
 
 
 def _text_list(v: Any) -> bool:

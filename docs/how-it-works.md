@@ -15,6 +15,7 @@ Its log is `~/.local/state/rolecrawl/logs/discover.log`. A failed sweep never st
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
 - Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder).
 - The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
+- A registry row whose slug holds characters its platform's addresses never use is left out ([Company lists](configuration.md#company-lists)). Anyone can propose a row, and its slug becomes an address.
 
 ## 1. Collect
 

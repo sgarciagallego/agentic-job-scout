@@ -114,7 +114,9 @@ Docs, `--help` and messages follow [Documentation](docs/development/documentatio
 
 Every change follows [the workflow](docs/development/workflow.md). In short:
 
-1. **Find its tier:** Ship (`docs`, `chore`, `style`, with no change to the Python in `src/rolecrawl/`), Show (a fix or a small feature in one module) or Ask. `scripts/check_change.py` tells you ([Which tier](docs/development/workflow.md#which-tier)). That is the least it can be: raise it yourself when a checklist says to, such as for personal data handled in a new way.
+1. **Find its tier.** It's Ship for `docs`, `chore` or `style` that changes no Python in `src/rolecrawl/`, and Show for a fix or a small feature in one module. The riskiest changes are Ask (a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change, a convention).
+
+   `scripts/check_change.py` tells you ([Which tier](docs/development/workflow.md#which-tier)). That is the least it can be: raise it yourself when a checklist says to, such as for personal data handled in a new way.
 2. **For Ask, write a design note first,** and wait for it to be accepted ([Share ideas](#share-ideas)).
 3. **For Show and Ask, open an issue** with the Planned change form, with acceptance criteria someone else can check.
 4. **Make the change on its own branch,** with tests and docs in the same change.

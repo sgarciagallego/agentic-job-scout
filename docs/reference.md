@@ -291,6 +291,7 @@ rolecrawl/                 a clone of the repository
 | `ROLECRAWL_NO_ALERTS` | Set to anything: no desktop notification, nothing sent to `notify_url` and no `heartbeat_url` fetch. The tests set it |
 | `NO_COLOR`, `FORCE_COLOR` | Turn colour off, or keep it on when output goes somewhere other than a terminal ([Commands](#commands)) |
 | `TERM` | `dumb` turns colour off |
+| `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |
 
 The `env` file in `~/.config/rolecrawl/` is read only by the systemd services `./rolecrawl schedule` installs. A command you type at a terminal sees only what your shell exports. To use the same file there, load it first:
 

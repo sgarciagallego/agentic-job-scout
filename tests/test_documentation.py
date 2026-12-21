@@ -98,6 +98,16 @@ def sentences(text: str) -> list[str]:
     return out
 
 
+def plain_pages() -> list[Path]:
+    """The pages the contraction and sentence rules cover: every written page but an accepted design note.
+
+    A design note is a record of a decision, kept as it was accepted (Nygard: a superseded note is
+    marked, never rewritten), so its wording is left as the owner accepted it. The template is covered.
+    """
+    decisions = DOCS / "development" / "decisions"
+    return [p for p in written_pages() if p.parent != decisions or p.name == "template.md"]
+
+
 def words(sentence: str) -> int:
     return len(re.findall(r"[^\W_][\w'\u2019.-]*", sentence))
 
@@ -141,7 +151,7 @@ class Writing(unittest.TestCase):
         self.assertEqual(AMERICAN.findall(prose("Organise the colour and licence.")), [])
 
     def test_no_negative_contractions_outside_code_and_quotations(self) -> None:
-        for page in written_pages():
+        for page in plain_pages():
             found = sorted({m.group(0) for m in CONTRACTIONS.finditer(prose(page.read_text(encoding="utf-8")))})
             with self.subTest(page=str(page.relative_to(ROOT))):
                 self.assertEqual(found, [], "reword it, or use 'cannot', 'is not' or 'never' (GOV.UK)")
@@ -154,7 +164,7 @@ class Writing(unittest.TestCase):
         self.assertEqual(CONTRACTIONS.findall("They've gone; it should've."), ["They've", "should've"])
 
     def test_sentences_are_25_words_or_fewer(self) -> None:
-        for page in written_pages():
+        for page in plain_pages():
             long = [s for s in sentences(page.read_text(encoding="utf-8")) if words(s) > SENTENCE_WORDS]
             with self.subTest(page=str(page.relative_to(ROOT))):
                 self.assertEqual(long, [], f"split sentences over {SENTENCE_WORDS} words (GOV.UK, use clear language)")

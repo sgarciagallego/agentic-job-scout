@@ -47,7 +47,7 @@ Write after the GOV.UK content design guidance and style guide, which set plain 
 | No em dashes. Use a colon, a comma, brackets or a new sentence | Project rule, set by the owner. GOV.UK only rules them out in ranges ("use 'to' in date ranges and not hyphens, en rules or em dashes") |
 | Short sections, and tables where the content is a table | Project rule, AGENTS.md |
 
-These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. Messages a command prints follow them too, as they're changed.
+These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. An accepted design note in `development/decisions/` keeps the wording it was accepted with, so the contraction and sentence tests skip it. Messages a command prints follow them too, as they're changed.
 
 ## Accessibility
 

@@ -22,9 +22,20 @@ CURRENCIES: dict[str, dict[str, Any]] = _REF["currencies"]
 REGIONS: dict[str, list[str]] = _REF["regions"]
 ANYWHERE: list[str] = _REF["anywhere"]
 COUNTRIES: dict[str, dict[str, Any]] = _REF["countries"]
-# Locale codes and the language each names, for the prompts. A copy of places.toml from before
-# [languages] existed has none, and every locale then falls back as `language` says.
-LANGUAGES: dict[str, str] = _REF.get("languages", {})
+
+
+def languages(ref: dict[str, Any]) -> dict[str, str]:
+    """Locale codes and the language each names: the shipped [languages], with any of your own on top.
+
+    Your copy of places.toml may predate [languages], so the shipped names stay underneath it.
+    """
+    shipped: dict[str, str] = files.read_toml(files.SHIPPED / "data/places.toml").get("languages", {})
+    mine: dict[str, str] = ref.get("languages", {})
+    return shipped | mine
+
+
+# Locale codes and the language each names, for the review and research prompts.
+LANGUAGES: dict[str, str] = languages(_REF)
 # How each currency is written before a number in adverts, as a regular expression.
 SYMBOL_PATTERNS: dict[str, str] = {code: c["pattern"] for code, c in CURRENCIES.items()}
 

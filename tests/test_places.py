@@ -62,3 +62,22 @@ class Languages(unittest.TestCase):
         for name, c in places.COUNTRIES.items():
             with self.subTest(name):
                 self.assertIn(c["locale"], places.LANGUAGES)
+
+    def test_your_copy_of_places_without_languages_keeps_the_shipped_names(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import files
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
+            Path(tmp, "data").mkdir()
+            shipped = (files.SHIPPED / "data" / "places.toml").read_text()
+            old = shipped.split("[languages]")[0] + "[currencies" + shipped.split("[currencies", 1)[1]
+            Path(tmp, "data", "places.toml").write_text(old + '\n[languages]\nen-ZA = "South African English"\n')
+            mine = files.reference("places")
+            self.assertNotIn("en-GB", mine["languages"])  # a copy made before the table, plus one of its own
+            names = places.languages(mine)
+        self.assertEqual(names["en-GB"], "British English")
+        self.assertEqual(names["en-ZA"], "South African English")

@@ -33,6 +33,7 @@ Every source below was read on 2026-12-21, for Claude Code 2.1.353, the version 
 | Skill folders loaded as plugins (`<name>@skills-dir`), and the mods they carry | `~/.claude/skills/`, or the project's `.claude/skills/` | `--setting-sources` without `user`, an empty working folder, and `disableAllHooks`. The documentation does not say whether `disableAllHooks` stops a mod's own code, so the owner's check looks | skills: a skill folder with a plugin manifest loads as "a plugin named `<name>@skills-dir` with its own agents, hooks, and MCP servers". settings reference, `disableAllHooks` in other settings files: "the mods you installed stop" |
 | Git status snapshot | The working folder's repository | `CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1`, and a folder outside any repository | env-vars: "remove built-in commit and PR workflow instructions and the git status snapshot from Claude's context" |
 | The working folder's path, platform, shell and OS version | Claude Code itself | Nothing documented. The path is now a random name in the system's temporary folder | modifying system prompts: "environment details such as the working directory, platform, shell, and OS version don't affect the system prompt cache, because Claude Code delivers them in the conversation" |
+| Your account's email address, in a block tagged `userEmail` | Claude Code itself, from your claude.ai sign-in | Nothing documented. The `api` backend sends no such block | No page describes this block. The errors page lists a refusal for a call that "holds or reads the account's email address". `IS_DEMO` "hides your email and organization name from the header and `/status` output", which is the screen, not the request. Seen in the real calls below |
 | Managed settings, managed CLAUDE.md and server-managed settings | Your organisation, or files an administrator installs | Nothing a user can set | Agent SDK features: "Endpoint-managed policy ... loads from the host", and server-managed settings "you can't disable them from the SDK" |
 
 ### Choices ruled out
@@ -63,11 +64,36 @@ It was checked against the [prompts](../checklists/prompts.md), [personal data](
 ## Consequences
 
 - A review, research step or draft sends Claude the rules, the advert and what rolecrawl adds, and no instructions or notes of your own. Claude Code still adds its own system prompt, tool descriptions and environment details.
+- On a claude.ai sign-in, Claude Code still adds your account's email address to every call. That includes research, which can read the web. No documented switch removes it without signing you out. The `api` backend sends only the request `llm.py` builds, so no account block.
 - Your Claude Code setup no longer shapes these calls. A hook, output style, skill or plugin you rely on elsewhere has no effect on them. That is the point.
 - A credential kept in Claude Code's user settings stops working for rolecrawl: an `apiKeyHelper`, or `CLAUDE_CODE_OAUTH_TOKEN` in the settings' `env` block. The authentication page names user settings as a place that "can set it". Keep the token in the environment, as [deployment](../../deployment.md#claude-on-a-server) already says. A provider such as Amazon Bedrock set in that `env` block stops working too.
 - Managed settings, a managed CLAUDE.md and server-managed settings still apply. They come from an organisation, so a personal plan has none.
 - On a server, nothing changes for the token route. The container already starts in its own home, and now each call starts in an empty folder in `/tmp` instead.
-- Claude Code may record each new folder in `~/.claude.json`, which holds "per-project state such as trust decisions" ([settings](https://code.claude.com/docs/en/settings.md)). The documentation does not say whether print mode does. The owner's check below looks.
+- Claude Code could have recorded each new folder in `~/.claude.json`, which holds "per-project state such as trust decisions" ([settings](https://code.claude.com/docs/en/settings.md)). The real calls below show it did not.
 - If `TMPDIR` points inside your home folder, the working folder is there too. The variables and the `managed-only` setting still keep instruction files out.
 - Turning off `@` expansion also drops the skill list and the notes about files changed on disk. These calls use neither.
-- None of this could be tried here, because no test may call Claude. The owner's assistant runs the check in the pull request. It plants markers in a scratch folder and in `~/.claude/`, then asks for them the old way and through `llm._claude_code`. The golden run is owed before merging.
+- The tests cannot call Claude. The real calls below were run by the owner's assistant. The golden run is still owed before merging.
+
+## Checked with real calls on 2026-12-21
+
+The owner's assistant made five small calls on the desktop, with Claude Haiku and Claude Code 2.1.353, on this branch.
+
+| Call | What was seen |
+|---|---|
+| The old way, from a scratch folder | The answer quoted a line found only in the user-level `~/.claude/CLAUDE.md`. Markers planted in the scratch folder's CLAUDE.md and AGENTS.md did not appear in two tries |
+| A verdict through the new path | No planted marker and nothing from the user-level file. No sign-in error, a normal answer |
+| Research through the new path | The same. The working folder Claude saw was `/tmp/rolecrawl-claude-<random>`, outside any git repository |
+| A follow-up through the new path, asked yes or no without values | An email address is present, in a block tagged `userEmail`. No person's name, organisation, plan, home path or file text |
+
+What this shows:
+
+- User-level instructions reached a call before this change, and do not now.
+- Every flag and settings key was accepted by Claude Code 2.1.353. No call stopped with an unknown option.
+- Print mode recorded no temporary folder in `~/.claude.json`, and none under `~/.claude/projects/`.
+- No `rolecrawl-claude-*` folder was left in `/tmp`.
+- The account's email address still reaches every call on a claude.ai sign-in.
+
+What it does not show:
+
+- Whether a project's CLAUDE.md or AGENTS.md loaded the old way. The model may have declined to quote them, or a folder under `/tmp` may not load them. Project-level loading is not shown either way.
+- Whether the server's token route adds the email address too. The skills page describes "a session with only `CLAUDE_CODE_OAUTH_TOKEN` and no account in `~/.claude.json`", so it may differ. Nobody has checked.

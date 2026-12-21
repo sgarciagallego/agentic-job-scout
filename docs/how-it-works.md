@@ -135,7 +135,7 @@ Left alone, `claude -p` adds your own Claude Code setup to every request. That w
 | A file named with `@` in the prompt, such as in an advert | `CLAUDE_CODE_DISABLE_ATTACHMENTS`: the `@` and the path stay plain text |
 | Hooks, skills, MCP servers and claude.ai connectors | `--settings` with hooks and connectors off, `--disable-slash-commands` and `--strict-mcp-config` |
 
-Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is no longer read. Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform and OS version. Settings your organisation manages still apply. [Decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
+Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is no longer read. Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform and OS version. On a claude.ai sign-in, it also adds your account's email address to every call, research that reads the web included. No documented setting removes it without signing you out. The `api` backend sends only the request rolecrawl builds, with no such block. Settings your organisation manages still apply. [Decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
 
 ## 4. Pay
 

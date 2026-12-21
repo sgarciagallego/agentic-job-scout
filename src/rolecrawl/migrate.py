@@ -157,6 +157,31 @@ def main() -> None:
     if not moves:
         ui.ok("Nothing to move", f"every role in {ui.short(cfg['roles_dir'])} already has its own folder")
         return
+    preview(cfg, moves)
+    if not args.apply:
+        ui.hint("Nothing changed. Run again with --apply to do it.")
+        return
+
+    files.make_dir(BACKUPS)
+    backup = BACKUPS / f"migrate-roles-{datetime.now():%Y-%m-%d-%H%M%S}"
+    shutil.copytree(cfg["roles_dir"], backup / "Roles")
+    ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
+    fps = load_state("fingerprints.json", {})
+    done: dict[str, str] = {}  # old note name: new folder name, for each note moved so far
+    try:
+        for m in moves:
+            if not m["skip"]:
+                move(cfg, m, backup, fps, done)
+    finally:
+        # Even if a note fails partway, the ones already moved (their old files deleted) get their
+        # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
+        save_state("fingerprints.json", fps)
+        ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
+    ui.say(f"Done. Run {files.program()} init to bring the notes up to the current layout.")
+
+
+def preview(cfg: Config, moves: list[dict[str, Any]]) -> None:
+    """Show each move and skip, and how many notes link to the roles that would move."""
     for m in moves:
         if m["skip"]:
             ui.warn(m["old"].stem, f"skipped: {m['skip']}")
@@ -171,78 +196,71 @@ def main() -> None:
     links = relink(Path(cfg["vault"]), cfg, renames, apply=False)
     print()
     ui.say(f"{len(renames)} roles to move; links to them in {links} notes to update.")
-    if not args.apply:
-        ui.hint("Nothing changed. Run again with --apply to do it.")
-        return
 
-    files.make_dir(BACKUPS)
-    backup = BACKUPS / f"migrate-roles-{datetime.now():%Y-%m-%d-%H%M%S}"
-    shutil.copytree(cfg["roles_dir"], backup / "Roles")
-    ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
-    fps = load_state("fingerprints.json", {})
-    done: dict[str, str] = {}  # old note name: new folder name, for each note moved so far
-    try:
-        for m in moves:
-            if m["skip"]:
-                continue
-            old: Path = m["old"]
-            text = old.read_text()
-            head, sep, body = text.partition("\n---\n")
-            keep, out = sections(body)
-            folder = cfg["roles_dir"] / m["name"]
-            folder.mkdir()
-            url = frontmatter(text, "advert")
 
-            docs = m["docs_old"]
-            ad_file = docs / "Job advert.md" if docs else None
-            deep_file = docs / "Company research.md" if docs else None
-            if ad_file and ad_file.exists():
-                ad = ad_from_file(ad_file.read_text(), m["company"], m["title"], url)
-            elif job := saved_listing(url):
-                ad = roles.ad_note(job, m["company"])
-            else:
-                ad = (
-                    f"---\ntags:\n  - job-advert\n---\n\n# {m['company']}: {m['title']}\n\n"
-                    f"No copy of the advert was saved. Source: [{url}]({url})\n"
-                )
-            (folder / f"{roles.AD}.md").write_text(ad)
+def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done: dict[str, str]) -> None:
+    """Move one note into its folder as Index, Ad and Research, and note it in `done` and the fingerprints."""
+    old: Path = m["old"]
+    text = old.read_text()
+    head, sep, body = text.partition("\n---\n")
+    keep, out = sections(body)
+    folder = cfg["roles_dir"] / m["name"]
+    folder.mkdir()
+    url = frontmatter(text, "advert")
 
-            light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
-            deep = None
-            if deep_file and deep_file.exists():
-                deep_md = re.sub(r"(?m)^# .*\n", "", deep_file.read_text(), count=1).strip()
-                deep = f"{DEEP_START}\n\n## In depth\n\n" + re.sub(r"(?m)^## ", "### ", deep_md)
-            (folder / f"{RESEARCH}.md").write_text(research_note(m["name"], light, deep))
+    docs = m["docs_old"]
+    ad_file = docs / "Job advert.md" if docs else None
+    deep_file = docs / "Company research.md" if docs else None
+    (folder / f"{roles.AD}.md").write_text(advert(m, ad_file, url))
+    light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
+    (folder / f"{RESEARCH}.md").write_text(research_note(m["name"], light, deep_research(deep_file)))
+    (folder / f"{roles.INDEX}.md").write_text(head + sep + keep.rstrip() + "\n\n" + "\n".join(footer(cfg, m["name"])))
 
-            footer = [
-                "## In this folder",
-                "",
-                f"- {roles.link(cfg, m['name'], roles.AD, 'The advert, word for word')}",
-                f"- {roles.link(cfg, m['name'], RESEARCH, 'Company research')}",
-                f"- {roles.link(cfg, m['name'], DOCUMENTS, 'Application documents')}",
-                "",
-            ]
-            (folder / f"{roles.INDEX}.md").write_text(head + sep + keep.rstrip() + "\n\n" + "\n".join(footer))
+    if docs:
+        moved = backup / "Documents" / docs.name
+        for f in (ad_file, deep_file):
+            if f and f.exists():
+                moved.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(f), moved / f.name)
+        if m["docs_new"] != docs:
+            docs.rename(m["docs_new"])
+    old.unlink()
+    done[old.stem] = m["name"]
+    if f"tracked:{old.stem}" in fps:
+        fps[f"tracked:{m['name']}"] = fps.pop(f"tracked:{old.stem}")
+    ui.ok(f"Moved {m['name']}")
 
-            if docs:
-                moved = backup / "Documents" / docs.name
-                for f in (ad_file, deep_file):
-                    if f and f.exists():
-                        moved.mkdir(parents=True, exist_ok=True)
-                        shutil.move(str(f), moved / f.name)
-                if m["docs_new"] != docs:
-                    docs.rename(m["docs_new"])
-            old.unlink()
-            done[old.stem] = m["name"]
-            if f"tracked:{old.stem}" in fps:
-                fps[f"tracked:{m['name']}"] = fps.pop(f"tracked:{old.stem}")
-            ui.ok(f"Moved {m['name']}")
-    finally:
-        # Even if a note fails partway, the ones already moved (their old files deleted) get their
-        # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
-        save_state("fingerprints.json", fps)
-        ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
-    ui.say(f"Done. Run {files.program()} init to bring the notes up to the current layout.")
+
+def advert(m: dict[str, Any], ad_file: Path | None, url: str) -> str:
+    """Ad.md: from the documents folder's "Job advert.md", or else a saved run, or else a link to the advert."""
+    if ad_file and ad_file.exists():
+        return ad_from_file(ad_file.read_text(), m["company"], m["title"], url)
+    if job := saved_listing(url):
+        return roles.ad_note(job, m["company"])
+    return (
+        f"---\ntags:\n  - job-advert\n---\n\n# {m['company']}: {m['title']}\n\n"
+        f"No copy of the advert was saved. Source: [{url}]({url})\n"
+    )
+
+
+def deep_research(deep_file: Path | None) -> str | None:
+    """The documents folder's "Company research.md" as Research.md's "In depth" section, or None."""
+    if not (deep_file and deep_file.exists()):
+        return None
+    deep_md = re.sub(r"(?m)^# .*\n", "", deep_file.read_text(), count=1).strip()
+    return f"{DEEP_START}\n\n## In depth\n\n" + re.sub(r"(?m)^## ", "### ", deep_md)
+
+
+def footer(cfg: Config, name: str) -> list[str]:
+    """The lines that end Index.md, linking the role's other notes."""
+    return [
+        "## In this folder",
+        "",
+        f"- {roles.link(cfg, name, roles.AD, 'The advert, word for word')}",
+        f"- {roles.link(cfg, name, RESEARCH, 'Company research')}",
+        f"- {roles.link(cfg, name, DOCUMENTS, 'Application documents')}",
+        "",
+    ]
 
 
 if __name__ == "__main__":

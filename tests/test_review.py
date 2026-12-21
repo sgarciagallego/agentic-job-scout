@@ -215,7 +215,7 @@ class PromptLanguage(unittest.TestCase):
             mock.patch.object(research, "config", return_value=cfg),
             mock.patch("rolecrawl.llm.research", return_value={}) as asked,
         ):
-            research.ask("advert", "research", "research-deep")
+            research.ask("advert", "research", research.WEB_PROMPT, who=research.NOBODY)
         return str(verdict.call_args.args[0]), str(asked.call_args.args[0])
 
     def test_british_english_keeps_the_wording_the_prompts_always_had(self) -> None:

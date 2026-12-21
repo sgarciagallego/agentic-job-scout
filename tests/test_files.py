@@ -11,9 +11,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import calibrate, common, files, places
+from rolecrawl import calibrate, common, files, places, roles
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, listing
+
+# What the writing step of deep research answers, as far as these tests need: every section it may write.
+DEEP_ANSWER = "\n\n".join(f"## {h}\n\nSomething." for h in roles.PREPARED)
 
 
 class WhereFilesLive(unittest.TestCase):
@@ -195,13 +198,17 @@ class EditableFiles(unittest.TestCase):
         with (
             mock.patch.object(research, "config", return_value=CFG),
             mock.patch("rolecrawl.llm.research", return_value="") as asked,
+            mock.patch("rolecrawl.llm.writing", return_value=DEEP_ANSWER) as wrote,
         ):
-            research.ask("advert", "research", "research-deep")
-        sent = [verdict.call_args.args[0], asked.call_args.args[0]]
+            research.ask("advert", "research", research.WEB_PROMPT, who=research.NOBODY)
+            research.write_up(CFG, "Acme", "https://example.com/1", "advert", "evidence", {})
+        sent = [verdict.call_args.args[0], asked.call_args.args[0], wrote.call_args.args[0]]
         for system in sent:
             self.assertNotIn("{{", system)
             self.assertNotIn("+++", system)  # the front matter isn't sent
         self.assertIn("Alex", sent[0])
+        self.assertNotIn("Alex", sent[1])  # the web step of deep research is never told who you are
+        self.assertIn("Alex", sent[2])
 
     def test_the_code_fills_every_placeholder_each_shipped_prompt_uses(self) -> None:
         from rolecrawl import research, review
@@ -221,8 +228,10 @@ class EditableFiles(unittest.TestCase):
             with (
                 mock.patch.object(research, "config", return_value=CFG),
                 mock.patch("rolecrawl.llm.research", return_value=""),
+                mock.patch("rolecrawl.llm.writing", return_value=DEEP_ANSWER),
             ):
-                research.ask("advert", "research", "research-deep")
+                research.ask("advert", "research", research.WEB_PROMPT, who=research.NOBODY)
+                research.write_up(CFG, "Acme", "https://example.com/1", "advert", "evidence", {})
             whole = test_draft.WholeDraft("test_a_passing_draft_is_saved_recorded_and_moved_to_ready")
             whole.setUp()
             try:

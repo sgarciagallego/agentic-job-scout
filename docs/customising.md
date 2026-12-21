@@ -11,7 +11,8 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 |---|---|---|
 | `prompts/review.md` | How Claude rates each advert's skills fit and eligibility | Markdown with front matter |
 | `prompts/research.md` | The rules for all company research: sources, citations, tone | Markdown with front matter |
-| `prompts/research-deep.md` | The sections of the deep research before an application | Markdown with front matter |
+| `prompts/research-web.md` | The web step of the deep research before an application: what it finds out about the employer | Markdown with front matter |
+| `prompts/research-writing.md` | The writing step of the deep research: the application's sections, from your evidence | Markdown with front matter |
 | `prompts/draft-letter.md` | How a cover letter is written, and in what order | Markdown with front matter |
 | `prompts/draft-cv.md` | How your master CV is tailored to a role | Markdown with front matter |
 | `prompts/draft-check.md` | How a drafted letter is read against what the employer wants | Markdown with front matter |
@@ -34,7 +35,7 @@ Leave the shipped file as it is, and change your own copy instead. Your copy rep
 
    ```sh
    mkdir -p ~/.config/rolecrawl/prompts
-   cp src/rolecrawl/prompts/research-deep.md ~/.config/rolecrawl/prompts/
+   cp src/rolecrawl/prompts/research-writing.md ~/.config/rolecrawl/prompts/
    ```
 
    With pipx, download the same file from the repository on GitHub instead, under `src/rolecrawl/`. Pick the tag for your version, such as `v4.3.3`, so it matches the code you run.
@@ -45,7 +46,7 @@ Leave the shipped file as it is, and change your own copy instead. Your copy rep
 The catch is that you also miss any improvements to that file. After updating, compare your copy with the shipped one and bring over what you want:
 
 ```sh
-diff ~/.config/rolecrawl/prompts/research-deep.md src/rolecrawl/prompts/research-deep.md
+diff ~/.config/rolecrawl/prompts/research-writing.md src/rolecrawl/prompts/research-writing.md
 ```
 
 Delete your copy to go back to the shipped version. For a change that should reach everyone who uses the tool, edit the shipped file instead and open a pull request.
@@ -56,7 +57,7 @@ A prompt file starts with front matter between `+++` lines, written in TOML. It 
 
 ```markdown
 +++
-description = "The rules for all company research, light and deep: which sources to use and how to cite them. The deep research adds prompts/research-deep.md after this."
+description = "The rules for all company research, light and deep: which sources to use and how to cite them. The web step of the deep research adds prompts/research-web.md after this. That step fills name and candidate with neutral words, never with your settings, so write nothing about yourself here."
 used_by = "research.py, for the light research on each new role and for ./rolecrawl research"
 
 [placeholders]
@@ -77,7 +78,7 @@ To change a prompt:
    - a placeholder in the text that is missing from `[placeholders]`, usually a typo such as `{{nmae}}`
    - a placeholder listed there that the code leaves unfilled
 4. In `review.md`, keep the field names Claude is asked for (`skills_fit`, `decision`, `gaps` and the rest). The code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`. So do the drafting prompts, with the schemas at the top of `draft.py`.
-5. In `research-deep.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`COMPANY_SECTIONS` and `PREPARED` in `roles.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
+5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
 6. Run `./rolecrawl init`, which checks your prompts' placeholders.
 
 The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`. A copy made before it existed still works and keeps its own wording. To follow `locale`, put `{{language}}` where the copy names a language, and list it under `[placeholders]`.
@@ -85,6 +86,23 @@ The review and research prompts have a `{{language}}` placeholder. It is filled 
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
 
 To change how your letters sound, start with `writing_guides` in `config.toml` rather than the drafting prompts. The guides are your voice, and the prompts are the shape of a letter.
+
+### The deep research prompts
+
+The deep research runs in two steps ([How it works](how-it-works.md#deep-research-runs-in-two-steps)), each with its own prompt:
+
+| Prompt | Sent with | Web tools | Fills in |
+|---|---|---|---|
+| `research.md`, then `research-web.md` | The advert and the employer's name | Yes | `{{name}}` and `{{candidate}}` with "a candidate" and "someone", never from your settings. `{{language}}` from `locale` |
+| `research-writing.md` | Your evidence, your own words and the web step's findings | None | `{{name}}`, `{{candidate}}` and `{{language}}` from your settings |
+
+The web step's prompts are sent where Claude can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.
+
+Before the two steps, one prompt did both: `prompts/research-deep.md`. Your own copy of it is no longer read, and every deep research says so until you delete it. To keep your changes:
+
+1. Copy the shipped `research-web.md` and `research-writing.md`, as in [Change a file for yourself](#change-a-file-for-yourself).
+2. Move each change to the prompt that now holds its section. The company's sections and "Their words" are in `research-web.md`, and the rest are in `research-writing.md`.
+3. Delete `~/.config/rolecrawl/prompts/research-deep.md`.
 
 ## Reference lists
 

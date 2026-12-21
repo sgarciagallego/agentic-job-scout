@@ -9,9 +9,11 @@
   daily timer loads it from `~/.config/rolecrawl/env`. Billed per token by the
   Claude Console, separately from any claude.ai plan.
 
-Two kinds of call, the same on both backends:
+Three kinds of call, the same on both backends:
 
 - `verdict`: one request, no tools, answer constrained to a JSON schema. Used to review adverts.
+- `writing`: one request, no tools, Markdown back. Used by the writing step of deep research,
+  which holds your evidence.
 - `research`: Claude may search and read the web and hands back its findings, either as
   Markdown or, given a schema, as a dict matching it.
 
@@ -342,6 +344,26 @@ def verdict(
     text = next((b.text for b in resp.content if b.type == "text"), "")
     found: dict[str, Any] = json.loads(text)
     return found
+
+
+def writing(
+    rules: str, prompt: str, *, model: str, effort: str | None = None, max_tokens: int = 16000, timeout: float = 600
+) -> str:
+    """Markdown from one request with no tools, as `verdict` runs: Claude can search, fetch and run nothing.
+
+    For a prompt that holds your own data beside text from outside, so nothing in that text
+    can get Claude to send your data anywhere (decision 0010).
+    """
+    if backend() == "claude-code":
+        return str(_claude_code(["--model", model, "--tools", "", "--system-prompt", rules], prompt, None, timeout))
+    resp = create(
+        max_tokens=max_tokens,
+        system=_system(rules),
+        messages=[{"role": "user", "content": prompt}],
+        **_options(model, effort),
+    )
+    _check(resp)
+    return "".join(b.text for b in resp.content if b.type == "text")
 
 
 def research(

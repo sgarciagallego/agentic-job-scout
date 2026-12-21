@@ -353,8 +353,14 @@ class Prompts(unittest.TestCase):
 
         from rolecrawl import files
 
-        body = files.prompt_file("research-deep", shipped=True)[1]
-        self.assertEqual(re.findall(r"(?m)^## (.+)$", body), [*roles.COMPANY_SECTIONS, *roles.PREPARED])
+        steps = {research.WEB_PROMPT: research.WEB_SECTIONS, research.WRITING_PROMPT: research.WRITING_SECTIONS}
+        for name, sections in steps.items():
+            with self.subTest(name):
+                body = files.prompt_file(name, shipped=True)[1]
+                self.assertEqual(re.findall(r"(?m)^## (.+)$", body), list(sections))
+        # Between them the two steps write every section of both notes, each exactly once.
+        both = [*research.WEB_SECTIONS, *research.WRITING_SECTIONS]
+        self.assertEqual(sorted(both), sorted([*roles.COMPANY_SECTIONS, *roles.PREPARED]))
 
     def test_the_drafting_prompts_fill_in(self) -> None:
         from rolecrawl import files

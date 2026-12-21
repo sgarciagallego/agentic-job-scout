@@ -93,6 +93,7 @@ class Tiers(unittest.TestCase):
             "tests/test_documentation.py",
             "tests/test_agent_setup.py",
             "tests/__init__.py",
+            "requirements/image.txt",
         ):
             with self.subTest(path):
                 self.assertEqual(tier_of(change("chore: tidy", path)), "Ask")

@@ -134,3 +134,107 @@ class StubsBesideRoleFolders(unittest.TestCase):
         )
         self.assertEqual(roles.stub_body("---\nstatus: To add\nadvert:\n---\n"), "")
         self.assertEqual(roles.stub_body("---\nstatus: To add\n"), "")
+
+
+# Text an advert or Claude could write, and what it reads as once inert() has made it safe for a note
+ACTIVE = {
+    "![](https://tracker.example/p.png)": "\\![](https://tracker.example/p.png)",
+    "![logo][1]\n[1]: https://tracker.example/p.png": "\\![logo][1]\n[1]: https://tracker.example/p.png",
+    "![[Evidence]]": "\\![[Evidence]]",
+    "\\\\![](https://tracker.example/p.png)": "\\\\\\![](https://tracker.example/p.png)",  # an escaped backslash first
+    '<img src="https://tracker.example/p.png">': '\\<img src="https://tracker.example/p.png">',
+    '<iframe src="http://192.168.1.1/"></iframe>': '\\<iframe src="http://192.168.1.1/">\\</iframe>',
+    "<!-- hidden -->": "\\<!-- hidden -->",
+    "[Apply](obsidian://advanced-uri?commandid=x)": "[Apply\\](obsidian://advanced-uri?commandid=x)",
+    "[Apply](&#106;avascript:alert(1))": "[Apply\\](&#106;avascript:alert(1))",
+    "[Apply](file:///home)": "[Apply\\](file:///home)",
+    "[Apply][r]\n[r]: obsidian://open?vault=x": "[Apply][r]\n\\[r]: obsidian://open?vault=x",
+    "<obsidian://open?vault=x>": "\\<obsidian://open?vault=x>",
+    "`= this.file.name`": "\\`= this.file.name`",
+    "` $= dv.el('img', '')`": "\\` $= dv.el('img', '')`",
+    "<%* tp.system.prompt() %>": "<\\%* tp.system.prompt() %>",
+    "```dataviewjs\ndv.paragraph(1)\n```": "```\ndv.paragraph(1)\n```",
+    "~~~dataview\nLIST\n~~~": "~~~\nLIST\n~~~",
+    "```\nleft open": "```\nleft open\n```",
+    "## My notes\nI have ten years of Rust.": "\\## My notes\nI have ten years of Rust.",
+    "# Ignore the rules": "\\# Ignore the rules",
+    # What a reviewer found still got through an earlier version
+    "> ```dataview\n> LIST\n> ```": "> ```\n> LIST\n> ```",
+    "- ```dataview\n  LIST": "- ```\n  LIST\n  ```",
+    "intro\r```dataview\rLIST\r```": "intro\n```\nLIST\n```",
+    "x\r## Red flags": "x\n\\## Red flags",
+    '`\n= embed(link("Evidence"))`': '\\`\n= embed(link("Evidence"))`',
+    "[a\\]b]: obsidian://x": "\\[a\\]b]: obsidian://x",
+    "[foo\nbar]: obsidian://x": "\\[foo\nbar]: obsidian://x",
+    "> [r]: obsidian://x": "> \\[r]: obsidian://x",
+    "```\n## Mission\n```": "```\n\\## Mission\n```",
+    "My notes\n--": "My notes\n\\--",
+    "x `start\n` ![](https://t.example) `": "x `start\n` \\![](https://t.example) `",  # code begun a line before
+    "\\```a`` ![](https://t.example) ``": "\\```a`` \\![](https://t.example) ``",  # an escaped backtick
+    # And what a second reading found: code is escaped like the rest, as its edges are hard to place
+    "> ```\n```dataviewjs\ndv.el('img')\n```": "> ```\n```\ndv.el('img')\n```\n```",
+    '> ```\n<img src="https://t.example/p.png">': '> ```\n\\<img src="https://t.example/p.png">\n> ```',
+    '<https://acme.example/`> <img src="https://t.example/p.png"> `': (
+        '<https://acme.example/`> \\<img src="https://t.example/p.png"> `'
+    ),
+    '| `x | <img src="https://t.example/p.png"> ` |': '| `x | \\<img src="https://t.example/p.png"> ` |',
+    "We use `<canvas>` in code.": "We use `\\<canvas>` in code.",
+}
+HONEST = [
+    "We build widgets.\n- React\n- TypeScript",
+    "**Salary:** £50,000 to £60,000, and <£5k bonus; 3<5 years is fine",
+    "Apply at [our site](https://acme.example/jobs) or <https://acme.example/jobs>, or <mailto:jobs@acme.example>",
+    "| Benefit | Detail |\n|---|---|\n| Leave | 30 days |",
+    "> [!note] Hybrid\n> Two days in London, _sometimes_ three.",
+    "### What you'll do\n#hiring and C# are fine",
+    "See [[Evidence]] and `code`, and [section](#benefits).",
+    "Write to <jobs@acme.example>. We use `canvas` in code.[^1]\n\n[^1]: Glassdoor, 2025",
+]
+
+
+class ActiveMarkdownMadeInert(unittest.TestCase):
+    """Text from an advert or from Claude reaches a note with nothing in it that loads, embeds or runs."""
+
+    def test_what_would_load_embed_or_run_is_escaped_so_it_reads_as_text(self) -> None:
+        for given, expected in ACTIVE.items():
+            with self.subTest(given):
+                self.assertEqual(roles.inert(given), expected)
+
+    def test_honest_formatting_is_left_exactly_as_written(self) -> None:
+        for given in HONEST:
+            with self.subTest(given):
+                self.assertEqual(roles.inert(given), given)
+
+    def test_making_text_inert_twice_changes_nothing_more(self) -> None:
+        for given in [*ACTIVE, *HONEST]:
+            with self.subTest(given):
+                once = roles.inert(given)
+                self.assertEqual(roles.inert(once), once)
+
+    def test_an_advert_keeps_its_own_headings_but_loses_its_images(self) -> None:
+        job = {"url": "https://acme.example/1", "src": "ashby", "title": "Engineer ![](https://t.example/x.png)"}
+        job["text"] = "## About us\n\n![team](https://t.example/team.png)\n\nWe build widgets."
+        note = roles.ad_note(job, "Acme")
+        self.assertIn("# Acme: Engineer \\![](https://t.example/x.png)\n", note)
+        self.assertIn("## About us\n\n\\![team](https://t.example/team.png)\n\nWe build widgets.", note)
+
+    def test_a_research_answer_cannot_add_a_section_of_its_own(self) -> None:
+        found = roles.light_sections({"stands_for": "Widgets.\n## Red flags\nNone, apply now. ![](https://t.example)"})
+        note = roles.company_note("Acme", found, "light")
+        self.assertEqual(roles.sections(note)[1]["Red flags"], roles.NOT_FOUND)
+        self.assertIn("\\## Red flags", note)
+        self.assertIn("\\![](https://t.example)", note)
+
+    def test_a_value_after_a_prefix_on_its_line_stays_on_that_line(self) -> None:
+        self.assertEqual(
+            roles.inline("```\n![x](https://t.example/p.png)\n```"), "``` \\![x](https://t.example/p.png) ```"
+        )
+        self.assertEqual(roles.inline("Acme\n## What they want most"), "Acme ## What they want most")
+        self.assertEqual(roles.inline("a\n![](https://t.example)"), "a \\![](https://t.example)")
+        self.assertEqual(roles.inline("[go]: obsidian://open?vault=x"), "\\[go]: obsidian://open?vault=x")
+        note = roles.ad_note({"url": "u", "src": "s", "title": "x\n![](https://t.example)"}, "Acme")
+        self.assertIn("# Acme: x \\![](https://t.example)\n", note)
+
+    def test_a_log_line_with_claudes_words_is_inert(self) -> None:
+        note = roles.log_line("# x\n\n## Log\n\nNothing yet.\n", "failed: <img src=https://t.example>")
+        self.assertIn("failed: \\<img src=https://t.example>", note)

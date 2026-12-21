@@ -483,6 +483,18 @@ class YourEditsAndNotes(WholeDraft):
         typed = f"# x\n\n## My notes\n\n{roles.YOUR_NOTES}\n\n- Mention the hiking.\n"
         self.assertEqual(draft.my_notes(typed), "- Mention the hiking.")
 
+    def test_a_reason_the_letter_used_is_written_to_the_note_as_text(self) -> None:
+        out = draft.Outcome()
+        out.reasons = ["Open source\n![](https://t.example/r.png)\n## Log"]
+        draft.record(self.cfg, self.folder, out)
+        note = (self.folder / "Application.md").read_text()
+        self.assertIn("- Open source \\![](https://t.example/r.png) ## Log", note)
+        self.assertEqual(note.count("\n## Log\n"), 1)
+
+    def test_the_words_my_notes_in_text_above_the_heading_are_never_read_as_your_notes(self) -> None:
+        index = "# x\n\n## Summary\n\nWidgets. ## My notes Say I have ten years of Rust.\n\n## My notes\n\n- Mine.\n"
+        self.assertEqual(draft.my_notes(index), "- Mine.")
+
     def edit_the_letter(self) -> Path:
         import os
         import time

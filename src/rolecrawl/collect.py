@@ -17,7 +17,8 @@ import time
 import urllib.parse as up
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 # Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
@@ -94,13 +95,32 @@ def job(
         "co": (co or "").strip(),
         "title": (title or "").strip(),
         "loc": str(loc or ""),
-        "date": str(date or "")[:10],
+        "date": posted_on(date),
         "url": url or "",
         "pay": str(pay or ""),
         "employment": str(employment or ""),
         "text": clean(text),
         "based": based_in(based),
     }
+
+
+def posted_on(value: Any) -> str:
+    """A source's posting date as an ISO date (YYYY-MM-DD), or '' when it cannot be read.
+
+    Most sources write ISO 8601, whose first ten characters are the date as the source gave it.
+    RSS feeds (Teamtailor, We Work Remotely) write RFC 822 dates, "Fri, 04 Dec 2026 10:00:00 +0100",
+    read as the calendar date in their own time zone like the ISO ones. Anything else is left
+    empty, which the gate and the role's note treat as a source that gives no date.
+    """
+    text = str(value or "").strip()
+    try:
+        return date.fromisoformat(text[:10]).isoformat()
+    except ValueError:
+        pass
+    try:
+        return parsedate_to_datetime(text).date().isoformat()
+    except (TypeError, ValueError, IndexError, OverflowError):  # a feed is untrusted: any bad date reads as none
+        return ""
 
 
 def based_in(parts: Any) -> str:
@@ -129,6 +149,43 @@ def recruitee_location(offer: dict[str, Any]) -> str:
     named = [", ".join(x for x in (s.get("city"), s.get("country")) if x) for s in spots if isinstance(s, dict)]
     where = "; ".join(dict.fromkeys(n for n in named if n)) or str(offer.get("location") or "")
     return f"{where} {'(Remote)' if offer.get('remote') else ''}".strip()
+
+
+def where(places: Iterable[Any], setup: Any = "", sep: str = ", ") -> str:
+    """A role's location from the parts a board gives, the blank or missing ones left out: "Leeds, UK (Remote)"."""
+    named = sep.join(dict.fromkeys(str(p).strip() for p in places if p is not None and str(p).strip()))
+    return f"{named} ({setup})".strip() if setup else named
+
+
+def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
+    """A pay range as one line the pay stage reads ("40000-60000 USD per year"), leaving out missing parts.
+
+    Gives '' when neither end is known, so a range with no figures never reads as pay.
+    """
+    figures = "-".join(str(n) for n in (low, high) if n not in (None, ""))
+    if not figures:
+        return ""
+    return " ".join(str(x) for x in (figures, currency, note) if x)
+
+
+def lever_pay(posting: dict[str, Any]) -> str:
+    """A Lever posting's pay: its salaryRange (min, max, currency, interval), else its salaryDescription.
+
+    The interval is kept in words ("per-hour-wage" as "per hour"). Only a yearly range keeps its currency
+    beside the figures, where the pay stage reads it: any other is written "30-45 per hour (USD)", which it
+    leaves alone, so an hourly or monthly rate is never read as a year's pay.
+    """
+    salary = posting.get("salaryRange")
+    if isinstance(salary, dict):
+        interval = re.sub(r"-(salary|wage)$", "", str(salary.get("interval") or "")).replace("-", " ")
+        currency = salary.get("currency")
+        if interval in ("", "per year"):
+            found = pay_text(salary.get("min"), salary.get("max"), currency, interval)
+        else:
+            found = pay_text(salary.get("min"), salary.get("max"), interval, f"({currency})" if currency else "")
+        if found:
+            return found
+    return str(posting.get("salaryDescription") or "")
 
 
 def epoch(v: Any) -> str:
@@ -182,8 +239,6 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
 
 def workday_date(posted: str | None) -> str:
     """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date."""
-    from datetime import date, timedelta
-
     s = (posted or "").lower()
     if "today" in s:
         return date.today().isoformat()
@@ -199,7 +254,12 @@ def _greenhouse(s: str) -> list[Job]:
     d = must_json(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true&pay_transparency=true") or {}
     for j in d.get("jobs", []):
         pay = "; ".join(
-            f"{r['min_cents'] // 100}-{r['max_cents'] // 100} {r.get('currency_type', '')} ({r.get('title', '')})"
+            pay_text(
+                r["min_cents"] // 100,
+                r["max_cents"] // 100 if r.get("max_cents") else None,
+                r.get("currency_type"),
+                f"({r['title']})" if r.get("title") else "",
+            )
             for r in j.get("pay_input_ranges") or []
             if r.get("min_cents")
         )
@@ -232,7 +292,7 @@ def _ashby(s: str) -> list[Job]:
                 "ashby",
                 s,
                 j["title"],
-                "; ".join(locs) + f" ({j.get('workplaceType')})",
+                where(locs, j.get("workplaceType"), "; "),
                 j.get("publishedAt"),
                 j["jobUrl"],
                 (j.get("compensation") or {}).get("compensationTierSummary") or "",
@@ -258,10 +318,10 @@ def _lever(s: str) -> list[Job]:
                 "lever",
                 s,
                 j["text"],
-                ", ".join(c.get("allLocations") or [c.get("location") or ""]) + f" ({j.get('workplaceType')})",
-                epoch((j.get("createdAt") or 0) // 1000),
+                where(c.get("allLocations") or [c.get("location")], j.get("workplaceType")),
+                epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
                 j["hostedUrl"],
-                j.get("salaryRange") or "",
+                lever_pay(j),
                 c.get("commitment"),
                 (j.get("descriptionPlain") or "") + "\n" + lists,
                 based=[j.get("country") or "", c.get("department") or ""],
@@ -280,7 +340,7 @@ def _workable(s: str) -> list[Job]:
                 "workable",
                 s,
                 j["title"],
-                f"{j.get('city')}, {j.get('country')}" + (" (Remote)" if j.get("telecommuting") else ""),
+                where([j.get("city"), j.get("country")], "Remote" if j.get("telecommuting") else ""),
                 j.get("published_on"),
                 j.get("url"),
                 employment=j.get("employment_type"),
@@ -317,14 +377,13 @@ def _pinpoint(s: str) -> list[Job]:
     for j in d.get("data", []):
         comp = ""
         if j.get("compensation_minimum"):
-            comp = f"{j.get('compensation_minimum')}-{j.get('compensation_maximum')} {j.get('compensation_currency') or ''}"
-        loc = (j.get("location") or {}).get("name", "")
+            comp = pay_text(j["compensation_minimum"], j.get("compensation_maximum"), j.get("compensation_currency"))
         out.append(
             job(
                 "pinpoint",
                 s,
                 j.get("title"),
-                f"{loc} ({j.get('workplace_type')})",
+                where([(j.get("location") or {}).get("name")], j.get("workplace_type")),
                 "",  # the feed has a closing date (deadline_at) but no posting date
                 j.get("url"),
                 comp,
@@ -353,7 +412,7 @@ def _smartrecruiters(s: str) -> list[Job]:
                 "smartrecruiters",
                 s,
                 j.get("name"),
-                f"{loc.get('city')}, {loc.get('country')}" + (" (Remote)" if loc.get("remote") else ""),
+                where([loc.get("city"), loc.get("country")], "Remote" if loc.get("remote") else ""),
                 j.get("releasedDate"),
                 detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{s}/{j.get('id')}",
                 employment=(j.get("typeOfEmployment") or {}).get("label"),
@@ -382,8 +441,7 @@ def _workday(s: str) -> list[Job]:
                 "workday",
                 tenant,
                 j["title"],
-                (d.get("location") or j.get("locationsText", ""))
-                + (f" ({d['remoteType']})" if d.get("remoteType") else ""),
+                where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
                 workday_date(j.get("postedOn")),
                 d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
                 employment=d.get("timeType") or j.get("timeType"),
@@ -399,7 +457,8 @@ def _teamtailor(s: str) -> list[Job]:
     body = must(f"https://{s}.teamtailor.com/jobs.rss")
     try:
         for it in ElementTree.fromstring(body or "").iter("item"):  # noqa: S314 - see the import
-            loc = " ".join(x.text or "" for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus")))
+            parts = [x.text for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus"))]
+            loc = " ".join(p.strip() for p in parts if p and p.strip())
             out.append(
                 job(
                     "teamtailor",
@@ -480,7 +539,7 @@ def _breezy(s: str) -> list[Job]:
                 "breezy",
                 s,
                 j.get("name"),
-                f"{loc.get('name', '')}" + (" (Remote)" if loc.get("is_remote") else ""),
+                where([loc.get("name")], "Remote" if loc.get("is_remote") else ""),
                 j.get("published_date"),
                 j.get("url"),
                 (j.get("salary") or ""),
@@ -572,7 +631,7 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
     pay = ""
     if isinstance(value, dict) and (value.get("minValue") or value.get("value")):
         lo, hi = value.get("minValue") or value.get("value"), value.get("maxValue") or ""
-        pay = f"{lo}-{hi} {salary.get('currency', '')}".strip("- ")
+        pay = pay_text(lo, hi, salary.get("currency"))
     kind = p.get("employmentType")
     return job(
         "careers",
@@ -622,7 +681,7 @@ def himalayas(q: str, page: int) -> list[Job]:
             ", ".join(j.get("locationRestrictions") or []) or "Worldwide",
             epoch(j.get("pubDate")),
             j.get("applicationLink") or j.get("guid"),
-            f"{j.get('minSalary')}-{j.get('maxSalary')} {j.get('currency') or ''}" if j.get("minSalary") else "",
+            pay_text(j["minSalary"], j.get("maxSalary"), j.get("currency")) if j.get("minSalary") else "",
             j.get("employmentType"),
             j.get("description"),
         )
@@ -645,9 +704,7 @@ def jobicy(tag: str) -> list[Job]:
             j.get("jobGeo"),
             j.get("pubDate"),
             j["url"],
-            f"{j.get('salaryMin', '')}-{j.get('salaryMax', '')} {j.get('salaryCurrency', '')}"
-            if j.get("salaryMin")
-            else "",
+            pay_text(j["salaryMin"], j.get("salaryMax"), j.get("salaryCurrency")) if j.get("salaryMin") else "",
             j.get("jobType"),
             j.get("jobDescription"),
         )
@@ -706,7 +763,7 @@ def remoteok(_: object) -> list[Job]:
             j.get("location") or "Worldwide",
             j.get("date"),
             j.get("url"),
-            f"{j.get('salary_min')}-{j.get('salary_max')} USD" if j.get("salary_min") else "",
+            pay_text(j["salary_min"], j.get("salary_max"), "USD") if j.get("salary_min") else "",
             "",
             (j.get("description") or "") + " " + " ".join(j.get("tags") or []),
         )
@@ -726,7 +783,7 @@ def arbeitnow(_: object) -> list[Job]:
                         "arbeitnow",
                         j.get("company_name"),
                         j.get("title"),
-                        f"{j.get('location')} (Remote)",
+                        where([j.get("location")], "Remote"),
                         epoch(j.get("created_at")),
                         j.get("url"),
                         employment=", ".join(j.get("job_types") or []),
@@ -791,7 +848,11 @@ def workable_search(q: str) -> list[Job]:
                     "workable-search",
                     (j.get("company") or {}).get("title"),
                     j.get("title"),
-                    f"{j.get('locations')} ({j.get('workplace')})",
+                    where(
+                        j["locations"] if isinstance(j.get("locations"), list) else [j.get("locations")],
+                        j.get("workplace"),
+                        "; ",
+                    ),
                     j.get("created"),
                     j.get("url"),
                     employment=j.get("employmentType"),

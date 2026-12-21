@@ -7,7 +7,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect
+from rolecrawl import collect, gate
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -404,8 +404,7 @@ class BoardReaders(unittest.TestCase):
         )
 
 
-# What each reader made of BOARDS on the code as it was before board() was split: a lever salaryRange
-# table comes through as its Python text, and a Teamtailor RFC 822 date is cut to ten characters.
+# What each reader makes of BOARDS: the listings every reader gives, pinned when board() was split.
 BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
     "greenhouse": [
         {
@@ -415,7 +414,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "loc": "London",
             "date": "2026-12-01",
             "url": "https://example.com/gh/1",
-            "pay": "60000-80000 GBP (UK); 1-2  ()",
+            "pay": "60000-80000 GBP (UK); 1-2",
             "employment": "",
             "text": "Build & ship",
             "based": "London, UK",
@@ -438,7 +437,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "ashby",
             "co": "acme",
             "title": "Frontend Engineer",
-            "loc": "Berlin; Paris;  (Hybrid)",
+            "loc": "Berlin; Paris (Hybrid)",
             "date": "2026-11-30",
             "url": "https://example.com/a/1",
             "pay": "€70K – €90K",
@@ -455,7 +454,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "loc": "Dublin, Cork (remote)",
             "date": "2025-12-01",
             "url": "https://example.com/l/1",
-            "pay": "{'min': 1}",
+            "pay": "1",
             "employment": "Full-time",
             "text": "About us\nYou Care",
             "based": "Ireland; Web",
@@ -464,8 +463,8 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "lever",
             "co": "acme",
             "title": "Web Developer",
-            "loc": " (None)",
-            "date": "1970-01-01",
+            "loc": "",
+            "date": "",
             "url": "https://example.com/l/2",
             "pay": "",
             "employment": "",
@@ -490,7 +489,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "workable",
             "co": "acme",
             "title": "Web Developer",
-            "loc": "None, None",
+            "loc": "",
             "date": "",
             "url": "https://example.com/w/2",
             "pay": "",
@@ -530,7 +529,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "pinpoint",
             "co": "acme",
             "title": "Web Developer",
-            "loc": " (None)",
+            "loc": "",
             "date": "",
             "url": "https://example.com/p/2",
             "pay": "",
@@ -556,7 +555,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "smartrecruiters",
             "co": "acme",
             "title": "Web Developer",
-            "loc": "None, None",
+            "loc": "",
             "date": "",
             "url": "https://jobs.smartrecruiters.com/acme/2",
             "pay": "",
@@ -597,7 +596,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "co": "acme",
             "title": "Frontend Engineer",
             "loc": "Oslo Norway hybrid",
-            "date": "Fri, 04 De",
+            "date": "2026-12-04",
             "url": "https://example.com/t/1",
             "pay": "",
             "employment": "",
@@ -714,3 +713,150 @@ class SettingsFirst(unittest.TestCase):
             collect.main()
         self.assertEqual(out.getvalue(), "")
         run.assert_not_called()
+
+
+class LeverPay(unittest.TestCase):
+    """Lever's salaryRange table, as its postings API documents it, becomes pay the pay stage can read."""
+
+    def posting(self, **extra: Any) -> dict[str, Any]:
+        return {"text": "Frontend Engineer", "hostedUrl": "https://example.com/1", **extra}
+
+    def test_a_yearly_salary_range_reads_as_its_low_and_high(self) -> None:
+        salary = {"min": 40000, "max": 60000, "currency": "USD", "interval": "per-year-salary"}
+        job = read("lever", [self.posting(salaryRange=salary)])[0]
+        self.assertEqual(job["pay"], "40000-60000 USD per year")
+        self.assertEqual(gate.pay_range(job, "USD"), (40000, 60000))
+
+    def test_an_hourly_wage_is_never_read_as_a_salary(self) -> None:
+        salary = {"min": 30, "max": 45, "currency": "USD", "interval": "per-hour-wage"}
+        job = read("lever", [self.posting(salaryRange=salary)])[0]
+        self.assertEqual(job["pay"], "30-45 per hour (USD)")
+        self.assertEqual(gate.pay_range(job, "USD"), (None, None))
+
+    def test_a_monthly_salary_in_the_yearly_range_is_never_read_as_a_year(self) -> None:
+        salary = {"min": 15000, "max": 18000, "currency": "CHF", "interval": "per-month-salary"}
+        job = read("lever", [self.posting(salaryRange=salary)])[0]
+        self.assertEqual(job["pay"], "15000-18000 per month (CHF)")
+        self.assertEqual(gate.pay_range(job, "CHF"), (None, None))
+
+    def test_a_range_with_missing_parts_leaves_them_out(self) -> None:
+        job = read("lever", [self.posting(salaryRange={"max": 60000, "currency": "GBP", "min": None})])[0]
+        self.assertEqual(job["pay"], "60000 GBP")
+
+    def test_the_salary_description_is_the_pay_when_there_is_no_range(self) -> None:
+        job = read("lever", [self.posting(salaryDescription="£50,000 to £60,000 plus equity")])[0]
+        self.assertEqual(job["pay"], "£50,000 to £60,000 plus equity")
+
+
+class PostingDates(unittest.TestCase):
+    """Every listing's date is an ISO date, whatever form its source writes it in, or '' when unreadable."""
+
+    def test_an_rfc_822_feed_date_becomes_its_iso_date(self) -> None:
+        self.assertEqual(
+            collect.job("x", "Acme", "Dev", "", "Fri, 04 Dec 2026 23:30:00 -0500", "u")["date"], "2026-12-04"
+        )
+
+    def test_an_iso_date_or_timestamp_keeps_its_calendar_date(self) -> None:
+        for given in ("2026-12-01", "2026-12-01T09:00:00Z", "2026-12-01 08:00:00 UTC"):
+            with self.subTest(given):
+                self.assertEqual(collect.job("x", "Acme", "Dev", "", given, "u")["date"], "2026-12-01")
+
+    def test_an_unreadable_date_is_left_empty_so_the_gate_treats_its_age_as_unknown(self) -> None:
+        for given in ("Posted 3 days ago", "2026-13-45", "Fri, 99 Foo", None):
+            with self.subTest(given):
+                listing = collect.job("x", "Acme", "Dev", "", given, "u")
+                self.assertEqual(listing["date"], "")
+                self.assertIsNone(gate.age_days(listing))
+
+    def test_a_date_too_large_to_read_is_left_empty_and_never_stops_the_source(self) -> None:
+        with mock.patch.object(collect, "parsedate_to_datetime", side_effect=OverflowError("too large")):
+            self.assertEqual(collect.posted_on("Fri, 04 Dec 99999999999 10:00:00 +0000"), "")
+
+    def test_we_work_remotely_pub_dates_are_read_as_iso_dates(self) -> None:
+        rss = (
+            "<rss><channel><item><title>Acme: Frontend Engineer</title>"
+            "<pubDate>Tue, 01 Dec 2026 15:04:05 +0000</pubDate><link>https://example.com/1</link></item>"
+            "</channel></rss>"
+        )
+        with mock.patch.object(collect, "get", return_value=rss):
+            self.assertEqual(collect.wwr(None)[0]["date"], "2026-12-01")
+
+    def test_a_lever_posting_with_no_created_time_has_no_date(self) -> None:
+        posting = {"text": "Frontend Engineer", "hostedUrl": "https://example.com/1"}
+        self.assertEqual(read("lever", [posting])[0]["date"], "")
+
+
+class MissingParts(unittest.TestCase):
+    """A part a source leaves out is left out of the listing, never written as the word None."""
+
+    def test_board_readers_leave_a_missing_place_or_setup_out_of_the_location(self) -> None:
+        cases: list[tuple[str, Any, str]] = [
+            ("workable", {"jobs": [{"title": "Dev", "url": "u"}]}, ""),
+            (
+                "workable",
+                {"jobs": [{"title": "Dev", "url": "u", "country": "Spain", "telecommuting": True}]},
+                "Spain (Remote)",
+            ),
+            ("lever", [{"text": "Dev", "hostedUrl": "u"}], ""),
+            ("lever", [{"text": "Dev", "hostedUrl": "u", "workplaceType": "remote"}], "(remote)"),
+            ("pinpoint", {"data": [{"title": "Dev", "url": "u", "location": {"name": None}}]}, ""),
+            (
+                "ashby",
+                {"jobs": [{"title": "Dev", "jobUrl": "u", "location": "Remote", "secondaryLocations": [{}]}]},
+                "Remote",
+            ),
+            ("breezy", [{"name": "Dev", "url": "u", "location": {"name": None, "is_remote": True}}], "(Remote)"),
+        ]
+        for ats, payload, loc in cases:
+            with self.subTest(ats, loc=loc):
+                self.assertEqual(read(ats, payload)[0]["loc"], loc)
+
+    def test_smartrecruiters_leaves_a_missing_city_out_of_the_location(self) -> None:
+        listings = {"content": [{"name": "Frontend Engineer", "id": "1", "location": {"country": "es"}}]}
+        with mock.patch.object(collect, "get_json", return_value={}):
+            self.assertEqual(read("smartrecruiters", listings)[0]["loc"], "es")
+
+    def test_a_place_that_contains_the_letters_none_is_kept_as_it_is(self) -> None:
+        payload = {"jobs": [{"title": "Dev", "url": "u", "city": "Nonesuch", "country": "United Kingdom"}]}
+        self.assertEqual(read("workable", payload)[0]["loc"], "Nonesuch, United Kingdom")
+
+    def test_a_pay_range_with_a_missing_currency_or_end_leaves_it_out(self) -> None:
+        greenhouse = {
+            "jobs": [
+                {
+                    "title": "Dev",
+                    "absolute_url": "u",
+                    "pay_input_ranges": [{"min_cents": 6000000, "max_cents": 8000000}],
+                }
+            ]
+        }
+        self.assertEqual(read("greenhouse", greenhouse)[0]["pay"], "60000-80000")
+        pinpoint = {
+            "data": [{"title": "Dev", "url": "u", "compensation_minimum": 50000, "compensation_currency": "GBP"}]
+        }
+        self.assertEqual(read("pinpoint", pinpoint)[0]["pay"], "50000 GBP")
+
+    def test_feeds_leave_missing_pay_and_places_out(self) -> None:
+        with mock.patch.object(collect, "get_json", return_value={"jobs": [{"title": "Dev", "minSalary": 50000}]}):
+            self.assertEqual(collect.himalayas("dev", 1)[0]["pay"], "50000")
+        with mock.patch.object(
+            collect, "get_json", return_value=[{"position": "Dev", "url": "u", "salary_min": 50000}]
+        ):
+            self.assertEqual(collect.remoteok(None)[0]["pay"], "50000 USD")
+        jobicy = {"jobs": [{"companyName": "A", "jobTitle": "Dev", "url": "u", "salaryMin": 50000, "salaryMax": None}]}
+        with mock.patch.object(collect, "get_json", return_value=jobicy):
+            self.assertEqual(collect.jobicy("")[0]["pay"], "50000")
+        arbeitnow = {"data": [{"title": "Dev", "url": "u", "remote": True, "location": None}]}
+        with mock.patch.object(collect, "get_json", side_effect=[arbeitnow, {}, {}]):
+            self.assertEqual(collect.arbeitnow(None)[0]["loc"], "(Remote)")
+        workable = {
+            "jobs": [
+                {"title": "Dev", "url": "u", "locations": ["TELECOMMUTE", "United Kingdom"], "workplace": "remote"}
+            ]
+        }
+        with mock.patch.object(collect, "get_json", return_value=workable):
+            self.assertEqual(collect.workable_search("dev")[0]["loc"], "TELECOMMUTE; United Kingdom (remote)")
+
+    def test_a_careers_page_salary_with_no_currency_leaves_it_out(self) -> None:
+        posting = {"title": "Dev", "baseSalary": {"currency": None, "value": {"minValue": 50000, "maxValue": 60000}}}
+        self.assertEqual(collect.posting_job(posting, "https://acme.test/jobs", "Acme")["pay"], "50000-60000")

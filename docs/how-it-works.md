@@ -20,7 +20,7 @@ Its log is `~/.local/state/rolecrawl/logs/discover.log`. A failed sweep never st
 
 Pulls every advert from:
 
-- **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy and Workday. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
+- **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy and Workday. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted.
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
@@ -42,6 +42,10 @@ No crawler sees every job, so the run note's **Coverage** section measures the g
 - **Only seen on job boards (last 30 days):** each company seen only there, with its latest role and the days it's been seen (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
 - **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write. These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([Data sources and terms](../README.md#data-sources-and-terms)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
 - **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle (micro1's is one).
+
+A part a source leaves out, such as a city, a work setup or a currency, is left out of the advert's location and pay. So a remote role with no city reads "(Remote)".
+
+Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note's `posted` stays empty.
 
 Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review.
 
@@ -122,7 +126,7 @@ Claude also rates how well the employer matches your `personal_values`, as a tie
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay.
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Only a yearly Lever range counts as pay, so its hourly or monthly rates are never read as a year's.
 2. The same company's other adverts that state pay.
 3. The market rate for that kind of role, where published salary data covers your country and currency. So far that is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 

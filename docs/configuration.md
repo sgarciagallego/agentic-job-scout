@@ -119,6 +119,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `max_reviews_per_run` | `100` | Reviews in one run, about 5 minutes. Adverts over the cap are reviewed first next time. |
 | `tracker_min_fit` | `Medium` | The lowest skills fit added to the tracker: `High` or `Medium`. |
 | `monthly_budget` | `0` (no limit) | API only: US dollars of Claude use a month at which every call stops. A run that reaches it ends with a message, and calls start again next month. See [Spend](how-it-works.md#spend). |
+| `max_calls_per_day` | `400` | Calls to Claude in one day, on either backend, at which every call stops until midnight, local time. A review, a light research, each of a deep research's two steps and each part of a draft count one each. A full run makes about 110, and a draft at most 14. `0` means no limit. `./rolecrawl init` asks for it, as the right number depends on your Claude plan and your other use of it. See [Spend](how-it-works.md#spend). |
 
 ## Company research
 

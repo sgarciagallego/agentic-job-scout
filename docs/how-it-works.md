@@ -160,7 +160,7 @@ The role is always added. Where a run would have left it out, its `Index` note's
 
 After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
-An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. On the `api` backend, `monthly_budget` still applies to every call. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
+An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and on the `api` backend `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
 
 ### From the board
 
@@ -175,7 +175,7 @@ Each move is one write, through the same rule as every other status change: only
 
 The card is never deleted or moved, so what you typed stays where you typed it. Added is no column, so the card leaves the board. Delete it whenever you like.
 
-When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. When the shared files stay busy, it goes back to To add and is tried again at the next look. Each try can repeat Claude's review and research, so the third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts.
+When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. Each try can repeat Claude's review and research, so the third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts.
 
 ## Role folders
 
@@ -327,6 +327,7 @@ A run and the watcher are separate programs, and both save some of the same file
 - A program that finds the lock taken tries again for up to a minute. Then that step stops with a message to try again in a minute. Nothing is half written.
 - Two saves only keep a copy to save time: robots.txt and salary figures. When the lock stays busy, the work carries on without that copy.
 - An answer from Claude is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
+- A call to Claude goes ahead when the lock stays busy while it is counted, and is added to the next count. After three such calls, calls stop until one is counted.
 - If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on.
 - Threads inside one program take turns too, so drafts the watcher writes at the same time never clash.
 
@@ -334,7 +335,7 @@ The lock covers these:
 
 | What | Where |
 |---|---|
-| The adverts already seen, their fingerprints, each site's robots.txt and the month's API use | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
+| The adverts already seen, their fingerprints, each site's robots.txt, the month's API use and the day's count of calls | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
 | The job boards your runs found, and published salary figures | `companies.json`, `market_pay.json` in your data folder |
 | Claude's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
 | The status note | `Status.md` beside the tracker |
@@ -344,12 +345,28 @@ The lock works between programs on one computer. Keep the state folder on a loca
 
 ## Spend
 
-On the `api` backend, every answer's token counts are priced from `data/models.toml`. They're added to `usage.json`, in your state folder, by month. Two things stop a run cleanly, instead of failing one advert at a time:
+On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter, a CV and a coverage reading each count one. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
+A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
+
+- A run that reaches it while reviewing stops with the message, as below.
+- A run that reaches it during company research has already reviewed every advert. It finishes, and writes the new roles without research. Its log says the research stopped. Each role is researched in depth when you draft it.
+- The watcher puts the card back and pauses drafting and adding until midnight, with one alert. A watcher started at the limit waits until midnight too, with no alert. Raise the limit, and it starts again at its next look.
+- `rolecrawl add` lists the remaining links as `skipped`.
+
+A full run makes about 110 calls, and a draft at most 14, so the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.
+
+If the state lock stays busy, a call goes ahead uncounted and is added to the next count. After three such calls, calls stop until one can be counted.
+
+On Claude Code, each research call also stops after 50 turns. That is a brake on a call that loops, well above what a research needs. A research that reaches it fails on its own, like any failed call.
+
+On the `api` backend, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. Three things stop a run cleanly, instead of failing one advert at a time:
+
+- The day's count of calls reaches `max_calls_per_day`, on either backend. Every further call is refused until midnight.
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
 - Anthropic answers that the account is out of credit or over its own spend limit.
 
-A run stopped this way before any role is added remembers nothing as seen. So the next run with credit reviews the same adverts. `Status.md` shows the month's total after each run.
+A run stopped this way before any role is added remembers nothing as seen. So the next run reviews the same adverts. `Status.md` shows the month's total after each run.
 
 The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([Customising](customising.md)).
 

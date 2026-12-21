@@ -95,7 +95,7 @@ def read_toml(path: Path) -> dict[str, Any]:
     try:
         return tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as e:
-        raise SystemExit(f"{path} isn't valid TOML: {e}. Check the quotes, commas and brackets there.") from e
+        raise SystemExit(f"{path} has a mistake in its TOML: {e}. Check the quotes, commas and brackets there.") from e
 
 
 # ✅ A personal value comes from the settings

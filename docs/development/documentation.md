@@ -47,7 +47,7 @@ Write after the GOV.UK content design guidance and style guide, which set plain 
 | No em dashes. Use a colon, a comma, brackets or a new sentence | Project rule, set by the owner. GOV.UK only rules them out in ranges ("use 'to' in date ranges and not hyphens, en rules or em dashes") |
 | Short sections, and tables where the content is a table | Project rule, AGENTS.md |
 
-These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. An accepted design note in `development/decisions/` keeps the wording it was accepted with, so the contraction and sentence tests skip it. Messages a command prints follow them too, as they're changed.
+These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. An accepted design note in `development/decisions/` keeps the wording it was accepted with, so the contraction and sentence tests skip it. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
 
 ## Accessibility
 
@@ -75,6 +75,7 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 |---|---|
 | Every link reaches a file and a heading that exist | `tests/test_documentation.py`, `Links` |
 | British spelling, no em dashes, no negative contractions, and no sentence over 25 words, outside code and quotations | `tests/test_documentation.py`, `Writing` |
+| No negative contractions in the package's messages and templates, and no message that types out `./rolecrawl` | `tests/test_documentation.py`, `Messages` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |

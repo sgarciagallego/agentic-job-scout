@@ -254,7 +254,7 @@ class CannotBeReached(unittest.TestCase):
             self.assertRaises(llm.SignInError) as stop,
         ):
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
-        self.assertIn("isn't installed", str(stop.exception))
+        self.assertIn("is missing where rolecrawl runs", str(stop.exception))
 
 
 class BlockedSites(unittest.TestCase):

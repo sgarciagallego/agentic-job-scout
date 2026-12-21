@@ -87,7 +87,7 @@ def unavailable(message: str) -> UnavailableError | None:
             if backend() == "api"
             else "run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with `claude setup-token`"
         )
-        return SignInError(f"Claude isn't signed in. To fix it, {how}.")
+        return SignInError(f"Claude is signed out. To fix it, {how}.")
     if any(sign in low for sign in AT_LIMIT):
         return LimitError(
             f"Claude's usage limit is reached for now ({message[:120]}). Calls will work again when it resets."
@@ -240,7 +240,7 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
         raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
     except FileNotFoundError:
         raise SignInError(
-            'Claude Code (the `claude` command) isn\'t installed where rolecrawl runs. Install it, or set claude_backend = "api".'
+            'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
         ) from None
     try:
         out = json.loads(r.stdout)
@@ -396,4 +396,4 @@ def research(
             {"role": "assistant", "content": resp.content},
             {"role": "user", "content": "Call the submit tool now with what you found."},
         ]
-    raise ClaudeError("research didn't finish")
+    raise ClaudeError("research stopped before it finished")

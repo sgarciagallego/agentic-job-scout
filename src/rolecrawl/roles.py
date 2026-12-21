@@ -124,7 +124,7 @@ def restore(cfg: Config, name: str) -> Path:
     folder = (exact or hits)[0]
     target = Path(cfg["roles_dir"]) / folder.name
     if target.exists():
-        raise SystemExit(f"{target} already exists, so {folder.name} can't be restored over it.")
+        raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
     index = folder / f"{INDEX}.md"
     # The status first: back on the board as Not applying, it would be archived again within seconds.
     if not set_status(index, "Shortlisted", only_from=frontmatter(index.read_text(), "status")):

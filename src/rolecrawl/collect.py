@@ -750,7 +750,7 @@ def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, 
 def main() -> None:
     ui.parser(
         "Download today's adverts from every job board and feed, and count them. Nothing is reviewed or saved.",
-        ["./rolecrawl collect"],
+        [f"{files.program()} collect"],
     ).parse_args()
     setup_logging()
     ui.say("Reading every job board and feed. This takes a few minutes.")

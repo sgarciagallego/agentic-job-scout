@@ -35,6 +35,8 @@ Use this for a new command or option, and for any change to what a command print
   Source: project rule, AGENTS.md's Conventions; clig.dev, "Return zero exit code on success, non-zero on failure" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **The message says what is wrong, then how to fix it,** in plain words: "The salary must be a whole number, such as 60000."
   Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **No message uses a negative contraction, and every message names the program with `files.program()`,** never `./rolecrawl` typed out. A test checks both.
+  Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/), "avoid negative contractions like 'can't' or 'don't'"; project rule, [Terminal output and prompts](../terminal-output.md#errors-and-exit-codes).
 - [ ] **A new error message a user can meet has its entry in the docs,** in [Running and fixing it](../../operations.md#fixing-it) or the page for its area.
   Source: project rule, [Documentation](../documentation.md#what-every-change-owes).
 

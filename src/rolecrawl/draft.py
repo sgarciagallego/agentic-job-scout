@@ -121,7 +121,9 @@ def guides(cfg: Config) -> str:
     for entry in cfg.get("writing_guides") or []:
         path = Path(entry).expanduser()
         if not path.is_file():
-            raise DraftError(f"writing_guides names {entry}, which isn't a file. Fix or remove it in config.toml.")
+            raise DraftError(
+                f"writing_guides names {entry}, and there's no file there. Fix or remove it in config.toml."
+            )
         parts.append(f'<guide file="{path.name}">\n{path.read_text().strip()}\n</guide>')
     return "\n\n".join(parts)
 
@@ -279,9 +281,9 @@ def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
     bad = []
     for want, answered in answers.items():
         if answered is None:
-            bad.append(f'Coverage check: the check didn\'t say whether it answers something they want most: "{want}"')
+            bad.append(f'Coverage check: the check never said whether it answers something they want most: "{want}"')
         elif answered == "No":
-            bad.append(f'Cover letter: doesn\'t answer something they want most: "{want}"')
+            bad.append(f'Cover letter: leaves something they want most unanswered: "{want}"')
     if found.get("specific") is False:
         bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
     return bad
@@ -308,7 +310,7 @@ def unfilled(cfg: Config, pages: list[Path]) -> list[str]:
         label = "Cover letter" if "Cover letter" in page.name else "CV"
         names = set(re.findall(r'<span class="todo">\[([^\]]+)\]</span>', page.read_text())) - set(known)
         bad += [
-            f'{label}: [{n}] isn\'t filled in. Add {n} = "..." to the file secrets_file names in config.toml.'
+            f'{label}: [{n}] is still empty. Add {n} = "..." to the file secrets_file names in config.toml.'
             for n in sorted(names)
         ]
     return bad
@@ -319,7 +321,7 @@ def said(e: BaseException) -> str:
     if isinstance(e, (DraftError, render.RenderError, llm.ClaudeError, SystemExit)):
         return str(e)
     if isinstance(e, FileNotFoundError) and e.filename:
-        return f"{e.filename} isn't installed or isn't there, and a draft needs it."
+        return f"{e.filename} is missing or not installed, and a draft needs it."
     logger.exception("the draft stopped unexpectedly")
     return "something unexpected went wrong. The log has the details, so this can be reported as a bug."
 
@@ -329,7 +331,7 @@ def preflight(cfg: Config) -> None:
     master_parts(cfg)
     guides(cfg)
     if not Path(cfg["evidence_file"]).is_file():
-        raise DraftError(f"evidence_file in config.toml names {cfg['evidence_file']}, which isn't there.")
+        raise DraftError(f"evidence_file in config.toml names {cfg['evidence_file']}, and there's no file there.")
     try:
         render.browser()
     except render.RenderError as e:
@@ -437,7 +439,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
     if out.reasons:
         kept = body.get(roles.REASONS, "").split(USED)[0].strip()
         used = "\n".join(
-            [USED, "", *[f"- {r}" for r in out.reasons], "", "Drop any that isn't true for you, then edit the letter."]
+            [USED, "", *[f"- {r}" for r in out.reasons], "", "Keep only the ones true for you, then edit the letter."]
         )
         body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
     text = roles.with_sections(top, body)
@@ -550,7 +552,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
 
 
 def main() -> None:
-    ap = ui.parser(__doc__.split("\n\n")[0], ['./rolecrawl draft "Acme"'])
+    ap = ui.parser(__doc__.split("\n\n")[0], [f'{files.program()} draft "Acme"'])
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
     args = ap.parse_args()
     cfg = config()

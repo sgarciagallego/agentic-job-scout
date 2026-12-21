@@ -113,7 +113,7 @@ class NoteProperties(unittest.TestCase):
             "posted: 2026-12-01",
             "# Rare Candy: Frontend Engineer",
             "- **Terms:** No country stated.",
-            "- **Location:** the advert doesn't say which countries it's open to. Confirm before applying.",
+            "- **Location:** the advert never says which countries it's open to. Confirm before applying.",
             "- **Skills (Medium):** React core.",
             "- **Values (Medium):** Matches mentoring.",
         ]:

@@ -7,6 +7,7 @@ enforcer of one of them, so a page can't fall behind the code without a test fai
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib
 import pkgutil
 import re
@@ -173,6 +174,106 @@ class Writing(unittest.TestCase):
         long = " ".join(["word"] * 26) + "."
         sample = f"| {' '.join(['cell'] * 20)} | Short. |\n- An item. {long}\nRun `a very long command with many words in it` now.\n"
         self.assertEqual([words(s) for s in sentences(sample)], [20, 1, 2, 26, 3])
+
+
+class Messages(unittest.TestCase):
+    """What the code shows a person keeps the docs' rules: no negative contractions, and the program named right.
+
+    Messages, --help, log lines, alerts, the notes written into your vault and the templates you fill
+    in all follow GOV.UK as the docs do (docs/development/documentation.md). A message names the
+    program through files.program(), as `./rolecrawl` is wrong for a copy installed with pipx.
+    """
+
+    def test_no_message_uses_a_negative_contraction(self) -> None:
+        for where, line, text in shipped_messages():
+            with self.subTest(where=where, line=line):
+                self.assertEqual(CONTRACTIONS.findall(text), [], "reword it: 'never', 'only', 'cannot' (GOV.UK)")
+
+    def test_no_message_hard_codes_the_clone_launcher(self) -> None:
+        for where, line, text in shipped_messages():
+            with self.subTest(where=where, line=line):
+                self.assertNotRegex(text, LAUNCHER, "name the program with files.program()")
+
+    def test_the_message_check_finds_strings_and_spares_docstrings_and_comments(self) -> None:
+        sample = (
+            '"""A module that doesn\'t matter: ./rolecrawl run."""\n'
+            "def main():\n"
+            '    """Docstrings aren\'t messages."""\n'
+            "    # nor are comments that don't print\n"
+            '    print(f"Can\'t find {path}: run ./rolecrawl init")\n'
+            "    ui.ok(\"It's fine, you'll see\")\n"
+        )
+        found = [t for _, t in message_strings(sample)]
+        self.assertEqual(found, ["Can't find ", ": run ./rolecrawl init", "It's fine, you'll see"])
+        self.assertEqual([CONTRACTIONS.findall(t) for t in found], [["Can't"], [], []])
+        self.assertEqual([bool(LAUNCHER.search(t)) for t in found], [False, True, False])
+        shown = [t for _, t in message_strings(sample, command=True)]
+        self.assertEqual(shown[0], "A module that doesn't matter: ./rolecrawl run.")
+
+    def test_every_exemption_still_matches_a_string_in_the_code(self) -> None:
+        for module, start, _why in MESSAGES_EXEMPT:
+            source = (files.SHIPPED / module).read_text(encoding="utf-8")
+            with self.subTest(module=module, start=start):
+                self.assertTrue(any(exempt(module, t) for _, t in message_strings(source)), "remove the exemption")
+
+
+# The clone's launcher, typed out: right in a clone, wrong for a copy installed with pip or pipx.
+LAUNCHER = re.compile(r"\./rolecrawl\b")
+
+# Strings in the code a person never reads as a message: (module, how the string starts, why).
+MESSAGES_EXEMPT = (
+    ("files.py", "./rolecrawl", "program() itself: the name it gives a clone"),
+    ("verify_claims.py", "haven't|", "NEGATED, a pattern matched against what a CV says, not a message"),
+    ("review.py", "anything that isn't their field", "filled into the review prompt, which is for Claude"),
+)
+
+
+def exempt(module: str, text: str) -> bool:
+    return any(module == m and text.startswith(start) for m, start, _ in MESSAGES_EXEMPT)
+
+
+def message_strings(source: str, command: bool = False) -> list[tuple[int, str]]:
+    """The string literals in a module's code, with their lines: messages, help, log lines and note text.
+
+    Every literal counts, f-strings' fixed parts included, as a test cannot tell a message from other
+    text; the few that are not messages are exempted by name. Docstrings and comments are left out,
+    as the docs standard lets them say ./rolecrawl. A command's module docstring is its --help
+    description, so with `command` its first paragraph counts too.
+    """
+    tree = ast.parse(source)
+    docs = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    found = [
+        (n.lineno, n.col_offset, n.value)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs
+    ]
+    out = [(line, text) for line, _, text in sorted(found)]
+    if command and (doc := ast.get_docstring(tree, clean=False)):
+        out.insert(0, (1, doc.split("\n\n")[0]))
+    return out
+
+
+def shipped_messages() -> list[tuple[str, int, str]]:
+    """Every message in the package, and every template you fill in, as (where, line, text)."""
+    from rolecrawl import cli
+
+    commands = {f"{module}.py" for module, _, _ in cli.COMMANDS.values()}
+    out = []
+    for path in sorted(files.SHIPPED.glob("*.py")):
+        found = message_strings(path.read_text(encoding="utf-8"), command=path.name in commands)
+        out += [(path.name, line, text) for line, text in found if not exempt(path.name, text)]
+    for path in sorted((files.SHIPPED / "templates").glob("*")):
+        if path.suffix in (".md", ".html"):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            out += [(f"templates/{path.name}", n, text) for n, text in enumerate(lines, 1)]
+    return out
 
 
 class Kinds(unittest.TestCase):

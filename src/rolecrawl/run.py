@@ -159,13 +159,13 @@ def network_problem(patient: bool) -> str:
     host = NETWORK_PROBE[0]
     fix = "Check your network connection, then run again. Nothing was changed."
     if not patient:
-        return f"No network: {host} didn't answer. {fix}"
+        return f"No network: {host} gave no answer. {fix}"
     if no_connection_to_wait_for():
-        return f"No network: {host} didn't answer, and this computer has no network connection to wait for. {fix}"
-    log.info("waiting up to %d minutes for the network: %s doesn't answer yet", NETWORK_WAIT_SECONDS // 60, host)
+        return f"No network: {host} gave no answer, and this computer has no network connection to wait for. {fix}"
+    log.info("waiting up to %d minutes for the network: %s gives no answer yet", NETWORK_WAIT_SECONDS // 60, host)
     if wait_for_network():
         return ""
-    return f"No network after {NETWORK_WAIT_SECONDS // 60} minutes: {host} didn't answer. {fix}"
+    return f"No network after {NETWORK_WAIT_SECONDS // 60} minutes: {host} gave no answer. {fix}"
 
 
 def watchlist_boards(cfg: Config) -> list[dict[str, str]]:
@@ -247,9 +247,7 @@ def log_without_reasons(jobs: list[Job], closed: bool) -> None:
     verdicts = REVIEWS / f"{today()}_reviewed.json"
     for j in jobs:
         if closed:
-            log.info(
-                "left out after research: %s, %s: it doesn't hire where you live (%s)", j["co"], j["title"], verdicts
-            )
+            log.info("left out after research: %s, %s: closed to where you live (%s)", j["co"], j["title"], verdicts)
         else:
             log.error("review failed for %s, %s: the reason is in %s", j["co"], j["title"], verdicts)
 
@@ -259,7 +257,7 @@ def unfilled_evidence(cfg: Config) -> list[str]:
     evidence = Path(cfg["evidence_file"])
     if not evidence.is_file():
         sys.exit(
-            f"evidence_file in config.toml names {evidence}, which isn't there. ./rolecrawl init creates one to fill in."
+            f"evidence_file in config.toml names {evidence}, and there's no file there. {files.program()} init creates one to fill in."
         )
     template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text()))
     return sorted(p for p in template if p in evidence.read_text())
@@ -299,26 +297,26 @@ def report_stop(why: str) -> None:
         alerts.send(cfg, "rolecrawl: the run stopped", why.splitlines()[0])
         alerts.heartbeat(cfg, ok=False, detail=why)
     except ConfigError as e:  # the settings themselves are wrong: name them, never the values they quote
-        log.error("couldn't report that the run stopped: %s", e.summary)
+        log.error("could not report that the run stopped: %s", e.summary)
     except (Exception, SystemExit):
-        log.exception("couldn't report that the run stopped")
+        log.exception("could not report that the run stopped")
 
 
 def run() -> None:
     ap = ui.parser(
         __doc__.splitlines()[0],
         [
-            "./rolecrawl run",
-            "./rolecrawl run --no-discover --limit 10",
-            "./rolecrawl run --no-review          # what Claude would review, without asking it",
+            f"{files.program()} run",
+            f"{files.program()} run --no-discover --limit 10",
+            f"{files.program()} run --no-review          # what Claude would review, without asking it",
         ],
     )
-    ap.add_argument("--dry-run", action="store_true", help="don't write notes or remember listings")
+    ap.add_argument("--dry-run", action="store_true", help="write no notes and remember no listings")
     ap.add_argument("--no-review", action="store_true", help="stop after the gate")
     ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
     ap.add_argument("--limit", type=int, help="review at most this many listings")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
-    ap.add_argument("--no-discover", action="store_true", help="don't look for new companies this time")
+    ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
     args = ap.parse_args()
     setup_logging()
     cfg, t0 = config(), time.time()
@@ -328,7 +326,7 @@ def run() -> None:
         # Unmoved notes are invisible to the pipeline, so a run would add every one of those roles again.
         sys.exit(
             f"{len(flat)} role notes in {cfg['roles_dir']} use the older one-file layout. Move them into "
-            "folders first: ./rolecrawl migrate (to preview), then add --apply. Nothing was changed."
+            f"folders first: {files.program()} migrate (to preview), then add --apply. Nothing was changed."
         )
 
     if not args.no_review and (left := unfilled_evidence(cfg)) and len(left) >= 3:

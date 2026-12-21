@@ -264,3 +264,39 @@ class CommandName(unittest.TestCase):
             cli.main(["calibrate"])
         # Both the usage line and every message after the command starts.
         self.assertEqual(seen, [("rolecrawl calibrate", "rolecrawl")])
+
+    def test_python_dash_m_names_an_installed_copy_without_the_dot_slash(self) -> None:
+        # As the systemd timer and a cron line start it: there is no launcher beside an installed package.
+        import tempfile
+
+        clean = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"}
+        with (
+            tempfile.TemporaryDirectory() as site,
+            mock.patch.object(files, "ROOT", Path(site)),
+            mock.patch("sys.argv", [f"{site}/rolecrawl/__main__.py"]),
+            mock.patch.dict(os.environ, clean, clear=True),
+        ):
+            self.assertEqual(files.program(), "rolecrawl")
+
+    def test_the_command_list_and_a_command_help_show_examples_as_you_type_them(self) -> None:
+        from rolecrawl import cli, relocate, restructure
+
+        for typed in ("rolecrawl", "./rolecrawl"):
+            listing, helped = io.StringIO(), io.StringIO()
+            with (
+                self.subTest(typed),
+                mock.patch.dict(os.environ, {"ROLECRAWL_PROGRAM": typed, "NO_COLOR": "1"}),
+                mock.patch.object(relocate, "pending", return_value=False),
+                mock.patch.object(restructure, "pending_now", return_value=False),
+                mock.patch("sys.argv", ["rolecrawl"]),
+            ):
+                with contextlib.redirect_stdout(listing):
+                    cli.main([])
+                with contextlib.redirect_stdout(helped), self.assertRaises(SystemExit):
+                    cli.main(["check", "--help"])
+            self.assertIn(
+                f'  check      check an application\'s CV and cover letter: {typed} check "Acme"', listing.getvalue()
+            )
+            self.assertIn(f'  {typed} check "Acme"', helped.getvalue())
+            if typed == "rolecrawl":
+                self.assertNotIn("./rolecrawl", listing.getvalue() + helped.getvalue())

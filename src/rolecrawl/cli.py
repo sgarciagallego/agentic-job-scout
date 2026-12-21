@@ -13,19 +13,19 @@ from pathlib import Path
 
 from . import ui
 
-# command: (module, function, what it does)
+# command: (module, function, what it does); {program} is what to type to run rolecrawl
 COMMANDS: dict[str, tuple[str, str, str]] = {
     "init": ("init", "main", "set up, or check an existing setup and move what older versions saved"),
     "run": ("run", "main", "a full run now: discovery first if it's due, then collect, review and publish"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
     "collect": ("collect", "main", "download today's listings and count them, nothing else"),
-    "research": ("research", "main", 'deep company research before drafting: ./rolecrawl research "Acme"'),
-    "draft": ("draft", "main", 'draft and check a role\'s CV and cover letter: ./rolecrawl draft "Acme"'),
+    "research": ("research", "main", 'deep company research before drafting: {program} research "Acme"'),
+    "draft": ("draft", "main", 'draft and check a role\'s CV and cover letter: {program} draft "Acme"'),
     "watch": ("watch", "main", "act when you move a card: draft for Generate, archive for Not applying"),
-    "restore": ("watch", "restore", 'bring an archived role back to the board: ./rolecrawl restore "Acme"'),
-    "check": ("check_docs", "main", 'check an application\'s CV and cover letter: ./rolecrawl check "Acme"'),
-    "claims": ("verify_claims", "main", 'only the claim check: ./rolecrawl claims "Acme"'),
+    "restore": ("watch", "restore", 'bring an archived role back to the board: {program} restore "Acme"'),
+    "check": ("check_docs", "main", 'check an application\'s CV and cover letter: {program} check "Acme"'),
+    "claims": ("verify_claims", "main", 'only the claim check: {program} claims "Acme"'),
     "calibrate": ("calibrate", "main", "how Claude's ratings compare with your decisions"),
     "tracker": ("tracker", "main", "rewrite the Obsidian tracker views, CSS snippet and property types"),
     "migrate": ("migrate", "main", "move one-file role notes into folders (--apply to do it)"),
@@ -33,17 +33,10 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 
 
 def program() -> str:
-    """How the user started this: rolecrawl when installed with pip, ./rolecrawl from a clone.
-
-    Both are called rolecrawl, so the clone's launcher is told apart by where it is.
-    """
+    """How the user started this: rolecrawl when installed with pip, ./rolecrawl from a clone (files.program)."""
     from . import files
 
-    if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see run)
-        return known
-    started = Path(sys.argv[0])
-    installed = started.name == "rolecrawl" and started.resolve() != (files.ROOT / "rolecrawl").resolve()
-    return "rolecrawl" if installed else "./rolecrawl"
+    return files.program()
 
 
 def version() -> str:
@@ -59,11 +52,11 @@ def version() -> str:
 
 
 def usage() -> str:
-    width = max(map(len, COMMANDS))
+    width, me = max(map(len, COMMANDS)), program()
     rows = "\n".join(
-        f"  {ui.paint(f'{name:<{width}}', ui.BOLD, ui.CYAN)}  {about}" for name, (_, _, about) in COMMANDS.items()
+        f"  {ui.paint(f'{name:<{width}}', ui.BOLD, ui.CYAN)}  {about.format(program=me)}"
+        for name, (_, _, about) in COMMANDS.items()
     )
-    me = program()
     return (
         f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] <command> [options]\n"
         f"       {me} --version\n\n"

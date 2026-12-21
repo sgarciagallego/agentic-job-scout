@@ -58,7 +58,7 @@ def country(cfg: dict[str, Any]) -> dict[str, Any]:
     """The configured country's entry, with its name and the currency in use."""
     name = cfg.get("country") or "United Kingdom"
     if name not in COUNTRIES:
-        raise SystemExit(f"country {name!r} isn't known: use one of {', '.join(COUNTRIES)}")
+        raise SystemExit(f"country {name!r} is unknown: use one of {', '.join(COUNTRIES)}")
     return {"name": name, **COUNTRIES[name], "currency": currency(cfg)}
 
 
@@ -82,7 +82,7 @@ def currency(cfg: dict[str, Any]) -> str:
     """The currency for pay: `currency` if set, otherwise the country's own."""
     code: str = (cfg.get("currency") or COUNTRIES[cfg.get("country") or "United Kingdom"]["currency"]).upper()
     if code not in CURRENCIES:
-        raise SystemExit(f"currency {code!r} isn't known: use one of {', '.join(CURRENCIES)}")
+        raise SystemExit(f"currency {code!r} is unknown: use one of {', '.join(CURRENCIES)}")
     return code
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the pipeline on a schedule: ./rolecrawl schedule
+"""Run the pipeline on a schedule.
 
 Reads `run_days` and `run_times` from config.toml and installs a systemd user timer that
 starts ./rolecrawl run at those times. Each run looks for new companies first when discovery is
@@ -138,7 +138,7 @@ def systemctl(*args: str, quiet: bool = False) -> bool:
     output; a failure is shown as a warning unless `quiet`, for a step that may fail harmlessly."""
     r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, check=False)
     if r.returncode and not quiet:
-        ui.warn(f"systemctl {' '.join(args)} didn't work", r.stderr.strip()[-200:])
+        ui.warn(f"systemctl {' '.join(args)} failed", r.stderr.strip()[-200:])
     return r.returncode == 0
 
 
@@ -286,7 +286,7 @@ def install(cfg: Config, python: str) -> None:
 def off() -> None:
     systemctl("disable", "--now", TIMER)
     systemctl("disable", "--now", WATCHER, quiet=True)  # not there on an install from before the watcher
-    ui.ok("Scheduled runs and the board watcher are off", "./rolecrawl schedule turns them back on")
+    ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
 
 
 def python_for(cfg: Config) -> str:
@@ -302,9 +302,9 @@ def main() -> None:
     ap = ui.parser(
         __doc__.splitlines()[0],
         [
-            "./rolecrawl schedule          # run every day and watch the board",
-            "./rolecrawl schedule --show",
-            "./rolecrawl schedule --off",
+            f"{files.program()} schedule          # run every day and watch the board",
+            f"{files.program()} schedule --show",
+            f"{files.program()} schedule --off",
         ],
     )
     ap.add_argument("--show", action="store_true", help="say when it would run, change nothing")
@@ -327,10 +327,12 @@ def main() -> None:
             if systemctl("is-active", WATCHER, quiet=True):
                 ui.ok("The board is being watched")
             else:
-                ui.warn("The board isn't being watched", "./rolecrawl schedule starts the watcher")
+                ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
         else:
             when = describe(cfg).split(";")[0]
-            ui.say(f"Not scheduled. ./rolecrawl schedule would run it {when}, and watch the board for cards you move.")
+            ui.say(
+                f"Not scheduled. {files.program()} schedule would run it {when}, and watch the board for cards you move."
+            )
         return
     print(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     python = python_for(cfg)
@@ -341,7 +343,10 @@ def main() -> None:
         sys.exit(0)
     install(cfg, python)
     if when := next_run():
-        ui.ok(f"Next run: {when}", "up to 10 minutes after the time set, so runs don't all start at once")
+        ui.ok(
+            f"Next run: {when}",
+            "up to 10 minutes after the time set, so runs are spread out rather than all starting at once",
+        )
 
 
 def next_run() -> str:

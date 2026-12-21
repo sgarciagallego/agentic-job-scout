@@ -309,3 +309,21 @@ class AgentInstructions(unittest.TestCase):
                 # A function, a setting, or one of the paths config() adds to the settings.
                 with self.subTest(name=span):
                     self.assertIn(span, defined | set(SETTINGS) | set(CFG), "no function, setting or path of that name")
+
+
+class TestNames(unittest.TestCase):
+    """Each test is named after the behaviour it checks, as a sentence (AGENTS.md's Conventions)."""
+
+    def test_every_test_name_is_a_sentence_of_at_least_four_words(self) -> None:
+        import ast
+
+        # Four words is the least a behaviour takes ("no_pay_is_none"); a topic ("golden_cases") is fewer.
+        short = [
+            f"{path.name}: {node.name}"
+            for path in sorted((ROOT / "tests").glob("test_*.py"))
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.FunctionDef)
+            and node.name.startswith("test_")
+            and len(node.name.removeprefix("test_").split("_")) < 4
+        ]
+        self.assertEqual(short, [], "name these after what they check, as a sentence")

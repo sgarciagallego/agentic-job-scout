@@ -12,7 +12,7 @@ from .support import CFG, GOLDEN, listing
 class GoldenGate(unittest.TestCase):
     """Each golden advert passes or drops at the gate as recorded."""
 
-    def test_golden_cases(self) -> None:
+    def test_every_golden_advert_passes_or_drops_as_recorded(self) -> None:
         for case in GOLDEN:
             job = dict(case["job"])
             with self.subTest(f"{job['co']}, {job['title']}"):

@@ -14,7 +14,7 @@ from .support import CFG, EVIDENCE, GOLDEN
 class GoldenReview(unittest.TestCase):
     """Claude's include or exclude on each golden case with an expected verdict."""
 
-    def test_golden_reviews(self) -> None:
+    def test_claude_includes_or_excludes_each_golden_advert_as_recorded(self) -> None:
         from rolecrawl.review import review
 
         # The fictional user's evidence, never yours: a test may not read your own settings or files.

@@ -123,7 +123,7 @@ class DirectPostings(unittest.TestCase):
         self.assertTrue(direct.same_role(a, listing(co="acme", title="Senior Frontend Engineer")))
         self.assertFalse(direct.same_role(a, listing(co="acme", title="Backend Engineer")))
 
-    def test_careers_page_jobposting(self) -> None:
+    def test_a_careers_page_jobposting_becomes_a_listing(self) -> None:
         from unittest import mock
 
         from rolecrawl import collect

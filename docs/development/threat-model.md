@@ -170,12 +170,12 @@ A run and the watcher are separate processes. Several files are read, changed an
 | Mitigation today | Where |
 |---|---|
 | A crash cannot leave a half-written state file | `common.save_state` writes a temporary file, then renames it |
-
-Gap: no lock between processes. A write between another process's read and write is lost.
+| One lock between processes, held only while files are read and written, and released by the system if a process ends | `common.locked`, on `state.lock` in the state folder |
+| Each shared state file is read, changed and written under that lock | `common.update_state`, for the files in `common.SHARED_STATE` |
 
 ## What adding an advert by hand adds
 
-[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull request A built the public-address rule and the 50 MB limit. The rest are not in the code yet.
+[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. The rest are not in the code yet.
 
 | New threat | Proposed mitigation |
 |---|---|
@@ -193,7 +193,6 @@ Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-
 
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|
-| No lock between processes | Lost writes to state | `common.save_state`'s callers | Planned: B |
 | `draft.brief` builds its advert block by hand | Prompt injection | `draft.brief` | Planned: E |
 | `llm.BLOCKED` leaves out Levels.fyi, which the README says research is blocked from | A site whose terms ban bots | `llm.BLOCKED` | Planned: D |
 | Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Open: the follow-up round |

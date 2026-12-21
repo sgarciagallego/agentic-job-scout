@@ -46,6 +46,16 @@ For a source not listed here, look for an `llms.txt`, a `.md` or `.md.txt` form 
 | zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
 | RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-21 |
 
+## The vault and sync tools
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| Obsidian help, how Obsidian stores data | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/How%20Obsidian%20stores%20data.md> | <https://obsidian.md/help/Files+and+folders/How+Obsidian+stores+data> | 2026-12-21 |
+| Syncthing, understanding synchronisation | <https://raw.githubusercontent.com/syncthing/docs/main/users/syncing.rst> | <https://docs.syncthing.net/users/syncing.html> | 2026-12-21 |
+| Self-hosted LiveSync, settings | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/settings.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/settings.md> | 2026-12-21 |
+| Self-hosted LiveSync, Hidden File Sync | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/tips/hidden-file-sync.md> | 2026-12-21 |
+| Python, `os.replace` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/os.rst> | <https://docs.python.org/3/library/os.html#os.replace> | 2026-12-21 |
+
 ## Writing and documentation
 
 | Source | Readable form | Ordinary page | Read |

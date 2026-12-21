@@ -474,13 +474,14 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
     return out
 
 
-def set_status(index: Path, new: str, only_from: str | None = None) -> bool:
-    """Set a role's status, reading the note again first. With `only_from`, only when it still has that status.
+def set_status(index: Path, new: str, only_from: str) -> bool:
+    """Set a role's status only if it still has the status `only_from`, reading the note again first.
 
-    You may have moved the card since the work started, so your move wins.
+    You may have moved the card since the work started, so your move wins. Every status change
+    goes through here: a test checks that nothing else writes `status`.
     """
     text = index.read_text()
-    if only_from is not None and frontmatter(text, "status") != only_from:
+    if frontmatter(text, "status") != only_from:
         return False
     index.write_text(set_field(text, "status", new))
     return True
@@ -526,7 +527,8 @@ def main() -> None:
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
     ui.say(f"Drafting {folder.name}. This takes a few minutes.")
-    set_status(index, "Drafting")
+    if not set_status(index, "Drafting", only_from=frontmatter(index.read_text(), "status")):
+        sys.exit(f"{folder.name} changed while the draft was starting. Run the command again.")
     out = generate(cfg, folder)
     if out.paused:
         sys.exit(f"No draft was written: {out.paused}")

@@ -260,7 +260,8 @@ def deep(name: str) -> Path:
     write_if_changed(
         application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
     )
-    write_if_changed(note, set_field(index, "research", True))
+    # Read again: research can take 15 minutes, and you may have moved the card or edited the note meanwhile.
+    write_if_changed(note, set_field(note.read_text(), "research", True))
     return application
 
 

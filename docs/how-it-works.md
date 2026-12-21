@@ -172,7 +172,7 @@ The same advert can appear more than once in a run with slightly different text,
 ## Company research
 
 - **Light (automatic):** each role a run adds gets its `Company` note: mission, values, culture, benefits, what employees say on Hacker News, Reddit and blogs, certifications such as B Corp (checked against the B Lab directory), news from the last year, red flags and where the employer hires. Every point has a source. It also rates the employer against your `personal_values`. Up to `max_research_per_run` roles a day, within `research_minutes`. The research runs before the notes are saved, so each one is written once: a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` rewrites the role's `Company` note in more depth and fills its `Application` note:
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` rewrites the role's `Company` note in more depth and fills its `Application` note. It can take up to 15 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property, so a card you moved or a note you edited meanwhile stays as you left it:
 
   | Section | What it gives you |
   |---|---|
@@ -203,7 +203,7 @@ Claude gets web search and page fetching only, with no files, commands or MCP se
 Four rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
-- A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays.
+- A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
 - Each card is handled on its own. A note that can't be read is reported once and skipped, and the container's health check fails while any card is being skipped.
 

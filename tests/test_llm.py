@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
 from typing import Any, ClassVar
 
@@ -69,7 +70,10 @@ class ClaudeBackends(unittest.TestCase):
             repo, bin_dir = Path(tmp, "repo"), Path(tmp, "bin")
             repo.mkdir()
             bin_dir.mkdir()
-            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            # Without git's own variables: a commit hook sets GIT_DIR and the like for the real repository, and
+            # git init would then reinitialise that one (in a worktree, setting core.bare = true in its config).
+            clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean)
             (repo / "dirty.txt").write_text("x")
             fake = bin_dir / "pre-commit"
             fake.write_text(f"#!/bin/sh\ntouch {Path(tmp, 'ran')}\n")

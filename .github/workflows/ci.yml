@@ -82,6 +82,21 @@ jobs:
           print("every shipped file is in the wheel")
           EOF
 
+  locks:
+    name: Hashed requirements
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Every file in requirements/ downloads with --require-hashes for each Python and architecture it
+      # serves, image.txt's arm64 included, so a Dependabot bump that needs a new dependency fails here,
+      # not at the next release.
+      - run: python scripts/lock_requirements.py --check
+
   commits:
     name: Commit messages
     if: github.event_name == 'pull_request'

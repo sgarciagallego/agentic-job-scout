@@ -44,12 +44,12 @@ What keeps the hashes current:
 | Change | Who makes it |
 |---|---|
 | A new version of a pinned package, with its hashes | Dependabot's `pip` updater, one grouped pull request a week |
-| A new dependency that a new version brings in | Nobody automatically: `--require-hashes` fails in CI, and `scripts/lock_requirements.py` adds it |
+| A new dependency that a new version brings in | Nobody automatically: CI's Hashed requirements job (`scripts/lock_requirements.py --check`, every file, image.txt's arm64 included) fails on the pull request, and the script adds it |
 | A new top-level package, or a new Python in the CI matrix | `scripts/lock_requirements.py`, after editing its `LOCKS` table |
 | pip itself, which `actions/setup-python` provides | Not pinned: it comes with the action, which is pinned by SHA |
 | The Debian packages in the image, the Claude Code npm package and its SHA-512s | Not Dependabot: Debian's come with the pinned base image, and the Claude Code version is moved by hand, as the `Dockerfile` says |
 
-Ruff, mypy and coverage stay at the versions Fedora installs, so CI and the hooks agree. Dependabot will now propose newer versions as soon as PyPI has them (after the cooldown); merge one only when Fedora ships it (`dnf info ruff`), or close it.
+Ruff, mypy and coverage stay at the versions Fedora installs, so CI and the hooks agree. Dependabot proposes them in a group of their own (`fedora-tools`), apart from the other packages; merge that pull request only when Fedora ships the versions (`dnf info ruff`), or close it.
 
 **40.** `deploy/compose.yaml` pins `nginx:1.29-alpine` to its digest, `sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de`, read from Docker Hub's registry on 2026-12-21 and checked by hashing the index it returned. A `docker-compose` entry in `dependabot.yml` watches `/deploy`.
 
@@ -67,4 +67,5 @@ Checked against the [dependencies, workflows and releases checklist](../checklis
 - **Builds take a little longer:** arm64 is built under QEMU before the push, and its build is reused by the push.
 - **New file:** `requirements/`, and the image's `.dockerignore` lets `requirements/image.txt` in. No user-facing behaviour changes, and nothing a user runs changes, so no docs outside `docs/development/` change. [Commits, releases and CI](../releases-and-ci.md) gains the requirements files and how to refresh them.
 - **Unverified until CI runs:** every workflow change, Dependabot's handling of the new entries, Trivy scanning an arm64 image on an amd64 runner, and `pip install --no-build-isolation` on each runner's pip. The requirements files themselves were checked locally by installing each into a throwaway folder with `--require-hashes`, for each Python and platform they serve.
-- **For the owner:** whether `requirements/*` joins `ASK_PATHS` in `scripts/check_change.py`, so a hand edit to a lock is Ask tier like the workflows; and GitHub's newer [workflow dependency lockfile](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use), which the secure use reference now calls "the strongest protection available, and supersedes SHA pinning", as a later change.
+- **`requirements/*` is an Ask path** in `scripts/check_change.py`, so a hand edit to a lock is Ask tier like the workflows (the owner's standing rule that the checks only get stricter).
+- **For the owner:** GitHub's newer [workflow dependency lockfile](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use), which the secure use reference now calls "the strongest protection available, and supersedes SHA pinning", as a later change.

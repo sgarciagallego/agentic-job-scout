@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import tomllib
 import unittest
+from pathlib import Path
 
 from rolecrawl import common, files
 
@@ -39,35 +40,74 @@ class Packaging(unittest.TestCase):
         self.assertEqual(missing, [])
 
 
+PIP = re.compile(r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+(?:install|download)\b(.*)")
+
+
 def unchecked_installs(text: str) -> list[str]:
-    """Each pip install in a workflow or the Dockerfile that would fetch a package without checking its hash."""
+    """Each pip install or download in a workflow or the Dockerfile that would fetch a package unchecked."""
     bad = []
     for line in text.splitlines():
-        if "pip install" not in line or line.lstrip().startswith("#"):
+        m = PIP.search(line)
+        if not m or line.lstrip().startswith("#"):
             continue
-        hashed = "--require-hashes" in line and " -r requirements/" in line
-        local = "--no-deps" in line and "--no-build-isolation" in line  # the project itself, its packages hashed
+        rest = m.group(1).replace("\\", " ").split("&&")[0].split()
+        hashed = "--require-hashes" in rest and any(a.startswith("requirements/") for a in rest)
+        targets = [a for a in rest if not a.startswith("-")]
+        local = "--no-deps" in rest and "--no-build-isolation" in rest and targets == ["."]  # the project itself
         if not (hashed or local):
             bad.append(line.strip())
     return bad
+
+
+WORKFLOWS = files.ROOT / ".github" / "workflows"
+
+
+def workflows() -> list[Path]:
+    return sorted(p for p in WORKFLOWS.iterdir() if p.suffix in (".yml", ".yaml"))
+
+
+def run_blocks(text: str) -> list[str]:
+    """Every run: script in a workflow, its continuation lines included."""
+    blocks, lines = [], text.splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*)(?:- )?run:\s*(.*)$", line)
+        if not m:
+            continue
+        indent, block = len(m.group(1)), [m.group(2)]
+        for nxt in lines[i + 1 :]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= indent + (2 if line.lstrip().startswith("- ") else 0):
+                break
+            block.append(nxt)
+        blocks.append("\n".join(block))
+    return blocks
 
 
 class HashedInstalls(unittest.TestCase):
     """Every package CI or the image installs is pinned and hash-checked (docs/development/decisions/0004)."""
 
     def test_every_pip_install_checks_hashes(self) -> None:
-        sources = [*sorted((files.ROOT / ".github/workflows").glob("*.yml")), files.ROOT / "Dockerfile"]
-        for path in sources:
+        for path in [*workflows(), files.ROOT / "Dockerfile"]:
             with self.subTest(path.name):
                 self.assertEqual(unchecked_installs(path.read_text()), [])
 
     def test_the_check_catches_an_unchecked_install(self) -> None:
-        self.assertEqual(
-            unchecked_installs("      - run: pip install ruff==0.17.7"), ["- run: pip install ruff==0.17.7"]
-        )
-        self.assertEqual(
-            unchecked_installs("RUN pip install --no-cache-dir '.[api]'"), ["RUN pip install --no-cache-dir '.[api]'"]
-        )
+        for line in (
+            "      - run: pip install ruff==0.17.7",
+            "RUN pip install --no-cache-dir '.[api]'",
+            "      - run: pip install --no-deps --no-build-isolation requests",
+            "      - run: python -m pip download coverage",
+            "      - run: pip3 install build",
+        ):
+            with self.subTest(line):
+                self.assertEqual(unchecked_installs(line), [line.strip()])
+        self.assertEqual(unchecked_installs("      - run: pip install --no-deps --no-build-isolation ."), [])
+
+    def test_a_build_never_fetches_its_own_tools(self) -> None:
+        for path in workflows():
+            for block in run_blocks(path.read_text()):
+                if re.search(r"python3? -m build\b", block):
+                    with self.subTest(path.name):
+                        self.assertIn("--no-isolation", block)
 
     def test_every_requirement_is_pinned_and_hashed(self) -> None:
         for path in sorted((files.ROOT / "requirements").glob("*.txt")):
@@ -78,3 +118,47 @@ class HashedInstalls(unittest.TestCase):
                 for entry in entries:
                     self.assertRegex(entry, r"^[a-z0-9-]+==\S+")
                     self.assertIn("--hash=sha256:", entry)
+
+
+class PinnedEverywhere(unittest.TestCase):
+    """Workflows, images and Dependabot keep the conventions in releases-and-ci.md's Workflow security."""
+
+    def test_no_expression_is_written_into_a_run_script(self) -> None:
+        for path in workflows():
+            for block in run_blocks(path.read_text()):
+                with self.subTest(path.name):
+                    self.assertNotIn("${{", block)
+
+    def test_the_run_block_reader_sees_an_expression(self) -> None:
+        sample = '      - run: echo "${{ github.event.pull_request.title }}"\n      - run: |\n          echo ok\n'
+        self.assertIn("${{", run_blocks(sample)[0])
+
+    def test_every_image_is_pinned_to_a_digest(self) -> None:
+        compose = (files.ROOT / "deploy" / "compose.yaml").read_text()
+        images = re.findall(r"^\s*image:\s*(\S+)", compose, re.MULTILINE)
+        fixed = [i for i in images if not i.startswith("${")]  # the user's own image, named in .env
+        self.assertTrue(fixed)
+        for image in fixed:
+            self.assertIn("@sha256:", image)
+        for line in (files.ROOT / "Dockerfile").read_text().splitlines():
+            if line.startswith("FROM "):
+                self.assertIn("@sha256:", line)
+
+    def test_dependabot_watches_every_pin_after_a_week(self) -> None:
+        text = (files.ROOT / ".github" / "dependabot.yml").read_text()
+        entries = re.split(r"\n  - package-ecosystem: ", text)[1:]
+        self.assertEqual(sorted(e.split()[0] for e in entries), ["docker", "docker-compose", "github-actions", "pip"])
+        for entry in entries:
+            with self.subTest(entry.split()[0]):
+                self.assertRegex(entry, r"cooldown:\s*\n\s+default-days: 7\b")
+
+    def test_each_architecture_pushed_is_scanned_first(self) -> None:
+        text = (WORKFLOWS / "publish-image.yml").read_text()
+        push = text.index("push: true")
+        pushed = re.search(r"platforms: (\S+)", text[push - 400 : push + 400])
+        assert pushed, "the push step names no platforms"
+        for platform in pushed.group(1).split(","):
+            with self.subTest(platform):
+                loaded = text.index(f"platforms: {platform}\n")
+                scan = text.index("trivy-action", loaded)
+                self.assertLess(scan, push)

@@ -10,12 +10,17 @@ It needs pip, which the system Python may not have, so run it from a throwaway v
 
     python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
     /tmp/lock/bin/python scripts/lock_requirements.py image      # one file
+    python3 scripts/lock_requirements.py --check                  # only check the files as they are (CI)
 
 For each file it takes the top-level packages at the versions the file already pins (so a version
 Dependabot moved stays moved), resolves their dependencies with pip for every Python and platform
 the file serves, and writes each version with the SHA-256 of every one of its files on PyPI, read
 from PyPI's JSON API, as pip-compile --generate-hashes does. It then checks the file by
 downloading it with --require-hashes for each Python and platform.
+
+pip evaluates environment markers against the machine running it, even with --platform, so a
+dependency that only one architecture needs (a platform_machine marker) would be resolved wrongly
+for the other. The script stops when it meets one, rather than write a file that's wrong for arm64.
 """
 
 from __future__ import annotations
@@ -99,6 +104,13 @@ def resolve(reqs: list[str], python: str, arch: str) -> dict[str, str]:
         command += ["--report", str(report), "--target", str(Path(tmp) / "t"), *target(python, arch), *reqs]
         subprocess.run(command, check=True)
         items = json.loads(report.read_text())["install"]
+    for i in items:
+        for dep in i["metadata"].get("requires_dist", []):
+            if "platform_machine" in dep and "extra ==" not in dep:
+                raise SystemExit(
+                    f"{i['metadata']['name']} needs {dep!r} on some architectures only, which pip can't resolve "
+                    "for another machine. Lock this file on each architecture, or pin that dependency by hand."
+                )
     return {canonical(i["metadata"]["name"]): i["metadata"]["version"] for i in items}
 
 
@@ -155,12 +167,16 @@ def check(path: Path, lock: Lock) -> None:
 
 
 def main() -> None:
-    names = sys.argv[1:] or list(LOCKS)
+    args = sys.argv[1:]
+    only_check = "--check" in args
+    names = [a for a in args if a != "--check"] or list(LOCKS)
     if unknown := [n for n in names if n not in LOCKS]:
         raise SystemExit(f"No requirements file called {', '.join(unknown)}. They are: {', '.join(LOCKS)}.")
     for name in names:
-        path = write(name, LOCKS[name])
-        print(f"Wrote {path.relative_to(ROOT)}")
+        path = OUT / f"{name}.txt"
+        if not only_check:
+            write(name, LOCKS[name])
+            print(f"Wrote {path.relative_to(ROOT)}")
         check(path, LOCKS[name])
 
 

@@ -1,6 +1,6 @@
 ---
 name: releases-checklist
-description: Checks a rolecrawl change to dependencies, GitHub workflows, hooks, the container, commit messages or releases. Use when editing pyproject.toml's project table, the Dockerfile, anything in .github/, .pre-commit-config.yaml or .claude/, and before writing a commit message.
+description: Checks a rolecrawl change to dependencies, GitHub workflows, hooks, the container, commit messages or releases. Use when editing pyproject.toml's project table, the Dockerfile, deploy/compose.yaml, requirements/, anything in .github/, .pre-commit-config.yaml or .claude/, and before writing a commit message.
 license: MIT
 ---
 

@@ -20,8 +20,9 @@ updates:
       prefix: ci
       include: scope
   # requirements/*.txt, made by scripts/lock_requirements.py. Dependabot moves a version and rewrites its
-  # hashes; a new version that needs a dependency the file doesn't list fails CI until the script is
-  # run again. Ruff, mypy and coverage follow Fedora's versions: merge their bump once Fedora ships it.
+  # hashes; a new version that needs a dependency the file doesn't list fails CI's Hashed requirements
+  # job until the script is run again. Ruff, mypy and coverage follow Fedora's versions, in a pull
+  # request of their own: merge it once Fedora ships them.
   - package-ecosystem: pip
     directory: /requirements
     schedule:
@@ -29,8 +30,12 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # Fedora's tools apart, so the other packages can be merged while these wait for Fedora.
+      fedora-tools:
+        patterns: ["ruff", "mypy", "coverage"]
       python:
         patterns: ["*"]
+        exclude-patterns: ["ruff", "mypy", "coverage"]
     commit-message:
       prefix: build
       include: scope

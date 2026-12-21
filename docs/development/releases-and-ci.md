@@ -46,7 +46,8 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 |---|---|
 | Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree (`requirements/lint.txt`) |
 | Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
-| Install the wheel | `pip install .`, then the command and every shipped file, from outside the clone |
+| Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`, then the command and every shipped file, from outside the clone |
+| Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python and architecture it serves |
 | Commit messages | Every commit in a pull request |
 
 `.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited: it works out the change's tier and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request can't change the rules it is judged by; only the pull request that adds the script, when the base branch has none, is judged by its own copy.
@@ -70,7 +71,7 @@ Nobody edits them by hand. `scripts/lock_requirements.py` writes them, using onl
 python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
 ```
 
-Dependabot moves a version and its hashes. Run the script again when CI's install fails because a new version needs a package the file doesn't list, or after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions: merge Dependabot's bump of one once Fedora ships it (`dnf info ruff`).
+Dependabot moves a version and its hashes. When a new version needs a package the file doesn't list, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions, and Dependabot proposes them in a pull request of their own: merge it once Fedora ships them (`dnf info ruff`). The script can't lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
 
 ## What a release publishes
 

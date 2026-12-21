@@ -96,7 +96,7 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
         text = p.read_text()
         if frontmatter(text, "status") in SKIP_STATUS:
             continue
-        url = frontmatter(text, "advert")
+        url = frontmatter(text, names.ADVERT.key)
         copies = by_url.get(url) or next((by_id[i] for i in job_ids(url) if i in by_id), [])
         if not copies:
             continue

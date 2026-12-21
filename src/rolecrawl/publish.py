@@ -70,7 +70,7 @@ def known_roles(cfg: Config) -> set[str]:
     for p in roles.index_notes(cfg, archived=True):
         text = p.read_text()
         known.add(key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}))
-        if advert := frontmatter(text, "advert"):
+        if advert := frontmatter(text, names.ADVERT.key):
             known.add(advert)
     return known
 
@@ -85,7 +85,7 @@ def tracked_as(cfg: Config, job: Job, addresses: tuple[str, ...] = ()) -> Path |
     for p in roles.index_notes(cfg, archived=True):
         text = p.read_text()
         if (
-            frontmatter(text, "advert") in wanted
+            frontmatter(text, names.ADVERT.key) in wanted
             or key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}) in wanted
         ):
             return p
@@ -228,7 +228,7 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     props = {
         "company": company_of(job),
         "role": job["title"],
-        "advert": job["url"],
+        names.ADVERT.key: job["url"],
         "source": BY_HAND if job.get("by_hand") else job["src"],
         "location": location_of(job),
         "employment": v.get("employment") or "Not stated",
@@ -535,7 +535,7 @@ def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: s
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         lines["Watcher"] = f"last checked the board at {when}" + (
-            f". {names.WAITING.capitalize()}: {waiting}" if waiting else ""
+            f". {names.WAITING[0].upper()}{names.WAITING[1:]}: {waiting}" if waiting else ""
         )
         if drafting:
             lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."

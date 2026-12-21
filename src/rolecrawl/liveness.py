@@ -82,7 +82,7 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
     for p in roles.index_notes(cfg):
-        if entry := board_of(frontmatter(p.read_text(), "advert")):
+        if entry := board_of(frontmatter(p.read_text(), names.ADVERT.key)):
             out.append(entry)
     return out
 
@@ -97,7 +97,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
         text = p.read_text()
         if frontmatter(text, "status") not in CHECKED:
             continue
-        url = frontmatter(text, "advert")
+        url = frontmatter(text, names.ADVERT.key)
         entry = board_of(url)
         board = f"{entry['ats']}:{entry['slug']}".lower() if entry else None
         ids = job_ids(url)

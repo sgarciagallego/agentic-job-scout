@@ -73,7 +73,7 @@ FORMULAS = {
             flag("advert_changed", "jt-changed", "Advert changed"),
         ]
     ),
-    "advert_link": 'if(note.advert, link(note.advert, "Open advert"), "")',
+    "advert_link": f'if({names.ADVERT.column}, link({names.ADVERT.column}, "Open advert"), "")',
 }
 
 

@@ -193,7 +193,7 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 vault = "~/Notes"
 
 # The tracker's folder inside the vault: Roles/ and Runs/ go in it.
-# tracker_folder = "Job Scout"
+# tracker_folder = "Job search"
 
 # Evidence.md: what Claude checks your skills against.
 evidence_file = "~/Career/Evidence.md"

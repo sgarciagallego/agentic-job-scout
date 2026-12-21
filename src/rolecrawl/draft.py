@@ -25,8 +25,8 @@ the top of the Application note's "Reasons to want this job" for you to check.
 
 from __future__ import annotations
 
-import argparse
 import html
+import logging
 import re
 import shutil
 import sys
@@ -39,6 +39,7 @@ from . import files, llm, render, research, roles, ui
 from .common import Config, config
 from .liveness import frontmatter, set_field
 
+logger = logging.getLogger("draft")
 ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed
 WORDS_A_PAGE = 330  # a one-page letter under a name and contact block, at the master CV's type size
 LETTER_SCHEMA: dict[str, Any] = {
@@ -300,7 +301,8 @@ def said(e: BaseException) -> str:
         return str(e)
     if isinstance(e, FileNotFoundError) and e.filename:
         return f"{e.filename} isn't installed or isn't there, and a draft needs it."
-    return f"something unexpected went wrong ({type(e).__name__}: {e})"
+    logger.exception("the draft stopped unexpectedly")
+    return "something unexpected went wrong. The log has the details, so this can be reported as a bug."
 
 
 def preflight(cfg: Config) -> None:
@@ -516,10 +518,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(
-        description=__doc__.split("\n\n")[0],
-        epilog='example: ./rolecrawl draft "Acme"',
-    )
+    ap = ui.parser(__doc__.split("\n\n")[0], ['./rolecrawl draft "Acme"'])
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
     args = ap.parse_args()
     cfg = config()

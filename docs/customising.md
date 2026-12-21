@@ -32,9 +32,9 @@ The project folder holds only the code and the files that ship with it. Everythi
 | Folder | What's in it | Back it up? |
 |---|---|---|
 | `~/.config/rolecrawl/` | `config.toml`, the API key file, and your copies of shipped files | Yes |
-| `~/.local/share/rolecrawl/` | The boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
+| `~/.local/share/rolecrawl/` | The job boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
 | `~/.local/state/rolecrawl/` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
-| `~/.cache/rolecrawl/` | Each run's raw listings and the downloaded company registry | No: a run fetches them again |
+| `~/.cache/rolecrawl/` | Each run's raw adverts and the downloaded company registry | No: a run fetches them again |
 
 If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead. As the specification says, a relative path in one of these is ignored. The folders are created readable only by you. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 

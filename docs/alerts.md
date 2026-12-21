@@ -1,10 +1,10 @@
 # Alerts
 
-rolecrawl tells you once when something needs you, and never once for each advert or card. [How it works](how-it-works.md#alerts-notifypy) lists what triggers an alert. This page is how to receive them.
+rolecrawl tells you once when something needs you, and never once for each advert or card. [How it works](how-it-works.md#alerts) lists what triggers an alert. This page is how to receive them.
 
 ## Being told when something needs you
 
-`notify_url` is sent one JSON message when something needs you: `{"title": "...", "message": "...", "text": "title: message"}`. What that covers is listed under [Alerts](how-it-works.md#alerts-notifypy).
+`notify_url` is sent one JSON message when something needs you: `{"title": "...", "message": "...", "text": "title: message"}`. What that covers is listed under [Alerts](how-it-works.md#alerts).
 
 | Service | Set `notify_url` to | Notes |
 |---|---|---|

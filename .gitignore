@@ -11,3 +11,8 @@ config.json.*.bak
 build/
 dist/
 *.egg-info/
+
+# coverage.py's data and reports
+.coverage
+.coverage.*
+htmlcov/

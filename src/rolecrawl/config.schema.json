@@ -356,7 +356,7 @@
     "tracker_folder": {
       "type": "string",
       "description": "The tracker's folder inside the vault: Roles/ and Runs/ go in it.",
-      "default": "Job Scout"
+      "default": "Job search"
     },
     "evidence_file": {
       "type": "string",

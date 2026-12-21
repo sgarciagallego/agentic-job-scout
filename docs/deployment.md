@@ -6,9 +6,9 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 ## What you need
 
-| Thing | Why |
+| What | Why |
 |---|---|
-| Docker with Compose | The image carries Python, Chromium (for PDFs), poppler and Node |
+| Docker with Compose, or Podman with `podman compose` | The image carries Python, Chromium (for PDFs), poppler and Node. With Podman, use `podman` and `podman compose` wherever this page says `docker` and `docker compose` |
 | Claude | An Anthropic API key, or a token for your Claude subscription. See [Claude on a server](#claude-on-a-server) |
 | Your vault as real files on the server | rolecrawl reads and writes Markdown files. See [The vault](#the-vault) |
 
@@ -49,8 +49,8 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 | Folder beside `compose.yaml` | In the container | Holds |
 |---|---|---|
 | `config/rolecrawl/` | `/config/rolecrawl/` | `config.toml`, and `secrets.toml` if you use one |
-| `profile/` | `/profile/` (read-only) | Your master CV and its `fonts/`, and anything else your settings point at, such as writing guides |
-| `data/` | `/data/` | Everything rolecrawl saves: boards, verdicts, seen adverts, spend, logs. Back this up |
+| `profile/` | `/profile/` | Your master CV and its `fonts/`, and anything else your settings point at, such as writing guides |
+| `data/` | `/data/` | Everything rolecrawl saves: job boards, verdicts, seen adverts, spend, logs. Back this up |
 | `VAULT_DIR` in `.env` | `/vault/` | The notes |
 | `documents/` | `/documents/` | Drafted documents, if you set `documents_dir = "/documents"`. See [Documents](#documents) |
 | `.env` | environment | Your key or token, time zone and vault path. Private: `chmod 600` |
@@ -94,7 +94,7 @@ Do these in order, so no advert is reviewed twice and two machines never write t
 
 1. On your computer, stop the schedule and the watcher: `./rolecrawl schedule --off`.
 2. Follow the [quick start](#quick-start) on the server as far as building the image, but copy your `config.toml` to `config/rolecrawl/` instead of running the setup, and change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
-3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the boards your runs found and every advert already seen.
+3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen.
 4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
 5. Start the container and check the next scheduled run in `Status.md`, beside the tracker.
 

@@ -35,14 +35,14 @@ class Alerts(unittest.TestCase):
 
     def test_one_message_serves_home_assistant_chat_webhooks_and_ntfy(self) -> None:
         with mock.patch.object(notify, "get", return_value="ok") as post, mock.patch("shutil.which", return_value=None):
-            notify.send(CFG | {"notify_url": "https://example.org/hook"}, "Job search: the run stopped", "No network.")
+            notify.send(CFG | {"notify_url": "https://example.org/hook"}, "rolecrawl: the run stopped", "No network.")
         body = json.loads(post.call_args.kwargs["data"])
         self.assertEqual(
             body,
             {
-                "title": "Job search: the run stopped",
+                "title": "rolecrawl: the run stopped",
                 "message": "No network.",
-                "text": "Job search: the run stopped: No network.",
+                "text": "rolecrawl: the run stopped: No network.",
             },
         )
 
@@ -90,7 +90,7 @@ class StatusNote(unittest.TestCase):
         publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.")
         text = publish.write_status(self.cfg, "2026-12-22 10:05", added=1).read_text()
         self.assertIn("- **Last run:** 2026-12-22 10:05, 1 role added", text)
-        self.assertNotIn("Last attempt", text)
+        self.assertNotIn("- **Last attempt:**", text)
 
     def test_a_first_run_that_stops_says_none_has_finished(self) -> None:
         text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.").read_text()
@@ -116,7 +116,7 @@ class StoppedRuns(unittest.TestCase):
             status = (Path(tmp) / "Status.md").read_text()
             self.assertIn("stopped: no network after 10 minutes", status)
         send.assert_called_once()
-        self.assertEqual(send.call_args.args[1], "Job search: the run stopped")
+        self.assertEqual(send.call_args.args[1], "rolecrawl: the run stopped")
         beat.assert_called_once()
         self.assertFalse(beat.call_args.kwargs["ok"])
 

@@ -13,3 +13,12 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+  # The base image in the Dockerfile, pinned to a digest: Dependabot proposes the new digest when the
+  # image is rebuilt upstream, such as for a security fix.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope

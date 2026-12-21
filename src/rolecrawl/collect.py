@@ -10,11 +10,12 @@ their terms ban automated collection.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 import urllib.parse as up
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from typing import Any
 
@@ -23,9 +24,11 @@ from typing import Any
 from xml.etree import ElementTree
 
 from . import files, places, ui
-from .common import Job, clean, config, get, get_json, load_companies, load_state, save_state
+from .common import Job, clean, config, get, get_json, load_companies, load_state, save_state, setup_logging
 from .settings import matcher
 
+log = logging.getLogger("rolecrawl.collect")
+PROGRESS_EVERY = 15  # seconds between progress lines while reading
 _cfg = config()
 _home = places.country(_cfg)
 _inc, _exc = matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
@@ -731,14 +734,26 @@ def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, 
         except Exception:  # noqa: BLE001 - one bad source never stops the run
             return name(t), [], False
 
+    results: list[tuple[str, list[Job], bool]] = []
+    shown = time.monotonic()
     with ThreadPoolExecutor(24) as ex:
-        results = list(ex.map(run, tasks))
+        for done in as_completed([ex.submit(run, t) for t in tasks]):
+            results.append(done.result())
+            if time.monotonic() - shown >= PROGRESS_EVERY:  # a long silence reads as a hang (clig.dev)
+                shown = time.monotonic()
+                log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{len(tasks):,}")
     health = {n: {"count": len(out), "ok": ok} for n, out, ok in results}
     jobs = [j for _, out, _ in results for j in out]
     return [j for j in jobs if j["url"] and j["title"]], health
 
 
 def main() -> None:
+    ui.parser(
+        "Download today's adverts from every job board and feed, and count them. Nothing is reviewed or saved.",
+        ["./rolecrawl collect"],
+    ).parse_args()
+    setup_logging()
+    ui.say("Reading every job board and feed. This takes a few minutes.")
     jobs, health = collect()
     down = sum(not h["ok"] for h in health.values())
     ui.ok(

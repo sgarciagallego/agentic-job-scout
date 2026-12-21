@@ -81,7 +81,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `salary_floor` | `0` (no floor) | Drops adverts whose stated pay tops out below this, a year, in your currency. Adverts with no pay pass. Foreign pay is converted at rough built-in rates. |
 | `fx_to_usd` | built in | Overrides for those rates, in US dollars per unit: `{ GBP = 1.27 }`. |
 | `employment` | `permanent full-time only` | What employment you accept, in words, for Claude. |
-| `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule a listing out when they're the only ones named. Leave them empty unless the defaults get something wrong. |
+| `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule an advert out when they're the only ones named. Leave them empty unless the defaults get something wrong. |
 
 ## What to search for
 
@@ -109,9 +109,9 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `claude_backend` | `claude-code` | `claude-code` runs `claude -p` on your Claude plan, with no key. `api` uses the Anthropic API with `ANTHROPIC_API_KEY`, billed per token (see the README). |
 | `review_model` | `sonnet` | `sonnet`, `opus`, `haiku` or a full model ID. |
 | `review_effort` | model default | API only: `low`, `medium`, `high`, `xhigh` or `max`. |
-| `max_reviews_per_run` | `100` | Reviews in one run, about 5 minutes. Listings over the cap are reviewed first next time. |
+| `max_reviews_per_run` | `100` | Reviews in one run, about 5 minutes. Adverts over the cap are reviewed first next time. |
 | `tracker_min_fit` | `Medium` | The lowest skills fit added to the tracker: `High` or `Medium`. |
-| `monthly_budget` | `0` (no limit) | API only: US dollars of Claude use a month at which every call stops. A run that reaches it ends with a message, and calls start again next month. See [Spend](how-it-works.md#spend-llmpy). |
+| `monthly_budget` | `0` (no limit) | API only: US dollars of Claude use a month at which every call stops. A run that reaches it ends with a message, and calls start again next month. See [Spend](how-it-works.md#spend). |
 
 ## Company research
 
@@ -185,7 +185,7 @@ watchlist = [
 ]
 ```
 
-A `careers_url` on a supported ATS (Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, Workday) is read as that board. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, the pipeline can't see its jobs.
+A `careers_url` on a supported ATS (Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, Workday) is read as that job board. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, the pipeline can't see its jobs.
 
 `manual_check` lists careers pages the pipeline can't read. The run note links them every day so they're checked on purpose:
 
@@ -201,7 +201,7 @@ manual_check = [
 |---|---|---|
 | `notify_url` | none | A web address that is sent `{"title": "...", "message": "...", "text": "..."}` as JSON when something needs you. It works with Home Assistant webhooks, ntfy and chat webhooks in the Slack style: [recipes](alerts.md). The address is the only secret, so keep `config.toml` private. |
 | `heartbeat_url` | none | A monitoring address fetched after each run that finishes, with `/fail` added after one that stops. With a service such as Healthchecks.io, you're told when the runs themselves stop. |
-| `keep_run_files_days` | `7` | Days to keep each run's raw listings and discards. Claude's verdicts are kept for calibration. |
+| `keep_run_files_days` | `7` | Days to keep each run's raw adverts and discards. Claude's verdicts are kept for calibration. |
 
 ## Updating from an older version
 
@@ -213,7 +213,7 @@ Older versions also used other names: `salary_floor_gbp`, `title_include`, `fron
 
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 
-- `data/companies.json`, inside `src/rolecrawl/`, ships with the code: a starting list of public boards that's the same for everyone. Runs never change it.
-- `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the boards they find for your job titles here, and you can add a board by hand. A board in both is read once.
+- `data/companies.json`, inside `src/rolecrawl/`, ships with the code: a starting list of public job boards that's the same for everyone. Runs never change it.
+- `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.

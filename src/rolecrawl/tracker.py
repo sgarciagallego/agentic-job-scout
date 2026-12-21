@@ -251,6 +251,10 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
 
 
 def main() -> None:
+    ui.parser(
+        "Write the tracker's views, its colours and its property types into your vault, replacing earlier ones.",
+        ["./rolecrawl tracker"],
+    ).parse_args()
     cfg = config()
     vault = Path(cfg["vault"])
     cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
@@ -261,8 +265,8 @@ def main() -> None:
     snippets.mkdir(parents=True, exist_ok=True)
     (snippets / "job-tracker.css").write_text(files.find("templates/job-tracker.css").read_text())
     types_file = vault / ".obsidian" / "types.json"
-    types = json.loads(types_file.read_text()) if types_file.exists() else {"types": {}}
-    types["types"].update(PROPERTY_TYPES)
+    types = json.loads(types_file.read_text()) if types_file.exists() else {}
+    types.setdefault("types", {}).update(PROPERTY_TYPES)
     types_file.write_text(json.dumps(types, indent=2))
     ui.ok("Wrote the tracker views, CSS snippet and property types")
 

@@ -31,7 +31,6 @@ work started from.
 
 from __future__ import annotations
 
-import argparse
 import logging
 import subprocess
 import time
@@ -51,7 +50,10 @@ SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
 )
-PAUSE = 30 * 60  # how long to hold new drafts after Claude couldn't be reached, before trying one again
+PAUSE = 30 * 60
+STATUS_EVERY = (
+    10 * 60
+)  # how often Status.md's Watcher line is refreshed while nothing else changes  # how long to hold new drafts after Claude couldn't be reached, before trying one again
 GENERATE, DRAFTING, NOT_APPLYING = "Generate", "Drafting", "Not applying"
 
 
@@ -68,9 +70,8 @@ class Watcher:
         self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
         self.waiting = ""  # why drafting is paused, for the status note
-        self.shown: tuple[tuple[str, ...], str] | None = (
-            None  # what Status.md last said, so it's written on change only
-        )
+        self.shown: tuple[tuple[str, ...], str] | None = None  # what Status.md last said
+        self.shown_at = 0.0
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting by a watcher that was stopped mid-draft."""
@@ -94,7 +95,7 @@ class Watcher:
                 self.unreadable.discard(roles.name_of(index))
             except FileNotFoundError:
                 continue  # moved or archived since the folder was listed
-            except Exception as e:
+            except Exception:
                 clean = False
                 name = roles.name_of(index)
                 if name not in self.unreadable:
@@ -102,9 +103,9 @@ class Watcher:
                     log.exception("can't act on %s", name)
                     notify.send(
                         self.cfg,
-                        "Job search: a card is being skipped",
-                        f"The watcher can't read {name}/Index.md ({type(e).__name__}). Open the note and check its "
-                        "properties. Every other card is still being handled.",
+                        "rolecrawl: a card is being skipped",
+                        f"rolecrawl can't read the properties of {name}/Index.md. Open the note and check the lines "
+                        "between the --- at the top, the status line above all. Every other card is still being handled.",
                     )
         self.finished()
         if self.runs:
@@ -113,11 +114,15 @@ class Watcher:
         return clean
 
     def show(self) -> None:
-        """Keep Status.md saying what is being drafted, written only when that changes."""
+        """Keep Status.md saying what is being drafted, and that the watcher is alive.
+
+        It's written when what's drafting changes, and otherwise every ten minutes, so a stopped
+        watcher shows as a time that has gone stale, without a write on every look.
+        """
         waiting = self.waiting if time.time() < self.paused_until else ""
         now = (tuple(sorted(self.drafting)), waiting)
-        if now != self.shown:
-            self.shown = now
+        if now != self.shown or time.time() - self.shown_at >= STATUS_EVERY:
+            self.shown, self.shown_at = now, time.time()
             write_watcher_status(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), list(now[0]), waiting)
 
     def card(self, index: Path, now: float) -> None:
@@ -158,15 +163,15 @@ class Watcher:
             del self.drafting[name]
             try:
                 out = future.result()
-            except BaseException as e:
+            except BaseException:
                 log.exception("the draft of %s ended without a result", name)
-                out = draft.Outcome(bad=[f"it ended unexpectedly ({type(e).__name__})"])
+                out = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
             if out.paused:
                 if time.time() >= self.paused_until:  # the first card to hit it: say so once, not once a card
                     log.warning("drafting paused for %d minutes: %s", PAUSE // 60, out.paused)
                     notify.send(
                         self.cfg,
-                        "Job search: drafting is waiting",
+                        "rolecrawl: drafting is waiting",
                         f"{out.paused} Cards in Generate stay there and are drafted once that's fixed.",
                     )
                 self.paused_until = time.time() + PAUSE
@@ -177,7 +182,7 @@ class Watcher:
                 log.warning("draft failed for %s: %s", name, "; ".join(out.bad))
                 notify.send(
                     self.cfg,
-                    "Job search: a draft needs you",
+                    "rolecrawl: a draft needs you",
                     f"{name}: {out.bad[0]} The role's Application note has the rest.",
                 )
 
@@ -217,9 +222,8 @@ class Watcher:
 
 def restore() -> None:
     """./rolecrawl restore "<Company>": bring a role back from Archive/ to the board, as Shortlisted."""
-    ap = argparse.ArgumentParser(
-        description="Bring a role you moved to Not applying back to the board, as Shortlisted.",
-        epilog='example: ./rolecrawl restore "Acme"',
+    ap = ui.parser(
+        "Bring a role you moved to Not applying back to the board, as Shortlisted.", ['./rolecrawl restore "Acme"']
     )
     ap.add_argument("role", help="a company's name, or any unique part of the archived role's folder name")
     args = ap.parse_args()
@@ -233,7 +237,10 @@ def beat() -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = ui.parser(
+        __doc__.splitlines()[0],
+        ["./rolecrawl watch", "./rolecrawl watch --runs       # also start the daily run, where there is no timer"],
+    )
     ap.add_argument("--runs", action="store_true", help="also start the daily run at run_times")
     ap.add_argument("--once", action="store_true", help="look once, wait for the work that starts, then stop")
     args = ap.parse_args()

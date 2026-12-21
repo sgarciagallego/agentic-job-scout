@@ -37,32 +37,75 @@ Merging the release pull request bumps `pyproject.toml` and `.release-please-man
 
 The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI wouldn't run on the release pull request.
 
-## CI
+## CI in detail
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
 
 | Job | Checks |
 |---|---|
 | Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree |
-| Tests | `python -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name |
+| Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
 | Install the wheel | `pip install .`, then the command and every shipped file, from outside the clone |
 | Commit messages | Every commit in a pull request |
 
 When a new Python is released, add it to the matrix and the classifiers together; a test checks they match.
 
-## The container image
+## What a release publishes
 
-`.github/workflows/publish-image.yml` builds the image from the `Dockerfile` when a release is published, and pushes it to GitHub's registry:
+Publishing a GitHub Release starts two workflows:
+
+| Workflow | Publishes |
+|---|---|
+| `publish-package.yml` | The sdist and wheel: attached to the release with a `SHA256SUMS` file, and published to [PyPI](https://pypi.org/p/rolecrawl) with Trusted Publishing, which needs no token and records the build's provenance ([PEP 740](https://peps.python.org/pep-0740/)) |
+| `publish-image.yml` | The container image, to GitHub's registry |
+
+The images:
 
 | Image | For |
 |---|---|
 | `ghcr.io/sgarciagallego/rolecrawl:<version>` | The Anthropic API |
-| `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude subscription: the same image with the Claude Code CLI (`CLAUDE_CODE=1`) |
+| `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude subscription: the same image with the Claude Code CLI (`CLAUDE_CODE=1`), installed from its pinned npm package and checked against a pinned SHA-512 |
 
-Each also gets `<major>.<minor>`, `<major>` and `latest` tags, from [docker/metadata-action](https://github.com/docker/metadata-action)'s semver patterns. The job has `packages: write` and nothing else beyond reading the code.
+Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, the image is scanned with [Trivy](https://github.com/aquasecurity/trivy-action), and a critical or high vulnerability with a fix available stops the release. What is pushed carries an SBOM and signed build provenance, which anyone can check:
 
-- **It needs the release to start it.** A release published with the default token starts no workflows, so this relies on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run the workflow by hand with the tag.
-- **The first image is private.** GitHub makes a new package private. Once, under the repository's Packages, open it and set its visibility to public, or `docker pull` asks for a login.
+```sh
+gh attestation verify oci://ghcr.io/sgarciagallego/rolecrawl:<version> --owner sgarciagallego
+```
+
+Done once, by the maintainer:
+
+- **PyPI:** add a trusted publisher at pypi.org (Account, Publishing, add a pending publisher) for the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
+- **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
+- **The release token:** a release published with the default token starts no workflows, so both rely on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run each workflow by hand with the tag.
+
+### Versions
+
+A major version means you have to do something, such as run `./rolecrawl init` to convert your notes. Keep them rare: change a format behind a deprecation in a minor release where you can, and gather breaking changes into one major release rather than several in a row.
+
+## Checks on the code
+
+| Workflow | When | Checks |
+|---|---|---|
+| `ci.yml` | Every pull request and push to `main` | Lint and types; the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`; the wheel installed outside the clone; every commit message |
+| `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
+| `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
+
+The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
+
+## The repository's settings
+
+| Setting | Why |
+|---|---|
+| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request, and CI's checks must pass | So nothing reaches `main` untested, including from the maintainer |
+| Ruleset "Protect release tags" | A published version can't be moved or deleted |
+| Squash merging only, with the pull request's title as the commit | One Conventional Commit per change, which is what release-please reads |
+| Merged branches deleted | No stale branches |
+| Secret scanning and push protection | A key pushed by mistake is caught before it's public |
+| Dependabot alerts and security updates | A vulnerable dependency is reported and patched |
+| Private vulnerability reporting | Reports reach the maintainer privately ([SECURITY.md](../../SECURITY.md)) |
+| Issue forms in `.github/ISSUE_TEMPLATE/`, blank issues off | Reports ask people to leave out their settings and anything personal |
+
+The project has one maintainer, so pull requests need no approving review, and Scorecard's Code-Review check stays low until there are two.
 
 ## Workflow security
 
@@ -72,9 +115,3 @@ Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/
 - **Grant the least the job needs.** `permissions` is read-only, or empty at the top of a workflow, with any writes granted to the one job that needs them.
 - **Leave no token behind.** Every checkout sets `persist-credentials: false` unless the job pushes.
 - **Keep actions current** with [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot): `.github/dependabot.yml` opens one grouped pull request a week, titled `ci(deps): bump …`, and updates both the SHA and the version comment.
-
-## The repository
-
-- **Rulesets:** "Protect main" stops `main` being deleted or force-pushed. "Protect release tags" stops a `v*` tag being deleted, moved or force-pushed.
-- **Issues** use the forms in `.github/ISSUE_TEMPLATE/`, which ask people to leave out their settings and anything personal. Blank issues are off.
-- **Security problems** go through private vulnerability reporting, as [SECURITY.md](../../SECURITY.md) describes.

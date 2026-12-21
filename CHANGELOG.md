@@ -4,6 +4,15 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.3.6](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.5...v4.3.6) (2026-12-21)
+
+
+### Fixed
+
+* **collect:** read Lever pay ranges and feed dates, and leave missing parts out of listings ([#72](https://github.com/sgarciagallego/rolecrawl/issues/72)) ([daab730](https://github.com/sgarciagallego/rolecrawl/commit/daab7302a3df4833173692119eec8c332d57dfda))
+* never look for new companies on a --no-review preview, and tidy migrated notes ([#74](https://github.com/sgarciagallego/rolecrawl/issues/74)) ([a645dff](https://github.com/sgarciagallego/rolecrawl/commit/a645dff415779ef07b8d127ade1d708ff277426e))
+* read your settings when a command first needs them, not when it loads ([#67](https://github.com/sgarciagallego/rolecrawl/issues/67)) ([8fdffb8](https://github.com/sgarciagallego/rolecrawl/commit/8fdffb8b7b52fced0a969b4c8d152aafba4be0d0))
+
 ## [4.3.5](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.4...v4.3.5) (2026-12-21)
 
 

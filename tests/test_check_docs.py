@@ -37,6 +37,31 @@ class ApplicationRules(unittest.TestCase):
         self.assertIn("right_to_work", warning)
         self.assertNotIn("Full right to work in the UK", warning)
 
+    def test_a_page_count_failure_is_plain_and_a_rule_quoting_the_letter_is_not(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs
+        from rolecrawl.common import Plain
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for doc in (f"{check_docs.NAME} - Acme", f"{check_docs.NAME} - Cover letter (Acme)"):
+                for suffix in (".html", ".pdf"):
+                    (Path(tmp) / (doc + suffix)).write_text("x")
+            with (
+                mock.patch.object(check_docs, "pdf", return_value=(3, "Could I work remotely from Leeds?")),
+                mock.patch.object(check_docs, "check_folder", return_value={}),
+                mock.patch.object(check_docs, "PROSE", None),
+                mock.patch.dict(check_docs._cfg, {"cv_pages": 2, "letter_pages": 1, "doc_bans": []}),
+            ):
+                bad, _ = check_docs.check(Path(tmp))
+        plain = [b for b in bad if isinstance(b, Plain)]
+        self.assertEqual(plain, ["CV: 3 pages, expected 2", "Cover letter: 3 pages, expected 1"])
+        quoting = [b for b in bad if "Leeds" in b]
+        self.assertTrue(quoting, bad)
+        self.assertFalse(any(isinstance(b, Plain) for b in quoting))
+
     def test_the_prose_check_is_found_whichever_marketplace_installed_it(self) -> None:
         import tempfile
         from pathlib import Path

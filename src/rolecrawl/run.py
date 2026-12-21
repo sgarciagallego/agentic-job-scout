@@ -49,6 +49,7 @@ from .liveness import tracked_boards
 from .pay import pay
 from .publish import known_roles, note_name, notify, write_note, write_run_note, write_status
 from .review import review
+from .settings import ConfigError
 
 log = logging.getLogger(__name__)
 
@@ -238,6 +239,21 @@ def decision(job: Job) -> str | None:
     return None if found is None else str(found)
 
 
+def log_without_reasons(jobs: list[Job], closed: bool) -> None:
+    """Log reviews that failed, or roles research found closed to where you live: what happened and where to look.
+
+    Never the reason itself. It can name the country you live in, or quote what Claude was sent.
+    """
+    verdicts = REVIEWS / f"{today()}_reviewed.json"
+    for j in jobs:
+        if closed:
+            log.info(
+                "left out after research: %s, %s: it doesn't hire where you live (%s)", j["co"], j["title"], verdicts
+            )
+        else:
+            log.error("review failed for %s, %s: the reason is in %s", j["co"], j["title"], verdicts)
+
+
 def unfilled_evidence(cfg: Config) -> list[str]:
     """The template's [placeholders] still in the evidence file: with these left in, every review judges nothing."""
     evidence = Path(cfg["evidence_file"])
@@ -260,7 +276,7 @@ def main() -> None:
         run()
     except SystemExit as e:
         if isinstance(e.code, str) and not preview:
-            report_stop(e.code)
+            report_stop(getattr(e, "summary", e.code))  # a settings error's summary leaves out your values
         raise
     except Exception:
         if not preview:
@@ -282,6 +298,8 @@ def report_stop(why: str) -> None:
         write_status(cfg, when, problem=why.splitlines()[0])
         alerts.send(cfg, "rolecrawl: the run stopped", why.splitlines()[0])
         alerts.heartbeat(cfg, ok=False, detail=why)
+    except ConfigError as e:  # the settings themselves are wrong: name them, never the values they quote
+        log.error("couldn't report that the run stopped: %s", e.summary)
     except (Exception, SystemExit):
         log.exception("couldn't report that the run stopped")
 
@@ -383,8 +401,7 @@ def run() -> None:
             p["pay_max"],
             p["pay_basis"],
         )
-    for j in errors:
-        log.error("review failed for %s, %s: %s", j["co"], j["title"], j["verdict"]["reason"])
+    log_without_reasons(errors, closed=False)
     if args.dry_run:
         log.info("dry run: nothing written")
         return
@@ -395,8 +412,7 @@ def run() -> None:
         log.warning("%s", problem)
     # Research can find what the advert left out: the employer doesn't hire where you live.
     if closed := research.closed_to_home(new, places.country(cfg)["name"]):
-        for j in closed:
-            log.info("left out after research: %s, %s: %s", j["co"], j["title"], j["verdict"]["reason"])
+        log_without_reasons(closed, closed=True)
         to_add = [j for j in to_add if j not in closed]
         left_out += closed
         save_verdicts(closed)

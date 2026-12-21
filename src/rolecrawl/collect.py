@@ -43,6 +43,7 @@ from .common import (
     never_read,
     save_state,
     setup_logging,
+    slug_ok,
 )
 from .liveness import ID, board_of
 from .settings import matcher
@@ -593,11 +594,15 @@ READERS: dict[str, Callable[[str], list[Job]]] = {
 def board(entry: dict[str, str]) -> list[Job]:
     """Every listing on one company's job board, read by the reader for its ATS ([] for an unknown one).
 
-    Raises SourceDownError when the board gives no answer.
+    Raises SourceDownError when the board gives no answer, and ValueError when its slug is one its ATS could never
+    have (`common.slug_ok`): the slug becomes part of the address, and could otherwise point it at another host.
     """
     ats, s = entry["ats"], entry["slug"]
     if ats == "careers":
         return careers_page(s, entry.get("name", ""))
+    if ats in READERS and not slug_ok(entry):
+        log.warning("skipped the %s board %r: its name holds characters no %s address can", ats, s, ats)
+        raise ValueError(f"{ats} board {s!r} has a name its ATS could never have")
     read = READERS.get(ats)
     return read(s) if read else []
 
@@ -806,7 +811,12 @@ ONE_POSTING = {"workday": _workday_posting, "smartrecruiters": _smartrecruiters_
 
 
 def _from_board(entry: dict[str, str], url: str) -> Advert | None:
-    """The advert at `url` read through its board's own reader, or None to try the page itself next."""
+    """The advert at `url` read through its board's own reader, or None to try the page itself next.
+
+    A slug read from the address is checked first (`common.slug_ok`), so an odd one never becomes a board's address.
+    """
+    if not slug_ok(entry):
+        return None
     others: list[Job] = []
     try:
         if read_one := ONE_POSTING.get(entry["ats"]):

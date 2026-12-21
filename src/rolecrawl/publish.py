@@ -57,7 +57,8 @@ def frontmatter_block(props: dict[str, Any]) -> list[str]:
         elif isinstance(v, int) or k in DATES:
             lines.append(f"{k}: {v}")
         else:
-            lines.append(f"{k}: {json.dumps(str(v), ensure_ascii=False)}")
+            # Templater reads a note's whole text, properties too: "<%" is broken up wherever it came from
+            lines.append(f"{k}: {json.dumps(str(v).replace('<%', '<\\%'), ensure_ascii=False)}")
     return [*lines, "---", ""]
 
 
@@ -207,11 +208,12 @@ def index_body(job: Job) -> dict[str, str]:
     rating, why = values_of(job)
     fit = [f"- **Skills ({v['skills_fit']}):** {v['reason']}"]
     fit.append(f"- **Values ({rating}):** {why or 'No reason given.'}" if rating else "- **Values:** not rated.")
+    # Claude's words, steered by the advert: nothing in them may load, run or start a section (roles.inert)
     return {
-        roles.SUMMARY: v["what_they_do"],
-        roles.FIT: "\n".join(fit),
-        roles.GAPS: bullets(v["gaps"]) or "None found.",
-        roles.BEFORE: before_you_apply(job),
+        roles.SUMMARY: roles.inert(v["what_they_do"]),
+        roles.FIT: roles.inert("\n".join(fit)),
+        roles.GAPS: roles.inert(bullets(v["gaps"])) or "None found.",
+        roles.BEFORE: roles.inert(before_you_apply(job)),
         roles.MY_NOTES: roles.YOUR_NOTES,
     }
 
@@ -253,7 +255,8 @@ def write_note(job: Job, cfg: Config, status: str = "Shortlisted") -> Path | Non
         f"[[{cfg['roles_folder']}/{name}/{note}|{label}]]"
         for note, label in ((roles.AD, "Advert"), (roles.COMPANY, "Company"), (roles.APPLICATION, "Application"))
     )
-    top = "\n".join([*frontmatter_block(props), f"# {company_of(job)}: {job['title']}", "", links, ""])
+    heading = f"# {roles.inline(company_of(job))}: {roles.inline(job['title'])}"
+    top = "\n".join([*frontmatter_block(props), heading, "", links, ""])
     folder: Path = cfg["roles_dir"] / name
     index = folder / f"{roles.INDEX}.md"
     if index.exists():
@@ -283,7 +286,7 @@ def publish(job: Job, cfg: Config, status: str = "Shortlisted", addresses: tuple
 
 def md_text(s: str) -> str:
     """Text from a job board, safe inside Markdown emphasis or link text."""
-    return re.sub(r"([\\`*_\[\]()<>#|])", r"\\\1", s or "")
+    return re.sub(r"([\\`*_\[\]()<>#|])", r"\\\1", s or "").replace("<%", "<\\%")  # Templater: see inert
 
 
 def md_url(u: str) -> str:
@@ -400,7 +403,7 @@ def write_run_note(
     if stats.get("edited"):
         lines += ["## Reviewed again after an edit", ""]
         lines += [
-            f"- {company_of(j)}, {j['title']}: {j['verdict'].get('decision', '')} ({j['verdict'].get('skills_fit', '')})"
+            f"- {md_text(company_of(j))}, {md_text(j['title'])}: {j['verdict'].get('decision', '')} ({j['verdict'].get('skills_fit', '')})"
             for j in stats["edited"]
         ] + [""]
     if borderline:
@@ -411,13 +414,17 @@ def write_run_note(
             "",
         ]
         lines += [
-            f"- [{company_of(j)}, {j['title']}]({j['url']}): {j['verdict'].get('reason', '')} Gaps: {j['verdict'].get('gaps', '')}"
+            f"- [{md_text(company_of(j))}, {md_text(j['title'])}]({md_url(j['url'])}): "
+            f"{roles.inline(j['verdict'].get('reason', ''))} Gaps: {roles.inline(j['verdict'].get('gaps', ''))}"
             for j in borderline
         ] + [""]
     if near:
         lines += (
             ["## Reviewed but left out", ""]
-            + [f"- {company_of(j)}, {j['title']}: {j['verdict'].get('reason', '')}" for j in near[:15]]
+            + [
+                f"- {md_text(company_of(j))}, {md_text(j['title'])}: {roles.inline(j['verdict'].get('reason', ''))}"
+                for j in near[:15]
+            ]
             + [""]
         )
     checked, closed = stats.get("live", (0, []))
@@ -459,7 +466,8 @@ def write_run_note(
             "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.toml` needs changing.",
             "",
         ]
-        lines += [f"- {d['rule']}: [{d['co']}, {d['title']}]({d['url']})" for d in risky[:25]] + [""]
+        lines += [f"- {d['rule']}: [{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})" for d in risky[:25]]
+        lines += [""]
     p: Path = cfg["runs_dir"] / f"{today()}.md"
     p.write_text("\n".join(lines))
     return p

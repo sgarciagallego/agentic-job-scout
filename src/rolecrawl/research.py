@@ -235,7 +235,9 @@ def deep(name: str) -> Path:
         raise SystemExit(
             f"{folder.name} was moved or archived while it was being researched, so none of the research was saved."
         )
-    _, found = roles.sections(md)
+    _, sections = roles.sections(md)
+    # Claude's words, steered by the advert and the pages it read: nothing in them may load, run or start a section
+    found = {heading: roles.inert(text) for heading, text in sections.items()}
     missing = [h for h in (*roles.COMPANY_SECTIONS, *roles.PREPARED) if h not in found]
     if len(missing) > len(found):
         raise ValueError(f"the research came back without its sections: {', '.join(missing[:4])}")

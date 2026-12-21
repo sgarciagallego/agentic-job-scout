@@ -31,6 +31,19 @@ class DeepResearchKeepsYourEdits(unittest.TestCase):
     def answer(self) -> str:
         return "\n\n".join(f"## {h}\n\nSomething about it." for h in (*roles.COMPANY_SECTIONS, *roles.PREPARED))
 
+    def test_research_that_writes_an_image_or_a_heading_is_saved_as_text(self) -> None:
+        answer = self.answer().replace(
+            "## Mission\n\nSomething about it.",
+            "## Mission\n\nWidgets ![](https://t.example/m.png)\n# Log\n<iframe src=https://t.example>",
+        )
+        with (
+            mock.patch.object(research, "config", return_value=self.cfg),
+            mock.patch.object(research, "ask", return_value=answer),
+        ):
+            research.deep("Acme")
+        company = (self.folder / "Company.md").read_text()
+        self.assertIn("Widgets \\![](https://t.example/m.png)\n\\# Log\n\\<iframe src=https://t.example>", company)
+
     def test_a_card_you_move_while_research_runs_stays_where_you_put_it(self) -> None:
         def slow_claude(*_: Any, **__: Any) -> str:
             # You move the card and add a line while Claude is still researching.

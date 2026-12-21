@@ -1,5 +1,5 @@
 +++
-description = "The rules for all company research, light and deep: which sources to use and how to cite them. The deep research adds prompts/research-deep.md after this."
+description = "The rules for all company research, light and deep: which sources to use and how to cite them. The web step of the deep research adds prompts/research-web.md after this. That step fills name and candidate with neutral words, never with your settings, so write nothing about yourself here."
 used_by = "research.py, for the light research on each new role and for ./rolecrawl research"
 
 [placeholders]

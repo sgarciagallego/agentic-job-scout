@@ -327,6 +327,82 @@ class BlockedSites(unittest.TestCase):
                 self.assertIn(f"WebFetch(domain:*.{site})", denied)
 
 
+class WritingWithNoTools(unittest.TestCase):
+    """llm.writing, which holds your evidence in deep research, is granted no tool on either backend."""
+
+    def test_claude_code_writing_is_started_with_every_tool_turned_off(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        out = SimpleNamespace(stdout=json.dumps({"result": "## What they want most\n\nA table."}), stderr="")
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=out) as run,
+        ):
+            md = llm.writing("rules", "evidence and findings", model="sonnet")
+        self.assertEqual(md, "## What they want most\n\nA table.")
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")  # no built-in tool at all
+        self.assertEqual(cmd.count("--tools"), 1)
+        for flag in ("--allowedTools", "--allowed-tools", "--mcp-config", "--json-schema", "WebSearch", "WebFetch"):
+            with self.subTest(flag):
+                self.assertNotIn(flag, cmd)
+        self.assertIn("--strict-mcp-config", cmd)  # and no MCP server from your own Claude Code settings
+        self.assertEqual(run.call_args.kwargs["input"], "evidence and findings")
+
+    def test_api_writing_sends_no_tools_and_counts_as_one_call(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        done = SimpleNamespace(
+            stop_reason="end_turn",
+            content=[
+                SimpleNamespace(type="text", text="## Gaps for the letter\n\n"),
+                SimpleNamespace(type="text", text="One."),
+            ],
+            usage=SimpleNamespace(input_tokens=10, output_tokens=5, server_tool_use=None),
+        )
+        fake = mock.MagicMock()
+        fake.beta.messages.create.return_value = done
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with (
+            mock.patch.object(llm, "backend", return_value="api"),
+            mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
+            mock.patch.object(llm, "client", return_value=fake),
+            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),
+        ):
+            md = llm.writing("rules", "evidence and findings", model="sonnet", effort="high")
+        self.assertEqual(md, "## Gaps for the letter\n\nOne.")
+        fake.beta.messages.create.assert_called_once()
+        sent = fake.beta.messages.create.call_args.kwargs
+        for key in ("tools", "tool_choice", "container", "mcp_servers"):
+            with self.subTest(key):
+                self.assertNotIn(key, sent)
+        self.assertEqual(sent["messages"], [{"role": "user", "content": "evidence and findings"}])
+        self.assertEqual(json.loads((Path(tmp.name) / "usage.json").read_text())[llm.month()]["calls"], 1)
+
+    def test_api_writing_that_runs_out_of_tokens_is_an_error(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        fake = mock.MagicMock()
+        fake.beta.messages.create.return_value = SimpleNamespace(stop_reason="max_tokens", content=[], usage=None)
+        with (
+            mock.patch.object(llm, "backend", return_value="api"),
+            mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
+            mock.patch.object(llm, "client", return_value=fake),
+            self.assertRaises(llm.ClaudeError),
+        ):
+            llm.writing("rules", "evidence", model="sonnet")
+
+
 class NodeForHooks(unittest.TestCase):
     """The daily timer starts with a bare PATH, so the newest Node from nvm is added for Claude Code's hooks."""
 
@@ -459,9 +535,11 @@ class DailyCallLimit(unittest.TestCase):
         calls: list[tuple[str, Any]] = [
             ("claude-code verdict", lambda: llm.verdict("r", "p", {"type": "object"}, model="sonnet")),
             ("claude-code research", lambda: llm.research("r", "p", model="sonnet")),
+            ("claude-code writing", lambda: llm.writing("r", "p", model="sonnet")),
             ("claude-code bare", lambda: llm._claude_code([], "p", None, 60)),
             ("api verdict", lambda: llm.verdict("r", "p", {"type": "object"}, model="sonnet")),
             ("api research of three requests", lambda: llm.research("r", "p", model="sonnet")),
+            ("api writing", lambda: llm.writing("r", "p", model="sonnet")),
             ("api bare request", lambda: llm.create(model="claude-sonnet-5-5")),
         ]
         for name, call in calls:

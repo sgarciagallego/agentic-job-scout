@@ -193,7 +193,7 @@ def calls_a_day(d: bool) -> int:
         d,
         hint=(
             "A brake on a fault or a flood of cards, on either way of reaching Claude. A full run makes about "
-            "110 calls and a draft up to 13. 0 means no limit."
+            "110 calls and a draft up to 14. 0 means no limit."
         ),
     ).replace(",", "")
     if not answer.isdigit():

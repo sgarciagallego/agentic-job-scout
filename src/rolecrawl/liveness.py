@@ -26,13 +26,17 @@ BOARD = [
     (r"([a-z0-9-]+)\.careers\.hibob\.com", "hibob"),
     (r"([a-z0-9-]+\.wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)", "workday"),
     # jobs.smartrecruiters.com/<company>/<posting id>-<title>
-    (r"jobs\.smartrecruiters\.com/([^/?#]+)", "smartrecruiters"),
+    # Its one-click apply pages (jobs.smartrecruiters.com/oneclick-ui/company/<company>/...) name no company first.
+    (r"jobs\.smartrecruiters\.com/(?!oneclick-ui/)([^/?#]+)", "smartrecruiters"),
     # <company>.teamtailor.com/jobs/<id>-<title>. Only the first label of the host, so a regional or mail host such
     # as <company>.na.teamtailor.com never reads as a company called "na"; Teamtailor's own sites are left out.
     (r"(?:^|//)(?!(?:www|app|api|docs|support|partner)\.)([a-z0-9-]+)\.teamtailor\.com(?=[/:?#]|$)", "teamtailor"),
     # <company>.breezy.hr/p/<id>-<title>; Breezy's own sites are left out.
     (r"(?:^|//)(?!(?:www|app|api|help|developer|resources)\.)([a-z0-9-]+)\.breezy\.hr(?=[/:?#]|$)", "breezy"),
 ]
+# Boards whose reader lists only some roles, so a role missing from them proves nothing: Workday is only
+# searched, and SmartRecruiters' reader skips titles outside your job_titles.
+PARTIAL = ("workday:", "smartrecruiters:")
 ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{6,}|/j/[A-Z0-9]{6,}", re.I)
 
 
@@ -97,8 +101,8 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
         entry = board_of(url)
         board = f"{entry['ats']}:{entry['slug']}".lower() if entry else None
         ids = job_ids(url)
-        if not board or board not in ok_boards or not ids or board.startswith("workday:"):
-            continue  # can't check this one today (Workday boards are only searched, not listed in full)
+        if not board or board not in ok_boards or not ids or board.startswith(PARTIAL):
+            continue  # can't check this one today: the board was down, or its reader lists only some roles
         checked += 1
         if ids & live:
             misses.pop(url, None)

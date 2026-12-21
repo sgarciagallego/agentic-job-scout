@@ -308,4 +308,4 @@ Rates are only shown from five roles up. It never changes a rule by itself.
 
 Each run looks for every Shortlisted or Ready to apply role on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a network blip cannot close a role.
 
-Applied roles are left unchecked, and so are Workday roles. Workday job boards are searched rather than listed in full, so a missing role proves nothing. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed.
+Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. Workday job boards are searched rather than listed in full. SmartRecruiters' reader skips titles outside your `job_titles`. So a missing role proves nothing there. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed.

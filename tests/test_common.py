@@ -363,7 +363,15 @@ class NeverRead(unittest.TestCase):
     def test_the_list_holds_the_four_sites_and_their_country_domains(self) -> None:
         from rolecrawl import common
 
-        for site in ("linkedin.com", "indeed.com", "indeed.co.uk", "glassdoor.com", "glassdoor.co.uk", "levels.fyi"):
+        for site in (
+            "linkedin.com",
+            "lnkd.in",
+            "indeed.com",
+            "indeed.co.uk",
+            "glassdoor.com",
+            "glassdoor.de",
+            "levels.fyi",
+        ):
             with self.subTest(site):
                 self.assertIn(site, common.NEVER_READ)
 

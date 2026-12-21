@@ -511,6 +511,16 @@ class WhyAFetchFailed(unittest.TestCase):
         with FakeNet(names, pages):
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.NOT_PUBLIC)
 
+    def test_a_redirect_to_a_never_read_site_is_refused(self) -> None:
+        names = {"jobs.example": [PUBLIC], "www.linkedin.com": [PUBLIC]}
+        pages = {
+            "jobs.example/": page("", 302, Location="https://www.linkedin.com/jobs/view/1"),
+            "www.linkedin.com/jobs/view/1": page("advert"),
+        }
+        with FakeNet(names, pages) as net:
+            self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.NO_ANSWER)
+        self.assertEqual(net.connected, [PUBLIC])  # the first request only
+
     def test_robots_txt_saying_no_is_its_own_reason(self) -> None:
         rules = urllib.robotparser.RobotFileParser()
         rules.parse(["User-agent: *", "Disallow: /"])

@@ -5,7 +5,7 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 
 ## Asking politely
 
-- [ ] **Every request goes through `common.get()`,** which says who is asking, follows robots.txt and paces requests. Only your own addresses, such as `notify_url`, skip robots.txt and pacing.
+- [ ] **Every request goes through `common.get()`,** which says who is asking, follows robots.txt and paces requests. `common.fetch()` is the same request, and also says why it failed. Only your own addresses, such as `notify_url`, skip robots.txt and pacing.
   Source: project rule, the docstring of `common.get()`.
 - [ ] **Every request names rolecrawl, its version and where to read about it** (`common.user_agent()`).
   Source: RFC 9309 section 2.2.1, "Crawlers set their own name, which is called a product token" and "The product token SHOULD be a substring of the identification string that the crawler sends to the service" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
@@ -33,7 +33,7 @@ Use this for a new job source, a change to how a site is read, or any new outbou
   Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "treat all external inputs as untrusted and validate them" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A body is read a piece at a time, and one over `MAX_BODY` (50 MB) is no answer.** Read it with `common.read_capped()`, or with a size given to `read()`, never with an unbounded `read()`.
   Source: OWASP LLM10, "inputs do not exceed reasonable size limits" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)); [decision 0008](../decisions/0008-add-an-advert-by-hand.md), section 3.
-- [ ] **An address from outside is untrusted input too.** That covers an address from an advert, a page, a feed, a redirect, the registry or a note in the vault. It is fetched only through `common.get()` or `direct.status()`, and never becomes a file path or part of a command.
+- [ ] **An address from outside is untrusted input too.** That covers an address from an advert, a page, a feed, a redirect, the registry or a note in the vault. It is fetched only through `common.get()`, `common.fetch()` or `direct.status()`, and never becomes a file path or part of a command.
   Source: OWASP, Server-Side Request Forgery Prevention Cheat Sheet, "verify the value against an allowed list of protocols (`HTTP` or `HTTPS`)" ([OWASP](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)); [Threat model](../threat-model.md#server-side-request-forgery).
 - [ ] **Text from a site that reaches Claude is marked as data** (see the [prompts checklist](prompts.md#what-goes-in)).
   Source: OWASP LLM01, indirect prompt injection ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).

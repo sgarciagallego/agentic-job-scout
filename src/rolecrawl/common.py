@@ -151,10 +151,17 @@ def is_web(url: str) -> bool:
 # and a copy made to tune pacing would drop it (decision 0008, section 2). Each name covers its subdomains too.
 NEVER_READ = (
     "linkedin.com",
+    "lnkd.in",  # LinkedIn's own short links
     "indeed.com",
     "indeed.co.uk",
     "glassdoor.com",
     "glassdoor.co.uk",
+    "glassdoor.ca",
+    "glassdoor.com.au",
+    "glassdoor.de",
+    "glassdoor.es",
+    "glassdoor.fr",
+    "glassdoor.ie",
     "levels.fyi",
 )
 
@@ -306,6 +313,9 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
             raise urllib.error.HTTPError(
                 req.full_url, code, "redirect to a scheme other than http or https", headers, fp
             )
+        if never_read(newurl):  # a short link or a closed advert can lead to a site whose terms ban bots
+            _log.warning("Refused a redirect from %s to a site rolecrawl never reads", req.host)
+            raise urllib.error.HTTPError(req.full_url, code, "redirect to a site rolecrawl never reads", headers, fp)
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None:
             fp.close()  # urllib would read a redirect's whole body, of any size, only to drop it

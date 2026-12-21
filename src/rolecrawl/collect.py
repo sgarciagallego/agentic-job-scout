@@ -762,20 +762,24 @@ def posting_ids(url: str) -> set[str]:
     return out
 
 
-def pick(url: str, jobs: list[Job]) -> Job | None:
+def pick(url: str, jobs: list[Job], slug: str = "") -> Job | None:
     """The one listing among `jobs` that is the advert at `url`, or None when none is, or several could be.
 
-    First the same address once normalised, then an id in the address that one listing alone shares. An id
-    found in several listings' addresses, such as digits in the board's own name, never counts.
+    In order: the same address once normalised; an id in the address that one listing alone holds; the one
+    listing whose address the given one starts with, up to a "/", as an apply page's does. An id found in
+    several listings' addresses, or in the board's own name (`slug`), never counts.
     """
     want = normalised(url)
     same = [j for j in jobs if normalised(j.get("url") or "") == want]
     if same:
         return same[0] if len(same) == 1 else None
     held = Counter(i for j in jobs for i in posting_ids(j.get("url") or ""))
-    ids = {i for i in posting_ids(url) if held[i] == 1}
-    hits = [j for j in jobs if ids & posting_ids(j.get("url") or "")]
-    return hits[0] if len(hits) == 1 else None
+    ids = {i for i in posting_ids(url) if held[i] == 1 and i not in slug.lower()}
+    if hits := [j for j in jobs if ids & posting_ids(j.get("url") or "")]:
+        return hits[0] if len(hits) == 1 else None
+    path = up.urlsplit(want)._replace(query="").geturl()
+    under = [j for j in jobs if (u := normalised(j.get("url") or "")) and path.startswith(f"{u}/")]
+    return under[0] if len(under) == 1 else None
 
 
 def _workday_posting(slug: str, url: str) -> Job | None:
@@ -808,7 +812,7 @@ def _from_board(entry: dict[str, str], url: str) -> Advert | None:
             found = read_one(entry["slug"], url)
         else:
             others = board(entry)
-            found = pick(url, others)
+            found = pick(url, others, entry["slug"])
     except Exception:  # noqa: BLE001 - a board's answer is untrusted, and a bad one only means trying the page
         return None
     if not found or not found["title"] or not is_web(found["url"]):
@@ -817,12 +821,19 @@ def _from_board(entry: dict[str, str], url: str) -> Advert | None:
 
 
 def _pasted(url: str, text: str, company: str) -> Advert:
-    """The advert from text you pasted: its first line is the title, and nothing is fetched."""
+    """The advert from text you pasted: its first line is the title, and nothing is fetched.
+
+    On a job board rolecrawl reads, the company falls back to the board's name and the address is normalised,
+    as a run's crawl of that board names them, so the role is known again when a run finds it.
+    """
     first = next((line.strip() for line in clean(text).splitlines() if line.strip()), "")
     if not first:
         return Advert(Outcome.EMPTY_TEXT)
-    co = company.strip() or (up.urlsplit(url).hostname or "").removeprefix("www.")
-    return Advert(Outcome.FOUND, job("pasted", co, first[:TITLE_MAX], "", "", url.strip(), text=text), Route.PASTED)
+    entry = board_of(normalised(url))
+    host = (up.urlsplit(url).hostname or "").removeprefix("www.")
+    co = company.strip() or (entry["slug"].split("/")[0] if entry else host)
+    address = normalised(url) if entry else url.strip()
+    return Advert(Outcome.FOUND, job("pasted", co, first[:TITLE_MAX], "", "", address, text=text), Route.PASTED)
 
 
 def _from_page(url: str, company: str) -> Advert:

@@ -1062,6 +1062,43 @@ class OneAdvertFromABoard(unittest.TestCase):
         found, _, _ = read_advert("https://job-boards.greenhouse.io/acme2024123456/jobs/7654321", pages)
         self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
 
+    def test_digits_in_the_boards_own_name_never_match_its_only_posting(self) -> None:
+        pages = {
+            "https://boards-api.greenhouse.io/v1/boards/acme2024123456/jobs?content=true&pay_transparency=true": {
+                "jobs": [
+                    {"title": "Web Developer", "absolute_url": "https://job-boards.greenhouse.io/acme2024123456/jobs/1"}
+                ]
+            }
+        }
+        found, _, _ = read_advert("https://job-boards.greenhouse.io/acme2024123456/jobs/7654321", pages)
+        self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_ANSWER, None))
+
+    def test_an_apply_page_under_a_postings_address_picks_that_posting(self) -> None:
+        cases = {
+            "breezy": (
+                "https://acme.breezy.hr/p/54b80fa53f6d-ux-strategist/apply",
+                "https://acme.breezy.hr/p/54b80fa53f6d-ux-strategist",
+                "https://acme.breezy.hr/p/54b80fa53f6e-ux-strategist-2",
+            ),
+            "recruitee": (
+                "https://acme.recruitee.com/o/frontend-engineer/c/new?source=x",
+                "https://acme.recruitee.com/o/frontend-engineer",
+                "https://acme.recruitee.com/o/frontend-engineer-2",
+            ),
+        }
+        for ats, (given, mine, other) in cases.items():
+            with self.subTest(ats):
+                found, _, fetch = read_advert(given, two_postings(ats, mine, other))
+                assert found.job is not None
+                self.assertEqual((found.job["url"], found.route), (mine, collect.Route.BOARD))
+                fetch.assert_not_called()
+        # Only at a "/": frontend-engineer-2's apply page is never frontend-engineer's
+        given = "https://acme.recruitee.com/o/frontend-engineer-2/c/new"
+        found, _, _ = read_advert(
+            given, two_postings("recruitee", cases["recruitee"][1], "https://acme.recruitee.com/o/x")
+        )
+        self.assertIsNone(found.job)
+
     def test_two_postings_at_the_same_address_match_neither(self) -> None:
         page = "https://acme.example/careers"
         found, _, _ = read_advert(
@@ -1291,6 +1328,26 @@ class OneAdvertNeverFetched(unittest.TestCase):
         )
         self.assertEqual((asked, found.route), ([], collect.Route.PASTED))
         fetch.assert_not_called()
+
+    def test_pasted_text_on_a_board_address_is_named_as_a_crawl_of_that_board_names_it(self) -> None:
+        for given, company, address in (
+            (GIVEN["lever"][0], "acme", GIVEN["lever"][0].split("?")[0]),
+            (
+                "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend?trid=x",
+                "Acme",
+                "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend",
+            ),
+            (
+                "https://acme.wd3.myworkdayjobs.com/Careers/job/London/Dev_R-1",
+                "acme",
+                "https://acme.wd3.myworkdayjobs.com/Careers/job/London/Dev_R-1",
+            ),
+            ("https://uk.indeed.com/viewjob?jk=abc", "uk.indeed.com", "https://uk.indeed.com/viewjob?jk=abc"),
+        ):
+            with self.subTest(given):
+                found, _, _ = read_advert(given, {}, text="Frontend Engineer")
+                assert found.job is not None
+                self.assertEqual((found.job["co"], found.job["url"]), (company, address))
 
     def test_a_pasted_title_is_cut_to_120_characters(self) -> None:
         found, _, _ = read_advert("https://acme.example/1", {}, text="x" * 300)

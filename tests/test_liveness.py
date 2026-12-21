@@ -72,6 +72,7 @@ class BoardAddresses(unittest.TestCase):
             "https://acme.breezy.hr.example.org/p/1",
             "https://www.smartrecruiters.com/smartrecruiters/74944235-experienced-seo-consultant-",
             "https://careers.acme.example/jobs/1234567-frontend",
+            "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/0b6e3a2c-1111-4c3d-9e8f-123456789abc",
         ):
             with self.subTest(url):
                 self.assertIsNone(board_of(url))
@@ -130,12 +131,11 @@ class NewBoardsInLiveness(unittest.TestCase):
         ):
             liveness.check(self.cfg, [], health)
             checked, closed = liveness.check(self.cfg, [], health)
-        # Teamtailor's and SmartRecruiters' ids are numbers. This Breezy id mixes letters and digits with no
-        # long number in it, so job_ids reads none, and the role is left unchecked.
-        self.assertEqual(checked, 2)
-        self.assertEqual(len(closed), 2)
+        self.assertEqual((checked, len(closed)), (1, 1))
         self.assertIn('listing: "Closed"', self.tt.read_text())
-        self.assertIn('listing: "Closed"', self.sr.read_text())
+        # SmartRecruiters' reader skips titles outside job_titles, so a role missing from it proves nothing
+        self.assertIn('listing: "Open"', self.sr.read_text())
+        # This Breezy id mixes letters and digits with no long number in it, so job_ids reads none
         self.assertIn('listing: "Open"', self.br.read_text())
 
     def test_a_role_still_on_its_board_stays_open(self) -> None:

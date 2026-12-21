@@ -148,7 +148,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 
 `./rolecrawl add <link>` takes one advert through the same stages as a run, in this order ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md)):
 
-1. **Read the advert.** A site in the never-read list (LinkedIn, Indeed, Glassdoor, Levels.fyi) is never fetched. With `--text`, nothing is fetched at all. On a job board rolecrawl reads, its board is read through the board's own reader, and the advert picked out. Anywhere else, the page itself is read for schema.org `JobPosting` markup. Every fetch follows robots.txt and reads only public addresses.
+1. **Read the advert.** A site in the never-read list (LinkedIn, Indeed, Glassdoor, Levels.fyi) is never fetched. With `--text`, nothing is fetched at all. On a job board rolecrawl reads, that job board is read through its own reader, and the advert picked out. Anywhere else, the page itself is read for schema.org `JobPosting` markup. Every fetch follows robots.txt and reads only public addresses.
 2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. An advert a run reviewed and left out is added again.
 3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, as missing information is never a reason to drop.
 4. **Claude's review, the pay and light research,** as for any role. The pay is always found, even for a role a run would leave out.
@@ -158,7 +158,7 @@ On the board, a card you add does the same ([From the board](#from-the-board)).
 
 The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. It names the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It also names research finding it closed to where you live. Each rule and threshold names the setting behind it. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
 
-After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. When the advert's link is on a job board rolecrawl reads, that board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
+After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
 An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and on the `api` backend `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
 
@@ -214,7 +214,7 @@ Links to web pages and email addresses are left as they are. So are lists, table
 
 ## The board
 
-The Pipeline view is a board with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. Anything that needs a closer look, such as "Needs a look" and "Advert changed", is in the table views instead, under "To check". That keeps the cards short enough to scan.
+The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. Anything that needs a closer look, such as "Needs a look" and "Advert changed", is in the table views instead, under "To check". That keeps the cards short enough to scan.
 
 ## Edited adverts
 

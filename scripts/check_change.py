@@ -109,7 +109,7 @@ GENERATED = {
 TABLES = (
     ("src/rolecrawl/cli.py", "COMMANDS", "docs/reference.md"),
     ("src/rolecrawl/settings.py", "SETTINGS", "docs/configuration.md"),
-    ("src/rolecrawl/tracker.py", "STATUSES", "docs/reference.md"),
+    ("src/rolecrawl/names.py", "STATUSES", "docs/reference.md"),
     ("src/rolecrawl/publish.py", "PROPERTIES", "docs/reference.md"),
 )
 # release-please's pull request comes from this branch of this repository. It is opened with the
@@ -162,7 +162,8 @@ def entries(source: str, name: str) -> dict[str, str]:
     """A module-level dict's keys, or a list's items, each with a fingerprint of what it holds.
 
     Only what changes behaviour counts: a setting's type and default, a command's module and
-    function. A reworded description is not a new setting or command.
+    function. A reworded description is not a new setting or command. A list's item may be a
+    name set to a string earlier in the same module, as names.STATUSES holds them.
     """
     value = _value(source, name)
     if isinstance(value, ast.Dict):
@@ -177,7 +178,8 @@ def entries(source: str, name: str) -> dict[str, str]:
                 out[k.value] = repr([ast.dump(a) for a in held])
         return out
     if isinstance(value, (ast.List, ast.Tuple)):
-        return {e.value: "" for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+        items = [_value(source, e.id) if isinstance(e, ast.Name) else e for e in value.elts]
+        return {e.value: "" for e in items if isinstance(e, ast.Constant) and isinstance(e.value, str)}
     return {}
 
 

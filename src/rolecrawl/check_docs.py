@@ -27,7 +27,7 @@ import threading
 from pathlib import Path
 from typing import Any, Literal
 
-from . import files, llm, roles, ui
+from . import files, llm, names, roles, ui
 from .common import config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
@@ -227,11 +227,11 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
 def main() -> None:
     ap = ui.parser(
         "Check an application's CV and cover letter before you send them.",
-        [f'{files.program()} check "Acme"', f'{files.program()} check --claims "Acme"'],
+        [f'{files.program()} check "Acme"', f'{files.program()} check {names.CLAIMS_OPTION} "Acme"'],
     )
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
     ap.add_argument(
-        "--claims",
+        names.CLAIMS_OPTION,
         action="store_true",
         help="only the claim check: every number and tool against your evidence file, and the claim_rules",
     )

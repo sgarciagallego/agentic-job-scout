@@ -253,7 +253,7 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
 def main() -> None:
     ui.parser(
         "Write the tracker's views, its colours and its property types into your vault, replacing earlier ones.",
-        ["./rolecrawl tracker"],
+        [f"{files.program()} tracker"],
     ).parse_args()
     cfg = config()
     vault = Path(cfg["vault"])

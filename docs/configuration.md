@@ -32,7 +32,7 @@ Every run checks `config.toml` before it does anything (`settings.py`). A misspe
 ```
 config.toml needs fixing before the pipeline can run:
   - salary_flor: not a setting; did you mean 'salary_floor'?
-  - tracker_min_fit: 'medium' isn't an option; did you mean 'Medium'?
+  - tracker_min_fit: 'medium' is not an option; did you mean 'Medium'?
 ```
 
 `./rolecrawl init` runs the same check without starting a run. Leave a setting out, or commented out, and it takes the default shown in its table.

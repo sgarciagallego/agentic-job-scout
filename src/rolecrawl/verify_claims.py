@@ -152,7 +152,7 @@ def check_file(
             continue  # contact lines
         # 1. numbers
         for n in unsupported_numbers(s, known_nums):
-            fails.append(f'number {n} isn\'t in Evidence.md, the master CV or the advert: "{s[:110]}"')
+            fails.append(f'number {n} is in none of Evidence.md, the master CV or the advert: "{s[:110]}"')
         # 2. tools
         if not NEGATED.search(s):
             for tool in TOOLS:
@@ -161,7 +161,7 @@ def check_file(
                 if tool_re(tool).search(s) and not tool_re(tool).search(supported):
                     in_ad = bool(tool_re(tool).search(advert))
                     fails.append(
-                        f'names {tool}, which isn\'t in your evidence{" (it is in the advert)" if in_ad else ""}: "{s[:110]}"'
+                        f'names {tool}, which your evidence never mentions{" (it is in the advert)" if in_ad else ""}: "{s[:110]}"'
                     )
         # 3. rules
         for r in rules:
@@ -185,7 +185,9 @@ def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
 def main() -> None:
     from .check_docs import find  # imported here: check_docs imports this module
 
-    ap = ui.parser("Check a CV and cover letter's claims against your evidence file.", ['./rolecrawl claims "Acme"'])
+    ap = ui.parser(
+        "Check a CV and cover letter's claims against your evidence file.", [f'{files.program()} claims "Acme"']
+    )
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
     args = ap.parse_args()
     bad = False

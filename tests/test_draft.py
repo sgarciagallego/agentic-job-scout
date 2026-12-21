@@ -216,7 +216,7 @@ class WholeDraft(unittest.TestCase):
         self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "letter", "coverage"])
         self.assertTrue(out.ok, out.bad)
         second = [a for a in self.asked if a.startswith("letter")][1]
-        self.assertIn("doesn't answer something they want most", second)
+        self.assertIn("leaves something they want most unanswered", second)
 
     def test_a_draft_that_keeps_failing_goes_to_draft_failed_with_the_reason_logged(self) -> None:
         out = self.run_draft([(["CV: 3 pages, expected 2"], [])] * draft.ATTEMPTS)
@@ -271,7 +271,7 @@ class WholeDraft(unittest.TestCase):
         self.assertNotIn("every check passed", (archive / "Application.md").read_text())
 
     def test_when_claude_cannot_be_reached_the_card_waits_in_generate(self) -> None:
-        for stop in (llm.SignInError("Claude isn't signed in."), llm.LimitError("limit"), llm.BudgetError("budget")):
+        for stop in (llm.SignInError("Claude is signed out."), llm.LimitError("limit"), llm.BudgetError("budget")):
             with self.subTest(type(stop).__name__):
                 self.index.write_text(self.index.read_text().replace('"Generate"', '"Drafting"'))
                 with mock.patch.object(draft, "draft", side_effect=stop):
@@ -279,7 +279,7 @@ class WholeDraft(unittest.TestCase):
                 self.assertEqual(out.paused, str(stop))
                 self.assertFalse(out.bad)
                 self.assertIn('status: "Generate"', self.index.read_text())
-        self.assertIn("drafting is waiting: Claude isn't signed in.", (self.folder / "Application.md").read_text())
+        self.assertIn("drafting is waiting: Claude is signed out.", (self.folder / "Application.md").read_text())
 
     def test_a_missing_setting_stops_before_an_earlier_draft_is_moved(self) -> None:
         old = self.folder / "Alex Example - Cover letter (Acme).html"
@@ -297,7 +297,7 @@ class WholeDraft(unittest.TestCase):
         self.cfg["secrets_file"] = ""
         out = self.run_draft([([], [])] * draft.ATTEMPTS)
         self.assertIn(
-            'Cover letter: [password] isn\'t filled in. Add password = "..." to the file secrets_file', out.bad[0]
+            'Cover letter: [password] is still empty. Add password = "..." to the file secrets_file', out.bad[0]
         )
 
     def test_your_own_move_during_a_draft_wins(self) -> None:

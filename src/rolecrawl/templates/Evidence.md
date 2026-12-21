@@ -1,12 +1,12 @@
 # Evidence
 
-Everything the pipeline may say about you, with proof. Claude rates each advert against this file, and the claim check fails any CV or cover letter that names a number or a tool that isn't here. Write facts, not adjectives: what you did, with what, for whom, and what changed.
+Everything the pipeline may say about you, with proof. Claude rates each advert against this file, and the claim check fails any CV or cover letter that names a number or a tool missing from here. Write facts, not adjectives: what you did, with what, for whom, and what changed.
 
 Keep it honest. A gap you name is fine; a skill you only tried, listed as experience, is what this file exists to stop.
 
 How to fill it in:
 
-- Replace everything in [square brackets]. Delete any section that doesn't apply to you.
+- Replace everything in [square brackets]. Delete any section you have nothing for.
 - Put each number next to where it comes from ("cut page load from 4s to 1.2s, measured in Lighthouse").
 - Name tools exactly as adverts spell them, so they can be matched.
 - Anything under "Known gaps" counts as a gap, however it's worded.
@@ -82,6 +82,6 @@ The soft skills adverts ask for, each backed by something that happened.
 
 ## Known gaps
 
-Everything below this heading is treated as a gap: naming these in a CV fails the claim check, while saying you haven't done them yet ("new to X") is fine.
+Everything below this heading is treated as a gap: naming these in a CV fails the claim check, while saying you're new to them ("new to X") is fine.
 
-- [A tool, skill or kind of experience adverts ask for that you haven't used professionally.]
+- [A tool, skill or kind of experience adverts ask for that you've never used professionally.]

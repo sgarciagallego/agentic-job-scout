@@ -112,11 +112,11 @@ class Watcher:
                 name = roles.name_of(index)
                 if name not in self.unreadable:
                     self.unreadable.add(name)
-                    log.exception("can't act on %s", name)
+                    log.exception("cannot act on %s", name)
                     notify.send(
                         self.cfg,
                         "rolecrawl: a card is being skipped",
-                        f"rolecrawl can't read the properties of {name}/Index.md. Open the note and check the lines "
+                        f"rolecrawl cannot read the properties of {name}/Index.md. Open the note and check the lines "
                         "between the --- at the top, the status line above all. Every other card is still being handled.",
                     )
         self.finished()
@@ -234,7 +234,8 @@ class Watcher:
 def restore() -> None:
     """./rolecrawl restore "<Company>": bring a role back from Archive/ to the board, as Shortlisted."""
     ap = ui.parser(
-        "Bring a role you moved to Not applying back to the board, as Shortlisted.", ['./rolecrawl restore "Acme"']
+        "Bring a role you moved to Not applying back to the board, as Shortlisted.",
+        [f'{files.program()} restore "Acme"'],
     )
     ap.add_argument("role", help="a company's name, or any unique part of the archived role's folder name")
     args = ap.parse_args()
@@ -250,7 +251,10 @@ def beat() -> None:
 def main() -> None:
     ap = ui.parser(
         __doc__.splitlines()[0],
-        ["./rolecrawl watch", "./rolecrawl watch --runs       # also start the daily run, where there is no timer"],
+        [
+            f"{files.program()} watch",
+            f"{files.program()} watch --runs       # also start the daily run, where there is no timer",
+        ],
     )
     ap.add_argument("--runs", action="store_true", help="also start the daily run at run_times")
     ap.add_argument("--once", action="store_true", help="look once, wait for the work that starts, then stop")

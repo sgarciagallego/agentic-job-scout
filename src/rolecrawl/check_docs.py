@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 from typing import Literal
 
-from . import llm, roles, ui
+from . import files, llm, roles, ui
 from .common import config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder
@@ -61,7 +61,7 @@ def pdf(path: str) -> tuple[int, str]:
         text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True, check=False).stdout
     except FileNotFoundError as e:
         sys.exit(
-            f"Checking the PDFs needs {e.filename} from poppler, which isn't installed where rolecrawl runs. "
+            f"Checking the PDFs needs {e.filename} from poppler, which is missing where rolecrawl runs. "
             "Install it (sudo dnf install poppler-utils, or sudo apt install poppler-utils) and check again."
         )
     m = re.search(r"Pages:\s+(\d+)", info)
@@ -82,7 +82,7 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
         asks += re.findall(r"[^.?!]*\bquestion (?:about|on) (?:the )?(?:location|remote)[^.?!]*", flat, re.I)
         bad += [f'asks about location or logistics; leave that for the interview: "…{q.strip()[-100:]}"' for q in asks]
     if label == "CV" and right_to_work and re.sub(r"\s+", " ", right_to_work).lower() not in flat.lower():
-        warn.append("doesn't state your right to work as right_to_work in config.toml words it")
+        warn.append("never states your right to work as right_to_work in config.toml words it")
     return bad, warn
 
 
@@ -120,7 +120,7 @@ def prose_check(paras: list[str]) -> str:
             )
         except FileNotFoundError:
             sys.exit(
-                "The cover letter's prose check needs Node.js, which isn't installed where rolecrawl runs. "
+                "The cover letter's prose check needs Node.js, which is missing where rolecrawl runs. "
                 "Install it (sudo dnf install nodejs, or sudo apt install nodejs) and check again."
             )
     return r.stdout
@@ -185,7 +185,9 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
 
 
 def main() -> None:
-    ap = ui.parser("Check an application's CV and cover letter before you send them.", ['./rolecrawl check "Acme"'])
+    ap = ui.parser(
+        "Check an application's CV and cover letter before you send them.", [f'{files.program()} check "Acme"']
+    )
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
     args = ap.parse_args()
     failed = False

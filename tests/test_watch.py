@@ -106,7 +106,7 @@ class MovedCards(unittest.TestCase):
     def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
         for name in ("Acme", "Bolt", "Core"):
             self.role(name, "Generate")
-        waiting = draft.Outcome(paused="Claude isn't signed in.")
+        waiting = draft.Outcome(paused="Claude is signed out.")
         with (
             mock.patch.object(draft, "generate", return_value=waiting) as generate,
             mock.patch.object(notify, "send") as send,
@@ -133,7 +133,7 @@ class MovedCards(unittest.TestCase):
             self.assertFalse(w.look())
         self.assertTrue((self.roles.parent / "Archive" / "Bolt").exists())
         send.assert_called_once()
-        self.assertIn("can't read the properties of Acme/Index.md", send.call_args.args[2])
+        self.assertIn("cannot read the properties of Acme/Index.md", send.call_args.args[2])
 
     def test_a_role_archived_while_it_was_drafted_is_logged_without_an_alert(self) -> None:
         self.role("Acme", "Generate")
@@ -263,13 +263,13 @@ class Visibility(MovedCards):
 
     def test_the_status_note_says_why_drafting_is_waiting(self) -> None:
         self.role("Acme", "Generate")
-        waiting = draft.Outcome(paused="Claude isn't signed in.")
+        waiting = draft.Outcome(paused="Claude is signed out.")
         with mock.patch.object(draft, "generate", return_value=waiting), mock.patch.object(notify, "send"):
             w = self.watcher()
             w.look()
             w.pool.shutdown(wait=True)
             w.look()
-        self.assertIn("Drafting is waiting: Claude isn't signed in.", self.status())
+        self.assertIn("Drafting is waiting: Claude is signed out.", self.status())
 
     def test_a_run_and_the_watcher_keep_each_others_lines(self) -> None:
         from rolecrawl import publish

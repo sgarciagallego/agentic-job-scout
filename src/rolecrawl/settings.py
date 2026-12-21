@@ -88,7 +88,7 @@ SETTINGS: dict[str, Setting] = {
     "search_terms": S("list", REQUIRED, "what job feeds and search sites are asked for", not_empty=True),
     "advert_must_mention": S("words", [], "every advert must mention one of these; empty for no check"),
     "boost_keywords": S("words", [], "adverts mentioning more of these are reviewed first"),
-    "off_stack_must_haves": S("list", [], "skills you don't have: required in an advert, they're a hard gap"),
+    "off_stack_must_haves": S("list", [], "skills you're missing: required in an advert, they're a hard gap"),
     "max_off_stack_terms": S("number", 1, "how many of those an advert may require before it's dropped"),
     "max_age_days": S("number", 180, "adverts open longer than this go to the back of the queue"),
     "never": S("list", [], "kinds of role Claude must always leave out, in words"),
@@ -155,7 +155,7 @@ SETTINGS: dict[str, Setting] = {
         "",
         "the technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code installed",
     ),
-    "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check doesn't flag them"),
+    "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check leaves them alone"),
     "doc_bans": S("rules", [], "things a CV or letter must never contain"),
     "claim_rules": S("rules", [], "claims a CV or letter must never make"),
     # Extra sources
@@ -196,7 +196,7 @@ SECTIONS: dict[str, tuple[str, str]] = {
     "job_titles": (
         "What to search for",
         (
-            'Word lists: case doesn\'t matter, "part time" also matches part-time and parttime, engineer* matches '
+            'Word lists: case is ignored, "part time" also matches part-time and parttime, engineer* matches '
             'engineers and engineering, and "a or b" counts as one entry. An entry starting re: is a regular '
             "expression. See docs/configuration.md."
         ),
@@ -205,14 +205,14 @@ SECTIONS: dict[str, tuple[str, str]] = {
     "max_research_per_run": ("Company research", "Light company research for each new role in the tracker."),
     "draft_model": (
         "Drafting",
-        "The CV and cover letter written when you move a card to Generate, or run ./rolecrawl draft.",
+        "The CV and cover letter written when you move a card to Generate, or run the draft command.",
     ),
     "vault": ("Files and folders", "~ means your home folder."),
-    "run_days": ("When it runs", "After changing these, run ./rolecrawl schedule."),
+    "run_days": ("When it runs", "After changing these, run the schedule command."),
     "cv_pages": (
         "Checks on your CV and cover letter",
         (
-            "What ./rolecrawl check tests before you send an application. Each rule is { words = [...] } or "
+            "What the check command tests before you send an application. Each rule is { words = [...] } or "
             "{ pattern = '...' }, with a message; see docs/configuration.md for the optional fields."
         ),
     ),
@@ -313,12 +313,12 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
         if isinstance(value, bool) or not isinstance(value, int):
             return bad(f"should be a whole number without quotes, not {value!r}")
         if value < 0:
-            return bad("can't be negative")
+            return bad("must be 0 or more")
     elif s.kind == "choice":
         if value not in s.choices:
             near = difflib.get_close_matches(str(value), [c for c in s.choices if c], n=1)
             hint = f"; did you mean {near[0]!r}?" if near else f"; use one of: {', '.join(repr(c) for c in s.choices)}"
-            return bad(f"{value!r} isn't an option{hint}")
+            return bad(f"{value!r} is not an option{hint}")
     elif s.kind in ("list", "words"):
         if isinstance(value, str) and s.kind == "words":
             value = [value]
@@ -327,7 +327,7 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
         if s.not_empty and not [v for v in value if v.strip()]:
             return bad("needs at least one entry")
         if s.choices and (wrong := [v for v in value if v not in s.choices]):
-            return bad(f"{', '.join(map(repr, wrong))} isn't an option; use any of: {', '.join(s.choices)}")
+            return bad(f"{', '.join(map(repr, wrong))} is not an option; use any of: {', '.join(s.choices)}")
         for v in value:
             if PLACEHOLDER.match(v):
                 problems += bad(f"still has the example's placeholder {v!r}")
@@ -335,7 +335,7 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
                 try:
                     pattern = words_regex([v])
                 except re.error as e:
-                    problems += bad(f"the entry {v!r} isn't a valid pattern: {e}")
+                    problems += bad(f"the entry {v!r} is not a valid pattern: {e}")
                     continue
                 if pattern is not None and pattern.search(""):
                     problems += bad(f"the entry {v!r} matches everything")
@@ -344,15 +344,15 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
             return bad('should be a list of times, such as ["07:00"]')
         for t in value:
             if not (isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)):
-                problems += bad(f"{t!r} isn't a 24-hour time like '07:00'")
+                problems += bad(f"{t!r} should be a 24-hour time like '07:00'")
     elif s.kind == "days":
         if value in ("daily", "weekdays"):
             return []
         if not isinstance(value, list) or not value:
-            return bad(f"{value!r} isn't 'daily', 'weekdays' or a list of days")
+            return bad(f"{value!r} should be 'daily', 'weekdays' or a list of days")
         for d in value:
             if not isinstance(d, str) or d[:3].title() not in DAYS:
-                problems += bad(f"{d!r} isn't a day: use {', '.join(DAYS)}")
+                problems += bad(f"{d!r} is not a day: use {', '.join(DAYS)}")
     elif s.kind == "rules":
         if not isinstance(value, list):
             return bad("should be a list of rules")
@@ -375,11 +375,11 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
             try:
                 rule_regex(r)
             except re.error as e:
-                problems += bad(f"{where}'s pattern isn't valid: {e}")
+                problems += bad(f"{where}'s pattern has a mistake: {e}")
             try:
                 re.compile(r.get("unless") or "")
             except re.error as e:
-                problems += bad(f"{where}'s unless pattern isn't valid: {e}")
+                problems += bad(f"{where}'s unless pattern has a mistake: {e}")
             if r.get("level", "fail") not in ("fail", "warn"):
                 problems += bad(f"{where}'s level should be 'fail' or 'warn'")
             if r.get("in", "CV") not in ("CV", "Cover letter"):
@@ -401,7 +401,7 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
             if code.startswith("_"):
                 continue
             if code not in places.CURRENCIES:
-                problems += bad(f"{code!r} isn't a known currency: use one of {', '.join(places.CURRENCIES)}")
+                problems += bad(f"{code!r} is an unknown currency: use one of {', '.join(places.CURRENCIES)}")
             elif isinstance(rate, bool) or not isinstance(rate, int | float) or rate <= 0:
                 problems += bad(f"the rate for {code} should be a positive number")
     return problems
@@ -423,7 +423,7 @@ def problems(raw: dict[str, Any]) -> list[str]:
     out = []
     old = sorted(k for k in raw if k in OLD)
     if old:
-        out.append(f"old setting names ({', '.join(old)}): run ./rolecrawl init to update them")
+        out.append(f"old setting names ({', '.join(old)}): run {files.program()} init to update them")
     for k in raw:
         if k.startswith("_") or k in SETTINGS or k in OLD:
             continue
@@ -448,7 +448,7 @@ def problems(raw: dict[str, Any]) -> list[str]:
             out.append(f"{k}: {raw[k]!r} should be a web address starting with http:// or https://")
     cur = raw.get("currency") or ""
     if cur and str(cur).upper() not in places.CURRENCIES:
-        out.append(f"currency: {cur!r} isn't known: use one of {', '.join(places.CURRENCIES)}")
+        out.append(f"currency: {cur!r} is unknown: use one of {', '.join(places.CURRENCIES)}")
     return out
 
 
@@ -493,7 +493,7 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
             + "\n".join(f"  - {p}" for p in found)
             + "\nEvery setting is described in docs/configuration.md.",
             summary=f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
-            "Run ./rolecrawl init at a terminal to see what is wrong with each.",
+            f"Run {files.program()} init at a terminal to see what is wrong with each.",
         )
     return resolve(with_defaults(keep_old_tracker(raw)))
 
@@ -726,7 +726,7 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
             raise ConfigError(
                 f"Your role notes are in '{roles}', but the tracker now expects a folder called Roles. "
                 f"Rename that folder to '{parent + '/' if parent else ''}Roles' in Obsidian (so links update), "
-                "change roles_folder in your config to match, then run ./rolecrawl init again."
+                f"change roles_folder in your config to match, then run {files.program()} init again."
             )
         c["tracker_folder"] = parent
         notes.append(f"roles_folder and runs_folder are now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")

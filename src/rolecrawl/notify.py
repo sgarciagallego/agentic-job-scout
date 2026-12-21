@@ -41,7 +41,7 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     if url:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
         if get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None:
-            log.warning("the notification to notify_url didn't arrive: %s", title)
+            log.warning("the notification to notify_url could not be sent: %s", title)
     if shutil.which("notify-send"):
         level = ["-u", "critical"] if urgent else []
         # Its own complaints (no desktop session, no notification service) are not for the terminal or the log.
@@ -52,4 +52,4 @@ def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:
     """Tell a monitoring service that a run finished, or that it stopped and why."""
     url = str(cfg.get("heartbeat_url") or "").rstrip("/")
     if url and not muted() and get(url if ok else f"{url}/fail", data=detail.encode() or None, polite=False) is None:
-        log.warning("the heartbeat to heartbeat_url didn't arrive")
+        log.warning("the heartbeat to heartbeat_url could not be sent")

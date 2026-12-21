@@ -201,7 +201,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Skills you don't have: required in an advert, they're a hard gap.",
+      "description": "Skills you're missing: required in an advert, they're a hard gap.",
       "default": []
     },
     "max_off_stack_terms": {
@@ -452,7 +452,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Phrases you use on purpose, so the prose check doesn't flag them.",
+      "description": "Phrases you use on purpose, so the prose check leaves them alone.",
       "default": []
     },
     "doc_bans": {

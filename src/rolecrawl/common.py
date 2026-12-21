@@ -97,8 +97,10 @@ def config() -> Config:
         return settings.resolve(settings.with_defaults(example))
     if not path.exists():
         if LEGACY_CONFIG.exists():
-            raise SystemExit(f"Your settings are still in {LEGACY_CONFIG}: run ./rolecrawl init to move them to {path}")
-        raise SystemExit(f"No {path}: run ./rolecrawl init to make one")
+            raise SystemExit(
+                f"Your settings are still in {LEGACY_CONFIG}: run {files.program()} init to move them to {path}"
+            )
+        raise SystemExit(f"No {path}: run {files.program()} init to make one")
     return settings.load(files.read_toml(path), str(path))
 
 
@@ -106,7 +108,7 @@ def read_evidence(path: Path) -> str:
     """The text of your evidence file, or a stop that says how to make one."""
     if not path.is_file():
         raise SystemExit(
-            f"evidence_file in config.toml names {path}, which isn't there. ./rolecrawl init creates one to fill in."
+            f"evidence_file in config.toml names {path}, and there's no file there. {files.program()} init creates one to fill in."
         )
     return path.read_text()
 

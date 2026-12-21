@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import roles
+from . import files, roles
 from .common import Config, Job, key, today
 from .liveness import frontmatter
 from .settings import matcher
@@ -121,7 +121,7 @@ def before_you_apply(job: Job) -> str:
     if v.get("open_to_home") == "Not stated":
         doubt = f" ({job['where_doubt']})" if job.get("where_doubt") else ""
         points.append(
-            f"**Location:** the advert doesn't say which countries it's open to{doubt}. Confirm before applying."
+            f"**Location:** the advert never says which countries it's open to{doubt}. Confirm before applying."
         )
     elif v.get("location_evidence"):
         points.append(f'**Location:** the advert says "{v["location_evidence"]}".')
@@ -136,7 +136,7 @@ def before_you_apply(job: Job) -> str:
             f"**Found on:** {job['src']} only. No posting found on the employer's own careers page: "
             "look for one before applying, as applying direct tends to work better."
             + (
-                f" They seem to post on {job['platform']}, which the pipeline can't read yet."
+                f" They seem to post on {job['platform']}, which the pipeline has no reader for yet."
                 if job.get("platform")
                 else ""
             )
@@ -251,7 +251,7 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
                 f"({seen_direct * 100 // total}%) {were(seen_direct)} on an employer's own board the pipeline reads "
                 f"({c['employer']} found there, {c['board_and_direct']} found on a job board and then matched), and "
                 f"{c['board_only']} {were(c['board_only'])} only on job boards. A falling share means employers are "
-                "posting where the pipeline can't look."
+                "posting where the pipeline cannot look."
             ),
             "",
         ]
@@ -264,7 +264,7 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
             "",
             (
                 "Find where these employers post. If it's a careers page, add it to `watchlist`; if it's a platform "
-                "the pipeline can't read, it's a candidate for a new reader."
+                "the pipeline has no reader for, it's a candidate for a new one."
             ),
             "",
         ]
@@ -283,13 +283,13 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
         if counts:
             lines += [
                 "",
-                "Platforms the pipeline can't read yet, by employers seen on them: "
+                "Platforms the pipeline has no reader for yet, by employers seen on them: "
                 + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
                 + ".",
             ]
         lines.append("")
     if cfg.get("manual_check"):
-        lines += ["### Check by hand", "", "Careers pages the pipeline can't read:", ""]
+        lines += ["### Check by hand", "", "Careers pages the pipeline cannot read:", ""]
         lines += [
             f"- [{md_text(m['name'])}]({md_url(m['url'])})" + (f": {m['note']}" if m.get("note") else "")
             for m in cfg["manual_check"]
@@ -363,7 +363,7 @@ def write_run_note(
         )
     checked, closed = stats.get("live", (0, []))
     if checked:
-        lines += ["## Tracked roles", "", f"Checked {checked} roles you haven't applied for yet."]
+        lines += ["## Tracked roles", "", f"Checked {checked} roles not yet applied for."]
         lines += [f"- Closed: {roles.link(cfg, c)}" for c in closed] or ["All still open."]
         lines += [""]
     h = stats.get("health") or {}
@@ -377,7 +377,7 @@ def write_run_note(
             lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
         if h["down"]:
             lines += [
-                f"{len(h['down'])} of {h['boards']} company boards didn't answer (moved, renamed or down). They're kept and retried."
+                f"{len(h['down'])} of {h['boards']} company boards gave no answer (moved, renamed or down). They're kept and retried."
             ]
             lines += [""]
     if stats["dropped"]:
@@ -436,7 +436,7 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
         (
             f"Runs are due {schedule_words(cfg)}. If Last run is more than a day old and no Last attempt says why, "
             "the runs have stopped. If Watcher is more than half an hour old, nothing is acting on the board. "
-            "Either way, check that rolecrawl is still running: ./rolecrawl schedule --show on a computer, "
+            f"Either way, check that rolecrawl is still running: {files.program()} schedule --show on a computer, "
             "docker compose ps on a server."
         ),
         "",

@@ -42,7 +42,7 @@ class Settings(unittest.TestCase):
             ("salary_flor", lambda c: c.update(salary_flor=1), "did you mean 'salary_floor'"),
             ("salary_floor", lambda c: c.update(salary_floor="60k"), "whole number"),
             ("job_titles", lambda c: c.update(job_titles=[]), "at least one"),
-            ("title_exclude", lambda c: c.update(title_exclude=["re:(unclosed"]), "isn't a valid pattern"),
+            ("title_exclude", lambda c: c.update(title_exclude=["re:(unclosed"]), "is not a valid pattern"),
             ("advert_must_mention", lambda c: c.update(advert_must_mention=["re:.*"]), "matches everything"),
             ("tracker_min_fit", lambda c: c.update(tracker_min_fit="medium"), "did you mean 'Medium'"),
             ("run_times", lambda c: c.update(run_times=["7am"]), "24-hour"),

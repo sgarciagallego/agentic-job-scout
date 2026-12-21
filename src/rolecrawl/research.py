@@ -181,7 +181,7 @@ def closed_to_home(jobs: list[dict[str, Any]], country: str) -> list[dict[str, A
         j["verdict"] |= {
             "decision": "exclude",
             "open_to_home": "No",
-            "reason": f"Research found it isn't open to someone living in {country}: {j['research'].get('hires_from', '')}",
+            "reason": f"Research found it's closed to someone living in {country}: {j['research'].get('hires_from', '')}",
         }
     return closed
 
@@ -233,7 +233,7 @@ def deep(name: str) -> Path:
         raise TypeError("research came back as JSON instead of Markdown")
     if not note.exists():  # archived or moved during the wait: writing now would bring back a half-empty folder
         raise SystemExit(
-            f"{folder.name} was moved or archived while it was being researched, so the research wasn't saved."
+            f"{folder.name} was moved or archived while it was being researched, so none of the research was saved."
         )
     _, found = roles.sections(md)
     missing = [h for h in (*roles.COMPANY_SECTIONS, *roles.PREPARED) if h not in found]
@@ -264,7 +264,7 @@ def write_if_changed(path: Path, text: str) -> None:
 def main() -> None:
     ap = ui.parser(
         "Research a role in depth before an application: its Company and Application notes.",
-        ['./rolecrawl research "Acme"'],
+        [f'{files.program()} research "Acme"'],
     )
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
     print(deep(ap.parse_args().role))

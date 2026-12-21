@@ -92,9 +92,9 @@ class StatusNote(unittest.TestCase):
 
     def test_a_run_that_stops_says_why_and_keeps_the_last_run_that_finished(self) -> None:
         publish.write_status(self.cfg, "2026-12-20 10:07", added=3)
-        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="Claude isn't signed in.").read_text()
+        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="Claude is signed out.").read_text()
         self.assertIn("- **Last run:** 2026-12-20 10:07, 3 roles added", text)
-        self.assertIn("- **Last attempt:** 2026-12-21 10:01, stopped: Claude isn't signed in.", text)
+        self.assertIn("- **Last attempt:** 2026-12-21 10:01, stopped: Claude is signed out.", text)
 
     def test_the_next_run_that_finishes_clears_the_failed_attempt(self) -> None:
         publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.")

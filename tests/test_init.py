@@ -110,7 +110,7 @@ class SetupRerun(unittest.TestCase):
         self.assertRegex(text, r"About you\n  applicant_name\s+Alex Example")
         self.assertIn("salary_floor", text)
         self.assertNotIn("candidate", text)  # not in the file, so not listed as set
-        self.assertIn(f"{len(settings.SETTINGS) - 2} more aren't set, so they use their defaults", text)
+        self.assertIn(f"{len(settings.SETTINGS) - 2} more are still unset, so they use their defaults", text)
 
 
 class Setup(unittest.TestCase):

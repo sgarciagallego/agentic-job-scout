@@ -49,6 +49,22 @@ def command(*args: str) -> tuple[list[str], dict[str, str]]:
     return [sys.executable, "-m", "rolecrawl", *args], {**os.environ, "PYTHONPATH": path}
 
 
+def program() -> str:
+    """What to type to run rolecrawl: rolecrawl when installed with pip or pipx, ./rolecrawl from a clone.
+
+    Every message that names a command uses this, so it reads right however rolecrawl was
+    installed. Both are called rolecrawl, so the clone's launcher is told apart by where it is.
+    Started as python -m rolecrawl (by the systemd timer, or a cron line), it's a clone when
+    the launcher sits beside src/.
+    """
+    if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see cli.run)
+        return known
+    started, launcher = Path(sys.argv[0]), ROOT / "rolecrawl"
+    if started.name == "rolecrawl" and started.resolve() != launcher.resolve():
+        return "rolecrawl"
+    return "./rolecrawl" if launcher.is_file() else "rolecrawl"
+
+
 APP = "rolecrawl"
 OLD_APP = "agentic-job-scout"  # the folders' name before version 3; ./rolecrawl init renames them
 # The XDG base folders this uses, each with its default: settings, data, state and cache.
@@ -109,9 +125,9 @@ def read_toml(path: Path) -> dict[str, Any]:
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
-        raise SystemExit(f"{path} isn't valid TOML: {e}. Check the quotes, commas and brackets there.") from e
+        raise SystemExit(f"{path} has a mistake in its TOML: {e}. Check the quotes, commas and brackets there.") from e
     except UnicodeDecodeError as e:  # TOML is UTF-8 only; an editor may have saved it in another encoding
-        raise SystemExit(f"{path} isn't valid TOML: it isn't saved as UTF-8. Save it again as UTF-8.") from e
+        raise SystemExit(f"{path} is saved in another encoding, and TOML needs UTF-8. Save it again as UTF-8.") from e
 
 
 def reference(name: str) -> dict[str, Any]:
@@ -135,7 +151,7 @@ def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     try:
         meta = tomllib.loads(m.group(1))
     except tomllib.TOMLDecodeError as e:
-        raise SystemExit(f"{path}: the front matter isn't valid TOML: {e}") from e
+        raise SystemExit(f"{path}: the front matter has a mistake in its TOML: {e}") from e
     return meta, text[m.end() :].strip() + "\n"
 
 
@@ -151,9 +167,9 @@ def prompt(name: str, /, **values: str) -> str:
     used = set(PLACEHOLDER.findall(body))
     where = f"prompts/{name}.md"
     if unknown := used - declared:
-        raise SystemExit(f"{where} uses {', '.join(sorted(unknown))}, which aren't listed under [placeholders]")
+        raise SystemExit(f"{where} uses {', '.join(sorted(unknown))}, which are missing from [placeholders]")
     if missing := declared - set(values):
-        raise SystemExit(f"{where} lists {', '.join(sorted(missing))}, which the code doesn't fill in")
+        raise SystemExit(f"{where} lists {', '.join(sorted(missing))}, which the code never fills in")
     return PLACEHOLDER.sub(lambda m: str(values[m.group(1)]), body)
 
 
@@ -203,7 +219,7 @@ def toml_value(v: Any, width: int = 100) -> str:
         if len(one_line) <= width and not any(isinstance(x, dict) for x in v):
             return one_line
         return "[\n" + "".join(f"  {i},\n" for i in items) + "]"
-    raise TypeError(f"can't write {type(v).__name__} as TOML")
+    raise TypeError(f"cannot write {type(v).__name__} as TOML")
 
 
 def _value_end(lines: list[str], start: int) -> int | None:
@@ -261,7 +277,7 @@ def set_toml(text: str, updates: dict[str, Any], place: Place | None = None) -> 
         elif not (place and place(lines, key, new)):
             added.extend(new)
     if added:
-        lines += ["", f"# Added by ./rolecrawl init on {date.today():%d %B %Y}", *added]
+        lines += ["", f"# Added by {program()} init on {date.today():%d %B %Y}", *added]
     return "\n".join(lines) + "\n"
 
 
@@ -287,8 +303,6 @@ def prompt_problems(name: str) -> list[str]:
         return [str(e)]
     declared, used = set(meta.get("placeholders", {})), set(PLACEHOLDER.findall(body))
     shipped = set(prompt_file(name, shipped=True)[0]["placeholders"])  # what the code fills in
-    out = [
-        f"prompts/{name}.md uses {{{{{p}}}}}, which isn't listed under [placeholders]" for p in sorted(used - declared)
-    ]
-    out += [f"prompts/{name}.md lists {p}, which the code doesn't fill in" for p in sorted(declared - shipped)]
+    out = [f"prompts/{name}.md uses {{{{{p}}}}}, which is missing from [placeholders]" for p in sorted(used - declared)]
+    out += [f"prompts/{name}.md lists {p}, which the code never fills in" for p in sorted(declared - shipped)]
     return out

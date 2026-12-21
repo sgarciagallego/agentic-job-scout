@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from . import ui
+from . import files, ui
 from .collect import SourceDownError, board, title_ok, workday_search
 from .common import Config, add_companies, config, get_json, load_companies, load_state, save_state, setup_logging
 from .gate import Rules
@@ -74,18 +74,18 @@ def registry() -> list[dict[str, str]]:
             run("sparse-checkout", "set", *[f"employers/boards/{t}" for t in TYPES])
         except FileNotFoundError:
             sys.exit(
-                "Finding new companies needs git, which isn't installed where rolecrawl runs. "
+                "Finding new companies needs git, which is missing where rolecrawl runs. "
                 "Install it (sudo dnf install git, or sudo apt install git) and try again."
             )
         except subprocess.TimeoutExpired:
             sys.exit(
-                f"Couldn't download the employer registry with git: it took more than {GIT_SECONDS // 60} minutes. "
+                f"Could not download the employer registry with git: it took more than {GIT_SECONDS // 60} minutes. "
                 "Check the internet connection and try again; your companies are unchanged."
             )
         except subprocess.CalledProcessError as e:
             said = (e.stderr or b"").decode(errors="replace").strip().splitlines()[-1:] or ["no reason given"]
             sys.exit(
-                f"Couldn't download the employer registry with git ({said[0]}). "
+                f"Could not download the employer registry with git ({said[0]}). "
                 "Check the internet connection and try again; your companies are unchanged."
             )
         rows = []
@@ -133,7 +133,9 @@ def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]] | None:
 
 def main() -> None:
     setup_logging()
-    parser = ui.parser(__doc__.split("\n\n")[0], ["./rolecrawl discover --dry-run", "./rolecrawl discover"])
+    parser = ui.parser(
+        __doc__.split("\n\n")[0], [f"{files.program()} discover --dry-run", f"{files.program()} discover"]
+    )
     parser.add_argument("--dry-run", action="store_true", help="report what would be added, change nothing")
     dry = parser.parse_args().dry_run
     cfg, t0 = config(), time.time()
@@ -157,7 +159,7 @@ def main() -> None:
     # time limit picks up where it stopped tomorrow instead of rechecking the same boards.
     rows.sort(key=lambda r: (status.get(f"{r['ats']}:{r['slug'].lower()}") or {"t": 0})["t"])
     log.info(
-        "%d registry boards not in companies.json; checking %d (skipping %d that didn't answer this week) (%.0fs)",
+        "%d registry boards not in companies.json; checking %d (skipping %d that gave no answer this week) (%.0fs)",
         len(every),
         len(rows),
         len(every) - len(rows),
@@ -193,7 +195,7 @@ def main() -> None:
         log.info("  stopped at the time limit after %d boards; the rest are checked next time", done)
     ex.shutdown(wait=False, cancel_futures=True)
     log.info(
-        "checked %d of %d, %d didn't answer, %d have a matching role (%.0fs)",
+        "checked %d of %d, %d gave no answer, %d have a matching role (%.0fs)",
         done,
         len(rows),
         down,

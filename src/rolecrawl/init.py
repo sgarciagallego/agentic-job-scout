@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up rolecrawl in a few minutes: ./rolecrawl init
+"""Set up rolecrawl in a few minutes.
 
 Asks a few plain questions (press Enter to take the default in brackets), then:
 
@@ -91,10 +91,10 @@ def check_tools(backend: str) -> list[str]:
         if not sdk:
             problems.append("the anthropic SDK")
     for tool, why in [
-        ("pdfinfo", "page counts in ./rolecrawl check (poppler-utils)"),
+        ("pdfinfo", f"page counts in {files.program()} check (poppler-utils)"),
         ("notify-send", "desktop alerts (libnotify)"),
         ("node", "the cover letter prose check"),
-        ("systemctl", "scheduled runs (cron works too: see ./rolecrawl schedule)"),
+        ("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"),
     ]:
         line(shutil.which(tool) is not None, f"{tool} (optional)", f"needed only for {why}", optional=True)
     try:
@@ -276,7 +276,7 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
     (
         "off_stack_must_haves",
         "Your skills",
-        "Which skills don't you have?",
+        "Which skills are you missing?",
         "Optional. An advert that requires one is a hard gap. Such as Java or Kubernetes.",
         _words,
     ),
@@ -290,7 +290,7 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
     (
         "outside_field",
         "Your skills",
-        "Which disciplines aren't yours?",
+        "Which disciplines are outside your field?",
         "Such as native mobile or data engineering.",
         _words,
     ),
@@ -370,7 +370,7 @@ def new_config(d: bool) -> dict[str, Any]:
         ask("Which country do you live in?", "United Kingdom", d, hint=f"One of: {', '.join(places.COUNTRIES)}.")
     )
     if not country:
-        sys.exit("That country isn't in the list yet: add it to data/places.toml (see docs/customising.md).")
+        sys.exit("There's no entry for that country yet: add it to data/places.toml (see docs/customising.md).")
     home = places.COUNTRIES[country]
     currency = ask(
         "Which currency should pay be shown in?", home["currency"], d, hint=f"One of: {', '.join(places.CURRENCIES)}."
@@ -518,7 +518,7 @@ def show_settings(raw: dict[str, Any], path: Path) -> None:
     if missing := [name for name in settings.SETTINGS if name not in raw]:
         print()
         ui.say(
-            f"{len(missing)} more aren't set, so they use their defaults. Any that only you can answer are asked next."
+            f"{len(missing)} more are still unset, so they use their defaults. Any that only you can answer are asked next."
         )
 
 
@@ -538,7 +538,7 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
         )
         if not yes("Update the setting names?", d, default=True):
             sys.exit(
-                "Left as it is. The pipeline needs the new names, so run ./rolecrawl init again when you're ready."
+                f"Left as it is. The pipeline needs the new names, so run {files.program()} init again when you're ready."
             )
         raw, whole = new, True
     current = raw.get("master_cv") or ""
@@ -546,7 +546,7 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
     if not master or not Path(master).is_file():
         if master:
             # Kept unless you type a new path: the file may only be missing for now (a drive not mounted, a sync).
-            ui.warn(f"Your master CV isn't at {ui.short(master)} right now.")
+            ui.warn(f"There's no master CV at {ui.short(master)} right now.")
         answer = ask("Where's your master CV?", current, d, "optional", "The full CV that tailored ones start from.")
         if answer != current:
             changes["master_cv"] = answer
@@ -582,7 +582,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
     if not path.exists() and not legacy:
         raw = new_config(d)
         if problems := settings.problems(raw):
-            sys.exit("Those answers don't work yet:\n" + "\n".join(f"  - {p}" for p in problems))
+            sys.exit("Those answers need changing first:\n" + "\n".join(f"  - {p}" for p in problems))
         save(path, raw)
         print()
         ui.ok(f"Wrote {ui.short(path)}")
@@ -596,7 +596,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         try:
             raw = json.loads(LEGACY_CONFIG.read_text())
         except ValueError as e:
-            sys.exit(f"{LEGACY_CONFIG} isn't valid JSON: {e}. Fix it, then run ./rolecrawl init again.")
+            sys.exit(f"{LEGACY_CONFIG} has a mistake in its JSON: {e}. Fix it, then run {files.program()} init again.")
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # its notes are comments in config.toml now
     else:
         point_schema(path)
@@ -645,13 +645,15 @@ def move_renamed_folders(d: bool) -> None:
     for old, new in todo:
         ui.item(f"{ui.short(old)} to {ui.short(new)}")
     if not yes("Move them now?", d, default=True):
-        sys.exit("Left where they are. Runs stop until they're moved, so run ./rolecrawl init again when you're ready.")
+        sys.exit(
+            f"Left where they are. Runs stop until they're moved, so run {files.program()} init again when you're ready."
+        )
     moved, clashes = relocate.rename()
     ui.ok(f"Moved {len(moved)} folder{'s' if len(moved) != 1 else ''}")
     for old, new in clashes:
         ui.warn(f"Left {ui.short(old)}", f"{ui.short(new)} already exists: keep one and delete the other")
     if clashes:
-        sys.exit("Runs stop until those are sorted out. Then run ./rolecrawl init again.")
+        sys.exit(f"Runs stop until those are sorted out. Then run {files.program()} init again.")
 
 
 def move_saved_files(d: bool) -> None:
@@ -662,18 +664,20 @@ def move_saved_files(d: bool) -> None:
     ui.heading("Your data")
     ui.say(
         f"Older versions saved your data in the project, in {relocate.OLD_STATE.name}/ and "
-        f"{relocate.OLD_RUNS.name}/. It now lives outside the code, so updating or deleting the project can't lose it:"
+        f"{relocate.OLD_RUNS.name}/. It now lives outside the code, so updating or deleting the project never loses it:"
     )
     for line in relocate.summary(todo):
         ui.item(line.strip())
     if not yes("Move your data now?", d, default=True):
-        sys.exit("Left where it is. Runs stop until it's moved, so run ./rolecrawl init again when you're ready.")
+        sys.exit(
+            f"Left where it is. Runs stop until it's moved, so run {files.program()} init again when you're ready."
+        )
     moved, clashes = relocate.move()
     ui.ok(f"Moved {len(moved)} files")
     for old, new in clashes:
         ui.warn(f"Left {old.relative_to(ROOT)}", f"{ui.short(new)} already exists: keep one and delete the other")
     if clashes:
-        sys.exit("Runs stop until those are sorted out. Then run ./rolecrawl init again.")
+        sys.exit(f"Runs stop until those are sorted out. Then run {files.program()} init again.")
 
 
 def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
@@ -693,7 +697,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
         "Roles folder with the copy."
     )
     if d or not yes("Convert the role notes now?", d, default=True):
-        ui.hint("Nothing changed. Run ./rolecrawl init again when you're ready.")
+        ui.hint(f"Nothing changed. Run {files.program()} init again when you're ready.")
         return
     backup, converted, relinked = restructure.apply(cfg)
     if backup:
@@ -704,19 +708,21 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
     if r.returncode == 0:
         ui.ok("Tracker views", "rewritten for the new properties")
     else:
-        ui.fail("Tracker views", r.stderr.strip()[-200:] or "run ./rolecrawl tracker")
+        ui.fail("Tracker views", r.stderr.strip()[-200:] or f"run {files.program()} tracker")
 
 
 def main() -> None:
     ap = ui.parser(
         __doc__.splitlines()[0],
-        ["./rolecrawl init", "./rolecrawl init --defaults    # take every default without asking"],
+        [f"{files.program()} init", f"{files.program()} init --defaults    # take every default without asking"],
     )
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
     args = ap.parse_args()
     d = args.defaults
     if not d and not ui.interactive():
-        sys.exit("There's no terminal to answer questions on. Run ./rolecrawl init --defaults to take every default.")
+        sys.exit(
+            f"There's no terminal to answer questions on. Run {files.program()} init --defaults to take every default."
+        )
 
     print(ui.paint("rolecrawl setup", ui.BOLD))
     if not d:
@@ -745,9 +751,9 @@ def main() -> None:
         if not d and yes("Move the role notes now?", d, default=True):
             # check=False: a failed move is reported here, and setup carries on to the tool checks.
             if subprocess.run(migrate, env=env, check=False).returncode:
-                ui.fail("The move stopped", "see the messages above; preview it with ./rolecrawl migrate")
+                ui.fail("The move stopped", f"see the messages above; preview it with {files.program()} migrate")
         else:
-            ui.hint("Preview it with ./rolecrawl migrate, then add --apply.")
+            ui.hint(f"Preview it with {files.program()} migrate, then add --apply.")
 
     convert_role_notes(cfg, d)
 
@@ -770,7 +776,7 @@ def main() -> None:
             folder.mkdir(parents=True, exist_ok=True)
             ui.ok(ui.short(folder))
         except OSError as e:
-            ui.fail(ui.short(folder), f"can't be created ({e.strerror}): check the path in config.toml")
+            ui.fail(ui.short(folder), f"cannot be created ({e.strerror}): check the path in config.toml")
             problems.append(f"the folder {ui.short(folder)}")
     master = cfg.get("master_cv_path")
     for template, target, when in (
@@ -786,8 +792,8 @@ def main() -> None:
         except OSError as e:
             # A read-only folder, as a container's profile mount can be: say where to put it instead.
             ui.fail(
-                f"Couldn't create {ui.short(target)} ({e.strerror})",
-                "make its folder writable, or point the setting at a folder that is, then run ./rolecrawl init again",
+                f"Could not create {ui.short(target)} ({e.strerror})",
+                f"make its folder writable, or point the setting at a folder that is, then run {files.program()} init again",
             )
             problems.append(f"the template at {ui.short(target)}")
     if not existed:  # the tracker views; on an existing setup, ./rolecrawl tracker rewrites them when you ask
@@ -803,7 +809,7 @@ def main() -> None:
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
     if scheduled:
-        ui.ok("Runs on a schedule", "./rolecrawl schedule --off stops it")
+        ui.ok("Runs on a schedule", f"{files.program()} schedule --off stops it")
     elif shutil.which("systemctl") and schedule.is_on():
         if yes("Keep running it on a schedule?", d, default=True):
             schedule.install(cfg, schedule.python_for(cfg))
@@ -824,11 +830,11 @@ def main() -> None:
         steps.append(f"Fill in {ui.short(Path(master))}: each tailored CV is chosen from it.")
     steps += [
         f"Read {ui.short(common.config_path())} once: each setting has a comment, and docs/configuration.md says more.",
-        "Try it with ./rolecrawl run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
+        f"Try it with {files.program()} run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
         "Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
         (
             "Drag a card to Generate to have its CV and cover letter drafted. That needs the board watched: "
-            "./rolecrawl schedule starts the daily run and the watcher, or run ./rolecrawl watch yourself."
+            f"{files.program()} schedule starts the daily run and the watcher, or run {files.program()} watch yourself."
         ),
     ]
     for n, step in enumerate(steps, 1):

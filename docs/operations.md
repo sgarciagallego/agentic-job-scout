@@ -221,23 +221,23 @@ To see the traceback on screen instead of in a file, run the command again with 
 | Problem | What to check |
 |---|---|
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each |
-| "isn't valid TOML" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is not saved as UTF-8, save it again as UTF-8 in your editor |
+| "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
 | "No …/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
 | "Your settings are still in …/config.json" | An older version's settings. Run `./rolecrawl init` to move them |
 | "Your settings or data are still in the project's state/ and runs/ folders", or "in the folders named agentic-job-scout" | Run `./rolecrawl init`. It shows where each file goes and asks first. See [Upgrading from an older version](#upgrading-from-an-older-version) |
 | "Your role notes use an older layout" | Run `./rolecrawl init`. It backs up the Roles folder, then converts the notes |
 | "role notes in … use the older one-file layout" | Run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply` |
-| "country … isn't known", or "currency … isn't known" | Use a name from the list the message gives, in `country` or `currency` in `config.toml`. To add a country, see [Reference lists](customising.md#reference-lists) |
-| "evidence_file in config.toml names …, which isn't there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
+| "country … is unknown", or "currency … is unknown" | Use a name from the list the message gives, in `country` or `currency` in `config.toml`. To add a country, see [Reference lists](customising.md#reference-lists) |
+| "evidence_file in config.toml names …, and there's no file there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
 | `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |
 | "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts. Claude judges every advert against this file |
 | "only … listings, … sources down: looks like a network problem" | The run changed nothing and tries again next time. If it keeps happening, check your connection and the run note's "Sources" list |
 | "No network after 10 minutes" | A scheduled run started while the computer was offline, and the network never came back. Nothing was changed, and the next run tries again |
-| "No network: … didn't answer" | The computer was offline when you started the run, or started a preview. Check your connection, then run it again. Nothing was changed |
+| "No network: … gave no answer" | The computer was offline when you started the run, or started a preview. Check your connection, then run it again. Nothing was changed |
 | "… no network connection to wait for" | An unattended run found no network connection at all, only loopback. That happens in a container with networking off, or a sandbox. Nothing was changed |
 | No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes |
 | "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and tries again tomorrow |
-| "Claude isn't signed in" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |
+| "Claude is signed out" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |
 | "Stopped before any role was added" | Claude was out of reach: not signed in, a usage limit, out of credit or `monthly_budget` reached. The message says which. The next run covers the same adverts |
 | "No draft was written" | The same, while drafting. Fix what the message names, then run the draft again |
 | "… was moved or archived while it was being researched", or "while it was drafted" | The role's folder left `Roles/` before the work ended, so its notes were left as they are. To finish it, restore the role with `./rolecrawl restore "<Company>"` and run the command again |
@@ -252,7 +252,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "No saved advert or advert link for …" | The role's `Ad` note is missing or empty, and its `Index` has no `advert` link, so there is nothing to research. Paste the advert into `Ad`, or its link into `advert` |
 | "No role matches …", or "… matches 3 roles" | The name you gave matches no role folder, or more than one. Use more of the folder's name, or check the spelling |
 | "There's no folder at …: check vault, tracker_folder and documents_dir" | `./rolecrawl check` and `./rolecrawl claims` found no folder for documents. Check those three settings in `config.toml` |
-| "… already exists, so … can't be restored over it" | A role of the same name is on the board already. Rename or remove one of the two folders, then restore again |
+| "… already exists, so … cannot be restored over it" | A role of the same name is on the board already. Rename or remove one of the two folders, then restore again |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |
 | A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it. Or search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped |
 | A role's `Application` note lists none of its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder. The role's documents folder must have the same name as its folder in the vault |
@@ -262,7 +262,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl discover`, or `discover.log`, says it could not download the employer registry, or needs git | Discovery downloads the registry with git about once a week. Install git if it names it, and check the internet connection. A run still collects from the companies you have, and discovery tries again on the next run |
 | Setup says "There's no terminal to answer questions on" | Run `./rolecrawl init --defaults` to take every default, then edit `config.toml` |
 | Setup ends with "Fix these first" | It lists what's missing. That can be a tool such as Claude Code or the `anthropic` package, or a folder or template it could not create. The lines above it say how to fix each one |
-| Setup says "Those answers don't work yet" | One of your answers breaks a setting's rules. The list says which; run `./rolecrawl init` again |
+| Setup says "Those answers need changing first" | One of your answers breaks a setting's rules. The list says which; run `./rolecrawl init` again |
 | Setup stops with "Left where it is", "Left where they are" or "Left as it is" | You said no to a move or a rename. Runs stop until it's done, so run `./rolecrawl init` again when you're ready |
-| "… uses …, which aren't listed under [placeholders]", or "lists …, which the code doesn't fill in" | A mistake in your copy of a prompt. See [Prompts](customising.md#prompts) |
+| "… uses …, which are missing from [placeholders]", or "lists …, which the code never fills in" | A mistake in your copy of a prompt. See [Prompts](customising.md#prompts) |
 | "That's a bug, not something you did" | See [Read a crash report](#read-a-crash-report) |

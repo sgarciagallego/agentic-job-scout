@@ -159,7 +159,7 @@ def write(cfg: Config) -> str:
     if not path.parent.is_dir():  # made by the first run; making it here could put it in the wrong vault
         sys.exit(
             f"There's no tracker at {ui.short(path.parent)}. Check vault and tracker_folder in config.toml, "
-            "or run ./rolecrawl tracker to make it."
+            f"or run {files.program()} tracker to make it."
         )
     text = report(cfg)
     text += own_sections(path.read_text(), text) if path.exists() else ""
@@ -170,7 +170,7 @@ def write(cfg: Config) -> str:
 def main() -> None:
     ui.parser(
         "Compare Claude's ratings with what you decided about each role, and write Calibration.md.",
-        ["./rolecrawl calibrate"],
+        [f"{files.program()} calibrate"],
     ).parse_args()
     print(write(config()))
 

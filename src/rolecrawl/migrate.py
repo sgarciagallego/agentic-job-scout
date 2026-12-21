@@ -149,7 +149,7 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
 
 
 def main() -> None:
-    ap = ui.parser(__doc__.split("\n\n")[0], ["./rolecrawl migrate", "./rolecrawl migrate --apply"])
+    ap = ui.parser(__doc__.split("\n\n")[0], [f"{files.program()} migrate", f"{files.program()} migrate --apply"])
     ap.add_argument("--apply", action="store_true", help="make the changes (without it, only show them)")
     args = ap.parse_args()
     cfg = config()
@@ -242,7 +242,7 @@ def main() -> None:
         # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
         save_state("fingerprints.json", fps)
         ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
-    ui.say("Done. Run ./rolecrawl init to bring the notes up to the current layout.")
+    ui.say(f"Done. Run {files.program()} init to bring the notes up to the current layout.")
 
 
 if __name__ == "__main__":

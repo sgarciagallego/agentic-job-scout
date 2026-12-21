@@ -307,7 +307,7 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
         lines += [
             (
                 f"Of the {total} role{'s' if total != 1 else ''} that passed the rules today, {seen_direct} "
-                f"({seen_direct * 100 // total}%) {were(seen_direct)} on an employer's own board the pipeline reads "
+                f"({seen_direct * 100 // total}%) {were(seen_direct)} on an employer's own job board the pipeline reads "
                 f"({c['employer']} found there, {c['board_and_direct']} found on a job board and then matched), and "
                 f"{c['board_only']} {were(c['board_only'])} only on job boards. A falling share means employers are "
                 "posting where the pipeline cannot look."
@@ -436,7 +436,7 @@ def write_run_note(
             lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
         if h["down"]:
             lines += [
-                f"{len(h['down'])} of {h['boards']} company boards gave no answer (moved, renamed or down). They're kept and retried."
+                f"{len(h['down'])} of {h['boards']} company job boards gave no answer (moved, renamed or down). They're kept and retried."
             ]
             lines += [""]
     if stats["dropped"]:

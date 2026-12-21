@@ -9,7 +9,7 @@ It covers the code on `main` on 2026-12-21. It also covers adding an advert by h
 
 | Input | Trusted? | Why |
 |---|---|---|
-| Advert text, from a board, a feed or a careers page | No | A stranger writes it, and it reaches Claude, your notes and your drafts |
+| Advert text, from a job board, a feed or a careers page | No | A stranger writes it, and it reaches Claude, your notes and your drafts |
 | Any page or feed a fetch returns | No | The site, or anything between, chooses what comes back |
 | A redirect, a link on a page, a JobPosting `url`, SmartRecruiters' `ref` | No | Each is an address a site chose |
 | The career-ops registry | No | Anyone can propose a row, and its slugs become addresses |
@@ -28,7 +28,7 @@ It covers the code on `main` on 2026-12-21. It also covers adding an advert by h
 | The API key or Claude token | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
-| The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, boards forgotten, spend miscounted |
+| The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
 
 ## Threats and mitigations
 
@@ -83,7 +83,7 @@ Gap: registry slugs are not checked. A slug such as `example.com/x?` makes `f"ht
 | A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
 | The documents server sends the same policy with every draft | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
-| Text from a board is escaped in the run note | `publish.md_text`, `publish.md_url` |
+| Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
 
 Gaps:
 
@@ -190,7 +190,7 @@ A run and the watcher are separate processes. Several files are read, changed an
 | A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in the code (`common.NEVER_READ`); the text is asked for instead |
 | Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert, in the review, the research and drafting (`draft.brief`) |
 | Many notes spend Claude credit | One added card at a time, and a pause when Claude is out of reach. On the API, `monthly_budget` too; on Claude Code, only your plan's limits |
-| A hostile note adds a board every later run reads | Only a board on a supported ATS is added, through `common.add_companies` |
+| A hostile note adds a job board every later run reads | Only a job board on a supported ATS is added, through `common.add_companies` |
 | An add and a run lose each other's writes | One lock on the shared state files, released by the system if a process ends |
 | A large page fills the memory | Bodies over 50 MB are cut off |
 

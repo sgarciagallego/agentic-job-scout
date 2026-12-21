@@ -184,7 +184,7 @@ Documents lists every file in the role's documents folder that is neither one of
 
 ## The board
 
-The Pipeline view is a board with a column per status. A card shows only what decides your next move:
+The Pipeline view is the board, with a column per status. A card shows only what decides your next move:
 
 | On the card | From | Shows |
 |---|---|---|

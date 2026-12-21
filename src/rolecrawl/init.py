@@ -795,7 +795,7 @@ def make_folders(cfg: dict[str, Any]) -> list[str]:
     ui.heading("Folders")
     for folder in (common.DATA, common.REVIEWS, common.STATE, common.LOGS, common.LISTINGS):
         files.make_dir(folder)
-    ui.ok(ui.short(common.DATA), "your boards and Claude's verdicts: back this up")
+    ui.ok(ui.short(common.DATA), "your job boards and Claude's verdicts: back this up")
     ui.ok(ui.short(common.STATE), "seen adverts, fingerprints, logs")
     ui.ok(ui.short(common.CACHE), "listings a run can fetch again")
     folders = [Path(cfg["evidence_file"]).parent, cfg["roles_dir"], cfg["runs_dir"]]

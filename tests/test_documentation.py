@@ -463,6 +463,61 @@ class OneNameForEachAction(unittest.TestCase):
                 self.assertIn(status, cli.COMMANDS["watch"][2])
                 self.assertIn(status, usage)
 
+    def test_board_alone_is_the_kanban_and_a_job_site_is_always_a_job_board(self) -> None:
+        hits = [
+            (str(p.relative_to(ROOT)), m.group(0))
+            for p in written_pages()
+            if "decisions" not in p.parts
+            for m in board_words(prose(p.read_text(encoding="utf-8")))
+        ]
+        hits += [
+            (f"{where}:{line}", m.group(0))
+            for where, line, text in shipped_messages()
+            if not any(where == m and text.startswith(s) for m, s in BOARD_EXEMPT)
+            for m in board_words(text)
+        ]
+        self.assertEqual(hits, [], "write 'job board' for a job site; 'the board' is the tracker's Pipeline view")
+
+    def test_the_board_check_finds_a_job_site_and_spares_the_kanban(self) -> None:
+        for bad in (
+            "your companies.json now has 3 of the 9 boards",
+            "On a job board rolecrawl reads, it reads that board as a run does.",
+            "A SmartRecruiters board is skipped.",
+            "its board is read through the board's own reader",
+            "the board gives the employer's place as London",
+        ):
+            self.assertTrue(list(board_words(bad)), bad)
+        for good in (
+            "Drag the card on the board.",
+            "Your board has no To add column yet.",
+            "Off the board, in Archive/.",
+            "A job board rolecrawl reads, and its job boards.",
+            "https://boards-api.greenhouse.io/v1/boards/acme",
+        ):
+            self.assertEqual(list(board_words(good)), [], good)
+
+
+# "Board" alone is the tracker's Pipeline view, always "the board" or "your board". A job site is "job board" in
+# full (decision 0009). So "boards" without "job" is a job site (there is one board), as is "a board" or "that
+# board". The job-site sentences that do say "the board" are the word list at the end.
+JOB_SITE_BOARD = re.compile(
+    r"(?<!\bjob )\bboards\b|(?<!\bjob )(?<!\bthe )(?<!\byour )\bboard\b|\bthe board's (?:own )?reader\b|\bthe board gives\b",
+    re.I,
+)
+
+
+# Messages left to a follow-up, each with why.
+BOARD_EXEMPT = (
+    # Filled into the review prompt as well as the note, so a change needs a golden run (decision 0009 follow-up).
+    ("gate.py", "the board gives the employer's place as "),
+)
+
+
+def board_words(text: str) -> list[re.Match[str]]:
+    """Each use of "board" for a job site in a message, leaving out addresses, patterns and names in the code."""
+    words = " ".join(w for w in text.split() if not re.search(r"[/\\_]|\.\w", w))
+    return list(JOB_SITE_BOARD.finditer(words)) if " " in text.strip() else []
+
 
 # Names retired before they were released (decision 0009, accepted on 2026-12-21), each as a pattern. Decision
 # notes keep them in their own history; nothing a user reads, and no string in the code, may bring one back.

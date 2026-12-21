@@ -29,6 +29,8 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 
 - [ ] **Everything a site returns is untrusted.** Check its format and size before use, never run it, and never use it as a file path without cleaning it.
   Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "treat all external inputs as untrusted and validate them" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
+- [ ] **An address from outside is untrusted input too.** That covers an address from an advert, a page, a feed, a redirect, the registry or a note in the vault. It is fetched only through `common.get()` or `direct.status()`, and never becomes a file path or part of a command.
+  Source: OWASP, Server-Side Request Forgery Prevention Cheat Sheet, "verify the value against an allowed list of protocols (`HTTP` or `HTTPS`)" ([OWASP](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)); [Threat model](../threat-model.md#server-side-request-forgery).
 - [ ] **Text from a site that reaches Claude is marked as data** (see the [prompts checklist](prompts.md#what-goes-in)).
   Source: OWASP LLM01, indirect prompt injection ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).
 

@@ -245,7 +245,8 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
     head, _ = master_parts(cfg)
     title = f"{cfg['applicant_name']}, CV ({company})"
     head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
-    return head + body.strip() + "\n</body>\n</html>\n"
+    # Cleaned as it's saved, not only as it's printed: you open this file, and a server may show it.
+    return head + render.cleaned(body.strip()) + "\n</body>\n</html>\n"
 
 
 # ---------- the checks only a drafted letter needs ----------

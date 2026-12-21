@@ -79,8 +79,8 @@ MEDIA = {
 }
 # Elements that run code, load another document or change where the page loads from.
 DANGEROUS = re.compile(
-    r"(?is)<(script|iframe|frame|frameset|object|embed|applet|portal|template)\b.*?(</\1\s*>|$)"
-    r"|<(base|meta\s+http-equiv|link\b(?![^>]*rel=[\"']?stylesheet)|script|iframe|frame|object|embed)\b[^>]*>"
+    r"(?is)<(script|iframe|frame|frameset|object|embed|applet|portal|template|form)\b.*?(</\1\s*>|$)"
+    r"|<(base|meta\s+http-equiv|link\b(?![^>]*rel=[\"']?stylesheet)|script|iframe|frame|object|embed|form)\b[^>]*>"
 )
 EVENTS = re.compile(r"(?i)\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
 RELATIVE = re.compile(r"""(?i)(?:\b(?:src|href)\s*=\s*["']|url\(\s*["']?)(?![a-z][a-z0-9+.-]*:|#|/)([^"')\s]+)""")
@@ -94,15 +94,20 @@ def filled(text: str, values: dict[str, str]) -> str:
     return text
 
 
-def safe_page(text: str) -> str:
-    """The HTML with anything that runs code or reaches outside its folder taken out, and the policy put in."""
+def cleaned(text: str) -> str:
+    """The HTML with anything that runs code, submits a form or reaches outside its folder taken out."""
     text = DANGEROUS.sub("", text)
     text = EVENTS.sub("", text)
     text = re.sub(
         r"(?i)\b(href|src)\s*=\s*([\"'])\s*(javascript|vbscript|file|data:text/html)[^\"']*\2", r'\1="#"', text
     )
     text = re.sub(r"(?i)url\(\s*[\"']?\s*(file|javascript):[^)]*\)", "none", text)
-    text = re.sub(r"(?i)@import[^;]*;", "", text)
+    return re.sub(r"(?i)@import[^;]*;", "", text)
+
+
+def safe_page(text: str) -> str:
+    """The HTML cleaned (see `cleaned`), with the policy that lets it run nothing and load nothing put in."""
+    text = cleaned(text)
     policy = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
     if re.search(r"(?i)<head[^>]*>", text):
         return re.sub(r"(?i)(<head[^>]*>)", rf"\1\n{policy}", text, count=1)

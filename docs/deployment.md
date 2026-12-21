@@ -128,7 +128,7 @@ For the second, set `documents_dir = "/documents"` in `config.toml`, and start t
 docker compose --profile documents up -d
 ```
 
-It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only until you set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. It's a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
+It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only until you set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. It's a plain listing with one folder per role. Each draft's HTML is sent with a Content Security Policy, so a draft shaped by a hostile advert can't run a script, send a form or load anything from another site in your browser. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
 A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it; put it behind your reverse proxy with an access list if that matters.
 

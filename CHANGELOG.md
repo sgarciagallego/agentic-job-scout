@@ -4,6 +4,13 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.3.1](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.0...v4.3.1) (2026-12-21)
+
+
+### Fixed
+
+* **render:** print drafts as untrusted, and read job boards politely and within their terms ([#21](https://github.com/sgarciagallego/rolecrawl/issues/21)) ([b3b4b46](https://github.com/sgarciagallego/rolecrawl/commit/b3b4b46350476fd771b49a171d2cac92adf4ce2b))
+
 ## [4.3.0](https://github.com/sgarciagallego/rolecrawl/compare/v4.2.0...v4.3.0) (2026-12-20)
 
 

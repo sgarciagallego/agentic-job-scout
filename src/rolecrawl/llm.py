@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files
-from .common import NEVER_READ, StateBusyError, config, load_state, saved, update_state
+from .common import NEVER_READ, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
 # Short names kept from the `claude -p` days, so an old config still works.
@@ -196,28 +196,40 @@ def calls_on(log: dict[str, Any], day: date) -> int:
     return int(log.get(day.strftime("%Y-%m"), {}).get("calls_by_day", {}).get(day.isoformat(), 0))
 
 
+def next_midnight() -> float:
+    """The start of the next local day, as a time.time() value: when the day's count starts again."""
+    return datetime.combine(today() + timedelta(days=1), datetime.min.time()).timestamp()
+
+
 def calls_resume_at() -> float:
-    """When calls start again, as a time.time() value, if today's limit is reached; 0 when it is not."""
+    """When calls start again, as a time.time() value, if today's limit is reached; 0 when it is not.
+
+    Raises what config() or a damaged usage.json raises, so a caller never takes a file it could
+    not read for an answer that the limit is lifted.
+    """
     limit, day = calls_limit(), today()
-    if not limit or calls_on(load_state("usage.json", {}), day) < limit:
+    with _uncounted_lock:
+        owed = _uncounted["calls"]
+    if not limit or calls_on(load_state("usage.json", {}), day) + owed < limit:
         return 0.0
-    return datetime.combine(day + timedelta(days=1), datetime.min.time()).timestamp()
+    return next_midnight()
 
 
 def unreadable(e: ValueError) -> UnavailableError:
-    """The stop for a usage.json that cannot be read, so no call can be counted."""
+    """The stop for a usage.json that cannot be read, so no call can be counted. Names no folder of yours."""
     return UnavailableError(
-        f"{saved('usage.json')} cannot be read ({e}), so calls to Claude cannot be counted. "
+        f"usage.json in the state folder cannot be read ({e}), so calls to Claude cannot be counted. "
         "Move the file aside, and a new one is started."
     )
 
 
-def count_call() -> None:
+def count_call() -> bool:
     """Count one call against today's limit before it is made, or refuse it with CallLimitError.
 
     The check and the count are one change under the state lock, so a crash after it can only
     over-count. When the lock stays busy, the call goes ahead uncounted and is added to the next
-    count; after UNCOUNTED_LIMIT such calls, calls stop until one can be counted.
+    count; after UNCOUNTED_LIMIT such calls, calls stop until one can be counted. Returns whether
+    it was written to usage.json, rather than owed.
     """
     limit, day = calls_limit(), today()
     taken = [0]  # the uncounted calls this count adds, taken under the state lock
@@ -239,12 +251,36 @@ def count_call() -> None:
         update_state("usage.json", add, {})
     except StateBusyError as e:
         busy_call(limit, day, e)
+        return False
     except ValueError as e:  # usage.json is not JSON
         raise unreadable(e) from e
     except BaseException:  # nothing was saved: the calls taken are still owed
         with _uncounted_lock:
             _uncounted["calls"] += taken[0]
         raise
+    return True
+
+
+def give_back(day: date, in_file: bool) -> None:
+    """Take one call off `day`'s count: Claude refused it before doing any work, so it used nothing up.
+
+    Best effort: when the lock stays busy or the file is damaged, the call stays counted, which only over-counts.
+    """
+    if not in_file:
+        with _uncounted_lock:
+            _uncounted["calls"] = max(0, _uncounted["calls"] - 1)
+        return
+
+    def take(log: dict[str, Any]) -> dict[str, Any]:
+        days = log.get(day.strftime("%Y-%m"), {}).get("calls_by_day", {})
+        if days.get(day.isoformat(), 0) > 0:
+            days[day.isoformat()] -= 1
+        return log
+
+    try:
+        update_state("usage.json", take, {})
+    except (StateBusyError, ValueError) as e:
+        logging.getLogger(__name__).warning("a call Claude refused stays counted: %s", e)
 
 
 def busy_call(limit: int, day: date, e: StateBusyError) -> None:
@@ -288,14 +324,25 @@ def counted_request() -> Iterator[None]:
     """Count a request to Claude just before it is made, unless the call it belongs to is counted already.
 
     `create` and `_claude_code`, the only places that reach Claude, both use it. So a new kind of
-    call that forgets `one_call` is still counted, once for each request.
+    call that forgets `one_call` is still counted, once for each request. When the request that
+    counted the call is refused with no work done (signed out, the plan's limit, no credit, no
+    `claude` command), the count is given back: an outage never uses up the day.
     """
     inside = getattr(_scope, "depth", 0) > 0
-    if not (inside and _scope.counted):
-        count_call()
+    if inside and _scope.counted:
+        yield
+        return
+    day = today()
+    in_file = count_call()
+    if inside:
+        _scope.counted = True
+    try:
+        yield
+    except UnavailableError:
+        give_back(day, in_file)
         if inside:
-            _scope.counted = True
-    yield
+            _scope.counted = False
+        raise
 
 
 def create(**request: Any) -> Any:
@@ -387,23 +434,10 @@ CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFe
 MAX_TURNS = 50
 
 
-def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:
-    cmd = ["claude", "-p", "--output-format", "json", *args, *CC_COMMON]
-    if schema:
-        cmd += ["--json-schema", json.dumps(schema)]
-    # check=False: a failure is read from the JSON on stdout, which has the useful message.
+def _read_answer(r: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    """Claude Code's JSON answer, or the error it reports: a stop when no call can work, else a ClaudeError."""
     try:
-        with counted_request():
-            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=ENV, check=False)
-    except subprocess.TimeoutExpired:
-        # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
-        raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
-    except FileNotFoundError:
-        raise SignInError(
-            'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
-        ) from None
-    try:
-        out = json.loads(r.stdout)
+        out: dict[str, Any] = json.loads(r.stdout)
     except json.JSONDecodeError as e:
         said = (r.stderr or r.stdout).strip()[:200]
         raise unavailable(said) or ClaudeError(f"Claude Code answered with something unreadable ({said})") from e
@@ -412,6 +446,26 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
     if out.get("is_error"):
         said = str(out.get("result") or "Claude Code reported an error")[:300]
         raise unavailable(said) or ClaudeError(said)
+    return out
+
+
+def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:
+    cmd = ["claude", "-p", "--output-format", "json", *args, *CC_COMMON]
+    if schema:
+        cmd += ["--json-schema", json.dumps(schema)]
+    # The answer is read inside the count too: a refusal found there gives the count back (counted_request).
+    with counted_request():
+        # check=False: a failure is read from the JSON on stdout, which has the useful message.
+        try:
+            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=ENV, check=False)
+        except subprocess.TimeoutExpired:
+            # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
+            raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
+        except FileNotFoundError:
+            raise SignInError(
+                'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
+            ) from None
+        out = _read_answer(r)
     if schema:
         found: dict[str, Any] = out.get("structured_output") or json.loads(out.get("result") or "{}")
         return found

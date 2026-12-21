@@ -175,7 +175,7 @@ Each move is one write, through the same rule as every other status change: only
 
 The card is never deleted or moved, so what you typed stays where you typed it. Added is no column, so the card leaves the board. Delete it whenever you like.
 
-When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. When the shared files stay busy, it goes back to To add and is tried again at the next look. Each try can repeat Claude's review and research, so the third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts.
+When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. Each try can repeat Claude's review and research, so the third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts.
 
 ## Role folders
 
@@ -327,12 +327,13 @@ The lock works between programs on one computer. Keep the state folder on a loca
 
 ## Spend
 
-On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, a deep research, a letter, a CV and a coverage reading each count one. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted.
+On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, a deep research, a letter, a CV and a coverage reading each count one. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
 
-- A run stops with the message, as below.
-- The watcher puts the card back and pauses drafting and adding until midnight, with one alert.
+- A run that reaches it while reviewing stops with the message, as below.
+- A run that reaches it during company research has already reviewed every advert. It finishes, and writes the new roles without research. Its log says the research stopped. Each role is researched in depth when you draft it.
+- The watcher puts the card back and pauses drafting and adding until midnight, with one alert. A watcher started at the limit waits until midnight too, with no alert. Raise the limit, and it starts again at its next look.
 - `rolecrawl add` lists the remaining links as `skipped`.
 
 A full run makes about 110 calls, and a draft at most 13, so the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.

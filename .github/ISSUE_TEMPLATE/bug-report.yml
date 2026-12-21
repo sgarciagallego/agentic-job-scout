@@ -34,11 +34,20 @@ body:
       label: Log lines
       description: The relevant lines from ~/.local/state/rolecrawl/logs/pipeline.log.
       render: text
+  - type: textarea
+    id: crash_report
+    attributes:
+      label: Crash report
+      description: >-
+        When a command says "That's a bug", it names a file such as
+        ~/.local/state/rolecrawl/logs/crash-2026-12-21-093000.log holding what went wrong. Paste its
+        contents here, after checking it holds nothing personal.
+      render: text
   - type: input
     id: version
     attributes:
       label: Version
       description: The output of ./rolecrawl --version.
-      placeholder: rolecrawl 2.0.1
+      placeholder: rolecrawl 4.3.3
     validations:
       required: true

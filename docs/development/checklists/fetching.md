@@ -9,7 +9,7 @@ Use this for a new job source, a change to how a site is read, or any new outbou
   Source: project rule, the docstring of `common.get()`.
 - [ ] **Every request names rolecrawl, its version and where to read about it** (`common.user_agent()`).
   Source: RFC 9309 section 2.2.1, "Crawlers set their own name, which is called a product token" and "The product token SHOULD be a substring of the identification string that the crawler sends to the service" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
-- [ ] **A robots.txt that can't be reached because of a server or network error means the whole site is off limits for that run.**
+- [ ] **When a server or network error keeps robots.txt out of reach, the whole site is off limits for that run.**
   Source: RFC 9309 section 2.3.1.4, "the crawler MUST assume complete disallow" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
 - [ ] **A cached robots.txt is used for no more than 24 hours** (`ROBOTS_DAYS` in `common.py`).
   Source: RFC 9309 section 2.4, "Crawlers SHOULD NOT use the cached version for more than 24 hours, unless the robots.txt file is unreachable" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
@@ -20,9 +20,9 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 
 - [ ] **Public APIs and feeds only.** LinkedIn, Indeed, Glassdoor and Levels.fyi are never read, because their terms ban bots.
   Source: project rule, the README's Data sources and terms.
-- [ ] **Before a new source is added, its terms and robots.txt are read, and the README's Data sources and terms says how it is read, under what licence, and what credit it asks for.** A source whose robots.txt turns automated readers away is skipped.
+- [ ] **Before a new source is added, its terms and robots.txt are read.** The README's Data sources and terms then says how it is read, under what licence, and what credit it asks for. A source whose robots.txt turns automated readers away is skipped.
   Source: project rule, the README's Data sources and terms, which records this for each source today.
-- [ ] **An address a source doesn't publish as an API is named as unofficial in the README,** because it can change without notice.
+- [ ] **An address a source never published as an API is named as unofficial in the README,** because it can change without notice.
   Source: project rule, the README's Data sources and terms (Workday and Workable).
 
 ## What comes back

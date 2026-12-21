@@ -5,7 +5,7 @@ Every standard the checklists and development pages cite, in the form an agent r
 
 Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. A source that changes is caught by the scheduled link check and the quarterly audit ([Workflow](workflow.md#keeping-the-standard)).
 
-For a source not listed here, look for an `llms.txt`, a `.md` or `.md.txt` form of the page, a `_sources/` text file or the raw file in the project's own repository, before falling back to HTML.
+For a source not listed here, look for a readable form before falling back to HTML. That can be an `llms.txt`, or a `.md` or `.md.txt` form of the page. It can also be a `_sources/` text file, or the raw file in the project's own repository.
 
 ## Working practice
 

@@ -1,0 +1,55 @@
+<!-- Diátaxis: reference -->
+# The rules for CVs and cover letters
+
+What a drafted cover letter and CV contain, and what the checks test before a draft reaches Ready to apply. To draft one, see [Drafting and checking an application](applications.md). For why the rules are what they are, see [Drafting](how-it-works.md#drafting) in How it works.
+
+## What goes in the letter
+
+One page, three to five short paragraphs, in this order:
+
+1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"), otherwise the team. Match the company's tone. "Hi Priya" and a friendly sign-off suit an informal company. "Dear Priya" and "Kind regards" suit a formal or regulated one.
+2. **Who you are and why them.**
+   - A sentence or two on what you do now and the role you're applying for.
+   - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
+   - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words and joined to your own work or interest, so it reads as why it matters to you.
+   - Never a quotation from their site, never their own description of themselves, never praise.
+   - A value on its own ("I value open communication") fits any company, so it only appears beside the fact that shows it.
+   - If no reason holds up, the letter says less.
+3. **What you'd bring.** The top three things under "What they want most". Each is answered with what you did, where, and what it changed, in the advert's own terms for skills and duties. It's told at the level of the role and its outcome, not as a list of implementation details.
+4. **Gaps,** only where the research's "Gaps for the letter" says so.
+   - One of the top three that you lack is always answered, in a sentence, with no apology. Give the nearest thing you've done and how you're closing the gap.
+   - A nice-to-have you lack is left out.
+   - Where you have the same kind of experience, such as another CMS where the advert says "ideally WordPress", say what you've done, as a strength.
+5. **Close:** where to see your work, availability and a thank-you. Your right to work goes on the CV, not here.
+
+A letter never asks about location, remote work, visas or the office. Those are questions for the interview, and the research lists them under "Questions to ask them". The check fails a letter that asks.
+
+## What goes on the CV
+
+- Full web addresses for every link (`github.com/you`, `linkedin.com/in/you`), never just "GitHub". Applicant tracking systems and printed copies keep the text but lose the link.
+- If your portfolio has a password, give it on the CV as well as the letter. Then a CV forwarded on its own still opens it.
+- Your `right_to_work`, if you set one, in one line with your contact details. Leave your nationality out: the line only needs to say you can work there. If the application form asks, answer it there too.
+
+## What the checks test
+
+`./rolecrawl check "<Company>"` runs these, and so does every draft:
+
+- The CV and cover letter have `cv_pages` and `letter_pages` pages (2 and 1 by default).
+- None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a placeholder left unfilled or a punctuation mark you avoid.
+- The HTML is unchanged since the PDF was rendered.
+- The cover letter asks nothing about location, remote work, visas or the office.
+- The CV states your `right_to_work`, if you set one (a warning).
+- The cover letter passes the technical-storyteller prose check, when the script is there (`prose_check`). Long sentences show as a warning (`~`), not a failure.
+
+A draft is also checked for two things only a new letter needs:
+
+- **It answers the advert.** A separate reading, by Claude with no part in writing it, checks two things. Is each of the top three things the employer wants answered with a specific piece of your work? Would the reason for applying still be true with another company's name swapped in? A no to either fails the draft. So does a want the reading gives no answer for: the log says "the check didn't say whether it answers" it.
+- **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft.
+
+Then the claim check, which `./rolecrawl claims "<Company>"` also runs on its own:
+
+- **Numbers:** every number must appear in `Evidence.md`, the master CV or the role's `Ad` note.
+- **Tools:** every technology named must be in `Evidence.md` or the master CV, outside "Known gaps". Sentences that admit a gap ("I haven't used Express") are fine.
+- **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
+
+If the check names something you really have done, add it to `Evidence.md` with its proof rather than loosening the check.

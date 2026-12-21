@@ -1,25 +1,27 @@
 <!-- Diátaxis: reference -->
 # Reference
 
-The commands, the properties each role's notes carry and where every file lives. For what to do day to day, see the [README](../README.md); for why it works the way it does, [How it works](how-it-works.md).
+The commands, the board, the notes each role gets, every file rolecrawl reads or writes, and the environment variables it reads. For what to do day to day, see the [README](../README.md). For why it works the way it does, see [How it works](how-it-works.md).
 
 ## Commands
 
-Run these from `~/Projects/rolecrawl`. `./rolecrawl` on its own lists them, and `./rolecrawl --version` shows which version you have. If you'd rather have a command on your `PATH`, `pipx install .` (or `pip install .`) adds `rolecrawl`, which takes the same commands. Your settings and data stay in your own folders either way.
+In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way.
 
-In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention; `FORCE_COLOR=1` keeps it on when output isn't a terminal.
+`./rolecrawl` on its own lists the commands, `./rolecrawl <command> --help` shows a command's options, and `./rolecrawl --version` shows which version you have.
+
+In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention. `FORCE_COLOR=1` keeps colour on when output goes somewhere other than a terminal.
 
 | Command | What it does |
 |---|---|
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
 | `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. For a machine with no terminal |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
-| `./rolecrawl run --no-discover` | A run without looking for new companies first |
-| `./rolecrawl run --discover` | A run that looks for new companies first, even if discovery isn't due |
+| `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
+| `./rolecrawl run --discover` | A run that looks for new companies first, even when discovery is not due |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing |
-| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Rerun on saved adverts without collecting |
+| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
 | `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops |
@@ -31,6 +33,8 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl calibrate` | The calibration report now |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
 | `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
+
+A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
 
 ## Statuses
 
@@ -48,6 +52,17 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Offer | You | You've had an offer |
 | Rejected | You | The employer said no |
 | Not applying | You | The role leaves the board and is kept in `Archive/` |
+
+## What the watcher does
+
+`./rolecrawl watch` reads every `Index` note's status every two seconds and acts on what it finds:
+
+| Status it finds | What it does |
+|---|---|
+| Generate | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
+| Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
+| Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
+| Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 
 ## Role properties
 
@@ -68,12 +83,157 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | Follow-up | `follow_up`, `contact`, `referral`, `why_not` | A date, text, a checkbox and text |
 | | `tags` | `job-role` |
 
-`values` rates how well the employer matches your `personal_values`. The review rates it from the advert, and the light research, which has read the company's own pages, replaces that rating when it finds enough to say.
+`values` rates how well the employer matches your `personal_values`. The review rates it from the advert. The light research reads the company's own pages, and replaces that rating when it finds enough to say.
+
+## Role notes
+
+Each role is a folder in `Roles/` named "Company, Role - Location". The location is your country, your region or Worldwide. It's left off when the advert names no countries, or when the title already names it, as in "Frontend Engineer (UK)". The folder holds four notes:
+
+| Note | What's in it |
+|---|---|
+| `Index` | The role's properties, which the tracker reads, then Summary, Fit, Gaps, Before you apply and My notes. The pipeline never writes below "My notes" |
+| `Ad` | The advert word for word, and nothing else. Its link, source and copy date are properties |
+| `Company` | One profile of the employer: Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
+| `Application` | What you need to apply: the sections below, then Documents and Log |
+
+Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing.
+
+The deep research (`./rolecrawl research`, or the first step of a draft) fills these sections of the `Application` note:
+
+| Section | What it gives you |
+|---|---|
+| What they want most | The four to six things the employer most wants, ranked, each with your best evidence |
+| Must-haves against the evidence | Every other stated requirement, rated Strong, Partial or Gap |
+| Gaps for the letter | A sentence for each gap worth naming, and the nice-to-haves to leave out |
+| Their words | The company's own phrases, quoted with sources, for you to read |
+| Who to address and tone | A name only when the advert gives one, and how formal to be |
+| Reasons to want this job | Concrete facts about the product or the team's problem, tied to your own work or interests, for you to check |
+| How the letter could open | Two drafts of the first paragraph |
+| Questions to ask them | For the interview |
+
+Documents lists every file in the role's documents folder that is neither one of its notes nor hidden. That includes the tailored CV and cover letter, and any file you add yourself, such as `Form answers.md`. Log is a dated line for each research, draft and check.
+
+## The board
+
+The Pipeline view is a board with a column per status. A card shows only what decides your next move:
+
+| On the card | From | Shows |
+|---|---|---|
+| Company and role | `company`, `role` | A link to the role's `Index` |
+| Skills | `skills` | High, Medium or Low, coloured by rating |
+| Values | `values` | High, Medium or Low, coloured by rating, or a dash for a role not rated yet |
+| Location | `location` | "Remote, UK" |
+| Listing | `listing` | Open or Closed |
+| Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
+| Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
+
+Obsidian prints each field's name above its value on a card, and a dash where there is none. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
+
+## Alerts
+
+| What happened | Alert | What the pipeline does |
+|---|---|---|
+| A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
+| A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
+| Claude is out of reach while drafting: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate, and drafting pauses for 30 minutes before trying one again |
+| A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
+
+Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. [Alerts](alerts.md) says how to receive them on your phone.
+
+## Where your files live
+
+The project folder holds only the code and the files that ship with it. Everything that's yours lives in the four folders the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) sets out. So updating, cloning again or deleting the project never touches it.
+
+| Folder | What's in it | Back it up? |
+|---|---|---|
+| `~/.config/rolecrawl/` | `config.toml`, the API key file, and your copies of shipped files | Yes |
+| `~/.local/share/rolecrawl/` | The job boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
+| `~/.local/state/rolecrawl/` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
+| `~/.cache/rolecrawl/` | Each run's raw adverts and the downloaded company registry | No: a run fetches them again |
+
+If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead. As the specification says, a relative path in one of these is ignored. The folders are created readable only by you. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
 ## Files
 
+Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the day, such as `2026-12-21`, and `<time>` the time, such as `073015`.
+
+### Your settings: `~/.config/rolecrawl/`
+
+| File | What it is |
+|---|---|
+| `config.toml` | Your settings ([Configuration](configuration.md)) |
+| `config.toml.<date>-<time>.bak` | A copy of `config.toml` that `./rolecrawl init` kept before changing it |
+| `env` | Optional, for the `api` backend: `ANTHROPIC_API_KEY=...`, readable by you alone (`chmod 600`). Only the systemd services read it; see [Environment variables](#environment-variables) |
+| `prompts/`, `data/`, `templates/` | Your own copies of shipped files, which win over the shipped ones ([Customising](customising.md)) |
+| The file `secrets_file` names | Optional, anywhere you choose: private values for PDFs, such as `password = "..."`. Keep it readable by you alone |
+
+### Worth backing up: `~/.local/share/rolecrawl/`
+
+| File | What it is |
+|---|---|
+| `companies.json` | The job boards your runs found, added to the shipped list |
+| `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day. Kept, because calibration reads them all |
+| `market_pay.json` | Published salary figures, fetched at most once every 30 days |
+| `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
+| `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
+
+### History between runs: `~/.local/state/rolecrawl/`
+
+| File | What it is |
+|---|---|
+| `seen.json` | Every advert already reviewed. Remove a link from it to have that advert reviewed again |
+| `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
+| `source_health.json` | Whether each job board and feed answered, and how many adverts it gave |
+| `board_only.json` | Companies seen only on job boards, with the days each was seen |
+| `direct_misses.json` | Companies with no job board of their own found, left for a week before looking again |
+| `registry_status.json` | Job boards discovery could not reach, skipped for a week |
+| `discover_last.json` | When discovery last ran, and how many job boards it checked and kept |
+| `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
+| `robots.json` | Each site's robots.txt, kept for a day |
+| `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
+| `usage.json` | API spend and tokens by month, on the `api` backend |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started |
+| `logs/pipeline.log` | What each timed run did, with timestamps |
+| `logs/discover.log` | What each discovery sweep did |
+| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it |
+| `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
+
+### Safe to delete: `~/.cache/rolecrawl/`
+
+| File | What it is |
+|---|---|
+| `CACHEDIR.TAG` | Tells backup tools to skip this folder |
+| `listings/<date>_listings.json` | Every advert a run collected. Deleted after `keep_run_files_days` |
+| `listings/<date>_discards.jsonl` | Every advert the gate dropped, with the rule that dropped it. Deleted after `keep_run_files_days` |
+| `registry.json` | The company registry discovery sweeps, downloaded again weekly |
+
+### In your vault
+
+| File | What it is |
+|---|---|
+| `<tracker_folder>/Job search tracker.base` | The tracker: Pipeline, Open roles, Applied, Follow up and All roles |
+| `<tracker_folder>/Calibration.md` | How Claude's ratings compare with your decisions |
+| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, and the month's API spend |
+| `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
+| `.../.earlier-drafts/<date>-<time>/` | Inside a role's folder: an earlier draft, set aside when the role was drafted again. Never read |
+| `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
+| `<tracker_folder>/Runs/<date>.md` | One note per run |
+| `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it |
+| `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest |
+
+With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder.
+
+### Outside these folders
+
+| File | What it is |
+|---|---|
+| `~/.config/systemd/user/rolecrawl.timer`, `rolecrawl.service`, `rolecrawl-watch.service`, `rolecrawl-failed.service` | The schedule, written by `./rolecrawl schedule` |
+| `~/.config/systemd/user/<unit>.<date>-<time>.bak` | A unit file you had edited, kept by `./rolecrawl schedule` before it wrote a new one |
+
+### The code
+
 ```
-~/Projects/rolecrawl/
+rolecrawl/                 a clone of the repository
   rolecrawl           the launcher: ./rolecrawl <command> (./rolecrawl alone lists them)
   README.md, docs/    this documentation
   pyproject.toml      project metadata, the rolecrawl command, and the Ruff and mypy settings
@@ -85,8 +245,8 @@ Every `Index` note has the same properties in the same order, so the tracker can
     config.schema.json    the settings' schema, for editors (both made from settings.py)
     prompts/          what Claude is asked, one Markdown file each (see docs/customising.md)
     data/             companies.json (the starting list of company job boards, the same for
-                      everyone), and places.toml, tools.toml, gap-labels.toml and models.toml
-                      (see docs/customising.md)
+                      everyone), and places.toml, tools.toml, gap-labels.toml, market-pay.toml,
+                      models.toml and hosts.toml (see docs/customising.md)
     templates/        files copied out for you: Evidence.md, a master CV and the tracker's CSS
     systemd/          the run's service, the board watcher's service and the failure alert;
                       ./rolecrawl schedule writes the timer
@@ -113,25 +273,29 @@ Every `Index` note has the same properties in the same order, so the tracker can
     migrate.py        one-file role notes into folders
     llm.py            Claude, through Claude Code or the API, and what the API calls cost
     common.py         paths, logging, HTTP, text cleaning and state helpers
-  scripts/            developer tooling: the commit-message check, and build_reference.py
+  scripts/            developer tooling: the commit-message check, build_reference.py and more
   tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml) and the test user's evidence (evidence.md)
-~/.config/rolecrawl/          your settings (config.toml) and copies of shipped files
-~/.local/share/rolecrawl/     worth backing up: companies.json (the boards your runs found),
-                                      reviews/<date>_reviewed.json (Claude's verdicts), market_pay.json,
-                                      standardise_overrides.json, backups/
-~/.local/state/rolecrawl/     history between runs: seen.json, fingerprints.json,
-                                      source_health.json, board_only.json, registry_status.json and the
-                                      rest, usage.json (API spend by month), and logs/ (pipeline.log,
-                                      discover.log)
-~/.cache/rolecrawl/           safe to delete: listings/ (each day's listings and discards,
-                                      deleted after keep_run_files_days) and registry.json
-<vault>/<tracker_folder>/
-  Job search tracker.base   the tracker (Pipeline, Open roles, Applied, Follow up, All roles)
-  Calibration.md            how Claude's ratings compare with your decisions
-  Status.md                 when the last run finished, and the month's API spend
-  Roles/<Company>, <Role> - <Location>/
-    Index.md, Ad.md, Company.md, Application.md, and the tailored CV and cover letter
-  Archive/                  the roles you moved to Not applying, in the same layout
-  Runs/                     one note per run
-<documents_dir>/<Company>, <Role> - <Location>/   the tailored documents instead, if you set documents_dir
 ```
+
+## Environment variables
+
+| Variable | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` | The key for the `api` backend. Needed when `claude_backend = "api"` |
+| `ANTHROPIC_AUTH_TOKEN` | Accepted on the `api` backend in place of `ANTHROPIC_API_KEY`. The `anthropic` package sends it as a bearer token |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, on the `claude-code` backend where nobody is signed in, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)) |
+| `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Move the matching folder ([Where your files live](#where-your-files-live)). A relative path is ignored |
+| `ROLECRAWL_HOME` | A folder to use in place of `~/.config/rolecrawl/`: `config.toml` and your copies of shipped files |
+| `ROLECRAWL_CONFIG` | A settings file to use in place of `config.toml`. The tests use it to read `tests/config.toml` |
+| `ROLECRAWL_DEBUG` | Set to anything: a crash shows its full traceback on screen instead of writing a crash report |
+| `ROLECRAWL_NO_ALERTS` | Set to anything: no desktop notification, nothing sent to `notify_url` and no `heartbeat_url` fetch. The tests set it |
+| `NO_COLOR`, `FORCE_COLOR` | Turn colour off, or keep it on when output goes somewhere other than a terminal ([Commands](#commands)) |
+| `TERM` | `dumb` turns colour off |
+
+The `env` file in `~/.config/rolecrawl/` is read only by the systemd services `./rolecrawl schedule` installs. A command you type at a terminal sees only what your shell exports. To use the same file there, load it first:
+
+```sh
+set -a; . ~/.config/rolecrawl/env; set +a
+```
+
+`ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.

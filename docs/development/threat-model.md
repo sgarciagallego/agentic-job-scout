@@ -3,7 +3,7 @@
 
 What rolecrawl trusts, what it protects, and how each threat is met in the code today. It follows the OWASP Top 10 for LLM applications, 2025 edition, for the risks that apply. Each heading names its risk, such as [LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). It adds server-side request forgery, after [OWASP's cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md).
 
-It covers the code on `main` on 2026-12-21. It also covers adding an advert by hand, which [decision 0008](decisions/0008-add-an-advert-by-hand.md) plans. Each gap says whether a planned pull request or a later round fixes it. Each mitigation names the function or file that does it. Each gap is something the code does not do yet. The sources are listed in [Sources](sources.md).
+It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decisions/0010-remaining-threats.md) lists. It also covers adding an advert by hand, which [decision 0008](decisions/0008-add-an-advert-by-hand.md) plans. Each mitigation names the function or file that does it. Each gap is something the code does not do yet, and the table at the end says what is planned for it. The sources are listed in [Sources](sources.md).
 
 ## Trust
 
@@ -43,11 +43,10 @@ An advert can carry instructions for Claude, hidden or plain.
 | Claude answers in a schema, and the code reads only its fields | `review.SCHEMA`, `research.LIGHT_SCHEMA`, the schemas in `draft.py` |
 | The review holds Claude to its own answer on location | `review.settle_location` |
 | The drafting prompts say everything given is data | `prompts/draft-cv.md`, `prompts/draft-letter.md` |
+| A draft's advert, prepared sections, company profile and other openings, and the coverage reading's wants and letter, each go in a block they cannot close. None can open another, such as `<my_notes>`, nor can a failed check a retry quotes | `draft.outside` and `draft.unblocked` (`BLOCKS`), in `draft.brief`, `draft.draft` and `draft.read_coverage` |
+| Text above `Index`'s "My notes" heading cannot pass for your notes, which the letter prompt follows | `draft.my_notes`, read from the last line with that heading; `roles.inert` escapes a `##` line from Claude |
 
-Gaps:
-
-- `draft.brief` builds its `<company>` block with plain text, not `files.as_data`. Research Claude wrote from web pages could close it there.
-- The company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft.
+Gap: the company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft, inside its block. [Decision 0010](decisions/0010-remaining-threats.md) weighs it with deep research.
 
 ### Sensitive information disclosure (LLM02)
 
@@ -61,7 +60,7 @@ Gaps:
 
 Gaps:
 
-- Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only the four never-read sites are blocked (`llm.BLOCKED`).
+- Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only the four never-read sites are blocked (`llm.BLOCKED`). On the API, web fetch reads only addresses already in the conversation, which narrows this; Claude Code's documentation states no such rule. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
 - `llm.ENV` passes rolecrawl's whole environment, API key included, to each `claude -p`. Claude has no shell or file tools there, so it cannot read them.
 
 ### Supply chain (LLM03)
@@ -72,8 +71,7 @@ Gaps:
 | Every package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
 | A change to the checks is judged by the base branch's copy of them | `scripts/check_change.py`, [Workflow](workflow.md) |
 | Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `collect.py` |
-
-Gap: registry slugs are not checked. A slug such as `example.com/x?` makes `f"https://{s}.recruitee.com/..."` point at another host.
+| A board's slug is used only if its ATS could have it, so its address stays on that ATS's host. A registry row, a found board and a watchlist page are each checked | `common.slug_ok` (`SLUGS`), in `discover.registry`, `common.add_companies`, `collect.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
 
 ### Improper output handling (LLM05)
 
@@ -84,11 +82,9 @@ Gap: registry slugs are not checked. A slug such as `example.com/x?` makes `f"ht
 | The documents server sends the same policy with every draft | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
 | Text from a board is escaped in the run note | `publish.md_text`, `publish.md_url` |
+| Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
 
-Gaps:
-
-- Advert text and Claude's answers are written into notes as Markdown, unescaped. An image link in an advert, such as `![](https://…)`, loads from that site when Obsidian shows the note.
-- The claim check accepts a number found in the role's `Ad` note (`verify_claims.py`). So the advert decides some of what a draft may claim.
+Gap: the claim check accepts a number found in the role's `Ad` note (`verify_claims.py`). So the advert decides some of what a draft may claim. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
 
 ### Excessive agency (LLM06)
 
@@ -118,7 +114,7 @@ Gaps:
 | A body is read 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
 | A redirect's own body is closed unread | `common._WebRedirects` |
 
-Gap: on the `claude-code` backend there is no budget. Only your plan's usage limits stop calls.
+Gap: on the `claude-code` backend there is no budget. Only your plan's usage limits stop calls. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
 
 ### Server-side request forgery
 
@@ -196,12 +192,15 @@ A run and the watcher are separate processes. Several files are read, changed an
 
 ## Gaps in today's code
 
-Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-by-hand.md) fixes it, named by its letter there. Open means a follow-up round after that feature fixes it.
+Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-by-hand.md) fixes it, named by its letter there. Mitigated names the function that now does it. Proposed means [decision 0010](decisions/0010-remaining-threats.md) sets out the options for the owner.
 
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|
-| Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Open: the follow-up round |
-| Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Open: the follow-up round |
-| Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` | Open: the follow-up round |
-| The claim check trusts numbers in the `Ad` note | An advert widens what a draft may claim | `verify_claims.py` | Open: the follow-up round |
-| No budget on the `claude-code` backend | Spend on your plan | `llm.py` | Open: the follow-up round |
+| Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Proposed: decision 0010 |
+| Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Mitigated: `roles.inert` |
+| Claude's text in `Index` can pass for your notes | An advert's words followed as yours in a draft | `draft.my_notes` | Mitigated: `draft.my_notes`, `roles.inert` |
+| Research in a draft's prompt can close its block | An advert's or a page's words read as instructions | `draft.brief` | Mitigated: `draft.outside`, `draft.unblocked` |
+| Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` | Mitigated: `common.slug_ok` |
+| The claim check trusts numbers in the `Ad` note | An advert widens what a draft may claim | `verify_claims.py` | Proposed: decision 0010 |
+| No budget on the `claude-code` backend | Spend on your plan | `llm.py` | Proposed: decision 0010 |
+| Research Claude wrote steers a draft | A page Claude read shapes a letter | `draft.brief` | Proposed: decision 0010, with deep research |

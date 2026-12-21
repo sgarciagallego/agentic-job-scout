@@ -24,7 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import roles, ui
+from . import llm, roles, ui
 from .common import config
 from .settings import rule_regex
 from .verify_claims import check_folder
@@ -114,6 +114,7 @@ def prose_check(paras: list[str]) -> str:
                 ],
                 capture_output=True,
                 text=True,
+                env=llm.ENV,  # a scheduled run's or the watcher's bare PATH, plus the Node that nvm installed
                 check=False,  # the prose check's findings are read from its output, whatever its exit code
             )
         except FileNotFoundError:

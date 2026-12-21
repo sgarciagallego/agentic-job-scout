@@ -97,3 +97,16 @@ class MissingTools(unittest.TestCase):
             self.assertEqual(list(Path(tmp).iterdir()), [])  # the letter's text isn't left in the temp folder
         self.assertIsInstance(stop.exception.code, str)
         self.assertIn("Node.js", str(stop.exception.code))
+
+    def test_the_prose_check_finds_the_node_nvm_installed_as_a_scheduled_run_does(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import check_docs, llm
+
+        done = mock.MagicMock(stdout="")
+        with (
+            mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+            mock.patch("subprocess.run", return_value=done) as run,
+        ):
+            check_docs.prose_check(["Dear Acme,"])
+        self.assertEqual(run.call_args.kwargs.get("env"), llm.ENV)  # the watcher's bare PATH plus nvm's Node

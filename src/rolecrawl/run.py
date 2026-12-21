@@ -16,6 +16,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import re
@@ -303,43 +304,16 @@ def report_stop(why: str) -> None:
 
 
 def run() -> None:
-    ap = ui.parser(
-        __doc__.splitlines()[0],
-        [
-            f"{files.program()} run",
-            f"{files.program()} run --no-discover --limit 10",
-            f"{files.program()} run --no-review          # what Claude would review, without asking it",
-        ],
-    )
-    ap.add_argument("--dry-run", action="store_true", help="write no notes and remember no listings")
-    ap.add_argument("--no-review", action="store_true", help="stop after the gate")
-    ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
-    ap.add_argument("--limit", type=int, help="review at most this many listings")
-    ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
-    ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
-    args = ap.parse_args()
+    args = options()
     setup_logging()
     cfg, t0 = config(), time.time()
     for folder in (LISTINGS, REVIEWS, LOGS):
         files.make_dir(folder)
-    if flat := roles.flat_notes(cfg):
-        # Unmoved notes are invisible to the pipeline, so a run would add every one of those roles again.
-        sys.exit(
-            f"{len(flat)} role notes in {cfg['roles_dir']} use the older one-file layout. Move them into "
-            f"folders first: {files.program()} migrate (to preview), then add --apply. Nothing was changed."
-        )
-
-    if not args.no_review and (left := unfilled_evidence(cfg)) and len(left) >= 3:
-        sys.exit(
-            f"{ui.short(Path(cfg['evidence_file']))} still has {len(left)} of the template's placeholders in "
-            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Claude judges every advert against this file, so "
-            "replace them with your own facts first. Nothing was changed."
-        )
+    stop_for_flat_notes(cfg)
+    if not args.no_review:
+        stop_for_unfilled_evidence(cfg)
     if not args.source:
-        if why := network_problem(patient=not (attended() or args.dry_run or args.no_review)):
-            sys.exit(why)
-        if not args.dry_run and not args.no_discover and (args.discover or discovery_due(cfg)):
-            discover()
+        network_then_discovery(cfg, args)
 
     jobs, health = collect_listings(cfg, args.source)
     seen = set(load_state("seen.json", []))
@@ -362,17 +336,101 @@ def run() -> None:
     )
 
     if args.no_review:
-        if not batch:
-            ui.say("No advert passed the rules today, so there's nothing to review.")
-            return
-        ui.say(f"Claude would review these {len(batch)}, best match first:")
-        print(f"  {'Match':>5}  {'Company':24} {'Role':52} {'Days open':>9}  Skills you lack")
-        for j in batch:
-            age = "" if j["age"] is None else str(j["age"])
-            print(f"  {j['score']:>5}  {j['co'][:24]:24} {j['title'][:52]:52} {age:>9}  {', '.join(j['off_stack'])}")
-        ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
+        show_would_review(batch)
         return
 
+    review_and_pay(batch, jobs, cfg)
+    to_add, borderline, left_out, errors = sort_verdicts(batch, cfg)
+    if args.dry_run:
+        log.info("dry run: nothing written")
+        return
+
+    to_add = research_new_roles(to_add, left_out, cfg)
+    added = [p for p in (write_note(j, cfg) for j in to_add) if p]
+    remember_reviewed(batch, seen, fingerprints)
+    changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
+    changes.save(fingerprints)
+    stats = {
+        "collected": len(jobs),
+        "gated": len(passed),
+        "reviewed": len(batch),
+        "dropped": dropped,
+        "errors": len(errors),
+        "health": source_health(health),
+        "discards": discards,
+        "live": check_live(cfg, jobs, health) if health else (0, []),
+        "edited": [j for j in batch if j.get("edited")],
+        "changed": changed,
+        "board_only": [j for j in board_only if j in to_add],
+        # Only measured when direct.resolve ran (not on --from or --dry-run runs).
+        "coverage": direct.coverage(batch) if not args.source else None,
+        "board_only_history": load_state("board_only.json", {}) if not args.source else {},
+    }
+    report_run(cfg, stats, added, left_out, borderline, t0)
+
+
+def options() -> argparse.Namespace:
+    """The run's options from the command line."""
+    ap = ui.parser(
+        __doc__.splitlines()[0],
+        [
+            f"{files.program()} run",
+            f"{files.program()} run --no-discover --limit 10",
+            f"{files.program()} run --no-review          # what Claude would review, without asking it",
+        ],
+    )
+    ap.add_argument("--dry-run", action="store_true", help="write no notes and remember no listings")
+    ap.add_argument("--no-review", action="store_true", help="stop after the gate")
+    ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
+    ap.add_argument("--limit", type=int, help="review at most this many listings")
+    ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
+    ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
+    return ap.parse_args()
+
+
+def stop_for_flat_notes(cfg: Config) -> None:
+    """Stop while role notes use the older one-file layout."""
+    if flat := roles.flat_notes(cfg):
+        # Unmoved notes are invisible to the pipeline, so a run would add every one of those roles again.
+        sys.exit(
+            f"{len(flat)} role notes in {cfg['roles_dir']} use the older one-file layout. Move them into "
+            f"folders first: {files.program()} migrate (to preview), then add --apply. Nothing was changed."
+        )
+
+
+def stop_for_unfilled_evidence(cfg: Config) -> None:
+    """Stop while the evidence file still has three or more of the template's placeholders."""
+    if (left := unfilled_evidence(cfg)) and len(left) >= 3:
+        sys.exit(
+            f"{ui.short(Path(cfg['evidence_file']))} still has {len(left)} of the template's placeholders in "
+            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Claude judges every advert against this file, so "
+            "replace them with your own facts first. Nothing was changed."
+        )
+
+
+def network_then_discovery(cfg: Config, args: argparse.Namespace) -> None:
+    """Stop when no job board answers; then look for new companies, when that's due or asked for."""
+    if why := network_problem(patient=not (attended() or args.dry_run or args.no_review)):
+        sys.exit(why)
+    if not args.dry_run and not args.no_discover and (args.discover or discovery_due(cfg)):
+        discover()
+
+
+def show_would_review(batch: list[Job]) -> None:
+    """The listings Claude would review, best match first, for a run with --no-review."""
+    if not batch:
+        ui.say("No advert passed the rules today, so there's nothing to review.")
+        return
+    ui.say(f"Claude would review these {len(batch)}, best match first:")
+    print(f"  {'Match':>5}  {'Company':24} {'Role':52} {'Days open':>9}  Skills you lack")
+    for j in batch:
+        age = "" if j["age"] is None else str(j["age"])
+        print(f"  {j['score']:>5}  {j['co'][:24]:24} {j['title'][:52]:52} {age:>9}  {', '.join(j['off_stack'])}")
+    ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
+
+
+def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> None:
+    """Have Claude review the batch, then find the pay for each listing it includes."""
     try:
         review(batch, cfg)
     except llm.UnavailableError as e:
@@ -381,6 +439,10 @@ def run() -> None:
     for j in batch:
         if decision(j) == "include":
             j["pay_info"] = pay(j, jobs, cfg)
+
+
+def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], list[Job], list[Job]]:
+    """Save the verdicts and log them; the roles to add, the borderline ones, those left out and the errors."""
     floor = FIT_RANK[cfg["tracker_min_fit"]]
     included = [j for j in batch if decision(j) == "include"]
     to_add = [j for j in included if FIT_RANK.get(j["verdict"].get("skills_fit"), 0) >= floor]
@@ -400,10 +462,11 @@ def run() -> None:
             p["pay_basis"],
         )
     log_without_reasons(errors, closed=False)
-    if args.dry_run:
-        log.info("dry run: nothing written")
-        return
+    return to_add, borderline, left_out, errors
 
+
+def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> list[Job]:
+    """Research the roles that have no note yet; the roles still to add, with those closed to you moved to `left_out`."""
     # Light research first, so each new note is written once with its research in it.
     new = [j for j in to_add if not (cfg["roles_dir"] / note_name(j) / f"{roles.INDEX}.md").exists()]
     for problem in research.research_jobs(new, cfg):
@@ -414,29 +477,21 @@ def run() -> None:
         to_add = [j for j in to_add if j not in closed]
         left_out += closed
         save_verdicts(closed)
-    added = [p for p in (write_note(j, cfg) for j in to_add) if p]
+    return to_add
+
+
+def remember_reviewed(batch: list[Job], seen: set[str], fingerprints: dict[str, Any]) -> None:
+    """Add the batch to the listings seen, and to the fingerprints of reviewed adverts."""
     # Remember every reviewed listing by URL and by company and title (not errors, so they're retried).
     seen |= {v for j in batch if decision(j) != "error" for v in (j["url"], key(j))}
     save_state("seen.json", sorted(seen))
     changes.remember(batch, fingerprints)
-    changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
-    changes.save(fingerprints)
-    stats = {
-        "collected": len(jobs),
-        "gated": len(passed),
-        "reviewed": len(batch),
-        "dropped": dropped,
-        "errors": len(errors),
-        "health": source_health(health),
-        "discards": discards,
-        "live": check_live(cfg, jobs, health) if health else (0, []),
-        "edited": [j for j in batch if j.get("edited")],
-        "changed": changed,
-        "board_only": [j for j in board_only if j in to_add],
-        # Only measured when direct.resolve ran (not on --from or --dry-run runs).
-        "coverage": direct.coverage(batch) if not args.source else None,
-        "board_only_history": load_state("board_only.json", {}) if not args.source else {},
-    }
+
+
+def report_run(
+    cfg: Config, stats: dict[str, Any], added: list[Any], left_out: list[Job], borderline: list[Job], t0: float
+) -> None:
+    """Write the run note, the calibration and the status, tidy up old files, and send the alerts."""
     write_run_note(cfg, stats, added, left_out, borderline)
     calibrate.write(cfg)
     roles.refresh_documents(cfg)  # each role's Application note lists the files saved since

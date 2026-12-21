@@ -39,6 +39,7 @@ from .gate import Rules
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
 REFRESH_REGISTRY_DAYS = 7
 TIME_LIMIT = 40 * 60
+GIT_SECONDS = 10 * 60  # for each git step of the registry download
 
 TYPES = [
     "greenhouse",
@@ -65,7 +66,8 @@ def registry() -> list[dict[str, str]]:
         tmp = Path(name)
 
         def run(*args: str) -> None:
-            subprocess.run(["git", *args], cwd=tmp, check=True, capture_output=True)
+            # A time limit, so a stalled download stops here, where the folder is removed, and not at run's.
+            subprocess.run(["git", *args], cwd=tmp, check=True, capture_output=True, timeout=GIT_SECONDS)
 
         try:
             run("clone", "--depth", "1", "--filter=blob:none", "--sparse", REPO, ".")
@@ -74,6 +76,11 @@ def registry() -> list[dict[str, str]]:
             sys.exit(
                 "Finding new companies needs git, which isn't installed where rolecrawl runs. "
                 "Install it (sudo dnf install git, or sudo apt install git) and try again."
+            )
+        except subprocess.TimeoutExpired:
+            sys.exit(
+                f"Couldn't download the employer registry with git: it took more than {GIT_SECONDS // 60} minutes. "
+                "Check the internet connection and try again; your companies are unchanged."
             )
         except subprocess.CalledProcessError as e:
             said = (e.stderr or b"").decode(errors="replace").strip().splitlines()[-1:] or ["no reason given"]

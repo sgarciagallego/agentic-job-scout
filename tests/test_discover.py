@@ -16,6 +16,7 @@ class Registry(unittest.TestCase):
         for failure in (
             subprocess.CalledProcessError(128, ["git", "clone"], stderr=b"fatal: unable to access the repository\n"),
             FileNotFoundError(2, "No such file or directory", "git"),
+            subprocess.TimeoutExpired(["git", "clone"], 600),
         ):
             with (
                 self.subTest(type(failure).__name__),

@@ -91,7 +91,7 @@ class OnlyTheSandbox(unittest.TestCase):
         )
         return bool(done.stdout) and json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
-    def test_the_sandbox_runs(self) -> None:
+    def test_commands_through_the_sandbox_are_allowed(self) -> None:
         for command in (
             "scripts/sandboxed.sh run --dry-run --no-review",
             "./scripts/sandboxed.sh calibrate --help",

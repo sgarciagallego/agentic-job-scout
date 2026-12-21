@@ -8,6 +8,34 @@ from pathlib import Path
 
 
 class Claims(unittest.TestCase):
+    def check(self, html: str, evidence: str, advert: str = "") -> tuple[list[str], list[str]]:
+        from rolecrawl import verify_claims
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cv = Path(tmp) / "cv.html"
+            cv.write_text(html)
+            return verify_claims.check_file(cv, evidence, advert, [])
+
+    def test_a_number_the_evidence_does_not_hold_fails_and_one_it_holds_passes(self) -> None:
+        letter = "<p>I moved 1,200 product pages to the new templates.</p>"
+        fails, _ = self.check(letter, "Moved 900 product pages to the new templates.")
+        self.assertEqual(len(fails), 1, fails)
+        self.assertIn("number 1200", fails[0])
+        self.assertEqual(self.check(letter, "Moved 1,200 product pages to the new templates.")[0], [])
+        self.assertEqual(self.check(letter, "", advert="We have 1200 product pages.")[0], [])  # the advert's own
+
+    def test_a_tool_the_evidence_does_not_hold_fails_even_when_the_advert_names_it(self) -> None:
+        letter = "<p>I built the design system in Svelte.</p>"
+        fails, _ = self.check(letter, "Built the design system in React.", advert="We use Svelte.")
+        self.assertEqual(len(fails), 1, fails)
+        self.assertIn("names Svelte", fails[0])
+        self.assertIn("(it is in the advert)", fails[0])
+        self.assertEqual(self.check(letter, "Built the design system in Svelte.")[0], [])
+
+    def test_a_tool_named_as_a_gap_you_are_closing_is_not_a_claim(self) -> None:
+        fails, _ = self.check("<p>Svelte would be new to me, and I am learning it now.</p>", "React.")
+        self.assertEqual(fails, [])
+
     def test_a_figure_with_a_plus_sign_is_still_checked(self) -> None:
         from rolecrawl import verify_claims
 

@@ -279,6 +279,19 @@ class Prompts(unittest.TestCase):
         for field in draft.LETTER_SCHEMA["required"]:
             self.assertIn(f"`{field}`", letter)
 
+    def test_the_cv_and_coverage_prompts_name_every_field_their_schemas_require(self) -> None:
+        from rolecrawl import files
+
+        cv = files.prompt("draft-cv", name="Alex", candidate="x", pages="2")
+        for field in draft.CV_SCHEMA["required"]:
+            with self.subTest(field):
+                self.assertIn(f"`{field}`", cv)
+        check = files.prompt("draft-check")
+        item = draft.COVERAGE_SCHEMA["properties"]["items"]["items"]
+        for field in [*draft.COVERAGE_SCHEMA["required"], *item["required"]]:
+            with self.subTest(field):
+                self.assertIn(f"`{field}`", check)
+
 
 class StatusChanges(unittest.TestCase):
     """Every status change goes through draft.set_status with the status it expects to find."""

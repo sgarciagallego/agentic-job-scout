@@ -63,6 +63,26 @@ class Pieces(unittest.TestCase):
         with self.assertRaises(draft.DraftError):
             draft.cv_html(cfg, "Acme", "<script>x</script><h2>Summary</h2>")
 
+    def test_a_saved_cv_keeps_nothing_that_runs_code_or_sends_a_form(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            master = Path(tmp) / "CV.html"
+            master.write_text("<html><head><title>CV</title></head><body><h1>Alex</h1><h2>Summary</h2></body></html>")
+            body = (
+                '<h2>Summary</h2>\n<p onclick="steal()">Experience at Acme.</p>\n'
+                '<p>See <a href="https://example.org/work">my work</a>.</p>\n'
+                '<a href="javascript:alert(1)">link</a><a href=javascript:alert(2)>bare</a>'
+                '<a href="&#106;avascript:alert(3)">encoded</a><a href=" java\tscript:alert(4)">spaced</a>\n'
+                '<svg/onload=alert(5)></svg><img src="x.png"onerror="alert(6)">\n'
+                '<object data="x.swf"></object><embed src="x.swf">\n'
+                '<form action="https://example.net/collect"><input name="password"></form>\n'
+            )
+            saved = draft.cv_html(CFG | {"master_cv_path": master}, "Acme", body)
+        for gone in ("onclick", "onload", "onerror", "alert(", "<object", "<embed", "<form", "example.net"):
+            with self.subTest(gone):
+                self.assertNotIn(gone, saved)
+        self.assertIn("Experience at Acme.", saved)
+        self.assertIn('<a href="https://example.org/work">my work</a>', saved)  # an ordinary link stays
+
 
 class WholeDraft(unittest.TestCase):
     """One role drafted start to finish in a temporary vault, with Claude, the browser and the checks faked."""

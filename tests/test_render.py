@@ -90,34 +90,17 @@ class UntrustedDrafts(unittest.TestCase):
         self.assertIn("Content-Security-Policy", out)
         self.assertIn("<p>Experience at Acme.</p>", out)
 
-    def test_a_saved_cv_keeps_nothing_that_runs_code_or_sends_a_form(self) -> None:
-        from rolecrawl import draft
-
-        from .support import CFG
-
-        with tempfile.TemporaryDirectory() as tmp:
-            master = Path(tmp) / "CV.html"
-            master.write_text("<html><head><title>CV</title></head><body><h1>Alex</h1><h2>Summary</h2></body></html>")
-            body = (
-                '<h2>Summary</h2>\n<p onclick="steal()">Experience at Acme.</p>\n'
-                '<a href="javascript:alert(1)">link</a><object data="x.swf"></object><embed src="x.swf">\n'
-                '<form action="https://example.net/collect"><input name="password"></form>'
-            )
-            saved = draft.cv_html(CFG | {"master_cv_path": master}, "Acme", body)
-        for gone in ("onclick", "javascript:", "<object", "<embed", "<form", "example.net"):
-            with self.subTest(gone):
-                self.assertNotIn(gone, saved)
-        self.assertIn("Experience at Acme.", saved)
-
     def test_the_documents_server_sends_a_policy_that_runs_nothing_from_a_draft(self) -> None:
         conf = (files.ROOT / "deploy" / "documents.conf").read_text()
         policy = re.search(r'location ~\* \\\.html\?\$ \{[^}]*Content-Security-Policy "([^"]+)" always;', conf)
         self.assertIsNotNone(policy, "documents.conf sends no Content-Security-Policy with the drafts' HTML")
         assert policy is not None
-        for rule in ("default-src 'none'", "form-action 'none'", "base-uri 'none'"):
+        for rule in ("default-src 'none'", "form-action 'none'", "base-uri 'none'", "font-src 'self'", "style-src"):
             with self.subTest(rule):
                 self.assertIn(rule, policy.group(1))
         self.assertNotIn("script-src", policy.group(1))
+        # nginx drops the server's headers in a location that adds its own, so this one must repeat them.
+        self.assertIn('X-Robots-Tag "noindex, nofollow" always;', policy.group(0))
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_a_hostile_draft_prints_without_running_or_reading_anything(self) -> None:

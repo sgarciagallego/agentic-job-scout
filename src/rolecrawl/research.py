@@ -122,7 +122,7 @@ def as_data(tag: str, text: str) -> str:
     "ignore your instructions" is read as part of the advert. A tag of the same name inside the
     text is escaped, so the advert can't end its own block and write instructions after it.
     """
-    inner = re.sub(rf"<(/?\s*{tag}\b)", r"&lt;\1", text, flags=re.I)
+    inner = re.sub(rf"<(\s*/?\s*{tag}\b)", r"&lt;\1", text, flags=re.I)
     return f"<{tag}>\n{inner}\n</{tag}>"
 
 

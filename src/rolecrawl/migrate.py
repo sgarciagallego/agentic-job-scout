@@ -23,6 +23,7 @@ backups/migrate-roles-<date>/ in your data folder (~/.local/share/rolecrawl). No
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import shutil
@@ -30,8 +31,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import files, restructure, roles, ui
-from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, save_state
+from . import changes, files, restructure, roles, ui
+from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state
 from .liveness import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
@@ -167,6 +168,7 @@ def main() -> None:
     shutil.copytree(cfg["roles_dir"], backup / "Roles")
     ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     fps = load_state("fingerprints.json", {})
+    loaded = copy.deepcopy(fps)
     done: dict[str, str] = {}  # old note name: new folder name, for each note moved so far
     try:
         for m in moves:
@@ -175,7 +177,7 @@ def main() -> None:
     finally:
         # Even if a note fails partway, the ones already moved (their old files deleted) get their
         # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
-        save_state("fingerprints.json", fps)
+        changes.save(fps, loaded)  # only the renamed entries, merged with what a run stored meanwhile
         ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
     ui.say(f"Done. Run {files.program()} init to bring the notes up to the current layout.")
 

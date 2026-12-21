@@ -12,12 +12,19 @@ import io
 import json
 import logging
 import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files
+from rolecrawl import common, files
 from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text())
@@ -119,3 +126,77 @@ class Trace:
         finally:
             log.removeHandler(handler)
             log.setLevel(level)
+
+
+def own_state_folder(test: unittest.TestCase) -> Path:
+    """A folder of the test's own for every saved file and the state lock, removed when the test ends."""
+    tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-state-"))
+    test.addCleanup(shutil.rmtree, tmp, True)
+    for patch in (
+        mock.patch.object(common, "STATE", tmp),
+        mock.patch.dict(common.SAVED_IN, dict.fromkeys(common.SAVED_IN, tmp)),
+    ):
+        patch.start()
+        test.addCleanup(patch.stop)
+    return tmp
+
+
+@contextlib.contextmanager
+def second_writer_after(target: Any, attribute: str, second: Callable[[], Any]) -> Iterator[None]:
+    """Run `second` in another thread just after the first call to `target.attribute` (a read) returns.
+
+    The first writer carries on after 0.3 seconds or once `second` is done, whichever is first. Without
+    a lock from the read to the write, `second` reads the old file too, and one of the two writes is lost.
+    """
+    real = getattr(target, attribute)
+    started: list[threading.Thread] = []
+
+    def read(*args: Any, **kwargs: Any) -> Any:
+        out = real(*args, **kwargs)
+        if not started:
+            started.append(threading.Thread(target=second))
+            started[0].start()
+            started[0].join(0.3)
+        return out
+
+    with mock.patch.object(target, attribute, side_effect=read):
+        yield
+    for thread in started:
+        thread.join(10)
+
+
+@contextlib.contextmanager
+def nothing_slow_under_the_lock() -> Iterator[list[str]]:
+    """Fail every network connection, program started, call to Claude or sleep made under the state lock.
+
+    Yields the names of the slow steps tried while the lock was held: empty when all is well. Each one
+    is refused either way, as no test may reach the network or Claude.
+    """
+    tried: list[str] = []
+
+    def refuse(name: str) -> Callable[..., Any]:
+        def slow(*_args: Any, **_kwargs: Any) -> Any:
+            if common.holding_lock():
+                tried.append(name)
+            raise OSError(f"{name} is refused in tests")
+
+        return slow
+
+    real_sleep = time.sleep
+
+    def sleep(seconds: float) -> None:
+        if common.holding_lock():
+            tried.append("time.sleep")
+        real_sleep(seconds)
+
+    with contextlib.ExitStack() as stack:
+        for target, name in (
+            (socket, "create_connection"),
+            (socket, "getaddrinfo"),
+            (subprocess, "run"),
+            (subprocess, "Popen"),
+        ):
+            stack.enter_context(mock.patch.object(target, name, side_effect=refuse(f"{target.__name__}.{name}")))
+        stack.enter_context(mock.patch("rolecrawl.llm.client", side_effect=refuse("llm.client")))
+        stack.enter_context(mock.patch.object(time, "sleep", side_effect=sleep))
+        yield tried

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import errno
 import hashlib
 import html
 import json
@@ -15,6 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar, Literal, LiteralString
@@ -182,8 +186,12 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
             except Exception:  # noqa: BLE001 - unreachable: treated below as RFC 9309 says
                 status = 0
             if status:  # an answer, cached for a day; a network failure is asked again next run
-                cache[origin] = {"text": text, "status": status, "fetched": time.time()}
-                save_state("robots.json", cache)
+                # Merged into the file as it is now, under the state lock, which the fetch above never holds.
+                entry = {"text": text, "status": status, "fetched": time.time()}
+                try:
+                    update_state("robots.json", lambda now: now | {origin: entry}, {})
+                except StateBusyError:  # only a cache: use the answer now, and fetch it again next run
+                    logging.getLogger(__name__).warning("robots.txt for %s was not cached: %s", origin, busy())
         rules: urllib.robotparser.RobotFileParser | None = None
         delay = 0.0
         if 200 <= status < 300 and text.strip():
@@ -336,12 +344,137 @@ def load_state(name: str, default: Any) -> Any:
 
 
 def save_state(name: str, value: Any) -> None:
-    """Write a saved file through a temporary file and a rename, so a crash can't corrupt it."""
+    """Write a saved file through a temporary file and a rename, so a crash can't corrupt it.
+
+    A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
+    """
     p = saved(name)
     files.make_dir(p.parent)
     tmp = p.with_name(f".{name}.tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
     tmp.replace(p)
+
+
+# One lock for the files more than one process reads, changes and writes: a run, the watcher (and the run
+# it starts), and an add (docs/development/decisions/0008-add-an-advert-by-hand.md, section 5). It is held
+# only while those files are read and written, never while waiting for the network or Claude.
+LOCK_FILE = "state.lock"  # in STATE; never deleted, or two processes could lock two different files
+LOCK_WAIT = 60  # seconds a second process waits; what the lock guards takes milliseconds
+LOCK_POLL = 0.2
+# The state files saved only through update_state. A test fails if save_state names one of them anywhere else.
+SHARED_STATE = frozenset(
+    {"seen.json", "fingerprints.json", "companies.json", "usage.json", "market_pay.json", "robots.json"}
+)
+
+
+class StateBusyError(Exception):
+    """Another process held the state lock for LOCK_WAIT seconds, so this piece of work stopped."""
+
+
+def _os_lock(system: str = os.name) -> tuple[Callable[[int], None], Callable[[int], None]]:
+    """How this system takes and releases a lock on an open file without waiting: msvcrt on Windows, fcntl elsewhere.
+
+    Only that system's module is imported, so this loads on both. Either releases the lock when the
+    process ends, however it ends. Taking it raises OSError while another process holds it.
+    """
+    import importlib  # here: only the module for this system exists
+
+    if system == "nt":
+        msvcrt = importlib.import_module("msvcrt")
+
+        def take(fd: int) -> None:
+            os.lseek(fd, 0, os.SEEK_SET)  # msvcrt locks bytes from the current position: always byte 0
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+        def give_back(fd: int) -> None:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+        return take, give_back
+    fcntl = importlib.import_module("fcntl")
+    return (lambda fd: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)), (lambda fd: fcntl.flock(fd, fcntl.LOCK_UN))
+
+
+_take_os_lock, _give_back_os_lock = _os_lock()
+_BUSY = {errno.EACCES, errno.EAGAIN, errno.EDEADLK}  # what flock and msvcrt.locking raise when it is held
+# Threads of one process take turns through the RLock. Only the thread holding it touches _holder, and only
+# its outermost locked() opens and locks the file: a second lock on the same file from one process would
+# wait on itself.
+_state_lock = threading.RLock()
+_holder: dict[str, int] = {"depth": 0, "fd": -1, "thread": 0}
+
+
+def busy() -> StateBusyError:
+    """The error for a lock held too long, saying what to do."""
+    return StateBusyError(
+        f"Another rolecrawl process or task held {STATE / LOCK_FILE} for {LOCK_WAIT} seconds, so this step stopped. "
+        "Nothing was half written. Try again in a minute."
+    )
+
+
+def _lock_file(deadline: float) -> int:
+    """Open and lock STATE/state.lock, trying every LOCK_POLL seconds until `deadline`. Returns the open file."""
+    files.make_dir(STATE)
+    fd = os.open(STATE / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)  # not inherited by a child process (PEP 446)
+    while True:
+        try:
+            _take_os_lock(fd)
+            return fd
+        except OSError as e:
+            if e.errno not in _BUSY:
+                os.close(fd)
+                raise
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                raise busy() from e
+        time.sleep(LOCK_POLL)
+
+
+@contextmanager
+def locked() -> Iterator[None]:
+    """Hold the state lock: other threads and processes wait up to LOCK_WAIT seconds, then get StateBusyError.
+
+    Re-entrant: a thread already holding it can take it again, and the file stays locked until its
+    outermost locked() ends. Never fetch or call Claude inside it.
+    """
+    deadline = time.monotonic() + LOCK_WAIT
+    if not _state_lock.acquire(timeout=LOCK_WAIT):
+        raise busy()
+    try:
+        if _holder["depth"] == 0:
+            _holder["fd"], _holder["thread"] = _lock_file(deadline), threading.get_ident()
+        _holder["depth"] += 1
+        try:
+            yield
+        finally:
+            _holder["depth"] -= 1
+            if _holder["depth"] == 0:
+                fd, _holder["fd"], _holder["thread"] = _holder["fd"], -1, 0
+                try:
+                    _give_back_os_lock(fd)
+                finally:
+                    os.close(fd)  # closing releases it too, should giving it back fail
+    finally:
+        _state_lock.release()
+
+
+def holding_lock() -> bool:
+    """Whether this thread holds the state lock now."""
+    return _holder["depth"] > 0 and _holder["thread"] == threading.get_ident()
+
+
+def update_state(name: str, change: Callable[[Any], Any], default: Any) -> Any:
+    """Read a saved file, apply `change` to it and save what it returns, all under the state lock.
+
+    `change` gets the file as it is now, never a copy read before, so what another process saved
+    meanwhile is kept. It must only compute: no network, no Claude. Returns the value saved.
+    """
+    with locked():
+        before = load_state(name, default)
+        after = change(copy.deepcopy(before))
+        if after != before:  # every write is a change to back up or sync: none when nothing changed
+            save_state(name, after)
+    return after
 
 
 def board_key(entry: dict[str, Any]) -> tuple[str, str]:
@@ -363,14 +496,18 @@ def load_companies() -> list[dict[str, str]]:
 
 def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Add boards to your own companies.json (in DATA) unless either list has them already. Returns the ones added."""
-    have = {board_key(e) for e in load_companies()}
-    new = []
-    for e in entries:
-        if board_key(e) not in have:
-            have.add(board_key(e))
-            new.append(e)
-    if new:
-        save_state(MY_COMPANIES.name, load_state(MY_COMPANIES.name, []) + new)
+    new: list[dict[str, Any]] = []
+
+    def add(mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        shipped = json.loads(COMPANIES.read_text()) if COMPANIES.exists() else []
+        have = {board_key(e) for e in shipped + mine}
+        for e in entries:
+            if board_key(e) not in have:
+                have.add(board_key(e))
+                new.append(e)
+        return mine + new
+
+    update_state("companies.json", add, [])
     return new
 
 

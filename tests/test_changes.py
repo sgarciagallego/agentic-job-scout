@@ -7,7 +7,7 @@ from typing import Any
 
 from rolecrawl import changes
 
-from .support import listing
+from .support import listing, own_state_folder
 
 
 class EditDetection(unittest.TestCase):
@@ -41,3 +41,26 @@ class EditDetection(unittest.TestCase):
         seen = {"https://example.com/1"}
         changes.flag_edited([listing()], seen, fps)
         self.assertEqual(changes.flag_edited([listing(text="")], seen, fps), [])
+
+
+class SavingFingerprints(unittest.TestCase):
+    """A run holds its fingerprints for minutes; saving them keeps what another process stored meanwhile."""
+
+    def test_saving_applies_only_this_runs_changes_to_the_file_as_it_is_now(self) -> None:
+        import copy
+
+        from rolecrawl.common import load_state, update_state
+
+        own_state_folder(self)
+        update_state("fingerprints.json", lambda _: {"a": {"fp": "1"}, "tracked:Old": {"fp": "g"}}, {})
+        fps = changes.load()
+        loaded = copy.deepcopy(fps)
+        # Meanwhile another process stores a new advert and changes one this run leaves alone.
+        update_state("fingerprints.json", lambda now: now | {"a": {"fp": "9"}, "c": {"fp": "3"}}, {})
+        fps["b"] = {"fp": "2"}
+        fps["tracked:New"] = fps.pop("tracked:Old")  # a rename, as migrate makes
+        changes.save(fps, loaded)
+        self.assertEqual(
+            load_state("fingerprints.json", {}),
+            {"a": {"fp": "9"}, "b": {"fp": "2"}, "c": {"fp": "3"}, "tracked:New": {"fp": "g"}},
+        )

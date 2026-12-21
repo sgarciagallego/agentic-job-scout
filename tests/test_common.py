@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import ast
+import contextlib
+import errno
 import json
+import os
+import subprocess
+import sys
 import tempfile
+import threading
+import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from rolecrawl import common
 from rolecrawl.common import clean, key
+
+from .support import own_state_folder
 
 
 class CompanyLists(unittest.TestCase):
@@ -70,3 +81,275 @@ class Cleaning(unittest.TestCase):
             key({"co": "Newsweek", "title": "Frontend Engineer (UK)"}),
             key({"co": "newsweek", "title": "Frontend Engineer - Remote"}),
         )
+
+
+SRC = Path(__file__).resolve().parent.parent / "src"
+# A second rolecrawl process, as a run or an add would be: it takes the state lock, waiting up to
+# argv[1] seconds, says "held", holds it for argv[2] seconds, and exits 3 if the lock stayed busy.
+OTHER_PROCESS = """
+import sys, time
+from rolecrawl import common
+common.LOCK_WAIT = float(sys.argv[1])
+try:
+    with common.locked():
+        print("held", flush=True)
+        time.sleep(float(sys.argv[2]))
+except common.StateBusyError:
+    sys.exit(3)
+"""
+# A process killed halfway through changing seen.json, with the lock held.
+KILLED_MIDWAY = """
+import time
+from rolecrawl import common
+
+def change(now):
+    print("held", flush=True)
+    time.sleep(30)
+    return now + ["never saved"]
+
+common.update_state("seen.json", change, [])
+"""
+
+
+class StateLock(unittest.TestCase):
+    """One lock keeps a run, the watcher and an add from losing each other's writes (decision 0008, section 5)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # This test's own state folder, for this process and every child it starts.
+        self.state = Path(tmp.name) / "rolecrawl"
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.object(common, "STATE", self.state))
+        self.env = os.environ | {"XDG_STATE_HOME": tmp.name, "PYTHONPATH": str(SRC)}
+
+    def other_process(self, code: str, *args: str) -> subprocess.Popen[str]:
+        """Start a second process and wait until it holds the lock. It is killed when the test ends."""
+        child = subprocess.Popen([sys.executable, "-c", code, *args], env=self.env, stdout=subprocess.PIPE, text=True)
+        assert child.stdout is not None
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertEqual(child.stdout.readline().strip(), "held")
+        return child
+
+    def other_process_can_lock(self) -> bool:
+        """Whether a second process takes the lock at once (exit 0) or finds it busy (exit 3)."""
+        code = subprocess.run(
+            [sys.executable, "-c", OTHER_PROCESS, "0", "0"], env=self.env, capture_output=True, timeout=30, check=False
+        ).returncode
+        self.assertIn(code, (0, 3))
+        return code == 0
+
+    def test_a_second_process_waits_then_gives_up_with_a_message(self) -> None:
+        self.other_process(OTHER_PROCESS, "5", "30")
+        start = time.monotonic()
+        with (
+            mock.patch.object(common, "LOCK_WAIT", 0.6),
+            self.assertRaises(common.StateBusyError) as stop,
+            common.locked(),
+        ):
+            self.fail("took a lock another process holds")
+        self.assertGreaterEqual(time.monotonic() - start, 0.6)
+        self.assertIn("Try again in a minute", str(stop.exception))
+        self.assertIn(str(self.state / "state.lock"), str(stop.exception))
+
+    def test_a_second_process_gets_the_lock_once_the_first_lets_go(self) -> None:
+        self.other_process(OTHER_PROCESS, "5", "0.5")
+        with mock.patch.object(common, "LOCK_WAIT", 10), common.locked():
+            self.assertTrue(common.holding_lock())
+
+    def test_a_process_killed_holding_the_lock_leaves_nothing_behind(self) -> None:
+        common.update_state("seen.json", lambda now: [*now, "kept"], [])
+        child = self.other_process(KILLED_MIDWAY)
+        child.kill()
+        child.wait()
+        with mock.patch.object(common, "LOCK_WAIT", 0), common.locked():  # no wait: free at once
+            self.assertEqual(common.load_state("seen.json", None), ["kept"])  # the old file, whole
+        self.assertTrue((self.state / "state.lock").exists())  # never deleted, so every process locks this one
+        self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["seen.json", "state.lock"])
+
+    def test_the_same_thread_can_take_the_lock_again_and_holds_it_until_the_outer_one_ends(self) -> None:
+        with common.locked():
+            with common.locked():
+                self.assertTrue(common.holding_lock())
+            self.assertTrue(common.holding_lock())
+            self.assertFalse(self.other_process_can_lock())
+        self.assertFalse(common.holding_lock())
+        self.assertTrue(self.other_process_can_lock())
+
+    def test_another_thread_waits_its_turn_then_gives_up(self) -> None:
+        holding, done = threading.Event(), threading.Event()
+
+        def hold() -> None:
+            with common.locked():
+                holding.set()
+                done.wait(10)
+
+        thread = threading.Thread(target=hold)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(done.set)
+        holding.wait(10)
+        self.assertFalse(common.holding_lock())  # held, but by the other thread
+        with (
+            mock.patch.object(common, "LOCK_WAIT", 0.3),
+            self.assertRaises(common.StateBusyError),
+            common.locked(),
+        ):
+            self.fail("two threads held the lock at once")
+        done.set()
+        thread.join()
+        with common.locked():
+            self.assertTrue(common.holding_lock())
+
+    def test_a_process_started_while_the_lock_is_held_waits_and_never_keeps_it(self) -> None:
+        # As the watcher starts a run: the child waits while the parent holds the lock, and inherits none of it.
+        with common.locked():
+            self.assertFalse(self.other_process_can_lock())
+            sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], env=self.env)
+            self.addCleanup(sleeper.wait)
+            self.addCleanup(sleeper.kill)
+        self.assertIsNone(sleeper.poll())  # still running, and the lock is free
+        self.assertTrue(self.other_process_can_lock())
+
+    def test_on_windows_msvcrt_locks_and_unlocks_the_first_byte(self) -> None:
+        calls: list[tuple[int, int, int]] = []
+        held_elsewhere = {"busy": False}
+
+        def locking(fd: int, mode: int, nbytes: int) -> None:
+            calls.append((os.lseek(fd, 0, os.SEEK_CUR), mode, nbytes))
+            if held_elsewhere["busy"] and mode == fake.LK_NBLCK:
+                raise OSError(errno.EACCES, "Permission denied")
+
+        fake = types.SimpleNamespace(LK_NBLCK=2, LK_UNLCK=0, locking=locking)
+        with mock.patch.dict(sys.modules, {"msvcrt": fake}):
+            take, give_back = common._os_lock("nt")
+        with (
+            mock.patch.object(common, "_take_os_lock", take),
+            mock.patch.object(common, "_give_back_os_lock", give_back),
+        ):
+            with common.locked(), common.locked():
+                pass
+            self.assertEqual(calls, [(0, fake.LK_NBLCK, 1), (0, fake.LK_UNLCK, 1)])
+            held_elsewhere["busy"] = True
+            with (
+                mock.patch.object(common, "LOCK_WAIT", 0.3),
+                self.assertRaises(common.StateBusyError),
+                common.locked(),
+            ):
+                self.fail("took a lock another process holds")
+
+    def test_an_error_other_than_busy_is_raised_at_once(self) -> None:
+        def no_locks(_fd: int) -> None:
+            raise OSError(errno.ENOLCK, "No locks available")
+
+        with (
+            mock.patch.object(common, "_take_os_lock", no_locks),
+            self.assertRaises(OSError) as stop,
+            common.locked(),
+        ):
+            self.fail("locked without a lock")
+        self.assertNotIsInstance(stop.exception, common.StateBusyError)
+        self.assertFalse(common.holding_lock())
+
+    def test_update_state_changes_the_file_as_it_is_now(self) -> None:
+        common.save_state("robots.json", {"https://a.example": 1})  # what another process saved meanwhile
+        common.update_state("robots.json", lambda now: now | {"https://b.example": 2}, {})
+        self.assertEqual(common.load_state("robots.json", {}), {"https://a.example": 1, "https://b.example": 2})
+
+    def test_update_state_writes_nothing_when_nothing_changed(self) -> None:
+        common.update_state("seen.json", lambda now: now, [])
+        self.assertFalse((self.state / "seen.json").exists())
+
+
+class RobotsCache(unittest.TestCase):
+    def test_robots_txt_is_fetched_without_the_lock_and_merged_with_the_file_as_it_is_now(self) -> None:
+        own_state_folder(self)
+        held: list[bool] = []
+
+        def fetch(*_args: object, **_kwargs: object) -> object:
+            held.append(common.holding_lock())
+            # Another process caches another site meanwhile, as a run and an add both may.
+            common.update_state("robots.json", lambda now: now | {"https://other.example": {"fetched": 1.0}}, {})
+            page = mock.MagicMock(status=200)
+            page.read.return_value = b"User-agent: *\nDisallow: /private\n"
+            page.__enter__.return_value = page
+            return page
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(common._robots, clear=True))
+            stack.enter_context(mock.patch("urllib.request.urlopen", side_effect=fetch))
+            if hasattr(common, "OPENER"):  # once fetches go through rolecrawl's own opener
+                stack.enter_context(mock.patch.object(common.OPENER, "open", side_effect=fetch))
+            self.assertFalse(common.allowed("https://site.example/private/x"))
+        self.assertEqual(held, [False])
+        self.assertEqual(
+            sorted(common.load_state("robots.json", {})), ["https://other.example", "https://site.example"]
+        )
+
+
+class BusyCaches(unittest.TestCase):
+    def test_a_busy_lock_leaves_robots_txt_uncached_and_the_rules_still_apply(self) -> None:
+        own_state_folder(self)
+        page = mock.MagicMock(status=200)
+        page.read.return_value = b"User-agent: *\nDisallow: /private\n"
+        page.__enter__.return_value = page
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(common._robots, clear=True))
+            stack.enter_context(mock.patch("urllib.request.urlopen", return_value=page))
+            if hasattr(common, "OPENER"):
+                stack.enter_context(mock.patch.object(common.OPENER, "open", return_value=page))
+            stack.enter_context(mock.patch.object(common, "update_state", side_effect=common.busy()))
+            stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))
+            self.assertFalse(common.allowed("https://site.example/private/x"))
+            self.assertTrue(common.allowed("https://site.example/jobs"))
+
+
+def save_state_calls(tree: ast.AST) -> list[tuple[str, ast.Call]]:
+    """Every call to save_state in a module, with the function it is in."""
+    found = []
+    for func in ast.walk(tree):
+        if isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
+            for node in ast.walk(func):
+                if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) == (
+                    "save_state"
+                ):
+                    found.append((func.name, node))
+    return found
+
+
+class SharedStateFiles(unittest.TestCase):
+    """The files a run, the watcher and an add all change are written only through update_state."""
+
+    def test_the_shared_files_are_the_ones_the_design_names(self) -> None:
+        self.assertEqual(
+            common.SHARED_STATE,
+            {"seen.json", "fingerprints.json", "companies.json", "usage.json", "market_pay.json", "robots.json"},
+        )
+
+    def test_save_state_never_writes_a_shared_file_directly(self) -> None:
+        checked = 0
+        for path in sorted((SRC / "rolecrawl").glob("*.py")):
+            for function, call in save_state_calls(ast.parse(path.read_text())):
+                if path.name == "common.py" and function == "update_state":
+                    continue
+                checked += 1
+                with self.subTest(f"{path.name}, {function}"):
+                    name = call.args[0]
+                    # A literal name, so this test can tell which file it is.
+                    self.assertIsInstance(name, ast.Constant)
+                    assert isinstance(name, ast.Constant)
+                    self.assertNotIn(name.value, common.SHARED_STATE, "write it through common.update_state")
+        self.assertGreater(checked, 5)
+
+    def test_the_check_catches_a_shared_file_saved_directly(self) -> None:
+        bad = ast.parse('def remember():\n    save_state("seen.json", [])\n')
+        [(function, call)] = save_state_calls(bad)
+        self.assertEqual((function, call.args[0].value), ("remember", "seen.json"))  # type: ignore[attr-defined]
+
+    def test_the_lock_file_is_listed_in_reference_with_a_local_disk(self) -> None:
+        reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text()
+        self.assertIn(f"| `{common.LOCK_FILE}` |", reference)
+        self.assertIn("local disk", reference)

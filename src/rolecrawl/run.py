@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import logging
 import re
@@ -37,18 +38,21 @@ from .common import (
     REVIEWS,
     Config,
     Job,
+    StateBusyError,
     config,
     key,
     load_state,
+    locked,
     save_state,
     setup_logging,
     today,
+    update_state,
 )
 from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards
 from .pay import pay
-from .publish import known_roles, note_name, notify, write_note, write_run_note, write_status
+from .publish import known_roles, note_name, notify, publish, write_run_note, write_status
 from .review import review
 from .settings import ConfigError
 
@@ -229,9 +233,10 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
 def save_verdicts(batch: list[Job]) -> None:
     """Add this run's verdicts to today's file; a same-day rerun replaces only what it redid."""
     out = REVIEWS / f"{today()}_reviewed.json"
-    earlier = json.loads(out.read_text()) if out.exists() else []
     redone = {j["url"] for j in batch}
-    out.write_text(json.dumps([j for j in earlier if j["url"] not in redone] + batch, ensure_ascii=False, indent=1))
+    with locked():  # from reading the day's file to writing it, so verdicts another process added stay
+        earlier = json.loads(out.read_text()) if out.exists() else []
+        out.write_text(json.dumps([j for j in earlier if j["url"] not in redone] + batch, ensure_ascii=False, indent=1))
 
 
 def decision(job: Job) -> str | None:
@@ -277,6 +282,10 @@ def main() -> None:
         if isinstance(e.code, str) and not preview:
             report_stop(getattr(e, "summary", e.code))  # a settings error's summary leaves out your values
         raise
+    except StateBusyError as e:
+        if not preview:
+            report_stop(str(e))
+        raise
     except Exception:
         if not preview:
             report_stop(f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}")
@@ -318,6 +327,7 @@ def run() -> None:
     jobs, health = collect_listings(cfg, args.source)
     seen = set(load_state("seen.json", []))
     fingerprints = changes.load()
+    loaded = copy.deepcopy(fingerprints)  # changes.save stores only what this run changes
     edited = changes.flag_edited(jobs, seen, fingerprints)  # reviewed adverts that changed go back to Claude
     discards: list[dict[str, Any]] = []
     passed, dropped = gate(jobs, cfg, seen, known_roles(cfg), discards)
@@ -346,10 +356,10 @@ def run() -> None:
         return
 
     to_add = research_new_roles(to_add, left_out, cfg)
-    added = [p for p in (write_note(j, cfg) for j in to_add) if p]
-    remember_reviewed(batch, seen, fingerprints)
+    added = [p for p in (publish(j, cfg) for j in to_add) if p]
+    remember_reviewed(batch, fingerprints)
     changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
-    changes.save(fingerprints)
+    changes.save(fingerprints, loaded)
     stats = {
         "collected": len(jobs),
         "gated": len(passed),
@@ -487,11 +497,12 @@ def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> l
     return to_add
 
 
-def remember_reviewed(batch: list[Job], seen: set[str], fingerprints: dict[str, Any]) -> None:
+def remember_reviewed(batch: list[Job], fingerprints: dict[str, Any]) -> None:
     """Add the batch to the listings seen, and to the fingerprints of reviewed adverts."""
     # Remember every reviewed listing by URL and by company and title (not errors, so they're retried).
-    seen |= {v for j in batch if decision(j) != "error" for v in (j["url"], key(j))}
-    save_state("seen.json", sorted(seen))
+    reviewed = {v for j in batch if decision(j) != "error" for v in (j["url"], key(j))}
+    # Merged with seen.json as it is now, not as the run read it before reviewing: another process may have added to it.
+    update_state("seen.json", lambda now: sorted(set(now) | reviewed), [])
     changes.remember(batch, fingerprints)
 
 

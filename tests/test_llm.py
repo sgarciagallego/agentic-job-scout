@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any, ClassVar
 
 from rolecrawl import files
@@ -150,17 +152,17 @@ class Budget(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
 
-        from rolecrawl import llm
+        from rolecrawl import common, llm
 
-        saved: dict[str, Any] = {}
         answer = SimpleNamespace(usage=self.usage(input_tokens=1_000_000, output_tokens=0))
         client = mock.Mock()
         client.beta.messages.create.return_value = answer
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 3}),
             mock.patch.object(llm, "client", return_value=client),
-            mock.patch.object(llm, "load_state", side_effect=saved.get),
-            mock.patch.object(llm, "save_state", side_effect=saved.__setitem__),
+            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),  # a usage.json of its own
         ):
             llm.create(model="claude-sonnet-5-5")  # $2
             llm.create(model="claude-sonnet-5-5")  # $4: over, but only known once it's answered
@@ -168,7 +170,51 @@ class Budget(unittest.TestCase):
                 llm.create(model="claude-sonnet-5-5")
         self.assertEqual(client.beta.messages.create.call_count, 2)
         self.assertIn("monthly_budget ($3.00)", str(stop.exception))
-        self.assertEqual(saved["usage.json"][llm.month()]["calls"], 2)
+        usage = json.loads((Path(tmp.name) / "usage.json").read_text())
+        self.assertEqual(usage[llm.month()]["calls"], 2)
+
+    def test_claude_is_called_without_the_state_lock_and_its_cost_is_recorded(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        held: list[bool] = []
+
+        def answer(**_: Any) -> Any:
+            held.append(common.holding_lock())
+            return SimpleNamespace(usage=self.usage(input_tokens=10, output_tokens=0))
+
+        client = mock.Mock()
+        client.beta.messages.create.side_effect = answer
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with (
+            mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
+            mock.patch.object(llm, "client", return_value=client),
+            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),
+        ):
+            llm.create(model="claude-sonnet-5-5")
+        self.assertEqual(held, [False])
+        self.assertEqual(json.loads((Path(tmp.name) / "usage.json").read_text())[llm.month()]["calls"], 1)
+
+    def test_a_busy_lock_keeps_a_paid_answer_and_logs_the_cost_left_out(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        answer = SimpleNamespace(usage=self.usage(input_tokens=10, output_tokens=0))
+        client = mock.Mock()
+        client.beta.messages.create.return_value = answer
+        with (
+            mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
+            mock.patch.object(llm, "client", return_value=client),
+            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            self.assertLogs("rolecrawl.llm", "WARNING") as logged,
+        ):
+            self.assertIs(llm.create(model="claude-sonnet-5-5"), answer)
+        self.assertIn("usage.json is missing", logged.output[0])
 
     def test_an_account_out_of_credit_stops_the_run_instead_of_failing_each_advert(self) -> None:
         from unittest import mock

@@ -29,17 +29,17 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import re
 import subprocess
-import threading
 from datetime import date
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 from . import files
-from .common import config, load_state, save_state
+from .common import StateBusyError, config, load_state, update_state
 
 # Short names kept from the `claude -p` days, so an old config still works.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
@@ -97,7 +97,6 @@ def unavailable(message: str) -> UnavailableError | None:
 
 # What Anthropic's API says when the account, not the request, is the problem.
 OUT_OF_CREDIT = ("credit balance is too low", "reached your specified api usage limits", "enforced_spend_limit")
-_usage_lock = threading.Lock()
 
 
 def month() -> str:
@@ -132,17 +131,24 @@ def record(model: str, usage: Any) -> None:
     """Add one answer's tokens and cost to this month's total in usage.json."""
     if usage is None:
         return
-    with _usage_lock:
-        log = load_state("usage.json", {})
+    usd = cost(model, usage)
+
+    def add(log: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
         m = log.setdefault(month(), {"usd": 0.0, "calls": 0, "input_tokens": 0, "output_tokens": 0})
-        m["usd"] = round(m["usd"] + cost(model, usage), 6)
+        m["usd"] = round(m["usd"] + usd, 6)
         m["calls"] += 1
         m["input_tokens"] += sum(
             int(getattr(usage, f, 0) or 0)
             for f in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
         )
         m["output_tokens"] += int(getattr(usage, "output_tokens", 0) or 0)
-        save_state("usage.json", log)
+        return log
+
+    # Under the state lock, which also keeps threads apart: a run and the watcher's drafts both add to it.
+    try:
+        update_state("usage.json", add, {})
+    except StateBusyError as e:  # the answer is paid for: keep it, and say the count is short
+        logging.getLogger(__name__).warning("usage.json is missing $%.4f of API use: %s", usd, e)
 
 
 def create(**request: Any) -> Any:

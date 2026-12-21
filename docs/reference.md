@@ -194,10 +194,13 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started |
+| `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each timed run did, with timestamps |
 | `logs/discover.log` | What each discovery sweep did |
 | `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
+
+Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
 
 ### Safe to delete: `~/.cache/rolecrawl/`
 

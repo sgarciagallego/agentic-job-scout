@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, roles
-from .common import Config, Job, key, today
+from .common import Config, Job, key, locked, today
 from .liveness import frontmatter
 from .settings import matcher
 
@@ -220,6 +220,19 @@ def write_note(job: Job, cfg: Config) -> Path | None:
     (folder / f"{roles.APPLICATION}.md").write_text(roles.application_note(cfg, name))
     index.write_text(roles.with_sections(top, index_body(job)))
     return index
+
+
+def publish(job: Job, cfg: Config) -> Path | None:
+    """Write a new role's notes, unless the tracker has it already. Returns the Index.md path, or None.
+
+    The check and the write are one step under the state lock, so a role another process added
+    since the gate ran, by its advert's address or its company and title, is never added twice.
+    """
+    with locked():
+        known = known_roles(cfg)
+        if job["url"] in known or key(job) in known:
+            return None
+        return write_note(job, cfg)
 
 
 def md_text(s: str) -> str:
@@ -457,28 +470,32 @@ def write_status(
     look. A run that stops says why here; a date that is days old says the runs themselves
     have stopped. `spent` is the month's API use, on that backend.
     """
-    lines = status_lines(cfg["tracker_dir"] / "Status.md")
-    if added is None:  # this attempt stopped: keep what the last finished run said
-        lines.setdefault("Last run", "none has finished yet")
-        lines["Last attempt"] = f"{when}, stopped: {problem}"
-    else:
-        lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added"
-        lines.pop("Last attempt", None)
-    if spent is not None:
-        budget = float(cfg.get("monthly_budget") or 0)
-        lines["Claude API this month"] = f"${spent:.2f}" + (f" of ${budget:.2f}" if budget else "")
-    return save_status(cfg, lines)
+    with locked():  # from reading its lines to writing them, so the watcher's lines are never lost
+        lines = status_lines(cfg["tracker_dir"] / "Status.md")
+        if added is None:  # this attempt stopped: keep what the last finished run said
+            lines.setdefault("Last run", "none has finished yet")
+            lines["Last attempt"] = f"{when}, stopped: {problem}"
+        else:
+            lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added"
+            lines.pop("Last attempt", None)
+        if spent is not None:
+            budget = float(cfg.get("monthly_budget") or 0)
+            lines["Claude API this month"] = f"${spent:.2f}" + (f" of ${budget:.2f}" if budget else "")
+        return save_status(cfg, lines)
 
 
 def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "") -> Path:
     """Record in Status.md that the board is being watched, and what is being drafted or why drafting is waiting."""
-    lines = status_lines(cfg["tracker_dir"] / "Status.md")
-    lines["Watcher"] = f"last checked the board at {when}" + (f". Drafting is waiting: {waiting}" if waiting else "")
-    if drafting:
-        lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."
-    else:
-        lines.pop("Drafting now", None)
-    return save_status(cfg, lines)
+    with locked():  # from reading its lines to writing them, so a run's lines are never lost
+        lines = status_lines(cfg["tracker_dir"] / "Status.md")
+        lines["Watcher"] = f"last checked the board at {when}" + (
+            f". Drafting is waiting: {waiting}" if waiting else ""
+        )
+        if drafting:
+            lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."
+        else:
+            lines.pop("Drafting now", None)
+        return save_status(cfg, lines)
 
 
 def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:

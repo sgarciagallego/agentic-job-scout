@@ -3,11 +3,11 @@
 
 ## Status
 
-Proposed
+Accepted, 2026-12-21
 
 ## Context
 
-The [threat model](../threat-model.md) listed five gaps for a follow-up round after [decision 0008](0008-add-an-advert-by-hand.md). Each was checked against the code on `main` on 2026-12-21. The issue for this note is opened with its pull request.
+The [threat model](../threat-model.md) listed five gaps for a follow-up round after [decision 0008](0008-add-an-advert-by-hand.md). Each was checked against the code on `main` on 2026-12-21. The planned change is issue #102.
 
 Two of the five were plain fixes inside ordinary modules: the slugs and the images. So was the `<company>` block gap in the threat model's section on prompt injection, and a gap found while checking. Each was made on its own branch, with tests, and needs no decision:
 
@@ -88,18 +88,20 @@ What C2 costs you:
 
 ## Decision
 
-Nothing is decided yet. For each of A, B and C, the owner picks an option. The recommendations:
+The owner accepted all three recommendations on 2026-12-21: "Yes I accept all three recommendations."
 
-- **A2, two steps.** It closes the channel on both backends, at the cost of one call per application. Until it is built, SECURITY.md says plainly that deep research on Claude Code may read any public site.
-- **B3, fail in the first person.** It fails the case that matters, a number about you that only the advert holds. It flags the rest without failing an honest letter that quotes the employer. It changes which drafts fail, so `docs/application-rules.md` and the applications checklist change with it.
-- **C2 with C4.** Count calls on both backends, one per call whatever the requests inside it, so the count means the same everywhere. Start with one count and a default of 400. Add a separate count for work the vault starts only if one count proves too blunt. Keep `monthly_budget` for dollars on the API.
+- **A2, deep research in two steps.** Accepted 2026-12-21. A web step gets the advert and the company only, with search and fetch, and never sees your evidence or your own words. A writing step gets its findings, the advert, your evidence and your words, with no tools. The owner accepted its costs: one more call per application, and drafts to be read for quality.
+- **B3, advert numbers fail in the first person.** Accepted 2026-12-21. A number that only the advert holds fails the claim check when its sentence is about you ("I", "my" or "me"), and is a warning otherwise. The owner accepted its cost: an honest quote of the employer's own figures gets a line to reread.
+- **C2 with C4, a daily count of calls and a turn limit.** Accepted 2026-12-21. Each `llm.verdict` and `llm.research` call adds one to a count by day in `usage.json`, on both backends. A new setting, `max_calls_per_day`, defaults to 400 and stops calls with a `BudgetError` once reached. `--max-turns` caps each research call's tool loop. The owner accepted its cost: a flood of cards could use up the day, and stop your own drafts and the next run until midnight.
 
-Each chosen option is then built in its own pull request, Ask tier, with the checklists for prompts, applications or settings as it touches them.
+Each is built in its own pull request, Ask tier, with the checklists for prompts, applications or settings as it touches them.
 
 ## Consequences
 
+Three separate pull requests build A2, B3 and C2 with C4, one each. A second, smaller count for work the vault starts stays a later step, taken only if one count proves too blunt.
+
 The three fix branches close the slug, notes and drafting-block gaps now. This branch records them in the threat model and SECURITY.md, so it merges after them.
 
-If A2 is chosen, deep research costs one more call per application, and `prompts/research-deep.md` becomes two prompts. A test must compare each one's headings with `COMPANY_SECTIONS` and `PREPARED`. If B3 is chosen, some drafts that pass today fail, and the rules page says why. If C2 is chosen, a user with a heavy day meets a stop with a message naming the setting. `init` asks about it, and existing users get the default.
+With A2, deep research costs one more call per application, and `prompts/research-deep.md` becomes two prompts. A test must compare each one's headings with `COMPANY_SECTIONS` and `PREPARED`. With B3, some drafts that pass today fail, and `docs/application-rules.md` says why. With C2, a user with a heavy day meets a stop with a message naming the setting. `init` asks about it, and existing users get the default.
 
-Whatever is chosen, the threat model's table moves each gap from Proposed to Mitigated, or to accepted and documented.
+As each is built, the threat model's table moves its gap from Proposed to Mitigated.

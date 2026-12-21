@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import files, roles
+from . import files, names, roles
 from .common import Config, Job, key, locked, today
 from .liveness import frontmatter
 from .settings import matcher
@@ -71,7 +71,7 @@ def known_roles(cfg: Config) -> set[str]:
     for p in roles.index_notes(cfg, archived=True):
         text = p.read_text()
         known.add(key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}))
-        if advert := frontmatter(text, "advert"):
+        if advert := frontmatter(text, names.ADVERT.key):
             known.add(advert)
     return known
 
@@ -86,7 +86,7 @@ def tracked_as(cfg: Config, job: Job, addresses: tuple[str, ...] = ()) -> Path |
     for p in roles.index_notes(cfg, archived=True):
         text = p.read_text()
         if (
-            frontmatter(text, "advert") in wanted
+            frontmatter(text, names.ADVERT.key) in wanted
             or key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}) in wanted
         ):
             return p
@@ -218,7 +218,7 @@ def index_body(job: Job) -> dict[str, str]:
     }
 
 
-def write_note(job: Job, cfg: Config, status: str = "Shortlisted") -> Path | None:
+def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path | None:
     """Write a new role's folder, with its Index.md at `status`. None if it already exists.
 
     Returns the Index.md path. Each file is written once: every write is a new revision for
@@ -230,7 +230,7 @@ def write_note(job: Job, cfg: Config, status: str = "Shortlisted") -> Path | Non
     props = {
         "company": company_of(job),
         "role": job["title"],
-        "advert": job["url"],
+        names.ADVERT.key: job["url"],
         "source": BY_HAND if job.get("by_hand") else job["src"],
         "location": location_of(job),
         "employment": v.get("employment") or "Not stated",
@@ -270,7 +270,7 @@ def write_note(job: Job, cfg: Config, status: str = "Shortlisted") -> Path | Non
     return index
 
 
-def publish(job: Job, cfg: Config, status: str = "Shortlisted", addresses: tuple[str, ...] = ()) -> Path | None:
+def publish(job: Job, cfg: Config, status: str = names.SHORTLISTED, addresses: tuple[str, ...] = ()) -> Path | None:
     """Write a new role's notes, unless the tracker has it already. Returns the Index.md path, or None.
 
     The check and the write are one step under the state lock, so a role another process added
@@ -310,7 +310,7 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
         lines += [
             (
                 f"Of the {total} role{'s' if total != 1 else ''} that passed the rules today, {seen_direct} "
-                f"({seen_direct * 100 // total}%) {were(seen_direct)} on an employer's own board the pipeline reads "
+                f"({seen_direct * 100 // total}%) {were(seen_direct)} on an employer's own job board the pipeline reads "
                 f"({c['employer']} found there, {c['board_and_direct']} found on a job board and then matched), and "
                 f"{c['board_only']} {were(c['board_only'])} only on job boards. A falling share means employers are "
                 "posting where the pipeline cannot look."
@@ -443,7 +443,7 @@ def write_run_note(
             lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
         if h["down"]:
             lines += [
-                f"{len(h['down'])} of {h['boards']} company boards gave no answer (moved, renamed or down). They're kept and retried."
+                f"{len(h['down'])} of {h['boards']} company job boards gave no answer (moved, renamed or down). They're kept and retried."
             ]
             lines += [""]
     if stats["dropped"]:
@@ -543,7 +543,7 @@ def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: s
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         lines["Watcher"] = f"last checked the board at {when}" + (
-            f". Drafting and adding are waiting: {waiting}" if waiting else ""
+            f". {names.WAITING[0].upper()}{names.WAITING[1:]}: {waiting}" if waiting else ""
         )
         if drafting:
             lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."

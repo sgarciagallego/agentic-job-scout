@@ -9,7 +9,7 @@ It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decis
 
 | Input | Trusted? | Why |
 |---|---|---|
-| Advert text, from a board, a feed or a careers page | No | A stranger writes it, and it reaches Claude, your notes and your drafts |
+| Advert text, from a job board, a feed or a careers page | No | A stranger writes it, and it reaches Claude, your notes and your drafts |
 | Any page or feed a fetch returns | No | The site, or anything between, chooses what comes back |
 | A redirect, a link on a page, a JobPosting `url`, SmartRecruiters' `ref` | No | Each is an address a site chose |
 | The career-ops registry | No | Anyone can propose a row, and its slugs become addresses |
@@ -28,7 +28,7 @@ It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decis
 | The API key or Claude token | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
-| The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, boards forgotten, spend miscounted |
+| The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
 
 ## Threats and mitigations
 
@@ -71,7 +71,7 @@ Gaps:
 | Every package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
 | A change to the checks is judged by the base branch's copy of them | `scripts/check_change.py`, [Workflow](workflow.md) |
 | Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `collect.py` |
-| A board's slug is used only if its ATS could have it, so its address stays on that ATS's host. A registry row, a found board and a watchlist page are each checked | `common.slug_ok` (`SLUGS`), in `discover.registry`, `common.add_companies`, `collect.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
+| A job board's slug is used only if its ATS could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `common.slug_ok` (`SLUGS`), in `discover.registry`, `common.add_companies`, `collect.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
 
 ### Improper output handling (LLM05)
 
@@ -81,7 +81,7 @@ Gaps:
 | A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
 | The documents server sends the same policy with every draft | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
-| Text from a board is escaped in the run note | `publish.md_text`, `publish.md_url` |
+| Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
 | Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
 
 Gap: the claim check accepts a number found in the role's `Ad` note (`verify_claims.py`). So the advert decides some of what a draft may claim. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
@@ -186,7 +186,7 @@ A run and the watcher are separate processes. Several files are read, changed an
 | A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in the code (`common.NEVER_READ`); the text is asked for instead |
 | Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert, in the review, the research and drafting (`draft.brief`) |
 | Many notes spend Claude credit | One added card at a time, and a pause when Claude is out of reach. On the API, `monthly_budget` too; on Claude Code, only your plan's limits |
-| A hostile note adds a board every later run reads | Only a board on a supported ATS is added, through `common.add_companies` |
+| A hostile note adds a job board every later run reads | Only a job board on a supported ATS is added, through `common.add_companies` |
 | An add and a run lose each other's writes | One lock on the shared state files, released by the system if a process ends |
 | A large page fills the memory | Bodies over 50 MB are cut off |
 

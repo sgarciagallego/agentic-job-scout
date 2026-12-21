@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import add, draft, files, llm, notify, roles, run, ui
+from . import add, draft, files, llm, names, notify, roles, run, ui
 from .collect import Outcome
 from .common import LOGS, Config, Plain, StateBusyError, config, load_state, save_state, setup_logging
 from .liveness import frontmatter
@@ -63,22 +63,22 @@ PAUSE = 30 * 60
 STATUS_EVERY = (
     10 * 60
 )  # how often Status.md's Watcher line is refreshed while nothing else changes  # how long to hold new drafts after Claude couldn't be reached, before trying one again
-GENERATE, DRAFTING, NOT_APPLYING = "Generate", "Drafting", "Not applying"
+GENERATE, DRAFTING, NOT_APPLYING = names.GENERATE, names.DRAFTING, names.NOT_APPLYING
 # A card you add unchanged this long, by the watcher's own clock, is one you have finished typing into. Measured
 # from when the watcher first saw it as it is now, as Obsidian keeps a file's modification time when it renames it.
 STUB_SETTLE = 30.0
-TO_ADD, ADDING, ADD_FAILED, ADDED = roles.TO_ADD, roles.ADDING, roles.ADD_FAILED, roles.ADDED
+TO_ADD, ADDING, ADD_FAILED, ADDED = names.TO_ADD, names.ADDING, names.ADD_FAILED, names.ADDED
 
 # What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
-NO_LINK = "Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
+NO_LINK = f"Paste the advert's link into {names.ADVERT.label}. Paste its text below if the page cannot be read."
 UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details."
-PASTE = " Paste the advert's text below the properties, then move the card back to To add."
+PASTE = f" Paste the advert's text below the properties, then move the card back to {TO_ADD}."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
 # meets the lock. So a card that meets it this many times in a row fails (owner's decision, 2026-12-21).
 BUSY_LIMIT = 3
 BUSY_TOO_LONG = (
     "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
-    "has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to To add."
+    f"has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to {TO_ADD}."
 )
 
 
@@ -125,13 +125,13 @@ class Watcher:
         for index in roles.index_notes(self.cfg):
             try:
                 if frontmatter(index.read_text(), "status") == DRAFTING and draft.set_status(index, GENERATE, DRAFTING):
-                    log.info("%s was left in Drafting; queued again", roles.name_of(index))
+                    log.info("%s was left in %s; queued again", roles.name_of(index), DRAFTING)
             except (OSError, ValueError):
                 continue  # look() reports a note that can't be read
         for stub in roles.stubs(self.cfg):
             try:
                 if frontmatter(stub.read_text(), "status") == ADDING and draft.set_status(stub, TO_ADD, ADDING):
-                    log.info("%s was left in Adding; queued again", stub.name)
+                    log.info("%s was left in %s; queued again", stub.name, ADDING)
             except (OSError, ValueError):
                 continue
 
@@ -156,7 +156,7 @@ class Watcher:
                     log.exception("cannot act on %s", name)
                     notify.send(
                         self.cfg,
-                        "rolecrawl: a card is being skipped",
+                        names.ALERT + names.SKIPPING,
                         f"rolecrawl cannot read the properties of {name}/Index.md. Open the note and check the lines "
                         "between the --- at the top, the status line above all. Every other card is still being handled.",
                     )
@@ -230,7 +230,7 @@ class Watcher:
                 log.info("%s is ready to apply", name)
             else:
                 log.warning("draft failed for %s: %s", name, failed(out))
-                notify.send(self.cfg, "rolecrawl: a draft needs you", f"{name}: {failed(out)}.")
+                notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {failed(out)}.")
 
     def wait_for_claude(self, why: str) -> None:
         """Hold new drafts and new adds for PAUSE: Claude is out of reach. Said once, not once a card."""
@@ -238,8 +238,8 @@ class Watcher:
             log.warning("drafting and adding paused for %d minutes: %s", PAUSE // 60, why)
             notify.send(
                 self.cfg,
-                "rolecrawl: drafting and adding are waiting",
-                f"{why} Cards in Generate and To add stay there and are handled once that's fixed.",
+                names.ALERT + names.WAITING,
+                f"{why} Cards in {GENERATE} and {TO_ADD} stay there and are handled once that's fixed.",
             )
         self.paused_until = time.time() + PAUSE
         self.waiting = why
@@ -276,7 +276,7 @@ class Watcher:
         if status == ADDING and self.adding is None and still >= SETTLE:
             # Nothing is being added, so this was left by a stop, or renamed while it was added.
             if draft.set_status(stub, TO_ADD, only_from=ADDING):
-                log.info("%s was left in Adding; queued again", stub.name)
+                log.info("%s was left in %s; queued again", stub.name, ADDING)
         elif status == TO_ADD and still >= STUB_SETTLE:
             self.start_adding(stub, text)
 
@@ -286,9 +286,9 @@ class Watcher:
         It waits while another stub is added, while Claude is out of reach, and while a check before
         work stops, which it says once in an alert.
         """
-        advert = frontmatter(text, "advert").strip().strip("'").strip()
+        advert = frontmatter(text, names.ADVERT.key).strip().strip("'").strip()
         if not advert:
-            if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={"why_failed": NO_LINK}):
+            if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={names.WHY_FAILED.key: NO_LINK}):
                 self.tell_failed(stub, NO_LINK)
             return
         if self.adding is not None or time.time() < max(self.paused_until, self.add_paused_until):
@@ -299,11 +299,14 @@ class Watcher:
         except SystemExit as e:
             self.wait_to_add(str(e.code))
             return
-        clear = {"why_failed": ""} if frontmatter(text, "why_failed") else {}
+        clear = {names.WHY_FAILED.key: ""} if frontmatter(text, names.WHY_FAILED.key) else {}
         if not draft.set_status(stub, ADDING, only_from=TO_ADD, fields=clear):
             return
         card = Card(
-            advert, roles.stub_body(text), roles.stub_company(stub), frontmatter(text, "draft_when_added") == "true"
+            advert,
+            roles.stub_body(text),
+            roles.stub_company(stub),
+            frontmatter(text, names.DRAFT_WHEN_ADDED.key) == "true",
         )
         log.info("adding %s", stub.name)
         self.adding = (stub, self.add_pool.submit(add_card, self.cfg, stub, card, self.busy.get(stub, 0)))
@@ -314,15 +317,15 @@ class Watcher:
             log.warning("adding paused for %d minutes: %s", PAUSE // 60, why)
             notify.send(
                 self.cfg,
-                "rolecrawl: adding is waiting",
-                f"{why} Cards in To add stay there and are added once that is fixed.",
+                names.ALERT + names.ADD_WAITING,
+                f"{why} Cards in {TO_ADD} stay there and are added once that is fixed.",
             )
         self.add_paused_until = time.time() + PAUSE
 
     def tell_failed(self, stub: Path, problem: str) -> None:
         """One alert for a stub that went to Add failed, naming the stub and the fixed reason, never the advert."""
         log.warning("%s could not be added: %s", stub.name, problem)
-        notify.send(self.cfg, "rolecrawl: an advert could not be added", f"{stub.stem}: {problem}")
+        notify.send(self.cfg, names.ALERT + names.COULD_NOT_ADD, f"{stub.stem}: {problem}")
 
     def finished_adding(self) -> None:
         """Report the add that has ended, if it has: an alert for a failure, a pause for Claude."""
@@ -347,7 +350,7 @@ class Watcher:
             self.wait_to_add(out.why)
         elif out.ended == BUSY and out.left is not None:
             self.stub_seen[stub] = (out.left, float("-inf"))  # its own write, not yours: tried again at the next look
-            log.info("%s went back to To add: %s", stub.name, out.why)
+            log.info("%s went back to %s: %s", stub.name, TO_ADD, out.why)
         else:
             log.info("%s: %s", stub.name, out.why)
 
@@ -434,9 +437,9 @@ def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEn
     if r.outcome in (add.ADDED, add.TRACKED) and r.index is not None:
         try:
             link = roles.index_link(cfg, r.index)
-            return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {"added": link})
+            return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {names.ADDED_LINK.key: link})
         except (OSError, ValueError):
-            log.exception("%s: the role is written, and the card could not be set to Added", stub.name)
+            log.exception("%s: the role is written, and the card could not be set to %s", stub.name, ADDED)
             return end(stub, ADD_FAILED, UNEXPECTED)
     problem = r.problem or UNEXPECTED
     if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) and not card.text:
@@ -447,7 +450,7 @@ def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEn
 def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | None = None) -> AddEnded:
     """Move a stub from Adding to `status`, with `fields`, or to Add failed with `why` as its problem."""
     if status == ADD_FAILED:
-        fields = {"why_failed": why}
+        fields = {names.WHY_FAILED.key: why}
     try:
         if draft.set_status(stub, status, only_from=ADDING, fields=fields):
             return AddEnded(status, why)
@@ -474,13 +477,13 @@ def back_to_to_add(stub: Path, ended: str, why: str) -> AddEnded:
 def restore() -> None:
     """./rolecrawl restore "<Company>": bring a role back from Archive/ to the board, as Shortlisted."""
     ap = ui.parser(
-        "Bring a role you moved to Not applying back to the board, as Shortlisted.",
+        f"Bring a role you moved to {NOT_APPLYING} back to the board, as {names.SHORTLISTED}.",
         [f'{files.program()} restore "Acme"'],
     )
     ap.add_argument("role", help="a company's name, or any unique part of the archived role's folder name")
     args = ap.parse_args()
     target = roles.restore(config(), args.role)
-    ui.ok(f"Restored {target.name}", "it's back on the board under Shortlisted")
+    ui.ok(f"Restored {target.name}", f"it's back on the board under {names.SHORTLISTED}")
 
 
 def beat() -> None:

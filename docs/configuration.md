@@ -197,7 +197,7 @@ watchlist = [
 ]
 ```
 
-A `careers_url` on a supported ATS is read as that job board. They are Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A SmartRecruiters or Pinpoint board is skipped while its robots.txt turns readers away. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, its jobs are out of the pipeline's sight.
+A `careers_url` on a supported ATS is read as that job board. They are Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A SmartRecruiters or Pinpoint job board is skipped while its robots.txt turns readers away. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, its jobs are out of the pipeline's sight.
 
 `manual_check` lists careers pages the pipeline cannot read. The run note links them every day so they're checked on purpose:
 
@@ -224,7 +224,7 @@ Older versions used `config.json` and some other setting names. A run stops if i
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 
 - `data/companies.json`, inside `src/rolecrawl/`, ships with the code: a starting list of public job boards that's the same for everyone. Runs never change it.
-- `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
+- `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the job boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.
 

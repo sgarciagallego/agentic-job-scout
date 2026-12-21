@@ -1,0 +1,201 @@
+filters:
+  and:
+    - "file.inFolder(\"Job Search/Roles\")"
+    - or:
+        - "file.basename == \"Index\""
+        - "note.status == \"To add\""
+        - "note.status == \"Adding\""
+        - "note.status == \"Add failed\""
+formulas:
+  role: "if(note.company, file.asLink(note.company + \", \" + note.role), file.asLink(file.basename))"
+  status_pill: "if(note.status, html(\"<span class='jt-pill jt-s-\" + note.status.lower().replace(\" \", \"-\") + \"'>\" + note.status + \"</span>\"), \"\")"
+  skills_pill: "if(note.skills, html(\"<span class='jt-pill jt-r-\" + note.skills.lower().replace(\" \", \"-\") + \"'>\" + note.skills + \"</span>\"), \"\")"
+  values_pill: "if(note.values, html(\"<span class='jt-pill jt-r-\" + note.values.lower().replace(\" \", \"-\") + \"'>\" + note.values + \"</span>\"), \"\")"
+  listing_pill: "if(note.listing, html(\"<span class='jt-pill jt-l-\" + note.listing.lower().replace(\" \", \"-\") + \"'>\" + note.listing + \"</span>\"), \"\")"
+  due: "if(note.closes, html(\"<span class='jt-pill \" + if(note.closes < today(), \"jt-late\", if(note.closes <= (today() + \"7d\"), \"jt-due\", \"jt-soon\")) + \"'>\" + if(note.closes < today(), \"Closed \", \"Closes \") + note.closes.format(\"D MMM\") + \"</span>\"), \"None stated\")"
+  follow_up_due: "if(note.follow_up && note.follow_up <= today(), html(\"<span class='jt-pill jt-due'>Follow up</span>\"), \"\")"
+  flags: "if(note.needs_check, html(\"<span class='jt-pill jt-check'>Needs a look</span>\"), \"\") + if(note.advert_changed, html(\"<span class='jt-pill jt-changed'>Advert changed</span>\"), \"\")"
+  advert_link: "if(note.advert, link(note.advert, \"Open advert\"), \"\")"
+  pay: "if(note.pay_max, if(note.pay_min, \"£\" + (note.pay_min / 1000).toFixed(0) + \"k to £\", \"Up to £\") + (note.pay_max / 1000).toFixed(0) + \"k\" + if(note.pay_basis == \"Market rate\", \" (market)\", \"\"), \"Pay unknown\")"
+properties:
+  formula.role:
+    displayName: "Role"
+  formula.status_pill:
+    displayName: "Status"
+  formula.skills_pill:
+    displayName: "Skills"
+  formula.values_pill:
+    displayName: "Values"
+  note.location:
+    displayName: "Location"
+  formula.listing_pill:
+    displayName: "Listing"
+  formula.due:
+    displayName: "Due"
+  formula.pay:
+    displayName: "Pay"
+  formula.advert_link:
+    displayName: "Advert"
+  note.pay_basis:
+    displayName: "Pay based on"
+  note.pay_advertised:
+    displayName: "Advertised pay"
+  note.employment:
+    displayName: "Employment"
+  note.found:
+    displayName: "Found"
+  note.posted:
+    displayName: "Posted"
+  note.closes:
+    displayName: "Closes"
+  note.applied:
+    displayName: "Applied"
+  note.status:
+    displayName: "Status (edit)"
+  note.skills:
+    displayName: "Skills (edit)"
+  note.values:
+    displayName: "Values (edit)"
+  formula.follow_up_due:
+    displayName: "Follow up"
+  note.follow_up:
+    displayName: "Follow up on"
+  note.contact:
+    displayName: "Contact"
+  note.referral:
+    displayName: "Referral"
+  note.years_asked:
+    displayName: "Years asked"
+  note.confidence:
+    displayName: "Confidence"
+  note.why_not:
+    displayName: "Why not"
+  formula.flags:
+    displayName: "To check"
+  note.needs_check:
+    displayName: "Needs a look"
+  note.advert_changed:
+    displayName: "Advert changed on"
+  note.advert:
+    displayName: "Advert link"
+  note.draft_when_added:
+    displayName: "Draft when added"
+views:
+  - type: kanban
+    name: "Pipeline"
+    groupBy:
+      property: note.status
+      direction: ASC
+    groupOrder:
+      - "To add"
+      - "Adding"
+      - "Add failed"
+      - "Shortlisted"
+      - "Generate"
+      - "Drafting"
+      - "Draft failed"
+      - "Ready to apply"
+      - "Applied"
+      - "Interviewing"
+      - "Offer"
+      - "Rejected"
+      - "Not applying"
+    order:
+      - formula.role
+      - formula.skills_pill
+      - formula.values_pill
+      - note.location
+      - formula.listing_pill
+      - formula.due
+      - formula.pay
+      - note.advert
+      - note.draft_when_added
+  - type: table
+    name: "Open roles"
+    filters:
+      and:
+        - "file.basename == \"Index\""
+        - "note.status != \"Applied\""
+        - "note.status != \"Rejected\""
+        - "note.status != \"Not applying\""
+        - "note.status != \"Interviewing\""
+        - "note.status != \"Offer\""
+    order:
+      - formula.role
+      - formula.status_pill
+      - formula.skills_pill
+      - formula.values_pill
+      - note.location
+      - formula.listing_pill
+      - formula.due
+      - formula.pay
+      - formula.flags
+      - note.employment
+      - note.years_asked
+      - formula.advert_link
+      - note.posted
+      - note.found
+    sort:
+      - property: note.status
+        direction: ASC
+  - type: table
+    name: "Applied"
+    filters:
+      and:
+        - "file.basename == \"Index\""
+        - "note.status != \"To add\""
+        - "note.status != \"Adding\""
+        - "note.status != \"Add failed\""
+        - "note.status != \"Shortlisted\""
+        - "note.status != \"Generate\""
+        - "note.status != \"Drafting\""
+        - "note.status != \"Draft failed\""
+        - "note.status != \"Ready to apply\""
+    order:
+      - formula.role
+      - formula.status_pill
+      - note.applied
+      - note.location
+      - formula.advert_link
+    sort:
+      - property: note.applied
+        direction: DESC
+  - type: table
+    name: "Follow up"
+    filters:
+      and:
+        - "file.basename == \"Index\""
+        - "note.status == \"Applied\" || note.status == \"Interviewing\""
+    order:
+      - formula.role
+      - formula.status_pill
+      - formula.follow_up_due
+      - note.applied
+      - note.follow_up
+      - note.contact
+      - note.referral
+      - formula.advert_link
+    sort:
+      - property: note.follow_up
+        direction: ASC
+  - type: table
+    name: "All roles"
+    filters:
+      and:
+        - "file.basename == \"Index\""
+    order:
+      - formula.role
+      - formula.status_pill
+      - formula.skills_pill
+      - formula.values_pill
+      - formula.pay
+      - note.pay_basis
+      - note.location
+      - note.employment
+      - note.confidence
+      - note.why_not
+      - formula.advert_link
+      - note.found
+    sort:
+      - property: note.status
+        direction: ASC

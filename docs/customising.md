@@ -93,7 +93,7 @@ The deep research runs in two steps ([How it works](how-it-works.md#deep-researc
 
 | Prompt | Sent with | Web tools | Fills in |
 |---|---|---|---|
-| `research.md`, then `research-web.md` | The advert and the employer's name | Yes | `{{name}}` and `{{candidate}}` with "a candidate" and "someone", never from your settings. `{{language}}` from `locale` |
+| `research.md`, then `research-web.md` | The advert, its link and the employer's name | Yes | `{{name}}` and `{{candidate}}` with "a candidate" and "someone", never from your settings. `{{language}}` from `locale` |
 | `research-writing.md` | Your evidence, your own words and the web step's findings | None | `{{name}}`, `{{candidate}}` and `{{language}}` from your settings |
 
 The web step's prompts are sent where Claude can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.

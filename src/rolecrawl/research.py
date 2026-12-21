@@ -257,13 +257,14 @@ def warn_old_prompt() -> None:
         )
 
 
-def find_out(company: str, role: str, url: str, advert: str) -> dict[str, str]:
+def find_out(company: str, url: str, advert: str) -> dict[str, str]:
     """The web step: the employer's sections, by Claude with web search and fetch, from public text only.
 
-    It is sent the advert, its link, the employer's name and the role's folder name, all of
-    which come from the advert. Its prompts' {{name}} and {{candidate}} are filled with NOBODY.
+    It is sent the advert, its link and the employer's name. Never the role's folder name: its
+    location comes from the review, which reads it against your own country. Its prompts'
+    {{name}} and {{candidate}} are filled with NOBODY.
     """
-    public = f"Company: {company}\nRole: {role}\nURL: {url}\n\n{advert[:16000]}"
+    public = f"Company: {company}\nURL: {url}\n\n{advert[:16000]}"
     prompt = f"{as_data('advert', public)}\n\n{DATA.format('advert')} Research this employer and write the sections."
     md = ask(prompt, "research", WEB_PROMPT, timeout=900, who=NOBODY)
     if not isinstance(md, str):
@@ -320,7 +321,7 @@ def deep(name: str) -> Path:
     evidence = read_evidence(Path(cfg["evidence_file"]))  # a missing file stops here, before either step
     warn_old_prompt()
     company = frontmatter(index, "company") or folder.name
-    findings = find_out(company, folder.name, url, advert)
+    findings = find_out(company, url, advert)
     still_there(note)  # before the writing step, so a role you archived costs no second call
     found = findings | write_up(cfg, folder.name, url, advert, evidence, findings)
     still_there(note)

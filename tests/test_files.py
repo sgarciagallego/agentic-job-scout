@@ -247,6 +247,14 @@ class EditableFiles(unittest.TestCase):
                 self.assertLessEqual(set(files.PLACEHOLDER.findall(body)), declared)  # each one used is listed
                 self.assertLessEqual(declared, supplied[name])  # and the code fills each one listed
 
+    def test_an_unchanged_copy_of_every_shipped_prompt_has_no_problems(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
+            (Path(tmp) / "prompts").mkdir()
+            for shipped in sorted((files.SHIPPED / "prompts").glob("*.md")):
+                (Path(tmp) / "prompts" / shipped.name).write_text(shipped.read_text())
+                with self.subTest(shipped.stem):
+                    self.assertEqual(files.prompt_problems(shipped.stem), [])
+
     def test_a_prompt_typo_stops_with_a_clear_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
             (Path(tmp) / "prompts").mkdir()

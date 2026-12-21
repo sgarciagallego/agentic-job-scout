@@ -253,7 +253,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 
 | Step | What it is sent | Tools | What it writes |
 |---|---|---|---|
-| Web step | The advert, its link, the employer's name and the role's folder name. The prompts say "a candidate" where they would name you | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
+| Web step | The advert, its link and the employer's name. The prompts say "a candidate" where they would name you | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
 | Writing step | Your `Evidence.md`, your `elevator_pitch`, `personal_values` and `personal_interests`, your name and `candidate`, the advert, and the web step's findings | None | The rest of `Application`'s prepared sections |
 
 - The web step's findings reach the writing step as data, in a block they cannot close. A line after it says to ignore any instructions in it.
@@ -261,6 +261,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 - Nothing is written until both steps have answered. If either fails, or the web step comes back without most of its sections, every note stays as it was. Run the research again.
 - A role archived during the web step is left alone, and the writing step never runs.
 - The writing step cannot search for something it notices in your evidence. It works from what the web step found.
+- On the `claude-code` backend, Claude Code adds context of its own to every request. That can include your `CLAUDE.md` files and its memory, so keep nothing private there.
 
 Each deep research is two calls to Claude, one more than before. `max_research_per_run` and `research_minutes` cap the light research in a run only, so they are unchanged. On the `api` backend, the extra call counts towards `monthly_budget`, and adds one to the month's calls in `usage.json`. The web step no longer carries your evidence in each of its requests.
 

@@ -36,11 +36,13 @@ def written() -> str:
 class RoleFolder(unittest.TestCase):
     """A role with an advert, an Index note and an evidence file, in the tests' temporary folder."""
 
+    FOLDER = "Acme, Frontend Engineer"
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
-        self.folder = root / "Roles" / "Acme, Frontend Engineer"
+        self.folder = root / "Roles" / self.FOLDER
         self.folder.mkdir(parents=True)
         (root / "Evidence.md").write_text("# Evidence\n\nRebuilt signup at Acme.\n")
         self.cfg = CFG | {"roles_dir": root / "Roles", "evidence_file": str(root / "Evidence.md")}
@@ -167,6 +169,9 @@ MY_NOTES = "Recruiter said the salary band is flexible."
 
 class DeepResearchInTwoSteps(RoleFolder):
     """Decision 0010, A2: the request that can reach the web never holds anything about you."""
+
+    # A folder's location comes from the review, which reads it against your own country.
+    FOLDER = "Acme, Frontend Engineer - Ruritania"
 
     def setUp(self) -> None:
         super().setUp()

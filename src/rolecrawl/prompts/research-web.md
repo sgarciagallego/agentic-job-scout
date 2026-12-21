@@ -1,6 +1,9 @@
 +++
 description = "The web step of the deep research before an application: what Claude finds out about the employer with web search and fetch. It comes after prompts/research.md. It is never given anything about you, so write nothing about you here. The headings are fixed by COMPANY_SECTIONS and THEIR_WORDS in roles.py, so keep them."
 used_by = "research.py, for the web step of ./rolecrawl research"
+
+# None: this step is never told who you are.
+[placeholders]
 +++
 
 This is the web step of the deep research before an application. You are given the advert

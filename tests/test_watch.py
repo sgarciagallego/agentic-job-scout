@@ -6,6 +6,7 @@ import os
 import tempfile
 import time
 import unittest
+from concurrent.futures import Future
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -288,6 +289,28 @@ class Visibility(MovedCards):
             self.assertIn(line, text)
 
 
+class HeldPool:
+    """The assessing pool, run by the test: work submitted waits until run_next, so no thread decides the order."""
+
+    def __init__(self) -> None:
+        self.waiting: list[tuple[Future[Any], Any, tuple[Any, ...]]] = []
+
+    def submit(self, fn: Any, *args: Any) -> Future[Any]:
+        future: Future[Any] = Future()
+        self.waiting.append((future, fn, args))
+        return future
+
+    def run_next(self) -> None:
+        future, fn, args = self.waiting.pop(0)
+        try:
+            future.set_result(fn(*args))
+        except BaseException as e:  # noqa: BLE001 - a real pool keeps any exception, for the watcher to find
+            future.set_exception(e)
+
+    def shutdown(self, wait: bool = True) -> None:
+        del wait
+
+
 class StubBoard(unittest.TestCase):
     """A board in a temporary folder, with Claude's work, the alerts and the clock faked, for stub cards."""
 
@@ -340,8 +363,10 @@ class StubBoard(unittest.TestCase):
     def watcher(self) -> watch.Watcher:
         w = watch.Watcher(self.cfg)
         w.clock = lambda: self.t
+        w.assess_pool.shutdown()
+        # Each assessment runs only when done() says, so whether a look finds it finished never rests on a thread.
+        w.assess_pool = HeldPool()  # type: ignore[assignment]
         self.addCleanup(w.pool.shutdown)
-        self.addCleanup(w.assess_pool.shutdown)
         return w
 
     def settled(self, w: watch.Watcher) -> None:
@@ -351,9 +376,11 @@ class StubBoard(unittest.TestCase):
         w.look()
 
     def done(self, w: watch.Watcher) -> None:
-        """Wait for the assessment that started, then let the watcher report it."""
+        """Run the assessment that started, then let the watcher report it."""
         assert w.assessing is not None
-        w.assessing[1].result(timeout=10)
+        pool: HeldPool = w.assess_pool  # type: ignore[assignment]
+        self.assertEqual(len(pool.waiting), 1)  # one stub at a time
+        pool.run_next()
         w.finished_assessing()
 
     def assess(self, **result: Any) -> mock.Mock:
@@ -465,51 +492,45 @@ class StubCards(StubBoard):
         self.assertIn('assess_problem: ""', stub.read_text())
 
     def test_stubs_are_assessed_one_at_a_time(self) -> None:
-        import threading
-
-        release = threading.Event()
         index = self.role()
-
-        def slow(*_: object) -> Any:
-            release.wait(10)
-            return self.add.Result(self.add.ADDED, index)
-
         a, b = self.stub("Acme"), self.stub("Bolt", advert="https://jobs.example.com/b/2")
-        with mock.patch.object(self.add, "assess", side_effect=slow) as assess:
+        with mock.patch.object(self.add, "assess", return_value=self.add.Result(self.add.ADDED, index)) as assess:
             w = self.watcher()
             self.settled(w)
-            w.look()
-            self.assertEqual(assess.call_count, 1)
+            w.look()  # the first is still being assessed: the second waits
+            self.assertEqual(len(w.assess_pool.waiting), 1)  # type: ignore[attr-defined]
             self.assertEqual(sorted(p.read_text().count('"Assessing"') for p in (a, b)), [0, 1])
-            release.set()
             self.done(w)
             w.look()
             self.done(w)
         self.assertEqual(assess.call_count, 2)
 
     def test_assessing_never_holds_up_a_draft(self) -> None:
-        import threading
-
-        release = threading.Event()
         self.stub()
         generate = self.role("Bolt, Engineer")
         generate.write_text(generate.read_text().replace('"Shortlisted"', "Generate"))
         os.utime(generate, (time.time() - 60, time.time() - 60))
 
-        def slow(*_: object) -> Any:
-            release.wait(10)
-            return self.add.Result(self.add.FAILED, problem=self.add.REVIEW_FAILED)
-
+        failed = self.add.Result(self.add.FAILED, problem=self.add.REVIEW_FAILED)
         with (
-            mock.patch.object(self.add, "assess", side_effect=slow),
+            mock.patch.object(self.add, "assess", return_value=failed),
             mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
         ):
             w = self.watcher()
-            self.settled(w)  # the stub is being assessed from the second look
+            self.settled(w)  # the stub is being assessed from the second look, and not finished
             w.pool.shutdown(wait=True)
-            release.set()
+            drafted.assert_called_once()  # the draft started and ended meanwhile
             self.done(w)
-        drafted.assert_called_once()
+
+    def test_the_watcher_assesses_in_a_pool_of_one_thread_beside_the_drafting_pool(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        w = watch.Watcher(self.cfg)
+        self.addCleanup(w.pool.shutdown)
+        self.addCleanup(w.assess_pool.shutdown)
+        self.assertIsInstance(w.assess_pool, ThreadPoolExecutor)
+        self.assertIsNot(w.assess_pool, w.pool)
+        self.assertEqual(w.assess_pool._max_workers, 1)
 
     # Assess -> Assess failed: no address
 

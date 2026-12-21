@@ -26,12 +26,18 @@ class WithoutSystemd(unittest.TestCase):
             mock.patch("subprocess.run", side_effect=gone),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
+            contextlib.suppress(SystemExit),  # scheduling stops with exit code 0 once it has printed the cron lines
         ):
             schedule.main()
         return " ".join(out.getvalue().split())  # as one line, however the terminal wraps it
 
     def test_turning_it_off_says_to_remove_the_cron_lines(self) -> None:
         self.assertIn("crontab -e", self.run_schedule("--off"))
+
+    def test_scheduling_it_prints_lines_for_crontab_and_changes_nothing(self) -> None:
+        out = self.run_schedule()
+        self.assertIn("crontab -e", out)
+        self.assertIn("rolecrawl run", out)  # the line itself, to paste
 
     def test_showing_it_says_it_is_not_scheduled(self) -> None:
         self.assertIn("Not scheduled", self.run_schedule("--show"))

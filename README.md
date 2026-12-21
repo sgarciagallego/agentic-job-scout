@@ -87,7 +87,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    - who you are, where you live and how you'd work (remote, hybrid, on-site)
    - the job titles you want, what you're best at and the skills you lack
    - roles to leave out, and what your CV must never claim
-   - where your notes, evidence and master CV go, and when to run
+   - where your notes, evidence and master CV go, when to run, and how many calls to Claude a day at most
 
    Then it checks your tools and writes your settings to `~/.config/rolecrawl/config.toml`. It creates your folders, with an `Evidence.md` and a `Master CV.html` to fill in. Last, it offers to run every day and watch the board.
 

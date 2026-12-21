@@ -44,7 +44,7 @@ Then, with the card in **Ready to apply**:
 
 Without the watcher, print the PDF yourself after an edit, then run `./rolecrawl check "<Company>"` to check it.
 
-If Claude is out of reach, the card goes back to **Generate** and waits. That happens when Claude is signed out, your plan's usage limit is reached, or the month's budget is spent. You get one alert saying why, and the role is drafted once that's fixed.
+If Claude is out of reach, the card goes back to **Generate** and waits. That happens when Claude is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one alert saying why, and the role is drafted once that's fixed.
 
 A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand and run `./rolecrawl check`, or move the card back to Generate to start again.
 

@@ -105,6 +105,7 @@ class Watcher:
         self.rechecked: dict[Path, float] = {}
         self.run: subprocess.Popen[bytes] | None = None
         self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
+        self.day_paused = False  # whether that pause is for the day's limit of calls, which a raised limit ends
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
         self.waiting = ""  # why drafting is paused, for the status note
         self.shown: tuple[tuple[str, ...], str] | None = None  # what Status.md last said
@@ -121,7 +122,15 @@ class Watcher:
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
 
     def recover(self) -> None:
-        """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher."""
+        """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
+
+        A watcher started while today's limit of calls is reached starts paused until midnight, without
+        an alert: the one that stopped already sent it, and no card is moved to be refused again.
+        """
+        if resume := calls_resume_at():
+            self.paused_until, self.day_paused = resume, True
+            self.waiting = day_limit_reached()
+            log.info("drafting and adding wait until midnight: %s", self.waiting)
         for index in roles.index_notes(self.cfg):
             try:
                 if frontmatter(index.read_text(), "status") == DRAFTING and draft.set_status(index, GENERATE, DRAFTING):
@@ -142,6 +151,7 @@ class Watcher:
         others, the drafts in progress or the daily run. Returns whether every card was read.
         """
         now, clean = time.time(), True
+        self.limit_raised(now)
         for index in roles.index_notes(self.cfg):
             try:
                 self.card(index, now)
@@ -223,7 +233,7 @@ class Watcher:
                 log.exception("the draft of %s ended without a result", name)
                 out = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
             if out.paused:
-                self.wait_for_claude(out.paused)
+                self.wait_for_claude(out.paused, out.paused_for_day)
             elif out.moved:
                 log.info("%s", out.moved)  # you moved it yourself, so there's nothing to tell you
             elif out.ok:
@@ -232,17 +242,28 @@ class Watcher:
                 log.warning("draft failed for %s: %s", name, failed(out))
                 notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {failed(out)}.")
 
-    def wait_for_claude(self, why: str) -> None:
-        """Hold new drafts and new adds for PAUSE: Claude is out of reach. Said once, not once a card."""
+    def wait_for_claude(self, why: str, for_the_day: bool = False) -> None:
+        """Hold new drafts and new adds for PAUSE: Claude is out of reach. Said once, not once a card.
+
+        For the day's limit of calls (`for_the_day`, from the error's type), they are held until
+        midnight instead, so the limit is said once a day and never tried again every half hour.
+        """
+        until = max(time.time() + PAUSE, llm.next_midnight() if for_the_day else 0.0)
         if time.time() >= self.paused_until:  # the first card to hit it
-            log.warning("drafting and adding paused for %d minutes: %s", PAUSE // 60, why)
+            log.warning("drafting and adding paused for %d minutes: %s", round((until - time.time()) / 60), why)
             notify.send(
                 self.cfg,
                 names.ALERT + names.WAITING,
                 f"{why} Cards in {GENERATE} and {TO_ADD} stay there and are handled once that's fixed.",
             )
-        self.paused_until = time.time() + PAUSE
+        self.paused_until, self.day_paused = until, for_the_day
         self.waiting = why
+
+    def limit_raised(self, now: float) -> None:
+        """End a pause for the day's limit of calls once max_calls_per_day is raised above today's count."""
+        if self.day_paused and now < self.paused_until and calls_resume_at() == 0.0:
+            log.info("max_calls_per_day is above today's count now, so drafting and adding start again")
+            self.paused_until, self.day_paused = 0.0, False
 
     # ---------- cards you add ----------
 
@@ -345,7 +366,7 @@ class Watcher:
         if out.ended == ADD_FAILED:
             self.tell_failed(stub, out.why)
         elif out.ended == PAUSED:
-            self.wait_for_claude(out.why)
+            self.wait_for_claude(out.why, out.for_the_day)
         elif out.ended == STOPPED:
             self.wait_to_add(out.why)
         elif out.ended == BUSY and out.left is not None:
@@ -388,6 +409,26 @@ class Watcher:
         return not self.drafting and self.run is None and self.adding is None
 
 
+def calls_resume_at() -> float | None:
+    """llm.calls_resume_at, read from config.toml and usage.json as they are now; None when either cannot be read.
+
+    None is never 0.0, which means the limit no longer binds: a config.toml saved with a mistake, or
+    read half saved, keeps a pause for the day's limit as it is.
+    """
+    try:
+        return llm.calls_resume_at()
+    except (OSError, ValueError, SystemExit):  # a settings mistake or a broken file is reported where it is used
+        return None
+
+
+def day_limit_reached() -> str:
+    """The stop for today's limit of calls, in its fixed words, as the status note shows it."""
+    try:
+        return str(llm.CallLimitError(llm.calls_limit()))
+    except (OSError, ValueError, SystemExit):
+        return "today's limit of calls to Claude is reached. Calls start again at midnight, local time."
+
+
 # How an add ended, besides the statuses a stub can reach.
 PAUSED, STOPPED, BUSY, MOVED = "paused", "stopped", "busy", "moved"
 
@@ -409,6 +450,7 @@ class AddEnded:
     ended: str
     why: str = ""
     left: tuple[int, int, str] | None = None  # the stub as the watcher left it, when it went back to To add
+    for_the_day: bool = False  # it went back for the day's limit of calls, so adding waits until midnight
 
 
 def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEnded:
@@ -421,7 +463,9 @@ def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEn
     try:
         r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added)
     except llm.UnavailableError as e:
-        return back_to_to_add(stub, PAUSED, str(e))
+        back = back_to_to_add(stub, PAUSED, str(e))
+        back.for_the_day = isinstance(e, llm.CallLimitError)
+        return back
     except StateBusyError:
         if busy_before + 1 >= BUSY_LIMIT:
             return end(stub, ADD_FAILED, BUSY_TOO_LONG)

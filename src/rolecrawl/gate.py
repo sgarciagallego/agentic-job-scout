@@ -273,23 +273,48 @@ def office_days(text: str) -> int | None:
     return int(n) if n.isdigit() else WORDS[n.lower()]
 
 
-def drop_reason(j: Job, r: Rules) -> str | None:
+def location_reason(j: Job, r: Rules) -> str | None:
+    """Why the listing's location rules it out, or None if it passes them.
+
+    A place within reach needs few enough office days; anywhere else must pass as remote,
+    if you'd work remotely at all.
+    """
+    if in_reach(j["loc"], r):
+        days = office_days(j["text"])
+        if days and days > r.office_days_max and "on-site" not in r.work_setup:
+            return "too many office days"
+        return None
+    if "remote" not in r.work_setup:
+        return "not in reach"
+    return remote_reason(j, r)
+
+
+def requirements(j: Job, r: Rules) -> None:
+    """Set off_stack and years on the listing, from the advert's requirement lines, whatever rule it breaks.
+
+    Only lines that read as requirements count: before any nice-to-have heading, and not softened.
+    The off-stack rule, the ranking and the role's notes all read them.
+    """
+    required = "\n".join(line for line in NICE_HEADING.split(j["text"])[0].splitlines() if not SOFT.search(line))
+    j["off_stack"] = sorted({m.group(0) for m in r.off_stack.finditer(required)}, key=str.lower)
+    years = [int(m.group(1)) for m in YEARS.finditer(required) if int(m.group(1)) < 20]
+    j["years"] = max(years) if years else None
+
+
+def drop_reason(j: Job, r: Rules, check_location: bool = True) -> str | None:
     """The first hard rule the listing breaks, or None if it passes.
 
-    Sets off_stack and years on the listing along the way, because the off-stack rule and
-    the ranking both need them.
+    Sets off_stack and years on the listing (see requirements) once every earlier rule has
+    passed, because the off-stack rule and the ranking both need them. With check_location
+    False, the rules that read the location field are skipped: within reach, office days, not
+    in reach and the remote rules. An advert that gives no location is gated that way, because
+    missing information is never a reason to drop.
     """
-    title, loc, text = j["title"], j["loc"], j["text"]
+    title, text = j["title"], j["text"]
     exclude = r.core_title_exclude if r.core_title.search(title) else r.title_exclude
     if not r.title_include.search(title) or exclude.search(title):
         return "title"
-    if in_reach(loc, r):
-        days = office_days(text)
-        if days and days > r.office_days_max and "on-site" not in r.work_setup:
-            return "too many office days"
-    elif "remote" not in r.work_setup:
-        return "not in reach"
-    elif drop := remote_reason(j, r):
+    if check_location and (drop := location_reason(j, r)):
         return drop
     if re.search(r"contract|part|temporary|intern", j["employment"], re.I) or (
         CONTRACT.search(text) and "permanent" not in text.lower()
@@ -302,13 +327,9 @@ def drop_reason(j: Job, r: Rules) -> str | None:
     top = pay_max(j, r.currency, r.usd)
     if top and top < r.floor:
         return "pay under floor"
-    # Only lines that read as requirements: before any nice-to-have heading, and not softened.
-    required = "\n".join(line for line in NICE_HEADING.split(text)[0].splitlines() if not SOFT.search(line))
-    j["off_stack"] = sorted({m.group(0) for m in r.off_stack.finditer(required)}, key=str.lower)
+    requirements(j, r)
     if len(j["off_stack"]) > r.cfg["max_off_stack_terms"]:
         return "off-stack must-haves"
-    years = [int(m.group(1)) for m in YEARS.finditer(required) if int(m.group(1)) < 20]
-    j["years"] = max(years) if years else None
     return None
 
 

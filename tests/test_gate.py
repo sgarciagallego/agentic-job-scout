@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from rolecrawl.gate import Rules, drop_reason, gate, where_doubt
+from rolecrawl.gate import Rules, drop_reason, gate, requirements, where_doubt
 
 from .support import CFG, GOLDEN, listing
 
@@ -202,7 +202,8 @@ class GateCharacterisation(unittest.TestCase):
     def test_a_listing_dropped_for_the_stack_rule_gets_its_off_stack_terms(self) -> None:
         job = listing(text="Fully remote. React. Must have Python and Ruby experience.")
         gate([job], CFG, set(), set())
-        self.assertEqual(set_fields(job), {"off_stack": ["Python", "Ruby"]})
+        # years is set beside off_stack now (gate.requirements sets both); nothing reads a dropped listing's years.
+        self.assertEqual(set_fields(job), {"off_stack": ["Python", "Ruby"], "years": None})
 
     def test_the_discard_log_has_one_line_per_drop_but_not_for_seen_ones(self) -> None:
         log: list[dict[str, Any]] = []
@@ -237,6 +238,58 @@ class GateCharacterisation(unittest.TestCase):
                 )
                 self.assertEqual(got, GOLDEN_GATE[job["co"]])
                 self.assertEqual(drop_reason(dict(case["job"]), Rules(CFG)), GOLDEN_GATE[job["co"]][0])
+
+
+LOCATION_RULES = {"too many office days", "not in reach", "location", "remote elsewhere", "not remote"}
+
+
+class GateForOneAdvert(unittest.TestCase):
+    """The gate for an advert added by hand: requirements whatever rule breaks, and no location rules without one."""
+
+    def test_requirements_are_set_whatever_rule_the_listing_breaks(self) -> None:
+        for rule, overrides, cfg in ONE_RULE:
+            with self.subTest(rule):
+                job = listing(**overrides)
+                job["text"] += " Must have Python. 3+ years of experience."
+                self.assertEqual(drop_reason(job, Rules(cfg)), rule)
+                requirements(job, Rules(cfg))
+                self.assertIn("Python", job["off_stack"])
+                self.assertEqual(job["years"], 3)
+
+    def test_requirements_are_set_when_the_title_rule_broke_first(self) -> None:
+        job = listing(title="Backend Engineer", text="Fully remote. React. Must have Python and SQL. 5+ years.")
+        rules = Rules(CFG)
+        self.assertEqual(drop_reason(job, rules), "title")
+        requirements(job, rules)
+        self.assertEqual((job["off_stack"], job["years"]), (["Python", "SQL"], 5))
+
+    def test_without_the_location_check_each_location_rule_is_skipped(self) -> None:
+        for rule, overrides, cfg in ONE_RULE:
+            if rule in LOCATION_RULES:
+                with self.subTest(rule):
+                    self.assertIsNone(drop_reason(listing(**overrides), Rules(cfg), check_location=False))
+
+    def test_without_the_location_check_every_other_rule_still_drops(self) -> None:
+        for rule, overrides, cfg in ONE_RULE:
+            if rule not in LOCATION_RULES:
+                with self.subTest(rule):
+                    job = listing(loc="", **overrides)
+                    self.assertEqual(drop_reason(job, Rules(cfg), check_location=False), rule)
+
+    def test_an_advert_with_no_location_passes_without_the_location_check(self) -> None:
+        job = listing(loc="")
+        self.assertEqual(drop_reason(dict(job), Rules(CFG)), "location")
+        self.assertIsNone(drop_reason(job, Rules(CFG), check_location=False))
+        self.assertEqual((job["off_stack"], job["years"]), ([], None))
+
+    def test_us_working_hours_still_drop_an_advert_with_no_location(self) -> None:
+        job = listing(loc="", text="We keep PST hours. Remote. React.")
+        self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "restricted elsewhere")
+
+    def test_the_first_rule_after_the_location_rules_still_wins_in_order(self) -> None:
+        job = listing(loc="France (remote)", employment="Contract", pay="£40,000")
+        self.assertEqual(drop_reason(dict(job), Rules(CFG)), "remote elsewhere")
+        self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "contract or part-time")
 
 
 class RestrictedElsewhere(unittest.TestCase):

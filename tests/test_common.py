@@ -286,9 +286,7 @@ class RobotsCache(unittest.TestCase):
 
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(common._robots, clear=True))
-            stack.enter_context(mock.patch("urllib.request.urlopen", side_effect=fetch))
-            if hasattr(common, "OPENER"):  # once fetches go through rolecrawl's own opener
-                stack.enter_context(mock.patch.object(common.OPENER, "open", side_effect=fetch))
+            stack.enter_context(mock.patch.object(common.OPENER, "open", side_effect=fetch))
             self.assertFalse(common.allowed("https://site.example/private/x"))
         self.assertEqual(held, [False])
         self.assertEqual(
@@ -304,9 +302,7 @@ class BusyCaches(unittest.TestCase):
         page.__enter__.return_value = page
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(common._robots, clear=True))
-            stack.enter_context(mock.patch("urllib.request.urlopen", return_value=page))
-            if hasattr(common, "OPENER"):
-                stack.enter_context(mock.patch.object(common.OPENER, "open", return_value=page))
+            stack.enter_context(mock.patch.object(common.OPENER, "open", return_value=page))
             stack.enter_context(mock.patch.object(common, "update_state", side_effect=common.busy()))
             stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))
             self.assertFalse(common.allowed("https://site.example/private/x"))

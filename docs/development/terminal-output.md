@@ -20,8 +20,8 @@ Read this before changing what a command prints or asks. Everything a person rea
 
 These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
 
-- **Colour only for a person.** Styling is on when the stream is a terminal, and off when it's piped or redirected, or `TERM=dumb`. [`NO_COLOR`](https://no-color.org/) (any value) or `--no-color` turns colour off but keeps bold and dim. [`FORCE_COLOR`](https://force-color.org/) turns styling on when output isn't a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
-- **Never colour alone.** Every status has its own symbol, and a terminal that can't show a symbol gets a word (`ok`, `x`).
+- **Colour only for a person.** Styling is on when the stream is a terminal, and off when it's piped or redirected, or `TERM=dumb`. Setting [`NO_COLOR`](https://no-color.org/) to any value, or `--no-color`, turns colour off but keeps bold and dim. Setting [`FORCE_COLOR`](https://force-color.org/) turns styling on when output is not a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
+- **Never colour alone.** Every status has its own symbol, and a terminal that cannot show a symbol gets a word (`ok`, `x`).
 - **Say what changed.** When a command writes a file, it says which one, by its short path.
 - **Brief on success.** One line per thing done; detail only when something needs fixing.
 - **Logs are separate.** `logging` goes to stderr, with a short time in a terminal, and to `pipeline.log` in full. `print` and `ui` are for what a person reads.
@@ -61,11 +61,11 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 A second `./rolecrawl init` keeps what's set and fills in what's missing, as [`npm init`](https://docs.npmjs.com/cli/v11/commands/npm-init) ("strictly additive") and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
 
 1. **Already set:** every setting in `config.toml`, grouped as the file groups them, as names and values.
-2. **Still to answer:** a count of the settings that aren't set, then the questions for those only the user can answer. The rest use their defaults without asking.
-3. **Saved:** the file is backed up, then updated in place. An answer fills in its setting's line, commented out or not, however many lines the value takes; a setting the file has no line for goes into its own group, with the comment a new file gives it (`settings.place`). Nothing is ever added twice or tacked on at the end.
+2. **Still to answer:** a count of the settings not set yet, then the questions for those only the user can answer. The rest use their defaults without asking.
+3. **Saved:** the file is backed up, then updated in place. An answer fills in its setting's line, commented out or not, however many lines the value takes. A setting the file has no line for goes into its own group, with the comment a new file gives it (`settings.place`). Nothing is ever added twice or tacked on at the end.
 
 A new setting that only the user can answer needs a question in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a rerun asks it.
 
 ## Checking a change
 
-Tests use `TerminalOutput.Tty`, a `StringIO` that says it's a terminal, to check styling. To see a change for real without touching your own settings, point `ROLECRAWL_CONFIG` and the XDG variables at a scratch folder and run the command in a terminal.
+Tests use `TerminalOutput.Tty`, a `StringIO` that says it's a terminal, to check styling. To see a change for real without touching your own settings, point `ROLECRAWL_CONFIG` and the XDG variables at a scratch folder. Then run the command in a terminal.

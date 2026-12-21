@@ -5,7 +5,7 @@ Use this for every change a user or contributor can see. The reasons and sources
 
 ## What the change owes
 
-- [ ] **Every new or changed command, option, setting, status, role property, file location and error message a user can meet has its reference entry:** commands, statuses, role properties and files in [Reference](../../reference.md), settings in [Configuration](../../configuration.md), errors in [Running and fixing it](../../operations.md#fixing-it) or their area's page.
+- [ ] **Everything new or changed that a user can meet has its reference entry.** That means each command, option, setting, status, role property, file location and error message. Commands, statuses, role properties and files go in [Reference](../../reference.md), settings in [Configuration](../../configuration.md), and errors in [Running and fixing it](../../operations.md#fixing-it) or their area's page.
   Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); Diátaxis, reference "describes the machinery" ([Diátaxis](https://diataxis.fr/_sources/reference.rst.txt)).
 - [ ] **Every new task a user can do has a how-to, with numbered steps.**
   Source: Diátaxis, how-to guides ([Diátaxis](https://diataxis.fr/_sources/how-to-guides.rst.txt)); GOV.UK, A to Z style guide, "Use numbered steps instead of bullet points to guide a user through a process".
@@ -27,8 +27,10 @@ Use this for every change a user or contributor can see. The reasons and sources
 
 - [ ] **Plain British English,** with a term explained the first time it's used.
   Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/) and the [A to Z style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/) ("Use UK English spelling and grammar").
-- [ ] **The active voice, "you" for the reader, and sentences of 25 words or fewer where you can.**
-  Source: GOV.UK, use clear language.
+- [ ] **The active voice, "you" for the reader, and sentences of 25 words or fewer.** A test counts each table cell and list item as its own sentence.
+  Source: GOV.UK, use clear language: "Try to split up sentences that are over 25 words long".
+- [ ] **No negative contractions ("can't", "don't", "isn't"), and no "should've", "could've", "would've" or "they've".** Reword so it reads naturally ("never", "only", "cannot"); "it's" and "you'll" are fine. A test checks.
+  Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/), "Be careful with contractions": "Use contractions like 'you'll', but avoid negative contractions like 'can't' or 'don't'"; A to Z style guide, "Contractions".
 - [ ] **Sentence case for headings; short sections; tables where the content is a table.**
   Source: GOV.UK, A to Z style guide, "Capitalisation"; project rule, AGENTS.md.
 - [ ] **No em dashes.**

@@ -34,7 +34,7 @@ body:
         the code and a test can show. Include the docs it needs.
       placeholder: |
         - [ ] ./rolecrawl add <url> puts the advert on the board under Shortlist
-        - [ ] An advert already tracked is reported and isn't an error
+        - [ ] An advert already tracked is reported, not treated as an error
         - [ ] docs/reference.md lists the command and its options
     validations:
       required: true

@@ -194,6 +194,36 @@ class WholeDraft(unittest.TestCase):
         self.assertEqual(out.bad, ["No saved advert or advert link for Acme"])
         self.assertIn('status: "Draft failed"', self.index.read_text())
 
+    def test_a_role_archived_while_it_is_drafted_ends_quietly_without_writing(self) -> None:
+        archive = Path(self.tmp.name) / "Archive" / self.folder.name
+
+        def archived(*_: Any) -> draft.Outcome:
+            archive.parent.mkdir()
+            self.folder.rename(archive)
+            raise SystemExit(f"{self.folder.name} was moved or archived while it was being researched.")
+
+        with mock.patch.object(draft, "draft", side_effect=archived):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertFalse(out.ok)
+        self.assertEqual(out.bad, [])  # nothing for you to fix, so no Draft failed and no alert
+        self.assertIn("was moved or archived", out.moved)
+        self.assertFalse(self.folder.exists())  # nothing written back where the folder was
+        self.assertIn('status: "Drafting"', (archive / "Index.md").read_text())  # the archived note untouched
+
+    def test_a_role_archived_while_its_letter_is_written_keeps_its_notes_as_they_are(self) -> None:
+        archive = Path(self.tmp.name) / "Archive" / self.folder.name
+
+        def archived(*_: Any) -> draft.Outcome:
+            archive.parent.mkdir()
+            self.folder.rename(archive)
+            return draft.Outcome()  # the draft itself finished: its files went to documents_dir
+
+        with mock.patch.object(draft, "draft", side_effect=archived):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertIn("was moved or archived", out.moved)
+        self.assertFalse(self.folder.exists())
+        self.assertNotIn("every check passed", (archive / "Application.md").read_text())
+
     def test_when_claude_cannot_be_reached_the_card_waits_in_generate(self) -> None:
         for stop in (llm.SignInError("Claude isn't signed in."), llm.LimitError("limit"), llm.BudgetError("budget")):
             with self.subTest(type(stop).__name__):
@@ -339,6 +369,25 @@ class StatusChanges(unittest.TestCase):
                 draft.main()
             set_status.assert_called_once_with(index, "Drafting", only_from="Shortlisted")
             self.assertIn('status: "Drafting"', index.read_text())
+
+    def test_drafting_from_the_command_line_stops_with_a_message_when_the_role_was_archived(self) -> None:
+        moved = draft.Outcome(
+            moved="Acme was moved or archived while it was drafted, so its notes were left as they are."
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Roles" / "Acme"
+            folder.mkdir(parents=True)
+            (folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Shortlisted"\n---\n')
+            with (
+                mock.patch.object(draft, "config", return_value=CFG | {"roles_dir": Path(tmp) / "Roles"}),
+                mock.patch("sys.argv", ["draft", "Acme"]),
+                mock.patch.object(draft, "generate", return_value=moved),
+                mock.patch("rolecrawl.ui.fail") as fail,
+                self.assertRaises(SystemExit) as stop,
+            ):
+                draft.main()
+        self.assertEqual(stop.exception.code, moved.moved)
+        fail.assert_not_called()  # not reported as a failed draft
 
     def test_drafting_from_the_command_line_stops_if_the_card_moved_as_it_started(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

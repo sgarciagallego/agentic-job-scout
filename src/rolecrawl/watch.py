@@ -183,6 +183,8 @@ class Watcher:
                     )
                 self.paused_until = time.time() + PAUSE
                 self.waiting = out.paused
+            elif out.moved:
+                log.info("%s", out.moved)  # you moved it yourself, so there's nothing to tell you
             elif out.ok:
                 log.info("%s is ready to apply", name)
             else:

@@ -245,6 +245,10 @@ def deep(name: str) -> Path:
     md = ask(prompt, "research", "research-deep", timeout=900)
     if not isinstance(md, str):
         raise TypeError("research came back as JSON instead of Markdown")
+    if not note.exists():  # archived or moved during the wait: writing now would bring back a half-empty folder
+        raise SystemExit(
+            f"{folder.name} was moved or archived while it was being researched, so the research wasn't saved."
+        )
     _, found = roles.sections(md)
     missing = [h for h in (*roles.COMPANY_SECTIONS, *roles.PREPARED) if h not in found]
     if len(missing) > len(found):

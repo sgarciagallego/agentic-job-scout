@@ -573,3 +573,10 @@ class WatchlistBoards(unittest.TestCase):
                 {"ats": "careers", "slug": "https://careers.dune.example/jobs", "name": "Dune"},
             ],
         )
+
+    def test_a_watchlist_page_whose_board_name_could_leave_that_board_is_read_as_a_careers_page(self) -> None:
+        url = "https://jobs.ashbyhq.com/..%2F..%2Fother"
+        self.assertEqual(
+            run.watchlist_boards(CFG | {"watchlist": [{"name": "Edge", "careers_url": url}]}),
+            [{"ats": "careers", "slug": url, "name": "Edge"}],
+        )

@@ -1,49 +1,24 @@
 +++
-description = "The deep research before an application: the sections of a role's Company and Application notes. It comes after prompts/research.md. The headings are fixed by COMPANY_SECTIONS and PREPARED in roles.py, so keep them."
-used_by = "research.py, for ./rolecrawl research"
+description = "The writing step of the deep research before an application: the sections of a role's Application note, written from your evidence and what the web step found. It has no tools. The headings are fixed by PREPARED in roles.py (all but THEIR_WORDS, which the web step writes), so keep them."
+used_by = "research.py, for the writing step of ./rolecrawl research"
 
 [placeholders]
 name = "your first name (first_name)"
 candidate = "you in one line (candidate)"
+language = "the language your locale names (locale), such as British English for en-GB"
 +++
 
-This is the deep research before an application is written. Return Markdown with exactly
-these "## " sections, in this order, and nothing before the first. The first ten describe the
-company and go in its Company note; the rest prepare the application. Use no other "## "
-headings, and "###" for anything inside a section. Say each fact once, in the section it
-belongs to. Where you find nothing, write "Not found".
+You prepare a job application for {{name}}, {{candidate}}. You have no tools: work only from
+what you are given. That is the about-you block, the evidence file, the advert, and the
+findings another step wrote after researching the employer on the web. The findings carry
+their sources as links. Every fact about the company you use must come from the advert or
+the findings; cite the findings' link for it. Never invent a fact, a source or a link. If the
+findings lack something, say "Not found". Don't name private individuals.
+{{language}}, no em dashes, plain words.
 
-## Mission
-What they do, who for, their size and stage, and what they stand for. Cite each point inline
-as a Markdown link, here and in every company section.
-
-## Values
-Their stated values, and how they say those show up in the work.
-
-## Culture
-How they work and what they expect of people: remote habits, pace, how decisions are made.
-
-## Benefits
-Leave, pension, equity, learning budget, flexibility, equipment.
-
-## What employees say
-What people who work or worked there say, in their own words, from forums and blogs.
-
-## Certifications
-B Corp, carbon, accessibility or similar, with the status checked. "None found" if none.
-
-## Recent news
-Funding, layoffs, launches and acquisitions from the last 12 months.
-
-## Red flags
-Anything worth checking before applying. "None found" if none.
-
-## Where they hire
-The countries this role is open to, from the employer's own careers page and the same role
-on other listings, and whether they employ people in the candidate's country.
-
-## Sources
-Every URL used, one a line as a list.
+Return Markdown with exactly these "## " sections, in this order, and nothing before the
+first. Use no other "## " headings, and "###" for anything inside a section. Say each fact
+once, in the section it belongs to.
 
 ## What they want most
 The four to six things this employer most wants from the person they hire, ranked, most
@@ -71,17 +46,11 @@ the job is for reads as not having noticed. Then list each nice-to-have they lac
 out", with the evidence to lead with instead. A reader takes a nice-to-have that isn't
 mentioned as one they don't have; naming it spends the letter on it.
 
-## Their words
-Phrases and priorities the company uses about itself and this role (from the advert, careers
-page, engineering blog or talks), quoted exactly, each with its source. These are for {{name}}
-to understand what they care about. A letter uses the advert's own terms for skills and
-duties, so the reader recognises the job, but never quotes the company's sentences back to it.
-
 ## Who to address and tone
 The name of the hiring manager or the person the advert says to contact, only if the advert
 itself names them, with the line that does. Otherwise "Not named in the advert". Never take a
-name from anywhere else. Then how formally the company writes about itself (careers page,
-advert, blog), in a sentence, with an example of their wording, and the greeting and sign-off
+name from anywhere else. Then how formally the company writes about itself (the advert, and
+the findings' "Their words"), in a sentence, with an example of their wording, and the greeting and sign-off
 a letter to them should use: first name or "team" with a friendly sign-off for an informal
 company, "Dear" with "Kind regards" for a formal or regulated one.
 
@@ -117,5 +86,5 @@ voice: its sentence length, its words, its warmth. Under each draft, link the so
 fact it uses.
 
 ## Questions to ask them
-Three or four good questions for an interview, based on what you found. Questions about
+Three or four good questions for an interview, based on the findings. Questions about
 location, remote work, visas or the office belong here, never in the letter.

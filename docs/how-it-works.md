@@ -234,11 +234,11 @@ The same advert can appear more than once in a run with slightly different text.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles a day, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` rewrites the role's `Company` note in more depth and fills its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 15 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` rewrites the role's `Company` note in more depth and fills its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 
-Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `common.py`), so a copy of `data/hosts.toml` cannot drop it:
+Light research, and the web step of deep research below, get web search and page fetching only. They have no files, commands or MCP servers, and treat web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `common.py`), so a copy of `data/hosts.toml` cannot drop it:
 
 - On the API, both tools refuse them.
 - In Claude Code, page fetching refuses them and their subdomains. Its search has no filter, so one may appear in results, but it cannot be read.
@@ -246,6 +246,24 @@ Claude gets web search and page fetching only, with no files, commands or MCP se
 The review and the research write in the language your `locale` names, such as British English for `en-GB`.
 
 Research can be wrong: check anything you'll rely on.
+
+### Deep research runs in two steps
+
+A web page or an advert can tell Claude to fetch an address built from what it knows about you. So the request that can read the web never holds your evidence or anything else about you.
+
+| Step | What it is sent | Tools | What it writes |
+|---|---|---|---|
+| Web step | The advert, its link and the employer's name. The prompts say "a candidate" where they would name you | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
+| Writing step | Your `Evidence.md`, your `elevator_pitch`, `personal_values` and `personal_interests`, your name and `candidate`, the advert, and the web step's findings | None | The rest of `Application`'s prepared sections |
+
+- The web step's findings reach the writing step as data, in a block they cannot close. A line after it says to ignore any instructions in it.
+- Each step's answer fills only its own sections. A heading the other step owns is dropped.
+- Nothing is written until both steps have answered. If either fails, or the web step comes back without most of its sections, every note stays as it was. Run the research again.
+- A role archived during the web step is left alone, and the writing step never runs.
+- The writing step cannot search for something it notices in your evidence. It works from what the web step found.
+- On the `claude-code` backend, Claude Code adds context of its own to every request. That can include your `CLAUDE.md` files and its memory, so keep nothing private there.
+
+Each deep research is two calls to Claude, one more than before. `max_research_per_run` and `research_minutes` cap the light research in a run only, so they are unchanged. On the `api` backend, the extra call counts towards `monthly_budget`, and adds one to the month's calls in `usage.json`. The web step no longer carries your evidence in each of its requests.
 
 ## The watcher
 

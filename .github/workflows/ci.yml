@@ -73,7 +73,7 @@ jobs:
           rolecrawl --help
           python - <<'EOF'
           from rolecrawl import common, files, places
-          for name in ("review", "research", "research-deep"):
+          for name in ("review", "research", "research-web", "research-writing"):
               meta, _ = files.prompt_file(name)
               files.prompt(name, **{key: "x" for key in meta["placeholders"]})
           assert places.COUNTRIES and common.COMPANIES.is_file()

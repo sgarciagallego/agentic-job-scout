@@ -123,6 +123,27 @@ class TerminalOutput(unittest.TestCase):
             self.assertIn("Stopped.", err.getvalue())
             self.assertNotIn("Traceback", err.getvalue())
 
+    def test_a_settings_error_quotes_your_value_only_at_a_terminal(self) -> None:
+        from rolecrawl import cli, settings
+
+        class Terminal(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        def bad_settings(*_: object) -> None:
+            settings.load({"country": "Narnia"})
+
+        for err, quoted in ((io.StringIO(), False), (Terminal(), True)):
+            with (
+                self.subTest(terminal=quoted),
+                mock.patch.object(cli, "run", side_effect=bad_settings),
+                contextlib.redirect_stderr(err),
+                self.assertRaises(SystemExit),
+            ):
+                cli.main(["run"])
+            self.assertIn("country", err.getvalue())
+            self.assertEqual("Narnia" in err.getvalue(), quoted)
+
     def test_setup_without_a_terminal_says_how_to_take_the_defaults(self) -> None:
         from rolecrawl import cli
 

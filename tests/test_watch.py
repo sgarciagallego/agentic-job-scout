@@ -83,6 +83,26 @@ class MovedCards(unittest.TestCase):
         )
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
+    def test_a_failed_draft_alert_names_a_first_failure_built_only_from_fixed_text_and_numbers(self) -> None:
+        from rolecrawl.common import plain
+
+        self.role("Acme", "Generate")
+        quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
+        failed = draft.Outcome(bad=[plain("CV", "{} pages, expected {}", 3, 2), quote])
+        with (
+            mock.patch.object(draft, "generate", return_value=failed),
+            mock.patch.object(notify, "send") as send,
+            self.assertLogs("watch") as logs,
+        ):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.finished()
+        message = send.call_args.args[2]
+        self.assertTrue(message.endswith("The first: CV: 3 pages, expected 2."), message)
+        self.assertNotIn("Leeds", message + "\n".join(logs.output))
+        self.assertIn("CV: 3 pages, expected 2", "\n".join(logs.output))
+
     def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
         for name in ("Acme", "Bolt", "Core"):
             self.role(name, "Generate")

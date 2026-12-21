@@ -254,20 +254,32 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
 # ---------- the checks only a drafted letter needs ----------
 
 
-def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
-    """What a separate reading finds the letter doesn't answer, as failures. Empty when it answers them all."""
-    if not wants:
-        return []
+def read_coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> tuple[dict[str, str | None], dict[str, Any]]:
+    """One reading: each want's answer (None when the reading left it out), and the whole answer."""
     listed = "\n".join(f"{i}. {w}" for i, w in enumerate(wants, 1))
     prompt = f"<wants>\n{listed}\n</wants>\n\n<letter>\n" + "\n\n".join(paragraphs) + "\n</letter>\n\nReturn the JSON."
     found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, model=cfg["review_model"])
     items = found.get("items") or []
+    # Read by position, as the wants were numbered.
+    return {w: items[i].get("answered") if i < len(items) else None for i, w in enumerate(wants)}, found
+
+
+def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
+    """What a separate reading finds the letter doesn't answer, as failures. Empty when it answers them all.
+
+    A want the reading leaves out is asked about once more on its own. One still left out
+    fails the draft as the check's gap, not the letter's: it starts "Coverage check", so it
+    isn't sent back to the writer as something to fix.
+    """
+    if not wants:
+        return []
+    answers, found = read_coverage(cfg, wants, paragraphs)
+    if missing := [w for w, a in answers.items() if a is None]:
+        answers |= read_coverage(cfg, missing, paragraphs)[0]
     bad = []
-    for i, want in enumerate(wants):
-        # Read by position, as the wants were numbered. One the reading leaves out isn't known to be answered.
-        answered = items[i].get("answered") if i < len(items) else None
+    for want, answered in answers.items():
         if answered is None:
-            bad.append(f'Cover letter: the check didn\'t say whether it answers something they want most: "{want}"')
+            bad.append(f'Coverage check: the check didn\'t say whether it answers something they want most: "{want}"')
         elif answered == "No":
             bad.append(f'Cover letter: doesn\'t answer something they want most: "{want}"')
     if found.get("specific") is False:
@@ -411,8 +423,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         paragraphs = letter_paragraphs(letter_path.read_text())
         out.bad += repeats(paragraphs, openings)
         out.bad += coverage(cfg, wants, paragraphs)
-        if out.ok:
-            break
+        if not any(b.startswith(("Cover letter", "CV")) for b in out.bad):
+            break  # it passed, or only the coverage check fell short: a new draft would fix nothing
     out.files = sorted(p for p in docs.glob(f"{name} - *") if p.suffix in (".html", ".pdf"))
     return out
 

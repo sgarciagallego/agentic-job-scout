@@ -172,6 +172,52 @@ class WholeDraft(unittest.TestCase):
         second = [a for a in self.asked if a.startswith("letter")][1]
         self.assertIn("The last draft failed these checks:\n- Cover letter: asks about location", second)
 
+    def test_a_coverage_reading_that_leaves_a_want_out_never_redrafts_the_letter(self) -> None:
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.COVERAGE_SCHEMA:
+                self.asked.append("coverage: " + prompt)
+                return {"items": [], "specific": True, "why_generic": ""}
+            return self.claude(rules, prompt, schema, **kw)
+
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=claude),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+        ):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertFalse(out.ok)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "coverage"])
+        self.assertIn('status: "Draft failed"', self.index.read_text())
+
+    def test_a_want_the_coverage_reading_says_is_not_answered_redrafts_the_letter(self) -> None:
+        readings = iter(["No", "Yes"])
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.COVERAGE_SCHEMA:
+                self.asked.append("coverage: " + prompt)
+                answer = next(readings)
+                return {
+                    "items": [{"want": "x", "answered": answer, "sentence": ""}] * 3,
+                    "specific": True,
+                    "why_generic": "",
+                }
+            return self.claude(rules, prompt, schema, **kw)
+
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=claude),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+        ):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "letter", "coverage"])
+        self.assertTrue(out.ok, out.bad)
+        second = [a for a in self.asked if a.startswith("letter")][1]
+        self.assertIn("doesn't answer something they want most", second)
+
     def test_a_draft_that_keeps_failing_goes_to_draft_failed_with_the_reason_logged(self) -> None:
         out = self.run_draft([(["CV: 3 pages, expected 2"], [])] * draft.ATTEMPTS)
         self.assertFalse(out.ok)
@@ -464,7 +510,10 @@ class YourEditsAndNotes(WholeDraft):
 
         self.edit_the_letter()
         self.index.write_text(self.index.read_text().replace('"Ready to apply"', '"Draft failed"'))
-        with mock.patch.object(render, "to_pdf"), mock.patch.object(check_docs, "check", return_value=([], [])):
+        with (
+            mock.patch.object(render, "to_pdf"),
+            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+        ):
             self.assertTrue(draft.recheck(self.cfg, self.folder).ok)
         self.assertIn('status: "Ready to apply"', self.index.read_text())
 
@@ -486,13 +535,34 @@ class DocumentLinks(unittest.TestCase):
 class CoverageCheck(unittest.TestCase):
     """The separate reading of a letter against the top things the employer wants."""
 
-    def test_a_want_the_reading_leaves_out_fails_the_letter_instead_of_passing_unread(self) -> None:
+    def test_a_want_the_reading_leaves_out_twice_fails_the_draft_instead_of_passing_unread(self) -> None:
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}
-        with mock.patch.object(llm, "verdict", return_value=found):
+        silent = {"items": [], "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", side_effect=[found, silent]):
             bad = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
         self.assertEqual(len(bad), 2, bad)
         self.assertIn('"Lead a migration"', bad[0])
         self.assertIn('"Improve onboarding"', bad[1])
+        # The checker's gap, not the letter's: never sent back to the writer as something to fix.
+        self.assertFalse(any(b.startswith(("Cover letter", "CV")) for b in bad), bad)
+
+    def test_a_want_the_reading_leaves_out_is_asked_about_once_more(self) -> None:
+        first = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}
+        second = {"items": [{"want": "b", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", side_effect=[first, second]) as claude:
+            bad = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
+        self.assertEqual(bad, [])
+        again = claude.call_args_list[1].args[1]
+        self.assertIn("1. Lead a migration\n2. Improve onboarding", again)
+        self.assertNotIn("Ship a design system", again)
+
+    def test_a_want_answered_no_on_the_second_reading_fails_the_letter(self) -> None:
+        first = {"items": [], "specific": True, "why_generic": ""}
+        second = {"items": [{"want": "a", "answered": "No", "sentence": ""}], "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", side_effect=[first, second]):
+            bad = draft.coverage(CFG, ["Lead a migration"], ["Hi."])
+        self.assertEqual(len(bad), 1, bad)
+        self.assertTrue(bad[0].startswith("Cover letter"), bad)
 
     def test_every_want_answered_passes(self) -> None:
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}

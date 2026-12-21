@@ -234,7 +234,15 @@ OLD = {*RENAMED, "fx_to_gbp", "roles_folder", "runs_folder", "career_dir", "appl
 
 
 class ConfigError(SystemExit):
-    """config.toml has mistakes; the message lists every one."""
+    """config.toml has mistakes; the message lists every one.
+
+    The message can quote what you typed, which is fine on your own screen. `summary` names
+    only the settings and where to look, for a log, the journal, an alert or heartbeat_url.
+    """
+
+    def __init__(self, message: str, summary: str = "") -> None:
+        super().__init__(message)
+        self.summary = summary or message
 
 
 # ---------- word lists ----------
@@ -476,10 +484,16 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
     """Check a config and return it with defaults and paths, or stop with every mistake listed."""
     found = problems(raw)
     if found:
+        # Built from setting names alone, never from the problems' text, which quotes the values.
+        named = sorted({k for k in [*SETTINGS, *raw, *OLD] if any(p.startswith(f"{k}:") for p in found)})
+        if any(k in OLD for k in raw):
+            named.append("old setting names")
         raise ConfigError(
             f"{where} needs fixing before the pipeline can run:\n"
             + "\n".join(f"  - {p}" for p in found)
-            + "\nEvery setting is described in docs/configuration.md."
+            + "\nEvery setting is described in docs/configuration.md.",
+            summary=f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
+            "Run ./rolecrawl init at a terminal to see what is wrong with each.",
         )
     return resolve(with_defaults(keep_old_tracker(raw)))
 

@@ -39,7 +39,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import draft, files, notify, roles, ui
-from .common import LOGS, Config, config, load_state, save_state, setup_logging
+from .common import LOGS, Config, Plain, config, load_state, save_state, setup_logging
 from .liveness import frontmatter
 from .publish import write_watcher_status
 from .schedule import day_list
@@ -61,6 +61,12 @@ GENERATE, DRAFTING, NOT_APPLYING = "Generate", "Drafting", "Not applying"
 # letter or CV: a log or an alert sent to notify_url is no place for them. The role's Application
 # note, in your own vault, has them in full, and this log the traceback of a draft that stopped first.
 FAILED = "the draft failed its checks or stopped. The role's Application note says why, or the watcher's log"
+
+
+def failed(out: draft.Outcome) -> str:
+    """FAILED, and the first failure when it was built as Plain: fixed text and numbers, quoting nothing of yours."""
+    first = out.bad[0] if out.bad else None
+    return f"{FAILED}. The first: {first}" if isinstance(first, Plain) else FAILED
 
 
 class Watcher:
@@ -160,7 +166,7 @@ class Watcher:
             self.rechecked[p] = p.stat().st_mtime
         out = draft.recheck(self.cfg, folder)
         # How many checks failed, never what they quote: a failure can hold a line of your letter.
-        log.info("%s: edited draft %s", folder.name, "passes" if out.ok else f"fails: {FAILED}")
+        log.info("%s: edited draft %s", folder.name, "passes" if out.ok else f"fails: {failed(out)}")
 
     def finished(self) -> None:
         """Report each draft that has ended: tell you about a failure, and pause once if Claude can't be reached."""
@@ -188,8 +194,8 @@ class Watcher:
             elif out.ok:
                 log.info("%s is ready to apply", name)
             else:
-                log.warning("draft failed for %s: %s", name, FAILED)
-                notify.send(self.cfg, "rolecrawl: a draft needs you", f"{name}: {FAILED}.")
+                log.warning("draft failed for %s: %s", name, failed(out))
+                notify.send(self.cfg, "rolecrawl: a draft needs you", f"{name}: {failed(out)}.")
 
     def due(self, now: datetime) -> str | None:
         """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one.

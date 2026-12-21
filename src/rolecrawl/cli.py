@@ -93,7 +93,8 @@ def main(argv: list[str] | None = None) -> None:
         run(name, module, function, rest)
     except SystemExit as e:
         if isinstance(e.code, str):  # a message for the user: shown as an error, last on screen (clig.dev)
-            ui.error(e.code)
+            # Off a terminal it goes to a log or the journal, so settings errors name the setting, not your value.
+            ui.error(e.code if sys.stderr.isatty() else getattr(e, "summary", e.code))
             raise SystemExit(1) from None
         raise
     except (KeyboardInterrupt, EOFError):  # Ctrl+C, or Ctrl+D at a prompt: stop quietly, as a person asked

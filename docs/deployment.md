@@ -86,6 +86,8 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 
 `CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. When Claude can't be reached (a token that has expired, a usage limit, a spent budget), the run stops with the reason, cards wait in Generate, and you get one alert.
 
+On a subscription, rolecrawl runs the unmodified Claude Code with your own token, which Anthropic documents [for scripts](https://code.claude.com/docs/en/authentication). Your plan's limits [assume ordinary, individual use](https://code.claude.com/docs/en/legal-and-compliance), and a daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
+
 ## Moving from your own computer
 
 Do these in order, so no advert is reviewed twice and two machines never write to the vault at once:
@@ -125,7 +127,7 @@ For the second, set `documents_dir = "/documents"` in `config.toml`, and start t
 docker compose --profile documents up -d
 ```
 
-It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), as a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
+It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only until you set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. It's a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
 A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it; put it behind your reverse proxy with an access list if that matters.
 

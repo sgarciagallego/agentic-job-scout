@@ -129,7 +129,8 @@ def before_you_apply(job: Job) -> str:
         points.append(f"**Terms:** {v['eligibility_note']}")
     points.append(f"**Pay:** {p['detail']}")
     if job.get("via"):
-        points.append(f"**Found on:** {job['via']}. The advert link is the employer's own posting.")
+        found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
+        points.append(f"**Found on:** {found}. The advert link is the employer's own posting.")
     elif job.get("board_only"):
         points.append(
             f"**Found on:** {job['src']} only. No posting found on the employer's own careers page: "

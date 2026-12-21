@@ -34,7 +34,9 @@ services:
     container_name: rolecrawl-documents
     restart: unless-stopped
     ports:
-      - "${DOCUMENTS_PORT:-8085}:80"
+      # This machine only by default. To open it to your home network and VPN, set DOCUMENTS_BIND=0.0.0.0
+      # in .env, and never forward the port from your router: the documents hold your contact details.
+      - "${DOCUMENTS_BIND:-127.0.0.1}:${DOCUMENTS_PORT:-8085}:80"
     volumes:
       - ${DOCUMENTS_DIR:-./documents}:/usr/share/nginx/html:ro
       - ./src/deploy/documents.conf:/etc/nginx/conf.d/default.conf:ro

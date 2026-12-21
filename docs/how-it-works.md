@@ -15,7 +15,7 @@ At the start of a run, when it's due (`discover_every_days`, daily by default), 
 
 Pulls every listing from:
 
-- **About 1,900 company job boards:** Greenhouse (with pay ranges), Ashby, Lever (including EU boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy, and Workday (searched for your `search_terms`, because Workday boards can't be listed in full).
+- **The company job boards on your list** (1,313 to start, more as discovery finds them): Greenhouse (with pay ranges), Ashby, Lever (including EU boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy, and Workday (searched for your `search_terms`, because Workday boards can't be listed in full).
 - **The board of every role in your tracker,** so closed roles can be spotted.
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google, on the page itself and on up to 30 job pages it links to.
@@ -207,7 +207,7 @@ The same advert can appear more than once in a run with slightly different text,
 
   It ticks `research` on the role's `Index` and adds a line to the `Application` note's Log.
 
-Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are left out because their terms ban bots. Research can be wrong: check anything you'll rely on.
+Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are blocked, because their terms ban bots: on the API both tools refuse them, and in Claude Code page fetching refuses them and their subdomains (its search can't be filtered, so one may appear in results but can't be read). Research can be wrong: check anything you'll rely on.
 
 ## The watcher (`watch.py`)
 

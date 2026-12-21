@@ -175,12 +175,18 @@ def file_url(p: Path) -> str:
 
 
 def ad_note(job: Job, company: str) -> str:
-    """Ad.md: where the advert came from as properties, then the advert as the board gave it."""
-    body = (job.get("text") or "").strip() or "The board gave no advert text: open the advert link to read it."
+    """Ad.md: where the advert came from as properties, then the advert as the board gave it.
+
+    An advert found on a job feed and then on the employer's own job board keeps the feed's link
+    too (`found_on`): the feeds ask to be named and linked as the source.
+    """
+    body = (job.get("text") or "").strip() or "The job board gave no advert text: open the advert link to read it."
+    found_on = [f"found_on: {json.dumps(job['via_url'], ensure_ascii=False)}"] if job.get("via_url") else []
     head = [
         "---",
         f"advert: {json.dumps(job['url'], ensure_ascii=False)}",
         f"source: {json.dumps(job['src'], ensure_ascii=False)}",
+        *found_on,
         f"copied: {today()}",
         "tags:",
         "  - job-advert",

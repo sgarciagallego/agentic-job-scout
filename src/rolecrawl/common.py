@@ -9,7 +9,12 @@ import logging
 import os
 import re
 import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
+import urllib.robotparser
 from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar
@@ -43,7 +48,8 @@ SAVED_IN = {
     "standardise_overrides.json": DATA,
     "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
 }
-USER_AGENT = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) personal-job-search"}
+PROJECT_URL = "https://github.com/sgarciagallego/rolecrawl"
+ROBOTS_DAYS = 1  # RFC 9309: a cached robots.txt should not be used for more than 24 hours
 
 # A listing as every stage passes it on: src, co, title, loc, date, url, pay, employment and text,
 # plus whatever later stages add (score, verdict, pay_info and so on).
@@ -108,21 +114,128 @@ def is_web(url: str) -> bool:
     return url.lower().startswith(("https://", "http://"))
 
 
-def get(url: str, timeout: float = 15, data: bytes | None = None, headers: dict[str, str] | None = None) -> str | None:
-    """Fetch a URL and return its body as text, or None on any failure.
+def version() -> str:
+    """This copy's version: from pyproject.toml in a clone, else the installed package's."""
+    pyproject = files.ROOT / "pyproject.toml"
+    if pyproject.is_file():
+        return str(files.read_toml(pyproject)["project"]["version"])
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as installed
+
+    try:
+        return installed("rolecrawl")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def user_agent() -> str:
+    """Who is asking, as RFC 9110 suggests: the product, its version and where to read about it."""
+    return f"rolecrawl/{version()} (+{PROJECT_URL})"
+
+
+_HOSTS = files.reference("hosts")
+_pace_lock = threading.Lock()
+_next_slot: dict[str, float] = {}
+_robots_lock = threading.Lock()
+_robots: dict[str, tuple[urllib.robotparser.RobotFileParser | None, float]] = {}
+
+
+def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None, float]:
+    """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed."""
+    with _robots_lock:
+        if origin in _robots:
+            return _robots[origin]
+        cache: dict[str, dict[str, Any]] = load_state("robots.json", {})
+        hit = cache.get(origin)
+        if hit and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
+            text, status = hit["text"], hit["status"]
+        else:
+            text, status = "", 0
+            req = urllib.request.Request(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})  # noqa: S310
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310 - origin is http or https
+                    text, status = r.read(500_000).decode("utf-8", "replace"), r.status
+            except urllib.error.HTTPError as e:
+                status = e.code
+            except Exception:  # noqa: BLE001 - unreachable: treated below as RFC 9309 says
+                status = 0
+            if status:  # an answer, cached for a day; a network failure is asked again next run
+                cache[origin] = {"text": text, "status": status, "fetched": time.time()}
+                save_state("robots.json", cache)
+        rules: urllib.robotparser.RobotFileParser | None = None
+        delay = 0.0
+        if 200 <= status < 300 and text.strip():
+            rules = urllib.robotparser.RobotFileParser()
+            rules.parse(text.splitlines())
+            found = rules.crawl_delay("rolecrawl")
+            delay = min(float(found or 0), float(_HOSTS["max_gap"]))
+        elif status == 0 or status >= 500:
+            # RFC 9309 2.3.1.4: an unreachable robots.txt means the site must be treated as disallowed.
+            rules = urllib.robotparser.RobotFileParser()
+            rules.parse(["User-agent: *", "Disallow: /"])
+        _robots[origin] = (rules, delay)
+        return _robots[origin]
+
+
+def allowed(url: str) -> bool:
+    """Whether the site's robots.txt lets rolecrawl read this address."""
+    parts = urllib.parse.urlsplit(url)
+    for api in _HOSTS.get("documented_apis", []):
+        if parts.netloc.lower() == api["host"] and parts.path.startswith(api["path"]):
+            return True  # a public API, read under the terms its operator publishes (data/hosts.toml)
+    rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
+    return rules is None or rules.can_fetch("rolecrawl", url)
+
+
+def _wait_turn(url: str) -> None:
+    """Leave at least the site's gap between requests to it, however many threads are fetching."""
+    parts = urllib.parse.urlsplit(url)
+    host = parts.netloc.lower()
+    _, delay = _robots_for(f"{parts.scheme}://{parts.netloc}")
+    gap = max(float(_HOSTS["gaps"].get(host, _HOSTS["default_gap"])), delay)
+    with _pace_lock:
+        now = time.monotonic()
+        slot = max(now, _next_slot.get(host, now))
+        _next_slot[host] = slot + gap
+    if slot > now:
+        time.sleep(slot - now)
+
+
+def get(
+    url: str,
+    timeout: float = 15,
+    data: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    polite: bool = True,
+) -> str | None:
+    """Fetch a URL and return its body as text, or None on any failure, a refusal, or robots.txt saying no.
 
     Only http and https: many URLs come from adverts and careers pages, and urllib would
-    otherwise open a file: URL from one and read a local file.
+    otherwise open a file: URL from one and read a local file. `polite` (every read of another
+    site) follows robots.txt and paces requests; it's off for your own addresses, such as notify_url.
     """
     if not is_web(url):
         return None
-    req = urllib.request.Request(url, data=data, headers={**USER_AGENT, **(headers or {})})  # noqa: S310 - is_web
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
-            body: bytes = r.read()
-            return body.decode("utf-8", "replace")
-    except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
-        return None
+    if polite:
+        if not allowed(url):
+            return None
+        _wait_turn(url)
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})  # noqa: S310
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
+                body: bytes = r.read()
+                return body.decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            # Too many requests, or busy: wait as long as it asks, once, then leave it for the next run.
+            wait = (e.headers.get("Retry-After") or "") if e.code in (429, 503) else ""
+            if attempt == 1 and wait.isdigit() and int(wait) <= 60:
+                time.sleep(int(wait))
+                continue
+            return None
+        except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
+            return None
+    return None
 
 
 def get_json(url: str, **kw: Any) -> Any:

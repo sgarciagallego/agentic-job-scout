@@ -14,6 +14,7 @@ You still choose which roles to apply for, and you still press Submit. The pipel
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 - [Data sources and terms](#data-sources-and-terms)
+- [Disclaimer](#disclaimer)
 - [Licence](#licence)
 
 More detail lives in `docs/`:
@@ -32,7 +33,7 @@ More detail lives in `docs/`:
 | # | Stage | Who | What happens |
 |---|---|---|---|
 | 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list in `~/.local/share/rolecrawl/companies.json`. |
-| 1 | Collect | `collect.py`, straight after | Downloads every listing from about 1,900 company boards and nine job feeds. |
+| 1 | Collect | `collect.py`, straight after | Downloads every listing from the company job boards on your list (1,313 to start, more as discovery finds them) and eight job feeds. |
 | 2 | Gate | `gate.py` | Drops listings that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
@@ -261,9 +262,33 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 
 ## 🗃️ Data sources and terms
 
-- **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots.
+- **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots, and company research is blocked from fetching them on both backends.
+- **How it reads them:**
+  - every request says it's rolecrawl, with a link to this page
+  - each site's robots.txt is followed (RFC 9309), and a site that can't be asked is left alone for that run
+  - requests to one site are spaced out, more where a site asks (Lever, one a second)
+  - a site that answers "too many requests" is given the time it asks for, once, then left until the next run
+  - the job feeds are read at most every six hours, inside what each publishes (Remotive: four calls a day)
+
+  The limits are in `data/hosts.toml`. Remotive's robots.txt covers its API, which it publishes for others to use under [its own terms](https://github.com/remotive-com/remote-jobs-api), so that path is read under those terms. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their boards are skipped.
+- **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`) beside the employer's own posting, as Himalayas, Remotive, RemoteOK and Jobicy ask.
+- **Unofficial endpoints:** Workday boards and Workable's search are read through the addresses their own careers pages use, which neither publishes as an API. They can change or stop working without notice.
+- **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK marks its content as not for AI training, so turn model improvement off if that matters to you.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
 - **Company lists:** the shipped `data/companies.json`, and the boards discovery adds to your own `companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
+
+<a id="disclaimer"></a>
+
+## ⚖️ Disclaimer
+
+rolecrawl is a tool you run for your own job search, not a service.
+
+- **It never applies for you.** You choose every role it drafts for, and you read every CV and cover letter before you send it.
+- **Claude can be wrong.** A review, a company's research or a draft can misread an advert or a page. The checks catch claims that aren't in your evidence, but they don't replace reading.
+- **What it claims is yours.** Drafts are built only from your own `Evidence.md` and master CV, and the claim check fails any number or tool that isn't in them.
+- **The sources' terms are yours to keep.** It's built to read job boards politely and within the terms they publish (see [Data sources and terms](#data-sources-and-terms)). If a source changes its terms, they win.
+- **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and don't share your vault.
+- **No warranty,** as the [MIT licence](LICENCE) says.
 
 If your application PDFs carry anything private, such as a password to your portfolio or your home address, don't upload or share them anywhere except the application itself.
 

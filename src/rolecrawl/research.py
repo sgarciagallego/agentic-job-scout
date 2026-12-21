@@ -17,8 +17,8 @@ Two depths:
 
 Claude gets web search and web fetch only: no files, no commands, no MCP servers, on
 Claude Code or the Anthropic API as `claude_backend` says (see llm.py). Web pages are
-treated as data, never as instructions. Glassdoor, LinkedIn and Indeed are left out
-because their terms ban automated collection.
+treated as data, never as instructions. Glassdoor, LinkedIn and Indeed are blocked
+on both backends, because their terms ban automated collection (see llm.py).
 """
 
 from __future__ import annotations

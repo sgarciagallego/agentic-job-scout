@@ -712,18 +712,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
 
 
 def main() -> None:
-    ap = ui.parser(
-        __doc__.splitlines()[0],
-        [f"{files.program()} init", f"{files.program()} init --defaults    # take every default without asking"],
-    )
-    ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
-    args = ap.parse_args()
-    d = args.defaults
-    if not d and not ui.interactive():
-        sys.exit(
-            f"There's no terminal to answer questions on. Run {files.program()} init --defaults to take every default."
-        )
-
+    d = use_defaults()
     print(ui.paint("rolecrawl setup", ui.BOLD))
     if not d:
         ui.hint("Press Enter to take the default in brackets, and Ctrl+C to stop at any time.")
@@ -731,46 +720,86 @@ def main() -> None:
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
     move_saved_files(d)
-    scheduled = False  # whether the units were written above, so the question at the end isn't asked again
-    if shutil.which("systemctl") and schedule.retired():
-        # An old timer would start code that no longer exists, so it goes now. If it was on, the
-        # schedule carries on under the new name; if it was off, it stays off.
-        ui.heading("Schedule")
-        if schedule.was_on():
-            schedule.install(cfg, schedule.python_for(cfg))
-            scheduled = True
-        else:
-            schedule.retire()
-    if flat := roles.flat_notes(cfg):
-        ui.heading("Role notes")
-        ui.say(
-            f"{len(flat)} role notes use the older one-file layout, which runs no longer read. They need moving into "
-            "one folder per role (backed up first). Until then, runs stop."
-        )
-        migrate, env = files.command("migrate", "--apply")
-        if not d and yes("Move the role notes now?", d, default=True):
-            # check=False: a failed move is reported here, and setup carries on to the tool checks.
-            if subprocess.run(migrate, env=env, check=False).returncode:
-                ui.fail("The move stopped", f"see the messages above; preview it with {files.program()} migrate")
-        else:
-            ui.hint(f"Preview it with {files.program()} migrate, then add --apply.")
-
+    scheduled = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
+    move_flat_notes(cfg, d)
     convert_role_notes(cfg, d)
 
     ui.heading("Tools")
     problems = check_tools(cfg["claude_backend"])
     problems += check_own_files()
+    problems += make_folders(cfg)
+    problems += copy_templates(cfg)
+    if not existed:  # the tracker views; on an existing setup, ./rolecrawl tracker rewrites them when you ask
+        write_tracker_views()
 
+    print()
+    offer_schedule(cfg, d, scheduled)
+    next_steps(cfg)
+    if problems:
+        sys.exit("Fix these first: " + ", ".join(problems) + ".")
+
+
+def use_defaults() -> bool:
+    """Whether --defaults was given, or a stop when there's no terminal to ask questions on and it wasn't."""
+    ap = ui.parser(
+        __doc__.splitlines()[0],
+        [f"{files.program()} init", f"{files.program()} init --defaults    # take every default without asking"],
+    )
+    ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
+    args = ap.parse_args()
+    d: bool = args.defaults
+    if not d and not ui.interactive():
+        sys.exit(
+            f"There's no terminal to answer questions on. Run {files.program()} init --defaults to take every default."
+        )
+    return d
+
+
+def carry_on_old_schedule(cfg: dict[str, Any]) -> bool:
+    """Take down the timers from before the rename, and whether the schedule was put back under the new name."""
+    if not (shutil.which("systemctl") and schedule.retired()):
+        return False
+    # An old timer would start code that no longer exists, so it goes now. If it was on, the
+    # schedule carries on under the new name; if it was off, it stays off.
+    ui.heading("Schedule")
+    if schedule.was_on():
+        schedule.install(cfg, schedule.python_for(cfg))
+        return True
+    schedule.retire()
+    return False
+
+
+def move_flat_notes(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to move role notes in the older one-file layout into a folder each, with ./rolecrawl migrate."""
+    flat = roles.flat_notes(cfg)
+    if not flat:
+        return
+    ui.heading("Role notes")
+    ui.say(
+        f"{len(flat)} role notes use the older one-file layout, which runs no longer read. They need moving into "
+        "one folder per role (backed up first). Until then, runs stop."
+    )
+    migrate, env = files.command("migrate", "--apply")
+    if not d and yes("Move the role notes now?", d, default=True):
+        # check=False: a failed move is reported here, and setup carries on to the tool checks.
+        if subprocess.run(migrate, env=env, check=False).returncode:
+            ui.fail("The move stopped", f"see the messages above; preview it with {files.program()} migrate")
+    else:
+        ui.hint(f"Preview it with {files.program()} migrate, then add --apply.")
+
+
+def make_folders(cfg: dict[str, Any]) -> list[str]:
+    """Make the data, state and cache folders and the ones your settings name; the ones that can't be made."""
     ui.heading("Folders")
     for folder in (common.DATA, common.REVIEWS, common.STATE, common.LOGS, common.LISTINGS):
         files.make_dir(folder)
     ui.ok(ui.short(common.DATA), "your boards and Claude's verdicts: back this up")
     ui.ok(ui.short(common.STATE), "seen adverts, fingerprints, logs")
     ui.ok(ui.short(common.CACHE), "listings a run can fetch again")
-    evidence = Path(cfg["evidence_file"])
-    folders = [evidence.parent, cfg["roles_dir"], cfg["runs_dir"]]
+    folders = [Path(cfg["evidence_file"]).parent, cfg["roles_dir"], cfg["runs_dir"]]
     if cfg["apps_dir"]:
         folders.append(cfg["apps_dir"])
+    problems = []
     for folder in folders:
         try:
             folder.mkdir(parents=True, exist_ok=True)
@@ -778,9 +807,15 @@ def main() -> None:
         except OSError as e:
             ui.fail(ui.short(folder), f"cannot be created ({e.strerror}): check the path in config.toml")
             problems.append(f"the folder {ui.short(folder)}")
+    return problems
+
+
+def copy_templates(cfg: dict[str, Any]) -> list[str]:
+    """Copy the Evidence.md and master CV templates where your settings name them, never over a file there."""
     master = cfg.get("master_cv_path")
+    problems = []
     for template, target, when in (
-        ("templates/Evidence.md", evidence, "before the first run"),
+        ("templates/Evidence.md", Path(cfg["evidence_file"]), "before the first run"),
         ("templates/master-cv.html", Path(master) if master else None, "before drafting an application"),
     ):
         if target is None or target.exists():
@@ -796,15 +831,21 @@ def main() -> None:
                 f"make its folder writable, or point the setting at a folder that is, then run {files.program()} init again",
             )
             problems.append(f"the template at {ui.short(target)}")
-    if not existed:  # the tracker views; on an existing setup, ./rolecrawl tracker rewrites them when you ask
-        tracker, env = files.command("tracker")
-        r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
-        if r.returncode == 0:
-            ui.ok("Tracker views")
-        else:
-            ui.fail("Tracker views", r.stderr.strip()[-200:])
+    return problems
 
-    print()
+
+def write_tracker_views() -> None:
+    """Write the tracker's Obsidian Bases views with ./rolecrawl tracker, and say how it went."""
+    tracker, env = files.command("tracker")
+    r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
+    if r.returncode == 0:
+        ui.ok("Tracker views")
+    else:
+        ui.fail("Tracker views", r.stderr.strip()[-200:])
+
+
+def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
+    """Say when runs happen, then keep, start or stop the schedule, or give the cron lines without systemd."""
     when = schedule.describe(cfg)
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
@@ -823,9 +864,12 @@ def main() -> None:
             for cron in schedule.cron_line(cfg, schedule.python_for(cfg)):
                 print(f"  {cron}")
 
+
+def next_steps(cfg: dict[str, Any]) -> None:
+    """What to do next, numbered: fill in your files, read the settings, try a run, open the board."""
     ui.heading("Next")
     master = cfg.get("master_cv_path")
-    steps = [f"Fill in {ui.short(evidence)}: Claude judges every advert against it."]
+    steps = [f"Fill in {ui.short(Path(cfg['evidence_file']))}: Claude judges every advert against it."]
     if master:
         steps.append(f"Fill in {ui.short(Path(master))}: each tailored CV is chosen from it.")
     steps += [
@@ -839,8 +883,6 @@ def main() -> None:
     ]
     for n, step in enumerate(steps, 1):
         ui.step(n, step)
-    if problems:
-        sys.exit("Fix these first: " + ", ".join(problems) + ".")
 
 
 if __name__ == "__main__":

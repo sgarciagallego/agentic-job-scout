@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import re
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +13,206 @@ from typing import Any
 from rolecrawl import files, settings
 
 from .support import TEST_CONFIG
+
+
+def mistake(pattern: str) -> str:
+    """What Python's re says is wrong with `pattern`, which differs from one Python version to the next."""
+    try:
+        re.compile(pattern, re.I)
+    except re.error as e:
+        return str(e)
+    raise AssertionError(f"{pattern!r} compiles")
+
+
+# Each setting and value with the problems settings._check found on the code as it was before it was
+# split by kind, each without the setting's help, which follows every problem in brackets.
+CHECKS: list[tuple[str, Any, list[str]]] = [
+    ("applicant_name", "Ada Lovelace", []),
+    ("applicant_name", 3, ["applicant_name: should be text in quotes, not 3"]),
+    ("applicant_name", "  ", ["applicant_name: is empty"]),
+    ("applicant_name", "<your name>", []),
+    ("first_name", "", []),
+    ("vault", ["x"], ["vault: should be text in quotes, not ['x']"]),
+    ("vault", "", ["vault: is empty"]),
+    ("master_cv", "[path]", ["master_cv: still has the example's placeholder '[path]'"]),
+    ("salary_floor", 60000, []),
+    ("salary_floor", True, ["salary_floor: should be a whole number without quotes, not True"]),
+    ("salary_floor", 1.5, ["salary_floor: should be a whole number without quotes, not 1.5"]),
+    ("salary_floor", -1, ["salary_floor: must be 0 or more"]),
+    ("salary_floor", "60k", ["salary_floor: should be a whole number without quotes, not '60k'"]),
+    ("tracker_min_fit", "Medium", []),
+    ("tracker_min_fit", "medium", ["tracker_min_fit: 'medium' is not an option; did you mean 'Medium'?"]),
+    ("tracker_min_fit", "zzz", ["tracker_min_fit: 'zzz' is not an option; use one of: 'High', 'Medium'"]),
+    ("claude_backend", 7, ["claude_backend: 7 is not an option; use one of: 'claude-code', 'api'"]),
+    ("work_setup", ["remote"], []),
+    ("work_setup", "remote", ['work_setup: should be a list of text in square brackets, such as ["one", "two"]']),
+    ("work_setup", [], ["work_setup: needs at least one entry"]),
+    ("work_setup", [" "], ["work_setup: needs at least one entry"]),
+    (
+        "work_setup",
+        ["remote", "moon", "mars"],
+        ["work_setup: 'moon', 'mars' is not an option; use any of: remote, hybrid, on-site"],
+    ),
+    ("locations_ok", "Leeds", ['locations_ok: should be a list of text in square brackets, such as ["one", "two"]']),
+    (
+        "locations_ok",
+        ["Leeds", 4],
+        ['locations_ok: should be a list of text in square brackets, such as ["one", "two"]'],
+    ),
+    ("locations_ok", ["<a place>", "Leeds"], []),
+    ("job_titles", "frontend", []),
+    ("job_titles", [], ["job_titles: needs at least one entry"]),
+    ("job_titles", ["", " "], ["job_titles: needs at least one entry"]),
+    (
+        "job_titles",
+        ["re:(unclosed", "re:.*", "<title>", "react"],
+        [
+            "job_titles: the entry 're:(unclosed' is not a valid pattern: " + mistake("(?:(unclosed)"),
+            "job_titles: the entry 're:.*' matches everything",
+        ],
+    ),
+    ("title_exclude", [], []),
+    ("title_exclude", ["x", "re:a|"], ["title_exclude: the entry 're:a|' matches everything"]),
+    ("run_times", ["07:00", "23:59"], []),
+    ("run_times", [], ['run_times: should be a list of times, such as ["07:00"]']),
+    ("run_times", "07:00", ['run_times: should be a list of times, such as ["07:00"]']),
+    (
+        "run_times",
+        ["7am", 7, "24:00"],
+        [
+            "run_times: '7am' should be a 24-hour time like '07:00'",
+            "run_times: 7 should be a 24-hour time like '07:00'",
+            "run_times: '24:00' should be a 24-hour time like '07:00'",
+        ],
+    ),
+    ("run_days", "daily", []),
+    ("run_days", "weekdays", []),
+    ("run_days", "weekends", ["run_days: 'weekends' should be 'daily', 'weekdays' or a list of days"]),
+    ("run_days", [], ["run_days: [] should be 'daily', 'weekdays' or a list of days"]),
+    (
+        "run_days",
+        ["mon", "Tuesday", "xyz", 3],
+        [
+            "run_days: 'xyz' is not a day: use Mon, Tue, Wed, Thu, Fri, Sat, Sun",
+            "run_days: 3 is not a day: use Mon, Tue, Wed, Thu, Fri, Sat, Sun",
+        ],
+    ),
+    ("claim_rules", {}, ["claim_rules: should be a list of rules"]),
+    ("claim_rules", [], []),
+    ("claim_rules", ["text"], ["claim_rules: rule 1 should be a table with a pattern or words, and a message"]),
+    ("claim_rules", [{"pattern": "x", "message": "m"}], []),
+    ("claim_rules", [{"pattern": "x"}], ["claim_rules: rule 1 has no message"]),
+    ("claim_rules", [{"message": "m"}], ["claim_rules: rule 1 needs either a pattern or words, not both or neither"]),
+    (
+        "claim_rules",
+        [{"pattern": "x", "words": ["y"], "message": "m"}],
+        ["claim_rules: rule 1 needs either a pattern or words, not both or neither"],
+    ),
+    (
+        "claim_rules",
+        [{"pattern": 3, "message": ["m"], "unless": 1, "words": [2]}],
+        [
+            "claim_rules: rule 1 needs either a pattern or words, not both or neither",
+            "claim_rules: rule 1: pattern, unless, message, words should be text (words: a list of text)",
+        ],
+    ),
+    (
+        "claim_rules",
+        [{"pattern": "(", "message": "m", "unless": "lead("}],
+        [
+            "claim_rules: rule 1's pattern has a mistake: " + mistake("("),
+            "claim_rules: rule 1's unless pattern has a mistake: " + mistake("lead("),
+        ],
+    ),
+    (
+        "claim_rules",
+        [{"words": ["re:("], "message": "m"}],
+        ["claim_rules: rule 1's pattern has a mistake: " + mistake("(?:()")],
+    ),
+    (
+        "claim_rules",
+        [{"pattern": "x", "message": "m", "level": "error", "in": "Letter", "colour": 1, "zz": 2}],
+        [
+            "claim_rules: rule 1's level should be 'fail' or 'warn'",
+            "claim_rules: rule 1's 'in' should be 'CV' or 'Cover letter'",
+            "claim_rules: rule 1 has unknown fields: colour, zz",
+        ],
+    ),
+    (
+        "doc_bans",
+        [
+            {
+                "words": "synergy",
+                "message": "m",
+                "level": "warn",
+                "in": "Cover letter",
+                "skip_if_gap": True,
+                "unless": "a",
+            }
+        ],
+        [],
+    ),
+    ("watchlist", [{"name": "Acme", "careers_url": "https://a"}], []),
+    ("watchlist", {}, ["watchlist: should be a list"]),
+    (
+        "watchlist",
+        ["x", {"name": "A", "url": "https://a"}, {"careers_url": "https://b"}],
+        [
+            "watchlist: entry 1 needs a name and a careers_url starting with http",
+            "watchlist: entry 2 needs a name and a careers_url starting with http",
+            "watchlist: entry 3 needs a name and a careers_url starting with http",
+        ],
+    ),
+    (
+        "manual_check",
+        [{"name": "A", "url": "https://a"}, {"name": "B", "url": "ftp://b"}, {"name": "C", "careers_url": "https://c"}],
+        [
+            "manual_check: entry 2 needs a name and a url starting with http",
+            "manual_check: entry 3 needs a name and a url starting with http",
+        ],
+    ),
+    ("fx_to_usd", {"GBP": 1.27, "_note": "x"}, []),
+    ("fx_to_usd", [], ["fx_to_usd: should be a table, such as { GBP = 1.27 }"]),
+    (
+        "fx_to_usd",
+        {"XYZ": 1, "EUR": 0, "GBP": True, "JPY": "1"},
+        [
+            "fx_to_usd: 'XYZ' is an unknown currency: use one of GBP, EUR, USD, CAD, AUD, NZD, CHF, SEK, NOK, DKK, PLN, INR, SGD",
+            "fx_to_usd: the rate for EUR should be a positive number",
+            "fx_to_usd: the rate for GBP should be a positive number",
+            "fx_to_usd: 'JPY' is an unknown currency: use one of GBP, EUR, USD, CAD, AUD, NZD, CHF, SEK, NOK, DKK, PLN, INR, SGD",
+        ],
+    ),
+    (
+        "fx_to_usd",
+        {"EUR": 1.1, "XYZ": -1},
+        [
+            "fx_to_usd: 'XYZ' is an unknown currency: use one of GBP, EUR, USD, CAD, AUD, NZD, CHF, SEK, NOK, DKK, PLN, INR, SGD"
+        ],
+    ),
+]
+
+
+class SettingChecks(unittest.TestCase):
+    """The problems found in one setting's value, for every kind of setting, word for word."""
+
+    maxDiff = None
+
+    def test_each_kind_of_setting_finds_the_same_problems_in_the_same_order(self) -> None:
+        for name, value, expected in CHECKS:
+            with self.subTest(name=name, value=value):
+                found = settings._check(name, value, settings.SETTINGS[name])
+                about = f" ({settings.SETTINGS[name].help})"
+                self.assertTrue(all(p.endswith(about) for p in found), found)
+                self.assertEqual([p.removesuffix(about) for p in found], expected)
+
+    def test_every_kind_of_setting_is_checked_by_these_cases(self) -> None:
+        kinds = {settings.SETTINGS[name].kind for name, _, _ in CHECKS}
+        self.assertEqual(kinds, {s.kind for s in settings.SETTINGS.values()})
+
+    def test_a_kind_with_no_checks_finds_nothing(self) -> None:
+        s = settings.SETTINGS["salary_floor"]
+        self.assertEqual(settings._check("x", object(), dataclasses.replace(s, kind="unknown")), [])
 
 
 class Settings(unittest.TestCase):

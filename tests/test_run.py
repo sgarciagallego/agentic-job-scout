@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import socket
+import tempfile
 import unittest
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from rolecrawl import run
+from rolecrawl import calibrate, changes, direct, files, llm, notify, research, roles, run, ui
+
+from .support import CFG, Trace, listing
 
 
 def offline() -> mock._patch[mock.MagicMock]:
@@ -88,3 +95,423 @@ class WaitingForTheNetwork(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def ranked(co: str, **extra: object) -> dict[str, Any]:
+    """A listing as the gate passes it on: with its match score, days open and missing skills."""
+    return listing(co=co, url=f"https://example.com/{co.lower()}") | {"score": 3, "age": 2, "off_stack": []} | extra
+
+
+# Claude's verdict on each company's advert in these tests.
+VERDICTS = {
+    "Acme": {"decision": "include", "skills_fit": "High"},
+    "Bolt": {"decision": "include", "skills_fit": "Low"},
+    "Core": {"decision": "exclude", "skills_fit": "Medium"},
+    "Dyno": {"decision": "error"},
+    "Echo": {"decision": "include", "skills_fit": "Medium"},
+}
+
+
+class Pipeline:
+    """run.run with every step it takes stood in for, recording each step, print and log line in order."""
+
+    def __init__(self, tmp: str, **cfg: object) -> None:
+        self.trace, self.tmp = Trace(), Path(tmp)
+        self.cfg = CFG | {"roles_dir": self.tmp / "Roles", "claude_backend": "api", "tracker_min_fit": "Medium"} | cfg
+        self.listings = [listing(co=co, url=f"https://example.com/{co.lower()}") for co in VERDICTS]
+        self.passed = [ranked(co) for co in VERDICTS]
+        self.closed: list[dict[str, Any]] = []
+        self.board_only: list[dict[str, Any]] = []
+        self.health = {"ashby:acme": {"count": 5, "ok": True}}
+        self.due, self.network, self.flat, self.placeholders = False, "", list[Path](), list[str]()
+        self.review_error: Exception | None = None
+        self.discards = ""
+        self.stop: SystemExit | None = None
+
+    def run(self, *options: str) -> dict[str, mock.Mock]:
+        """Run with `options`; the stand-ins by name, to check what each was given."""
+        t = self.trace
+        for folder in ("listings", "reviews", "logs"):
+            (self.tmp / folder).mkdir(exist_ok=True)
+
+        def gate(*args: Any) -> Any:
+            discards: list[Any] = args[4]
+            discards.append({"url": "https://example.com/dropped", "why": "title"})
+            return self.passed, {"title": 1}
+
+        def review(batch: list[Any], _cfg: Any) -> None:
+            if self.review_error:
+                raise self.review_error
+            for j in batch:
+                j["verdict"] = dict(VERDICTS[j["co"]])
+
+        def load_state(name: str, _default: Any) -> Any:
+            return {"seen.json": ["https://example.com/old"], "board_only.json": {"Acme": 1}}[name]
+
+        fakes = {
+            "setup_logging": t.fake("setup_logging"),
+            "config": t.fake("config", self.cfg),
+            "unfilled_evidence": t.fake("unfilled_evidence", self.placeholders),
+            "network_problem": t.fake("network_problem", self.network),
+            "attended": t.fake("attended", False),
+            "discovery_due": t.fake("discovery_due", self.due),
+            "discover": t.fake("discover"),
+            "collect_listings": t.fake("collect_listings", (self.listings, self.health)),
+            "load_state": t.fake("load_state", effect=load_state),
+            "gate": t.fake("gate", effect=gate),
+            "known_roles": t.fake("known_roles", set()),
+            "review": t.fake("review", effect=review),
+            "pay": t.fake("pay", {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"}),
+            "save_verdicts": t.fake("save_verdicts"),
+            "note_name": t.fake("note_name", effect=lambda j: j["co"]),
+            "write_note": t.fake("write_note", effect=lambda j, _cfg: f"{j['co']}.md" if j["co"] == "Acme" else None),
+            "save_state": t.fake("save_state"),
+            "source_health": t.fake("source_health", {"boards": 1}),
+            "check_live": t.fake("check_live", (1, [])),
+            "write_run_note": t.fake("write_run_note"),
+            "prune": t.fake("prune"),
+            "notify": t.fake("notify"),
+            "write_status": t.fake("write_status"),
+        }
+        modules = {
+            "files.make_dir": (files, "make_dir", t.fake("make_dir")),
+            "roles.flat_notes": (roles, "flat_notes", t.fake("flat_notes", self.flat)),
+            "roles.refresh_documents": (roles, "refresh_documents", t.fake("refresh_documents")),
+            "changes.load": (changes, "load", t.fake("changes.load", {})),
+            "changes.flag_edited": (changes, "flag_edited", t.fake("changes.flag_edited", ["Bolt"])),
+            "changes.remember": (changes, "remember", t.fake("changes.remember")),
+            "changes.mark_tracked": (changes, "mark_tracked", t.fake("changes.mark_tracked", ["Zeta"])),
+            "changes.save": (changes, "save", t.fake("changes.save")),
+            "direct.resolve": (direct, "resolve", t.fake("direct.resolve", self.board_only)),
+            "direct.coverage": (direct, "coverage", t.fake("direct.coverage", {"own": 1})),
+            "research.research_jobs": (research, "research_jobs", t.fake("research_jobs", ["no answer for Echo"])),
+            "research.closed_to_home": (research, "closed_to_home", t.fake("closed_to_home", self.closed)),
+            "calibrate.write": (calibrate, "write", t.fake("calibrate.write")),
+            "llm.spent": (llm, "spent", t.fake("llm.spent", 1.25)),
+            "alerts.heartbeat": (notify, "heartbeat", t.fake("alerts.heartbeat")),
+        }
+        with contextlib.ExitStack() as stack:
+            for name, fake in fakes.items():
+                stack.enter_context(mock.patch.object(run, name, fake))
+            for target, attribute, fake in modules.values():
+                stack.enter_context(mock.patch.object(target, attribute, fake))
+            stack.enter_context(mock.patch.object(run, "LISTINGS", self.tmp / "listings"))
+            stack.enter_context(mock.patch.object(run, "REVIEWS", self.tmp / "reviews"))
+            stack.enter_context(mock.patch.object(run, "LOGS", self.tmp / "logs"))
+            stack.enter_context(mock.patch.object(run, "today", return_value="2026-12-21"))
+            stack.enter_context(mock.patch.object(run, "time", mock.Mock(time=mock.Mock(return_value=100.0))))
+            stack.enter_context(
+                mock.patch.object(run, "datetime", mock.Mock(now=lambda: datetime(2026, 12, 21, 9, 30)))
+            )
+            stack.enter_context(mock.patch("sys.argv", ["rolecrawl run", *options]))
+            stack.enter_context(t.watching("rolecrawl.run"))
+            try:
+                run.run()
+            except SystemExit as e:
+                self.stop = e
+            self.trace.events = [e.replace(str(self.tmp), "<tmp>") for e in self.trace.events]
+            discards = self.tmp / "listings" / "2026-12-21_discards.jsonl"
+            self.discards = discards.read_text() if discards.exists() else ""
+        return fakes | {name: fake for name, (_, _, fake) in modules.items()}
+
+
+START = ["call setup_logging", "call config", "call make_dir", "call make_dir", "call make_dir", "call flat_notes"]
+GATE = ["call load_state", "call changes.load", "call changes.flag_edited", "call known_roles", "call gate"]
+REVIEW = ["call review", "call pay", "call pay", "call pay", "call save_verdicts"]
+INCLUDED = [
+    "info include High   Acme, Frontend Engineer: 50000 to 60000 (advert)",
+    "info include Medium Echo, Frontend Engineer: 50000 to 60000 (advert)",
+    "error review failed for Dyno, Frontend Engineer: the reason is in <tmp>/reviews/2026-12-21_reviewed.json",
+]
+FINISH = [
+    "call write_run_note",
+    "call calibrate.write",
+    "call refresh_documents",
+    "call prune",
+    "call notify",
+    "call llm.spent",
+    "call write_status",
+    "call alerts.heartbeat",
+    "info added 1 roles in 0s",
+]
+
+
+def collected(passed: int, reviewing: str) -> str:
+    return f"info collected 5 adverts, {passed} passed the rules (1 edited since they were reviewed), {reviewing} (0s)"
+
+
+class PipelineSteps(unittest.TestCase):
+    """What a run does, step by step, for each way of starting it: pinned before run.run was split."""
+
+    maxDiff = None
+
+    def run_pipeline(self, *options: str, setup: Any = None, **cfg: object) -> tuple[Pipeline, dict[str, mock.Mock]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp, **cfg)
+            if setup:
+                setup(p)
+            fakes = p.run(*options)
+        return p, fakes
+
+    def stopped(self, *options: str, setup: Any) -> tuple[Pipeline, str]:
+        p, _ = self.run_pipeline(*options, setup=setup)
+        assert p.stop is not None, "the run went on"
+        return p, str(p.stop.code)
+
+    def test_a_full_run_takes_every_step_in_the_same_order(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.closed += [p.passed[4]]
+            p.board_only += [p.passed[0], p.passed[2]]
+
+        p, fakes = self.run_pipeline("--no-discover", setup=setup)
+        self.assertEqual(
+            p.trace.events,
+            [
+                *START,
+                "call unfilled_evidence",
+                "call attended",
+                "call network_problem",
+                "call collect_listings",
+                *GATE,
+                "call direct.resolve",
+                collected(5, "reviewing 5"),
+                *REVIEW,
+                *INCLUDED,
+                "call note_name",
+                "call note_name",
+                "call research_jobs",
+                "warning no answer for Echo",
+                "call closed_to_home",
+                (
+                    "info left out after research: Echo, Frontend Engineer: closed to where you live "
+                    "(<tmp>/reviews/2026-12-21_reviewed.json)"
+                ),
+                "call save_verdicts",
+                "call write_note",
+                "call save_state",
+                "call changes.remember",
+                "call changes.mark_tracked",
+                "call changes.save",
+                "call source_health",
+                "call check_live",
+                "call direct.coverage",
+                "call load_state",
+                *FINISH,
+            ],
+        )
+        fakes["network_problem"].assert_called_once_with(patient=True)
+        fakes["collect_listings"].assert_called_once_with(p.cfg, None)
+        self.assertEqual(p.discards, '{"url": "https://example.com/dropped", "why": "title"}')
+        acme, bolt, core, _, echo = p.passed
+        self.assertEqual(fakes["research.research_jobs"].call_args.args, ([acme, echo], p.cfg))
+        self.assertEqual(fakes["research.closed_to_home"].call_args.args, ([acme, echo], "United Kingdom"))
+        self.assertEqual([c.args[0] for c in fakes["save_verdicts"].call_args_list], [p.passed, [echo]])
+        self.assertEqual([c.args[0] for c in fakes["write_note"].call_args_list], [acme])
+        self.assertEqual(
+            fakes["save_state"].call_args.args,
+            (
+                "seen.json",
+                sorted(
+                    {"https://example.com/old"}
+                    | {j[k] for j in (acme, bolt, core, echo) for k in ("url",)}
+                    | {f"{j['co'].lower()}|frontend engineer" for j in (acme, bolt, core, echo)}
+                ),
+            ),
+        )
+        stats, added, left_out, borderline = fakes["write_run_note"].call_args.args[1:]
+        self.assertEqual(added, ["Acme.md"])
+        self.assertEqual(left_out, [core, echo])
+        self.assertEqual(borderline, [bolt])
+        self.assertEqual(
+            stats,
+            {
+                "collected": 5,
+                "gated": 5,
+                "reviewed": 5,
+                "dropped": {"title": 1},
+                "errors": 1,
+                "health": {"boards": 1},
+                "discards": [{"url": "https://example.com/dropped", "why": "title"}],
+                "live": (1, []),
+                "edited": [],
+                "changed": ["Zeta"],
+                "board_only": [acme],
+                "coverage": {"own": 1},
+                "board_only_history": {"Acme": 1},
+            },
+        )
+        fakes["prune"].assert_called_once_with(p.cfg["keep_run_files_days"])
+        fakes["notify"].assert_called_once_with(["Acme.md"], stats)
+        fakes["write_status"].assert_called_once_with(p.cfg, "2026-12-21 09:30", 1, 1.25)
+        fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)
+        self.assertEqual(acme["pay_info"], {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"})
+        self.assertNotIn("pay_info", core)
+
+    def test_a_dry_run_stops_after_the_verdicts_and_writes_no_notes(self) -> None:
+        p, fakes = self.run_pipeline("--dry-run")
+        self.assertEqual(
+            p.trace.events,
+            [
+                *START,
+                "call unfilled_evidence",
+                "call attended",
+                "call network_problem",
+                "call collect_listings",
+                *GATE,
+                collected(5, "reviewing 5"),
+                *REVIEW,
+                *INCLUDED,
+                "info dry run: nothing written",
+            ],
+        )
+        fakes["network_problem"].assert_called_once_with(patient=False)
+
+    def test_a_no_review_run_lists_what_claude_would_review_best_first(self) -> None:
+        p, fakes = self.run_pipeline(
+            "--no-review", setup=lambda p: p.passed[1].update(off_stack=["Vue", "Go"], age=None)
+        )
+        self.assertEqual(
+            p.trace.events,
+            [
+                *START,
+                "call attended",
+                "call network_problem",
+                # A preview still starts discovery when it is due.
+                "call discovery_due",
+                "call collect_listings",
+                *GATE,
+                collected(5, "would review 5"),
+                "print Claude would review these 5, best match first:",
+                (
+                    "print   Match  Company                  Role                                                 Days open  "
+                    "Skills you lack"
+                ),
+                "print       3  Acme                     Frontend Engineer                                            2  ",
+                (
+                    "print       3  Bolt                     Frontend Engineer                                               "
+                    "Vue, Go"
+                ),
+                "print       3  Core                     Frontend Engineer                                            2  ",
+                "print       3  Dyno                     Frontend Engineer                                            2  ",
+                "print       3  Echo                     Frontend Engineer                                            2  ",
+                "print   Match counts your boost_keywords in the advert. Run without --no-review to have Claude",
+                "print   review them.",
+            ],
+        )
+        fakes["network_problem"].assert_called_once_with(patient=False)
+        fakes["discover"].assert_not_called()
+
+    def test_a_no_review_run_with_nothing_past_the_rules_says_so(self) -> None:
+        p, _ = self.run_pipeline("--no-review", setup=lambda p: setattr(p, "passed", []))
+        self.assertEqual(
+            p.trace.events[-2:],
+            [collected(0, "would review 0"), "print No advert passed the rules today, so there's nothing to review."],
+        )
+
+    def test_a_run_from_saved_listings_skips_the_network_discovery_and_board_checks(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.health = {}
+
+        p, fakes = self.run_pipeline("--from", "saved.json", "--discover", setup=setup)
+        self.assertEqual(
+            p.trace.events,
+            [
+                *START,
+                "call unfilled_evidence",
+                "call collect_listings",
+                *GATE,
+                collected(5, "reviewing 5"),
+                *REVIEW,
+                *INCLUDED,
+                "call note_name",
+                "call note_name",
+                "call research_jobs",
+                "warning no answer for Echo",
+                "call closed_to_home",
+                "call write_note",
+                "call write_note",
+                "call save_state",
+                "call changes.remember",
+                "call changes.save",
+                "call source_health",
+                *FINISH,
+            ],
+        )
+        fakes["collect_listings"].assert_called_once_with(p.cfg, "saved.json")
+        stats = fakes["write_run_note"].call_args.args[1]
+        self.assertEqual(
+            (stats["live"], stats["changed"], stats["board_only"], stats["coverage"], stats["board_only_history"]),
+            ((0, []), [], [], None, {}),
+        )
+
+    def test_a_limit_reviews_at_most_that_many_of_the_best(self) -> None:
+        p, fakes = self.run_pipeline("--limit", "2", "--no-discover")
+        self.assertIn(collected(5, "reviewing 2"), p.trace.events)
+        self.assertEqual(fakes["review"].call_args.args[0], p.passed[:2])
+        p, fakes = self.run_pipeline("--no-discover", max_reviews_per_run=3)
+        self.assertEqual(fakes["review"].call_args.args[0], p.passed[:3])
+
+    def test_discovery_runs_first_only_when_due_or_asked_for(self) -> None:
+        cases = [
+            ((), True, True),
+            ((), False, False),
+            (("--discover",), False, True),
+            (("--no-discover",), True, False),
+            (("--dry-run",), True, False),
+            (("--dry-run", "--discover"), True, False),
+        ]
+        for options, due, runs in cases:
+            with self.subTest(options=options, due=due):
+                p, fakes = self.run_pipeline(*options, setup=lambda p, due=due: setattr(p, "due", due))
+                self.assertEqual(fakes["discover"].called, runs)
+                if runs:
+                    at = p.trace.events.index("call discover")
+                    self.assertEqual(p.trace.events[at + 1], "call collect_listings")
+
+    def test_a_run_with_no_claude_credit_stops_before_adding_any_role(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.review_error = llm.UnavailableError("out of credit")
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        self.assertEqual(why, "Stopped before any role was added: out of credit")
+        self.assertEqual(p.trace.events[-1], "call review")
+
+    def test_an_evidence_file_still_full_of_placeholders_stops_the_run(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.placeholders += ["[Your job title]", "[Company]", "[A thing you built]"]
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        self.assertEqual(p.trace.events[-1], "call unfilled_evidence")
+        self.assertEqual(
+            why,
+            f"{ui.short(Path(CFG['evidence_file']))} still has 3 of the template's placeholders in square "
+            "brackets, such as [Your job title]. Claude judges every advert against this file, so replace them "
+            "with your own facts first. Nothing was changed.",
+        )
+
+    def test_two_placeholders_left_in_the_evidence_file_do_not_stop_the_run(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.placeholders += ["[Company]", "[Your job title]"]
+
+        p, _ = self.run_pipeline("--no-discover", setup=setup)
+        self.assertEqual(p.trace.events[-1], "info added 1 roles in 0s")
+
+    def test_role_notes_in_the_old_layout_stop_the_run_before_anything_else(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.flat += [Path("a.md"), Path("b.md")]
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        self.assertEqual(p.trace.events, START)
+        self.assertEqual(
+            why,
+            f"2 role notes in {p.cfg['roles_dir']} use the older one-file layout. Move them into folders first: "
+            f"{files.program()} migrate (to preview), then add --apply. Nothing was changed.",
+        )
+
+    def test_a_network_problem_stops_the_run_with_its_reason(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.network = "No network: try again."
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        self.assertEqual(why, "No network: try again.")
+        self.assertEqual(p.trace.events[-1], "call network_problem")

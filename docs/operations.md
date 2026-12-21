@@ -228,6 +228,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "Your role notes use an older layout" | Run `./rolecrawl init`. It backs up the Roles folder, then converts the notes |
 | "role notes in … use the older one-file layout" | Run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply` |
 | "country … is unknown", or "currency … is unknown" | Use a name from the list the message gives, in `country` or `currency` in `config.toml`. To add a country, see [Reference lists](customising.md#reference-lists) |
+| "Another rolecrawl process held …/state.lock for 60 seconds, so this step stopped" | A run, the watcher or another command kept the shared files busy for a minute. Try again in a minute. If it keeps happening, look for a stuck `rolecrawl` process, and keep the state folder on a local disk ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)) |
 | "evidence_file in config.toml names …, and there's no file there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
 | `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |
 | "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts. Claude judges every advert against this file |

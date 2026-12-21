@@ -249,6 +249,28 @@ The letter's shape is the one UK careers services mostly agree on, and the defau
 
 Career advisers also mostly agree on the gaps. Lead with what you bring, and never apologise. Name a missing requirement only when it's one the reader will check for, and then with what makes up for it. The order of the middle paragraphs varies from one service to the next ([St Andrews](https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/)).
 
+## Shared files and the lock
+
+A run and the watcher are separate programs, and both save some of the same files. They take turns through one lock on `state.lock`, in your state folder.
+
+- A program holds the lock only while it reads and writes those files, which takes milliseconds. It never holds it while it waits for a website or for Claude.
+- Each change is made to the file as it is at that moment, never to a copy read earlier. So a run that reviews for ten minutes keeps what the watcher saved meanwhile.
+- A program that finds the lock taken tries again for up to a minute. Then that step stops with a message to try again in a minute. Nothing is half written.
+- If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on.
+- Threads inside one program take turns too, so a run and the drafts the watcher writes at once never clash.
+
+The lock covers these:
+
+| What | Where |
+|---|---|
+| The adverts already seen, their fingerprints, each site's robots.txt and the month's API use | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
+| The job boards your runs found, and published salary figures | `companies.json`, `market_pay.json` in your data folder |
+| Claude's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
+| The status note | `Status.md` beside the tracker |
+| A new role's notes, with the check that it is not already tracked | The role's folder in `Roles/` |
+
+The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart.
+
 ## Spend
 
 On the `api` backend, every answer's token counts are priced from `data/models.toml`. They're added to `usage.json`, in your state folder, by month. Two things stop a run cleanly, instead of failing one advert at a time:

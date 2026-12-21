@@ -9,7 +9,7 @@ from rolecrawl import places
 from rolecrawl.gate import pay_max
 from rolecrawl.pay import pay
 
-from .support import listing
+from .support import listing, own_state_folder
 
 
 class Pay(unittest.TestCase):
@@ -122,3 +122,25 @@ class MarketPay(unittest.TestCase):
         with self.figures():
             p = pay(listing(title="Head of Partnerships", text="Sales."), [], None)
         self.assertEqual((p["pay_basis"], self.asked), ("Unknown", []))
+
+
+class MarketPayCache(unittest.TestCase):
+    def test_the_page_is_fetched_without_the_lock_and_merged_with_the_file_as_it_is_now(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common
+        from rolecrawl import pay as module
+
+        own_state_folder(self)
+        locked_while_fetching: list[bool] = []
+
+        def get(_url: str, **_kw: Any) -> str:
+            locked_while_fetching.append(common.holding_lock())
+            # Another process saves a title meanwhile, as a run and an add both may.
+            common.update_state("market_pay.json", lambda now: now | {"Other": {"fetched": 1.0}}, {})
+            return "Median annual salary (50 th Percentile) £70,000 Number of salaries quoted 300"
+
+        with mock.patch.object(module, "get", side_effect=get):
+            self.assertEqual(module.itjobswatch("Frontend Developer")["median"], 70000)  # type: ignore[index]
+        self.assertEqual(locked_while_fetching, [False])
+        self.assertEqual(sorted(common.load_state("market_pay.json", {})), ["Frontend Developer", "Other"])

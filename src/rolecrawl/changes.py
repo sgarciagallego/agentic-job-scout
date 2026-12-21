@@ -12,7 +12,7 @@ import hashlib
 import re
 
 from . import roles
-from .common import Config, Job, load_state, save_state, today
+from .common import Config, Job, load_state, today, update_state
 from .liveness import frontmatter, job_ids, set_field
 
 SKIP_STATUS = ("Rejected", "Not applying")
@@ -31,9 +31,20 @@ def load() -> dict[str, dict[str, str]]:
     return fps
 
 
-def save(fps: dict[str, dict[str, str]]) -> None:
-    """Store the fingerprints."""
-    save_state("fingerprints.json", fps)
+def save(fps: dict[str, dict[str, str]], loaded: dict[str, dict[str, str]]) -> None:
+    """Store what changed in `fps` since it was `loaded`, merged into the file as it is now.
+
+    A run holds its fingerprints for minutes while Claude reviews. Writing the whole copy back would
+    undo what another process stored meanwhile, so only the entries this one added, changed or
+    removed are applied, under the state lock.
+    """
+    changed = {url: fp for url, fp in fps.items() if loaded.get(url) != fp}
+    removed = loaded.keys() - fps.keys()
+
+    def merge(now: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+        return {url: fp for url, fp in now.items() if url not in removed} | changed
+
+    update_state("fingerprints.json", merge, {})
 
 
 def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]]) -> list[Job]:

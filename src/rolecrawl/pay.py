@@ -23,7 +23,7 @@ import urllib.parse as up
 from typing import Any
 
 from . import files, places
-from .common import Config, Job, get, load_state, save_state
+from .common import Config, Job, get, load_state, update_state
 from .gate import amounts, pay_range
 from .settings import matcher
 
@@ -64,8 +64,8 @@ def itjobswatch(title: str) -> dict[str, Any] | None:
         "title": title,
     }
     # A page with no figures is remembered too, so a title the source doesn't cover isn't asked for every run.
-    cache[title] = data
-    save_state("market_pay.json", cache)
+    # Merged into the file as it is now, under the state lock, which the fetch above never holds.
+    update_state("market_pay.json", lambda now: now | {title: data}, {})
     return data
 
 

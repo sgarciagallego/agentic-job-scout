@@ -5,11 +5,14 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
+from rolecrawl import changes, common, llm, publish, run
 from rolecrawl.pay import pay
 from rolecrawl.publish import PROPERTIES, frontmatter_block, write_note
 
-from .support import CFG, listing
+from .support import CFG, listing, nothing_slow_under_the_lock, own_state_folder, second_writer_after
 
 
 class NoteWithResearch(unittest.TestCase):
@@ -133,3 +136,128 @@ class NoteProperties(unittest.TestCase):
         self.assertIn("needs_check: true", lines)
         self.assertIn("found: 2026-12-18", lines)
         self.assertEqual(lines[-3:], ["  - job-role", "---", ""])
+
+
+def reviewed(**overrides: object) -> dict[str, Any]:
+    """A listing Claude has reviewed and included, with its pay found: ready to publish."""
+    verdict = {
+        "decision": "include",
+        "skills_fit": "High",
+        "values": "Medium",
+        "values_why": "",
+        "company_name": "Acme",
+        "remote": "UK",
+        "employment": "Not stated",
+        "what_they_do": "Widgets.",
+        "reason": "React.",
+        "gaps": "",
+        "confidence": "High",
+        "needs_check": False,
+        "would_change": "",
+    }
+    return listing(verdict=verdict, age=1, pay_info=pay(listing(pay="£70,000"), [], None)) | overrides
+
+
+class Publishing(unittest.TestCase):
+    """A role is checked against the tracker and written in one step under the state lock."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cfg = CFG | {"roles_dir": Path(tmp.name) / "Roles", "tracker_dir": Path(tmp.name)}
+        self.held: list[bool] = []
+        for name in ("known_roles", "write_note"):
+            real = getattr(publish, name)
+
+            def watched(*args: Any, real: Any = real) -> Any:
+                self.held.append(common.holding_lock())
+                return real(*args)
+
+            patch = mock.patch.object(publish, name, side_effect=watched)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_new_role_is_checked_and_written_under_the_lock(self) -> None:
+        path = publish.publish(reviewed(), self.cfg)
+        assert path is not None
+        self.assertTrue(path.exists())
+        self.assertEqual(self.held, [True, True])
+
+    def test_a_role_another_process_added_by_its_address_is_left_alone(self) -> None:
+        publish.publish(reviewed(), self.cfg)
+        again = reviewed(verdict=reviewed()["verdict"] | {"company_name": "Acme Ltd"})  # another folder name
+        self.assertIsNone(publish.publish(again, self.cfg))
+        self.assertEqual([p.name for p in self.cfg["roles_dir"].iterdir()], ["Acme, Frontend Engineer - UK"])
+
+    def test_a_role_another_process_added_by_its_company_and_title_is_left_alone(self) -> None:
+        publish.publish(reviewed(co="Acme"), self.cfg)
+        again = reviewed(co="Acme", url="https://other-board.example/acme/1")
+        self.assertIsNone(publish.publish(again, self.cfg))
+        self.assertEqual(len(list(self.cfg["roles_dir"].iterdir())), 1)
+
+
+class StatusNoteWriters(unittest.TestCase):
+    """A run and the watcher each change their own lines of Status.md, and neither loses the other's."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cfg = CFG | {"tracker_dir": Path(tmp.name)}
+
+    def test_a_watcher_write_between_the_runs_read_and_write_is_kept(self) -> None:
+        with second_writer_after(
+            publish, "status_lines", lambda: publish.write_watcher_status(self.cfg, "2026-12-21 10:00", ["Acme"])
+        ):
+            path = publish.write_status(self.cfg, "2026-12-21 10:01", added=2)
+        text = path.read_text()  # once the second writer has finished too
+        self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
+        self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:00", text)
+        self.assertIn("**Drafting now:** Acme.", text)
+
+    def test_a_run_write_between_the_watchers_read_and_write_is_kept(self) -> None:
+        with second_writer_after(
+            publish, "status_lines", lambda: publish.write_status(self.cfg, "2026-12-21 10:01", added=2)
+        ):
+            path = publish.write_watcher_status(self.cfg, "2026-12-21 10:02", [])
+        text = path.read_text()  # once the second writer has finished too
+        self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
+        self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:02", text)
+
+
+class NothingSlowUnderTheLock(unittest.TestCase):
+    """The state lock is held only to read and write files, never across the network or a call to Claude."""
+
+    def test_no_writer_reaches_the_network_claude_or_a_sleep_while_holding_the_lock(self) -> None:
+        own_state_folder(self)
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"roles_dir": Path(tmp) / "Roles", "tracker_dir": Path(tmp)}
+            job = reviewed()
+            with (
+                nothing_slow_under_the_lock() as tried,
+                mock.patch.object(run, "REVIEWS", Path(tmp)),
+                mock.patch.object(llm, "cost", return_value=0.5),
+            ):
+                for name in common.SHARED_STATE:
+                    common.update_state(name, lambda now: now, {} if name != "seen.json" else [])
+                common.add_companies([{"ats": "lever", "slug": "acme"}])
+                llm.record("claude-sonnet-5-5", object())
+                changes.save({"a": {"fp": "1"}}, {})
+                run.remember_reviewed([job], {})
+                run.save_verdicts([job])
+                publish.publish(job, cfg)
+                publish.write_status(cfg, "2026-12-21 10:01", added=1)
+                publish.write_watcher_status(cfg, "2026-12-21 10:02", [])
+        self.assertEqual(tried, [])
+
+    def test_the_check_catches_a_slow_step_under_the_lock(self) -> None:
+        import socket
+
+        own_state_folder(self)
+        with nothing_slow_under_the_lock() as tried:
+            with self.assertRaises(OSError):
+                socket.create_connection(("example.com", 443))  # outside the lock: refused, not counted
+            with common.locked(), self.assertRaises(OSError):
+                socket.create_connection(("example.com", 443))
+        self.assertEqual(tried, ["socket.create_connection"])

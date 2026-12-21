@@ -13,7 +13,7 @@ from unittest import mock
 
 from rolecrawl import calibrate, changes, direct, files, llm, notify, research, roles, run, ui
 
-from .support import CFG, Trace, listing
+from .support import CFG, Trace, listing, own_state_folder, second_writer_after
 
 
 def offline() -> mock._patch[mock.MagicMock]:
@@ -164,8 +164,8 @@ class Pipeline:
             "pay": t.fake("pay", {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"}),
             "save_verdicts": t.fake("save_verdicts"),
             "note_name": t.fake("note_name", effect=lambda j: j["co"]),
-            "write_note": t.fake("write_note", effect=lambda j, _cfg: f"{j['co']}.md" if j["co"] == "Acme" else None),
-            "save_state": t.fake("save_state"),
+            "publish": t.fake("publish", effect=lambda j, _cfg: f"{j['co']}.md" if j["co"] == "Acme" else None),
+            "update_state": t.fake("update_state"),
             "source_health": t.fake("source_health", {"boards": 1}),
             "check_live": t.fake("check_live", (1, [])),
             "write_run_note": t.fake("write_run_note"),
@@ -287,8 +287,8 @@ class PipelineSteps(unittest.TestCase):
                     "(<tmp>/reviews/2026-12-21_reviewed.json)"
                 ),
                 "call save_verdicts",
-                "call write_note",
-                "call save_state",
+                "call publish",
+                "call update_state",
                 "call changes.remember",
                 "call changes.mark_tracked",
                 "call changes.save",
@@ -306,16 +306,15 @@ class PipelineSteps(unittest.TestCase):
         self.assertEqual(fakes["research.research_jobs"].call_args.args, ([acme, echo], p.cfg))
         self.assertEqual(fakes["research.closed_to_home"].call_args.args, ([acme, echo], "United Kingdom"))
         self.assertEqual([c.args[0] for c in fakes["save_verdicts"].call_args_list], [p.passed, [echo]])
-        self.assertEqual([c.args[0] for c in fakes["write_note"].call_args_list], [acme])
+        self.assertEqual([c.args[0] for c in fakes["publish"].call_args_list], [acme])
+        name, merge, default = fakes["update_state"].call_args.args
+        self.assertEqual((name, default), ("seen.json", []))
         self.assertEqual(
-            fakes["save_state"].call_args.args,
-            (
-                "seen.json",
-                sorted(
-                    {"https://example.com/old"}
-                    | {j[k] for j in (acme, bolt, core, echo) for k in ("url",)}
-                    | {f"{j['co'].lower()}|frontend engineer" for j in (acme, bolt, core, echo)}
-                ),
+            merge(["https://example.com/added-meanwhile"]),  # merged with the file as it is when saved
+            sorted(
+                {"https://example.com/added-meanwhile"}
+                | {j[k] for j in (acme, bolt, core, echo) for k in ("url",)}
+                | {f"{j['co'].lower()}|frontend engineer" for j in (acme, bolt, core, echo)}
             ),
         )
         stats, added, left_out, borderline = fakes["write_run_note"].call_args.args[1:]
@@ -427,9 +426,9 @@ class PipelineSteps(unittest.TestCase):
                 "call research_jobs",
                 "warning no answer for Echo",
                 "call closed_to_home",
-                "call write_note",
-                "call write_note",
-                "call save_state",
+                "call publish",
+                "call publish",
+                "call update_state",
                 "call changes.remember",
                 "call changes.save",
                 "call source_health",
@@ -516,3 +515,40 @@ class PipelineSteps(unittest.TestCase):
         p, why = self.stopped("--no-discover", setup=setup)
         self.assertEqual(why, "No network: try again.")
         self.assertEqual(p.trace.events[-1], "call network_problem")
+
+
+class SharedFilesInARun(unittest.TestCase):
+    """What a run saves at its end keeps what another process saved while it was reviewing."""
+
+    def test_remembering_the_batch_keeps_adverts_another_process_saw_meanwhile(self) -> None:
+        from rolecrawl.common import key, load_state, update_state
+
+        own_state_folder(self)
+        update_state("seen.json", lambda now: [*now, "https://example.com/added-by-hand"], [])
+        job = listing(url="https://example.com/reviewed", verdict={"decision": "exclude"})
+        with mock.patch.object(changes, "remember"):
+            run.remember_reviewed([job], {})
+        self.assertEqual(
+            load_state("seen.json", []),
+            sorted(["https://example.com/added-by-hand", "https://example.com/reviewed", key(job)]),
+        )
+
+    def test_saving_verdicts_holds_the_lock_from_reading_the_days_file_to_writing_it(self) -> None:
+        import json
+
+        own_state_folder(self)
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "2026-12-21_reviewed.json"
+            day.write_text(json.dumps([{"url": "https://example.com/earlier"}]))
+            other = [{"url": "https://example.com/by-another-process"}]
+            with (
+                mock.patch.object(run, "REVIEWS", Path(tmp)),
+                mock.patch.object(run, "today", return_value="2026-12-21"),
+                second_writer_after(json, "loads", lambda: run.save_verdicts(other)),
+            ):
+                run.save_verdicts([{"url": "https://example.com/this-run"}])
+            urls = [j["url"] for j in json.loads(day.read_text())]
+        self.assertEqual(
+            urls,
+            ["https://example.com/earlier", "https://example.com/this-run", "https://example.com/by-another-process"],
+        )

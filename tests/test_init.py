@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import common, files, migrate, roles, settings
+from rolecrawl import changes, common, files, migrate, roles, settings
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing
 
@@ -379,14 +379,14 @@ class Setup(unittest.TestCase):
                 mock.patch.object(migrate, "research_note", side_effect=research_note),
                 mock.patch.object(migrate, "saved_listing", return_value=None),  # not the real runs/ folder
                 mock.patch.object(migrate, "load_state", return_value={"tracked:Acme, Engineer": {"fp": "x"}}),
-                mock.patch.object(migrate, "save_state") as saved,
+                mock.patch.object(changes, "save") as saved,
                 mock.patch("sys.argv", ["scout migrate", "--apply"]),
                 mock.patch("builtins.print"),
                 self.assertRaises(OSError),
             ):
                 migrate.main()
             self.assertEqual((vault / "Daily.md").read_text(), "[[J/Roles/Acme, Engineer - UK/Index|Acme, Engineer]]")
-            self.assertIn("tracked:Acme, Engineer - UK", saved.call_args.args[1])
+            self.assertIn("tracked:Acme, Engineer - UK", saved.call_args.args[0])
 
     def test_config_backups_on_the_same_day_are_all_kept(self) -> None:
         from rolecrawl import init
@@ -920,7 +920,7 @@ class OldVault:
             stack.enter_context(mock.patch.object(migrate, "BACKUPS", self.root / "backups"))
             stack.enter_context(mock.patch.object(migrate, "saved_listing", side_effect=self.saved.get))
             stack.enter_context(mock.patch.object(migrate, "load_state", return_value=self.fingerprints))
-            self.save_state = stack.enter_context(mock.patch.object(migrate, "save_state"))
+            self.save_state = stack.enter_context(mock.patch.object(changes, "save"))
             stack.enter_context(
                 mock.patch.object(migrate, "datetime", mock.Mock(now=lambda: datetime(2026, 12, 21, 9, 30)))
             )
@@ -1016,7 +1016,8 @@ class MovingRoleNotes(unittest.TestCase):
         )
         self.assertEqual(v.files(), MOVED)
         v.save_state.assert_called_once_with(
-            "fingerprints.json", {"other": {"fp": "b"}, "tracked:Acme, Engineer - UK": {"fp": "a"}}
+            {"other": {"fp": "b"}, "tracked:Acme, Engineer - UK": {"fp": "a"}},
+            {"tracked:Acme, Engineer": {"fp": "a"}, "other": {"fp": "b"}},
         )
 
     def test_applying_leaves_a_skipped_note_where_it_is(self) -> None:

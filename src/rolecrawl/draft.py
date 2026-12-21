@@ -105,6 +105,7 @@ class Outcome:
     reasons: list[str] = field(default_factory=list)
     # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in Generate.
     paused: str = ""
+    paused_for_day: bool = False  # paused for the day's limit of calls: the watcher waits until midnight
     # The role was moved or archived while it was drafted: nothing was saved, and there's nothing for you to fix.
     moved: str = ""
 
@@ -598,7 +599,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
             f"drafting is waiting: {e} The card is back in {names.GENERATE} and will be drafted once that's fixed.",
         )
         set_status(index, names.GENERATE, only_from=names.DRAFTING)
-        return Outcome(paused=str(e))
+        return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
         if not index.exists():
             return moved

@@ -324,6 +324,55 @@ class Setup(unittest.TestCase):
         self.assertEqual(raw["master_cv"], "/not/mounted/CV.html")
         self.assertNotIn("master_cv", changes)
 
+    def test_a_new_setup_asks_for_the_calls_a_day_and_enter_keeps_400(self) -> None:
+        from rolecrawl import init
+
+        asked: list[str] = []
+
+        def answer(question: str, default: str, *_: Any, **__: Any) -> str:
+            asked.append(question)
+            return "250" if question == "How many calls to Claude a day, at most?" else default
+
+        with mock.patch("builtins.print"):
+            self.assertEqual(init.new_config(True)["max_calls_per_day"], 400)  # Enter, or --defaults
+            with mock.patch.object(init, "ask", side_effect=answer):
+                cfg = init.new_config(True)
+        self.assertEqual(cfg["max_calls_per_day"], 250)
+        self.assertEqual(asked.count("How many calls to Claude a day, at most?"), 1)
+        self.assertEqual(settings.problems(cfg), [])
+
+    def test_rerunning_setup_asks_the_calls_a_day_only_when_the_file_lacks_it(self) -> None:
+        from rolecrawl import init
+
+        question = "How many calls to Claude a day, at most?"
+        asked: list[str] = []
+
+        def answer(q: str, default: str, d: bool, *_: Any, **__: Any) -> str:
+            asked.append(q)
+            return "120" if q == question and not d else default
+
+        good = files.read_toml(TEST_CONFIG)
+        good.pop("max_calls_per_day", None)
+        with mock.patch("builtins.print"), mock.patch.object(init, "ask", side_effect=answer):
+            self.assertEqual(init.existing_config(good, False)[1]["max_calls_per_day"], 120)
+            self.assertEqual(init.existing_config(good, True)[1]["max_calls_per_day"], 400)  # --defaults
+            asked.clear()
+            raw, changes, _ = init.existing_config(good | {"max_calls_per_day": 900}, False)
+        self.assertNotIn("max_calls_per_day", changes)
+        self.assertEqual(raw["max_calls_per_day"], 900)
+        self.assertNotIn(question, asked)
+
+    def test_a_calls_a_day_answer_that_is_no_number_stops_and_says_what_to_type(self) -> None:
+        from rolecrawl import init
+
+        with (
+            mock.patch("builtins.print"),
+            mock.patch.object(init, "ask", return_value="lots"),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            init.calls_a_day(False)
+        self.assertIn("such as 400, or 0 for no limit", str(stop.exception.code))
+
     def test_runs_stop_while_old_one_file_notes_remain(self) -> None:
         from rolecrawl import run
 

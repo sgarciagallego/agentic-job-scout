@@ -282,7 +282,12 @@ class WholeDraft(unittest.TestCase):
         self.assertNotIn("every check passed", (archive / "Application.md").read_text())
 
     def test_when_claude_cannot_be_reached_the_card_waits_in_generate(self) -> None:
-        for stop in (llm.SignInError("Claude is signed out."), llm.LimitError("limit"), llm.BudgetError("budget")):
+        for stop in (
+            llm.SignInError("Claude is signed out."),
+            llm.LimitError("limit"),
+            llm.BudgetError("budget"),
+            llm.CallLimitError(400),
+        ):
             with self.subTest(type(stop).__name__):
                 self.index.write_text(self.index.read_text().replace('"Generate"', '"Drafting"'))
                 with mock.patch.object(draft, "draft", side_effect=stop):

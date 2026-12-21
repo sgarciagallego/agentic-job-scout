@@ -256,7 +256,7 @@ The total is this program's own count. Set a spend limit in the Claude Console a
 
 ## Alerts
 
-You hear about something once, when it needs you, and never once for each advert or card. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details.
+You hear about something once, when it needs you, and never once for each advert or card. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details. The one exception is a first failure built only from fixed text and numbers, such as a page count, which the alert names.
 
 Two things tell you when no alert can:
 

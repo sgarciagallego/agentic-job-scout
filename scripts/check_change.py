@@ -331,8 +331,20 @@ def check(change: Change) -> Verdict:
     if bot == "the release pull request":
         return Verdict("Ship", [bot], [])
     level, reasons = tier(change)
-    errors: list[str] = []
-    paths = change.paths
+    errors = generated_problems(change.paths)
+    if bot:
+        return Verdict(level, [*reasons, bot], errors)
+    errors += title_problems(change.title)
+    errors += tests_and_docs_problems(change)
+    errors += table_problems(change)
+    errors += body_problems(change, level, reasons)
+    errors += golden_problems(change)
+    return Verdict(level, reasons, errors)
+
+
+def generated_problems(paths: list[str]) -> list[str]:
+    """Files that are written by a tool, changed by hand."""
+    errors = []
     if "CHANGELOG.md" in paths:
         errors.append("CHANGELOG.md is written by release-please from the commits. Leave it out of the change.")
     for made, makers in GENERATED.items():
@@ -340,10 +352,13 @@ def check(change: Change) -> Verdict:
             errors.append(
                 f"{made} is generated: change SETTINGS in settings.py and run python3 scripts/build_reference.py."
             )
-    if bot:
-        return Verdict(level, [*reasons, bot], errors)
+    return errors
 
-    errors += title_problems(change.title)
+
+def tests_and_docs_problems(change: Change) -> list[str]:
+    """A feat or fix to the code without its tests, and a feat without its docs."""
+    errors = []
+    paths = change.paths
     m = HEADER.match(change.title)
     kind = m.group("type") if m else ""
     touches_code = any(p.startswith(SRC) and p.endswith(".py") for p in paths)
@@ -353,13 +368,24 @@ def check(change: Change) -> Verdict:
         errors.append(
             "A feat needs its docs: change the README or a page in docs/ (docs/development/documentation.md)."
         )
+    return errors
+
+
+def table_problems(change: Change) -> list[str]:
+    """New entries in the code's tables that their reference page does not mention."""
+    errors = []
     for name, (before, after) in change.tables.items():
         page = next(page for _, n, page in TABLES if n == name)
         text = change.head_file(page) or ""
         for key in sorted(after.keys() - before.keys()):
             if key not in text:
                 errors.append(f"{name} gains {key!r}, which {page} doesn't mention. Add its entry in the same change.")
+    return errors
 
+
+def body_problems(change: Change, level: str, reasons: list[str]) -> list[str]:
+    """What the body owes: the tier, a closed issue for Show and Ask, and an accepted design note for Ask."""
+    errors = []
     declared = TIER_LINE.search(change.body)
     if not declared:
         errors.append(f"Say the tier in the pull request's body, as the template does: 'Tier: {level}'.")
@@ -381,6 +407,11 @@ def check(change: Change) -> Verdict:
                 "docs/development/decisions/NNNN-title.md in the body, either added in this pull request with its "
                 "Status set to Accepted, or already accepted on the base branch."
             )
+    return errors
+
+
+def golden_problems(change: Change) -> list[str]:
+    """A change to the review, its model or the golden cases without a golden run on its last commit."""
     models = [
         k
         for name, (before, after) in change.tables.items()
@@ -388,16 +419,19 @@ def check(change: Change) -> Verdict:
         for k in after
         if k.endswith("_model") and before.get(k) != after[k]
     ]
-    if any(p in GOLDEN_PATHS for p in paths) or models:
-        ran = GOLDEN_LINE.findall(change.body)
-        if not any(c.startswith(sha) for sha in ran for c in change.golden_commits):
-            errors.append(
-                "A change to the review prompt, review.py, llm.py, a model or the golden cases' evidence or adverts "
-                "needs a golden run on its pushed branch: "
-                "run ROLECRAWL_REVIEW=1 python3 -m unittest on the pull request's last commit, or one that comes "
-                "after its last change to those, and paste the result under 'Golden run on <commit>:' in the body."
-            )
-    return Verdict(level, reasons, errors)
+    if not (any(p in GOLDEN_PATHS for p in change.paths) or models):
+        return []
+    ran = GOLDEN_LINE.findall(change.body)
+    if any(c.startswith(sha) for sha in ran for c in change.golden_commits):
+        return []
+    return [
+        (
+            "A change to the review prompt, review.py, llm.py, a model or the golden cases' evidence or adverts "
+            "needs a golden run on its pushed branch: "
+            "run ROLECRAWL_REVIEW=1 python3 -m unittest on the pull request's last commit, or one that comes "
+            "after its last change to those, and paste the result under 'Golden run on <commit>:' in the body."
+        )
+    ]
 
 
 def git(*args: str, cwd: str | None = None) -> str:

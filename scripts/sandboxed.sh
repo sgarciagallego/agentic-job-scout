@@ -10,9 +10,10 @@
 # fails comes first on PATH. The verifier subagent (.claude/agents/verifier.md) uses this.
 #
 # It is stopped after SANDBOX_SECONDS (300 by default); exit code 124 means it ran out of time.
-# A full run waits up to ten minutes for the network before collecting (wait_for_network in run.py),
-# and there is none here, so `run` always runs out of time unless it is given saved listings, which
-# skips the wait: scripts/sandboxed.sh run --dry-run --no-review --from <listings.json>.
+# A run never waits for the network here (network_problem in run.py). The sandbox has only a loopback
+# interface, so `run --no-review` stops at once: "No network: boards-api.greenhouse.io gave no answer".
+# Without --no-review it stops first on the missing evidence file, as the sandbox has none. Saved
+# listings skip the network check: scripts/sandboxed.sh run --dry-run --no-review --from <listings.json>.
 #
 # It lists what the command wrote in the throwaway home, and what changed in the project folder,
 # from git status before and after, ignored files included. A further change to a file that was

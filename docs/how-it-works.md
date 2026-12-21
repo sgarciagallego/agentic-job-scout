@@ -243,11 +243,11 @@ You hear about something once, when it needs you, and never once for each advert
 | What happened | Alert | What the pipeline does |
 |---|---|---|
 | A run stopped (no network, settings to fix, Claude can't be reached) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
-| A draft still failed its checks after being written three times, or couldn't be finished | "A draft needs you", with how many checks failed | The card moves to Draft failed; the role's `Application` note says which checks failed and why |
+| A draft still failed its checks after being written three times, or couldn't be finished | "A draft needs you", naming the role | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
 | Claude can't be reached while drafting: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate, and drafting pauses for 30 minutes before trying one again |
 | A role's `Index` can't be read | "A card is being skipped", once for that card | Every other card carries on |
 
-They go to `notify_url` and to a desktop notification where `notify-send` exists. Neither can stop the pipeline. An alert, like the logs, never quotes your letter, your CV or your settings: a failed check can quote a line of your letter, so only your own `Application` note gets the details.
+They go to `notify_url` and to a desktop notification where `notify-send` exists. Neither can stop the pipeline. A draft's alert and log lines never quote your letter, your CV or your evidence: a failed check can quote a line of your letter, so only your own `Application` note gets the details.
 
 Two things tell you when no alert can. `Status.md`, beside the tracker, shows the last run that finished, the last attempt if it stopped and why, that the watcher is running, and which roles are being drafted or why drafting is waiting. It is rewritten only when one of those changes. And `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops, so a monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can tell you when the runs themselves have stopped, which nothing running here can report.
 

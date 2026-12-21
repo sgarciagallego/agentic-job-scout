@@ -44,7 +44,10 @@ A digital agency of 30 people building websites for publishers and charities.
 - JavaScript: daily at work since 2018
 - TypeScript: daily at work since 2021
 - Next.js: three years, at Brightpage and on Acme's marketing site
-- HTML and CSS, including Sass: daily since 2018
+- HTML and CSS, including Sass, and Tailwind CSS on Acme's newer screens since 2023
+- REST APIs: calling them from React daily, with fetch and TanStack Query
+- Git and GitHub: daily, with pull requests and code review
+- AI-assisted development: GitHub Copilot and Claude daily since 2024, with every change reviewed and tested
 - Testing: Jest and React Testing Library on every component
 - Accessibility: WCAG 2.2 AA, axe, VoiceOver and NVDA
 - Figma: reading designs and handing back questions, daily
@@ -62,5 +65,5 @@ A digital agency of 30 people building websites for publishers and charities.
 - No GraphQL or Apollo.
 - No end-to-end or visual regression testing (Cypress, Playwright, Storybook, Chromatic).
 - No A/B testing or product experiments of my own; I have only read the results of others'.
-- No AI agents or agentic workflows built at work.
+- No AI agents or agentic workflows built at work, beyond using AI coding assistants.
 - No security work beyond following the team's code review.

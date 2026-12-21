@@ -77,7 +77,10 @@ class MovedCards(unittest.TestCase):
         send.assert_called_once()
         title, message = send.call_args.args[1:]
         self.assertEqual(title, "rolecrawl: a draft needs you")
-        self.assertEqual(message, "Acme: 2 checks failed; the role's Application note says which.")
+        self.assertEqual(
+            message,
+            "Acme: the draft failed its checks or stopped. The role's Application note says why, or the watcher's log.",
+        )
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
     def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
@@ -182,7 +185,7 @@ class EditedDrafts(MovedCards):
         failed = draft.Outcome(bad=['Cover letter: asks about location or logistics: "…could I work from Leeds?"'])
         with mock.patch.object(draft, "recheck", return_value=failed), self.assertLogs("watch") as logs:
             self.watcher().look()
-        self.assertIn("Acme: edited draft fails: 1 check failed", "\n".join(logs.output))
+        self.assertIn("Acme: edited draft fails: the draft failed its checks or stopped", "\n".join(logs.output))
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
 

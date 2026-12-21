@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import importlib
 import pkgutil
 import re
@@ -351,6 +352,67 @@ class CommandsInReference(unittest.TestCase):
         for name, options in actual.items():
             with self.subTest(command=name):
                 self.assertEqual(sorted(documented.get(name, set()) - {"--no-color"}), sorted(options))
+
+
+def add_options() -> set[str]:
+    """Every option of rolecrawl add, and the metavar of its links, as its --help shows them."""
+    from rolecrawl import add, ui
+
+    real = ui.parser
+    captured: list[argparse.ArgumentParser] = []
+
+    def capturing(*args: object, **kwargs: object) -> argparse.ArgumentParser:
+        parser = real(*args, **kwargs)  # type: ignore[arg-type]
+        captured.append(parser)
+
+        def stop(*_: object, **__: object) -> None:
+            raise _Parsed(parser)
+
+        parser.parse_args = stop  # type: ignore[method-assign,assignment]
+        return parser
+
+    with mock.patch.object(ui, "parser", capturing), contextlib.suppress(_Parsed):
+        add.options()
+    actions = captured[0]._actions
+    return {o for a in actions for o in a.option_strings if o.startswith("--")} - {"--help"} | {
+        str(a.metavar) for a in actions if not a.option_strings
+    }
+
+
+class OneNameForEachAction(unittest.TestCase):
+    """An option of rolecrawl add and the card field that does the same use one word (owner's decision, 2026-12-21)."""
+
+    def test_every_option_of_add_says_how_the_board_does_it_or_that_it_does_not(self) -> None:
+        from rolecrawl import add
+
+        self.assertEqual(sorted(add.BOARD_FIELDS.keys() | add.BOARD_OTHERWISE.keys()), sorted(add_options()))
+
+    def test_each_option_with_a_card_field_uses_the_word_of_its_label(self) -> None:
+        from rolecrawl import add, tracker
+
+        for option, field in add.BOARD_FIELDS.items():
+            label = tracker.COLUMN_NAMES[f"note.{field}"]
+            with self.subTest(option=option, label=label):
+                self.assertIn(option.strip("-").lower(), label.lower().split())
+                self.assertIn(f"note.{field}", tracker.CARD)  # shown on the card, so Obsidian gives a new card the key
+
+    def test_an_option_named_after_a_column_matches_it(self) -> None:
+        from rolecrawl import add, tracker
+
+        for option in add.BOARD_FIELDS:
+            word = option.strip("-").capitalize()
+            if word in tracker.STATUSES:
+                self.assertIn(word, tracker.COLUMN_NAMES[f"note.{add.BOARD_FIELDS[option]}"])
+
+    def test_reference_maps_every_option_and_card_field_between_the_two_routes(self) -> None:
+        from rolecrawl import add, tracker
+
+        table = reference_section("The board and the command line")
+        for option in [*add.BOARD_FIELDS, *add.BOARD_OTHERWISE]:
+            self.assertIn(f"`{option}`", table)
+        for field in add.BOARD_FIELDS.values():
+            self.assertIn(f'"{tracker.COLUMN_NAMES[f"note.{field}"]}"', table)
+            self.assertIn(f"(`{field}`)", table)
 
 
 def configuration_keys() -> set[str]:

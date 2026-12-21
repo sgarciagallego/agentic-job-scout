@@ -97,8 +97,8 @@ class StubCardsOnTheBoard(unittest.TestCase):
         )
 
     def test_the_stub_fields_have_names_and_generate_is_a_checkbox(self) -> None:
-        self.assertEqual(tracker.COLUMN_NAMES["note.advert"], "Advert address")
-        self.assertEqual(tracker.COLUMN_NAMES["note.generate"], "Draft when assessed")
+        self.assertEqual(tracker.COLUMN_NAMES["note.advert"], "Advert link")
+        self.assertEqual(tracker.COLUMN_NAMES["note.generate"], "Generate when added")
         self.assertEqual(tracker.PROPERTY_TYPES["generate"], "checkbox")
 
     def test_the_new_statuses_have_their_colours_in_the_snippet(self) -> None:

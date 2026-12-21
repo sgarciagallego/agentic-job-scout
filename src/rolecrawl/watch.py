@@ -10,7 +10,7 @@ Dragging a card to another column in Obsidian rewrites the `status` property of 
 Index note. This reads every Index note's status every couple of seconds and acts on two of them:
 
 - Assess: a stub card you made with the plus on that column, a note directly in Roles/ with the
-  advert's address in `advert`. Once it has been unchanged for 30 seconds, it moves to Assessing
+  advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Assessing
   and add.assess fetches, reviews, prices and researches the advert, one at a time. The stub then
   moves to Added, with a link to the new role, or to Assess failed with the reason in
   `assess_problem`. It stays where it is, and leaves the board (decision 0008, section 1).
@@ -70,9 +70,16 @@ STUB_SETTLE = 30.0
 ASSESS, ASSESSING, ASSESS_FAILED, ADDED = roles.ASSESS, roles.ASSESSING, roles.ASSESS_FAILED, roles.ADDED
 
 # What a stub's assess_problem says, in fixed words that quote nothing from the advert or from Claude.
-NO_ADDRESS = "Give the advert's address in advert. Paste its text below if the page cannot be read."
+NO_ADDRESS = "Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
 UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details."
 PASTE = " Paste the advert's text below the properties, then move the card back to Assess."
+# A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
+# meets the lock. So a card that meets it this many times in a row fails (owner's decision, 2026-12-21).
+BUSY_LIMIT = 3
+BUSY_TOO_LONG = (
+    "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
+    "has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to Assess."
+)
 
 
 # What a failed draft's log line and alert say. Never the failures themselves, which can quote your
@@ -108,6 +115,9 @@ class Watcher:
         self.assess_paused_until = 0.0  # no stub is assessed before this time: a check before work stopped
         # Each stub as last seen (modification time, size and text), with when it was first seen so, by self.clock.
         self.stub_seen: dict[Path, tuple[tuple[int, int, str], float]] = {}
+        # How many times in a row each stub met a busy lock. Kept in memory only: a restart starts it at zero,
+        # which allows at most BUSY_LIMIT more tries, as a busy lock never stops the watcher.
+        self.busy: dict[Path, int] = {}
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
 
     def recover(self) -> None:
@@ -237,7 +247,7 @@ class Watcher:
     # ---------- stub cards ----------
 
     def stub_cards(self) -> None:
-        """Act on each stub card that has settled: assess it, fail it for want of an address, or put it back.
+        """Act on each stub card that has settled: assess it, fail it for want of a link, or put it back.
 
         Each stub is handled on its own, so one that cannot be read never stops the others.
         """
@@ -271,7 +281,7 @@ class Watcher:
             self.start_assessing(stub, text)
 
     def start_assessing(self, stub: Path, text: str) -> None:
-        """Move a settled stub to Assessing and assess it, or to Assess failed when it gives no address.
+        """Move a settled stub to Assessing and assess it, or to Assess failed when it gives no link.
 
         It waits while another stub is assessed, while Claude is out of reach, and while a check before
         work stops, which it says once in an alert.
@@ -294,7 +304,7 @@ class Watcher:
             return
         card = Card(advert, roles.stub_body(text), roles.stub_company(stub), frontmatter(text, "generate") == "true")
         log.info("assessing %s", stub.name)
-        self.assessing = (stub, self.assess_pool.submit(assess_stub, self.cfg, stub, card))
+        self.assessing = (stub, self.assess_pool.submit(assess_stub, self.cfg, stub, card, self.busy.get(stub, 0)))
 
     def wait_to_assess(self, why: str) -> None:
         """Hold assessing for PAUSE, as a check before work stopped it. Said once in an alert, not once a look."""
@@ -323,6 +333,10 @@ class Watcher:
         except BaseException:  # the stub stays in Assessing, and goes back to Assess at a later look
             log.exception("assessing %s ended without a result", stub.name)
             return
+        if out.ended == BUSY:
+            self.busy[stub] = self.busy.get(stub, 0) + 1
+        else:  # a success, another failure or an outage ends a run of busy locks
+            self.busy.pop(stub, None)
         if out.ended == ASSESS_FAILED:
             self.tell_failed(stub, out.why)
         elif out.ended == PAUSED:
@@ -375,7 +389,7 @@ PAUSED, STOPPED, BUSY, MOVED = "paused", "stopped", "busy", "moved"
 
 @dataclass
 class Card:
-    """What a stub card gives: the advert's address, any pasted text, the company from its title, and generate."""
+    """What a stub card gives: the advert's link, any pasted text, the company from its title, and generate."""
 
     advert: str
     text: str
@@ -392,17 +406,20 @@ class Assessed:
     left: tuple[int, int, str] | None = None  # the stub as the watcher left it, when it went back to Assess
 
 
-def assess_stub(cfg: Config, stub: Path, card: Card) -> Assessed:
+def assess_stub(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> Assessed:
     """Assess one stub's advert with add.assess, then move the stub: to Added, Assess failed, or back to Assess.
 
     Runs in the assessing pool. The stub's new status and its properties go in one write, and only
-    while it is still in Assessing, so a card you moved meanwhile stays where you put it.
+    while it is still in Assessing, so a card you moved meanwhile stays where you put it. `busy_before`
+    is how many times in a row it met a busy lock: at BUSY_LIMIT it fails instead of going back.
     """
     try:
         r = add.assess(cfg, card.advert, card.text, card.company, card.generate)
     except llm.UnavailableError as e:
         return back_to_assess(stub, PAUSED, str(e))
     except StateBusyError:
+        if busy_before + 1 >= BUSY_LIMIT:
+            return end(stub, ASSESS_FAILED, BUSY_TOO_LONG)
         return back_to_assess(stub, BUSY, "the state lock stayed busy")
     except SystemExit as e:  # a check before work, made again inside add.assess
         return back_to_assess(stub, STOPPED, str(e.code))

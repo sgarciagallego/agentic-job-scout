@@ -129,8 +129,8 @@ COLUMN_NAMES = {
     "formula.flags": "To check",
     "note.needs_check": "Needs a look",
     "note.advert_changed": "Advert changed on",
-    "note.advert": "Advert address",
-    "note.generate": "Draft when assessed",
+    "note.advert": "Advert link",
+    "note.generate": "Generate when added",
 }
 
 PROPERTY_TYPES = {

@@ -18,11 +18,11 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
 | `./rolecrawl run --discover` | A run that looks for new companies first, even when discovery is not due |
-| `./rolecrawl add <url>` | Add an advert you found yourself, as a role under Shortlisted. It is fetched, held to the rules, reviewed, priced and researched, and always added. Give several addresses to add several ([Adding an advert by hand](#adding-an-advert-by-hand)) |
-| `./rolecrawl add --generate <url>` | The same, with the role added at Generate, so the watcher drafts it |
-| `./rolecrawl add --text <file> --company <name> <url>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one address only |
-| `./rolecrawl add --dry-run <url>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache |
-| `./rolecrawl add -` | Read the addresses from stdin, one a line. Blank lines and lines starting with `#` are skipped |
+| `./rolecrawl add <link>` | Add an advert you found yourself, as a role under Shortlisted. It is fetched, held to the rules, reviewed, priced and researched, and always added. Give several links to add several ([Adding an advert by hand](#adding-an-advert-by-hand)) |
+| `./rolecrawl add --generate <link>` | The same, with the role added at Generate, so the watcher drafts it |
+| `./rolecrawl add --text <file> --company <name> <link>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one link only |
+| `./rolecrawl add --dry-run <link>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache |
+| `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
@@ -43,17 +43,17 @@ A command that stops with a message exits with code 1. An unknown command exits 
 
 ### Adding an advert by hand
 
-`./rolecrawl add` prints one line on stdout for each address, and nothing else. Each line is the outcome, a tab, then the role's `Index` note or the address:
+`./rolecrawl add` prints one line on stdout for each link, and nothing else. Each line is the outcome, a tab, then the role's `Index` note or the link:
 
 | Outcome | Means | Then |
 |---|---|---|
 | `added` | The role was written | The path of its `Index` note |
 | `tracked` | The tracker has this role already, in `Roles/` or `Archive/`. Nothing was written | The path of its `Index` note |
-| `would add` | A dry run found the advert and applied the rules | The address |
-| `failed` | It could not be added. The message on stderr says why | The address |
-| `skipped` | Claude was out of reach, so this address was never tried | The address |
+| `would add` | A dry run found the advert and applied the rules | The link |
+| `failed` | It could not be added. The message on stderr says why | The link |
+| `skipped` | Claude was out of reach, so this link was never tried | The link |
 
-Progress, warnings and errors go to stderr. It exits with code 0 when every address ends `added`, `tracked` or `would add`. Otherwise it tries every address, then exits with code 1. When Claude is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
+Progress, warnings and errors go to stderr. It exits with code 0 when every link ends `added`, `tracked` or `would add`. Otherwise it tries every link, then exits with code 1. When Claude is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
 
 A role added by hand is always written, even where a run would have left it out. Its `Index` note's "Before you apply" starts with "Added by hand". That point names each reason a run would have left it out, with the setting behind each rule and threshold. It never asks anything, so it works the same from a script.
 
@@ -63,7 +63,7 @@ A role's `status` is its column on the board, in this order. The list lives in `
 
 | Status | Set by | Means |
 |---|---|---|
-| Assess | You, with the plus on that column | Assess this advert: a stub card with its address in `advert` ([Stub cards](#stub-cards)) |
+| Assess | You, with the plus on that column | Assess this advert: a stub card with its advert link in `advert` ([Stub cards](#stub-cards)) |
 | Assessing | The watcher | The advert is being assessed |
 | Assess failed | The watcher | The reason is in the card's `assess_problem` |
 | Shortlisted | The run, or `./rolecrawl add` | A new role that fits, or one you added yourself |
@@ -85,17 +85,35 @@ A stub card has one more status, Added, which is no column. The watcher sets it 
 
 | Status it finds | What it does |
 |---|---|
-| Assess, on a stub card unchanged for 30 seconds, with `advert` filled in | Sets Assessing and assesses the advert, one card at a time, as `./rolecrawl add` does. Then sets Added, with `added` linking to the role, or Assess failed, with the reason in `assess_problem` |
-| Assess, on a stub card unchanged for 30 seconds, with `advert` empty | Sets Assess failed, with "Give the advert's address in advert. Paste its text below if the page cannot be read." |
+| Assess, on a stub card unchanged for 30 seconds, with an advert link | Sets Assessing and assesses the advert, one card at a time, as `./rolecrawl add` does. Then sets Added, with `added` linking to the role, or Assess failed, with the reason in `assess_problem` |
+| Assess, on a stub card unchanged for 30 seconds, with no advert link | Sets Assess failed, with "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." |
 | Assess, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in Assess, and holds assessing for 30 minutes, with one alert giving the reason |
 | Assessing, when Claude is out of reach | Sets Assess again, and holds assessing and drafting for 30 minutes |
-| Assessing, when the shared files stay busy for a minute | Sets Assess again, and tries it at the next look |
+| Assessing, when the shared files stay busy for a minute | Sets Assess again, and tries it at the next look. The third time in a row, it sets Assess failed instead, with one alert. A success, another failure or an outage starts the count again, and so does a restart of the watcher |
 | Assessing, when anything else stops it | Sets Assess failed, with "Something unexpected stopped it. The watcher's log has the details." |
 | Assessing, when it starts, or once nothing is being assessed | Sets Assess again: a stopped watcher, or a rename, left it there |
 | Generate | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
+
+## The board and the command line
+
+Each action has one name on the board and on the command line, so the words you learn on one route find you the other.
+
+| Action | On the board | On the command line |
+|---|---|---|
+| Add an advert you found | The plus on the Assess column | `./rolecrawl add <link>` |
+| The advert's link | The card's "Advert link" field (`advert`) | `LINK` |
+| Draft the role once it is added | The card's "Generate when added" checkbox (`generate`) | `--generate` |
+| The company's name | The card's title | `--company` |
+| The advert's text, when the page cannot be read | The card's body, below the properties | `--text` |
+| Apply the rules only, writing nothing | Not on the board | `--dry-run` |
+| The role was written | The card goes to Added, with a link in `added` | `added` |
+| The tracker has the role already | The card goes to Added, with a link to that role | `tracked` |
+| It could not be added | The card goes to Assess failed, with the reason in `assess_problem` | `failed` |
+| Draft the CV and cover letter | Drag the card to Generate | `./rolecrawl draft "<Company>"` |
+| Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
 
 ## Role properties
 
@@ -124,8 +142,8 @@ The plus on the Assess column makes a stub card: a note in `Roles/`, beside the 
 
 | Property | Written by | Values |
 |---|---|---|
-| `advert` | You | The advert's address. Required |
-| `generate` | You | A checkbox: tick it to have the role drafted once assessed. It is added at Generate instead of Shortlisted |
+| `advert` | You | The advert's link, shown as "Advert link". Required |
+| `generate` | You | A checkbox, shown as "Generate when added": tick it to have the role drafted once assessed. It is added at Generate instead of Shortlisted |
 | `assess_problem` | The watcher | Why it failed, in fixed words. It is emptied when the card is assessed again |
 | `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
 
@@ -172,10 +190,10 @@ The Pipeline view is a board with a column per status. A card shows only what de
 | Listing | `listing` | Open or Closed |
 | Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
 | Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
-| Advert address | `advert` | The advert's address, which you paste into a stub card |
-| Draft when assessed | `generate` | A stub card's checkbox |
+| Advert link | `advert` | The advert's link, which you paste into a stub card |
+| Generate when added | `generate` | A stub card's checkbox: the role is added at Generate |
 
-Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows, for now, as a dash and the advert's address. A stub card shows its own title where a role shows its company and role. The board shows each role's `Index`, and stub cards in Assess, Assessing and Assess failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
+Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows, for now, as a dash and the advert's link. A stub card shows its own title where a role shows its company and role. The board shows each role's `Index`, and stub cards in Assess, Assessing and Assess failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
 
 ## Alerts
 

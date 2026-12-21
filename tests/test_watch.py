@@ -288,8 +288,8 @@ class Visibility(MovedCards):
             self.assertIn(line, text)
 
 
-class StubCards(unittest.TestCase):
-    """An advert added from the board: each row of decision 0008's table of a stub card's statuses."""
+class StubBoard(unittest.TestCase):
+    """A board in a temporary folder, with Claude's work, the alerts and the clock faked, for stub cards."""
 
     def setUp(self) -> None:
         from rolecrawl import add
@@ -366,6 +366,10 @@ class StubCards(unittest.TestCase):
             for c in self.set_status.call_args_list
             if c.args[0] == stub
         ]
+
+
+class StubCards(StubBoard):
+    """An advert added from the board: each row of decision 0008's table of a stub card's statuses."""
 
     # (none) -> Assess: yours, with the plus
 
@@ -509,7 +513,7 @@ class StubCards(unittest.TestCase):
 
     # Assess -> Assess failed: no address
 
-    def test_a_settled_stub_without_an_address_fails_in_fixed_words_with_one_alert(self) -> None:
+    def test_a_settled_stub_without_a_link_fails_in_fixed_words_with_one_alert(self) -> None:
         stub = self.stub(advert="", body="Senior engineer at Acme")
         assess = self.assess()
         w = self.watcher()
@@ -518,7 +522,8 @@ class StubCards(unittest.TestCase):
         assess.assert_not_called()
         self.assertEqual(self.status_calls(stub), [("Assess failed", "Assess", {"assess_problem": watch.NO_ADDRESS})])
         self.assertEqual(
-            watch.NO_ADDRESS, "Give the advert's address in advert. Paste its text below if the page cannot be read."
+            watch.NO_ADDRESS,
+            "Paste the advert's link into Advert link. Paste its text below if the page cannot be read.",
         )
         self.send.assert_called_once_with(
             self.cfg, "rolecrawl: an advert could not be assessed", f"Acme: {watch.NO_ADDRESS}"
@@ -744,3 +749,93 @@ class StubCards(unittest.TestCase):
             self.done(w)
         self.assertIn(f'assess_problem: "{watch.UNEXPECTED}"', stub.read_text())
         self.assertNotIn("added:", stub.read_text())
+
+
+class BusyLocks(StubBoard):
+    """A card that meets a busy lock three times in a row fails, as each try repeats the review and research."""
+
+    def busy_then(self, w: watch.Watcher, results: list[Any]) -> mock.Mock:
+        """Assess each settled card with these results in turn, looking until they are all used."""
+        with mock.patch.object(self.add, "assess", side_effect=results) as assess:
+            self.settled(w)
+            for n in range(len(results)):
+                self.done(w)
+                if n < len(results) - 1:
+                    w.look()  # a card back in Assess after a busy lock is tried again at once
+        return assess
+
+    def test_three_busy_locks_in_a_row_fail_the_card_in_fixed_words_with_one_alert(self) -> None:
+        from rolecrawl.common import StateBusyError
+
+        stub = self.stub()
+        w = self.watcher()
+        assess = self.busy_then(w, [StateBusyError("busy")] * 3)
+        self.assertEqual(assess.call_count, 3)
+        self.assertIn(f'assess_problem: "{watch.BUSY_TOO_LONG}"', stub.read_text())
+        self.assertIn('status: "Assess failed"', stub.read_text())
+        self.send.assert_called_once_with(
+            self.cfg, "rolecrawl: an advert could not be assessed", f"Acme: {watch.BUSY_TOO_LONG}"
+        )
+        self.assertEqual(w.busy, {})
+        self.t += 10 * watch.STUB_SETTLE
+        w.look()  # Assess failed is left for you: no fourth try
+        self.assertEqual(assess.call_count, 3)
+
+    def test_two_busy_locks_then_a_success_add_the_role_and_start_the_count_again(self) -> None:
+        from rolecrawl.common import StateBusyError
+
+        stub = self.stub()
+        w = self.watcher()
+        self.busy_then(
+            w, [StateBusyError("busy"), StateBusyError("busy"), self.add.Result(self.add.ADDED, self.role())]
+        )
+        self.assertIn('status: "Added"', stub.read_text())
+        self.assertEqual(w.busy, {})
+        self.send.assert_not_called()
+
+    def test_another_failure_or_an_outage_between_busy_locks_starts_the_count_again(self) -> None:
+        from rolecrawl import llm
+        from rolecrawl.common import StateBusyError
+
+        self.stub()
+        w = self.watcher()
+        self.busy_then(w, [StateBusyError("busy"), StateBusyError("busy")])
+        self.assertEqual(list(w.busy.values()), [2])
+        with mock.patch.object(self.add, "assess", side_effect=llm.UnavailableError("Claude is signed out.")):
+            w.look()
+            self.done(w)
+        self.assertEqual(w.busy, {})
+
+    def test_the_count_is_kept_for_each_card_on_its_own(self) -> None:
+        from rolecrawl.common import StateBusyError
+
+        a, b = self.stub("Acme"), self.stub("Bolt", advert="https://jobs.example.com/b/2")
+        w = self.watcher()
+        self.busy_then(w, [StateBusyError("busy")] * 5)  # Acme three times, then Bolt twice
+        self.assertIn('status: "Assess failed"', a.read_text())
+        self.assertIn('status: "Assess"', b.read_text())
+        self.assertEqual(w.busy, {b: 2})
+
+    def test_a_failed_card_dragged_back_to_assess_starts_from_zero(self) -> None:
+        from rolecrawl.common import StateBusyError
+
+        stub = self.stub()
+        w = self.watcher()
+        self.busy_then(w, [StateBusyError("busy")] * 3)
+        stub.write_text(stub.read_text().replace('"Assess failed"', "Assess"))
+        self.t += watch.STUB_SETTLE
+        assess = self.busy_then(w, [StateBusyError("busy")] * 2)
+        self.assertEqual(assess.call_count, 2)
+        self.assertIn('status: "Assess"', stub.read_text())
+        self.assertEqual(list(w.busy.values()), [2])
+
+    def test_a_restart_forgets_the_count_and_allows_at_most_three_more_tries(self) -> None:
+        from rolecrawl.common import StateBusyError
+
+        stub = self.stub()
+        self.busy_then(self.watcher(), [StateBusyError("busy")] * 2)
+        w = self.watcher()  # the watcher started again
+        w.recover()
+        assess = self.busy_then(w, [StateBusyError("busy")] * 3)
+        self.assertEqual(assess.call_count, 3)
+        self.assertIn('status: "Assess failed"', stub.read_text())

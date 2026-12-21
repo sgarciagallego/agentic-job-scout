@@ -80,12 +80,13 @@ We will add an advert by hand through one function, `add.assess`, called by a ne
 |---|---|---|---|---|
 | (none) | Assess | You | The plus on Assess | Obsidian's empty keys |
 | Assess | Assessing | Watcher | Settled for 30 seconds, `advert` is filled, and the checks before work pass (below) | `assess_problem` cleared |
-| Assess | Assess failed | Watcher | Settled, and `advert` is empty. An address is required even with pasted text: it is the role's link and how duplicates are found | `assess_problem`: "Give the advert's address in advert. Paste its text below if the page cannot be read." |
+| Assess | Assess failed | Watcher | Settled, and `advert` is empty. An address is required even with pasted text: it is the role's link and how duplicates are found | `assess_problem`: "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." (worded so on 2026-12-21: see Amendments) |
 | Assess | Assess | Watcher | Settled, but a check before work stops: old-layout notes (`run.stop_for_flat_notes`) or an unfilled evidence file (`run.stop_for_unfilled_evidence`) | Nothing. Assessing pauses for `PAUSE`, with one alert giving the stop's message |
 | Assessing | Added | Watcher | The role's folder is written, or the advert is already tracked | `added`: a link to the role's Index |
 | Assessing | Assess failed | Watcher | The page, its text and the review all failed, or the review answered with an error | `assess_problem`: what failed, in fixed words that quote nothing |
 | Assessing | Assess | Watcher | Claude is out of reach (`llm.UnavailableError`: not signed in, a usage limit, the budget) | Nothing. Assessing pauses for `PAUSE`, as drafting does |
-| Assessing | Assess | Watcher | The state lock stayed busy for `LOCK_WAIT` (`StateBusyError`) | Nothing. Tried again at the next look, with no pause |
+| Assessing | Assess | Watcher | The state lock stayed busy for `LOCK_WAIT` (`StateBusyError`), the first or second time in a row | Nothing. Tried again at the next look, with no pause |
+| Assessing | Assess failed | Watcher | The state lock stayed busy the third time in a row (added on 2026-12-21: see Amendments) | `assess_problem`: another rolecrawl process held the shared files for too long, what to check, and to move the card back to Assess |
 | Assessing | Assess failed | Watcher | Anything else stops it: a bug, a file that cannot be written | `assess_problem`: "Something unexpected stopped it. The watcher's log has the details." The traceback goes to the log |
 | Assessing | Assess | Watcher, on start | `recover` finds a stub left in Assessing | Nothing |
 | Assess failed | Assess | You | You drag it back, after fixing the address or pasting text | Nothing; the next `Assess → Assessing` clears `assess_problem` |
@@ -180,7 +181,7 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 `common.locked()` is a context manager. It takes an in-process `threading.RLock`, then an exclusive lock on `STATE/state.lock`, held only while files are read and written, never while waiting for the network or Claude.
 
 - **POSIX:** `fcntl.flock(fd, LOCK_EX | LOCK_NB)`. **Windows:** `msvcrt.locking(fd, LK_NBLCK, 1)` on byte 0. Both are the standard library. The module is chosen by `os.name`.
-- **A held lock:** the second process tries again every 0.2 seconds for up to 60 seconds (`LOCK_WAIT`). The sections it guards take milliseconds. Then it raises `StateBusyError`. The command reports that advert as failed and says to try again in a minute; the watcher puts the stub back in Assess.
+- **A held lock:** the second process tries again every 0.2 seconds for up to 60 seconds (`LOCK_WAIT`). The sections it guards take milliseconds. Then it raises `StateBusyError`. The command reports that advert as failed and says to try again in a minute; the watcher puts the stub back in Assess, and fails it the third time in a row (amended on 2026-12-21).
 - **After a crash:** both locks belong to an open file, and the operating system releases them when the process ends. The file stays on disk, empty, and is never deleted. Deleting it would let two processes lock different files.
 - **Over NFS:** the docs say to keep the state folder on a local disk. Linux emulates `flock` over NFS with byte-range locks (flock(2)).
 
@@ -198,7 +199,7 @@ A hand-added role's Index has `source: "by hand"`. In `calibrate.report`, `piped
 - **The filter** becomes `file.inFolder(<roles>)` and an `or` of `file.basename == "Index"` and the three Assess statuses. Added is left out, so a spent stub leaves the board.
 - **The table views** (Open roles, Applied, Follow up, All roles) each gain the view filter `file.basename == "Index"`. Bases joins a view's filters to the base's with AND, so stubs stay on the Pipeline board only.
 - **`formula.role`** becomes `if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))`.
-- **The Pipeline view** adds `note.advert` and `note.generate` to its `order`, shown as "Advert address" and "Draft when assessed". **Cost:** every role's card shows both. Obsidian prints a dash where a value is missing, so a card grows two rows. A separate kanban view for adding would avoid it, but whether the plus there creates a note with that view's keys is untested. **Decided by the owner on 2026-12-21: `advert` and `generate` are shown on every Pipeline card for now.**
+- **The Pipeline view** adds `note.advert` and `note.generate` to its `order`, shown as "Advert link" and "Generate when added" (renamed on 2026-12-21: see Amendments). **Cost:** every role's card shows both. Obsidian prints a dash where a value is missing, so a card grows two rows. A separate kanban view for adding would avoid it, but whether the plus there creates a note with that view's keys is untested. **Decided by the owner on 2026-12-21: `advert` and `generate` are shown on every Pipeline card for now.**
 - **Property types:** `generate` is `checkbox`. `.obsidian/types.json` is shared by the whole vault, so a `generate` property in your other notes becomes a checkbox too.
 - **Colours** in `templates/job-tracker.css`: `.jt-s-assess` and `.jt-s-assessing` yellow, as Generate and Drafting; `.jt-s-assess-failed` red, as Draft failed.
 - **Getting it:** existing users get the new base only from `rolecrawl tracker`, or from `init` when it converts notes. `init` on an existing setup will compare the base file with what `tracker.base_yaml` writes, and offer to rewrite it when they differ. `rolecrawl add` prints a hint on stderr while the base lacks Assess. Until then the command works; the board route does not.
@@ -221,15 +222,15 @@ A hand-added role's Index has `source: "by hand"`. In `calibrate.report`, `piped
 ### 9. The command line
 
 ```
-rolecrawl add [--generate] [--text FILE] [--company NAME] [--dry-run] URL [URL ...]
+rolecrawl add [--generate] [--text FILE] [--company NAME] [--dry-run] LINK [LINK ...]
 ```
 
 | Option | What it does |
 |---|---|
-| `URL` | One or more advert addresses. `-` reads them from stdin, one a line; blank lines and lines starting with `#` are skipped |
+| `LINK` | One or more advert links. `-` reads them from stdin, one a line; blank lines and lines starting with `#` are skipped |
 | `--generate` | Send each role straight to Generate once assessed |
-| `--text FILE` | The advert's text from `FILE`, or from stdin with `-`, when the page cannot be read. One `URL` only, and not with `URL` `-` |
-| `--company NAME` | The company's name, where the text or page does not give it. One `URL` only |
+| `--text FILE` | The advert's text from `FILE`, or from stdin with `-`, when the page cannot be read. One `LINK` only, and not with `LINK` `-` |
+| `--company NAME` | The company's name, where the text or page does not give it. One `LINK` only |
 | `--dry-run` | Fetch and apply the rules only. Nothing is sent to Claude and nothing is written but the robots.txt cache |
 
 **Streams.** On `main`, `ui.say` and `ui.ok` print to stdout, and the held branch moves them to stderr. So `add` uses neither:
@@ -334,13 +335,18 @@ It carries the fix the owner agreed to for `draft.brief`, which builds its `<adv
 - [ ] Every other command stops while a note at Shortlisted remains.
 - [ ] Every place listed in section 8 says Shortlist; the CSS class is `.jt-s-shortlist`.
 
+## Amendments
+
+- **2026-12-21, a lock that stays busy.** The owner changed the row for a busy lock in section 1. A card that meets a busy lock three times in a row now goes to Assess failed, with one alert, instead of being tried at every look. Each try repeats Claude's review and research before it meets the lock, so a lock held for good would spend without end. A success, another failure or an outage resets the count. The count is kept in the watcher's memory, so a restart starts it again at zero.
+- **2026-12-21, one name for each action.** The owner asked that the board and the command line call each action and thing by one name. So the card's labels are now "Advert link" (was "Advert address") and "Generate when added" (was "Draft when assessed"), matching `--generate` and the Generate column. The command's metavar is `LINK` (was `URL`), and its help, messages and the docs say "link" for an advert's address. "Advert link" is the term released versions already used. The message for a card with no link is now "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." Statuses, property keys and option names are unchanged.
+
 ## Consequences
 
 - You can add any advert you find, from the board or the command line, and it arrives as an ordinary role with its pay, fit and research. Where the tool disagrees, the note says why, instead of the tool deciding for you.
 - Every fetch the tool makes is kept off your home network. A watchlist page or a careers site that resolves to a private address stops working, and a proxy in the environment is no longer used.
 - A run and an add can no longer lose each other's writes. A command can stop with "busy, try again in a minute" when another process holds the lock for a minute, which should not happen in practice.
 - A note in your vault can now start a fetch and spend Claude credit. Anything that can write your vault, on any device or sync server, can do so. The address rule, robots.txt and the one-at-a-time watcher bound what that costs, with `monthly_budget` on the API and your plan's limits on Claude Code. [The threat model](../threat-model.md) records it.
-- Every card on the board grows two rows, "Advert address" and "Draft when assessed". A separate view for adding may replace them later, once tested.
+- Every card on the board grows two rows, "Advert link" and "Generate when added". A separate view for adding may replace them later, once tested.
 - Spent stubs stay in `Roles/` at Added until you delete them.
 - Adverts on SmartRecruiters, Pinpoint, LinkedIn, Indeed, Glassdoor and Levels.fyi need their text pasted.
 - A company found only through a careers page is not read by later runs unless you add it to `watchlist`.

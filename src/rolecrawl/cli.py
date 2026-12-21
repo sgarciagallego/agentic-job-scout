@@ -17,7 +17,7 @@ from . import ui
 COMMANDS: dict[str, tuple[str, str, str]] = {
     "init": ("init", "main", "set up, or check an existing setup and move what older versions saved"),
     "run": ("run", "main", "a full run now: discovery first if it's due, then collect, review and publish"),
-    "add": ("add", "main", "add an advert you found yourself: {program} add <url>"),
+    "add": ("add", "main", "add an advert you found yourself: {program} add <link>"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
     "collect": ("collect", "main", "download today's listings and count them, nothing else"),

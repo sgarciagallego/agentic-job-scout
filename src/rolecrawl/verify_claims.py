@@ -6,12 +6,14 @@
 Three checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
-   appear in Evidence.md, the master CV or the role's Ad note. A number that makes a claim is
-   always checked, however small: one with a % or "per cent", a multiplier ("3x"), money
-   ("£50"), a size ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by"
-   ("cut it by 12 minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years,
-   dates, phone numbers and WCAG versions are allowed. Numbers written as words ("seven
-   sites") aren't checked.
+   appear in Evidence.md or the master CV. A number that makes a claim is always checked,
+   however small: one with a % or "per cent", a multiplier ("3x"), money ("£50"), a size
+   ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by" ("cut it by 12
+   minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years, dates, phone
+   numbers and WCAG versions are allowed. Numbers written as words ("seven sites") aren't
+   checked. A number only the role's Ad note holds is the employer's, never yours: it fails
+   on the CV and in a letter's sentence that says "I", "me" or "my", and is a warning in any
+   other sentence of a letter ("your 300 staff").
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
@@ -94,6 +96,9 @@ MONTH = (
     r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
 )
 SIZE = {"k": 1000, "m": 1000_000, "bn": 1000_000_000}
+# A letter's sentence about you, in the words decision 0010 gives: "I" (with "I'm", "I've"...), "me", "my", "mine",
+# "myself". Case matters for "I", so the "i" of "i.e." isn't it. A CV needs none: every line of it is about you.
+FIRST_PERSON = re.compile(r"\bI\b|\b(?i:me|my|mine|myself)\b")
 
 
 def text_of(path: Path) -> list[str]:
@@ -161,6 +166,32 @@ def unsupported_numbers(s: str, known: set[str]) -> set[str]:
     return out
 
 
+def number_problems(s: str, own: set[str], known: set[str], about_you: bool) -> tuple[list[str], list[str]]:
+    """Failures and warnings for a sentence's numbers. `own` is what your evidence holds, `known` adds the advert's.
+
+    A number only the advert holds is the employer's. It fails when the sentence is about you, and is a
+    warning otherwise. Both quote only the number and the draft's own sentence, never the advert.
+    """
+    fails = [
+        f'number {n} is in none of Evidence.md, the master CV or the advert: "{s[:110]}"'
+        for n in unsupported_numbers(s, known)
+    ]
+    warns = []
+    for n in sorted(unsupported_numbers(s, own) - unsupported_numbers(s, known)):
+        if about_you:
+            fails.append(
+                f"number {n} comes only from the advert, so it is the employer's, not yours: "
+                "remove it or use a figure from your evidence, or quote the employer without I, me or my: "
+                f'"{s[:110]}"'
+            )
+        else:
+            warns.append(
+                f"number {n} comes only from the advert: reread that this sentence quotes the employer "
+                f'and claims nothing for you: "{s[:110]}"'
+            )
+    return fails, warns
+
+
 def tool_re(name: str) -> re.Pattern[str]:
     # Case-sensitive: tool names have fixed capitals, and "remix" or "express" in prose aren't tools.
     return re.compile(
@@ -177,15 +208,18 @@ def check_file(
     """Failures and warnings for one HTML document's claims."""
     fails: list[str] = []
     warns: list[str] = []
-    known_nums = numbers_in(supported) | numbers_in(advert)
+    own_nums = numbers_in(supported)
+    known_nums = own_nums | numbers_in(advert)
+    cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
     for s in text_of(path):
         # A phone number is a plus, a country code and at least 6 more digits or separators: "+44 7700 900123",
         # never "+35%". Anything looser lets a sentence with a figure skip every check.
         if re.search(r"\+\d{1,3}[\s\d()-]{6,}|@|https?://|www\.|\.com\b", s) and len(s) < 120:
             continue  # contact lines
         # 1. numbers
-        for n in unsupported_numbers(s, known_nums):
-            fails.append(f'number {n} is in none of Evidence.md, the master CV or the advert: "{s[:110]}"')
+        num_fails, num_warns = number_problems(s, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
+        fails += num_fails
+        warns += num_warns
         # 2. tools
         if not NEGATED.search(s):
             for tool in TOOLS:

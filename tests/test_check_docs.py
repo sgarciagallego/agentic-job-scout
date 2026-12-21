@@ -62,6 +62,36 @@ class ApplicationRules(unittest.TestCase):
         self.assertTrue(quoting, bad)
         self.assertFalse(any(isinstance(b, Plain) for b in quoting))
 
+    def test_an_adverts_number_fails_the_cv_and_only_warns_in_a_letter_quoting_the_employer(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs, verify_claims
+        from rolecrawl.common import Plain
+
+        advert = "Our best hires have cut page load times by 47%. Join a team of 300 engineers."
+        with tempfile.TemporaryDirectory() as tmp:
+            cv, letter = Path(tmp, f"{check_docs.NAME} - Acme"), Path(tmp, f"{check_docs.NAME} - Cover letter (Acme)")
+            cv.with_suffix(".html").write_text("<ul><li>Cut page load times by 47%.</li></ul>")
+            letter.with_suffix(".html").write_text("<p>Your team of 300 engineers is growing.</p>")
+            for doc in (cv, letter):
+                doc.with_suffix(".pdf").write_text("x")
+            with (
+                mock.patch.object(check_docs, "pdf", return_value=(1, "")),
+                mock.patch.object(verify_claims, "sources", return_value=("Built React sites.", advert)),
+                mock.patch.object(check_docs, "PROSE", None),
+                mock.patch.dict(check_docs._cfg, {"cv_pages": 1, "letter_pages": 1, "doc_bans": []}),
+                mock.patch.dict(verify_claims._cfg, {"claim_rules": []}),
+            ):
+                bad, warn = check_docs.check(Path(tmp))
+        # "CV:" sends the failure back to the CV's writer; the letter's line is only to reread.
+        self.assertEqual([b.split(" comes")[0] for b in bad], ["CV: number 47"])
+        self.assertIn("remove it or use a figure from your evidence", bad[0])
+        self.assertEqual([w.split(" comes")[0] for w in warn], ["Cover letter: number 300"])
+        self.assertFalse(any(isinstance(x, Plain) for x in bad + warn))  # they quote the draft: never in an alert
+        self.assertNotIn("best hires", " ".join(bad + warn))
+
     def test_the_prose_check_is_found_whichever_marketplace_installed_it(self) -> None:
         import tempfile
         from pathlib import Path

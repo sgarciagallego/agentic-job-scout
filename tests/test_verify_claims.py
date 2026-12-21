@@ -22,7 +22,6 @@ class Claims(unittest.TestCase):
         self.assertEqual(len(fails), 1, fails)
         self.assertIn("number 1200", fails[0])
         self.assertEqual(self.check(letter, "Moved 1,200 product pages to the new templates.")[0], [])
-        self.assertEqual(self.check(letter, "", advert="We have 1200 product pages.")[0], [])  # the advert's own
 
     def test_a_tool_the_evidence_does_not_hold_fails_even_when_the_advert_names_it(self) -> None:
         letter = "<p>I built the design system in Svelte.</p>"
@@ -84,6 +83,11 @@ class Claims(unittest.TestCase):
         letter = "<p>I have 3 years of React and led 2 teams.</p><p>I shipped it by 2024 and met WCAG 2.2 by 12 May and by 3 September.</p>"
         self.assertEqual(self.check(letter, "Built React sites.")[0], [])
 
+    def test_a_number_the_advert_and_the_evidence_both_hold_passes(self) -> None:
+        advert = "Our best hires have cut page load times by 47%."
+        letter = "<p>I cut page load times by 47% at Northwind.</p>"
+        self.assertEqual(self.check(letter, "Cut page load times by 47 per cent.", advert), ([], []))
+
     def test_a_missing_evidence_file_stops_with_how_to_make_one(self) -> None:
         from unittest import mock
 
@@ -97,3 +101,92 @@ class Claims(unittest.TestCase):
             verify_claims.sources(Path(tmp))
         self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
         self.assertIn("evidence_file", str(stop.exception.code))
+
+
+class AdvertNumbers(unittest.TestCase):
+    """A number only the advert holds is the employer's: it fails when claimed as yours, and is a warning otherwise."""
+
+    EVIDENCE = "Rebuilt the product pages in React at Northwind. Saved £40,000 a year in licences."
+    ADVERT = (
+        "Our best hires have cut page load times by 47%. Join a team of 300 engineers on our £2m platform. "
+        "The role pays £40k."
+    )
+
+    def check(self, html: str, name: str = "Ada Lovelace - Cover letter (Acme).html") -> tuple[list[str], list[str]]:
+        from rolecrawl import verify_claims
+
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / name
+            page.write_text(html)
+            return verify_claims.check_file(page, self.EVIDENCE, self.ADVERT, [])
+
+    def assert_fails_as_the_adverts(self, sentence: str, number: str) -> None:
+        fails, warns = self.check(f"<p>{sentence}</p>")
+        self.assertEqual(len(fails), 1, fails)
+        self.assertTrue(fails[0].startswith(f"number {number} comes only from the advert"), fails)
+        self.assertIn("remove it or use a figure from your evidence", fails[0])
+        self.assertEqual(warns, [])
+
+    def assert_warns(self, sentence: str, number: str) -> None:
+        fails, warns = self.check(f"<p>{sentence}</p>")
+        self.assertEqual(fails, [])
+        self.assertEqual(len(warns), 1, warns)
+        self.assertTrue(warns[0].startswith(f"number {number} comes only from the advert"), warns)
+
+    def test_a_letter_claiming_the_adverts_number_in_the_first_person_fails(self) -> None:
+        for sentence in [
+            "I cut load times by 47% on the product pages.",
+            "My rebuild cut load times by 47%.",
+            "The rebuild gave me a 47% drop in load times.",
+            "I've cut load times by 47% before.",
+            "You mention a 47% drop, and I have done the same.",
+            "I would help your 300 staff.",
+            "I have not yet led a team of 300 engineers.",
+        ]:
+            with self.subTest(sentence):
+                self.assert_fails_as_the_adverts(sentence, "47" if "47" in sentence else "300")
+
+    def test_a_letter_quoting_the_employers_own_figure_only_warns(self) -> None:
+        for sentence, number in [
+            ("Your team of 300 engineers is growing fast.", "300"),
+            ("The £2m platform you are building is the reason for this letter.", "2m"),
+            ("Your 300 engineers, i.e. the whole team, ship every week.", "300"),
+        ]:
+            with self.subTest(sentence):
+                self.assert_warns(sentence, number)
+
+    def test_a_letter_claim_made_with_we_is_a_warning_not_a_failure(self) -> None:
+        # Decision 0010 names "I", "my" and "me" only: "we" can be the employer and you together.
+        self.assert_warns("We reduced load times by 47% at Northwind.", "47")
+
+    def test_the_warning_quotes_only_the_number_and_the_drafts_own_sentence(self) -> None:
+        _, warns = self.check("<p>Your team of 300 engineers is growing fast.</p>")
+        expected = (
+            "number 300 comes only from the advert: reread that this sentence quotes the employer "
+            'and claims nothing for you: "Your team of 300 engineers is growing fast."'
+        )
+        self.assertEqual(warns, [expected])
+        self.assertNotIn("best hires", warns[0])
+
+    def test_a_cv_line_with_a_number_only_the_advert_holds_fails(self) -> None:
+        for bullet, number in [
+            ("Cut page load times by 47% across the product pages.", "47"),
+            ("Led a team of 300 engineers.", "300"),
+        ]:
+            with self.subTest(bullet):
+                fails, warns = self.check(f"<ul><li>{bullet}</li></ul>", name="Ada Lovelace - Acme.html")
+                self.assertEqual(len(fails), 1, fails)
+                self.assertTrue(fails[0].startswith(f"number {number} comes only from the advert"), fails)
+                self.assertEqual(warns, [])
+
+    def test_a_number_the_evidence_writes_another_way_still_passes(self) -> None:
+        self.assertEqual(self.check("<p>I saved £40k a year in licences.</p>"), ([], []))
+        self.assertEqual(
+            self.check("<ul><li>Saved £40k a year in licences.</li></ul>", name="Ada Lovelace - Acme.html"), ([], [])
+        )
+
+    def test_a_number_in_neither_the_evidence_nor_the_advert_fails_as_before(self) -> None:
+        fails, warns = self.check("<p>Your team of 450 engineers is growing fast.</p>")
+        self.assertEqual(len(fails), 1, fails)
+        self.assertIn("number 450 is in none of Evidence.md, the master CV or the advert", fails[0])
+        self.assertEqual(warns, [])

@@ -37,6 +37,19 @@ Stop a command with `sys.exit("message")`. `cli.py` shows the message as a red â
 | 2 | The command line was wrong, such as an unknown command (as argparse does) |
 | 130 | Stopped with Ctrl+C or Ctrl+D, with no traceback (128 plus SIGINT's number, as shells report it) |
 
+Write every message as the [documentation standard](documentation.md#style) asks, with no negative contractions: "cannot", "never" or "no file there", not "can't" or "isn't". A test reads every string in the code, so a message that uses one fails it (`Messages` in `tests/test_documentation.py`).
+
+Name the program with `files.program()`, never by typing `./rolecrawl` into a message. It gives `rolecrawl` for a copy installed with pipx or pip, and `./rolecrawl` in a clone. The same test checks. Text written into a file that outlives the command follows these rules:
+
+| Where | Names the program |
+|---|---|
+| A note in the vault, such as `Status.md` | With `files.program()`, for the copy that wrote it, which is the one to run. A run started by the timer or a cron line finds it too |
+| A comment `init` adds to `config.toml` | With `files.program()`, as you typed it |
+| A setting's help, which `config.example.toml` and `config.schema.json` are built from | In words, such as "the schedule command", as a generated file cannot know how you installed it |
+| The systemd units and the cron line | Never: they start `python3 -m rolecrawl`, which works for both |
+
+Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../reference.md#commands) says.
+
 `--help` and `--version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask.
 
 ## Questions

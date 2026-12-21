@@ -6,6 +6,7 @@ import importlib.util
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,9 @@ def load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("check_change", files.ROOT / "scripts" / "check_change.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    # Registered first: before Python 3.15, a dataclass looks its own module up in sys.modules while
+    # it is being defined, and fails if it isn't there.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 

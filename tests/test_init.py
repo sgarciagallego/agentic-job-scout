@@ -6,16 +6,18 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import common, files, settings
+from rolecrawl import common, files, migrate, roles, settings
 
-from .support import CFG, EXAMPLE, TEST_CONFIG
+from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing
 
 
 class WhereYouWork(unittest.TestCase):
@@ -509,3 +511,707 @@ class PlugAndPlay(unittest.TestCase):
         env = (root / "deploy" / ".env.example").read_text()
         for name in ("VAULT_DIR", "TZ", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "PUID", "PGID"):
             self.assertIn(name, env)
+
+
+class SetupHarness:
+    """init.main with every step it takes stood in for, recording each step, question and printed line in order.
+
+    Folders and templates are made for real, in a temporary home, so what setup creates is pinned too.
+    """
+
+    def __init__(self, home: Path) -> None:
+        self.trace, self.home = Trace(), home
+        notes = home / "Notes"
+        self.cfg = CFG | {
+            "evidence_file": str(notes / "Evidence.md"),
+            "roles_dir": notes / "Roles",
+            "runs_dir": notes / "Runs",
+            "apps_dir": home / "Documents" / "Applications",
+            "master_cv_path": home / "Career" / "Master CV.html",
+            "claude_backend": "claude-code",
+        }
+        self.existed, self.interactive, self.systemctl = False, True, True
+        self.retired, self.was_on, self.is_on = list[str](), False, False
+        self.flat, self.problems, self.answers = list[Path](), list[str](), dict[str, bool]()
+        self.migrated, self.tracker = 0, mock.Mock(returncode=0, stderr="")
+        self.stop: SystemExit | None = None
+
+    def run(self, *options: str) -> dict[str, mock.Mock]:
+        from rolecrawl import init, roles, schedule, ui
+
+        t = self.trace
+
+        def yes(question: str, d: bool, default: bool = False) -> bool:
+            t.events.append(f"ask {question}")
+            return default if d else self.answers.get(question, default)
+
+        def run_command(command: list[str], **_: Any) -> mock.Mock:
+            t.events.append(f"call subprocess.run {' '.join(command)}")
+            return mock.Mock(returncode=self.migrated) if "migrate" in command else self.tracker
+
+        fakes = {
+            "move_renamed_folders": (init, t.fake("move_renamed_folders")),
+            "settings_file": (init, t.fake("settings_file", ({"raw": True}, self.existed))),
+            "move_saved_files": (init, t.fake("move_saved_files")),
+            "convert_role_notes": (init, t.fake("convert_role_notes")),
+            "check_tools": (init, t.fake("check_tools", list(self.problems))),
+            "check_own_files": (init, t.fake("check_own_files", [])),
+            "yes": (init, mock.Mock(side_effect=yes)),
+            "load": (settings, t.fake("settings.load", self.cfg)),
+            "interactive": (ui, t.fake("interactive", self.interactive)),
+            "flat_notes": (roles, t.fake("flat_notes", self.flat)),
+            "command": (files, mock.Mock(side_effect=lambda *a: (["rolecrawl", *a], {}))),
+            "make_dir": (files, t.fake("make_dir")),
+            "retired": (schedule, t.fake("schedule.retired", self.retired)),
+            "was_on": (schedule, t.fake("schedule.was_on", self.was_on)),
+            "is_on": (schedule, t.fake("schedule.is_on", self.is_on)),
+            "install": (schedule, t.fake("schedule.install")),
+            "retire": (schedule, t.fake("schedule.retire")),
+            "off": (schedule, t.fake("schedule.off")),
+            "python_for": (schedule, t.fake("schedule.python_for", "/usr/bin/python3")),
+            "describe": (schedule, t.fake("schedule.describe", "runs every day at 07:00")),
+            "cron_line": (schedule, t.fake("schedule.cron_line", ["0 7 * * * run", "* * * * * watch"])),
+            "config_path": (common, mock.Mock(return_value=self.home / ".config/rolecrawl/config.toml")),
+        }
+        state = self.home / ".local/state/rolecrawl"
+        folders = {
+            "DATA": self.home / ".local/share/rolecrawl",
+            "REVIEWS": self.home / ".local/share/rolecrawl/reviews",
+            "STATE": state,
+            "LOGS": state / "logs",
+            "LISTINGS": self.home / ".cache/rolecrawl/listings",
+            "CACHE": self.home / ".cache/rolecrawl",
+        }
+        with contextlib.ExitStack() as stack:
+            for name, (module, fake) in fakes.items():
+                stack.enter_context(mock.patch.object(module, name, fake))
+            for name, folder in folders.items():
+                stack.enter_context(mock.patch.object(common, name, folder))
+            stack.enter_context(mock.patch("subprocess.run", side_effect=run_command))
+            stack.enter_context(mock.patch("shutil.which", return_value="/bin/x" if self.systemctl else None))
+            stack.enter_context(mock.patch("pathlib.Path.home", return_value=self.home))
+            stack.enter_context(mock.patch.dict(os.environ, {"ROLECRAWL_PROGRAM": "rolecrawl"}))
+            stack.enter_context(mock.patch("sys.argv", ["rolecrawl init", *options]))
+            stack.enter_context(t.watching("rolecrawl.init"))
+            try:
+                init.main()
+            except SystemExit as e:
+                self.stop = e
+        return {name: fake for name, (_, fake) in fakes.items()}
+
+    def made(self) -> list[str]:
+        """Every file and folder in the home, as paths from it."""
+        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*"))
+
+
+class SetupSteps(unittest.TestCase):
+    """What ./rolecrawl init does, step by step, for each kind of setup: pinned before init.main was split."""
+
+    maxDiff = None
+
+    def setup(self, *options: str, **state: Any) -> SetupHarness:
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        s = SetupHarness(Path(tmp))
+        for k, v in state.items():
+            setattr(s, k, v)
+        s.fakes = s.run(*options)  # type: ignore[attr-defined]
+        return s
+
+    def test_setup_with_every_default_takes_each_step_in_the_same_order(self) -> None:
+        s = self.setup("--defaults")
+        self.assertIsNone(s.stop)
+        self.assertEqual(
+            s.trace.events,
+            [
+                "print rolecrawl setup",
+                *SETTINGS_STEPS,
+                "call schedule.retired",
+                "call flat_notes",
+                "call convert_role_notes",
+                *TOOLS,
+                *FOLDERS,
+                *CREATED,
+                "call subprocess.run rolecrawl tracker",
+                "print   ok Tracker views",
+                "print ",
+                "call schedule.describe",
+                "call schedule.is_on",
+                "ask Run it on a schedule, and watch the board for cards you move?",
+                *NEXT,
+            ],
+        )
+        self.assertEqual(s.made(), MADE)
+        self.assertEqual((s.home / "Notes/Evidence.md").read_text(), files.find("templates/Evidence.md").read_text())
+        fakes = s.fakes  # type: ignore[attr-defined]
+        fakes["load"].assert_called_once_with({"raw": True})
+        fakes["check_tools"].assert_called_once_with("claude-code")
+        fakes["move_renamed_folders"].assert_called_once_with(True)
+        fakes["settings_file"].assert_called_once_with(True)
+        fakes["move_saved_files"].assert_called_once_with(True)
+        fakes["convert_role_notes"].assert_called_once_with(s.cfg, True)
+        self.assertEqual(
+            [c.args[0] for c in fakes["make_dir"].call_args_list],
+            [
+                s.home / ".local/share/rolecrawl",
+                s.home / ".local/share/rolecrawl/reviews",
+                s.home / ".local/state/rolecrawl",
+                s.home / ".local/state/rolecrawl/logs",
+                s.home / ".cache/rolecrawl/listings",
+            ],
+        )
+
+    def test_an_old_schedule_that_was_on_carries_on_and_is_not_asked_about_again(self) -> None:
+        s = self.setup(
+            existed=True,
+            retired=["old.timer"],
+            was_on=True,
+            flat=[Path("a.md")],
+            answers={"Move the role notes now?": True},
+            migrated=1,
+        )
+        self.assertEqual(
+            s.trace.events,
+            [
+                *ASKING,
+                *SETTINGS_STEPS,
+                "call schedule.retired",
+                "print ",
+                "print Schedule",
+                "call schedule.was_on",
+                "call schedule.python_for",
+                "call schedule.install",
+                "call flat_notes",
+                "print ",
+                "print Role notes",
+                "print 1 role notes use the older one-file layout, which runs no longer read. They need moving",
+                "print into one folder per role (backed up first). Until then, runs stop.",
+                "ask Move the role notes now?",
+                "call subprocess.run rolecrawl migrate --apply",
+                "print   x The move stopped  see the messages above; preview it with rolecrawl migrate",
+                "call convert_role_notes",
+                *TOOLS,
+                *FOLDERS,
+                *CREATED,
+                *WHEN,
+                "print   ok Runs on a schedule  rolecrawl schedule --off stops it",
+                *NEXT,
+            ],
+        )
+        s.fakes["install"].assert_called_once_with(s.cfg, "/usr/bin/python3")  # type: ignore[attr-defined]
+
+    def test_an_old_schedule_that_was_off_is_retired_and_a_running_one_kept_when_asked(self) -> None:
+        s = self.setup(existed=True, retired=["old.timer"], is_on=True)
+        self.assertEqual(
+            s.trace.events[8:14],
+            [
+                "print ",
+                "print Schedule",
+                "call schedule.was_on",
+                "call schedule.retire",
+                "call flat_notes",
+                "call convert_role_notes",
+            ],
+        )
+        self.assertEqual(
+            s.trace.events[-len(NEXT) - 7 : -len(NEXT)],
+            [
+                *WHEN,
+                "call schedule.is_on",
+                "ask Keep running it on a schedule?",
+                "call schedule.python_for",
+                "call schedule.install",
+            ],
+        )
+
+    def test_a_running_schedule_is_turned_off_when_you_say_no(self) -> None:
+        s = self.setup(existed=True, is_on=True, answers={"Keep running it on a schedule?": False})
+        self.assertEqual(
+            s.trace.events[-len(NEXT) - 6 : -len(NEXT)],
+            [*WHEN, "call schedule.is_on", "ask Keep running it on a schedule?", "call schedule.off"],
+        )
+
+    def test_with_systemd_a_new_schedule_is_installed_when_asked(self) -> None:
+        s = self.setup(existed=True, answers={"Run it on a schedule, and watch the board for cards you move?": True})
+        self.assertEqual(
+            s.trace.events[-len(NEXT) - 7 : -len(NEXT)],
+            [
+                *WHEN,
+                "call schedule.is_on",
+                "ask Run it on a schedule, and watch the board for cards you move?",
+                "call schedule.python_for",
+                "call schedule.install",
+            ],
+        )
+
+    def test_without_systemd_setup_prints_the_lines_to_add_with_crontab(self) -> None:
+        s = self.setup(
+            existed=True,
+            systemctl=False,
+            answers={"Run it on a schedule, and watch the board for cards you move?": True},
+        )
+        self.assertNotIn("call schedule.retired", s.trace.events)
+        self.assertEqual(
+            s.trace.events[-len(NEXT) - 9 : -len(NEXT)],
+            [
+                *WHEN,
+                "ask Run it on a schedule, and watch the board for cards you move?",
+                "print No systemd here. Add these lines with crontab -e:",
+                "call schedule.python_for",
+                "call schedule.cron_line",
+                "print   0 7 * * * run",
+                "print   * * * * * watch",
+            ],
+        )
+
+    def test_problems_found_on_the_way_stop_setup_at_the_end_naming_each_one(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        for name in ("afile", "bfile"):
+            (tmp / name).write_text("a file where a folder should be")
+        s = SetupHarness(tmp)
+        s.cfg |= {"apps_dir": tmp / "afile" / "Applications", "master_cv_path": tmp / "bfile" / "Master CV.html"}
+        s.problems, s.flat = ["Claude Code"], [Path("a.md"), Path("b.md")]
+        s.run("--defaults")
+        assert s.stop is not None
+        self.assertEqual(
+            s.stop.code,
+            "Fix these first: Claude Code, the folder ~/afile/Applications, the template at ~/bfile/Master CV.html.",
+        )
+        self.assertEqual(
+            s.trace.events[6:13],
+            [
+                "call flat_notes",
+                "print ",
+                "print Role notes",
+                "print 2 role notes use the older one-file layout, which runs no longer read. They need moving",
+                "print into one folder per role (backed up first). Until then, runs stop.",
+                "print   Preview it with rolecrawl migrate, then add --apply.",
+                "call convert_role_notes",
+            ],
+        )
+        at = s.trace.events.index("print   ok ~/Notes/Runs")
+        self.assertEqual(
+            s.trace.events[at + 1 : at + 4],
+            [
+                "print   x ~/afile/Applications  cannot be created (Not a directory): check the path in config.toml",
+                "print   ok Created ~/Notes/Evidence.md  fill this in before the first run",
+                (
+                    "print   x Could not create ~/bfile/Master CV.html (File exists)  make its folder writable, "
+                    "or point the setting at a folder that is, then run rolecrawl init again"
+                ),
+            ],
+        )
+
+    def test_setup_with_no_terminal_and_no_defaults_stops_before_doing_anything(self) -> None:
+        s = self.setup(interactive=False)
+        assert s.stop is not None
+        self.assertEqual(
+            s.stop.code,
+            "There's no terminal to answer questions on. Run rolecrawl init --defaults to take every default.",
+        )
+        self.assertEqual(s.trace.events, ["call interactive"])
+        self.assertEqual(s.made(), [])
+
+    def test_tracker_views_that_fail_show_the_end_of_the_error(self) -> None:
+        s = self.setup("--defaults", tracker=mock.Mock(returncode=1, stderr="  " + "x" * 250 + "\nboom  "))
+        at = s.trace.events.index("call subprocess.run rolecrawl tracker")
+        self.assertEqual(s.trace.events[at + 1 : at + 3], [f"print   x Tracker views  {'x' * 195}", "print boom"])
+
+    def test_an_existing_setup_leaves_the_tracker_views_and_existing_files_alone(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / "Notes").mkdir()
+        (tmp / "Notes" / "Evidence.md").write_text("mine")
+        s = SetupHarness(tmp)
+        s.existed, s.cfg = True, s.cfg | {"master_cv_path": None}
+        s.run("--defaults")
+        self.assertEqual((tmp / "Notes" / "Evidence.md").read_text(), "mine")
+        self.assertNotIn("call subprocess.run rolecrawl tracker", s.trace.events)
+        self.assertEqual([e for e in s.trace.events if "Created" in e], [])
+        self.assertFalse([e for e in s.trace.events if "Master CV" in e])
+        self.assertIn(
+            "print   2. Read ~/.config/rolecrawl/config.toml once: each setting has a comment, and", s.trace.events
+        )
+
+
+SETTINGS_STEPS = ["call move_renamed_folders", "call settings_file", "call settings.load", "call move_saved_files"]
+ASKING = [
+    "call interactive",
+    "print rolecrawl setup",
+    "print   Press Enter to take the default in brackets, and Ctrl+C to stop at any time.",
+]
+TOOLS = ["print ", "print Tools", "call check_tools", "call check_own_files"]
+FOLDERS = [
+    "print ",
+    "print Folders",
+    *["call make_dir"] * 5,
+    "print   ok ~/.local/share/rolecrawl  your boards and Claude's verdicts: back this up",
+    "print   ok ~/.local/state/rolecrawl  seen adverts, fingerprints, logs",
+    "print   ok ~/.cache/rolecrawl  listings a run can fetch again",
+    "print   ok ~/Notes",
+    "print   ok ~/Notes/Roles",
+    "print   ok ~/Notes/Runs",
+    "print   ok ~/Documents/Applications",
+]
+CREATED = [
+    "print   ok Created ~/Notes/Evidence.md  fill this in before the first run",
+    "print   ok Created ~/Career/Master CV.html  fill this in before drafting an application",
+]
+WHEN = [
+    "print ",
+    "call schedule.describe",
+    "print   Runs every day at 07:00. Change the days and times in config.toml.",
+]
+NEXT = [
+    "print ",
+    "print Next",
+    "print   1. Fill in ~/Notes/Evidence.md: Claude judges every advert against it.",
+    "print   2. Fill in ~/Career/Master CV.html: each tailored CV is chosen from it.",
+    "print   3. Read ~/.config/rolecrawl/config.toml once: each setting has a comment, and",
+    "print      docs/configuration.md says more.",
+    "print   4. Try it with rolecrawl run --no-discover --limit 10, which reviews 10 adverts and",
+    "print      writes their notes.",
+    "print   5. Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under",
+    "print      Settings, Appearance.",
+    "print   6. Drag a card to Generate to have its CV and cover letter drafted. That needs the",
+    "print      board watched: rolecrawl schedule starts the daily run and the watcher, or run",
+    "print      rolecrawl watch yourself.",
+]
+MADE = [
+    "Career",
+    "Career/Master CV.html",
+    "Documents",
+    "Documents/Applications",
+    "Notes",
+    "Notes/Evidence.md",
+    "Notes/Roles",
+    "Notes/Runs",
+]
+
+
+NOTE = '---\ncompany: "{co}"\nrole: "Engineer"\nremote: "UK"\nadvert: "https://example.com/{low}"\n---\n'
+BODY = "# {co}\n\nMy notes.\n\n## Company research\n\n{co} makes rockets.\n\n## Documents\n\n- old links\n\n## Pay\n\nGood.\n"
+
+
+class OldVault:
+    """A vault with role notes in the older one-file layout, and migrate.main run on it."""
+
+    def __init__(self, tmp: str) -> None:
+        self.root = Path(tmp)
+        self.roles = self.root / "J" / "Roles"
+        self.apps = self.root / "Applications"
+        self.roles.mkdir(parents=True)
+        self.apps.mkdir()
+        self.trace = Trace()
+        self.saved: dict[str, Any] = {}
+        self.fingerprints: dict[str, Any] = {}
+        self.stop: SystemExit | None = None
+
+    def note(self, co: str, body: str = "") -> Path:
+        path = self.roles / f"{co}, Engineer.md"
+        path.write_text(NOTE.format(co=co, low=co.lower()) + body.format(co=co))
+        return path
+
+    def run(self, *options: str) -> None:
+        cfg = CFG | {"vault": str(self.root), "roles_dir": self.roles, "roles_folder": "J/Roles", "apps_dir": self.apps}
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(migrate, "config", return_value=cfg))
+            stack.enter_context(mock.patch.object(migrate, "BACKUPS", self.root / "backups"))
+            stack.enter_context(mock.patch.object(migrate, "saved_listing", side_effect=self.saved.get))
+            stack.enter_context(mock.patch.object(migrate, "load_state", return_value=self.fingerprints))
+            self.save_state = stack.enter_context(mock.patch.object(migrate, "save_state"))
+            stack.enter_context(
+                mock.patch.object(migrate, "datetime", mock.Mock(now=lambda: datetime(2026, 12, 21, 9, 30)))
+            )
+            stack.enter_context(mock.patch.object(roles, "today", return_value="2026-12-21"))
+            stack.enter_context(mock.patch.dict("os.environ", {"ROLECRAWL_PROGRAM": "rolecrawl"}))
+            stack.enter_context(mock.patch("sys.argv", ["rolecrawl migrate", *options]))
+            stack.enter_context(self.trace.watching("rolecrawl.migrate"))
+            try:
+                migrate.main()
+            except SystemExit as e:
+                self.stop = e
+
+    def files(self) -> dict[str, str]:
+        """Every file in the vault, by its path from the vault, with its text."""
+        return {str(p.relative_to(self.root)): p.read_text() for p in sorted(self.root.rglob("*")) if p.is_file()}
+
+
+class MovingRoleNotes(unittest.TestCase):
+    """What migrate prints and writes, pinned before migrate.main was split."""
+
+    maxDiff = None
+
+    def vault(self) -> OldVault:
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        return OldVault(tmp)
+
+    def test_with_every_note_in_a_folder_there_is_nothing_to_move(self) -> None:
+        v = self.vault()
+        v.run("--apply")
+        self.assertEqual(
+            v.trace.events, [f"print   ok Nothing to move  every role in {v.roles} already has its own folder"]
+        )
+        self.assertEqual(v.files(), {})
+
+    def test_a_preview_lists_each_move_and_skip_and_changes_nothing(self) -> None:
+        v = self.vault()
+        v.note("Acme", BODY)
+        (v.apps / "Acme, Engineer").mkdir()
+        v.note("Bolt")
+        (v.roles / "Bolt, Engineer - UK").mkdir()  # already there: skipped
+        (v.root / "Daily.md").write_text("[[Acme, Engineer]] and [[Bolt, Engineer]]")
+        before = v.files()
+        v.run()
+        self.assertEqual(
+            v.trace.events,
+            [
+                "print   - Acme, Engineer  ->  Roles/Acme, Engineer - UK/",
+                "print   documents folder renamed to Acme, Engineer - UK",
+                "print   ! Bolt, Engineer  skipped: already there",
+                "print ",
+                "print   ! 1 skipped  rename those notes in Obsidian so their names differ, then run this again",
+                "print ",
+                "print 1 roles to move; links to them in 1 notes to update.",
+                "print   Nothing changed. Run again with --apply to do it.",
+            ],
+        )
+        self.assertEqual(v.files(), before)
+        v.save_state.assert_not_called()
+
+    def test_applying_moves_each_note_with_its_advert_research_and_documents(self) -> None:
+        v = self.vault()
+        v.note("Acme", BODY)
+        docs = v.apps / "Acme, Engineer"
+        docs.mkdir()
+        (docs / "Job advert.md").write_text("# Old title\n\nWe build rockets.\n")
+        (docs / "Company research.md").write_text("# Acme research\n\n## Funding\n\nLots.\n")
+        (docs / "CV.pdf").write_text("pdf")
+        v.note("Bolt", BODY)
+        v.saved["https://example.com/bolt"] = listing(co="Bolt", title="Engineer", url="https://example.com/bolt")
+        v.note("Core")
+        (v.root / "Daily.md").write_text("[[Acme, Engineer]] [[Core, Engineer#Pay|pay]]")
+        v.fingerprints.update({"tracked:Acme, Engineer": {"fp": "a"}, "other": {"fp": "b"}})
+        v.run("--apply")
+        self.assertIsNone(v.stop)
+        backup = "backups/migrate-roles-2026-12-21-093000"
+        self.assertEqual(
+            v.trace.events,
+            [
+                "print   - Acme, Engineer  ->  Roles/Acme, Engineer - UK/",
+                "print   documents folder renamed to Acme, Engineer - UK",
+                "print   - Bolt, Engineer  ->  Roles/Bolt, Engineer - UK/",
+                "print   - Core, Engineer  ->  Roles/Core, Engineer - UK/",
+                "print ",
+                "print 3 roles to move; links to them in 1 notes to update.",
+                f"print   ok Backed up the Roles folder to {v.root}/{backup}",
+                "print   ok Moved Acme, Engineer - UK",
+                "print   ok Moved Bolt, Engineer - UK",
+                "print   ok Moved Core, Engineer - UK",
+                "print   ok Updated links in 1 notes",
+                "print Done. Run rolecrawl init to bring the notes up to the current layout.",
+            ],
+        )
+        self.assertEqual(v.files(), MOVED)
+        v.save_state.assert_called_once_with(
+            "fingerprints.json", {"other": {"fp": "b"}, "tracked:Acme, Engineer - UK": {"fp": "a"}}
+        )
+
+    def test_applying_leaves_a_skipped_note_where_it_is(self) -> None:
+        v = self.vault()
+        old = v.note("Bolt")
+        (v.roles / "Bolt, Engineer - UK").mkdir()
+        v.run("--apply")
+        self.assertTrue(old.exists())
+        self.assertEqual(
+            v.trace.events[-3:-1],
+            [
+                "print   ok Backed up the Roles folder to " + str(v.root / "backups/migrate-roles-2026-12-21-093000"),
+                "print   ok Updated links in 0 notes",
+            ],
+        )
+
+
+# Every file in the vault after the move above, as the code wrote them before migrate.main was split.
+MOVED: dict[str, str] = {
+    "Applications/Acme, Engineer - UK/CV.pdf": "pdf",
+    "Daily.md": "[[J/Roles/Acme, Engineer - UK/Index|Acme, Engineer]] [[J/Roles/Core, Engineer - UK/Index#Pay|pay]]",
+    "J/Roles/Acme, Engineer - UK/Ad.md": "---\n"
+    "tags:\n"
+    "  - job-advert\n"
+    "---\n"
+    "\n"
+    "# Acme: Engineer\n"
+    "\n"
+    "We build rockets.\n"
+    "\n"
+    "---\n"
+    "\n"
+    "Source: [https://example.com/acme](https://example.com/acme)\n",
+    "J/Roles/Acme, Engineer - UK/Index.md": "---\n"
+    'company: "Acme"\n'
+    'role: "Engineer"\n'
+    'remote: "UK"\n'
+    'advert: "https://example.com/acme"\n'
+    "---\n"
+    "# Acme\n"
+    "\n"
+    "My notes.\n"
+    "\n"
+    "## Pay\n"
+    "\n"
+    "Good.\n"
+    "\n"
+    "## In this folder\n"
+    "\n"
+    "- [[J/Roles/Acme, Engineer - UK/Ad|The advert, word for word]]\n"
+    "- [[J/Roles/Acme, Engineer - UK/Research|Company research]]\n"
+    "- [[J/Roles/Acme, Engineer - UK/Application Documents|Application "
+    "documents]]\n",
+    "J/Roles/Acme, Engineer - UK/Research.md": "---\n"
+    "tags:\n"
+    "  - job-research\n"
+    "---\n"
+    "\n"
+    "# Acme, Engineer - UK: company research\n"
+    "\n"
+    "## Overview\n"
+    "\n"
+    "Acme makes rockets.\n"
+    "\n"
+    "<!-- deep research -->\n"
+    "\n"
+    "## In depth\n"
+    "\n"
+    "### Funding\n"
+    "\n"
+    "Lots.\n",
+    "J/Roles/Bolt, Engineer - UK/Ad.md": "---\n"
+    'advert: "https://example.com/bolt"\n'
+    'source: "ashby"\n'
+    "copied: 2026-12-21\n"
+    "tags:\n"
+    "  - job-advert\n"
+    "---\n"
+    "\n"
+    "# Bolt: Engineer\n"
+    "\n"
+    "We use React and TypeScript. Fully remote within the UK.\n",
+    "J/Roles/Bolt, Engineer - UK/Index.md": "---\n"
+    'company: "Bolt"\n'
+    'role: "Engineer"\n'
+    'remote: "UK"\n'
+    'advert: "https://example.com/bolt"\n'
+    "---\n"
+    "# Bolt\n"
+    "\n"
+    "My notes.\n"
+    "\n"
+    "## Pay\n"
+    "\n"
+    "Good.\n"
+    "\n"
+    "## In this folder\n"
+    "\n"
+    "- [[J/Roles/Bolt, Engineer - UK/Ad|The advert, word for word]]\n"
+    "- [[J/Roles/Bolt, Engineer - UK/Research|Company research]]\n"
+    "- [[J/Roles/Bolt, Engineer - UK/Application Documents|Application "
+    "documents]]\n",
+    "J/Roles/Bolt, Engineer - UK/Research.md": "---\n"
+    "tags:\n"
+    "  - job-research\n"
+    "---\n"
+    "\n"
+    "# Bolt, Engineer - UK: company research\n"
+    "\n"
+    "## Overview\n"
+    "\n"
+    "Bolt makes rockets.\n",
+    "J/Roles/Core, Engineer - UK/Ad.md": "---\n"
+    "tags:\n"
+    "  - job-advert\n"
+    "---\n"
+    "\n"
+    "# Core: Engineer\n"
+    "\n"
+    "No copy of the advert was saved. Source: "
+    "[https://example.com/core](https://example.com/core)\n",
+    "J/Roles/Core, Engineer - UK/Index.md": "---\n"
+    'company: "Core"\n'
+    'role: "Engineer"\n'
+    'remote: "UK"\n'
+    'advert: "https://example.com/core"\n'
+    "---\n"
+    "\n"
+    "\n"
+    "## In this folder\n"
+    "\n"
+    "- [[J/Roles/Core, Engineer - UK/Ad|The advert, word for word]]\n"
+    "- [[J/Roles/Core, Engineer - UK/Research|Company research]]\n"
+    "- [[J/Roles/Core, Engineer - UK/Application Documents|Application "
+    "documents]]\n",
+    "J/Roles/Core, Engineer - UK/Research.md": "---\n"
+    "tags:\n"
+    "  - job-research\n"
+    "---\n"
+    "\n"
+    "# Core, Engineer - UK: company research\n",
+    "backups/migrate-roles-2026-12-21-093000/Documents/Acme, Engineer/Company research.md": "# Acme research\n"
+    "\n"
+    "## Funding\n"
+    "\n"
+    "Lots.\n",
+    "backups/migrate-roles-2026-12-21-093000/Documents/Acme, Engineer/Job advert.md": "# Old title\n"
+    "\n"
+    "We build rockets.\n",
+    "backups/migrate-roles-2026-12-21-093000/Roles/Acme, Engineer.md": "---\n"
+    'company: "Acme"\n'
+    'role: "Engineer"\n'
+    'remote: "UK"\n'
+    'advert: "https://example.com/acme"\n'
+    "---\n"
+    "# Acme\n"
+    "\n"
+    "My notes.\n"
+    "\n"
+    "## Company research\n"
+    "\n"
+    "Acme makes rockets.\n"
+    "\n"
+    "## Documents\n"
+    "\n"
+    "- old links\n"
+    "\n"
+    "## Pay\n"
+    "\n"
+    "Good.\n",
+    "backups/migrate-roles-2026-12-21-093000/Roles/Bolt, Engineer.md": "---\n"
+    'company: "Bolt"\n'
+    'role: "Engineer"\n'
+    'remote: "UK"\n'
+    'advert: "https://example.com/bolt"\n'
+    "---\n"
+    "# Bolt\n"
+    "\n"
+    "My notes.\n"
+    "\n"
+    "## Company research\n"
+    "\n"
+    "Bolt makes rockets.\n"
+    "\n"
+    "## Documents\n"
+    "\n"
+    "- old links\n"
+    "\n"
+    "## Pay\n"
+    "\n"
+    "Good.\n",
+    "backups/migrate-roles-2026-12-21-093000/Roles/Core, Engineer.md": "---\n"
+    'company: "Core"\n'
+    'role: "Engineer"\n'
+    'remote: "UK"\n'
+    'advert: "https://example.com/core"\n'
+    "---\n",
+}

@@ -259,11 +259,15 @@ def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
     listed = "\n".join(f"{i}. {w}" for i, w in enumerate(wants, 1))
     prompt = f"<wants>\n{listed}\n</wants>\n\n<letter>\n" + "\n\n".join(paragraphs) + "\n</letter>\n\nReturn the JSON."
     found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, model=cfg["review_model"])
-    bad = [
-        f'Cover letter: doesn\'t answer something they want most: "{want}"'
-        for want, item in zip(wants, found.get("items") or [], strict=False)
-        if item.get("answered") == "No"
-    ]
+    items = found.get("items") or []
+    bad = []
+    for i, want in enumerate(wants):
+        # Read by position, as the wants were numbered. One the reading leaves out isn't known to be answered.
+        answered = items[i].get("answered") if i < len(items) else None
+        if answered is None:
+            bad.append(f'Cover letter: the check didn\'t say whether it answers something they want most: "{want}"')
+        elif answered == "No":
+            bad.append(f'Cover letter: doesn\'t answer something they want most: "{want}"')
     if found.get("specific") is False:
         bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
     return bad

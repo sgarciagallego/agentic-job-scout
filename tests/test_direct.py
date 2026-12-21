@@ -160,3 +160,63 @@ class DirectPostings(unittest.TestCase):
         with mock.patch.object(collect, "get", side_effect=lambda u, **_: pages.get(u)):
             jobs = collect.careers_page("https://acme.test/careers", "Acme")
         self.assertEqual([(j["co"], j["url"]) for j in jobs], [("Acme", "https://acme.test/jobs/frontend-engineer")])
+
+
+class StatusChecks(unittest.TestCase):
+    """direct.status asks as politely as common.get: robots.txt, the site's gap, and a 429 waited out once."""
+
+    def setUp(self) -> None:
+        from rolecrawl import common
+
+        common._robots.clear()
+        common._next_slot.clear()
+        self.addCleanup(common._robots.clear)
+        self.addCleanup(common._next_slot.clear)
+
+    @staticmethod
+    def answer(status: int) -> Any:
+        from unittest import mock
+
+        resp = mock.MagicMock()
+        resp.__enter__.return_value = resp
+        resp.status = status
+        return resp
+
+    @staticmethod
+    def busy(wait: str) -> Exception:
+        import urllib.error
+
+        return urllib.error.HTTPError("https://busy.example/x", 429, "Too Many Requests", {"Retry-After": wait}, None)  # type: ignore[arg-type]
+
+    def test_checks_on_one_site_are_spaced_by_its_crawl_delay(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common, direct
+
+        common._robots["https://slow.example"] = (None, 1.0)
+        with (
+            mock.patch.object(direct._opener, "open", return_value=self.answer(200)),
+            mock.patch("time.sleep") as slept,
+        ):
+            direct.status("https://slow.example/a")
+            direct.status("https://slow.example/b")
+        self.assertGreaterEqual(slept.call_args.args[0], 0.9)
+
+    def test_too_many_requests_waits_as_asked_once_then_checks_again(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common, direct
+
+        common._robots["https://busy.example"] = (None, 0.0)
+        with (
+            mock.patch.object(direct._opener, "open", side_effect=[self.busy("2"), self.answer(200)]),
+            mock.patch("time.sleep") as slept,
+        ):
+            self.assertEqual(direct.status("https://busy.example/x"), 200)
+        self.assertIn(mock.call(2), slept.call_args_list)
+        with (
+            mock.patch.object(direct._opener, "open", side_effect=[self.busy("1"), self.busy("1")]) as asked,
+            mock.patch("time.sleep"),
+        ):
+            self.assertEqual(direct.status("https://busy.example/x"), 429)  # a second refusal: left for next time
+        self.assertEqual(asked.call_count, 2)

@@ -270,3 +270,19 @@ class EditableFiles(unittest.TestCase):
             moved = files.read_toml(new)
             self.assertNotIn("_about", moved)
             self.assertEqual(moved["applicant_name"], good["applicant_name"])
+
+
+class ReadingToml(unittest.TestCase):
+    def test_a_file_that_is_not_utf_8_stops_naming_the_file(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from rolecrawl import files
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_bytes('name = "Zo\u00eb"\n'.encode("latin-1"))
+            with self.assertRaises(SystemExit) as stop:
+                files.read_toml(path)
+        self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
+        self.assertIn("UTF-8", str(stop.exception.code))

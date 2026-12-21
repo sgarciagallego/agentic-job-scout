@@ -432,3 +432,20 @@ class DocumentLinks(unittest.TestCase):
             section,
             "- [Alex Example - Acme.pdf](<http://server:8085/Acme%2C%20Frontend%20Engineer%20%28UK%29/Alex%20Example%20-%20Acme.pdf>)",
         )
+
+
+class CoverageCheck(unittest.TestCase):
+    """The separate reading of a letter against the top things the employer wants."""
+
+    def test_a_want_the_reading_leaves_out_fails_the_letter_instead_of_passing_unread(self) -> None:
+        found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", return_value=found):
+            bad = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
+        self.assertEqual(len(bad), 2, bad)
+        self.assertIn('"Lead a migration"', bad[0])
+        self.assertIn('"Improve onboarding"', bad[1])
+
+    def test_every_want_answered_passes(self) -> None:
+        found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", return_value=found):
+            self.assertEqual(draft.coverage(CFG, ["One", "Two"], ["Hi."]), [])

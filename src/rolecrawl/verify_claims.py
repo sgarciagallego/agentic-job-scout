@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, roles, ui
-from .common import config
+from .common import config, read_evidence
 from .settings import rule_regex
 
 _cfg = config()
@@ -65,7 +65,7 @@ def text_of(path: Path) -> list[str]:
 
 def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
-    ev = EVIDENCE.read_text()
+    ev = read_evidence(EVIDENCE)
     supported = ev.split("## Known gaps")[0]
     master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
     # Your own words in config.toml count as evidence too: an interest or value may name a tool or a number.

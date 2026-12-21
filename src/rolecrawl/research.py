@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, llm, places, roles, ui
-from .common import Config, config
+from .common import Config, config, read_evidence
 from .liveness import frontmatter, set_field
 
 LIGHT_SCHEMA = {
@@ -235,7 +235,7 @@ def deep(name: str) -> Path:
     url = frontmatter(index, "advert")
     if not advert and not url:
         raise SystemExit(f"No saved advert or advert link for {folder.name}")
-    evidence = Path(cfg["evidence_file"]).read_text()
+    evidence = read_evidence(Path(cfg["evidence_file"]))
     prompt = (
         f"<about_you>\n{about_you(cfg)}\n</about_you>\n\n"
         f"<evidence>\n{evidence}\n</evidence>\n\n{as_data('advert', f'URL: {url}\n\n{advert[:16000]}')}\n\n"

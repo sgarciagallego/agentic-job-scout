@@ -113,8 +113,70 @@ For a source not listed here, look for a readable form before falling back to HT
 | Greenhouse, job board API | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/job-board.html> | 2026-12-21 |
 | Obsidian help, Bases syntax | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Bases%20syntax.md>, and the same repository for other pages | <https://help.obsidian.md/bases/syntax> | 2026-12-21 |
 
+## Naming
+
+What other tools call an action or a thing, read for [decision 0009](decisions/0009-one-vocabulary.md). clig.dev and GOV.UK's A to Z style guide are under Writing and documentation.
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| PowerShell, approved verbs | <https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/docs-conceptual/developer/cmdlet/approved-verbs-for-windows-powershell-commands.md> | <https://learn.microsoft.com/en-us/powershell/scripting/developer/cmdlet/approved-verbs-for-windows-powershell-commands> | 2026-12-21 |
+| GNU coding standards, table of long options | None found: HTML only | <https://www.gnu.org/prep/standards/html_node/Option-Table.html> | 2026-12-21 |
+| GNU coding standards, command-line interfaces | None found: HTML only | <https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html> | 2026-12-21 |
+| Heroku, CLI style guide | None found: HTML only | <https://devcenter.heroku.com/articles/cli-style-guide> | 2026-12-21 |
+| POSIX, utility conventions | None found: HTML only | <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap12.html> | 2026-12-21 |
+| git, commands, `git add`, `git restore`, `git archive` and `git maintenance` | None found: HTML only | <https://git-scm.com/docs/git>, <https://git-scm.com/docs/git-add>, <https://git-scm.com/docs/git-maintenance> | 2026-12-21 |
+| OpenSSL, `genrsa` | <https://raw.githubusercontent.com/openssl/openssl/master/doc/man1/openssl-genrsa.pod.in> | <https://docs.openssl.org/master/man1/openssl-genrsa/> | 2026-12-21 |
+| Rails, the command line (`rails generate`) | <https://raw.githubusercontent.com/rails/rails/main/guides/source/command_line.md> | <https://guides.rubyonrails.org/command_line.html> | 2026-12-21 |
+| Alembic, tutorial (`alembic upgrade`) | <https://raw.githubusercontent.com/sqlalchemy/alembic/main/docs/build/tutorial.rst> | <https://alembic.sqlalchemy.org/en/latest/tutorial.html> | 2026-12-21 |
+| cargo-watch | <https://raw.githubusercontent.com/watchexec/cargo-watch/main/README.md> | <https://github.com/watchexec/cargo-watch> | 2026-12-21 |
+| Flutter CLI (`flutter doctor`) | None found: HTML only | <https://docs.flutter.dev/reference/flutter-cli> | 2026-12-21 |
+| systemd timers, crontab and watch(1) | None found: HTML only | <https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html>, <https://man7.org/linux/man-pages/man1/crontab.1p.html>, <https://man7.org/linux/man-pages/man1/watch.1.html> | 2026-12-21 |
+| GitHub CLI manual (`gh repo archive`, `gh issue close`, `gh pr create`, `gh pr ready`, `gh run watch`) | None found: HTML only | <https://cli.github.com/manual/gh> | 2026-12-21 |
+| Docker CLI, container commands | <https://raw.githubusercontent.com/docker/cli/master/docs/reference/commandline/container.md> | <https://docs.docker.com/reference/cli/docker/> | 2026-12-21 |
+| Docker Compose, `up` and `watch` | <https://raw.githubusercontent.com/docker/compose/main/docs/reference/compose_watch.md> | <https://docs.docker.com/reference/cli/docker/compose/watch/> | 2026-12-21 |
+| Docker Desktop, containers | <https://raw.githubusercontent.com/docker/docs/main/content/manuals/desktop/use-desktop/container.md> | <https://docs.docker.com/desktop/use-desktop/container/> | 2026-12-21 |
+| kubectl reference (`get --watch`, `apply --dry-run`, `create cronjob`) | None found: HTML only | <https://kubernetes.io/docs/reference/kubectl/> | 2026-12-21 |
+| npm CLI commands (`init`, `run`, `doctor`, `dry-run`) | None found: HTML only | <https://docs.npmjs.com/cli/v10/commands> | 2026-12-21 |
+| Cargo commands (`add`, `check`, `run`, `init`) | None found: HTML only | <https://doc.rust-lang.org/cargo/commands/index.html> | 2026-12-21 |
+| Homebrew manpage | <https://raw.githubusercontent.com/Homebrew/brew/master/docs/Manpage.md> | <https://docs.brew.sh/Manpage> | 2026-12-21 |
+| systemctl | None found: HTML only | <https://www.freedesktop.org/software/systemd/man/latest/systemctl.html> | 2026-12-21 |
+| Terraform CLI commands | None found: HTML only | <https://developer.hashicorp.com/terraform/cli/commands> | 2026-12-21 |
+| apt-get | None found: HTML only | <https://manpages.debian.org/bookworm/apt/apt-get.8.en.html> | 2026-12-21 |
+| dnf5 | None found: HTML only | <https://dnf5.readthedocs.io/en/latest/dnf5.8.html> | 2026-12-21 |
+| Helm, `install` | None found: the raw file in helm-www answered 404 | <https://helm.sh/docs/helm/helm_install/> | 2026-12-21 |
+| Ansible, check mode | None found: HTML only | <https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_checkmode.html> | 2026-12-21 |
+| Angular, `ng generate` | None found: the raw file in angular-cli answered 404 | <https://angular.dev/cli/generate> | 2026-12-21 |
+| Rails, migrations | <https://raw.githubusercontent.com/rails/rails/main/guides/source/active_record_migrations.md> | <https://guides.rubyonrails.org/active_record_migrations.html> | 2026-12-21 |
+| Django, `migrate` | <https://raw.githubusercontent.com/django/django/main/docs/ref/django-admin.txt> | <https://docs.djangoproject.com/en/stable/ref/django-admin/> | 2026-12-21 |
+| GitHub Docs, archiving a repository; creating and closing an issue; a pull request's stage | <https://docs.github.com/api/article/body?pathname=/en/repositories/archiving-a-github-repository/archiving-repositories>, and the same form for each page | <https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories> | 2026-12-21 |
+| AWS, launching an instance and `run-instances` | None found: the raw file in awsdocs answered 404 | <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-launch-instance-wizard.html>, <https://docs.aws.amazon.com/cli/latest/reference/ec2/run-instances.html> | 2026-12-21 |
+| Google Cloud, creating an instance and `gcloud compute instances create` | None found: HTML only | <https://cloud.google.com/compute/docs/instances/create-start-instance>, <https://cloud.google.com/sdk/gcloud/reference/compute/instances/create> | 2026-12-21 |
+| GitHub Projects, built-in automations, layouts and archiving items | <https://docs.github.com/api/article/body?pathname=/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations>, and the same form for each page | <https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations> | 2026-12-21 |
+| Jira, workflows, statuses and transitions | None found: HTML only | <https://confluence.atlassian.com/adminjiraserver0819/working-with-workflows-1085206867.html>, <https://support.atlassian.com/jira-software-cloud/docs/transition-an-issue/> | 2026-12-21 |
+| Trello, automations | None found: HTML only | <https://support.atlassian.com/trello/docs/create-and-manage-automations> | 2026-12-21 |
+| The Kanban Guide | None found: HTML only | <https://kanbanguides.org/english/> | 2026-12-21 |
+| Huntr, the job board and the Chrome extension | None found: HTML only | <https://help.huntr.co/en/articles/13413245-the-job-board>, <https://help.huntr.co/en/articles/9859408-the-huntr-chrome-extension> | 2026-12-21 |
+| Simplify, using the job tracker | None found: HTML only | <https://help.simplify.jobs/en/articles/2140179-using-the-job-tracker> | 2026-12-21 |
+| Careerflow, job tracker columns | None found: HTML only | <https://help.careerflow.ai/en/articles/11188383-adding-a-custom-column-on-the-job-tracker> | 2026-12-21 |
+| LinkedIn and Indeed, saved jobs | None found: HTML only | <https://www.linkedin.com/help/linkedin/answer/a513247>, <https://www.indeed.com/help/job-seekers/articles/14087165677837-my-jobs-saving-a-job> | 2026-12-21 |
+| Greenhouse, Harvest API (application statuses and actions) | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/harvest.html> | 2026-12-21 |
+| Lever, developer documentation (stages, archiving) | Not looked for: the ordinary page was read | <https://hire.lever.co/developer/documentation> | 2026-12-21 |
+| Workable, pipeline stages | None found: HTML only | <https://help.workable.com/hc/en-us/articles/115011967408> | 2026-12-21 |
+| schema.org, JobPosting | None found: HTML only | <https://schema.org/JobPosting> | 2026-12-21 |
+| Google Search, job posting structured data | None found: HTML only | <https://developers.google.com/search/docs/appearance/structured-data/job-posting> | 2026-12-21 |
+| GOV.UK, managing vacancies and applicants; advertise a job | None found: HTML only | <https://www.gov.uk/guidance/managing-vacancies-and-applicants>, <https://www.gov.uk/advertise-job> | 2026-12-21 |
+| Reed and Totaljobs, recruiter pages | None found: HTML only | <https://reed.co.uk/recruiter/why>, <https://www.totaljobs.com/recruiters> | 2026-12-21 |
+| GOV.UK Design System, button, checkboxes, tag, task list, complete multiple tasks | <https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md>, and `components/button`, `components/checkboxes`, `components/task-list`, `patterns/complete-multiple-tasks` | <https://design-system.service.gov.uk/components/tag/> | 2026-12-21 |
+| Apple Human Interface Guidelines, buttons and toggles | <https://developer.apple.com/tutorials/data/design/human-interface-guidelines/buttons.json>, and `toggles.json` | <https://developer.apple.com/design/human-interface-guidelines/buttons> | 2026-12-21 |
+| Material 3 buttons, as Android publishes them (m3.material.io renders only in JavaScript) | None found: `m3.material.io/llms.txt` answered 404 | <https://developer.android.com/design/ui/tv/guides/components/buttons> | 2026-12-21 |
+| Microsoft Writing Style Guide (capitalisation, check box, add, restore) | <https://raw.githubusercontent.com/MicrosoftDocs/microsoft-style-guide/main/styleguide/capitalization.md>, and the same repository for the word list | <https://learn.microsoft.com/en-us/style-guide/capitalization> | 2026-12-21 |
+| Microsoft, Windows app buttons and check boxes | None found: HTML only | <https://learn.microsoft.com/en-us/windows/apps/design/controls/buttons>, <https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox> | 2026-12-21 |
+| Atlassian Design System, lozenge, button, language and grammar | None found: HTML only | <https://atlassian.design/components/lozenge/usage>, <https://atlassian.design/components/button/usage>, <https://atlassian.design/foundations/content/language-and-grammar> | 2026-12-21 |
+
 ## Not yet found in a readable form
 
 | Source | Where it was looked for |
 |---|---|
 | SLSA | `slsa.dev/llms.txt` and the raw spec in `slsa-framework/slsa` both answered 404. No checklist cites it yet |
+| Teal, job tracker | Every page answered 403 or 404, so its stage names in decision 0009 are from search snippets and unverified |
+| Material Design 3 (m3.material.io) | Renders only in JavaScript, and `llms.txt` answered 404. Android's pages stand in |

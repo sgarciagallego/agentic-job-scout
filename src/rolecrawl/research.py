@@ -23,12 +23,11 @@ on both backends, because their terms ban automated collection (see llm.py).
 
 from __future__ import annotations
 
-import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, places, roles
+from . import files, llm, places, roles, ui
 from .common import Config, config
 from .liveness import frontmatter, set_field
 
@@ -200,8 +199,7 @@ def find_role(cfg: Config, name: str) -> Path:
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if exact or len(hits) == 1:
         return (exact or hits)[0]
-    found = ", ".join(d.name for d in hits) or "none"
-    raise SystemExit(f"{name}: matches {len(hits)} roles in {cfg['roles_dir']}: {found}")
+    raise ui.no_match(name, hits, cfg["roles_dir"])
 
 
 def deep(name: str) -> Path:
@@ -254,9 +252,9 @@ def write_if_changed(path: Path, text: str) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(
-        description="Research a role in depth before an application: its Company and Application notes.",
-        epilog='example: ./rolecrawl research "Acme"',
+    ap = ui.parser(
+        "Research a role in depth before an application: its Company and Application notes.",
+        ['./rolecrawl research "Acme"'],
     )
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
     print(deep(ap.parse_args().role))

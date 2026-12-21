@@ -20,7 +20,6 @@ ats-scrapers (MIT). Only board addresses are used.
 
 from __future__ import annotations
 
-import argparse
 import json
 import logging
 import os
@@ -32,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
+from . import ui
 from .collect import SourceDownError, board, title_ok, workday_search
 from .common import Config, add_companies, config, get_json, load_companies, load_state, save_state, setup_logging
 from .gate import Rules
@@ -113,7 +113,7 @@ def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]] | None:
 
 def main() -> None:
     setup_logging()
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = ui.parser(__doc__.split("\n\n")[0], ["./rolecrawl discover --dry-run", "./rolecrawl discover"])
     parser.add_argument("--dry-run", action="store_true", help="report what would be added, change nothing")
     dry = parser.parse_args().dry_run
     cfg, t0 = config(), time.time()

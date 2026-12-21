@@ -2,47 +2,47 @@
 
 Each stage in detail. For setup and daily use, see the [README](../README.md).
 
-## 0. Discover (`discover.py`)
+## 0. Discover
 
-At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each board's titles and locations only. Any company with a role your title and location rules would keep is added to your own list, `companies.json` in `~/.local/share/rolecrawl/`, and collection starts as soon as the sweep ends, so the same run reads the new boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
+At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. Any company with a role your title and location rules would keep is added to your own list, `companies.json` in `~/.local/share/rolecrawl/`, and collection starts as soon as the sweep ends, so the same run reads the new job boards in full. Its log is `runs/discover.log`. A failed sweep never stops the run.
 
 - It uses modest concurrency, because these are shared public APIs, and stops after 40 minutes.
-- Boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
-- Boards that don't answer are skipped for a week (`registry_status.json`, in your state folder).
+- Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
+- Job boards that don't answer are skipped for a week (`registry_status.json`, in your state folder).
 - The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
 
-## 1. Collect (`collect.py`)
+## 1. Collect
 
-Pulls every listing from:
+Pulls every advert from:
 
-- **The company job boards on your list** (1,313 to start, more as discovery finds them): Greenhouse (with pay ranges), Ashby, Lever (including EU boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy, and Workday (searched for your `search_terms`, because Workday boards can't be listed in full).
-- **The board of every role in your tracker,** so closed roles can be spotted.
+- **The company job boards on your list** (1,313 to start, more as discovery finds them): Greenhouse (with pay ranges), Ashby, Lever (including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy, and Workday (searched for your `search_terms`, because Workday job boards can't be listed in full).
+- **The job board of every role in your tracker,** so closed roles can be spotted.
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it.
-- **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google, on the page itself and on up to 30 job pages it links to.
+- **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google, on the page itself and on up to 30 job pages it links to.
 
-### Direct postings first (`direct.py`)
+### The employer's own advert first
 
-Applying on the employer's own careers page tends to get more replies than applying through a job board. So after the gate, each listing found on a board or feed is checked:
+Applying on the employer's own careers page tends to get more replies than applying through a job board. So after the gate, each advert found on a job feed or another job board is checked:
 
-1. If the board already links to the employer's ATS, that link is kept.
-2. Otherwise the company's board is looked for on Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob, using slugs guessed from its name. If the same role is there, the listing switches to that posting and its advert.
-3. A board where the role was found is added to your `companies.json`, so the company's later roles come direct.
-4. A role with no direct posting keeps the board link. Its note says so, and the run note lists it under "Only on job boards". Companies with no direct posting aren't looked up again for a week (`direct_misses.json`).
+1. If the job board already links to the employer's ATS, that link is kept.
+2. Otherwise the company's own job board is looked for on Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob, using slugs guessed from its name. If the same role is there, the advert switches to the employer's own and its advert.
+3. A job board where the role was found is added to your `companies.json`, so the company's later roles come direct.
+4. A role with no advert on the employer's own job board keeps the job board's link. Its note says so, and the run note lists it under "Only on job boards". Companies with no advert of their own aren't looked up again for a week (`direct_misses.json`).
 
 ### Coverage: what the pipeline can't see
 
 No crawler sees every job, so the run note's **Coverage** section measures the gap instead of hiding it:
 
-- **Coverage share:** of the roles that passed the rules, how many were on an employer's board the pipeline reads, either found there or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline can't look.
-- **Only seen on job boards (last 30 days):** each board-only company, with how many days it's been seen and its latest role (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
-- **Platforms the pipeline can't read yet:** each new board-only company is checked against Join and Jobvite, which can be read for whether a company has an account. A platform that keeps coming up is the next reader to write. Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they can't be detected this way.
+- **Coverage share:** of the roles that passed the rules, how many were on an employer's job board the pipeline reads, either found there or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline can't look.
+- **Only seen on job boards (last 30 days):** each company seen only on job boards, with how many days it's been seen and its latest role (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
+- **Platforms the pipeline can't read yet:** each new company seen only on job boards is checked against Join and Jobvite, which can be read for whether a company has an account. A platform that keeps coming up is the next reader to write. Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they can't be detected this way.
 - **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle (micro1's is one).
 
-Boards can't say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Text hidden in an advert (invisible styles, zero-width characters) is removed so it can't steer the review.
+Job boards can't say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Text hidden in an advert (invisible styles, zero-width characters) is removed so it can't steer the review.
 
-## 2. Gate (`gate.py`)
+## 2. Gate
 
-Rules only, no AI, so it's cheap and repeatable. A listing is dropped for the first rule it breaks:
+Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the first rule it breaks:
 
 1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" isn't dropped for "platform".
 2. **Within reach:** if you'd take hybrid or on-site work (`work_setup`) and the location names one of your `commutable` places, the role skips the remote rules that follow. A location marked "Hybrid" or "On-site" must be a kind you picked. A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**. If you didn't pick remote, every other role is dropped as **not in reach**.
@@ -59,7 +59,7 @@ Missing information is never a reason to drop: no salary or a short advert passe
 
 It also skips anything already reviewed (unless the advert has changed since) or already in the tracker, and records every drop in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, then newest first. Adverts open for over 180 days go last.
 
-## 3. Review (`review.py`)
+## 3. Review
 
 Claude Sonnet reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` a day. It runs with no tools and treats the advert as data. By default it goes through your Claude Code login (`claude -p`); with `claude_backend` set to `api` it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `llm.py`). It answers two separate questions.
 
@@ -97,11 +97,11 @@ An advert that says nothing about countries is "Unclear", never "Worldwide".
 
 Claude also rates how well the employer matches your `personal_values` (a tiebreaker only), gives where the work is done and any closing date, names the gaps, says how confident it is, and says what would change its mind.
 
-## 4. Pay (`pay.py`)
+## 4. Pay
 
 In order: the advertised pay; the same company's other adverts that state pay; and, where published salary data covers your country and currency, the market rate for that kind of role. So far that is the UK in pounds, from ITJobsWatch (permanent adverts, last six months, by the title and its seniority). `data/market-pay.toml` lists which of its pages fits which titles, for some twenty kinds of role, and you can add your own ([customising](customising.md)). A page built from fewer than 20 salaries is left out, and anywhere else a role with no pay data stays "Unknown". Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply" in the note. The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
 
-## 5. Publish (`publish.py`, `research.py`)
+## 5. Publish
 
 Each new eligible role at or above `tracker_min_fit` is researched first. The research looks for where the employer hires, on its own careers page and on the same role elsewhere, because that is often where "US only" is written. A role it finds closed to your country is left out and listed in the run note with the finding.
 
@@ -143,28 +143,7 @@ The tailored CV and cover letter are saved in the role's own folder, beside its 
 
 Both copy the Roles folder to `backups/` in your data folder first. `./rolecrawl init` keeps anything you wrote in an `Index` under "My notes", and every other command stops until the conversion is done. It can't rate `values` for roles reviewed before the rating existed, so those stay empty.
 
-## Role properties
-
-Every `Index` note has the same properties in the same order, so the tracker can sort and filter them. The list lives in `PROPERTIES` in `publish.py`.
-
-| Group | Property | Values |
-|---|---|---|
-| The role | `company`, `role`, `advert`, `source` | The company's own name (from Claude's review), the advert's title and link, and the job board |
-| Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
-| | `employment` | Permanent full-time or Not stated |
-| Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
-| | `pay_basis` | Advertised, Company's other adverts, Reported salaries, Market rate or Unknown |
-| | `pay_advertised` | The advert's own wording, or empty |
-| Fit | `skills`, `values`, `confidence` | High, Medium or Low |
-| | `years_asked`, `needs_check`, `research` | A number, and two checkboxes. `research` is ticked once the role has been researched in depth |
-| Progress | `status`, `listing` | The board's column, and Open or Closed |
-| | `found`, `posted`, `closes`, `applied`, `advert_changed` | Dates. `closes` is the closing date, when the advert or its job board gives one |
-| Follow-up | `follow_up`, `contact`, `referral`, `why_not` | A date, text, a checkbox and text |
-| | `tags` | `job-role` |
-
-`values` rates how well the employer matches your `personal_values`. The review rates it from the advert, and the light research, which has read the company's own pages, replaces that rating when it finds enough to say.
-
-## The board (`tracker.py`)
+## The board
 
 The Pipeline view is a board with a column per status. A card shows only what decides your next move:
 
@@ -180,16 +159,16 @@ The Pipeline view is a board with a column per status. A card shows only what de
 
 Obsidian prints each field's name above its value on a card, and a dash where there is none. "Needs a look" and "Advert changed" are in the table views, under "To check".
 
-## Edited adverts (`changes.py`)
+## Edited adverts
 
-Boards can't say what changed, and their posting dates reset when a job is reposted, so the pipeline stores a fingerprint of each advert it reviews: title, location, pay and text, in `fingerprints.json`, in your state folder.
+Job boards can't say what changed, and their dates reset when a job is reposted, so the pipeline stores a fingerprint of each advert it reviews: title, location, pay and text, in `fingerprints.json`, in your state folder.
 
 - **A reviewed advert that changes** goes back to Claude. If it now fits, its note says "Advert edited".
 - **A tracked role whose advert changes** gets an `advert_changed` date and a purple "Advert changed" pill, and the run note lists it. Reread the advert before applying.
 
 The same advert can appear more than once in a run with slightly different text, so it only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed.
 
-## Company research (`research.py`)
+## Company research
 
 - **Light (automatic):** each role a run adds gets its `Company` note: mission, values, culture, benefits, what employees say on Hacker News, Reddit and blogs, certifications such as B Corp (checked against the B Lab directory), news from the last year, red flags and where the employer hires. Every point has a source. It also rates the employer against your `personal_values`. Up to `max_research_per_run` roles a day, within `research_minutes`. The research runs before the notes are saved, so each one is written once: a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
 - **Deep (before drafting):** `./rolecrawl research "<Company>"` rewrites the role's `Company` note in more depth and fills its `Application` note:
@@ -209,13 +188,13 @@ The same advert can appear more than once in a run with slightly different text,
 
 Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are blocked, because their terms ban bots: on the API both tools refuse them, and in Claude Code page fetching refuses them and their subdomains (its search can't be filtered, so one may appear in results but can't be read). Research can be wrong: check anything you'll rely on.
 
-## The watcher (`watch.py`)
+## The watcher
 
 `./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note, and the watcher reads every `Index` note's status every two seconds:
 
 | Status it finds | What it does |
 |---|---|
-| Generate | Sets Drafting, then drafts the role ([Drafting](#drafting-draftpy)). Up to `draft_workers` roles at once |
+| Generate | Sets Drafting, then drafts the role ([Drafting](#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, so a slip can be dragged back, moves the role's folder to `Archive/`, beside `Roles/`. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
@@ -233,7 +212,7 @@ Archived roles are off the board because the tracker only reads `Roles/`. They a
 
 On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service that starts when you log in and starts again if it stops with an error. With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`, for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Don't use `--runs` and `./rolecrawl schedule` on the same machine.
 
-## Drafting (`draft.py`)
+## Drafting
 
 See [docs/applications.md](applications.md) for the steps and what goes in a letter. How it's built:
 
@@ -243,7 +222,7 @@ See [docs/applications.md](applications.md) for the steps and what goes in a let
 - **Checked by a separate reading.** After the usual checks, a second request, which didn't write the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again.
 - **PDFs** are printed by headless Chromium (`render.py`). Values in `secrets_file` are filled in on the way, in a private temporary copy.
 
-## Spend (`llm.py`)
+## Spend
 
 On the `api` backend every answer's token counts are priced from `data/models.toml` and added to `usage.json`, in your state folder, by month. Two things stop a run cleanly instead of failing one advert at a time:
 
@@ -256,14 +235,14 @@ A run stopped this way before any role is added remembers nothing as seen, so th
 
 The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([docs/customising.md](customising.md)).
 
-## Alerts (`notify.py`)
+## Alerts
 
 You hear about something once, when it needs you, and never once for each advert or card:
 
 | What happened | Alert | What the pipeline does |
 |---|---|---|
 | A run stopped (no network, settings to fix, Claude can't be reached) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
-| A draft failed its checks after three attempts, or couldn't be finished | "A draft needs you", with the first failure | The card moves to Draft failed; the role's `Application` note has the rest |
+| A draft still failed its checks after being written three times, or couldn't be finished | "A draft needs you", with the first failure | The card moves to Draft failed; the role's `Application` note has the rest |
 | Claude can't be reached while drafting: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate, and drafting pauses for 30 minutes before trying one again |
 | A role's `Index` can't be read | "A card is being skipped", once for that card | Every other card carries on |
 
@@ -271,7 +250,7 @@ They go to `notify_url` and to a desktop notification where `notify-send` exists
 
 Two things tell you when no alert can. `Status.md`, beside the tracker, shows the last run that finished, the last attempt if it stopped and why, that the watcher is running, and which roles are being drafted or why drafting is waiting. It is rewritten only when one of those changes. And `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops, so a monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can tell you when the runs themselves have stopped, which nothing running here can report.
 
-## Calibration (`calibrate.py`)
+## Calibration
 
 Each run rewrites `Calibration.md` in the tracker folder. It compares Claude's ratings with what you did:
 
@@ -282,72 +261,6 @@ Each run rewrites `Calibration.md` in the tracker folder. It compares Claude's r
 
 Rates are only shown from five roles up. It never changes a rule by itself.
 
-## Closed roles (`liveness.py`)
+## Closed roles
 
-Each run looks for every Shortlisted or Ready to apply role on its company's board. If the board answered and the job wasn't there on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A board that doesn't answer never counts, so a network blip can't close a role. Applied roles aren't checked, and neither are Workday roles: Workday boards are searched rather than listed in full, so a missing role doesn't prove it closed.
-
-## Files
-
-```
-~/Projects/rolecrawl/
-  rolecrawl           the launcher: ./rolecrawl <command> (./rolecrawl alone lists them)
-  README.md, docs/    this documentation
-  pyproject.toml      project metadata, the rolecrawl command, and the Ruff and mypy settings
-  Dockerfile          the image for running on a server (docs/deployment.md)
-  deploy/             the compose file, .env example and documents server config for that
-  AGENTS.md           conventions and boundaries for coding agents
-  src/rolecrawl/      the code, one package (the src layout), and the files it ships with:
-    config.example.toml   the settings template; yours is ~/.config/rolecrawl/config.toml
-    config.schema.json    the settings' schema, for editors (both made from settings.py)
-    prompts/          what Claude is asked, one Markdown file each (see docs/customising.md)
-    data/             companies.json (the starting list of company job boards, the same for
-                      everyone), and places.toml, tools.toml, gap-labels.toml and models.toml
-                      (see docs/customising.md)
-    templates/        files copied out for you: Evidence.md, a master CV and the tracker's CSS
-    systemd/          the run's service, the board watcher's service and the failure alert;
-                      ./rolecrawl schedule writes the timer
-    cli.py            the commands, each mapped to a module's main()
-    settings.py       every setting's meaning and default, and the check that runs on load
-    init.py, schedule.py   setup, and the timer from run_days and run_times
-    run.py            stages 0 to 5 and the follow-up checks
-    discover.py       stage 0: company discovery, started by run.py when due
-    collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
-    direct.py         employers' own postings, and coverage
-    changes.py        edited advert detection
-    research.py       company research, light and deep
-    roles.py          the role folder layout: Index, Ad, Company and Application
-    restructure.py    brings role folders from an older layout to that one
-    places.py         countries, regions and currencies, from data/places.toml
-    files.py          the editable files: your copies, prompts, and writing config.toml
-    liveness.py       the closed-role check
-    calibrate.py      Calibration.md
-    tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
-    watch.py          acts when you move a card on the board
-    draft.py          stage 7: the CV and cover letter; render.py prints them to PDF
-    check_docs.py     stage 8; verify_claims.py is its claim check
-    notify.py         failure alerts
-    migrate.py        one-file role notes into folders
-    llm.py            Claude, through Claude Code or the API, and what the API calls cost
-    common.py         paths, logging, HTTP, text cleaning and state helpers
-  scripts/            developer tooling: the commit-message check, and build_reference.py
-  tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.toml)
-~/.config/rolecrawl/          your settings (config.toml) and copies of shipped files
-~/.local/share/rolecrawl/     worth backing up: companies.json (the boards your runs found),
-                                      reviews/<date>_reviewed.json (Claude's verdicts), market_pay.json,
-                                      standardise_overrides.json, backups/
-~/.local/state/rolecrawl/     history between runs: seen.json, fingerprints.json,
-                                      source_health.json, board_only.json, registry_status.json and the
-                                      rest, usage.json (API spend by month), and logs/ (pipeline.log,
-                                      discover.log)
-~/.cache/rolecrawl/           safe to delete: listings/ (each day's listings and discards,
-                                      deleted after keep_run_files_days) and registry.json
-<vault>/<tracker_folder>/
-  Job search tracker.base   the tracker (Pipeline, Open roles, Applied, Follow up, All roles)
-  Calibration.md            how Claude's ratings compare with your decisions
-  Status.md                 when the last run finished, and the month's API spend
-  Roles/<Company>, <Role> - <Location>/
-    Index.md, Ad.md, Company.md, Application.md, and the tailored CV and cover letter
-  Archive/                  the roles you moved to Not applying, in the same layout
-  Runs/                     one note per run
-<documents_dir>/<Company>, <Role> - <Location>/   the tailored documents instead, if you set documents_dir
-```
+Each run looks for every Shortlisted or Ready to apply role on its company's job board. If the job board answered and the job wasn't there on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that doesn't answer never counts, so a network blip can't close a role. Applied roles aren't checked, and neither are Workday roles: Workday job boards are searched rather than listed in full, so a missing role doesn't prove it closed.

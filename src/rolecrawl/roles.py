@@ -117,8 +117,9 @@ def restore(cfg: Config, name: str) -> Path:
     hits = [d for d in sorted(archive_dir(cfg).glob("*")) if d.is_dir() and name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if not (exact or len(hits) == 1):
-        found = ", ".join(d.name for d in hits) or "none"
-        raise SystemExit(f"{name}: matches {len(hits)} archived roles in {archive_dir(cfg)}: {found}")
+        from .ui import no_match  # here: ui is only needed for this message
+
+        raise no_match(name, hits, archive_dir(cfg), "archived role")
     folder = (exact or hits)[0]
     target = Path(cfg["roles_dir"]) / folder.name
     if target.exists():

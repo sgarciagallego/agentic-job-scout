@@ -16,6 +16,7 @@ This module imports nothing else from the package, so any module can use it.
 
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import sys
@@ -191,3 +192,22 @@ def confirm(question: str, default: bool = False) -> bool:
 def interactive() -> bool:
     """Whether there's someone at a terminal to answer questions."""
     return sys.stdin.isatty()
+
+
+def parser(description: str, examples: list[str] | None = None) -> argparse.ArgumentParser:
+    """A command's argument parser: named as you typed it (./rolecrawl run), with examples under its options."""
+    prog = os.environ.get("ROLECRAWL_PROG") or None
+    epilog = "examples:\n" + "\n".join(f"  {e}" for e in examples) if examples else None
+    return argparse.ArgumentParser(
+        prog=prog, description=description, epilog=epilog, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+
+
+def no_match(name: str, hits: list[Path], where: Path, kind: str = "role") -> SystemExit:
+    """The stop for a name that matches no folder, or more than one: what was looked for, where, and what to do."""
+    if not hits:
+        return SystemExit(
+            f'No {kind} matches "{name}" in {short(where)}. Check the spelling, or use part of a folder name there.'
+        )
+    names = "\n".join(f"  {d.name}" for d in hits[:10])
+    return SystemExit(f'"{name}" matches {len(hits)} {kind}s. Use more of the name, to pick one of:\n{names}')

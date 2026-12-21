@@ -12,7 +12,7 @@ Move a role's card to **Generate** on the board, or run `./rolecrawl draft "<Com
 | 2 | The cover letter is drafted from the whole advert, that list, the company's profile, your `Evidence.md`, your own words and your `writing_guides` | Drafting |
 | 3 | Your master CV (`master_cv`) is tailored to the role | Drafting |
 | 4 | Both are saved as HTML in the role's folder and printed to PDF | Drafting |
-| 5 | They're checked (see [What the checks test](#what-the-checks-test)). A draft that fails is written again with the failures listed, up to twice | Drafting |
+| 5 | They're checked (see [What the checks test](#what-the-checks-test)). Each document is drafted up to three times, with the failed checks listed each time | Drafting |
 | 6 | Passed | Ready to apply |
 | 6 | Still failing, or something stopped it | Draft failed |
 
@@ -43,7 +43,7 @@ Form answers can go in `Form answers.md` in the role's folder; it's listed under
 
 ### What you need
 
-| Thing | Setting | Why |
+| What | Setting | Why |
 |---|---|---|
 | A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its `<h2>` headings mark where the header ends |
 | Chromium or Chrome | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing |

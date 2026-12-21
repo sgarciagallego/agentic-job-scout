@@ -16,7 +16,6 @@ Change run_days or run_times in config.toml, then run ./rolecrawl schedule again
 
 from __future__ import annotations
 
-import argparse
 import shlex
 import shutil
 import subprocess
@@ -174,6 +173,9 @@ ExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "
 
 # Unit files earlier versions wrote, so updating from one isn't taken for a hand edit.
 PREVIOUS: dict[str, tuple[str, ...]] = {
+    "rolecrawl-failed.service": (
+        '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/.local/state/rolecrawl/logs/pipeline.log"\n',
+    ),
     "agentic-job-scout-failed.service": (
         OLD_FAILED,
         '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/Projects/agentic-job-scout/runs/pipeline.log"\n',
@@ -297,7 +299,14 @@ def python_for(cfg: Config) -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = ui.parser(
+        __doc__.splitlines()[0],
+        [
+            "./rolecrawl schedule          # run every day and watch the board",
+            "./rolecrawl schedule --show",
+            "./rolecrawl schedule --off",
+        ],
+    )
     ap.add_argument("--show", action="store_true", help="say when it would run, change nothing")
     ap.add_argument("--off", action="store_true", help="stop the scheduled runs")
     args = ap.parse_args()
@@ -305,9 +314,20 @@ def main() -> None:
     if args.off:
         off()
         return
-    print(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     if args.show:
+        if shutil.which("systemctl") and is_on():
+            print(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+            if when := next_run():
+                ui.ok(f"Next run: {when}")
+            if systemctl("is-active", WATCHER, quiet=True):
+                ui.ok("The board is being watched")
+            else:
+                ui.warn("The board isn't being watched", "./rolecrawl schedule starts the watcher")
+        else:
+            when = describe(cfg).split(";")[0]
+            ui.say(f"Not scheduled. ./rolecrawl schedule would run it {when}, and watch the board for cards you move.")
         return
+    print(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     python = python_for(cfg)
     if not shutil.which("systemctl"):
         ui.say("No systemd here. Add these lines with crontab -e instead:")

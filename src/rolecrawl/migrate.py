@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move role notes from one file each into one folder each (see roles.py).
+"""Move role notes from one file each into one folder each.
 
 Usage, from the project folder:
   ./rolecrawl migrate           show what would change, and change nothing
@@ -23,7 +23,6 @@ backups/migrate-roles-<date>/ in your data folder (~/.local/share/rolecrawl). No
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import shutil
@@ -150,7 +149,7 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = ui.parser(__doc__.split("\n\n")[0], ["./rolecrawl migrate", "./rolecrawl migrate --apply"])
     ap.add_argument("--apply", action="store_true", help="make the changes (without it, only show them)")
     args = ap.parse_args()
     cfg = config()

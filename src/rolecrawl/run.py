@@ -16,7 +16,6 @@ Usage:
 
 from __future__ import annotations
 
-import argparse
 import json
 import logging
 import re
@@ -28,7 +27,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calibrate, changes, direct, files, llm, places, research, roles
+from . import calibrate, changes, direct, files, llm, places, research, roles, ui
 from . import notify as alerts
 from .collect import collect
 from .common import (
@@ -220,28 +219,39 @@ def main() -> None:
         if isinstance(e.code, str) and not preview:
             report_stop(e.code)
         raise
-    except Exception as e:
+    except Exception:
         if not preview:
-            report_stop(
-                f"an unexpected error ({type(e).__name__}: {e}). The log has the details: {LOGS / 'pipeline.log'}"
-            )
+            report_stop(f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}")
         raise
 
 
 def report_stop(why: str) -> None:
-    """Say that a run stopped and why, every way that's set up. Never raises: the stop itself is what matters."""
+    """Say that a run stopped and why, every way that's set up. Never raises: the stop itself is what matters.
+
+    A run you started at a terminal has already told you on screen, so only an unattended one
+    (the timer, the watcher, cron) writes Status.md and sends alerts.
+    """
+    if sys.stdin.isatty() and sys.stderr.isatty():
+        return
     try:
         cfg = config()
         when = datetime.now().strftime("%Y-%m-%d %H:%M")
         write_status(cfg, when, problem=why.splitlines()[0])
-        alerts.send(cfg, "Job search: the run stopped", why.splitlines()[0])
+        alerts.send(cfg, "rolecrawl: the run stopped", why.splitlines()[0])
         alerts.heartbeat(cfg, ok=False, detail=why)
     except (Exception, SystemExit):
         log.exception("couldn't report that the run stopped")
 
 
 def run() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = ui.parser(
+        __doc__.splitlines()[0],
+        [
+            "./rolecrawl run",
+            "./rolecrawl run --no-discover --limit 10",
+            "./rolecrawl run --no-review          # what Claude would review, without asking it",
+        ],
+    )
     ap.add_argument("--dry-run", action="store_true", help="don't write notes or remember listings")
     ap.add_argument("--no-review", action="store_true", help="stop after the gate")
     ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
@@ -262,8 +272,9 @@ def run() -> None:
 
     if not args.no_review and (left := unfilled_evidence(cfg)) and len(left) >= 3:
         sys.exit(
-            f"{cfg['evidence_file']} still has {len(left)} of the template's placeholders in it, such as {left[0]}. "
-            "Claude judges every advert against this file, so fill it in first. Nothing was changed."
+            f"{ui.short(Path(cfg['evidence_file']))} still has {len(left)} of the template's placeholders in "
+            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Claude judges every advert against this file, so "
+            "replace them with your own facts first. Nothing was changed."
         )
     if not args.source:
         if not wait_for_network():
@@ -280,21 +291,27 @@ def run() -> None:
     (LISTINGS / f"{today()}_discards.jsonl").write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in discards))
     batch = passed[: args.limit or cfg["max_reviews_per_run"]]
     # Board listings: swap in the employer's own posting where there is one.
-    board_only = direct.resolve(batch) if not (args.source or args.dry_run) else []
+    board_only = direct.resolve(batch) if not (args.source or args.dry_run or args.no_review) else []
     log.info(
-        "collected %d, passed the rules %d (%d edited since review), reviewing %d (%.0fs)",
-        len(jobs),
-        len(passed),
+        "collected %s adverts, %s passed the rules (%s edited since they were reviewed), %s %s (%.0fs)",
+        f"{len(jobs):,}",
+        f"{len(passed):,}",
         len(edited),
+        "would review" if args.no_review else "reviewing",
         len(batch),
         time.time() - t0,
     )
 
     if args.no_review:
+        if not batch:
+            ui.say("No advert passed the rules today, so there's nothing to review.")
+            return
+        ui.say(f"Claude would review these {len(batch)}, best match first:")
+        print(f"  {'Match':>5}  {'Company':24} {'Role':52} {'Days open':>9}  Skills you lack")
         for j in batch:
-            print(
-                f"  {j['score']:>3} {j['co'][:24]:24} {j['title'][:60]:60} age:{j['age']} off:{','.join(j['off_stack'])}"
-            )
+            age = "" if j["age"] is None else str(j["age"])
+            print(f"  {j['score']:>5}  {j['co'][:24]:24} {j['title'][:52]:52} {age:>9}  {', '.join(j['off_stack'])}")
+        ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
         return
 
     try:

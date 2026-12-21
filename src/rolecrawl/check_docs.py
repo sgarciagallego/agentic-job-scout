@@ -17,7 +17,6 @@ Exits non-zero if anything fails.
 
 from __future__ import annotations
 
-import argparse
 import html
 import re
 import subprocess
@@ -83,7 +82,7 @@ def find(name: str) -> Path:
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if exact or len(hits) == 1:
         return (exact or hits)[0]
-    raise SystemExit(f"{name}: matches {len(hits)} folders in {APPS}: {', '.join(d.name for d in hits) or 'none'}")
+    raise ui.no_match(name, hits, APPS)
 
 
 def check(folder: Path) -> tuple[list[str], list[str]]:
@@ -157,10 +156,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(
-        description="Check an application's CV and cover letter before you send them.",
-        epilog='example: ./rolecrawl check "Acme"',
-    )
+    ap = ui.parser("Check an application's CV and cover letter before you send them.", ['./rolecrawl check "Acme"'])
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
     args = ap.parse_args()
     failed = False

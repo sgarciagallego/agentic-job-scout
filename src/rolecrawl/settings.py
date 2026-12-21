@@ -124,7 +124,7 @@ SETTINGS: dict[str, Setting] = {
     "draft_workers": S("number", 3, "roles drafted at the same time when you move several cards to Generate"),
     # Files and folders
     "vault": S("path", REQUIRED, "your Obsidian vault, or any folder for the notes"),
-    "tracker_folder": S("text", "Job Scout", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
+    "tracker_folder": S("text", "Job search", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
     "evidence_file": S("path", REQUIRED, "Evidence.md: what Claude checks your skills against"),
     "master_cv": S("path", "", "your full master CV as an HTML file, which tailored CVs start from; drafting needs it"),
     "secrets_file": S(
@@ -481,7 +481,19 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
             + "\n".join(f"  - {p}" for p in found)
             + "\nEvery setting is described in docs/configuration.md."
         )
-    return resolve(with_defaults(raw))
+    return resolve(with_defaults(keep_old_tracker(raw)))
+
+
+# The tracker folder's default before version 5, from the project's old name.
+OLD_TRACKER_FOLDER = "Job Scout"
+
+
+def keep_old_tracker(raw: dict[str, Any]) -> dict[str, Any]:
+    """Keep the tracker where it is for a config that relied on the old default and already has a tracker there."""
+    vault = raw.get("vault")
+    if "tracker_folder" not in raw and vault and (Path(str(vault)).expanduser() / OLD_TRACKER_FOLDER).is_dir():
+        return raw | {"tracker_folder": OLD_TRACKER_FOLDER}
+    return raw
 
 
 # ---------- writing config.toml and its schema ----------

@@ -45,7 +45,7 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     if shutil.which("notify-send"):
         level = ["-u", "critical"] if urgent else []
         # Its own complaints (no desktop session, no notification service) are not for the terminal or the log.
-        subprocess.run(["notify-send", *level, "-a", "Job search", title, message], check=False, capture_output=True)
+        subprocess.run(["notify-send", *level, "-a", "rolecrawl", title, message], check=False, capture_output=True)
 
 
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:

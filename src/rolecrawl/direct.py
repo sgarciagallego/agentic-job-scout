@@ -222,6 +222,9 @@ def add_boards(entries: list[dict[str, Any]]) -> int:
     new = add_companies([{"ats": e["ats"], "slug": e["slug"]} for e in entries])
     if new:
         log.info(
-            "added %d boards to your companies.json: %s", len(new), ", ".join(f"{e['ats']}:{e['slug']}" for e in new)
+            "added %d %s to your company list: %s",
+            len(new),
+            "job board" if len(new) == 1 else "job boards",
+            ", ".join(f"{e['ats']}:{e['slug']}" for e in new),
         )
     return len(new)

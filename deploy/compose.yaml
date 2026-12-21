@@ -19,7 +19,7 @@ services:
       - TZ=${TZ:-UTC}
     volumes:
       - ./config:/config # config.toml, and secrets.toml if you use one
-      - ./profile:/profile:ro # your master CV and its fonts; anything else you point settings at
+      - ./profile:/profile # your evidence, master CV and its fonts: setup puts a template of each here
       - ./data:/data # everything rolecrawl saves: back this up
       - ${VAULT_DIR:?set VAULT_DIR in .env to your vault's folder}:/vault
       - ${DOCUMENTS_DIR:-./documents}:/documents

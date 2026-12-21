@@ -110,13 +110,16 @@ Gaps:
 
 | Mitigation today | Where |
 |---|---|
-| A monthly budget on the API | `monthly_budget`, checked in `llm.create` |
+| A monthly budget, on the API backend only | `monthly_budget`, checked in `llm.create` |
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
 | Drafting pauses when Claude is out of reach | `watch.Watcher.finished`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
 
-Gap: `common.get` reads a whole body with no size limit.
+Gaps:
+
+- `common.get` reads a whole body with no size limit.
+- On the `claude-code` backend there is no budget. Only your plan's usage limits stop calls.
 
 ### Server-side request forgery
 
@@ -143,7 +146,7 @@ Moving a card to Generate starts a draft, and to Not applying moves a folder. An
 | A status changes only if it is still what the work expected | `draft.set_status` with `only_from` |
 | A note still syncing is left alone | `SETTLE` in `watch.py` |
 | Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
-| Drafting stops at the month's budget | `llm.create` |
+| On the API, drafting stops at the month's budget | `llm.create` |
 
 ### Building the tool
 
@@ -174,12 +177,12 @@ Gap: no lock between processes. A write between another process's read and write
 | New threat | Proposed mitigation |
 |---|---|
 | A note in the vault names an address on your home network | Every fetch connects only to public addresses, checked when connecting, through every redirect |
-| A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in `data/hosts.toml`; the text is asked for instead |
+| A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in the code (`common.NEVER_READ`); the text is asked for instead |
 | Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert |
-| Many notes spend Claude credit | One assessment at a time, `monthly_budget`, and a pause when Claude is out of reach |
+| Many notes spend Claude credit | One assessment at a time, and a pause when Claude is out of reach. On the API, `monthly_budget` too; on Claude Code, only your plan's limits |
 | A hostile note adds a board every later run reads | Only a board on a supported ATS is added, through `common.add_companies` |
 | An add and a run lose each other's writes | One lock on the shared state files, released by the system if a process ends |
-| A large page fills the memory | Bodies over 5 MB are cut off |
+| A large page fills the memory | Bodies over 50 MB are cut off |
 
 ## Gaps in today's code
 

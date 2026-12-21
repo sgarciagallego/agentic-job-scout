@@ -38,7 +38,7 @@ The mobile app was not tested. Obsidian's Bases syntax page says `groupOrder` "s
 
 ### What the code does today
 
-- **Fetching.** `common.get` allows only http and https (`is_web`), follows robots.txt (`allowed`) and paces requests (`wait_turn`). It opens with `urllib.request.urlopen`, whose default opener follows redirects and honours proxy variables. Nothing checks the address a host resolves to, before or after a redirect. `_robots_for` and `direct.status` open their own connections the same way.
+- **Fetching.** `common.get` allows only http and https (`is_web`), follows robots.txt (`allowed`) and paces requests (`wait_turn`). It opens with `urllib.request.urlopen`, whose default opener follows redirects and honours proxy variables. Nothing checks the address a host resolves to, before or after a redirect. `_robots_for` opens with `urlopen` too. `direct.status` has its own opener that follows no redirect, because there a redirect means "no such company" (`unread_platform`).
 - **Readers.** `collect.READERS` maps twelve ATS names to a reader that returns a whole board. `collect.job()` builds the shared listing shape. `collect.job_postings` and `collect.posting_job` read schema.org JobPosting markup, and `collect.careers_page` reads a careers page with it. `_smartrecruiters` and `_workday` fetch details only for titles that pass `collect.title_ok`, so a title outside your `job_titles` is never returned by them.
 - **Board addresses.** `direct.ats_of` maps an advert's address to `{ats, slug}` through `liveness.BOARD`. That table covers Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob and Workday. It has no SmartRecruiters, Teamtailor or Breezy pattern, and no Greenhouse board embedded on an employer's site. `liveness.job_ids` finds UUIDs, numbers of six digits or more, and Workable's `/j/` codes.
 - **Duplicates.** `gate.gate` drops a listing whose address or `common.key` is in `seen.json` (unless edited) or in `publish.known_roles`. `known_roles` holds each Index note's `advert` and the key of its `company` and `role`, archived roles included. `key` normalises company and title. A crawled listing's `co` is often the board's slug, while a note's `company` is Claude's `company_name`, so keys can differ for the same role. The address is the reliable match.
@@ -48,7 +48,7 @@ The mobile app was not tested. Obsidian's Bases syntax page says `groupOrder` "s
 - **Status changes.** `draft.set_status(index, new, only_from)` reads the note again and writes only if the status is still `only_from`. A test in `tests/test_draft.py` fails if anything else calls `set_field` on `status`.
 - **The watcher.** `watch.Watcher.look` reads only `roles.index_notes` (`Roles/*/Index.md`). It skips a note changed in the last `SETTLE` (3) seconds. `recover` puts a card left in Drafting back in Generate. On `llm.UnavailableError`, `draft.generate` returns the card to Generate and the watcher pauses drafting for `PAUSE` (30 minutes). With `--runs` it starts the daily run as a separate process (`daily_run`).
 - **Old layouts.** `roles.flat_notes` lists `Roles/*.md` whose front matter has `company:` and `role:` (`roles.is_role_note`). `run.stop_for_flat_notes` stops every run while any exists, and `migrate` moves them into folders.
-- **Shared state.** `save_state` writes through a temporary file and a rename, but nothing stops two processes interleaving a read and a write. The run reads `seen.json` at its start and writes it at its end (`remember_reviewed`). `changes.save`, `run.save_verdicts`, `common.add_companies`, `llm.record` (usage, with a thread lock only), `publish.save_status` and `common._robots_for` each read, change and write. A watcher's assessment and a run are separate processes, so a write between another's read and write is lost.
+- **Shared state.** `save_state` writes through a temporary file and a rename, but nothing stops two processes interleaving a read and a write. The run reads `seen.json` at its start and writes it at its end (`remember_reviewed`). `changes.save`, `common.add_companies`, `llm.record` (usage, with a thread lock only), `pay.itjobswatch` (`market_pay.json`) and `common._robots_for` each read, change and write a state file. `run.save_verdicts` does the same to the day's verdicts in `REVIEWS` with `write_text`. `publish.write_status` and `write_watcher_status` read Status.md's lines (`status_lines`) and write them back (`save_status`). A watcher's assessment and a run are separate processes, so a write between another's read and write is lost.
 - **Calibration.** `calibrate.report` counts as "added by the pipeline" every note whose `source` is not empty.
 
 ### Practice elsewhere
@@ -79,11 +79,14 @@ We will add an advert by hand through one function, `add.assess`, called by a ne
 | From | To | Who | When | Also written in the same write |
 |---|---|---|---|---|
 | (none) | Assess | You | The plus on Assess | Obsidian's empty keys |
-| Assess | Assessing | Watcher | Settled for 30 seconds, and `advert` or the body is filled | `assess_problem` cleared |
-| Assess | Assess failed | Watcher | Settled, and both `advert` and the body are empty | `assess_problem`: "Give the advert's address in advert, or paste its text below." |
+| Assess | Assessing | Watcher | Settled for 30 seconds, `advert` is filled, and the checks before work pass (below) | `assess_problem` cleared |
+| Assess | Assess failed | Watcher | Settled, and `advert` is empty. An address is required even with pasted text: it is the role's link and how duplicates are found | `assess_problem`: "Give the advert's address in advert. Paste its text below if the page cannot be read." |
+| Assess | Assess | Watcher | Settled, but a check before work stops: old-layout notes (`run.stop_for_flat_notes`) or an unfilled evidence file (`run.stop_for_unfilled_evidence`) | Nothing. Assessing pauses for `PAUSE`, with one alert giving the stop's message |
 | Assessing | Added | Watcher | The role's folder is written, or the advert is already tracked | `added`: a link to the role's Index |
 | Assessing | Assess failed | Watcher | The page, its text and the review all failed, or the review answered with an error | `assess_problem`: what failed, in fixed words that quote nothing |
-| Assessing | Assess | Watcher | Claude is out of reach (`llm.UnavailableError`: not signed in, a usage limit, the budget), or the state lock was busy | Nothing. Assessing pauses for `PAUSE`, as drafting does |
+| Assessing | Assess | Watcher | Claude is out of reach (`llm.UnavailableError`: not signed in, a usage limit, the budget) | Nothing. Assessing pauses for `PAUSE`, as drafting does |
+| Assessing | Assess | Watcher | The state lock stayed busy for `LOCK_WAIT` (`StateBusyError`) | Nothing. Tried again at the next look, with no pause |
+| Assessing | Assess failed | Watcher | Anything else stops it: a bug, a file that cannot be written | `assess_problem`: "Something unexpected stopped it. The watcher's log has the details." The traceback goes to the log |
 | Assessing | Assess | Watcher, on start | `recover` finds a stub left in Assessing | Nothing |
 | Assess failed | Assess | You | You drag it back, after fixing the address or pasting text | Nothing; the next `Assess → Assessing` clears `assess_problem` |
 
@@ -103,7 +106,7 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 
 `collect.advert(url, text="", company="")` returns one listing in the shared shape, plus the board's other listings for pay, and the route it took:
 
-1. **Never-read sites.** A host in the never-read list stops here, asking for the text. LinkedIn, Indeed, Glassdoor and Levels.fyi are never fetched (README, Data sources and terms). The list moves from `llm.BLOCKED` to `data/hosts.toml` (`never_read`), which `llm.py` and `collect.advert` both read, and gains Levels.fyi.
+1. **Never-read sites.** A host in the never-read list stops here, asking for the text. LinkedIn, Indeed, Glassdoor and Levels.fyi are never fetched (README, Data sources and terms). The list moves from `llm.BLOCKED` to `common.NEVER_READ`, which `llm.py` and `collect.advert` both read, and gains `levels.fyi`. It stays in the code, not in `data/hosts.toml`: `files.reference` replaces a shipped file whole with your copy, so a copy made to tune pacing would drop the list. It is a project rule, not a preference.
 2. **Pasted text.** With `text`, nothing is fetched. The title is the first non-empty line, up to 120 characters. The company is `company`, else the stub's title, else the address's host without `www.`. `src` is `pasted`.
 3. **A board the tool reads.** `direct.ats_of(url)` gives `{ats, slug}`. The board's reader runs, and the listing is picked by, in order: the same address after normalising (lower-case host, no trailing slash, no query but `gh_jid`), then a shared `liveness.job_ids` id. The listing keeps the reader's `url`, which is the address a later crawl will produce.
    - **Workday:** the reader only searches, so the detail address is built from the advert's path, as `_workday` builds it from `externalPath`.
@@ -131,7 +134,8 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 
 - `common.GuardedHTTPConnection` and `GuardedHTTPSConnection` replace the step that opens the socket. They call `socket.getaddrinfo`, check every answer, then connect to a checked address with `socket.create_connection`. HTTPS still verifies the certificate against the host name, because `HTTPSConnection` wraps the socket with `server_hostname` set to it. CPython opens the socket through `_create_connection`, a private name, so a test pins the guard on every Python CI runs.
 - `common.OPENER` is an `OpenerDirector` built by hand, not `build_opener`, so it has no `ProxyHandler`, `FTPHandler`, `FileHandler` or `DataHandler`. It has the guarded HTTP and HTTPS handlers, the error handlers, and a redirect handler that refuses any scheme but http and https, with at most five redirects.
-- `common.get` (polite), `common._robots_for` and `direct.status` all open through `OPENER`. A body over 5 MB is cut off and treated as no answer, so one page cannot fill the memory (OWASP LLM10, "inputs do not exceed reasonable size limits").
+- `common.get` (polite) and `common._robots_for` open through `OPENER`. `direct.status` opens through `common.NO_REDIRECT_OPENER`, the same guarded handlers with a redirect handler that follows none, so Join and Jobvite detection keeps working.
+- A body over 50 MB (`MAX_BODY`) is cut off and treated as no answer, so one page cannot fill the memory (OWASP LLM10, "inputs do not exceed reasonable size limits"). The limit sits well above a whole board with every advert's text, such as Greenhouse's with `content=true`.
 - `polite=False` keeps the system's opener, unguarded. Only `notify_url` and `heartbeat_url` use it, and both are your own addresses, often on your home network.
 
 **For every fetch, not only yours.** Addresses from outside already reach `common.get`: SmartRecruiters' `ref`, links on careers pages, JobPosting `url`s, watchlist pages and redirects from any site. Today any of them can point a fetch at a device on the home network. The rule costs nothing for a public site. A proxy in `http_proxy` or `https_proxy` is no longer used for these fetches, and the docs will say so. Today `urlopen` honours those variables, though no page in the docs mentions it.
@@ -149,21 +153,21 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 
 `add.assess(cfg, url, text, company, generate, dry_run)` runs outside a run, in this order:
 
-1. `run.stop_for_flat_notes(cfg)`, and unless `dry_run`, `run.stop_for_unfilled_evidence(cfg)`.
+1. `run.stop_for_flat_notes(cfg)`, and unless `dry_run`, `run.stop_for_unfilled_evidence(cfg)`. The watcher runs these before it moves a stub to Assessing, so a stop leaves the stub in Assess (section 1). The address is always the one given: the command requires it, and the watcher requires `advert`.
 2. `collect.advert(url, text, company)` (section 2). The listing gets `by_hand: True`.
 3. Under the lock, the duplicate check (section 2). Already tracked ends here, reported as success.
-4. The gate's rules, with `rules = gate.Rules(cfg)`. `gate.drop_reason` gains `check_location=True`, and `gate.requirements(j, rules)` sets `off_stack` and `years` whatever rule failed; `drop_reason` calls it, so a run's behaviour is unchanged. When the listing has no location (pasted text, or markup without one), the location rules are skipped and the note says so: an empty location is missing information, which the gate never treats as a reason to drop. Then `gate.score` and `gate.where_doubt`. The first rule broken is kept as `would_drop`.
+4. The gate's rules, with `rules = gate.Rules(cfg)`. `gate.drop_reason` gains `check_location=True`, and `gate.requirements(j, rules)` sets `off_stack` and `years` whatever rule failed; `drop_reason` calls it, so a run's behaviour is unchanged. When the listing has no location (pasted text, or markup without one), `check_location=False` skips the whole block that reads the location field: `in_reach`, "too many office days", "not in reach" and `remote_reason`. "Restricted elsewhere" and US working hours read the text, so they still apply. The note says so: an empty location is missing information, which the gate never treats as a reason to drop. Then `gate.score` and `gate.where_doubt`. The first rule broken is kept as `would_drop`.
 5. With `dry_run`, stop here: report what would be added and the rule, with no Claude, no notes and no state written.
 6. `review.review([j], cfg)`. `llm.UnavailableError` goes up to the caller (back to Assess, or the command stops). An `error` verdict is a failure (Assess failed).
 7. In `add.py`, the verdict is held to the run's thresholds, as `run.sort_verdicts` does: `decision`, then `skills_fit` against `run.FIT_RANK[cfg["tracker_min_fit"]]`. An exclude adds Claude's reason to `would_drop`; a fit below `tracker_min_fit` adds that too. `sort_verdicts` itself is not called, because it saves and logs the batch as a run's.
 8. `pay.pay(j, others, cfg)`, with the board's other listings from step 2, or `[j]`. A run calls it only for included roles; here it is always called.
-9. `research.research_jobs([j], cfg)`, then `research.closed_to_home([j], country)`. A role research finds closed to you adds that to `would_drop`. A research failure or outage publishes without research, as a run does.
+9. `research.research_jobs([j], cfg)`. `research.closed_to_home` is not called: it overwrites the verdict's `reason`, which the note prints as the skills reason. Instead, a `research` whose `open_to_home` is "No" adds "research found it closed to someone living in <country>: <hires_from>" to `would_drop`, and the verdict stays Claude's. A research failure or outage publishes without research, as a run does.
 10. `publish.publish(j, cfg, status)` under the lock: the duplicate check again, then `write_note`. The status is `Generate` with `generate`, else Shortlisted (Shortlist after the rename). The note is created in that status in its one write, so no `set_status` is needed.
 11. Under the lock: `seen.json` gains the `url`, the address as given and the `key`. `changes.remember` stores the fingerprint, except for pasted text, whose words differ from the board's and would read as an edit. `run.save_verdicts([j])` adds the verdict, with `by_hand` and `would_drop`, to the day's file. `direct.add_boards` adds the board.
 
 **Never called:** `write_run_note`, which would replace the day's run note; `report_run`, `write_status` and `publish.notify`, which say a run finished; `calibrate.write`; `collect.collect`, `discover`, `direct.resolve`, `liveness.check`, `changes.mark_tracked`, `source_health` and `prune`.
 
-**Limits.** `max_reviews_per_run` and `max_research_per_run` cap a run, not an add, so they do not apply. Every add is one review and one light research. `monthly_budget` still applies, because `llm.create` checks it on every API call. On the `claude-code` backend, your plan's limits apply.
+**Limits.** `max_reviews_per_run` and `max_research_per_run` cap a run, not an add, so they do not apply. Every add is one review and one light research. On the `api` backend, `monthly_budget` still applies, because `llm.create` checks it on every call. On the `claude-code` backend there is no budget: only your plan's usage limits stop calls (`llm.LimitError`).
 
 **What the note says.** `write_note` takes a `status` argument. For a listing with `by_hand`, the Index's `source` is `by hand`, and `Ad`'s `source` keeps where it was read from. `before_you_apply` starts with one point:
 
@@ -180,16 +184,19 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 - **After a crash:** both locks belong to an open file, and the operating system releases them when the process ends. The file stays on disk, empty, and is never deleted. Deleting it would let two processes lock different files.
 - **Over NFS:** the docs say to keep the state folder on a local disk. Linux emulates `flock` over NFS with byte-range locks (flock(2)).
 
-`common.update_state(name, change, default)` takes the lock, loads, applies `change` and saves. These move to it: `seen.json` (`run.remember_reviewed`, which merges with the file as it is then), `fingerprints.json` (`changes.save`, merging), the day's verdicts (`run.save_verdicts`), `companies.json` (`common.add_companies`), `usage.json` (`llm.record`), `robots.json` (`common._robots_for`) and `Status.md` (`publish.save_status`). `publish.publish` takes it around the duplicate check and `write_note`, and a run's publishing goes through `publish.publish` too.
+`common.update_state(name, change, default)` takes the lock, loads a state file, applies `change` and saves. These move to it: `seen.json` (`run.remember_reviewed`, which merges with the file as it is then), `fingerprints.json` (`changes.save`, merging), `companies.json` (`common.add_companies`), `usage.json` (`llm.record`) and `market_pay.json` (`pay.itjobswatch`). `robots.json` too: `_robots_for` reads the cache, fetches without the lock, then merges its one origin through `update_state`.
+
+Two more writers are not state files, so they take `locked()` directly around their read and write. `run.save_verdicts` holds it from reading the day's file in `REVIEWS` to writing it. `publish.write_status` and `write_watcher_status` hold it from `status_lines` to `save_status`. `publish.publish` takes it around the duplicate check and `write_note`, and a run's publishing goes through `publish.publish` too.
 
 ### 6. `source`
 
-A hand-added role's Index has `source: "by hand"`. In `calibrate.report`, `piped` leaves out `by hand` as it leaves out an empty `source`. Calibration gains a short section, "Roles you added by hand": how many, and how many a run would have left out, counted by reason from the verdict files' `would_drop`. A rule that keeps coming up there is too strict for you. [Reference](../../reference.md), under role properties, gains `by hand` as a value of `source`. The board does not show `source`.
+A hand-added role's Index has `source: "by hand"`. In `calibrate.report`, `piped` and `medium` leave out `by hand` as they leave out an empty `source`. "What keeps ruling roles out?" leaves out verdicts with `by_hand`, so your own picks do not count as Claude's exclusions. Calibration gains a short section, "Roles you added by hand": how many, and how many a run would have left out, counted by reason from the verdict files' `would_drop`. A rule that keeps coming up there is too strict for you. [Reference](../../reference.md), under role properties, gains `by hand` as a value of `source`. The board does not show `source`.
 
 ### 7. The board
 
 - **`STATUSES`** gains three, first: Assess ("you: assess this advert"), Assessing ("pipeline: the advert is being assessed") and Assess failed ("pipeline: the reason is in the card's `assess_problem`"). `BEFORE_APPLYING` grows with them, so the Applied view leaves them out. `DONE` is unchanged.
 - **The filter** becomes `file.inFolder(<roles>)` and an `or` of `file.basename == "Index"` and the three Assess statuses. Added is left out, so a spent stub leaves the board.
+- **The table views** (Open roles, Applied, Follow up, All roles) each gain the view filter `file.basename == "Index"`. Bases joins a view's filters to the base's with AND, so stubs stay on the Pipeline board only.
 - **`formula.role`** becomes `if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))`.
 - **The Pipeline view** adds `note.advert` and `note.generate` to its `order`, shown as "Advert address" and "Draft when assessed". **Cost:** every role's card shows both. Obsidian prints a dash where a value is missing, so a card grows two rows. A separate kanban view for adding would avoid it, but whether the plus there creates a note with that view's keys is untested. **The owner decides** whether to accept the two rows or test a separate view first.
 - **Property types:** `generate` is `checkbox`. `.obsidian/types.json` is shared by the whole vault, so a `generate` property in your other notes becomes a checkbox too.
@@ -230,7 +237,7 @@ rolecrawl add [--generate] [--text FILE] [--company NAME] [--dry-run] URL [URL .
 - **stdout:** one line per address, tab-separated: the outcome, then the Index note's absolute path, or the address. The outcomes are `added`, `tracked`, `would add` (dry run) and `failed`. Printed with `print`, coloured only through `ui.paint` with `stream=sys.stdout`.
 - **stderr:** progress, warnings such as "a run would have left this out", and errors, through `logging` and `ui.error`, as `run` logs today.
 
-**Exit codes.** 0 when every address ends `added`, `tracked` or `would add`. 1 when any failed: every address is tried first, then `sys.exit` says how many failed and why. 2 for a usage mistake (argparse), 130 for Ctrl+C (`cli.py`). The same address given twice is tracked the second time.
+**Exit codes.** 0 when every address ends `added`, `tracked` or `would add`. 1 when any failed: every address is tried first, then `sys.exit` says how many failed and why. One exception: when Claude is out of reach, trying the rest is pointless. The addresses not yet tried are printed as `skipped`, and the message says why. 2 for a usage mistake (argparse), 130 for Ctrl+C (`cli.py`). The same address given twice is tracked the second time.
 
 **No terminal.** `add` never asks anything, so it works the same from a script or a timer. `--help` shows examples: one address, `--generate`, `--text -` with a pipe, and `-` reading a file of addresses.
 
@@ -238,7 +245,7 @@ rolecrawl add [--generate] [--text FILE] [--company NAME] [--dry-run] URL [URL .
 
 ### 10. Settings
 
-None. `STUB_SETTLE`, `LOCK_WAIT`, the 5 MB limit and the never-read list are the same for everyone. The first three are constants; the list is in `data/hosts.toml`, which a user can override like other shipped data.
+None. `STUB_SETTLE`, `LOCK_WAIT`, `MAX_BODY` and `NEVER_READ` are the same for everyone, so they are constants in the code.
 
 ### 11. Out of scope
 
@@ -256,23 +263,26 @@ None. `STUB_SETTLE`, `LOCK_WAIT`, the 5 MB limit and the never-read list are the
 
 Each merges on its own, in this order. Tiers are what `scripts/check_change.py` gives.
 
-**A. `fix(common): fetch only public addresses, over http or https`.** `common.py`, `direct.py`, `tests/test_web.py`, docs. Show, under this note. No golden run.
+**A. `fix(common): fetch only public addresses, over http or https`.** `common.py`, `direct.py`, `tests/test_web.py`, the fetching checklist, the threat model, docs. Ask, because it changes a checklist (`ASK_PATHS`). No golden run.
 
 - [ ] A fetch to a loopback, private, link-local, shared, multicast, unspecified, reserved, NAT64 or 6to4 address is refused, for IPv4, IPv6 and IPv4-mapped IPv6. Tested with a faked resolver.
 - [ ] A redirect to such an address, or to a scheme other than http or https, is refused; a sixth redirect is refused.
 - [ ] A host that resolves to one public and one private address is refused.
 - [ ] The socket connects to the address that was checked: a resolver that answers differently the second time cannot change it. A test pins the guard on Python 3.12 to 3.15.
 - [ ] HTTPS still checks the certificate against the host name.
-- [ ] `get`, `_robots_for` and `direct.status` use the guarded opener; `get(polite=False)` does not.
-- [ ] A body over 5 MB returns None.
+- [ ] `get` and `_robots_for` use `OPENER`; `direct.status` uses `NO_REDIRECT_OPENER` and still sees a redirect as one; `get(polite=False)` uses neither.
+- [ ] A body over `MAX_BODY` returns None; a large saved board under it reads as before.
 - [ ] Reference, the fetching checklist and the README's Data sources and terms say so, and that proxies are not used.
 
-**B. `fix(common): one lock for the files a run and the watcher both save`.** `common.py`, `run.py`, `changes.py`, `llm.py`, `publish.py`, tests. Ask, as it touches `llm.py`. Needs a golden run.
+**B. `fix(common): one lock for the files a run and the watcher both save`.** `common.py`, `run.py`, `changes.py`, `llm.py`, `pay.py`, `publish.py`, tests, docs. Ask, as it touches `llm.py`. Needs a golden run.
 
 - [ ] `common.locked()` works on POSIX and Windows, chosen by `os.name`. The Windows branch is tested with a faked `msvcrt`.
 - [ ] A second process waits, then raises `StateBusyError` after `LOCK_WAIT`. Tested with two real processes.
 - [ ] A process killed while holding the lock leaves nothing that stops the next. Tested.
-- [ ] Each file named in section 5 is written through `update_state`. A test fails if `save_state` is called on one of them directly.
+- [ ] Each state file named in section 5 is written through `update_state`. A test fails if `save_state` is called on one of them directly.
+- [ ] `save_verdicts`, `write_status` and `write_watcher_status` hold `locked()` from their read to their write. Tested by faking a second writer between the two.
+- [ ] `_robots_for` holds no lock while it fetches.
+- [ ] Reference lists `state.lock` under the state folder, and says to keep that folder on a local disk.
 - [ ] `remember_reviewed` and `changes.save` merge with the file as it is when written: an entry another process added meanwhile survives.
 - [ ] `publish.publish` checks `known_roles` and writes inside the lock; `run` publishes through it.
 
@@ -280,14 +290,14 @@ Each merges on its own, in this order. Tiers are what `scripts/check_change.py` 
 
 - [ ] `drop_reason(j, r)` gives the same answer as before for every golden case and every existing test.
 - [ ] `requirements(j, r)` sets `off_stack` and `years` whatever rule fails.
-- [ ] With `check_location=False`, the location and reach rules are skipped and the rest apply in order.
+- [ ] With `check_location=False`, `in_reach`, office days, "not in reach" and `remote_reason` are skipped; "restricted elsewhere" and the rest apply in order.
 
-**D. `feat(collect): read one advert from its address`.** `collect.py`, `liveness.py`, `direct.py`, `llm.py`, `data/hosts.toml`, tests. Ask. Needs a golden run, for `llm.py`.
+**D. `feat(collect): read one advert from its address`.** `collect.py`, `common.py`, `liveness.py`, `direct.py`, `llm.py`, tests. Ask. Needs a golden run, for `llm.py`.
 
 - [ ] Each route of section 2 is tested on saved responses: each reader, Workday's detail address, JobPosting with one and several postings, a Greenhouse page with `gh_jid`, pasted text, and a never-read host.
 - [ ] The listing keeps the reader's `url`.
 - [ ] `BOARD` recognises SmartRecruiters, Teamtailor and Breezy addresses. `tracked_boards`, `check` and `resolve` are tested with them.
-- [ ] `never_read` in `hosts.toml` holds the four sites and their country domains; `llm.py` reads it.
+- [ ] `common.NEVER_READ` holds the four sites and their country domains; `llm.BLOCKED` is built from it.
 - [ ] The README's Data sources and terms and Reference say what a hand-added advert fetches.
 
 **E. `feat(add): add an advert by hand from the command line`.** `add.py`, `cli.py`, `publish.py`, `run.py`, `calibrate.py`, tests, docs. Ask. No golden run, as `review.py` and the prompt are unchanged.
@@ -298,13 +308,16 @@ Each merges on its own, in this order. Tiers are what `scripts/check_change.py` 
 - [ ] `--generate` creates the Index at Generate. `--dry-run` calls no Claude and writes no note or state.
 - [ ] Results go to stdout only, one tab-separated line each; messages go to stderr only. Tested by capturing both.
 - [ ] Exit codes 0, 1 and 2 as section 9 says. `-`, `--text -` and their misuse are tested.
-- [ ] `source` is `by hand`; calibration leaves those roles out of "added by the pipeline" and counts them in their own section.
+- [ ] `source` is `by hand`. Calibration leaves those roles out of `piped` and `medium`, and their verdicts out of "What keeps ruling roles out?". It counts them in their own section.
+- [ ] A role research finds closed to you keeps Claude's own reason in its Fit section; the finding is in "Added by hand".
+- [ ] When Claude is out of reach, the addresses not yet tried print `skipped`, and the command exits 1.
 - [ ] Reference has the command and options, `by hand`, and the new messages. Operations has the how-to "Add an advert from the command line". How it works and the README's daily use say what happens.
 
 **F. `feat(watch): add an advert from the board`.** `tracker.py`, `templates/job-tracker.css`, `watch.py`, `draft.py`, `roles.py`, `init.py`, tests, docs. Ask (`STATUSES`, `init.py`). No golden run. The board and the watcher ship together, so the column never exists without the watcher acting on it.
 
 - [ ] `STATUSES`, the filter, `formula.role`, the Pipeline `order`, the property types and the CSS are as section 7 says. A test compares `base_yaml` with them.
-- [ ] Every transition in section 1's table is tested, each through `set_status` with `only_from`; a card you move meanwhile stays put.
+- [ ] Every transition in section 1's table is tested, each through `set_status` with `only_from`; a card you move meanwhile stays put. That includes a check before work stopping, a busy lock, and an unexpected error.
+- [ ] The table views show Index notes only.
 - [ ] A stub is acted on only after `STUB_SETTLE`, measured from first sight, and a rename restarts it.
 - [ ] `flat_notes`, `stop_for_flat_notes` and `migrate` ignore stubs, even with `company` and `role` keys.
 - [ ] `recover` returns a stub in Assessing to Assess. Claude out of reach returns it to Assess and pauses assessing.
@@ -323,7 +336,7 @@ Each merges on its own, in this order. Tiers are what `scripts/check_change.py` 
 - You can add any advert you find, from the board or the command line, and it arrives as an ordinary role with its pay, fit and research. Where the tool disagrees, the note says why, instead of the tool deciding for you.
 - Every fetch the tool makes is kept off your home network. A watchlist page or a careers site that resolves to a private address stops working, and a proxy in the environment is no longer used.
 - A run and an add can no longer lose each other's writes. A command can stop with "busy, try again in a minute" when another process holds the lock for a minute, which should not happen in practice.
-- A note in your vault can now start a fetch and spend Claude credit. Anything that can write your vault, on any device or sync server, can do so. The address rule, robots.txt, the one-at-a-time watcher and `monthly_budget` bound what that costs. [The threat model](../threat-model.md) records it.
+- A note in your vault can now start a fetch and spend Claude credit. Anything that can write your vault, on any device or sync server, can do so. The address rule, robots.txt and the one-at-a-time watcher bound what that costs, with `monthly_budget` on the API and your plan's limits on Claude Code. [The threat model](../threat-model.md) records it.
 - Every card on the board grows two rows, "Advert address" and "Draft when assessed", unless the owner chooses a separate view.
 - Spent stubs stay in `Roles/` at Added until you delete them.
 - Adverts on SmartRecruiters, Pinpoint, LinkedIn, Indeed, Glassdoor and Levels.fyi need their text pasted.

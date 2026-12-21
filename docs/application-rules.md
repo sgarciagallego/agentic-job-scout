@@ -43,7 +43,7 @@ A letter never asks about location, remote work, visas or the office. Those are 
 
 A draft is also checked for two things only a new letter needs:
 
-- **It answers the advert.** A separate reading, by Claude with no part in writing it, checks two things. Is each of the top three things the employer wants answered with a specific piece of your work? Would the reason for applying still be true with another company's name swapped in? A no to either fails the draft. So does a want the reading gives no answer for: the log says "the check didn't say whether it answers" it.
+- **It answers the advert.** A separate reading, by Claude with no part in writing it, checks two things. Is each of the top three things the employer wants answered with a specific piece of your work? Would the reason for applying still be true with another company's name swapped in? A no to either fails the draft. A want the reading gives no answer for is asked about once more, on its own. If the second reading also leaves it out, the draft fails with "Coverage check: the check didn't say whether it answers". The letter is not written again for that, since the gap is in the check.
 - **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft.
 
 Then the claim check, which `./rolecrawl claims "<Company>"` also runs on its own:

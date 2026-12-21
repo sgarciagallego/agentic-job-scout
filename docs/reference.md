@@ -134,7 +134,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 | What happened | Alert | What the pipeline does |
 |---|---|---|
 | A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
-| A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
+| A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
 | Claude is out of reach while drafting: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate, and drafting pauses for 30 minutes before trying one again |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 

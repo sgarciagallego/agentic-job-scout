@@ -7,7 +7,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect
+from rolecrawl import collect, gate
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -404,8 +404,7 @@ class BoardReaders(unittest.TestCase):
         )
 
 
-# What each reader made of BOARDS on the code as it was before board() was split: a lever salaryRange
-# table comes through as its Python text, and a Teamtailor RFC 822 date is cut to ten characters.
+# What each reader makes of BOARDS: the listings every reader gives, pinned when board() was split.
 BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
     "greenhouse": [
         {
@@ -455,7 +454,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "loc": "Dublin, Cork (remote)",
             "date": "2025-12-01",
             "url": "https://example.com/l/1",
-            "pay": "{'min': 1}",
+            "pay": "1",
             "employment": "Full-time",
             "text": "About us\nYou Care",
             "based": "Ireland; Web",
@@ -714,3 +713,36 @@ class SettingsFirst(unittest.TestCase):
             collect.main()
         self.assertEqual(out.getvalue(), "")
         run.assert_not_called()
+
+
+class LeverPay(unittest.TestCase):
+    """Lever's salaryRange table, as its postings API documents it, becomes pay the pay stage can read."""
+
+    def posting(self, **extra: Any) -> dict[str, Any]:
+        return {"text": "Frontend Engineer", "hostedUrl": "https://example.com/1", **extra}
+
+    def test_a_yearly_salary_range_reads_as_its_low_and_high(self) -> None:
+        salary = {"min": 40000, "max": 60000, "currency": "USD", "interval": "per-year-salary"}
+        job = read("lever", [self.posting(salaryRange=salary)])[0]
+        self.assertEqual(job["pay"], "40000-60000 USD per year")
+        self.assertEqual(gate.pay_range(job, "USD"), (40000, 60000))
+
+    def test_an_hourly_wage_is_never_read_as_a_salary(self) -> None:
+        salary = {"min": 30, "max": 45, "currency": "USD", "interval": "per-hour-wage"}
+        job = read("lever", [self.posting(salaryRange=salary)])[0]
+        self.assertEqual(job["pay"], "30-45 per hour (USD)")
+        self.assertEqual(gate.pay_range(job, "USD"), (None, None))
+
+    def test_a_monthly_salary_in_the_yearly_range_is_never_read_as_a_year(self) -> None:
+        salary = {"min": 15000, "max": 18000, "currency": "CHF", "interval": "per-month-salary"}
+        job = read("lever", [self.posting(salaryRange=salary)])[0]
+        self.assertEqual(job["pay"], "15000-18000 per month (CHF)")
+        self.assertEqual(gate.pay_range(job, "CHF"), (None, None))
+
+    def test_a_range_with_missing_parts_leaves_them_out(self) -> None:
+        job = read("lever", [self.posting(salaryRange={"max": 60000, "currency": "GBP", "min": None})])[0]
+        self.assertEqual(job["pay"], "60000 GBP")
+
+    def test_the_salary_description_is_the_pay_when_there_is_no_range(self) -> None:
+        job = read("lever", [self.posting(salaryDescription="£50,000 to £60,000 plus equity")])[0]
+        self.assertEqual(job["pay"], "£50,000 to £60,000 plus equity")

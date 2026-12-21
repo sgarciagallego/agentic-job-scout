@@ -20,7 +20,7 @@ Its log is `~/.local/state/rolecrawl/logs/discover.log`. A failed sweep never st
 
 Pulls every advert from:
 
-- **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy and Workday. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
+- **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy and Workday. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted.
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
@@ -122,7 +122,7 @@ Claude also rates how well the employer matches your `personal_values`, as a tie
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay.
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Only a yearly Lever range counts as pay, so its hourly or monthly rates are never read as a year's.
 2. The same company's other adverts that state pay.
 3. The market rate for that kind of role, where published salary data covers your country and currency. So far that is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 

@@ -131,6 +131,37 @@ def recruitee_location(offer: dict[str, Any]) -> str:
     return f"{where} {'(Remote)' if offer.get('remote') else ''}".strip()
 
 
+def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
+    """A pay range as one line the pay stage reads ("40000-60000 USD per year"), leaving out missing parts.
+
+    Gives '' when neither end is known, so a range with no figures never reads as pay.
+    """
+    figures = "-".join(str(n) for n in (low, high) if n not in (None, ""))
+    if not figures:
+        return ""
+    return " ".join(str(x) for x in (figures, currency, note) if x)
+
+
+def lever_pay(posting: dict[str, Any]) -> str:
+    """A Lever posting's pay: its salaryRange (min, max, currency, interval), else its salaryDescription.
+
+    The interval is kept in words ("per-hour-wage" as "per hour"). Only a yearly range keeps its currency
+    beside the figures, where the pay stage reads it: any other is written "30-45 per hour (USD)", which it
+    leaves alone, so an hourly or monthly rate is never read as a year's pay.
+    """
+    salary = posting.get("salaryRange")
+    if isinstance(salary, dict):
+        interval = re.sub(r"-(salary|wage)$", "", str(salary.get("interval") or "")).replace("-", " ")
+        currency = salary.get("currency")
+        if interval in ("", "per year"):
+            found = pay_text(salary.get("min"), salary.get("max"), currency, interval)
+        else:
+            found = pay_text(salary.get("min"), salary.get("max"), interval, f"({currency})" if currency else "")
+        if found:
+            return found
+    return str(posting.get("salaryDescription") or "")
+
+
 def epoch(v: Any) -> str:
     try:
         return datetime.fromtimestamp(int(v), UTC).date().isoformat()
@@ -261,7 +292,7 @@ def _lever(s: str) -> list[Job]:
                 ", ".join(c.get("allLocations") or [c.get("location") or ""]) + f" ({j.get('workplaceType')})",
                 epoch((j.get("createdAt") or 0) // 1000),
                 j["hostedUrl"],
-                j.get("salaryRange") or "",
+                lever_pay(j),
                 c.get("commitment"),
                 (j.get("descriptionPlain") or "") + "\n" + lists,
                 based=[j.get("country") or "", c.get("department") or ""],

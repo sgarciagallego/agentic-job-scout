@@ -62,7 +62,7 @@ Everything in Ship, and:
 Everything in Show, and:
 
 - [ ] A design note in `docs/development/decisions/`, written from the [template](decisions/template.md), was accepted by the owner **before any code was written**. The pull request links it. CI checks it says Accepted, and that it is either added in this pull request or was already accepted on the base branch, so a pull request can't accept an earlier note for itself. It can't tell whether an earlier pull request already used the note: one decision may take several pull requests.
-- [ ] A change to the review prompt, `review.py`, `llm.py` or a `*_model` setting has a golden run on its pushed branch, pasted in the body under `Golden run on <commit>:`. CI checks the commit is the pull request's last, or comes after its last change to those files ([prompts checklist](checklists/prompts.md#testing-it)).
+- [ ] A change to the review prompt, `review.py`, `llm.py`, a `*_model` setting, `tests/evidence.md` or `tests/golden.json` has a golden run on its pushed branch, pasted in the body under `Golden run on <commit>:`. CI checks the commit is the pull request's last, or comes after its last change to those files ([prompts checklist](checklists/prompts.md#testing-it)).
 - [ ] A new check is shown failing on a deliberately bad sample, then passing.
 - [ ] A breaking change has `!`, a `BREAKING CHANGE:` footer saying what the user must run, and an `./rolecrawl init` step that moves their settings and data ([settings checklist](checklists/settings.md#a-breaking-change)).
 

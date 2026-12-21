@@ -78,7 +78,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Hard-code anything specific to one person.
 - Edit `config.example.toml` or `config.schema.json` by hand: they're generated from `SETTINGS`.
 - Let a test read the user's folders, use the network or call Claude. Mock `rolecrawl.llm`.
-- Commit personal data. `tests/config.toml` and `tests/golden.json` hold a fictional user and public adverts only.
+- Commit personal data. `tests/config.toml`, `tests/evidence.md` and `tests/golden.json` hold a fictional user and public adverts only.
 - Silence Ruff or mypy without a comment saying why.
 
 ## Conventions

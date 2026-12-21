@@ -141,23 +141,36 @@ class HelpOnly(unittest.TestCase):
     """Every command's --help prints its help and does nothing else, even before setup (clig.dev)."""
 
     def test_every_command_helps_without_acting(self) -> None:
-        import os
+        self.assert_every_command_helps(config=None)
+
+    def test_every_command_helps_when_config_toml_has_mistakes(self) -> None:
+        # A typo in config.toml must not hide the help that would show how to fix it.
+        self.assert_every_command_helps(config='salary_floor = "lots"\nno_such_setting = 1\n')
+
+    def test_every_command_helps_when_config_toml_is_not_valid_toml(self) -> None:
+        self.assert_every_command_helps(config="vault = [\n")
+
+    def assert_every_command_helps(self, config: str | None) -> None:
         import subprocess
         import sys
         import tempfile
-        from pathlib import Path
 
-        from rolecrawl import cli, files
+        from rolecrawl import cli
 
         for name in cli.COMMANDS:
             with self.subTest(name), tempfile.TemporaryDirectory() as home:
+                settings = Path(home) / "config" / "config.toml"
+                if config is not None:
+                    settings.parent.mkdir()
+                    settings.write_text(config)
+                before = sorted(p for p in Path(home).rglob("*") if p.is_file())
                 env = {
                     "HOME": home,
                     "PATH": os.environ["PATH"],
                     "NO_COLOR": "1",
                     "ROLECRAWL_NO_ALERTS": "1",
                     "ROLECRAWL_HOME": str(Path(home) / "config"),
-                    "ROLECRAWL_CONFIG": str(Path(home) / "config" / "config.toml"),
+                    "ROLECRAWL_CONFIG": str(settings),
                     "XDG_DATA_HOME": str(Path(home) / "data"),
                     "XDG_STATE_HOME": str(Path(home) / "state"),
                     "XDG_CACHE_HOME": str(Path(home) / "cache"),
@@ -172,7 +185,8 @@ class HelpOnly(unittest.TestCase):
                 )
                 self.assertEqual(r.returncode, 0, r.stderr[-300:])
                 self.assertIn(f"usage: ./rolecrawl {name}", r.stdout)
-                self.assertEqual([p for p in Path(home).rglob("*") if p.is_file()], [], "help must write nothing")
+                after = sorted(p for p in Path(home).rglob("*") if p.is_file())
+                self.assertEqual(after, before, "help must write nothing")
 
 
 class Bugs(unittest.TestCase):

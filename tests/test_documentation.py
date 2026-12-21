@@ -71,6 +71,37 @@ AMERICAN = re.compile(
 )
 
 
+# Negative contractions, and the complex ones GOV.UK also rules out ("Use contractions like 'you'll', but
+# avoid negative contractions like 'can't' or 'don't'"; "Avoid 'should've', 'could've', 'would've' and 'they've'").
+CONTRACTIONS = re.compile(r"\b\w+n['\u2019]t\b|\b(?:should|could|would|they)['\u2019]ve\b", re.I)
+
+# GOV.UK, use clear language: "Try to split up sentences that are over 25 words long."
+SENTENCE_WORDS = 25
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences a person reads: each table cell, list item and line on its own, split at . ! or ?.
+
+    Code, a quotation, a URL or a link's target counts as one word, as a reader takes it in at a glance.
+    """
+    text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"`[^`\n]*`", "code", text)
+    text = re.sub(r"\]\([^)]*\)", "]", text)
+    text = re.sub(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d', "quote", text)
+    text = re.sub(r"<?https?://\S+", "link", text).replace("**", "")
+    out = []
+    for line in text.splitlines():
+        for cell in line.split("|"):
+            item = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", cell)
+            out += [s for s in re.split(r"(?<=[.!?])\s+", item) if s.strip()]
+    return out
+
+
+def words(sentence: str) -> int:
+    return len(re.findall(r"[^\W_][\w'\u2019.-]*", sentence))
+
+
 class Links(unittest.TestCase):
     def test_every_link_in_the_docs_reaches_a_file_and_a_heading_that_exist(self) -> None:
         for page in written_pages():
@@ -108,6 +139,30 @@ class Writing(unittest.TestCase):
             sorted(m.group(0) for m in AMERICAN.finditer(prose(sample))), ["behavior", "color", "organize"]
         )
         self.assertEqual(AMERICAN.findall(prose("Organise the colour and licence.")), [])
+
+    def test_no_negative_contractions_outside_code_and_quotations(self) -> None:
+        for page in written_pages():
+            found = sorted({m.group(0) for m in CONTRACTIONS.finditer(prose(page.read_text(encoding="utf-8")))})
+            with self.subTest(page=str(page.relative_to(ROOT))):
+                self.assertEqual(found, [], "reword it, or use 'cannot', 'is not' or 'never' (GOV.UK)")
+
+    def test_the_contraction_check_catches_negatives_and_spares_the_rest(self) -> None:
+        sample = "It doesn't run and can\u2019t stop; you'd've won't. `don't` \"isn't\" stays. It's fine, you'll see.\n"
+        self.assertEqual(
+            sorted(m.group(0) for m in CONTRACTIONS.finditer(prose(sample))), ["can\u2019t", "doesn't", "won't"]
+        )
+        self.assertEqual(CONTRACTIONS.findall("They've gone; it should've."), ["They've", "should've"])
+
+    def test_sentences_are_25_words_or_fewer(self) -> None:
+        for page in written_pages():
+            long = [s for s in sentences(page.read_text(encoding="utf-8")) if words(s) > SENTENCE_WORDS]
+            with self.subTest(page=str(page.relative_to(ROOT))):
+                self.assertEqual(long, [], f"split sentences over {SENTENCE_WORDS} words (GOV.UK, use clear language)")
+
+    def test_the_sentence_check_counts_words_per_sentence_cell_and_item(self) -> None:
+        long = " ".join(["word"] * 26) + "."
+        sample = f"| {' '.join(['cell'] * 20)} | Short. |\n- An item. {long}\nRun `a very long command with many words in it` now.\n"
+        self.assertEqual([words(s) for s in sentences(sample)], [20, 1, 2, 26, 3])
 
 
 class Kinds(unittest.TestCase):

@@ -38,7 +38,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NoReturn
 
-from . import files, roles, ui
+from . import files, names, roles, ui
 from .common import config, read_evidence
 from .settings import rule_regex
 
@@ -258,7 +258,7 @@ def main() -> None:
 
     ap = ui.parser(
         f"{deprecation('claims')}\n\nCheck a CV and cover letter's claims against your evidence file.",
-        [f'{files.program()} check --claims "Acme"'],
+        [f'{files.program()} check {names.CLAIMS_OPTION} "Acme"'],
     )
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
     check_roles(ap.parse_args().role)

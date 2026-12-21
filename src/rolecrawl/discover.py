@@ -176,7 +176,7 @@ def main() -> None:
     # time limit picks up where it stopped tomorrow instead of rechecking the same boards.
     rows.sort(key=lambda r: (status.get(f"{r['ats']}:{r['slug'].lower()}") or {"t": 0})["t"])
     log.info(
-        "%d registry boards not in companies.json; checking %d (skipping %d that gave no answer this week) (%.0fs)",
+        "%d registry job boards not in companies.json; checking %d (skipping %d that gave no answer this week) (%.0fs)",
         len(every),
         len(rows),
         len(every) - len(rows),
@@ -209,7 +209,7 @@ def main() -> None:
             if done % 2000 == 0:
                 log.info("  %d/%d checked, %d kept (%.0fs)", done, len(rows), len(found), time.time() - t0)
     except TimeoutError:
-        log.info("  stopped at the time limit after %d boards; the rest are checked next time", done)
+        log.info("  stopped at the time limit after %d job boards; the rest are checked next time", done)
     ex.shutdown(wait=False, cancel_futures=True)
     log.info(
         "checked %d of %d, %d gave no answer, %d have a matching role (%.0fs)",
@@ -226,7 +226,7 @@ def main() -> None:
     if found:
         add_companies(found)
         log.info(
-            "your companies.json now has %d of the %d boards",
+            "your companies.json now has %d of the %d job boards",
             len(load_state("companies.json", [])),
             len(load_companies()),
         )

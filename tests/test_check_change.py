@@ -134,6 +134,13 @@ class Tiers(unittest.TestCase):
         )
         self.assertEqual(tier_of(change("fix: x", tables={"SETTINGS": (old, cc.entries(added, "SETTINGS"))})), "Ask")
 
+    def test_a_list_of_names_is_read_by_the_strings_they_are_set_to(self) -> None:
+        source = 'TO_ADD = "To add"\nOFFER = "Offer"\nSTATUSES = [TO_ADD, OFFER, "Rejected"]\n'
+        self.assertEqual(list(cc.entries(source, "STATUSES")), ["To add", "Offer", "Rejected"])
+        added = source.replace('"Rejected"]', '"Rejected", "Waiting"]')
+        tables = {"STATUSES": (cc.entries(source, "STATUSES"), cc.entries(added, "STATUSES"))}
+        self.assertEqual(tier_of(change("fix: x", tables=tables)), "Ask")
+
     def test_a_new_dependency_is_ask(self) -> None:
         before = {"project": {"version": "1.0.0", "dependencies": []}}
         after = {"project": {"version": "1.0.0", "dependencies": ["requests"]}}

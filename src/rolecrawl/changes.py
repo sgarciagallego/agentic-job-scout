@@ -11,11 +11,11 @@ from __future__ import annotations
 import hashlib
 import re
 
-from . import roles
+from . import names, roles
 from .common import Config, Job, load_state, today, update_state
 from .liveness import frontmatter, job_ids, set_field
 
-SKIP_STATUS = ("Rejected", "Not applying")
+SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)
 
 
 def fingerprint(job: Job) -> str:
@@ -96,7 +96,7 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
         text = p.read_text()
         if frontmatter(text, "status") in SKIP_STATUS:
             continue
-        url = frontmatter(text, "advert")
+        url = frontmatter(text, names.ADVERT.key)
         copies = by_url.get(url) or next((by_id[i] for i in job_ids(url) if i in by_id), [])
         if not copies:
             continue

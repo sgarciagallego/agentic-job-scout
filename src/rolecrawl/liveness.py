@@ -10,11 +10,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import roles
+from . import names, roles
 from .common import Config, Job, load_state, save_state
 
 # Every status before you apply: these are the roles worth knowing have closed.
-CHECKED = ("Shortlisted", "Generate", "Drafting", "Draft failed", "Ready to apply")
+CHECKED = (names.SHORTLISTED, names.GENERATE, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
 BOARD = [
     (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),
     (r"(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io/([^/?#]+)", "greenhouse"),
@@ -82,7 +82,7 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
     for p in roles.index_notes(cfg):
-        if entry := board_of(frontmatter(p.read_text(), "advert")):
+        if entry := board_of(frontmatter(p.read_text(), names.ADVERT.key)):
             out.append(entry)
     return out
 
@@ -97,7 +97,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
         text = p.read_text()
         if frontmatter(text, "status") not in CHECKED:
             continue
-        url = frontmatter(text, "advert")
+        url = frontmatter(text, names.ADVERT.key)
         entry = board_of(url)
         board = f"{entry['ats']}:{entry['slug']}".lower() if entry else None
         ids = job_ids(url)

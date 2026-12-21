@@ -23,7 +23,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import files, ui
+from . import files, names, ui
 from .common import LOGS, ROOT, Config, config
 
 UNITS = files.SHIPPED / "systemd"
@@ -279,7 +279,7 @@ def install(cfg: Config, python: str) -> None:
     systemctl("restart", WATCHER)  # started, or started again on the code and settings as they are now
     ui.ok(
         "The board is being watched",
-        f"cards you add to To add or move to Generate or Not applying are acted on; journalctl --user -u {WATCHER} shows what it did",
+        f"cards you add to {names.TO_ADD} or move to {names.GENERATE} or {names.NOT_APPLYING} are acted on; journalctl --user -u {WATCHER} shows what it did",
     )
 
 

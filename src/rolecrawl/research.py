@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, places, roles, ui
+from . import files, llm, names, places, roles, ui
 from .common import Config, config, read_evidence
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
 from .liveness import frontmatter, set_field
@@ -218,7 +218,7 @@ def deep(name: str) -> Path:
     ad = folder / f"{roles.AD}.md"
     advert = ad.read_text() if ad.exists() else ""
     index = note.read_text()
-    url = frontmatter(index, "advert")
+    url = frontmatter(index, names.ADVERT.key)
     if not advert and not url:
         raise SystemExit(f"No saved advert or advert link for {folder.name}")
     evidence = read_evidence(Path(cfg["evidence_file"]))

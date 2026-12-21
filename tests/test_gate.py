@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
-from rolecrawl.gate import Rules, gate, where_doubt
+from rolecrawl.gate import Rules, drop_reason, gate, where_doubt
 
 from .support import CFG, GOLDEN, listing
 
@@ -99,6 +100,143 @@ class GateRules(unittest.TestCase):
         job = listing(text="Solid experience with React and TypeScript. Fully remote. SQL a must.")
         passed, _ = gate([job], CFG, set(), set())
         self.assertEqual(passed[0]["off_stack"], ["SQL"])
+
+
+# What the gate gives each golden advert today: the first rule broken (None for a pass), then the
+# off_stack, years and where_doubt it leaves on the listing ("-" where it sets none).
+GOLDEN_GATE: dict[str, tuple[str | None, object, object, object]] = {
+    "Save My Exams": (None, [], None, ""),
+    "Bjak": (None, [], None, ""),
+    "micro1": (None, [], None, ""),
+    "wayflyer": (None, [], 5, ""),
+    "Newsweek": (None, [], None, ""),
+    "givedirectly": ("missing a must-mention word", "-", "-", "-"),
+    "Civica": ("pay under floor", "-", "-", "-"),
+    "Reedsy": ("missing a must-mention word", "-", "-", "-"),
+    "plentific": ("remote elsewhere", "-", "-", "-"),
+    "Much Better Adventures": (None, [], None, ""),
+    "Codekeeper": (None, [], 5, ""),
+    "webstacks": ("remote elsewhere", "-", "-", "-"),
+    "bjakcareer": (None, [], None, ""),
+    "clickhouse": (None, [], 6, ""),
+    "burnt": (None, [], None, ""),
+    "Canonical": ("pay under floor", "-", "-", "-"),
+    "tether": ("remote elsewhere", "-", "-", "-"),
+    "Global {M}": ("restricted elsewhere", "-", "-", "-"),
+    "gridverify": (None, [], 5, "the board gives the employer's place as United States"),
+    "rarecandy": (None, [], 5, "the benefits include a 401(k), a US pension"),
+}
+
+LONG_WITHOUT_REACT = "We build web apps with TypeScript. Fully remote within the UK. " * 6
+NEAR_LONDON = CFG | {"work_setup": ["remote", "hybrid"], "commutable": ["London"], "office_days_max": 2}
+OFFICE_ONLY = CFG | {"work_setup": ["on-site"], "commutable": ["Leeds"]}
+# One listing for each hard rule, breaking that rule alone, with the settings it needs.
+ONE_RULE: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
+    ("title", {"title": "Backend Engineer"}, CFG),
+    (
+        "too many office days",
+        {"loc": "London Office (Hybrid)", "text": "Three days a week in our London office. React."},
+        NEAR_LONDON,
+    ),
+    ("not in reach", {}, OFFICE_ONLY),
+    ("location", {"loc": ""}, CFG),
+    ("remote elsewhere", {"loc": "France (remote)"}, CFG),
+    ("not remote", {"loc": "London Office (Hybrid)", "text": "Three days a week in our London office. React."}, CFG),
+    ("contract or part-time", {"employment": "Contract"}, CFG),
+    ("restricted elsewhere", {"text": "US citizen/visa only. Remote. React."}, CFG),
+    ("missing a must-mention word", {"text": LONG_WITHOUT_REACT}, CFG),
+    ("pay under floor", {"pay": "£40,000"}, CFG),
+    ("off-stack must-haves", {"text": "Fully remote. React. Must have Python and Ruby experience."}, CFG),
+]
+
+
+def set_fields(j: dict[str, Any]) -> dict[str, Any]:
+    """The fields the gate may add to a listing, as they are on it."""
+    return {k: j[k] for k in ("off_stack", "years", "age", "strengths", "score", "where_doubt") if k in j}
+
+
+class GateCharacterisation(unittest.TestCase):
+    """What an ordinary run's gate keeps, drops, logs and sets on each listing, pinned before a refactor."""
+
+    def test_each_rule_broken_alone_drops_with_its_own_reason(self) -> None:
+        for rule, overrides, cfg in ONE_RULE:
+            with self.subTest(rule):
+                self.assertEqual(drop_reason(listing(**overrides), Rules(cfg)), rule)
+                self.assertEqual(gate([listing(**overrides)], cfg, set(), set()), ([], {rule: 1}))
+
+    def test_the_first_rule_broken_wins_when_several_are(self) -> None:
+        for first, overrides in [
+            ("title", {"title": "Backend Engineer", "loc": "", "pay": "£40,000"}),
+            ("location", {"loc": "", "employment": "Contract", "pay": "£40,000"}),
+            ("contract or part-time", {"employment": "Contract", "text": "US citizen/visa only. Remote. React."}),
+            ("restricted elsewhere", {"text": "US citizen/visa only. Remote. React.", "pay": "£40,000"}),
+            ("missing a must-mention word", {"text": LONG_WITHOUT_REACT, "pay": "£40,000"}),
+            ("pay under floor", {"pay": "£40,000", "text": "Fully remote. React. Must have Python and Ruby."}),
+        ]:
+            with self.subTest(first):
+                self.assertEqual(gate([listing(**overrides)], CFG, set(), set())[1], {first: 1})
+
+    def test_a_passing_listing_gets_its_requirements_rank_and_doubt(self) -> None:
+        job = listing(text="Fully remote. React. Must have SQL. 4 years of React. Storybook and TypeScript.")
+        passed, dropped = gate([job], CFG, set(), set())
+        self.assertEqual((passed, dropped), ([job], {}))
+        self.assertEqual(
+            set_fields(job),
+            {
+                "off_stack": ["SQL"],
+                "years": 4,
+                "age": None,
+                "strengths": [r"(?<!\w)storybook(?!\w)", r"(?<!\w)typescript(?!\w)"],
+                "score": 1,
+                "where_doubt": "",
+            },
+        )
+
+    def test_a_listing_dropped_before_the_stack_rule_gets_no_fields(self) -> None:
+        for rule, overrides, cfg in ONE_RULE[:-1]:
+            with self.subTest(rule):
+                job = listing(**overrides)
+                gate([job], cfg, set(), set())
+                self.assertEqual(set_fields(job), {})
+
+    def test_a_listing_dropped_for_the_stack_rule_gets_its_off_stack_terms(self) -> None:
+        job = listing(text="Fully remote. React. Must have Python and Ruby experience.")
+        gate([job], CFG, set(), set())
+        self.assertEqual(set_fields(job), {"off_stack": ["Python", "Ruby"]})
+
+    def test_the_discard_log_has_one_line_per_drop_but_not_for_seen_ones(self) -> None:
+        log: list[dict[str, Any]] = []
+        seen = listing(url="https://example.com/seen")
+        far = listing(url="https://example.com/far", loc="France (remote)")
+        gate([seen, far, listing()], CFG, {seen["url"]}, set(), log)
+        self.assertEqual(
+            log,
+            [
+                {
+                    "rule": "remote elsewhere",
+                    "src": "ashby",
+                    "co": "Acme",
+                    "title": "Frontend Engineer",
+                    "loc": "France (remote)",
+                    "url": "https://example.com/far",
+                }
+            ],
+        )
+
+    def test_every_golden_advert_gives_its_pinned_reason_and_fields(self) -> None:
+        self.assertEqual(sorted(GOLDEN_GATE), sorted(case["job"]["co"] for case in GOLDEN))
+        for case in GOLDEN:
+            job = dict(case["job"])
+            with self.subTest(job["co"]):
+                _, dropped = gate([job], CFG, set(), set())
+                got = (
+                    next(iter(dropped), None),
+                    job.get("off_stack", "-"),
+                    job.get("years", "-"),
+                    job.get("where_doubt", "-"),
+                )
+                self.assertEqual(got, GOLDEN_GATE[job["co"]])
+                self.assertEqual(drop_reason(dict(case["job"]), Rules(CFG)), GOLDEN_GATE[job["co"]][0])
 
 
 class RestrictedElsewhere(unittest.TestCase):

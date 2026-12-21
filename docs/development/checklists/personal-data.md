@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: personal data
 
-Use this for any change that reads, stores, logs or sends something about the person using rolecrawl, or about people named in an advert. A change that handles personal data in a new way is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
+Use this for any change that reads, stores, logs or sends something about the person using rolecrawl, or about people named in an advert. Whether a change handles personal data can't be told from its paths, so its tier is at least what `scripts/check_change.py` works out, and when it handles personal data in a new way you raise it to Ask tier yourself, with `Tier: Ask` in the body ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
 
 ## In the code
 
@@ -25,5 +25,5 @@ Use this for any change that reads, stores, logs or sends something about the pe
 
 ## In the vault
 
-- [ ] **A role's notes hold only what the advert says about the people it names,** such as a recruiter's or hiring manager's name, and the README's Disclaimer tells the user to keep their vault private. A change that would store more about a named person is Ask tier.
+- [ ] **A role's notes hold only what the advert says about the people it names,** such as a recruiter's or hiring manager's name, and the README's Disclaimer tells the user to keep their vault private. A change that would store more about a named person is Ask tier: raise it yourself, as the script can't see it.
   Source: project rule, the README's [Disclaimer](../../../README.md#disclaimer) ("Your notes hold other people's names").

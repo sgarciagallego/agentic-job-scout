@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: fetching and site terms
 
-Use this for a new job source, a change to how a site is read, or any new outbound request. A new source is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
+Use this for a new job source, a change to how a site is read, or any new outbound request. A `feat` in a module that fetches, and any change to `data/hosts.toml`, is Ask tier, as `scripts/check_change.py` works out; a new source is a `feat`, so it is too ([Workflow](../workflow.md)). If a change adds an outbound request under another type, raise it to Ask yourself, with `Tier: Ask` in the body. The sources are listed in [Sources](../sources.md).
 
 ## Asking politely
 

@@ -10,7 +10,7 @@ Open an issue with the bug report form: what you ran, what you expected and what
 
 Every change follows [the workflow](docs/development/workflow.md), whoever makes it. In short:
 
-1. **Find its tier.** Ship (`docs`, `chore`, `style`), Show (a fix or a small feature in one module) or Ask (a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change, a convention). The workflow's table decides it from the paths you change, and `scripts/check_change.py` tells you.
+1. **Find its tier.** Ship (`docs`, `chore`, `style`, with no change to the Python in `src/rolecrawl/`), Show (a fix or a small feature in one module) or Ask (a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change, a convention). The workflow's table decides it from the paths you change, and `scripts/check_change.py` tells you. That is the least it can be: raise it yourself when a checklist says to, such as for personal data handled in a new way.
 2. **For Ask, write a design note first,** from [the template](docs/development/decisions/template.md), and wait for the maintainer to accept it before writing code.
 3. **For Show and Ask, open an issue** with the Planned change form, with acceptance criteria someone else can check.
 4. **Set up the checks once,** as [Setting up and checking your work](#setting-up-and-checking-your-work) below describes.

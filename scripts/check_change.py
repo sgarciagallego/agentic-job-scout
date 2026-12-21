@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Work out a pull request's tier (Ship, Show or Ask) and check it owes nothing.
 
-CI runs it on every pull request (see docs/development/workflow.md):
+CI runs it on every pull request (see docs/development/workflow.md), with the base branch's copy
+of this script, so a pull request can't rewrite the rules it is judged by:
   python3 scripts/check_change.py --base <sha> --head <sha>
 
-The title, body, branch and author come from the environment (PR_TITLE, PR_BODY, PR_HEAD_REF,
-PR_AUTHOR), never from the command line, so nobody's text is ever run as part of a command.
-Run it on your own branch before opening a pull request:
+What the pull request says about itself comes from the environment (PR_TITLE, PR_BODY, PR_HEAD_REF,
+PR_AUTHOR, PR_HEAD_REPO, PR_BASE_REPO, PR_NUMBER), never from the command line, so nobody's text is
+ever run as part of a command. Run it on your own branch before opening a pull request:
   PR_TITLE="fix(gate): ..." PR_BODY="$(cat body.md)" python3 scripts/check_change.py --base origin/main --head HEAD
 
-The tier comes from the changed paths and the title's type, not from judgement. The rules,
-and the paths behind each, are the tables below; workflow.md describes them, and a test
-checks the two agree.
+The tier comes from the changed paths and the title's type, not from judgement. It is the least a
+change can be: the author may declare a higher one. The rules, and the paths behind each, are the
+tables below; workflow.md describes them, and a test checks the two agree.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import importlib.util
 import os
 import re
 import subprocess
@@ -26,18 +28,39 @@ import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
 
-HEADER = re.compile(r"^(?P<type>\w+)(?:\((?P<scope>[^()]*)\))?(?P<bang>!)?: ")
+
+def _commit_types() -> tuple[str, ...]:
+    """The types the commit-msg hook allows, from scripts/check_commit_msg.py beside this file."""
+    spec = importlib.util.spec_from_file_location("check_commit_msg", Path(__file__).with_name("check_commit_msg.py"))
+    if not (spec and spec.loader):
+        raise SystemExit("scripts/check_commit_msg.py is missing beside check_change.py: it holds the commit types.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return tuple(module.TYPES)
+
+
+TYPES = _commit_types()
+HEADER = re.compile(r"^(?P<type>\w+)(?:\((?P<scope>[^()]*)\))?(?P<bang>!)?: \S")
 SHIP_TYPES = ("docs", "chore", "style")
 SRC = "src/rolecrawl/"
 
 # A change to any of these is Ask tier: a prompt, a workflow or the checks themselves, the agents'
-# instructions, the container, or a project convention. A design note in docs/development/decisions/
-# is not: it is how an Ask change starts. `*` never crosses a `/`.
+# instructions, the container, the contributors' rules or a project convention. A design note in
+# docs/development/decisions/ is not: it is how an Ask change starts. `*` never crosses a `/`, and
+# `/**` at the end stands for everything under a folder.
+#
+# Tests: the three that check the checks, and tests/__init__.py, which keeps every test away from
+# the user's folders, the network and alerts. Weakening one of those loosens a rule for every later
+# change. Other tests are changed alongside the code they test in almost every fix, so changing one
+# is not Ask, or every fix would be; deleting one takes a check away, so that is (see tier()).
 ASK_PATHS = (
     "src/rolecrawl/prompts/*",
-    ".github/workflows/*",
-    ".github/dependabot.yml",
+    "src/rolecrawl/llm.py",
+    "src/rolecrawl/data/hosts.toml",
+    ".github/**",
     ".pre-commit-config.yaml",
     ".claude/settings.json",
     ".claude/hooks/*",
@@ -47,13 +70,26 @@ ASK_PATHS = (
     "release-please-config.json",
     "Dockerfile",
     "AGENTS.md",
+    "CONTRIBUTING.md",
     "docs/development/*.md",
     "docs/development/checklists/*",
     "scripts/*",
+    "tests/__init__.py",
+    "tests/test_check_change.py",
+    "tests/test_documentation.py",
+    "tests/test_agent_setup.py",
 )
 # A feat touching one of these is Ask tier: it fetches from the network, or asks the user something.
-FETCHING = ("common.py", "collect.py", "direct.py", "discover.py", "liveness.py", "data/hosts.toml")
+FETCHING = ("common.py", "collect.py", "direct.py", "discover.py", "liveness.py")
 ASKS_THE_USER = ("init.py",)
+# The schemas Claude answers in: a change to one is Ask tier, as a prompt is.
+SCHEMAS = (
+    ("src/rolecrawl/review.py", "SCHEMA"),
+    ("src/rolecrawl/research.py", "LIGHT_SCHEMA"),
+    ("src/rolecrawl/draft.py", "LETTER_SCHEMA"),
+    ("src/rolecrawl/draft.py", "CV_SCHEMA"),
+    ("src/rolecrawl/draft.py", "COVERAGE_SCHEMA"),
+)
 # A change to any of these needs a golden run on its pushed branch (docs/development/checklists/prompts.md).
 GOLDEN_PATHS = ("src/rolecrawl/prompts/review.md", "src/rolecrawl/review.py", "src/rolecrawl/llm.py")
 # Generated files: only their generator may change them.
@@ -68,9 +104,18 @@ TABLES = (
     ("src/rolecrawl/tracker.py", "STATUSES", "docs/reference.md"),
     ("src/rolecrawl/publish.py", "PROPERTIES", "docs/reference.md"),
 )
-PYPROJECT_DEPENDENCIES = ("dependencies", "optional-dependencies", "requires-python")
+# release-please's pull request comes from this branch of this repository. It is opened with the
+# owner's personal token, so its author is the owner's login, and the author can't tell it apart:
+# a fork can't push to this repository, so the branch's repository and exact name are the test.
+RELEASE_BRANCH = "release-please--branches--main--components--rolecrawl"
+DEPENDABOT = "dependabot[bot]"
 DECISION = re.compile(r"docs/development/decisions/(\d{4}-[a-z0-9-]+\.md)")
-ISSUE = re.compile(r"(?:^|[\s(])#\d+\b|/issues/\d+\b")
+# GitHub's closing keywords (docs.github.com, "Linking a pull request to an issue"), with a number.
+CLOSES = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+"
+    r"(?:https://github\.com/(?P<url>[\w.-]+/[\w.-]+)/issues/|(?P<repo>[\w.-]+/[\w.-]+)?#)(?P<number>\d+)\b",
+    re.I,
+)
 TIER_LINE = re.compile(r"^\s*(?:[-*]\s*)?\**Tier:?\**:?\s*\**(Ship|Show|Ask)\b", re.I | re.M)
 GOLDEN_LINE = re.compile(r"Golden run on `?([0-9a-f]{7,40})`?", re.I)
 ORDER = {"Ship": 0, "Show": 1, "Ask": 2}
@@ -82,13 +127,20 @@ class Change:
 
     title: str
     body: str = ""
-    paths: list[str] = field(default_factory=list)
+    paths: list[str] = field(default_factory=list)  # every path changed, deleted or moved, by its old name too
+    added: list[str] = field(default_factory=list)
+    deleted: list[str] = field(default_factory=list)
     head_ref: str = ""
     author: str = ""
-    commits: list[str] = field(default_factory=list)  # every commit in the pull request, full SHAs
+    head_repo: str = ""  # owner/name of the repository the pull request's branch is in
+    base_repo: str = ""  # owner/name of this repository
+    number: int | None = None  # the pull request's own number
+    golden_commits: list[str] = field(default_factory=list)  # the head, and every commit from the last golden change
     tables: dict[str, tuple[dict[str, str], dict[str, str]]] = field(default_factory=dict)  # name: (base, head)
-    pyproject: tuple[dict[str, object], dict[str, object]] = ({}, {})  # [project], before and after
+    schemas: dict[str, tuple[str, str]] = field(default_factory=dict)  # name: (base, head)
+    pyproject: tuple[dict[str, Any], dict[str, Any]] = ({}, {})  # the whole file, before and after
     head_file: Callable[[str], str | None] = lambda _path: None
+    base_file: Callable[[str], str | None] = lambda _path: None  # the tip of the base branch
 
 
 @dataclass
@@ -104,6 +156,30 @@ def entries(source: str, name: str) -> dict[str, str]:
     Only what changes behaviour counts: a setting's type and default, a command's module and
     function. A reworded description is not a new setting or command.
     """
+    value = _value(source, name)
+    if isinstance(value, ast.Dict):
+        out = {}
+        for k, v in zip(value.keys, value.values, strict=True):
+            if isinstance(k, ast.Constant) and isinstance(k.value, str):
+                held: list[ast.expr] = [v]
+                if isinstance(v, ast.Call):
+                    held = v.args[:2]
+                elif isinstance(v, ast.Tuple):
+                    held = v.elts[:2]
+                out[k.value] = repr([ast.dump(a) for a in held])
+        return out
+    if isinstance(value, (ast.List, ast.Tuple)):
+        return {e.value: "" for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+    return {}
+
+
+def assigned(source: str, name: str) -> str:
+    """What a module-level name is set to, as a syntax tree's dump (comments and layout don't count), or ""."""
+    value = _value(source, name)
+    return ast.dump(value) if value is not None else ""
+
+
+def _value(source: str, name: str) -> ast.expr | None:
     for node in ast.parse(source).body:
         target: ast.expr
         value: ast.expr | None
@@ -113,32 +189,43 @@ def entries(source: str, name: str) -> dict[str, str]:
             target, value = node.targets[0], node.value
         else:
             continue
-        if not (isinstance(target, ast.Name) and target.id == name) or value is None:
-            continue
-        if isinstance(value, ast.Dict):
-            out = {}
-            for k, v in zip(value.keys, value.values, strict=True):
-                if isinstance(k, ast.Constant) and isinstance(k.value, str):
-                    held: list[ast.expr] = [v]
-                    if isinstance(v, ast.Call):
-                        held = v.args[:2]
-                    elif isinstance(v, ast.Tuple):
-                        held = v.elts[:2]
-                    out[k.value] = repr([ast.dump(a) for a in held])
-            return out
-        if isinstance(value, (ast.List, ast.Tuple)):
-            return {e.value: "" for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
-    return {}
+        if isinstance(target, ast.Name) and target.id == name and value is not None:
+            return value
+    return None
 
 
 def matches(path: str, patterns: tuple[str, ...]) -> bool:
-    """Whether a path matches a pattern, with `*` standing for part of one folder or file name, never a `/`."""
+    """Whether a path matches a pattern: `*` is part of one folder or file name, never a `/`; `/**` ends in anything under it."""
     parts = path.split("/")
-    return any(
-        len(parts) == len(p.split("/"))
-        and all(fnmatch.fnmatchcase(a, b) for a, b in zip(parts, p.split("/"), strict=True))
-        for p in patterns
-    )
+    for p in patterns:
+        if p.endswith("/**"):
+            if path.startswith(p[:-2]):
+                return True
+        elif len(parts) == len(p.split("/")) and all(
+            fnmatch.fnmatchcase(a, b) for a, b in zip(parts, p.split("/"), strict=True)
+        ):
+            return True
+    return False
+
+
+def pyproject_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """Each table of pyproject.toml that changed, but the version: release-please changes that."""
+    out = []
+    before, after = dict(old.get("project", {})), dict(new.get("project", {}))
+    out += [
+        f"[project] {k}"
+        for k in sorted(before.keys() | after.keys())
+        if k != "version" and before.get(k) != after.get(k)
+    ]
+    if old.get("build-system") != new.get("build-system"):
+        out.append("[build-system]")
+    tools_before, tools_after = old.get("tool", {}), new.get("tool", {})
+    out += [
+        f"[tool.{k}]"
+        for k in sorted(tools_before.keys() | tools_after.keys())
+        if tools_before.get(k) != tools_after.get(k)
+    ]
+    return out
 
 
 def tier(change: Change) -> tuple[str, list[str]]:
@@ -151,14 +238,15 @@ def tier(change: Change) -> tuple[str, list[str]]:
     reasons += [
         f"{p} changes a prompt, a workflow, the checks or a convention" for p in change.paths if matches(p, ASK_PATHS)
     ]
+    reasons += [f"deletes {p}, which takes a check away" for p in change.deleted if p.startswith("tests/")]
+    reasons += [f"changes {name}, a schema Claude answers in" for name, (a, b) in change.schemas.items() if a != b]
     for name, (before, after) in change.tables.items():
         added, gone = sorted(after.keys() - before.keys()), sorted(before.keys() - after.keys())
         changed = sorted(k for k in after.keys() & before.keys() if after[k] != before[k])
         for what, keys in (("adds", added), ("removes", gone), ("changes", changed)):
             if keys:
                 reasons.append(f"{what} {name}: {', '.join(keys)}")
-    old, new = change.pyproject
-    reasons += [f"pyproject.toml changes {k}" for k in PYPROJECT_DEPENDENCIES if old.get(k) != new.get(k)]
+    reasons += [f"pyproject.toml changes {t}" for t in pyproject_changes(*change.pyproject)]
     if kind == "feat":
         modules = {p for p in change.paths if p.startswith(SRC) and p.endswith(".py")}
         if len(modules) > 1:
@@ -170,14 +258,70 @@ def tier(change: Change) -> tuple[str, list[str]]:
     if reasons:
         return "Ask", reasons
     if kind in SHIP_TYPES:
+        code = sorted(p for p in change.paths if p.startswith(SRC) and p.endswith(".py"))
+        if code:
+            return "Show", [f"a {kind} change to code in {SRC}: {', '.join(code)}"]
         return "Ship", [f"a {kind} change"]
     return "Show", [f"a {kind or 'untyped'} change"]
 
 
+def title_problems(title: str) -> list[str]:
+    """What is wrong with the title as a commit header: it becomes the squashed commit on main."""
+    m = HEADER.match(title)
+    if not m or m.group("type") not in TYPES:
+        return [
+            f"The title isn't a Conventional Commit: write type(scope): summary, where type is one of {', '.join(TYPES)}, in lowercase."
+        ]
+    if len(title) > 100:
+        return [f"The title is {len(title)} characters: keep it to 100, as a commit header."]
+    return []
+
+
+def closes_an_issue(change: Change) -> bool:
+    """Whether the body closes an issue in this repository, with a keyword, that isn't the pull request itself."""
+    for m in CLOSES.finditer(change.body):
+        repo = m.group("url") or m.group("repo")
+        if repo and repo.lower() != change.base_repo.lower():
+            continue
+        if change.number is not None and int(m.group("number")) == change.number:
+            continue
+        return True
+    return False
+
+
+def accepted(text: str | None) -> bool:
+    return bool(text and re.search(r"^## Status\s+Accepted", text, re.M))
+
+
+def note_holds(change: Change, note: str) -> bool:
+    """A design note counts when it was added here and is accepted, or was already accepted on the base.
+
+    A note that the base branch has but hasn't accepted can't be accepted by the pull request that
+    needs it: the owner accepts it on the base branch first.
+    """
+    if note in change.added:
+        return accepted(change.head_file(note))
+    if not accepted(change.base_file(note)):
+        return False
+    return note not in change.paths or accepted(change.head_file(note))
+
+
+def trusted_bot(change: Change) -> str | None:
+    """Which bot opened the pull request, when it is release-please or Dependabot on this repository."""
+    if not change.head_repo or change.head_repo != change.base_repo:
+        return None  # from a fork: a branch name or title proves nothing
+    if change.head_ref == RELEASE_BRANCH:
+        return "the release pull request"
+    if change.author == DEPENDABOT and change.head_ref.startswith("dependabot/"):
+        return "Dependabot's own pull request"
+    return None
+
+
 def check(change: Change) -> Verdict:
     """The tier, and every rule the pull request breaks."""
-    if change.head_ref.startswith("release-please--"):  # release-please's own pull request
-        return Verdict("Ship", ["the release pull request"], [])
+    bot = trusted_bot(change)
+    if bot == "the release pull request":
+        return Verdict("Ship", [bot], [])
     level, reasons = tier(change)
     errors: list[str] = []
     paths = change.paths
@@ -188,9 +332,10 @@ def check(change: Change) -> Verdict:
             errors.append(
                 f"{made} is generated: change SETTINGS in settings.py and run python3 scripts/build_reference.py."
             )
-    if change.author == "dependabot[bot]" or change.head_ref.startswith("dependabot/"):
-        return Verdict(level, [*reasons, "Dependabot's own pull request"], errors)
+    if bot:
+        return Verdict(level, [*reasons, bot], errors)
 
+    errors += title_problems(change.title)
     m = HEADER.match(change.title)
     kind = m.group("type") if m else ""
     touches_code = any(p.startswith(SRC) and p.endswith(".py") for p in paths)
@@ -214,17 +359,19 @@ def check(change: Change) -> Verdict:
         errors.append(
             f"The body says {declared.group(1).capitalize()}, but this is {level} tier: {'; '.join(reasons)}."
         )
-    if level in ("Show", "Ask") and not ISSUE.search(change.body):
+    if level in ("Show", "Ask") and not closes_an_issue(change):
         errors.append(
-            f"{'An' if level == 'Ask' else 'A'} {level} change needs an issue with acceptance criteria. Link it in the body: 'Closes #123'."
+            f"{'An' if level == 'Ask' else 'A'} {level} change needs an issue with acceptance criteria. Close it "
+            "from the body with a keyword and its number in this repository: 'Closes #123', 'Fixes #123' or "
+            "'Resolves #123'."
         )
     if level == "Ask":
-        notes = DECISION.findall(change.body)
-        texts = [change.head_file(f"docs/development/decisions/{n}") for n in notes]
-        if not any(t and re.search(r"^## Status\s+Accepted", t, re.M) for t in texts):
+        notes = [f"docs/development/decisions/{n}" for n in DECISION.findall(change.body)]
+        if not any(note_holds(change, n) for n in notes):
             errors.append(
                 "An Ask change needs a design note the owner has accepted: link "
-                "docs/development/decisions/NNNN-title.md, with its Status set to Accepted, in the body."
+                "docs/development/decisions/NNNN-title.md in the body, either added in this pull request with its "
+                "Status set to Accepted, or already accepted on the base branch."
             )
     models = [
         k
@@ -235,17 +382,17 @@ def check(change: Change) -> Verdict:
     ]
     if any(p in GOLDEN_PATHS for p in paths) or models:
         ran = GOLDEN_LINE.findall(change.body)
-        if not any(c.startswith(sha) for sha in ran for c in change.commits):
+        if not any(c.startswith(sha) for sha in ran for c in change.golden_commits):
             errors.append(
                 "A change to the review prompt, review.py, llm.py or a model needs a golden run on its pushed branch: "
-                "run ROLECRAWL_REVIEW=1 python3 -m unittest on a commit in this pull request and paste the result "
-                "under 'Golden run on <commit>:' in the body."
+                "run ROLECRAWL_REVIEW=1 python3 -m unittest on the pull request's last commit, or one that comes "
+                "after its last change to those, and paste the result under 'Golden run on <commit>:' in the body."
             )
     return Verdict(level, reasons, errors)
 
 
-def git(*args: str) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+def git(*args: str, cwd: str | None = None) -> str:
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True, cwd=cwd).stdout
 
 
 def show(rev: str, path: str) -> str | None:
@@ -253,28 +400,75 @@ def show(rev: str, path: str) -> str | None:
     return found.stdout if found.returncode == 0 else None
 
 
+def changed(base: str, head: str, cwd: str | None = None) -> tuple[list[str], list[str], list[str]]:
+    """Every path changed since the branch point, the ones added, and the ones deleted.
+
+    Without rename detection, so a moved file counts as deleted under its old name and added under
+    its new one, and NUL-separated, so no name is quoted or split at a space.
+    """
+    fields = git("diff", "--no-renames", "--name-status", "-z", f"{base}...{head}", cwd=cwd).split("\0")
+    pairs = list(zip(fields[0::2], fields[1::2], strict=False))
+    paths = [p for _, p in pairs if p]
+    return paths, [p for s, p in pairs if s == "A"], [p for s, p in pairs if s == "D"]
+
+
 def read(base: str, head: str) -> Change:
-    """The pull request between two commits, with its title and body from the environment."""
+    """The pull request between two commits, with what it says about itself from the environment."""
+    fork = git("merge-base", base, head).strip()  # where the branch left the base: what it changes is since then
     tables = {}
     for path, name, _ in TABLES:
-        before, after = show(base, path), show(head, path)
+        before, after = show(fork, path), show(head, path)
         tables[name] = (entries(before, name) if before else {}, entries(after, name) if after else {})
+    schemas = {}
+    for path, name in SCHEMAS:
+        before, after = show(fork, path), show(head, path)
+        schemas[name] = (assigned(before, name) if before else "", assigned(after, name) if after else "")
 
-    def project(rev: str) -> dict[str, object]:
+    def project(rev: str) -> dict[str, Any]:
         text = show(rev, "pyproject.toml")
-        return dict(tomllib.loads(text).get("project", {})) if text else {}
+        return tomllib.loads(text) if text else {}
 
+    paths, added, deleted = changed(base, head)
+    old_settings, new_settings = tables["SETTINGS"]
+    model_changed = any(k.endswith("_model") and old_settings.get(k) != v for k, v in new_settings.items())
+    golden = [*GOLDEN_PATHS, *(["src/rolecrawl/settings.py"] if model_changed else [])]
+    last = git("rev-list", "-1", f"{fork}..{head}", "--", *golden).strip()
+    after_last = git("rev-list", "--ancestry-path", f"{last}..{head}").split() if last else []
+    number = os.environ.get("PR_NUMBER", "")
     return Change(
         title=os.environ.get("PR_TITLE", ""),
         body=os.environ.get("PR_BODY", ""),
-        paths=git("diff", "--name-only", f"{base}...{head}").split(),
+        paths=paths,
+        added=added,
+        deleted=deleted,
         head_ref=os.environ.get("PR_HEAD_REF", ""),
         author=os.environ.get("PR_AUTHOR", ""),
-        commits=git("rev-list", f"{base}..{head}").split(),
+        head_repo=os.environ.get("PR_HEAD_REPO", ""),
+        base_repo=os.environ.get("PR_BASE_REPO", ""),
+        number=int(number) if number.isdigit() else None,
+        golden_commits=[git("rev-parse", head).strip(), *([last] if last else []), *after_last],
         tables=tables,
-        pyproject=(project(base), project(head)),
+        schemas=schemas,
+        pyproject=(project(fork), project(head)),
         head_file=lambda path: show(head, path),
+        base_file=lambda path: show(base, path),
     )
+
+
+def safe(text: str) -> str:
+    """Text fit to print on one line of a GitHub Actions log, where a line starting `::` is a command.
+
+    Paths, table keys and the title come from the pull request, so no newline or `::` gets through.
+    """
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", text)
+    while "::" in text:
+        text = text.replace("::", ": :")
+    return text
+
+
+def annotation(text: str) -> str:
+    """A workflow command's message, escaped as GitHub's toolkit does."""
+    return safe(text).replace("%", "%25")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -285,9 +479,9 @@ def main(argv: list[str] | None = None) -> int:
     verdict = check(read(args.base, args.head))
     print(f"Tier: {verdict.tier}")
     for reason in verdict.reasons:
-        print(f"  because: {reason}")
+        print(f"  because: {safe(reason)}")
     for error in verdict.errors:
-        print(f"::error::{error}")
+        print(f"::error::{annotation(error)}")
     if verdict.errors:
         print("\nWhat each tier owes: docs/development/workflow.md", file=sys.stderr)
     return 1 if verdict.errors else 0

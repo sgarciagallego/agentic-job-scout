@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: dependencies, workflows and releases
 
-Use this for a new dependency, a change to `pyproject.toml`'s project metadata, the `Dockerfile`, anything in `.github/`, the Git hooks or the Claude Code settings, and for every commit message. All but the commit message are Ask tier ([Workflow](../workflow.md)). The details are in [Commits, releases and CI](../releases-and-ci.md); the sources are listed in [Sources](../sources.md).
+Use this for a new dependency, a change to anything in `pyproject.toml` but the version, the `Dockerfile`, anything in `.github/`, the Git hooks or the Claude Code settings, and for every commit message. Everything but the commit message is Ask tier, and `scripts/check_change.py` makes it so ([Workflow](../workflow.md)). The details are in [Commits, releases and CI](../releases-and-ci.md); the sources are listed in [Sources](../sources.md).
 
 ## Dependencies
 

@@ -28,9 +28,9 @@ Find it before you start; CI works it out too and fails a pull request that owes
 
 | Tier | When | It owes |
 |---|---|---|
-| Ship | `docs`, `chore` or `style`, and no Ask rule applies | Checks pass |
+| Ship | `docs`, `chore` or `style` that changes no Python in `src/rolecrawl/`, and no Ask rule applies | Checks pass |
 | Show | A `fix`, a `refactor`, a small `feat` in one module | An issue with acceptance criteria, tests, docs, the checklists, an independent review |
-| Ask | A new command or setting, a prompt, a status or role property, fetching, personal data, a dependency, a workflow or check, a breaking change, a convention | All of Show, and a design note in `docs/development/decisions/` the owner accepts before any code |
+| Ask | What `scripts/check_change.py` makes Ask: a new command or setting, a prompt or a schema Claude answers in, a status or role property, a feat that fetches, a dependency, a workflow or check, a breaking change, a convention. Raise a change to Ask yourself when it handles personal data in a new way | All of Show, and a design note in `docs/development/decisions/` the owner accepts before any code |
 
 For each area a change touches, go through its checklist in [docs/development/checklists/](docs/development/workflow.md#checklists); in Codex, Copilot and Claude Code each is also a skill in `.agents/skills/`. For Show and Ask, have the `reviewer` subagent read the diff against the acceptance criteria, and the `verifier` run any changed command (`.claude/agents/`).
 

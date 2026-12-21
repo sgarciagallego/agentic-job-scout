@@ -23,6 +23,6 @@ We will replace "Review" as the enforcer wherever a check can do the job: tests 
 
 - A contributor or agent can tell from AGENTS.md and one command what a change owes, and CI says so too.
 - Show and Ask changes need an issue first, and Ask changes a design note the owner accepts before any code. That is slower for small features that happen to touch two modules.
-- Changes to the checks themselves (`scripts/`, `.github/workflows/`, the hooks) are Ask tier, so they can't be loosened quietly.
+- Changes to the checks themselves (`scripts/`, everything in `.github/`, the hooks, the tests that check the checks, and the tool settings and coverage floor in `pyproject.toml`) are Ask tier, and CI judges each pull request with the base branch's copy of the script, so they can't be loosened quietly.
 - The checks find gaps the docs have today. Each is listed as an issue and fixed before the next workstream starts; a check that fails on the current project stays off until it passes.
 - The reviewer is still an agent. The owner reads every Ask change.

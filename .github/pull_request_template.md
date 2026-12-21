@@ -4,9 +4,9 @@
 
 Tier: <!-- Ship, Show or Ask, from docs/development/workflow.md. CI works it out too and fails a lower one. -->
 
-Closes #<!-- the Planned change issue, for Show and Ask -->
+Closes #<!-- the Planned change issue, for Show and Ask. Keep the keyword (Closes, Fixes or Resolves) and the number: CI checks for them. -->
 
-Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its Status set to Accepted -->
+Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its Status set to Accepted. Either add it in this pull request, or link one the owner already accepted on main. -->
 
 ## Docs
 
@@ -36,4 +36,5 @@ Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its S
 
 <!-- A change to the review prompt, review.py, llm.py or a model setting: push first, run
 ROLECRAWL_REVIEW=1 python3 -m unittest on that commit, and paste the result under a line
-"Golden run on <commit>:" here. CI checks the commit is in this pull request. -->
+"Golden run on <commit>:" here. CI checks the commit is the last one, or comes after the last change
+to those files. -->

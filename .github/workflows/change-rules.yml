@@ -2,6 +2,10 @@
 # owes nothing that tier needs: tests, docs, an issue, an accepted design note, a golden run. The rules
 # are in scripts/check_change.py and docs/development/workflow.md. Its own workflow, not a job in ci.yml,
 # so that editing the pull request's body runs this check again without running the whole test matrix.
+#
+# The judge is the base branch's copy of the script, not the pull request's: a pull request that
+# loosens the rules is still judged by the rules it started from. It runs on pull_request, never
+# pull_request_target, so a fork's pull request gets no secrets and a read-only token.
 name: Change rules
 
 on:
@@ -20,18 +24,39 @@ jobs:
     name: What the change owes
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: pr
           fetch-depth: 0 # the base commit too, to compare the code's tables before and after
           persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
-      # The title, body and branch are written by whoever opens the pull request, so they reach the
-      # script through env, never inside the command (GitHub's secure use reference; zizmor: template-injection).
+      - name: Check out the base branch, whose script judges it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: judge
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # The title, body, branch and repositories are written by whoever opens the pull request, so they
+      # reach the script through env, never inside the command (GitHub's secure use reference; zizmor:
+      # template-injection).
       - name: Check the tier and what it owes
+        working-directory: pr
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/check_change.py --base "$BASE_SHA" --head "$HEAD_SHA"
+        run: |
+          judge=../judge/scripts/check_change.py
+          if [ ! -f "$judge" ]; then
+            # Only the pull request that adds the script finds none on its base branch. Then, and only
+            # then, its own copy runs; every later pull request is judged by the copy already merged.
+            echo "::warning::The base branch has no scripts/check_change.py yet, so this pull request's own copy judges it."
+            judge=scripts/check_change.py
+          fi
+          python3 -I "$judge" --base "$BASE_SHA" --head "$HEAD_SHA"

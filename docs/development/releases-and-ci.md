@@ -49,7 +49,7 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 | Install the wheel | `pip install .`, then the command and every shipped file, from outside the clone |
 | Commit messages | Every commit in a pull request |
 
-`.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited: it works out the change's tier and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command.
+`.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited: it works out the change's tier and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request can't change the rules it is judged by; only the pull request that adds the script, when the base branch has none, is judged by its own copy.
 
 When a new Python is released, add it to the matrix and the classifiers together; a test checks they match.
 

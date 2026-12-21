@@ -9,17 +9,21 @@ The tiers are adapted from [Ship / Show / Ask](https://martinfowler.com/articles
 
 | Tier | A change is this tier when | Examples |
 |---|---|---|
-| Ship | Its type is `docs`, `chore` or `style`, and nothing under Ask applies | A typo, a reworded page, a comment |
+| Ship | Its type is `docs`, `chore` or `style`, it changes no Python in `src/rolecrawl/`, and nothing under Ask applies | A typo, a reworded page, a comment |
 | Show | Nothing under Ask applies, and it isn't Ship | A `fix`, a `refactor`, a small `feat` inside one module |
 | Ask | Any of the rules below | A new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change, a convention |
 
 A change is Ask tier when:
 
 - its title has `!`, or its body a `BREAKING CHANGE:` footer
-- it touches a path in `ASK_PATHS` in `scripts/check_change.py`: `src/rolecrawl/prompts/*`, `.github/workflows/*`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/hooks/*`, `.claude/agents/*`, `.claude/skills/*`, `.agents/skills/*/*`, `release-please-config.json`, `Dockerfile`, `AGENTS.md`, `docs/development/*.md`, `docs/development/checklists/*` or `scripts/*`, where `*` stands for one file or folder name. A design note in `docs/development/decisions/` is not Ask tier on its own: it is how an Ask change starts
+- it touches a path in `ASK_PATHS` in `scripts/check_change.py`: `src/rolecrawl/prompts/*`, `src/rolecrawl/llm.py`, `src/rolecrawl/data/hosts.toml`, `.github/**`, `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/hooks/*`, `.claude/agents/*`, `.claude/skills/*`, `.agents/skills/*/*`, `release-please-config.json`, `Dockerfile`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/development/*.md`, `docs/development/checklists/*`, `scripts/*`, `tests/__init__.py`, `tests/test_check_change.py`, `tests/test_documentation.py` or `tests/test_agent_setup.py`. A `*` stands for one file or folder name, and `/**` for everything under a folder. A design note in `docs/development/decisions/` is not Ask tier on its own: it is how an Ask change starts
+- it deletes a file in `tests/`
+- it changes a schema Claude answers in: `SCHEMA` (`review.py`), `LIGHT_SCHEMA` (`research.py`), or `LETTER_SCHEMA`, `CV_SCHEMA` or `COVERAGE_SCHEMA` (`draft.py`)
 - it adds, removes or changes an entry in `COMMANDS` (`cli.py`), `SETTINGS` (`settings.py`), `STATUSES` (`tracker.py`) or `PROPERTIES` (`publish.py`); a reworded description doesn't count
-- it changes `dependencies`, `optional-dependencies` or `requires-python` in `pyproject.toml`
-- it is a `feat` that touches more than one module in `src/rolecrawl/`, a module that fetches from the network (`common.py`, `collect.py`, `direct.py`, `discover.py`, `liveness.py`, `data/hosts.toml`), or `init.py`, which asks the user
+- it changes anything in `pyproject.toml` but the version: the `[project]` table, which holds the dependencies, `[build-system]`, or a `[tool.*]` table, which holds the checks' settings and the coverage floor
+- it is a `feat` that touches more than one module in `src/rolecrawl/`, a module that fetches from the network (`common.py`, `collect.py`, `direct.py`, `discover.py`, `liveness.py`), or `init.py`, which asks the user
+
+Why those tests: `test_check_change.py`, `test_documentation.py` and `test_agent_setup.py` check the checks themselves, and `tests/__init__.py` keeps every test away from your own folders, the network and alerts, so weakening one loosens a rule for every later change. Other tests change alongside the code they test in almost every fix, so changing one isn't Ask tier, or every fix would be. Deleting one takes a check away, so that is.
 
 To see the tier of your own branch before opening a pull request:
 
@@ -28,7 +32,9 @@ PR_TITLE="fix(gate): keep remote roles that a board tags Hybrid" PR_BODY="Tier: 
   python3 scripts/check_change.py --base origin/main --head HEAD
 ```
 
-You may treat a change as a higher tier than it is. You can't treat it as a lower one: CI fails a pull request whose body names a lower tier than the rules give.
+The tier the script works out is the least a change can be. You may treat a change as a higher tier. You can't treat it as a lower one: CI fails a pull request whose body names a lower tier than the rules give. Some risks don't show in the paths, such as handling personal data in a new way: the [checklists](#checklists) say when to raise a change to Ask yourself, by writing `Tier: Ask` in the body.
+
+CI judges a pull request with the base branch's copy of `scripts/check_change.py`, not the pull request's own, so a change to the rules only applies to the pull requests after it. It compares the paths and the code's tables with the commit the branch started from, and counts a moved or deleted file under its old path too. It trusts release-please's and Dependabot's pull requests only when their branch is in this repository.
 
 ## Definitions of done
 
@@ -44,19 +50,19 @@ A definition of done is "a formal description of the state of the Increment when
 
 Everything in Ship, and:
 
-- [ ] An issue with acceptance criteria exists, opened with the "Planned change" form, and the pull request links it (`Closes #123`).
+- [ ] An issue with acceptance criteria exists, opened with the "Planned change" form, and the pull request closes it with `Closes #123`, `Fixes #123` or `Resolves #123`. CI checks for a closing keyword and the number of an issue in this repository, other than the pull request's own; it can't check the issue's criteria.
 - [ ] Tests cover the change, in `tests/test_<module>.py`, without the network, Claude or anyone's own folders. A `feat` or `fix` that changes code in `src/` changes `tests/` too; CI checks.
 - [ ] Every new or changed command, option, setting, status, role property, file location and error message a user can meet has its reference entry; every new task a user can do has a how-to; the README's overview and daily use are still true ([Documentation](documentation.md#what-every-change-owes)). A `feat` changes `docs/` or the README; CI checks.
 - [ ] The checklist for each area the change touches is gone through, and the pull request template's boxes are ticked.
 - [ ] An independent review has been done against the issue's acceptance criteria (see [Review](#review)), and what it found is fixed or answered in the pull request.
-- [ ] The title is a Conventional Commit, with a `feat` or `fix` summary written for someone using the tool.
+- [ ] The title is a Conventional Commit, with a `feat` or `fix` summary written for someone using the tool. It becomes the commit on `main`, so CI checks its type is one the commit-msg hook allows, in lowercase, and that it is at most 100 characters.
 
 ### Ask
 
 Everything in Show, and:
 
-- [ ] A design note in `docs/development/decisions/`, written from the [template](decisions/template.md), was accepted by the owner **before any code was written**. The pull request links it; CI checks it exists and says Accepted.
-- [ ] A change to the review prompt, `review.py`, `llm.py` or a `*_model` setting has a golden run on its pushed branch, pasted in the body under `Golden run on <commit>:`; CI checks the commit is in the pull request ([prompts checklist](checklists/prompts.md#testing-it)).
+- [ ] A design note in `docs/development/decisions/`, written from the [template](decisions/template.md), was accepted by the owner **before any code was written**. The pull request links it. CI checks it says Accepted, and that it is either added in this pull request or was already accepted on the base branch, so a pull request can't accept an earlier note for itself. It can't tell whether an earlier pull request already used the note: one decision may take several pull requests.
+- [ ] A change to the review prompt, `review.py`, `llm.py` or a `*_model` setting has a golden run on its pushed branch, pasted in the body under `Golden run on <commit>:`. CI checks the commit is the pull request's last, or comes after its last change to those files ([prompts checklist](checklists/prompts.md#testing-it)).
 - [ ] A new check is shown failing on a deliberately bad sample, then passing.
 - [ ] A breaking change has `!`, a `BREAKING CHANGE:` footer saying what the user must run, and an `./rolecrawl init` step that moves their settings and data ([settings checklist](checklists/settings.md#a-breaking-change)).
 
@@ -91,7 +97,7 @@ In an agent that reads [Agent Skills](https://agentskills.io/specification.md), 
 The author of a change can't be its reviewer. An agent's review of an agent's work is a second reading, not an independent one, so the owner still reads every Ask change.
 
 - **The reviewer** (`.claude/agents/reviewer.md`) is a subagent with read-only tools and a context of its own. Give it the issue's acceptance criteria and the diff (`git diff origin/main...HEAD`). It reports gaps that affect correctness, and checks the docs in the diff against the [documentation checklist](checklists/documentation.md). It skips style. Claude Code's best practices recommend this shape: review "against SPEC.md, check every requirement is implemented and the listed edge cases have tests, report gaps that affect correctness and skip style" ([Claude Code](https://code.claude.com/docs/en/best-practices.md)).
-- **The verifier** (`.claude/agents/verifier.md`) runs the changed command in a temporary home, with no network and no Claude, and reports what it printed and wrote.
+- **The verifier** (`.claude/agents/verifier.md`) runs the changed command through `scripts/sandboxed.sh`, in a temporary home with no network and no Claude, and reports what it printed and wrote, in that home and in the project folder. A hook in its front matter refuses any other shell command ([Claude Code](https://code.claude.com/docs/en/sub-agents.md)); Claude Code runs a project subagent's hooks only once you have accepted the workspace trust dialog.
 - **In another agent,** give a fresh session the same instructions: the files are plain Markdown.
 
 ## Design notes

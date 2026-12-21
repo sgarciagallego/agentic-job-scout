@@ -29,7 +29,7 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
-| `./rolecrawl watch` | Act when you move a card: assess for Assess, draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops |
+| `./rolecrawl watch` | Act when you move a card: assess for Assess, draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never assesses a stub card, as it never waits the 30 seconds a card must be unchanged |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -227,7 +227,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `standardise_overrides.json` | Only if you used `scripts/standardise_notes.py`, from before version 1.0.0: the properties you set by hand for it. `./rolecrawl init` moved it here from the old `state/` folder. Nothing reads it now, so you can delete it |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
-| `backups/tracker-<date>-<time>/` | A copy of the tracker's base file and CSS snippet, taken by `./rolecrawl init` before it rewrote views that were out of date |
+| `backups/tracker-<date>-<time>/` | A copy of the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it rewrote views that were out of date |
 
 ### History between runs: `~/.local/state/rolecrawl/`
 

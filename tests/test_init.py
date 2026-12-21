@@ -1279,11 +1279,14 @@ class OutOfDateTrackerViews(unittest.TestCase):
         from rolecrawl import init
 
         self.base.write_text("filters:\n  and: []\n# my own edit\n")
+        (self.root / ".obsidian").mkdir()
+        (self.root / ".obsidian" / "types.json").write_text('{"types": {}}')
         yes = self.offer(True)
         yes.assert_called_once_with("Rewrite the tracker views?", False, default=True)
         init.write_tracker_views.assert_called_once_with()  # type: ignore[attr-defined]
         kept = list(self.backups.glob(f"tracker-*/{self.tracker.BASE}"))
         self.assertEqual([p.read_text() for p in kept], ["filters:\n  and: []\n# my own edit\n"])
+        self.assertEqual([p.read_text() for p in self.backups.glob("tracker-*/types.json")], ['{"types": {}}'])
 
     def test_out_of_date_views_are_kept_as_they_are_on_no_or_with_defaults(self) -> None:
         from rolecrawl import init

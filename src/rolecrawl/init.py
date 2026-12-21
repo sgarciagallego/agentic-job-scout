@@ -863,13 +863,17 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         f"{base.name} differs from the views this version writes, such as the Assess column for adding an "
         "advert from the board. That is either from an older version, or an edit of your own."
     )
-    ui.hint(f"Rewriting it keeps a copy of it and of the CSS snippet in {ui.short(common.BACKUPS)} first.")
+    ui.hint(
+        f"Rewriting it keeps a copy of it, the CSS snippet and .obsidian/types.json in {ui.short(common.BACKUPS)} "
+        "first. It also makes generate a checkbox property, in every note of the vault."
+    )
     if d or not yes("Rewrite the tracker views?", d, default=True):
         ui.hint(f"Left as it is. {files.program()} tracker rewrites them whenever you are ready.")
         return
     kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
     files.make_dir(kept)
-    for old in (base, Path(cfg["vault"]) / ".obsidian" / "snippets" / "job-tracker.css"):
+    obsidian = Path(cfg["vault"]) / ".obsidian"
+    for old in (base, obsidian / "snippets" / "job-tracker.css", obsidian / "types.json"):
         if old.is_file():
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")

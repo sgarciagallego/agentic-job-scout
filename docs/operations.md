@@ -214,7 +214,7 @@ You need the board's Assess column. If your board has none, run `./rolecrawl tra
 
 Then the card moves to **Assessing**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are assessed one at a time. Then one of two things happens:
 
-- **The role is added.** It appears under Shortlisted, or under Generate if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. If the tracker had the role already, the link points at that one.
+- **The role is added.** It appears under Shortlisted, or under Generate if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. If the tracker had the role already, the link points at that one. An archived role stays in `Archive/`, off the board: `./rolecrawl restore "<Company>"` brings it back.
 - **It fails.** The card moves to **Assess failed**, and `assess_problem` says why. An alert says so too. Fix what it says, such as the address, or paste the advert's text into the body. Then drag the card back to Assess to try again.
 
 A card set to Added stays in the tracker's `Roles/` folder, beside the role folders, so nothing you typed is lost. Delete it whenever you like. To find these cards, search the vault for `status: Added`.
@@ -300,7 +300,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A card is in Assess failed with another reason | `assess_problem` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then drag the card back to Assess |
 | "Assessing is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in Assess are assessed within 30 minutes |
 | Cards set to Added collect in `Roles/` | Each is a card you made, kept so nothing you typed is lost. Delete them whenever you like |
-| `./rolecrawl init` says the tracker's views differ from this version's | Your views are from an older version, or you edited them. Say yes to rewrite them. A copy of the old ones is kept in `~/.local/share/rolecrawl/backups/` |
+| `./rolecrawl init` says the tracker's views differ from this version's | Your views are from an older version, or you edited them. Say yes to rewrite them. A copy of the old views, CSS snippet and `types.json` is kept in `~/.local/share/rolecrawl/backups/` |
 | `./rolecrawl add` stops with "the text is over 50 MB" | The file given to `--text` is too big to be an advert. Save only the advert's own text |
 | `./rolecrawl add` stops with "--text describes one advert", or "--text and --company describe one advert" | Give `--text` and `--company` with one address, typed on the command line rather than read with `-` |
 | "Another rolecrawl process or task held …/state.lock for 60 seconds, so this step stopped" | A run, the watcher or another command kept the shared files busy for a minute. Try again in a minute. If it keeps happening, look for a stuck `rolecrawl` process, and keep the state folder on a local disk ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)) |

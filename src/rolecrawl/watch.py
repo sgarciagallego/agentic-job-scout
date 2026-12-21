@@ -435,14 +435,18 @@ def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | No
 
 
 def back_to_assess(stub: Path, ended: str, why: str) -> Assessed:
-    """Put a stub back in Assess, unchanged but for its status, and say why."""
+    """Put a stub back in Assess, unchanged but for its status, and say why.
+
+    When the card was moved or renamed meanwhile it is left as it is, and `ended` still says why the
+    work stopped, so a Claude outage pauses assessing whatever became of the card.
+    """
     try:
         if draft.set_status(stub, ASSESS, only_from=ASSESSING):
             st = stub.stat()
             return Assessed(ended, why, (st.st_mtime_ns, st.st_size, stub.read_text()))
     except FileNotFoundError:
         pass
-    return Assessed(MOVED, f"moved or renamed while it was assessed, so it was left as it is ({why})")
+    return Assessed(ended, why)
 
 
 def restore() -> None:

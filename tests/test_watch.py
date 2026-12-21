@@ -706,3 +706,41 @@ class StubCards(unittest.TestCase):
         assess.assert_not_called()
         generate.assert_not_called()
         self.assertEqual(stub.read_text(), before)
+
+    def test_a_check_before_work_inside_the_assessment_puts_the_stub_back_and_pauses(self) -> None:
+        stub = self.stub()
+        self.enter(mock.patch.object(self.add, "assess", side_effect=SystemExit("1 role notes use the older layout.")))
+        w = self.watcher()
+        self.settled(w)
+        self.done(w)
+        self.assertIn('status: "Assess"', stub.read_text())
+        self.assertGreater(w.assess_paused_until, time.time())
+        self.assertEqual(self.send.call_args.args[1], "rolecrawl: assessing is waiting")
+
+    def test_claude_out_of_reach_pauses_even_when_the_card_was_moved_meanwhile(self) -> None:
+        from rolecrawl import llm
+
+        stub = self.stub()
+
+        def out_of_reach(*_: object) -> Any:
+            stub.rename(self.roles / "Acme Ltd.md")
+            raise llm.UnavailableError("Claude is signed out.")
+
+        self.enter(mock.patch.object(self.add, "assess", side_effect=out_of_reach))
+        w = self.watcher()
+        self.settled(w)
+        self.done(w)
+        self.assertGreater(w.paused_until, time.time())
+
+    def test_a_role_written_whose_link_cannot_be_a_property_fails_the_card_in_fixed_words(self) -> None:
+        stub = self.stub()
+        index = self.tracker / "Roles" / "Acme\nEngineer" / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text("---\nstatus: Shortlisted\n---\n")
+        self.assess(index=index)
+        w = self.watcher()
+        with self.assertLogs("watch", "ERROR"):
+            self.settled(w)
+            self.done(w)
+        self.assertIn(f'assess_problem: "{watch.UNEXPECTED}"', stub.read_text())
+        self.assertNotIn("added:", stub.read_text())

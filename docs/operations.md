@@ -8,6 +8,7 @@ How to keep rolecrawl running on your own computer, and what to check when somet
 - **On a server:** to run it on a machine that is always on, in a container, see [`docs/deployment.md`](deployment.md).
 - **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
 - **The watcher:** `rolecrawl-watch.service` runs while you're logged in and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
+- **Node for Claude Code's hooks:** a scheduled run starts with a bare `PATH`, so on the `claude-code` backend it adds the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. Node installed another way is found on the `PATH` as usual.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops without changing anything.
 - **Failures:** a run that stops says why in `Status.md` beside the tracker, in a desktop alert, and at `notify_url` and `heartbeat_url` if you set them ([Alerts](how-it-works.md#alerts)). A crash also triggers `rolecrawl-failed.service`.

@@ -278,3 +278,31 @@ class BlockedSites(unittest.TestCase):
             with self.subTest(site):
                 self.assertIn(f"WebFetch(domain:{site})", denied)
                 self.assertIn(f"WebFetch(domain:*.{site})", denied)
+
+
+class NodeForHooks(unittest.TestCase):
+    """The daily timer starts with a bare PATH, so the newest Node from nvm is added for Claude Code's hooks."""
+
+    def test_the_newest_node_wins_by_version_number_not_by_name(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from rolecrawl import llm
+
+        with tempfile.TemporaryDirectory() as nvm:
+            for v in ("v9.11.2", "v22.1.0", "v18.20.4"):
+                Path(nvm, "versions/node", v, "bin").mkdir(parents=True)
+            self.assertEqual(llm.newest_node(Path(nvm)), [str(Path(nvm, "versions/node/v22.1.0/bin"))])
+            self.assertEqual(llm.newest_node(Path(nvm, "elsewhere")), [])
+
+    def test_nvm_dir_says_where_nvm_keeps_node(self) -> None:
+        import os
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        with mock.patch.dict(os.environ, {"NVM_DIR": "/opt/nvm"}):
+            self.assertEqual(llm.nvm_dir(), Path("/opt/nvm"))
+        with mock.patch.dict(os.environ, {"NVM_DIR": ""}):
+            self.assertEqual(llm.nvm_dir(), Path.home() / ".nvm")

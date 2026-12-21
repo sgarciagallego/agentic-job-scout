@@ -30,6 +30,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import subprocess
 import threading
 from datetime import date
@@ -190,15 +191,33 @@ def backend() -> str:
 
 # --- Claude Code backend -------------------------------------------------------------
 
+
+def nvm_dir() -> Path:
+    """Where nvm keeps its Nodes: NVM_DIR, nvm's own setting, or else its default, ~/.nvm."""
+    return Path(os.environ.get("NVM_DIR") or Path.home() / ".nvm")
+
+
+def newest_node(nvm: Path) -> list[str]:
+    """The bin folder of the newest Node that nvm installed in `nvm`, or nothing if it installed none.
+
+    Newest by version number, not by name: v9 sorts after v22 as text.
+    """
+
+    def version(path: Path) -> tuple[int, ...]:
+        return tuple(int(n) for n in re.findall(r"\d+", path.parent.name))
+
+    return [str(p) for p in sorted((nvm / "versions/node").glob("*/bin"), key=version)][-1:]
+
+
 # The daily timer starts with a bare PATH. Add Node (from nvm, if that's where it is) so
 # Claude Code's plugin hooks can run instead of failing noisily.
-_node = sorted(str(p) for p in (Path.home() / ".nvm/versions/node").glob("*/bin"))
+_node = newest_node(nvm_dir())
 # ROLECRAWL_HEADLESS marks every claude -p this starts, so the project's own Claude Code hooks
 # (.claude/hooks/) do nothing inside it. Without it, a headless run in this folder fires the Stop
 # hook, which runs the tests, which can start more headless runs, without end.
 ENV = dict(
     os.environ,
-    PATH=os.pathsep.join([*_node[-1:], os.environ.get("PATH", "/usr/bin:/bin")]),
+    PATH=os.pathsep.join([*_node, os.environ.get("PATH", "/usr/bin:/bin")]),
     ROLECRAWL_HEADLESS="1",
 )
 CC_COMMON = ["--strict-mcp-config", "--no-session-persistence"]

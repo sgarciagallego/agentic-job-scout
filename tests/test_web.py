@@ -88,6 +88,12 @@ class RateLimits(unittest.TestCase):
             self.assertEqual(common.get("https://busy.example/x"), "page")
         self.assertIn(mock.call(2), slept.call_args_list)
 
+    def test_a_retry_after_of_zero_asks_again_at_once(self) -> None:
+        calls = [self.busy("0"), answer("page")]
+        with mock.patch("urllib.request.urlopen", side_effect=calls), mock.patch("time.sleep") as slept:
+            self.assertEqual(common.get("https://busy.example/x"), "page")
+        self.assertIn(mock.call(0), slept.call_args_list)
+
     def test_a_long_wait_or_a_second_refusal_leaves_the_site_for_next_time(self) -> None:
         with mock.patch("urllib.request.urlopen", side_effect=[self.busy("600")]), mock.patch("time.sleep"):
             self.assertIsNone(common.get("https://busy.example/x"))

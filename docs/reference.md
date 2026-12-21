@@ -16,7 +16,7 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run without looking for new companies first |
 | `./rolecrawl run --discover` | A run that looks for new companies first, even if discovery isn't due |
-| `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop |
+| `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Rerun on saved adverts without collecting |

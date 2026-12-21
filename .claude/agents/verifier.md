@@ -19,7 +19,7 @@ scripts/sandboxed.sh <command> [options]
 
 The script makes a new temporary home with a copy of `tests/config.toml` (a fictional user), and cuts the command off from the network. It puts a `claude` that always fails first on `PATH`, and stops the command after five minutes. Then it lists every file the command wrote, in the temporary home and in the project folder.
 
-If the script says `unshare` is unavailable, stop and report that: never run the command without it. A `run` waits up to ten minutes for a network that is not there, and runs out of time. Give it saved listings with `--from <file>` to avoid that.
+If the script says `unshare` is unavailable, stop and report that: never run the command without it. A `run` stops at once in the sandbox: with `--no-review` it says there is no network, and without it the evidence file is missing. To go past both, give it `--no-review --from <file>`, saved listings.
 
 Do:
 

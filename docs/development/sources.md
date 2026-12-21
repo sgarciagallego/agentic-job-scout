@@ -44,6 +44,13 @@ For a source not listed here, look for an `llms.txt`, a `.md` or `.md.txt` form 
 | OWASP Top 10 for LLM applications, LLM01 prompt injection | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md> | <https://genai.owasp.org/llmrisk/llm01-prompt-injection/> | 2026-12-21 |
 | OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://owasp.org/www-community/attacks/CSV_Injection> | 2026-12-21 |
 | zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
+| GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | 2026-12-21 |
+| GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | 2026-12-21 |
+| pip, secure installs (hash-checking mode) | <https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md> | <https://pip.pypa.io/en/stable/topics/secure-installs/> | 2026-12-21 |
+| Dependabot's pip updater rewriting `--hash` lines (dependabot-core source; the docs don't say) | <https://raw.githubusercontent.com/dependabot/dependabot-core/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | <https://github.com/dependabot/dependabot-core/blob/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | 2026-12-21 |
+| PyPI JSON API | <https://raw.githubusercontent.com/pypi/warehouse/main/docs/user/api/json.md> | <https://docs.pypi.org/api/json/> | 2026-12-21 |
+| Docker, build best practices (pin base images) | <https://docs.docker.com/build/building/best-practices.md> | <https://docs.docker.com/build/building/best-practices/> | 2026-12-21 |
+| Docker, test before push with GitHub Actions | <https://docs.docker.com/build/ci/github-actions/test-before-push.md> | <https://docs.docker.com/build/ci/github-actions/test-before-push/> | 2026-12-21 |
 | RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-21 |
 
 ## The vault and sync tools

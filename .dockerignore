@@ -3,6 +3,7 @@
 !pyproject.toml
 !README.md
 !LICENCE
+!requirements/image.txt
 !src
 !deploy/install-claude-code.py
 **/__pycache__

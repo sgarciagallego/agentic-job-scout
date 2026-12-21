@@ -74,6 +74,7 @@ ASK_PATHS = (
     "docs/development/*.md",
     "docs/development/checklists/*",
     "scripts/*",
+    "requirements/*",  # the hashed packages CI and the image install (decision 0004)
     "tests/__init__.py",
     "tests/test_check_change.py",
     "tests/test_documentation.py",

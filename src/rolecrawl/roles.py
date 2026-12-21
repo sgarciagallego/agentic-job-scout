@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from . import names
 from .common import Config, Job, today
 
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
@@ -127,7 +128,7 @@ def restore(cfg: Config, name: str) -> Path:
         raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
     index = folder / f"{INDEX}.md"
     # The status first: back on the board as Not applying, it would be archived again within seconds.
-    if not set_status(index, "Shortlisted", only_from=frontmatter(index.read_text(), "status")):
+    if not set_status(index, names.SHORTLISTED, only_from=frontmatter(index.read_text(), "status")):
         raise SystemExit(f"{folder.name} changed while it was being restored. Run the command again.")
     folder.rename(target)
     return target
@@ -167,10 +168,9 @@ def is_role_note(text: str) -> bool:
 
 # ---------- cards you add: an advert you add from the board (decision 0008, section 1) ----------
 
-TO_ADD, ADDING, ADD_FAILED, ADDED = "To add", "Adding", "Add failed", "Added"
-STUB_STATUSES = (TO_ADD, ADDING, ADD_FAILED, ADDED)
+STUB_STATUSES = (names.TO_ADD, names.ADDING, names.ADD_FAILED, names.ADDED)
 # What a stub holds besides its status: the link and the checkbox you fill in, and what the watcher writes.
-STUB_PROPERTIES = ("advert", "draft_when_added", "why_failed", "added")
+STUB_PROPERTIES = tuple(f.key for f in (names.ADVERT, names.DRAFT_WHEN_ADDED, names.WHY_FAILED, names.ADDED_LINK))
 UNTITLED = re.compile(r"Untitled(?: \d+)?")  # the names Obsidian gives a new note before you type a title
 
 
@@ -267,7 +267,7 @@ def company_note(company: str, found: dict[str, str] | None = None, depth: str =
     if found:
         top += "\nResearched by Claude with web search. Check anything you'll rely on.\n"
     else:
-        top += "\nNot researched yet. Moving the role to Generate researches the company first.\n"
+        top += f"\nNot researched yet. Moving the role to {names.GENERATE} researches the company first.\n"
     empty = NOT_FOUND if found else NOT_RESEARCHED
     return with_sections(top, {h: found.get(h) or empty for h in COMPANY_SECTIONS})
 
@@ -302,7 +302,7 @@ def documents_section(cfg: Config, name: str) -> str:
     """Application.md's Documents section: a link to each file, as a vault link or a file:// link outside it."""
     files = document_files(cfg, name)
     if not files:
-        return "None yet. Moving the role to Generate drafts the CV and cover letter."
+        return f"None yet. Moving the role to {names.GENERATE} drafts the CV and cover letter."
     if cfg.get("apps_dir") and cfg.get("documents_url"):
         # Served over the web from another machine: a link any of your devices can open.
         base = str(cfg["documents_url"]).rstrip("/")

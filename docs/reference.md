@@ -59,7 +59,7 @@ A role added by hand is always written, even where a run would have left it out.
 
 ## Statuses
 
-A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `tracker.py`.
+A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `names.py`.
 
 | Status | Set by | Means |
 |---|---|---|
@@ -98,7 +98,11 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 
-## The board and the command line
+<a id="the-board-and-the-command-line"></a>
+
+## Names
+
+<!-- Written from src/rolecrawl/names.py by scripts/build_reference.py: change it there, then run that. -->
 
 Each action has one name on the board and on the command line, so the words you learn on one route find you the other.
 
@@ -341,6 +345,7 @@ rolecrawl/                 a clone of the repository
     liveness.py       the closed-role check
     calibrate.py      Calibration.md
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
+    names.py          each name you meet in more than one place: statuses, card fields, result words, alerts
     watch.py          acts when you move a card on the board
     draft.py          stage 7: the CV and cover letter; render.py prints them to PDF
     check_docs.py     stage 8; verify_claims.py is its claim check

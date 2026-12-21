@@ -24,7 +24,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import changes, collect, direct, files, gate, llm, places, publish, research, roles, run, tracker, ui
+from . import changes, collect, direct, files, gate, llm, names, places, publish, research, roles, run, tracker, ui
 from .collect import Outcome, Route
 from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
 from .pay import pay
@@ -32,14 +32,8 @@ from .review import review
 
 log = logging.getLogger(__name__)
 
-ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = "added", "already tracked", "would add", "failed", "skipped"
-LINK = "LINK"  # how --help names an advert's link: the card's "Advert link", the role's `advert`
-
-# One name for each action (owner's decision, 2026-12-21). Each option here that the board does with a card's
-# field, by the property behind it: the option's word is in that field's label, and a test holds it so.
-BOARD_FIELDS = {LINK: "advert", "--draft": "draft_when_added"}
-# The options the board does another way, or not at all: a test checks every option is in one of the two.
-BOARD_OTHERWISE = {"--company": "the card's title", "--text": "the card's body", "--dry-run": ""}
+# What each link's result line starts with. names.py holds them, beside the card's statuses for the same.
+ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = names.RESULTS
 
 # Why reading the advert failed, in fixed words that quote nothing, so the watcher can write them in a note too.
 READ_PROBLEMS = {
@@ -120,7 +114,7 @@ def add_advert(
     research_it(j, cfg)
     j["off_board"] = found.board is None  # the address is on no board rolecrawl reads: the note suggests watchlist
     with locked():
-        index = publish.publish(j, cfg, "Generate" if draft else "Shortlisted", (given,))
+        index = publish.publish(j, cfg, names.GENERATE if draft else names.SHORTLISTED, (given,))
         if index is None:  # another process added it since the check above
             return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found.outcome)
         remember(j, given, found)
@@ -229,40 +223,42 @@ def options() -> tuple[list[str], str, str, bool, bool]:
         "Add adverts you found yourself: each is reviewed, priced, researched and added to the tracker.",
         [
             f"{me} add https://jobs.example.com/acme/123",
-            f"{me} add --draft https://jobs.example.com/acme/123",
-            f"wl-paste | {me} add --text - https://jobs.example.com/acme/123",
+            f"{me} add {names.DRAFT_OPTION} https://jobs.example.com/acme/123",
+            f"wl-paste | {me} add {names.TEXT_OPTION} - https://jobs.example.com/acme/123",
             f"{me} add - < adverts.txt          # one link a line",
-            f"{me} add --dry-run https://jobs.example.com/acme/123",
+            f"{me} add {names.DRY_RUN} https://jobs.example.com/acme/123",
         ],
     )
-    ap.add_argument("urls", nargs="+", metavar=LINK, help="an advert's link; - reads links from stdin")
+    ap.add_argument("urls", nargs="+", metavar=names.LINK, help="an advert's link; - reads links from stdin")
     ap.add_argument(
-        "--draft",
+        names.DRAFT_OPTION,
         action="store_true",
-        help="draft each role once it is added: it is added at Generate, the column whose cards the watcher drafts",
-    )
-    ap.add_argument("--text", metavar="FILE", help="the advert's text, from FILE or from stdin with -, for one link")
-    ap.add_argument(
-        "--company", metavar="NAME", help="the company's name, where the page does not give it, for one link"
+        help=f"draft each role once it is added: it is added at {names.GENERATE}, the column whose cards the watcher drafts",
     )
     ap.add_argument(
-        "--dry-run", action="store_true", help="fetch and apply the rules only: nothing is sent to Claude or written"
+        names.TEXT_OPTION, metavar="FILE", help="the advert's text, from FILE or from stdin with -, for one link"
+    )
+    ap.add_argument(
+        names.COMPANY_OPTION, metavar="NAME", help="the company's name, where the page does not give it, for one link"
+    )
+    ap.add_argument(
+        names.DRY_RUN, action="store_true", help="fetch and apply the rules only: nothing is sent to Claude or written"
     )
     args = ap.parse_args()
     if args.urls.count("-") > 1:
         ap.error("give - once: stdin can be read only once")
     if args.text is not None and "-" in args.urls:
-        ap.error("--text describes one advert, so give its link on the command line, not with -")
+        ap.error(f"{names.TEXT_OPTION} describes one advert, so give its link on the command line, not with -")
     urls = addresses(args.urls)
     if not urls:
         ap.error("no links were given: stdin held only blank lines and comments")
     if (args.text is not None or args.company) and len(urls) > 1:
-        ap.error("--text and --company describe one advert: give one link with them")
+        ap.error(f"{names.TEXT_OPTION} and {names.COMPANY_OPTION} describe one advert: give one link with them")
     text = pasted(args.text) if args.text is not None else ""
     if text is None:
-        ap.error(f"--text {args.text}: no file there, or it cannot be read")
+        ap.error(f"{names.TEXT_OPTION} {args.text}: no file there, or it cannot be read")
     elif len(text) > MAX_BODY:
-        ap.error(f"--text {args.text}: the text is over {MAX_BODY >> 20} MB")
+        ap.error(f"{names.TEXT_OPTION} {args.text}: the text is over {MAX_BODY >> 20} MB")
     return urls, text or "", args.company or "", args.draft, args.dry_run
 
 
@@ -296,7 +292,11 @@ def result_line(outcome: str, where: str) -> None:
 def tell(url: str, r: Result) -> None:
     """What happened to one advert, on stderr: the problem and its fix, or where the role is."""
     if r.outcome == FAILED:
-        fix = " Give its text with --text FILE." if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) else ""
+        fix = (
+            f" Give its text with {names.TEXT_OPTION} FILE."
+            if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS)
+            else ""
+        )
         log.error("%s: %s%s", url, r.problem, fix)
     elif r.outcome == TRACKED and r.index:
         restore = (
@@ -307,7 +307,7 @@ def tell(url: str, r: Result) -> None:
         where = "its Index note says why" if r.outcome == ADDED else "nothing was written"
         log.warning("a run would have left %s out (%s): %s", url, ", ".join(r.would_drop), where)
     elif r.outcome == WOULD_ADD:
-        log.info("%s would be added. Without --dry-run, Claude reviews and researches it.", url)
+        log.info("%s would be added. Without %s, Claude reviews and researches it.", url, names.DRY_RUN)
 
 
 def board_hint(cfg: Config) -> None:
@@ -317,9 +317,10 @@ def board_hint(cfg: Config) -> None:
         text = base.read_text() if base.is_file() else None
     except (OSError, ValueError):
         return
-    if text is not None and not re.search(rf'^\s*- "{roles.TO_ADD}"$', text, re.M):
+    if text is not None and not re.search(rf'^\s*- "{names.TO_ADD}"$', text, re.M):
         log.info(
-            "Your board has no To add column yet. %s tracker adds it, so you can add adverts from the board too.",
+            "Your board has no %s column yet. %s tracker adds it, so you can add adverts from the board too.",
+            names.TO_ADD,
             files.program(),
         )
 

@@ -28,7 +28,7 @@ import re
 import sys
 from typing import Any
 
-from . import files, roles, settings, ui
+from . import files, names, roles, settings, ui
 from .common import REVIEWS, Config, config, today
 from .liveness import frontmatter
 from .publish import BY_HAND
@@ -40,8 +40,8 @@ GAP_LABELS = {label: settings.matcher(words) for label, words in _LABELS["gaps"]
 SAME_TOOL: dict[str, str] = _LABELS["same_tool"]
 
 MIN = 5
-CHOSE = ("Ready to apply", "Applied", "Interviewing", "Offer", "Rejected")
-WON = ("Interviewing", "Offer")
+CHOSE = (names.READY_TO_APPLY, names.APPLIED, names.INTERVIEWING, names.OFFER, names.REJECTED)
+WON = (names.INTERVIEWING, names.OFFER)
 
 
 def rate(part: int, whole: int) -> str:
@@ -65,7 +65,7 @@ def report(cfg: Config) -> str:
     ]
 
     # 1. agreement
-    decided = [n for n in piped if n["status"] != "Shortlisted"]
+    decided = [n for n in piped if n["status"] != names.SHORTLISTED]
     agreed = [n for n in decided if n["status"] in CHOSE]
     lines += ["## Do you agree with the review?", ""]
     if decided:
@@ -79,19 +79,19 @@ def report(cfg: Config) -> str:
                     f"  - Claude {conf.lower()} confidence: went ahead with {rate(sum(n in agreed for n in grp), len(grp))}."
                 ]
         reasons = collections.Counter(
-            n["why_not"].strip() for n in decided if n["status"] == "Not applying" and n["why_not"].strip()
+            n["why_not"].strip() for n in decided if n["status"] == names.NOT_APPLYING and n["why_not"].strip()
         )
         if reasons:
             lines += ["- Why you passed (`why_not`):"] + [f"  - {r} ({c})" for r, c in reasons.most_common(8)]
-        elif any(n["status"] == "Not applying" for n in decided):
+        elif any(n["status"] == names.NOT_APPLYING for n in decided):
             lines += ["- Add a short `why_not` to roles you pass on, and this will show what the review misses."]
     else:
-        lines += ["- Nothing to compare yet: no pipeline-added role has moved on from Shortlisted."]
+        lines += [f"- Nothing to compare yet: no pipeline-added role has moved on from {names.SHORTLISTED}."]
     lines += [""]
 
     # 2. cut-off
     medium = [n for n in piped if n["skills"] == "Medium"]
-    passed_on = [n for n in medium if n["status"] == "Not applying"]
+    passed_on = [n for n in medium if n["status"] == names.NOT_APPLYING]
     lines += ["## Is letting Medium fits through right?", ""]
     if len(medium) >= 5 and len(passed_on) > len(medium) / 2:
         lines += [
@@ -110,15 +110,15 @@ def report(cfg: Config) -> str:
     lines += ["## Do higher ratings get more interviews?", ""]
     start = len(lines)
     for fit in ("High", "Medium", "Low"):
-        done = [n for n in notes if n["skills"] == fit and n["status"] in (*WON, "Rejected")]
-        waiting = [n for n in notes if n["skills"] == fit and n["status"] == "Applied"]
+        done = [n for n in notes if n["skills"] == fit and n["status"] in (*WON, names.REJECTED)]
+        waiting = [n for n in notes if n["skills"] == fit and n["status"] == names.APPLIED]
         if done or waiting:
             won = sum(n["status"] in WON for n in done)
             lines += [
                 f"- {fit} fit: interviews from {rate(won, len(done)) if done else '0 decided'}; {len(waiting)} still waiting."
             ]
     if len(lines) == start:
-        lines += ["- No applications yet. This fills in once roles reach Applied."]
+        lines += [f"- No applications yet. This fills in once roles reach {names.APPLIED}."]
     lines += [""]
 
     # 4. blockers, and 5. your own picks, from the verdicts

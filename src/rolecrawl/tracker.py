@@ -14,30 +14,16 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import files, places, roles, ui
+from . import files, names, places, roles, ui
 from .common import Config, config
 
-# The board's columns, in order. You move a card between them; the ones marked "pipeline" are set for you.
-STATUSES = [
-    "To add",  # you: add this advert
-    "Adding",  # pipeline: the advert is being added
-    "Add failed",  # pipeline: the reason is in the card's `why_failed`
-    "Shortlisted",  # pipeline: a new role that fits
-    "Generate",  # you: draft the CV and cover letter for this one
-    "Drafting",  # pipeline: a draft is being written
-    "Draft failed",  # pipeline: the draft stopped; the reason is in the role's Application note
-    "Ready to apply",  # pipeline: the drafts are written and checked
-    "Applied",
-    "Interviewing",
-    "Offer",
-    "Rejected",
-    "Not applying",  # you: the role leaves the board and is kept in Archive/
-]
-BEFORE_APPLYING = STATUSES[: STATUSES.index("Applied")]
-DONE = ["Applied", "Rejected", "Not applying", "Interviewing", "Offer"]
+# The board's columns, in order: names.py holds them, with who sets each.
+STATUSES = names.STATUSES
+BEFORE_APPLYING = STATUSES[: STATUSES.index(names.APPLIED)]
+DONE = [names.APPLIED, names.REJECTED, names.NOT_APPLYING, names.INTERVIEWING, names.OFFER]
 # The columns a card you add shows in: you add an advert with the plus on To add (roles.stubs). Added is left
 # out, so a stub the watcher has finished with leaves the board.
-STUB_COLUMNS = [roles.TO_ADD, roles.ADDING, roles.ADD_FAILED]
+STUB_COLUMNS = [names.TO_ADD, names.ADDING, names.ADD_FAILED]
 BASE = "Job search tracker.base"
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
@@ -50,10 +36,11 @@ def q(s: str) -> str:
 def pill(prop: str, prefix: str) -> str:
     """A Bases formula that shows a property as a coloured pill, styled by its value.
 
-    The pill holds the value alone: a card prints each property's display name above it.
+    The pill's class is `prefix` and then the value in lower case with hyphens, as names.status_class
+    makes it. The pill holds the value alone: a card prints each property's display name above it.
     """
     return (
-        f'if(note.{prop}, html("<span class=\'jt-pill jt-{prefix}-" + note.{prop}.lower().replace(" ", "-") + '
+        f'if(note.{prop}, html("<span class=\'jt-pill {prefix}" + note.{prop}.lower().replace(" ", "-") + '
         f'"\'>" + note.{prop} + "</span>"), "")'
     )
 
@@ -74,10 +61,10 @@ FORMULAS = {
     # Every role's note is called Index, so the role's name comes from its properties instead. A card you add
     # has neither, so it shows its own title: the company you typed.
     "role": 'if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))',
-    "status_pill": pill("status", "s"),
-    "skills_pill": pill("skills", "r"),
-    "values_pill": pill("values", "r"),
-    "listing_pill": pill("listing", "l"),
+    "status_pill": pill("status", names.STATUS_CLASS),
+    "skills_pill": pill("skills", "jt-r-"),
+    "values_pill": pill("values", "jt-r-"),
+    "listing_pill": pill("listing", "jt-l-"),
     "due": CLOSES,
     "follow_up_due": 'if(note.follow_up && note.follow_up <= today(), html("<span class=\'jt-pill jt-due\'>Follow up</span>"), "")',
     "flags": " + ".join(
@@ -129,8 +116,8 @@ COLUMN_NAMES = {
     "formula.flags": "To check",
     "note.needs_check": "Needs a look",
     "note.advert_changed": "Advert changed on",
-    "note.advert": "Advert link",
-    "note.draft_when_added": "Draft when added",
+    names.ADVERT.column: names.ADVERT.label,
+    names.DRAFT_WHEN_ADDED.column: names.DRAFT_WHEN_ADDED.label,
 }
 
 PROPERTY_TYPES = {
@@ -146,7 +133,7 @@ PROPERTY_TYPES = {
     "needs_check": "checkbox",
     "advert_changed": "date",
     "research": "checkbox",
-    "draft_when_added": "checkbox",  # a card you add: draft the role once it is added
+    names.DRAFT_WHEN_ADDED.key: "checkbox",  # a card you add: draft the role once it is added
 }
 
 # What a card on the board shows, top to bottom: only what decides your next move.
@@ -159,8 +146,8 @@ CARD = [
     "formula.due",
     "formula.pay",
     # The two fields of a card you add: Obsidian gives a note made with the plus an empty key for each, to fill in.
-    "note.advert",
-    "note.draft_when_added",
+    names.ADVERT.column,
+    names.DRAFT_WHEN_ADDED.column,
 ]
 
 
@@ -242,7 +229,7 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
             "note.referral",
             "formula.advert_link",
         ],
-        filters=[INDEX_ONLY, 'note.status == "Applied" || note.status == "Interviewing"'],
+        filters=[INDEX_ONLY, f"note.status == {q(names.APPLIED)} || note.status == {q(names.INTERVIEWING)}"],
         sort=[("note.follow_up", "ASC")],
     )
     y += view(

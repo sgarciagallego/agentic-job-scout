@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import common, files, places, relocate, render, restructure, roles, schedule, settings, tracker, ui
+from . import common, files, names, places, relocate, render, restructure, roles, schedule, settings, tracker, ui
 from .common import LEGACY_CONFIG, ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
@@ -860,12 +860,12 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         return
     ui.heading("Tracker views")
     ui.say(
-        f"{base.name} differs from the views this version writes, such as the To add column for adding an "
+        f"{base.name} differs from the views this version writes, such as the {names.TO_ADD} column for adding an "
         "advert from the board. That is either from an older version, or an edit of your own."
     )
     ui.hint(
         f"Rewriting it keeps a copy of it, the CSS snippet and .obsidian/types.json in {ui.short(common.BACKUPS)} "
-        "first. It also makes draft_when_added a checkbox property, in every note of the vault."
+        f"first. It also makes {names.DRAFT_WHEN_ADDED.key} a checkbox property, in every note of the vault."
     )
     if d or not yes("Rewrite the tracker views?", d, default=True):
         ui.hint(f"Left as it is. {files.program()} tracker rewrites them whenever you are ready.")
@@ -913,7 +913,7 @@ def next_steps(cfg: dict[str, Any]) -> None:
         f"Try it with {files.program()} run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
         "Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
         (
-            "Drag a card to Generate to have its CV and cover letter drafted. That needs the board watched: "
+            f"Drag a card to {names.GENERATE} to have its CV and cover letter drafted. That needs the board watched: "
             f"{files.program()} schedule starts the daily run and the watcher, or run {files.program()} watch yourself."
         ),
     ]

@@ -11,11 +11,11 @@ from __future__ import annotations
 import hashlib
 import re
 
-from . import roles
+from . import names, roles
 from .common import Config, Job, load_state, today, update_state
 from .liveness import frontmatter, job_ids, set_field
 
-SKIP_STATUS = ("Rejected", "Not applying")
+SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)
 
 
 def fingerprint(job: Job) -> str:

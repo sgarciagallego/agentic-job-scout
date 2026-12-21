@@ -29,7 +29,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calibrate, changes, direct, files, llm, places, research, roles, ui
+from . import calibrate, changes, direct, files, llm, names, places, research, roles, ui
 from . import notify as alerts
 from .collect import collect
 from .common import (
@@ -309,7 +309,7 @@ def report_stop(why: str) -> None:
         cfg = config()
         when = datetime.now().strftime("%Y-%m-%d %H:%M")
         write_status(cfg, when, problem=why.splitlines()[0])
-        alerts.send(cfg, "rolecrawl: the run stopped", why.splitlines()[0])
+        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, why.splitlines()[0])
         alerts.heartbeat(cfg, ok=False, detail=why)
     except ConfigError as e:  # the settings themselves are wrong: name them, never the values they quote
         log.error("could not report that the run stopped: %s", e.summary)

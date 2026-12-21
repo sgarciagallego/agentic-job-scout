@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import files, roles
+from . import files, names, roles
 from .common import Config, Job, key, locked, today
 from .liveness import frontmatter
 from .settings import matcher
@@ -216,7 +216,7 @@ def index_body(job: Job) -> dict[str, str]:
     }
 
 
-def write_note(job: Job, cfg: Config, status: str = "Shortlisted") -> Path | None:
+def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path | None:
     """Write a new role's folder, with its Index.md at `status`. None if it already exists.
 
     Returns the Index.md path. Each file is written once: every write is a new revision for
@@ -267,7 +267,7 @@ def write_note(job: Job, cfg: Config, status: str = "Shortlisted") -> Path | Non
     return index
 
 
-def publish(job: Job, cfg: Config, status: str = "Shortlisted", addresses: tuple[str, ...] = ()) -> Path | None:
+def publish(job: Job, cfg: Config, status: str = names.SHORTLISTED, addresses: tuple[str, ...] = ()) -> Path | None:
     """Write a new role's notes, unless the tracker has it already. Returns the Index.md path, or None.
 
     The check and the write are one step under the state lock, so a role another process added
@@ -535,7 +535,7 @@ def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: s
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         lines["Watcher"] = f"last checked the board at {when}" + (
-            f". Drafting and adding are waiting: {waiting}" if waiting else ""
+            f". {names.WAITING.capitalize()}: {waiting}" if waiting else ""
         )
         if drafting:
             lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."

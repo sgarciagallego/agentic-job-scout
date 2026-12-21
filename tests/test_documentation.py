@@ -14,7 +14,7 @@ import pkgutil
 import re
 import unittest
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 from unittest import mock
 
 import rolecrawl
@@ -354,8 +354,8 @@ class CommandsInReference(unittest.TestCase):
                 self.assertEqual(sorted(documented.get(name, set()) - {"--no-color"}), sorted(options))
 
 
-def add_options() -> set[str]:
-    """Every option of rolecrawl add, and the metavar of its links, as its --help shows them."""
+def add_links_metavar() -> str:
+    """How rolecrawl add's --help names the links it takes."""
     from rolecrawl import add, ui
 
     real = ui.parser
@@ -373,50 +373,95 @@ def add_options() -> set[str]:
 
     with mock.patch.object(ui, "parser", capturing), contextlib.suppress(_Parsed):
         add.options()
-    actions = captured[0]._actions
-    return {o for a in actions for o in a.option_strings if o.startswith("--")} - {"--help"} | {
-        str(a.metavar) for a in actions if not a.option_strings
-    }
+    return next(str(a.metavar) for a in captured[0]._actions if not a.option_strings)
+
+
+def build_reference() -> Any:
+    """scripts/build_reference.py, loaded as a module."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build", ROOT / "scripts" / "build_reference.py")
+    assert spec and spec.loader
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    return build
 
 
 class OneNameForEachAction(unittest.TestCase):
-    """An option of rolecrawl add and the card field that does the same use one word (owner's decision, 2026-12-21)."""
+    """Each name a user meets comes from names.py, and every place that shows it agrees (decision 0009)."""
 
-    def test_every_option_of_add_says_how_the_board_does_it_or_that_it_does_not(self) -> None:
-        from rolecrawl import add
+    def test_every_option_of_every_command_has_a_row_or_is_marked_command_line_only(self) -> None:
+        from rolecrawl import names
 
-        self.assertEqual(sorted(add.BOARD_FIELDS.keys() | add.BOARD_OTHERWISE.keys()), sorted(add_options()))
+        for command, options in command_options().items():
+            rows = {n.option for n in names.NAMES if n.command == command and n.option.startswith("--")}
+            marked = set(names.COMMAND_LINE_ONLY.get(command, ()))
+            with self.subTest(command=command):
+                self.assertEqual(rows & marked, set(), "an option has a row or is command-line only, not both")
+                self.assertEqual(sorted(rows | marked), sorted(options))
+        self.assertEqual(add_links_metavar(), names.LINK)
 
     def test_each_option_with_a_card_field_uses_the_word_of_its_label(self) -> None:
-        from rolecrawl import add, tracker
+        from rolecrawl import names, tracker
 
-        for option, field in add.BOARD_FIELDS.items():
-            label = tracker.COLUMN_NAMES[f"note.{field}"]
-            with self.subTest(option=option, label=label):
-                self.assertIn(option.strip("-").lower(), label.lower().split())
-                self.assertIn(f"note.{field}", tracker.CARD)  # shown on the card, so Obsidian gives a new card the key
+        for row in [n for n in names.NAMES if n.field]:
+            assert row.field
+            with self.subTest(option=row.option, label=row.field.label):
+                self.assertIn(row.option.strip("-").lower(), row.field.label.lower().split())
+                self.assertIn(row.field.column, tracker.CARD)  # on the card, so Obsidian gives a new card the key
+                self.assertEqual(tracker.COLUMN_NAMES[row.field.column], row.field.label)
 
     def test_an_option_that_starts_work_uses_the_verb_of_that_work_s_command_and_statuses(self) -> None:
         # --draft adds a role at Generate, the column whose cards are drafted. Generate is the one name that says
         # otherwise, and it becomes To draft in the next major release (decision 0009). Until then the option is
         # held to the verb that the command, `draft`, and the statuses Drafting and Draft failed already use.
-        from rolecrawl import add, cli, tracker
+        from rolecrawl import cli, names
 
-        for option in [o for o in add.BOARD_FIELDS if o.startswith("--")]:
-            verb = option.strip("-")
-            with self.subTest(option=option):
+        for row in [n for n in names.NAMES if n.field and n.option.startswith("--")]:
+            verb = row.option.strip("-")
+            with self.subTest(option=row.option):
                 self.assertIn(verb, cli.COMMANDS)
-                self.assertTrue(any(s.lower().startswith(verb) for s in tracker.STATUSES), tracker.STATUSES)
+                self.assertTrue(any(s.lower().startswith(verb) for s in names.STATUSES), names.STATUSES)
 
-    def test_reference_maps_every_option_and_card_field_between_the_two_routes(self) -> None:
-        from rolecrawl import add, tracker
+    def test_the_names_section_of_reference_is_written_from_the_names_table(self) -> None:
+        build = build_reference()
+        reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+        self.assertEqual(reference, build.reference_text(), "run python3 scripts/build_reference.py")
+        for row in build.names.NAMES:
+            self.assertIn(row.command, command_options())
 
-        table = reference_section("The board and the command line")
-        for option in [*add.BOARD_FIELDS, *add.BOARD_OTHERWISE]:
-            self.assertIn(f"`{option}`", table)
-        for field in add.BOARD_FIELDS.values():
-            self.assertIn(f'"{tracker.COLUMN_NAMES[f"note.{field}"]}"', table)
-            self.assertIn(f"(`{field}`)", table)
+    def test_every_label_result_word_and_alert_is_in_reference_in_that_form(self) -> None:
+        from rolecrawl import names
+
+        reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+        for field in (names.ADVERT, names.DRAFT_WHEN_ADDED):
+            self.assertIn(f'"{field.label}"', reference)
+        for key in (f.key for f in (names.ADVERT, names.DRAFT_WHEN_ADDED, names.WHY_FAILED, names.ADDED_LINK)):
+            self.assertIn(f"`{key}`", reference_section("Cards you add"))
+        for word in names.RESULTS:
+            self.assertIn(f"`{word}`", reference_section("Commands"))
+        for alert in names.ALERTS:
+            self.assertIn(f'"{alert[0].upper()}{alert[1:]}"', reference_section("Alerts"))
+
+    def test_the_css_classes_are_the_statuses_in_lower_case_with_hyphens(self) -> None:
+        from rolecrawl import names, tracker
+
+        css = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
+        classes = re.findall(rf"^\.({re.escape(names.STATUS_CLASS)}[\w-]+)\s*\{{", css, re.M)
+        self.assertEqual(classes, [names.status_class(s) for s in names.STATUSES])
+        # The base's formula makes each class from the status the same way, in Obsidian.
+        made = f'{names.STATUS_CLASS}" + note.status.lower().replace(" ", "-")'
+        self.assertIn(made, tracker.FORMULAS["status_pill"])
+        self.assertEqual(names.status_class("Ready to apply"), "jt-s-ready-to-apply")
+
+    def test_the_watcher_s_help_names_each_column_it_acts_on(self) -> None:
+        from rolecrawl import cli, names, watch
+
+        usage = next(line for line in (watch.__doc__ or "").splitlines() if line.strip().endswith("until stopped"))
+        for status in names.WATCHED:
+            with self.subTest(status=status):
+                self.assertIn(status, cli.COMMANDS["watch"][2])
+                self.assertIn(status, usage)
 
 
 # Names retired before they were released (decision 0009, accepted on 2026-12-21), each as a pattern. Decision

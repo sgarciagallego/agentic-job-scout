@@ -1,0 +1,198 @@
+"""Each name a user meets in more than one place, typed once: one vocabulary (decision 0009).
+
+The board's columns, the card's fields and their labels, the options and result words of
+`rolecrawl add` that do the same things, the alerts, and the rows of the Names section of
+docs/reference.md. A rename here reaches every place below:
+
+- tracker.py builds the base file's columns, filters and card labels from it;
+- roles.py, watch.py, add.py, draft.py and publish.py read statuses, fields, alerts and result words from it;
+- scripts/build_reference.py writes the Names section of docs/reference.md from NAMES;
+- tests/test_documentation.py holds the CSS snippet, the help, every command's options and the
+  other sections of docs/reference.md to it.
+
+A name with one home and one use stays where it is used: a setting in settings.py, a command in
+cli.COMMANDS, a role property with no label of its own in publish.PROPERTIES. This module imports
+nothing from the package, so any module can import it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Field:
+    """A property of a note, and the label the board shows above its value: "" where no view shows one."""
+
+    key: str
+    label: str = ""
+
+    @property
+    def column(self) -> str:
+        """How the base file names the property: note.<key>."""
+        return f"note.{self.key}"
+
+
+# A status's pill has this class, then the status in lower case with hyphens: tracker.pill makes it so in the
+# base's formula, and templates/job-tracker.css colours each one.
+STATUS_CLASS = "jt-s-"
+
+
+def status_class(status: str) -> str:
+    """The CSS class of a status's pill: "To add" is jt-s-to-add."""
+    return STATUS_CLASS + status.lower().replace(" ", "-")
+
+
+# ---------- Adding an advert: the plus on To add, or rolecrawl add LINK ----------
+
+# The column a card you add starts in, and the statuses the watcher moves it through.
+TO_ADD = "To add"  # you, with the plus on it: add this advert
+ADDING = "Adding"  # the watcher: the advert is being added
+ADD_FAILED = "Add failed"  # the watcher: the reason is in the card's why_failed
+ADDED = "Added"  # the watcher: the role exists, and the card's `added` links to it. No column: it leaves the board
+
+# The card's fields, each beside the command line's word for the same thing.
+ADVERT = Field("advert", "Advert link")  # the advert's link: a role's `advert` too
+LINK = "LINK"  # how add's --help names an advert's link
+DRAFT_WHEN_ADDED = Field("draft_when_added", "Draft when added")  # the card's checkbox
+DRAFT_OPTION = "--draft"  # add's option for the same: the role is added at Generate
+COMPANY_OPTION = "--company"  # the card's title
+TEXT_OPTION = "--text"  # the card's body
+DRY_RUN = "--dry-run"  # the rules only, writing nothing: on the command line only
+WHY_FAILED = Field("why_failed")  # the watcher's reason, at Add failed
+ADDED_LINK = Field("added")  # the watcher's link to the role, at Added
+
+# What rolecrawl add prints first on each result line. The card says the same by its status.
+RESULT_ADDED = "added"  # the card goes to Added
+RESULT_TRACKED = "already tracked"  # the card goes to Added, linking to the role the tracker had
+RESULT_WOULD_ADD = "would add"  # --dry-run: nothing written
+RESULT_FAILED = "failed"  # the card goes to Add failed
+RESULT_SKIPPED = "skipped"  # Claude was out of reach, so the rest of the links were left
+RESULTS = (RESULT_ADDED, RESULT_TRACKED, RESULT_WOULD_ADD, RESULT_FAILED, RESULT_SKIPPED)
+
+# ---------- Drafting: a card dragged to Generate, or rolecrawl draft ----------
+
+GENERATE = "Generate"  # you, or add --draft: draft the CV and cover letter. Becomes To draft in 5.0.0 (decision 0009)
+DRAFTING = "Drafting"  # the watcher: a draft is being written
+DRAFT_FAILED = "Draft failed"  # the watcher: the reason is in the role's Application note
+READY_TO_APPLY = "Ready to apply"  # the watcher: the drafts are written and checked
+
+# ---------- The rest of the board ----------
+
+SHORTLISTED = "Shortlisted"  # a run, add or restore: a new role that fits
+APPLIED = "Applied"
+INTERVIEWING = "Interviewing"
+OFFER = "Offer"
+REJECTED = "Rejected"
+NOT_APPLYING = "Not applying"  # you: the role leaves the board and is kept in Archive/
+
+# The board's columns, in order. scripts/check_change.py reads this list by its syntax tree, each name to its value.
+STATUSES = [
+    TO_ADD,
+    ADDING,
+    ADD_FAILED,
+    SHORTLISTED,
+    GENERATE,
+    DRAFTING,
+    DRAFT_FAILED,
+    READY_TO_APPLY,
+    APPLIED,
+    INTERVIEWING,
+    OFFER,
+    REJECTED,
+    NOT_APPLYING,
+]
+# The columns the watcher acts on when a card arrives in one: its help names each.
+WATCHED = (TO_ADD, GENERATE, NOT_APPLYING)
+
+# ---------- Alerts: each title starts with ALERT ----------
+
+ALERT = "rolecrawl: "
+RUN_STOPPED = "the run stopped"
+DRAFT_NEEDS_YOU = "a draft needs you"
+WAITING = "drafting and adding are waiting"  # Claude is out of reach. Status.md's Watcher line says it too
+ADD_WAITING = "adding is waiting"  # a check before work stops adding
+COULD_NOT_ADD = "an advert could not be added"
+SKIPPING = "a card is being skipped"
+ALERTS = (RUN_STOPPED, DRAFT_NEEDS_YOU, WAITING, COULD_NOT_ADD, ADD_WAITING, SKIPPING)
+
+
+# ---------- The Names section of docs/reference.md ----------
+
+
+@dataclass(frozen=True)
+class Name:
+    """One row of the Names table: a thing you do or meet, on the board and on the command line.
+
+    `board` and `command_line` are the row's cells, with {program} where the command is typed.
+    `command` and `option` are what the row names on the command line, so a test can hold every
+    option of every command to a row or to COMMAND_LINE_ONLY. `field` is the card field the
+    option matches, whose label holds the option's word.
+    """
+
+    what: str
+    board: str
+    command_line: str
+    command: str
+    option: str = ""
+    field: Field | None = None
+
+
+NOT_ON_BOARD = "Not on the board"
+
+NAMES = (
+    Name("Add an advert you found", f"The plus on the {TO_ADD} column", "`{program} add <link>`", "add"),
+    Name("The advert's link", f'The card\'s "{ADVERT.label}" field (`{ADVERT.key}`)', f"`{LINK}`", "add", LINK, ADVERT),
+    Name(
+        "Draft the role once it is added",
+        f'The card\'s "{DRAFT_WHEN_ADDED.label}" checkbox (`{DRAFT_WHEN_ADDED.key}`). The role is added at {GENERATE}',
+        f"`{DRAFT_OPTION}`, which also adds it at {GENERATE}",
+        "add",
+        DRAFT_OPTION,
+        DRAFT_WHEN_ADDED,
+    ),
+    Name("The company's name", "The card's title", f"`{COMPANY_OPTION}`", "add", COMPANY_OPTION),
+    Name(
+        "The advert's text, when the page cannot be read",
+        "The card's body, below the properties",
+        f"`{TEXT_OPTION}`",
+        "add",
+        TEXT_OPTION,
+    ),
+    Name("Apply the rules only, writing nothing", NOT_ON_BOARD, f"`{DRY_RUN}`", "add", DRY_RUN),
+    Name(
+        "The role was written",
+        f"The card goes to {ADDED}, with a link in `{ADDED_LINK.key}`",
+        f"`{RESULT_ADDED}`",
+        "add",
+    ),
+    Name(
+        "The tracker has the role already",
+        f"The card goes to {ADDED}, with a link to that role",
+        f"`{RESULT_TRACKED}`",
+        "add",
+    ),
+    Name(
+        "It could not be added",
+        f"The card goes to {ADD_FAILED}, with the reason in `{WHY_FAILED.key}`",
+        f"`{RESULT_FAILED}`",
+        "add",
+    ),
+    Name("Draft the CV and cover letter", f"Drag the card to {GENERATE}", '`{program} draft "<Company>"`', "draft"),
+    Name("Bring back an archived role", NOT_ON_BOARD, '`{program} restore "<Company>"`', "restore"),
+)
+
+# Every other option of every command, which the board has no way to do: each is in no row above.
+COMMAND_LINE_ONLY = {
+    "init": ("--defaults",),
+    "run": ("--discover", "--dry-run", "--from", "--limit", "--no-discover", "--no-review"),
+    "schedule": ("--off", "--show"),
+    "discover": ("--dry-run",),
+    "watch": ("--once", "--runs"),
+    "migrate": ("--apply",),
+}
+
+# A deprecated alias, such as `claims` for `check --claims` (decision 0009), would go in a table of its own here:
+# DEPRECATED = {"claims": ("check --claims", "5.0.0")}, the old name, what to type instead and the version that
+# removes it. cli.py would read it to leave the alias off its command list and print the warning, and the test of
+# retired names would spare the old name beside the word "deprecated".

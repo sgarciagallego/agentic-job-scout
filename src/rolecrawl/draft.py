@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, render, research, roles, ui
+from . import files, llm, names, render, research, roles, ui
 from .common import Config, config
 from .liveness import frontmatter, set_field
 
@@ -88,7 +88,7 @@ PLAIN_HEAD = (
 USED = "**Used in the letter, inferred for you to check:**"
 # A value kept out of the HTML, such as [password]: one lower-case word in square brackets, filled from secrets_file.
 PLACEHOLDER = re.compile(r"\[([a-z][a-z0-9_]*)\]")
-NEXT_STEP = "Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft."
+NEXT_STEP = f"Edit the HTML and save it to have it checked again, or move the card to {names.GENERATE} for a new draft."
 
 
 class DraftError(RuntimeError):
@@ -496,9 +496,9 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
     research.write_if_changed(path, roles.log_line(text, line))
     index = folder / f"{roles.INDEX}.md"
     if out.ok:
-        set_status(index, "Ready to apply", only_from="Draft failed")
+        set_status(index, names.READY_TO_APPLY, only_from=names.DRAFT_FAILED)
     else:  # a card in Ready to apply must mean the documents are ready
-        set_status(index, "Draft failed", only_from="Ready to apply")
+        set_status(index, names.DRAFT_FAILED, only_from=names.READY_TO_APPLY)
     return out
 
 
@@ -549,20 +549,26 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         if not index.exists():
             return moved
         log(
-            cfg, folder, f"drafting is waiting: {e} The card is back in Generate and will be drafted once that's fixed."
+            cfg,
+            folder,
+            f"drafting is waiting: {e} The card is back in {names.GENERATE} and will be drafted once that's fixed.",
         )
-        set_status(index, "Generate", only_from="Drafting")
+        set_status(index, names.GENERATE, only_from=names.DRAFTING)
         return Outcome(paused=str(e))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
         if not index.exists():
             return moved
         out = Outcome(bad=[said(e)])
-        log(cfg, folder, f"the draft stopped: {said(e)} Move the card to Generate to try again once that's fixed.")
+        log(
+            cfg,
+            folder,
+            f"the draft stopped: {said(e)} Move the card to {names.GENERATE} to try again once that's fixed.",
+        )
     else:
         if not index.exists():
             return moved
         record(cfg, folder, out)
-    set_status(index, "Ready to apply" if out.ok else "Draft failed", only_from="Drafting")
+    set_status(index, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED, only_from=names.DRAFTING)
     return out
 
 
@@ -574,7 +580,7 @@ def main() -> None:
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
     ui.say(f"Drafting {folder.name}. This takes a few minutes.")
-    if not set_status(index, "Drafting", only_from=frontmatter(index.read_text(), "status")):
+    if not set_status(index, names.DRAFTING, only_from=frontmatter(index.read_text(), "status")):
         sys.exit(f"{folder.name} changed while the draft was starting. Run the command again.")
     out = generate(cfg, folder)
     if out.paused:
@@ -590,9 +596,9 @@ def main() -> None:
         ui.item(ui.short(f))
     if not out.ok:
         sys.exit(
-            "The drafts need fixing before they're sent: the role is in Draft failed, and its Application note says why."
+            f"The drafts need fixing before they're sent: the role is in {names.DRAFT_FAILED}, and its Application note says why."
         )
-    ui.ok("Ready to apply", 'check the reasons at the top of the Application note\'s "Reasons to want this job"')
+    ui.ok(names.READY_TO_APPLY, 'check the reasons at the top of the Application note\'s "Reasons to want this job"')
 
 
 if __name__ == "__main__":

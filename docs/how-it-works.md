@@ -5,7 +5,7 @@ Each stage in detail, and why it works the way it does. For setup and daily use,
 
 ## 0. Discover
 
-At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it.
+At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it.
 
 Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json` in `~/.local/share/rolecrawl/`. Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
 

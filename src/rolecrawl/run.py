@@ -8,8 +8,8 @@ Usage:
   ./rolecrawl run                 full run, as the timer does
   ./rolecrawl run --no-discover   skip discovery this time
   ./rolecrawl run --discover      run discovery first even if it isn't due
-  ./rolecrawl run --dry-run       everything except writing notes and remembering listings
-  ./rolecrawl run --no-review     stop after the gate and show what would be reviewed
+  ./rolecrawl run --dry-run       everything except discovery, writing notes and remembering listings
+  ./rolecrawl run --no-review     stop after the gate and show what would be reviewed, without discovery
   ./rolecrawl run --from FILE     reuse listings saved by an earlier run instead of collecting
   ./rolecrawl run --limit N       review at most N listings
 """
@@ -379,8 +379,10 @@ def options() -> argparse.Namespace:
             f"{files.program()} run --no-review          # what Claude would review, without asking it",
         ],
     )
-    ap.add_argument("--dry-run", action="store_true", help="write no notes and remember no listings")
-    ap.add_argument("--no-review", action="store_true", help="stop after the gate")
+    ap.add_argument(
+        "--dry-run", action="store_true", help="look for no new companies, write no notes and remember no listings"
+    )
+    ap.add_argument("--no-review", action="store_true", help="stop after the gate, without looking for new companies")
     ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
     ap.add_argument("--limit", type=int, help="review at most this many listings")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
@@ -409,10 +411,15 @@ def stop_for_unfilled_evidence(cfg: Config) -> None:
 
 
 def network_then_discovery(cfg: Config, args: argparse.Namespace) -> None:
-    """Stop when no job board answers; then look for new companies, when that's due or asked for."""
-    if why := network_problem(patient=not (attended() or args.dry_run or args.no_review)):
+    """Stop when no job board answers; then look for new companies, when that's due or asked for.
+
+    A preview (--dry-run, --no-review) never looks: discovery takes up to 40 minutes and adds
+    companies to your list, and a preview changes nothing.
+    """
+    preview = args.dry_run or args.no_review
+    if why := network_problem(patient=not (attended() or preview)):
         sys.exit(why)
-    if not args.dry_run and not args.no_discover and (args.discover or discovery_due(cfg)):
+    if not preview and not args.no_discover and (args.discover or discovery_due(cfg)):
         discover()
 
 

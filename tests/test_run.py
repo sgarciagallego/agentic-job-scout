@@ -376,8 +376,7 @@ class PipelineSteps(unittest.TestCase):
                 *START,
                 "call attended",
                 "call network_problem",
-                # A preview still starts discovery when it is due.
-                "call discovery_due",
+                # A preview never looks for new companies, so it never asks whether discovery is due.
                 "call collect_listings",
                 *GATE,
                 collected(5, "would review 5"),
@@ -459,6 +458,8 @@ class PipelineSteps(unittest.TestCase):
             (("--no-discover",), True, False),
             (("--dry-run",), True, False),
             (("--dry-run", "--discover"), True, False),
+            (("--no-review",), True, False),
+            (("--no-review", "--discover"), True, False),
         ]
         for options, due, runs in cases:
             with self.subTest(options=options, due=due):

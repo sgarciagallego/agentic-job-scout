@@ -552,3 +552,24 @@ class SharedFilesInARun(unittest.TestCase):
             urls,
             ["https://example.com/earlier", "https://example.com/this-run", "https://example.com/by-another-process"],
         )
+
+
+class WatchlistBoards(unittest.TestCase):
+    """A watchlist page on a job board rolecrawl reads is read through that board's reader."""
+
+    def test_a_watchlist_page_on_teamtailor_breezy_or_smartrecruiters_is_read_as_that_board(self) -> None:
+        watchlist = [
+            {"name": "Acme", "careers_url": "https://acme.teamtailor.com/jobs"},
+            {"name": "Bolt", "careers_url": "https://bolt.breezy.hr/"},
+            {"name": "Core", "careers_url": "https://jobs.smartrecruiters.com/Core"},
+            {"name": "Dune", "careers_url": "https://careers.dune.example/jobs"},
+        ]
+        self.assertEqual(
+            run.watchlist_boards(CFG | {"watchlist": watchlist}),
+            [
+                {"ats": "teamtailor", "slug": "acme"},
+                {"ats": "breezy", "slug": "bolt"},
+                {"ats": "smartrecruiters", "slug": "Core"},
+                {"ats": "careers", "slug": "https://careers.dune.example/jobs", "name": "Dune"},
+            ],
+        )

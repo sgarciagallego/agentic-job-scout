@@ -3,8 +3,9 @@
 Every listing comes out in the same shape:
   {src, co, title, loc, date, url, pay, employment, text}
 
-Sources are public APIs and feeds. LinkedIn and Indeed are left out on purpose:
-their terms ban automated collection.
+Sources are public APIs and feeds. The sites in common.NEVER_READ, such as LinkedIn and Indeed,
+are left out on purpose: their terms ban automated collection. `advert` reads one advert you
+give it by its address.
 """
 
 from __future__ import annotations
@@ -15,18 +16,35 @@ import re
 import threading
 import time
 import urllib.parse as up
+from collections import Counter
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from enum import StrEnum
 from typing import Any
 
 # Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import files, places, ui
-from .common import Config, Job, clean, config, get, get_json, load_companies, load_state, save_state, setup_logging
+from . import common, files, places, ui
+from .common import (
+    Config,
+    Job,
+    clean,
+    config,
+    get,
+    get_json,
+    is_web,
+    load_companies,
+    load_state,
+    never_read,
+    save_state,
+    setup_logging,
+)
+from .liveness import ID, board_of
 from .settings import matcher
 
 log = logging.getLogger("rolecrawl.collect")
@@ -403,23 +421,25 @@ def _smartrecruiters(s: str) -> list[Job]:
     for j in d.get("content", []):
         if not title_ok(j.get("name") or ""):
             continue  # the advert text needs a call per job, so only fetch titles that could pass the gate
-        loc = j.get("location") or {}
-        detail = get_json(j.get("ref") or "") or {}
-        sections = (detail.get("jobAd") or {}).get("sections") or {}
-        text = " ".join((v or {}).get("text", "") for v in sections.values() if isinstance(v, dict))
-        out.append(
-            job(
-                "smartrecruiters",
-                s,
-                j.get("name"),
-                where([loc.get("city"), loc.get("country")], "Remote" if loc.get("remote") else ""),
-                j.get("releasedDate"),
-                detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{s}/{j.get('id')}",
-                employment=(j.get("typeOfEmployment") or {}).get("label"),
-                text=text,
-            )
-        )
+        out.append(_smartrecruiters_job(s, j, get_json(j.get("ref") or "") or {}))
     return out
+
+
+def _smartrecruiters_job(s: str, j: dict[str, Any], detail: dict[str, Any]) -> Job:
+    """One SmartRecruiters posting as a listing, from its summary and its details (one answer can be both)."""
+    loc = j.get("location") or {}
+    sections = (detail.get("jobAd") or {}).get("sections") or {}
+    text = " ".join((v or {}).get("text", "") for v in sections.values() if isinstance(v, dict))
+    return job(
+        "smartrecruiters",
+        s,
+        j.get("name"),
+        where([loc.get("city"), loc.get("country")], "Remote" if loc.get("remote") else ""),
+        j.get("releasedDate"),
+        detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{s}/{j.get('id')}",
+        employment=(j.get("typeOfEmployment") or {}).get("label"),
+        text=text,
+    )
 
 
 def _workday(s: str) -> list[Job]:
@@ -428,27 +448,31 @@ def _workday(s: str) -> list[Job]:
     for j in workday_search(s):
         if not title_ok(j["title"]):
             continue  # details need a call per job, so only fetch titles that could pass the gate
-        tenant, wd, site = s.split("/")
-        d = (
-            get_json(
-                f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}{j['externalPath']}",
-                headers={"Accept": "application/json"},
-            )
-            or {}
-        ).get("jobPostingInfo") or {}
-        out.append(
-            job(
-                "workday",
-                tenant,
-                j["title"],
-                where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
-                workday_date(j.get("postedOn")),
-                d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
-                employment=d.get("timeType") or j.get("timeType"),
-                text=d.get("jobDescription"),
-            )
-        )
+        out.append(_workday_job(s, j, _workday_detail(s, j["externalPath"])))
     return out
+
+
+def _workday_detail(s: str, path: str) -> dict[str, Any]:
+    """One Workday posting's details (jobPostingInfo), from its path on the site, such as /job/London/Title_R-1."""
+    tenant, wd, site = s.split("/")
+    url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}{path}"
+    info = (get_json(url, headers={"Accept": "application/json"}) or {}).get("jobPostingInfo")
+    return info if isinstance(info, dict) else {}
+
+
+def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
+    """One Workday posting as a listing, from what the search found (`j`) and its details (`d`)."""
+    tenant, wd, site = s.split("/")
+    return job(
+        "workday",
+        tenant,
+        j["title"],
+        where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
+        workday_date(j.get("postedOn")),
+        d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
+        employment=d.get("timeType") or j.get("timeType"),
+        text=d.get("jobDescription"),
+    )
 
 
 def _teamtailor(s: str) -> list[Job]:
@@ -665,6 +689,190 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     for link in links[:max_pages]:
         jobs += [posting_job(p, link, company) for p in job_postings(get(link) or "")]
     return jobs
+
+
+# ---------- one advert from its address (docs/development/decisions/0008-add-an-advert-by-hand.md, section 2) ----------
+
+TITLE_MAX = 120  # characters of pasted text's first line kept as the title
+# The board token in the address of Greenhouse's embed script, as an employer's page loads it. Greenhouse does not
+# document this address, so reading a board from it is a best effort.
+GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s]*&)?for=([A-Za-z0-9_-]+)")
+WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath
+SMARTRECRUITERS_ID = re.compile(r"^/[^/]+/(\d+)(?=[-/]|$)")  # /<company>/<posting id>-<title>
+
+
+class Outcome(StrEnum):
+    """How reading one advert ended. Every outcome but FOUND means the advert's text has to be pasted."""
+
+    FOUND = "found"
+    BAD_ADDRESS = "bad address"  # not an http or https address
+    NEVER_READ = "never read"  # a site in common.NEVER_READ
+    ROBOTS = "robots"  # the page's robots.txt turns rolecrawl away
+    NOT_PUBLIC = "not public"  # the address resolves to a private or local address
+    NO_ANSWER = "no answer"  # unreachable, an error status, or an answer over MAX_BODY
+    NO_POSTING = "no posting"  # the page was read, and no posting on it matched the address
+    EMPTY_TEXT = "empty text"  # the pasted text holds no words once cleaned
+
+
+class Route(StrEnum):
+    """Where a found advert was read from."""
+
+    PASTED = "pasted"  # the text you gave; nothing was fetched
+    BOARD = "board"  # a job board rolecrawl reads, so its company can be added to your list
+    CAREERS = "careers"  # schema.org JobPosting markup on the page
+
+
+@dataclass(frozen=True)
+class Advert:
+    """What `advert` found: an outcome always, and for FOUND the listing, how it was read and the board's listings.
+
+    `others` holds the board's other listings, for the pay stage; it is empty when only the one posting was read.
+    `board` is the {ats, slug} job board for the BOARD route, for direct.add_boards, and None otherwise.
+    """
+
+    outcome: Outcome
+    job: Job | None = None
+    route: Route | None = None
+    others: list[Job] = field(default_factory=list)
+    board: dict[str, str] | None = None
+
+
+def normalised(url: str) -> str:
+    """An address as advert compares it: scheme and host in lower case, no fragment, no trailing slash, and no
+    query but Greenhouse's gh_jid, which names the posting on an employer's page."""
+    parts = up.urlsplit(url.strip())
+    query = up.urlencode([(k, v) for k, v in up.parse_qsl(parts.query) if k == "gh_jid"])
+    return up.urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), query, ""))
+
+
+def posting_ids(url: str) -> set[str]:
+    """The job ids `liveness.job_ids` finds in an address's path and gh_jid, each widened to the whole word it sits
+    in, so 123456abcdef and 123456fedcba are two ids, never one shared "123456"."""
+    parts = up.urlsplit(normalised(url))
+    where_ids = f"{parts.path}?{parts.query}"
+    out = set()
+    for m in ID.finditer(where_ids):
+        start, end = m.start(), m.end()
+        if not m.group(0).startswith("/"):  # Workable's /j/<code> starts at its slash
+            while start > 0 and where_ids[start - 1].isalnum():
+                start -= 1
+        while end < len(where_ids) and where_ids[end].isalnum():
+            end += 1
+        out.add(where_ids[start:end].lower())
+    return out
+
+
+def pick(url: str, jobs: list[Job]) -> Job | None:
+    """The one listing among `jobs` that is the advert at `url`, or None when none is, or several could be.
+
+    First the same address once normalised, then an id in the address that one listing alone shares. An id
+    found in several listings' addresses, such as digits in the board's own name, never counts.
+    """
+    want = normalised(url)
+    same = [j for j in jobs if normalised(j.get("url") or "") == want]
+    if same:
+        return same[0] if len(same) == 1 else None
+    held = Counter(i for j in jobs for i in posting_ids(j.get("url") or ""))
+    ids = {i for i in posting_ids(url) if held[i] == 1}
+    hits = [j for j in jobs if ids & posting_ids(j.get("url") or "")]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _workday_posting(slug: str, url: str) -> Job | None:
+    """The Workday posting at `url`. The reader only searches, so the details address is built from the advert's
+    path, as `_workday` builds it from a search result's externalPath."""
+    m = WORKDAY_PATH.search(up.urlsplit(url).path)
+    if not m:
+        return None
+    d = _workday_detail(slug, m.group(0))
+    found = {"title": d.get("title"), "externalPath": m.group(0), "postedOn": d.get("postedOn")}
+    return _workday_job(slug, found, d) if d.get("title") else None
+
+
+def _smartrecruiters_posting(slug: str, url: str) -> Job | None:
+    """The SmartRecruiters posting at `url`, read from its own API address, as the reader skips titles outside your
+    job_titles."""
+    m = SMARTRECRUITERS_ID.search(up.urlsplit(url).path)
+    d = get_json(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{m.group(1)}") if m else None
+    return _smartrecruiters_job(slug, d, d) if isinstance(d, dict) and d.get("name") else None
+
+
+ONE_POSTING = {"workday": _workday_posting, "smartrecruiters": _smartrecruiters_posting}
+
+
+def _from_board(entry: dict[str, str], url: str) -> Advert | None:
+    """The advert at `url` read through its board's own reader, or None to try the page itself next."""
+    others: list[Job] = []
+    try:
+        if read_one := ONE_POSTING.get(entry["ats"]):
+            found = read_one(entry["slug"], url)
+        else:
+            others = board(entry)
+            found = pick(url, others)
+    except Exception:  # noqa: BLE001 - a board's answer is untrusted, and a bad one only means trying the page
+        return None
+    if not found or not found["title"] or not is_web(found["url"]):
+        return None
+    return Advert(Outcome.FOUND, found, Route.BOARD, others, entry)
+
+
+def _pasted(url: str, text: str, company: str) -> Advert:
+    """The advert from text you pasted: its first line is the title, and nothing is fetched."""
+    first = next((line.strip() for line in clean(text).splitlines() if line.strip()), "")
+    if not first:
+        return Advert(Outcome.EMPTY_TEXT)
+    co = company.strip() or (up.urlsplit(url).hostname or "").removeprefix("www.")
+    return Advert(Outcome.FOUND, job("pasted", co, first[:TITLE_MAX], "", "", url.strip(), text=text), Route.PASTED)
+
+
+def _from_page(url: str, company: str) -> Advert:
+    """The advert from the page itself: a Greenhouse board it embeds, else its schema.org JobPosting markup."""
+    page = common.fetch(url)
+    if page.body is None:
+        return Advert(REFUSED[page.refused])
+    token = GREENHOUSE_EMBED.search(page.body) if "gh_jid" in up.urlsplit(url).query else None
+    if token and (found := _from_board({"ats": "greenhouse", "slug": token.group(1)}, url)):
+        return found
+    jobs = [posting_job(p, url, company) for p in job_postings(page.body)]
+    chosen = jobs[0] if len(jobs) == 1 else pick(url, jobs)
+    if not chosen or not chosen["title"]:
+        return Advert(Outcome.NO_POSTING)
+    if not is_web(chosen["url"]):  # the markup's own url is untrusted: a relative or odd one gives way to yours
+        chosen["url"] = url.strip()
+    return Advert(Outcome.FOUND, chosen, Route.CAREERS)
+
+
+REFUSED = {
+    common.Refusal.NOT_WEB: Outcome.BAD_ADDRESS,
+    common.Refusal.ROBOTS: Outcome.ROBOTS,
+    common.Refusal.NOT_PUBLIC: Outcome.NOT_PUBLIC,
+    common.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
+    common.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
+}
+
+
+def advert(url: str, text: str = "", company: str = "") -> Advert:
+    """One advert from its address, or from text you pasted, in the shared listing shape, tried in this order:
+
+    1. A site in common.NEVER_READ is never fetched: its text has to be pasted.
+    2. Pasted text is used as it is, and nothing is fetched.
+    3. On a job board rolecrawl reads, its reader reads the board and the posting is picked out, so the
+       listing keeps the address a later run's crawl gives it.
+    4. Otherwise the page itself, through common.fetch: robots.txt and the public-address rule apply.
+    5. Nothing found: the outcome says why.
+
+    `company` names the company where the page or text does not; pasted text falls back to the address's host.
+    """
+    if not is_web(url.strip()):
+        return Advert(Outcome.BAD_ADDRESS)
+    if never_read(url) and not text.strip():
+        return Advert(Outcome.NEVER_READ)
+    if text.strip():
+        return _pasted(url, text, company)
+    # Normalised first, so a host typed in capitals names the same board as a run's lower-case one
+    if (entry := board_of(normalised(url))) and (found := _from_board(entry, url.strip())):
+        return found
+    return _from_page(url.strip(), company)
 
 
 # ---------- feeds and search APIs ----------

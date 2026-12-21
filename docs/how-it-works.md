@@ -29,7 +29,7 @@ Pulls every advert from:
 
 Applying on the employer's own careers page tends to get more replies than applying through a job board. So after the gate, each advert found on a job feed or another job board is checked:
 
-1. If the job board already links to the employer's ATS, that link is kept.
+1. If the job board already links to the employer's ATS, that link is kept. The ATS is told from the address: Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A Teamtailor or Breezy job board on the employer's own domain cannot be told from its address.
 2. Otherwise the company's own job board is looked for, using slugs guessed from its name. The platforms tried are Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob. If the same role is there, the advert switches to the employer's own.
 3. A job board where the role was found is added to your `companies.json`, so the company's later roles come direct.
 4. A role with no advert on the employer's own job board keeps the job board's link. Its note says so, and the run note lists it under "Only on job boards". A company with no advert of its own is left for a week before it's looked up again (`direct_misses.json`).
@@ -188,7 +188,7 @@ The same advert can appear more than once in a run with slightly different text.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 
-Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. Glassdoor, LinkedIn and Indeed are blocked, because their terms ban bots:
+Claude gets web search and page fetching only, with no files, commands or MCP servers, and treats web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `common.py`), so a copy of `data/hosts.toml` cannot drop it:
 
 - On the API, both tools refuse them.
 - In Claude Code, page fetching refuses them and their subdomains. Its search has no filter, so one may appear in results, but it cannot be read.
@@ -308,4 +308,4 @@ Rates are only shown from five roles up. It never changes a rule by itself.
 
 Each run looks for every Shortlisted or Ready to apply role on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a network blip cannot close a role.
 
-Applied roles are left unchecked, and so are Workday roles. Workday job boards are searched rather than listed in full, so a missing role proves nothing.
+Applied roles are left unchecked, and so are Workday roles. Workday job boards are searched rather than listed in full, so a missing role proves nothing. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed.

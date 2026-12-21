@@ -220,3 +220,43 @@ class StatusChecks(unittest.TestCase):
         ):
             self.assertEqual(direct.status("https://busy.example/x"), 429)  # a second refusal: left for next time
         self.assertEqual(asked.call_count, 2)
+
+
+class NewBoardsInResolve(unittest.TestCase):
+    """A job feed's link to a SmartRecruiters, Teamtailor or Breezy posting now counts as the employer's own."""
+
+    def test_a_feed_link_to_a_newly_recognised_board_is_direct_and_its_board_is_added(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import direct
+
+        jobs = [
+            listing(src="himalayas", co="Acme", url="https://acme.teamtailor.com/jobs/3681317-frontend-engineer"),
+            listing(src="remotive", co="Bolt", url="https://bolt.breezy.hr/p/aa5aa1ecfe83-frontend-engineer"),
+            listing(src="jobicy", co="Core", url="https://jobs.smartrecruiters.com/Core/743999900097990-frontend"),
+            listing(
+                src="ashby", co="Own", url="https://acme.teamtailor.com/jobs/1"
+            ),  # already the employer's: untouched
+        ]
+        with (
+            mock.patch.object(direct, "load_state", return_value={}),
+            mock.patch.object(direct, "save_state"),
+            mock.patch.object(direct, "add_companies", return_value=[]) as added,
+            mock.patch.object(direct, "remember_board_only"),
+            mock.patch.object(direct, "find_direct") as probe,
+        ):
+            only = direct.resolve(jobs)
+        self.assertEqual(only, [])
+        probe.assert_not_called()  # nothing left to guess a board for
+        for j in jobs[:3]:
+            self.assertTrue(j["direct"])
+            self.assertEqual(j["via_url"], j["url"])  # the posting's address is kept
+        self.assertNotIn("direct", jobs[3])
+        self.assertEqual(
+            added.call_args.args[0],
+            [
+                {"ats": "teamtailor", "slug": "acme"},
+                {"ats": "breezy", "slug": "bolt"},
+                {"ats": "smartrecruiters", "slug": "Core"},
+            ],
+        )

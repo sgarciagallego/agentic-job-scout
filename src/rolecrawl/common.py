@@ -23,7 +23,9 @@ import urllib.request
 import urllib.robotparser
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any, ClassVar, Literal, LiteralString
 
@@ -142,6 +144,25 @@ def setup_logging() -> None:
 def is_web(url: str) -> bool:
     """Whether a URL is http or https, the only schemes the pipeline fetches."""
     return url.lower().startswith(("https://", "http://"))
+
+
+# Sites whose terms ban automated collection, never read by rolecrawl and blocked from Claude's research (llm.BLOCKED).
+# A project rule, not a preference, so it lives here: a user's copy of data/hosts.toml replaces the shipped one whole,
+# and a copy made to tune pacing would drop it (decision 0008, section 2). Each name covers its subdomains too.
+NEVER_READ = (
+    "linkedin.com",
+    "indeed.com",
+    "indeed.co.uk",
+    "glassdoor.com",
+    "glassdoor.co.uk",
+    "levels.fyi",
+)
+
+
+def never_read(url: str) -> bool:
+    """Whether an address is on a site in NEVER_READ, or on one of its subdomains."""
+    host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
+    return any(host == site or host.endswith("." + site) for site in NEVER_READ)
 
 
 def version() -> str:
@@ -413,6 +434,63 @@ def retry_after(e: urllib.error.HTTPError) -> int | None:
     return int(wait) if wait.isdigit() and int(wait) <= 60 else None
 
 
+class Refusal(StrEnum):
+    """Why a fetch gave no body: what `fetch` reports beside it."""
+
+    NONE = ""  # it answered
+    NOT_WEB = "not http or https"
+    ROBOTS = "robots.txt says no"
+    NOT_PUBLIC = "not a public address"
+    NO_ANSWER = "no answer"  # unreachable, an error status, a refused redirect or a body over MAX_BODY
+
+
+@dataclass(frozen=True)
+class Fetched:
+    """What one fetch gave: its body as text, or None and the reason in `refused`."""
+
+    body: str | None
+    refused: Refusal = Refusal.NONE
+
+
+def fetch(
+    url: str,
+    timeout: float = 15,
+    data: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    polite: bool = True,
+) -> Fetched:
+    """Fetch a URL: its body as text, or None with the reason it was refused or failed.
+
+    Only http and https: many URLs come from adverts and careers pages, and urllib would
+    otherwise open a file: URL from one and read a local file. `polite` (every read of another
+    site) follows robots.txt, paces requests and opens through OPENER, which connects only to
+    public addresses. It's off for your own addresses, such as notify_url, often on your home
+    network: those use the system's opener. A body over MAX_BODY is no answer either way.
+    """
+    if not is_web(url):
+        return Fetched(None, Refusal.NOT_WEB)
+    if polite:
+        if not allowed(url):
+            return Fetched(None, Refusal.ROBOTS)
+        wait_turn(url)
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})  # noqa: S310
+    for attempt in (1, 2):
+        try:
+            with OPENER.open(req, timeout=timeout) if polite else urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
+                body = read_capped(r, url)
+                return Fetched(None, Refusal.NO_ANSWER) if body is None else Fetched(body.decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            if attempt == 1 and (wait := retry_after(e)) is not None:
+                time.sleep(wait)
+                continue
+            return Fetched(None, Refusal.NO_ANSWER)
+        except urllib.error.URLError as e:  # urllib wraps the socket's error, NotPublicError included
+            return Fetched(None, Refusal.NOT_PUBLIC if isinstance(e.reason, NotPublicError) else Refusal.NO_ANSWER)
+        except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
+            return Fetched(None, Refusal.NO_ANSWER)
+    return Fetched(None, Refusal.NO_ANSWER)
+
+
 def get(
     url: str,
     timeout: float = 15,
@@ -422,32 +500,9 @@ def get(
 ) -> str | None:
     """Fetch a URL and return its body as text, or None on any failure, a refusal, or robots.txt saying no.
 
-    Only http and https: many URLs come from adverts and careers pages, and urllib would
-    otherwise open a file: URL from one and read a local file. `polite` (every read of another
-    site) follows robots.txt, paces requests and opens through OPENER, which connects only to
-    public addresses. It's off for your own addresses, such as notify_url, often on your home
-    network: those use the system's opener. A body over MAX_BODY is no answer either way.
+    The same fetch as `fetch`, for the callers that only need the body.
     """
-    if not is_web(url):
-        return None
-    if polite:
-        if not allowed(url):
-            return None
-        wait_turn(url)
-    req = urllib.request.Request(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})  # noqa: S310
-    for attempt in (1, 2):
-        try:
-            with OPENER.open(req, timeout=timeout) if polite else urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
-                body = read_capped(r, url)
-                return None if body is None else body.decode("utf-8", "replace")
-        except urllib.error.HTTPError as e:
-            if attempt == 1 and (wait := retry_after(e)) is not None:
-                time.sleep(wait)
-                continue
-            return None
-        except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
-            return None
-    return None
+    return fetch(url, timeout, data, headers, polite).body
 
 
 def get_json(url: str, **kw: Any) -> Any:

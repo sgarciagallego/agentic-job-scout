@@ -25,6 +25,13 @@ BOARD = [
     (r"([a-z0-9-]+)\.jobs\.personio\.de", "personio"),
     (r"([a-z0-9-]+)\.careers\.hibob\.com", "hibob"),
     (r"([a-z0-9-]+\.wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)", "workday"),
+    # jobs.smartrecruiters.com/<company>/<posting id>-<title>
+    (r"jobs\.smartrecruiters\.com/([^/?#]+)", "smartrecruiters"),
+    # <company>.teamtailor.com/jobs/<id>-<title>. Only the first label of the host, so a regional or mail host such
+    # as <company>.na.teamtailor.com never reads as a company called "na"; Teamtailor's own sites are left out.
+    (r"(?:^|//)(?!(?:www|app|api|docs|support|partner)\.)([a-z0-9-]+)\.teamtailor\.com(?=[/:?#]|$)", "teamtailor"),
+    # <company>.breezy.hr/p/<id>-<title>; Breezy's own sites are left out.
+    (r"(?:^|//)(?!(?:www|app|api|help|developer|resources)\.)([a-z0-9-]+)\.breezy\.hr(?=[/:?#]|$)", "breezy"),
 ]
 ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{6,}|/j/[A-Z0-9]{6,}", re.I)
 
@@ -35,6 +42,14 @@ def slug_of(m: re.Match[str], ats: str) -> str:
         tenant, wd = m.group(1).split(".")
         return f"{tenant}/{wd}/{m.group(2)}"
     return m.group(1)
+
+
+def board_of(url: str) -> dict[str, str] | None:
+    """The {ats, slug} job board an advert's address belongs to, or None when it is on no board rolecrawl reads."""
+    for pat, ats in BOARD:
+        if m := re.search(pat, url or "", re.I):
+            return {"ats": ats, "slug": slug_of(m, ats)}
+    return None
 
 
 def job_ids(url: str) -> set[str]:
@@ -63,11 +78,8 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
     for p in roles.index_notes(cfg):
-        url = frontmatter(p.read_text(), "advert")
-        for pat, ats in BOARD:
-            if m := re.search(pat, url, re.I):
-                out.append({"ats": ats, "slug": slug_of(m, ats)})
-                break
+        if entry := board_of(frontmatter(p.read_text(), "advert")):
+            out.append(entry)
     return out
 
 
@@ -82,9 +94,8 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
         if frontmatter(text, "status") not in CHECKED:
             continue
         url = frontmatter(text, "advert")
-        board = next(
-            (f"{ats}:{slug_of(m, ats)}".lower() for pat, ats in BOARD if (m := re.search(pat, url, re.I))), None
-        )
+        entry = board_of(url)
+        board = f"{entry['ats']}:{entry['slug']}".lower() if entry else None
         ids = job_ids(url)
         if not board or board not in ok_boards or not ids or board.startswith("workday:"):
             continue  # can't check this one today (Workday boards are only searched, not listed in full)

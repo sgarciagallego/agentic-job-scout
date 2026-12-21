@@ -12,6 +12,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import urllib.robotparser
 from typing import Any
 from unittest import mock
 
@@ -488,3 +489,42 @@ class RefusalLog(unittest.TestCase):
         self.assertEqual(
             logged.output, ["WARNING:rolecrawl.common:Stopped reading jobs.example: its answer is over 1 MB"]
         )
+
+
+class WhyAFetchFailed(unittest.TestCase):
+    """common.fetch says why it gave no body, so one advert you asked for can say what to do."""
+
+    def setUp(self) -> None:
+        common._robots.clear()
+        common._next_slot.clear()
+        self.addCleanup(common._robots.clear)
+        self.addCleanup(common._next_slot.clear)
+        common._robots["http://jobs.example"] = (None, 0.0)
+        self.enterContext(mock.patch.object(common._log, "disabled", True))
+
+    def test_a_private_address_or_a_redirect_to_one_is_refused_as_not_public(self) -> None:
+        names = {"jobs.example": ["192.168.1.1"]}
+        with FakeNet(names, {"jobs.example/": page()}):
+            self.assertEqual(common.fetch("http://jobs.example/"), common.Fetched(None, common.Refusal.NOT_PUBLIC))
+        names = {"jobs.example": [PUBLIC], "inside.example": ["10.0.0.1"]}
+        pages = {"jobs.example/": page("", 302, Location="http://inside.example/")}
+        with FakeNet(names, pages):
+            self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.NOT_PUBLIC)
+
+    def test_robots_txt_saying_no_is_its_own_reason(self) -> None:
+        rules = urllib.robotparser.RobotFileParser()
+        rules.parse(["User-agent: *", "Disallow: /"])
+        common._robots["http://jobs.example"] = (rules, 0.0)
+        with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page()}) as net:
+            self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.ROBOTS)
+        self.assertEqual(net.connected, [])
+
+    def test_an_error_status_and_a_scheme_other_than_http_have_their_own_reasons(self) -> None:
+        with FakeNet({"jobs.example": [PUBLIC]}, {}):
+            self.assertEqual(common.fetch("http://jobs.example/gone").refused, common.Refusal.NO_ANSWER)
+        self.assertEqual(common.fetch("ftp://jobs.example/").refused, common.Refusal.NOT_WEB)
+
+    def test_a_page_that_answers_has_its_body_and_no_reason(self) -> None:
+        with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert")}):
+            self.assertEqual(common.fetch("http://jobs.example/"), common.Fetched("advert"))
+            self.assertEqual(common.get("http://jobs.example/"), "advert")

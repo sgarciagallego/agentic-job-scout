@@ -304,7 +304,7 @@ class CannotBeReached(unittest.TestCase):
 
 
 class BlockedSites(unittest.TestCase):
-    """LinkedIn, Indeed and Glassdoor are blocked from research on both backends, not only on the API."""
+    """LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked from research on both backends, not only on the API."""
 
     def test_claude_code_research_is_denied_every_blocked_site_and_its_subdomains(self) -> None:
         from types import SimpleNamespace

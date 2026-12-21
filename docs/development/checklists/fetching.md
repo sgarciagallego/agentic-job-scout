@@ -20,7 +20,7 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 
 ## Which sites
 
-- [ ] **Public APIs and feeds only.** LinkedIn, Indeed, Glassdoor and Levels.fyi are never read, because their terms ban bots.
+- [ ] **Public APIs and feeds only.** LinkedIn, Indeed, Glassdoor and Levels.fyi are never read, because their terms ban bots. They are listed in `common.NEVER_READ`, which `llm.BLOCKED` is built from. Check an address you were given against `common.never_read()` before fetching it.
   Source: project rule, the README's Data sources and terms.
 - [ ] **Before a new source is added, its terms and robots.txt are read.** The README's Data sources and terms then says how it is read, under what licence, and what credit it asks for. A source whose robots.txt turns automated readers away is skipped.
   Source: project rule, the README's Data sources and terms, which records this for each source today.

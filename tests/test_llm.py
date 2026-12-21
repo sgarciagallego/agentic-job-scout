@@ -251,3 +251,26 @@ class CannotBeReached(unittest.TestCase):
         ):
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
         self.assertIn("isn't installed", str(stop.exception))
+
+
+class BlockedSites(unittest.TestCase):
+    """LinkedIn, Indeed and Glassdoor are blocked from research on both backends, not only on the API."""
+
+    def test_claude_code_research_is_denied_every_blocked_site_and_its_subdomains(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        out = SimpleNamespace(stdout=json.dumps({"result": "notes"}), stderr="")
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=out) as run,
+        ):
+            llm.research("rules", "research Acme", model="sonnet")
+        cmd = run.call_args.args[0]
+        denied = cmd[cmd.index("--disallowedTools") + 1 :]
+        for site in llm.BLOCKED:
+            with self.subTest(site):
+                self.assertIn(f"WebFetch(domain:{site})", denied)
+                self.assertIn(f"WebFetch(domain:*.{site})", denied)

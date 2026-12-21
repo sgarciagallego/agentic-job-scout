@@ -8,22 +8,11 @@ You still choose which roles to apply for, and you still press Submit. The pipel
 - [Prerequisites](#prerequisites)
 - [Quick start](#quick-start)
 - [Daily use](#daily-use)
-- [Commands](#commands)
-- [Configuration](#configuration)
-- [Operations](#operations)
-- [Troubleshooting](#troubleshooting)
+- [Learn more](#learn-more)
 - [Development](#development)
 - [Data sources and terms](#data-sources-and-terms)
+- [Disclaimer](#disclaimer)
 - [Licence](#licence)
-
-More detail lives in `docs/`:
-
-- [`docs/how-it-works.md`](docs/how-it-works.md): each stage, skills fit, discovery, edited adverts, company research, calibration and closed roles.
-- [`docs/applications.md`](docs/applications.md): drafting an application, the rules every application follows, and what the checks test.
-- [`docs/configuration.md`](docs/configuration.md): every setting in `config.toml`, in plain words.
-- [`docs/customising.md`](docs/customising.md): changing the prompts, reference lists and templates for yourself.
-- [`docs/deployment.md`](docs/deployment.md): running it in a container on a server that's always on, with [`docs/vault-sync.md`](docs/vault-sync.md) for a vault synced by Self-hosted LiveSync.
-- [`docs/alerts.md`](docs/alerts.md): being told when a run stops or a draft needs you.
 
 <a id="how-it-works"></a>
 
@@ -32,8 +21,8 @@ More detail lives in `docs/`:
 | # | Stage | Who | What happens |
 |---|---|---|---|
 | 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list in `~/.local/share/rolecrawl/companies.json`. |
-| 1 | Collect | `collect.py`, straight after | Downloads every listing from about 1,900 company boards and nine job feeds. |
-| 2 | Gate | `gate.py` | Drops listings that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
+| 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (1,313 to start, more as discovery finds them) and eight job feeds. |
+| 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
 | 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker (its `Index`, the advert, a company profile and an application note), and writes a run note. |
@@ -79,7 +68,7 @@ From nothing to a drafted application. The first four steps take about half an h
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works; the examples assume this one.
+   Any folder works; the examples assume this one. You can also install it from PyPI with `pipx install rolecrawl`, and type `rolecrawl` wherever these steps say `./rolecrawl`.
 
 2. **Run the setup.**
 
@@ -106,7 +95,7 @@ From nothing to a drafted application. The first four steps take about half an h
    ./rolecrawl run --no-discover --limit 10
    ```
 
-   This reads every job board, applies your rules and has Claude review the top 10. Reading the boards takes several minutes and downloads about 350 MB. It ends with a line such as `added 3 roles in 310s`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
+   This reads every job board, applies your rules and has Claude review the top 10. Reading the job boards takes several minutes and downloads about 350 MB. It shows progress while it reads, and ends with a line such as `added 3 roles in 310s`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
@@ -134,7 +123,7 @@ For the API instead of Claude Code: `python3 -m venv .venv && .venv/bin/pip inst
 
    | You move a card to | What happens |
    |---|---|
-   | Generate | It moves to Drafting while the role is researched in depth and its CV and cover letter are drafted and checked, then to Ready to apply. If a check still fails after two more attempts, it moves to Draft failed, with the reason in the role's `Application` note |
+   | Generate | It moves to Drafting while the role is researched in depth and its CV and cover letter are drafted and checked, then to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time; if one still fails, it moves to Draft failed, with the reason in the role's `Application` note |
    | Not applying | After a minute, the role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason. `./rolecrawl restore "<Company>"` brings it back |
 
 4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [`docs/applications.md`](docs/applications.md).
@@ -150,106 +139,28 @@ Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothin
 Each run writes `Runs/<date>.md` in the tracker folder:
 
 - **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
-- **Tracked adverts that changed,** and listings **reviewed again after an edit**.
+- **Tracked adverts that changed,** and adverts **reviewed again after an edit**.
 - **Tracked roles:** which roles you haven't applied for yet have closed.
-- **Sources:** how many boards and feeds answered and how many listings each gave. A source that had listings last run and none today is named.
+- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named.
 - **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
 
 ### Following up
 
 Role notes have `follow_up` (a date), `contact` and `referral` properties. The **Follow up** view lists Applied and Interviewing roles by `follow_up` date, with an orange pill once it's due.
 
-<a id="commands"></a>
+<a id="learn-more"></a>
 
-## 🔨 Commands
+## 📚 Learn more
 
-Run these from `~/Projects/rolecrawl`. `./rolecrawl` on its own lists them, and `./rolecrawl --version` shows which version you have. If you'd rather have a command on your `PATH`, `pipx install .` (or `pip install .`) adds `rolecrawl`, which takes the same commands. Your settings and data stay in your own folders either way.
-
-In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention; `FORCE_COLOR=1` keeps it on when output isn't a terminal.
-
-| Command | What it does |
+| To | Read |
 |---|---|
-| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
-| `./rolecrawl run` | A full run now (discovery first, if it's due) |
-| `./rolecrawl run --no-discover` | A run without looking for new companies first |
-| `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop |
-| `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review |
-| `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing |
-| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Rerun on saved listings without collecting |
-| `./rolecrawl discover --dry-run` | See what discovery would add |
-| `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer |
-| `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
-| `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
-| `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
-| `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
-| `./rolecrawl claims "Acme"` | The claim check on its own |
-| `./rolecrawl calibrate` | The calibration report now |
-| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
-| `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
-
-<a id="configuration"></a>
-
-## 🔧 Configuration
-
-Your settings live in `~/.config/rolecrawl/config.toml`, outside the code, with a comment above each one. `./rolecrawl init` writes it; in VS Code, the recommended TOML extension completes and explains each setting as you type. Every run checks it first: anything misspelt, mistyped or left as a placeholder stops the run with a list of what to fix. The settings you're most likely to change:
-
-| Setting | Default | What it does |
-|---|---|---|
-| `job_titles`, `title_exclude` | from setup | Word lists: titles to look for, and titles to drop |
-| `strengths` | from setup | What you're proven at. High fit means the job's core is these |
-| `salary_floor` | 0 (none) | Drops adverts whose stated pay tops out below this, in your currency |
-| `master_cv`, `documents_dir` | from setup | Your master CV, and where tailored CVs and letters go |
-| `run_days`, `run_times` | daily, 07:00 | When it runs. Run `./rolecrawl schedule` after changing them |
-| `discover_every_days` | 1 | How often a run looks for new companies first; 0 for never |
-| `tracker_min_fit` | Medium | The lowest skills fit added to the tracker |
-| `max_reviews_per_run` | 100 | Claude reviews per run (they use your Claude plan) |
-
-Everything else is in [`docs/configuration.md`](docs/configuration.md).
-
-<a id="operations"></a>
-
-## 🩺 Operations
-
-- **On a server:** to run it on a machine that is always on, in a container, see [`docs/deployment.md`](docs/deployment.md).
-- **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
-- **The watcher:** `rolecrawl-watch.service` runs while you're logged in and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
-- **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
-- **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops without changing anything.
-- **Failures:** a run that stops says why in `Status.md` beside the tracker, in a desktop alert, and at `notify_url` and `heartbeat_url` if you set them ([Alerts](docs/how-it-works.md#alerts-notifypy)). A crash also triggers `rolecrawl-failed.service`.
-- **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. The watcher logs to the journal.
-- **Disk:** each run's listings (about 350 MB) and discards files are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
-- **Upgrading:** `git pull`, read the [release notes](CHANGELOG.md), then run `./rolecrawl init`. It is safe to run any number of times. After a breaking change (a new major version) it shows what it will move or convert, backs it up and asks first; until then, other commands stop and say so. Version 3 renamed the project from agentic-job-scout, and version 4 converted role notes to the Company and Application layout. Then `./rolecrawl schedule` to pick up any change to the services.
-- **Where your files live:** your settings in `~/.config/rolecrawl/`, what's worth backing up in `~/.local/share/rolecrawl/`, history between runs in `~/.local/state/rolecrawl/`, and listings a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code can't lose it. [Customising](docs/customising.md#where-your-files-live) has the details.
-
-```sh
-./rolecrawl schedule --show                          # when it runs
-systemctl --user list-timers 'rolecrawl*'            # when it runs next
-systemctl --user start rolecrawl.service             # run now in the background
-./rolecrawl schedule --off                           # stop the scheduled runs and the watcher
-journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with your cards
-tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run did
-```
-
-<a id="troubleshooting"></a>
-
-## 🐛 Troubleshooting
-
-| Problem | What to check |
-|---|---|
-| A run stops with "config.toml needs fixing" | Fix each setting it lists; [`docs/configuration.md`](docs/configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. |
-| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes. |
-| "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
-| "The run stopped: Claude isn't signed in" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts. |
-| You moved a card to Generate and nothing happened | The watcher isn't running: `systemctl --user status rolecrawl-watch.service`, and `./rolecrawl schedule` to start it. If it is running, `journalctl --user -u rolecrawl-watch.service -n 50` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish. |
-| A card went back to Generate by itself | Drafting is waiting because Claude can't be reached (not signed in, a usage limit, the month's budget). The role's `Application` note says which, and it's drafted once that's fixed. |
-| A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft. |
-| A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](#prerequisites)), then move the card back to Generate. |
-| You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/`. |
-| A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it, or in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
-| A role's `Application` note doesn't list its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
-| A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/rolecrawl/seen.json`. |
-| Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
-| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new board to `~/.local/share/rolecrawl/companies.json`. |
+| See every command and what each note holds | [Reference](docs/reference.md) |
+| Change a setting | [Configuration](docs/configuration.md): every setting in `config.toml`, in plain words. A mistake stops the next run with the setting's name and how to fix it |
+| Keep it running, or fix something that went wrong | [Running and fixing it](docs/operations.md) |
+| Draft and check an application | [Applications](docs/applications.md) |
+| Run it on a server that's always on | [Running on a server](docs/deployment.md), with [Syncing a LiveSync vault](docs/vault-sync.md) and [Alerts](docs/alerts.md) |
+| Understand why it works the way it does | [How it works](docs/how-it-works.md) |
+| Change the prompts and reference lists for yourself | [Customising](docs/customising.md) |
 
 <a id="development"></a>
 
@@ -261,9 +172,33 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 
 ## 🗃️ Data sources and terms
 
-- **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots.
+- **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots, and company research is blocked from fetching them on both backends.
+- **How it reads them:**
+  - every request says it's rolecrawl, with a link to this page
+  - each site's robots.txt is followed (RFC 9309), and a site that can't be asked is left alone for that run
+  - requests to one site are spaced out, more where a site asks (Lever, one a second)
+  - a site that answers "too many requests" is given the time it asks for, once, then left until the next run
+  - the job feeds are read at most every six hours, inside what each publishes (Remotive: four calls a day)
+
+  The limits are in `data/hosts.toml`. Remotive's robots.txt covers its API, which it publishes for others to use under [its own terms](https://github.com/remotive-com/remote-jobs-api), so that path is read under those terms. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped.
+- **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`) beside the employer's own advert, as Himalayas, Remotive, RemoteOK and Jobicy ask.
+- **Unofficial endpoints:** Workday job boards and Workable's search are read through the addresses their own careers pages use, which neither publishes as an API. They can change or stop working without notice.
+- **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK marks its content as not for AI training, so turn model improvement off if that matters to you.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
-- **Company lists:** the shipped `data/companies.json`, and the boards discovery adds to your own `companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each board's `from` field names its source. Only board addresses are used.
+- **Company lists:** the shipped `data/companies.json`, and the job boards discovery adds to your own `companies.json`, are compiled from the career-ops employer registry (CC BY 4.0, which itself credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT) and two public lists, datakit457/ats-company-slugs (CC0) and 7bshiup/ats-career-boards (CC BY 4.0). Each job board's `from` field names its source. Only job board addresses are used.
+
+<a id="disclaimer"></a>
+
+## ⚖️ Disclaimer
+
+rolecrawl is a tool you run for your own job search, not a service.
+
+- **It never applies for you.** You choose every role it drafts for, and you read every CV and cover letter before you send it.
+- **Claude can be wrong.** A review, a company's research or a draft can misread an advert or a page. The checks catch claims that aren't in your evidence, but they don't replace reading.
+- **What it claims is yours.** Drafts are built only from your own `Evidence.md` and master CV, and the claim check fails any number or tool that isn't in them.
+- **The sources' terms are yours to keep.** It's built to read job boards politely and within the terms they publish (see [Data sources and terms](#data-sources-and-terms)). If a source changes its terms, they win.
+- **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and don't share your vault.
+- **No warranty,** as the [MIT licence](LICENCE) says.
 
 If your application PDFs carry anything private, such as a password to your portfolio or your home address, don't upload or share them anywhere except the application itself.
 

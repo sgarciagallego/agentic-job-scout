@@ -117,8 +117,9 @@ def restore(cfg: Config, name: str) -> Path:
     hits = [d for d in sorted(archive_dir(cfg).glob("*")) if d.is_dir() and name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if not (exact or len(hits) == 1):
-        found = ", ".join(d.name for d in hits) or "none"
-        raise SystemExit(f"{name}: matches {len(hits)} archived roles in {archive_dir(cfg)}: {found}")
+        from .ui import no_match  # here: ui is only needed for this message
+
+        raise no_match(name, hits, archive_dir(cfg), "archived role")
     folder = (exact or hits)[0]
     target = Path(cfg["roles_dir"]) / folder.name
     if target.exists():
@@ -175,12 +176,18 @@ def file_url(p: Path) -> str:
 
 
 def ad_note(job: Job, company: str) -> str:
-    """Ad.md: where the advert came from as properties, then the advert as the board gave it."""
-    body = (job.get("text") or "").strip() or "The board gave no advert text: open the advert link to read it."
+    """Ad.md: where the advert came from as properties, then the advert as the board gave it.
+
+    An advert found on a job feed and then on the employer's own job board keeps the feed's link
+    too (`found_on`): the feeds ask to be named and linked as the source.
+    """
+    body = (job.get("text") or "").strip() or "The job board gave no advert text: open the advert link to read it."
+    found_on = [f"found_on: {json.dumps(job['via_url'], ensure_ascii=False)}"] if job.get("via_url") else []
     head = [
         "---",
         f"advert: {json.dumps(job['url'], ensure_ascii=False)}",
         f"source: {json.dumps(job['src'], ensure_ascii=False)}",
+        *found_on,
         f"copied: {today()}",
         "tags:",
         "  - job-advert",

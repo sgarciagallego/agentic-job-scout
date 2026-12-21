@@ -6,9 +6,9 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 ## What you need
 
-| Thing | Why |
+| What | Why |
 |---|---|
-| Docker with Compose | The image carries Python, Chromium (for PDFs), poppler and Node |
+| Docker with Compose, or Podman with `podman compose` | The image carries Python, Chromium (for PDFs), poppler and Node. With Podman, use `podman` and `podman compose` wherever this page says `docker` and `docker compose` |
 | Claude | An Anthropic API key, or a token for your Claude subscription. See [Claude on a server](#claude-on-a-server) |
 | Your vault as real files on the server | rolecrawl reads and writes Markdown files. See [The vault](#the-vault) |
 
@@ -49,8 +49,8 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 | Folder beside `compose.yaml` | In the container | Holds |
 |---|---|---|
 | `config/rolecrawl/` | `/config/rolecrawl/` | `config.toml`, and `secrets.toml` if you use one |
-| `profile/` | `/profile/` (read-only) | Your master CV and its `fonts/`, and anything else your settings point at, such as writing guides |
-| `data/` | `/data/` | Everything rolecrawl saves: boards, verdicts, seen adverts, spend, logs. Back this up |
+| `profile/` | `/profile/` | Your master CV and its `fonts/`, and anything else your settings point at, such as writing guides |
+| `data/` | `/data/` | Everything rolecrawl saves: job boards, verdicts, seen adverts, spend, logs. Back this up |
 | `VAULT_DIR` in `.env` | `/vault/` | The notes |
 | `documents/` | `/documents/` | Drafted documents, if you set `documents_dir = "/documents"`. See [Documents](#documents) |
 | `.env` | environment | Your key or token, time zone and vault path. Private: `chmod 600` |
@@ -86,13 +86,15 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 
 `CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. When Claude can't be reached (a token that has expired, a usage limit, a spent budget), the run stops with the reason, cards wait in Generate, and you get one alert.
 
+On a subscription, rolecrawl runs the unmodified Claude Code with your own token, which Anthropic documents [for scripts](https://code.claude.com/docs/en/authentication). Your plan's limits [assume ordinary, individual use](https://code.claude.com/docs/en/legal-and-compliance), and a daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
+
 ## Moving from your own computer
 
 Do these in order, so no advert is reviewed twice and two machines never write to the vault at once:
 
 1. On your computer, stop the schedule and the watcher: `./rolecrawl schedule --off`.
 2. Follow the [quick start](#quick-start) on the server as far as building the image, but copy your `config.toml` to `config/rolecrawl/` instead of running the setup, and change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
-3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the boards your runs found and every advert already seen.
+3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen.
 4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
 5. Start the container and check the next scheduled run in `Status.md`, beside the tracker.
 
@@ -125,7 +127,7 @@ For the second, set `documents_dir = "/documents"` in `config.toml`, and start t
 docker compose --profile documents up -d
 ```
 
-It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), as a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
+It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only until you set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. It's a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
 A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it; put it behind your reverse proxy with an access list if that matters.
 

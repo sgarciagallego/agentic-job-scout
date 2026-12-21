@@ -4,4 +4,5 @@
 !README.md
 !LICENCE
 !src
+!deploy/install-claude-code.py
 **/__pycache__

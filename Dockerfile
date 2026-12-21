@@ -1,6 +1,12 @@
 # rolecrawl on a server: the daily run and the board watcher in one container, with no systemd.
 # docs/deployment.md has the compose file and the folders it expects.
-FROM python:3.13-slim-trixie
+# Pinned to a digest so a rebuild gets the same base until Dependabot proposes a new one.
+FROM python:3.13-slim-trixie@sha256:493c6c74ffc9a9c235ac232846b1fef2820e08dcdf3ac3218b31a9ca074ff66d
+
+LABEL org.opencontainers.image.title="rolecrawl" \
+      org.opencontainers.image.description="Finds job adverts that fit you, tracks them in Obsidian and drafts the applications you choose" \
+      org.opencontainers.image.source="https://github.com/sgarciagallego/rolecrawl" \
+      org.opencontainers.image.licenses="MIT"
 
 # chromium prints CVs and letters to PDF, poppler-utils counts their pages, and nodejs runs the
 # optional prose check. Versions follow Debian's security updates: rebuild to pick them up.
@@ -21,16 +27,21 @@ RUN pip install --no-cache-dir '.[api]'
 
 # Optional: the Claude Code CLI, for claude_backend = "claude-code" on a Claude subscription
 # (CLAUDE_CODE_OAUTH_TOKEN, made by `claude setup-token`). Left out by default, for the API backend.
+# It's the published npm package for this platform at a pinned version, checked against the
+# SHA-512 the npm registry publishes for it before it's unpacked. To move to a newer version, set
+# CLAUDE_CODE_VERSION and both hashes from:
+#   npm view @anthropic-ai/claude-code-linux-x64@<version> dist.integrity
+#   npm view @anthropic-ai/claude-code-linux-arm64@<version> dist.integrity
 ARG CLAUDE_CODE=0
-RUN if [ "$CLAUDE_CODE" = "1" ]; then \
-        apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
-        && rm -rf /var/lib/apt/lists/*; \
-    fi
+ARG CLAUDE_CODE_VERSION=2.1.353
+ARG CLAUDE_CODE_SHA512_AMD64=LLVrbo5J4D4//6I7dIgjByiWa11cKTS4Urj61LyE454PR8oa4jnp9xmDXqTihZ9qd6tvGhVaxwHvUBsM2htqcg==
+ARG CLAUDE_CODE_SHA512_ARM64=iMeS4NTdjNypoqMUR+m/trI72QFVaFtNxKO6WsOHksDU3K+YLNBc759A3dxiz5qfIAxsplElfzlqMQc+GU7qnQ==
+ARG TARGETARCH
+COPY deploy/install-claude-code.py /tmp/install-claude-code.py
+RUN if [ "$CLAUDE_CODE" = "1" ]; then python3 /tmp/install-claude-code.py; fi && rm /tmp/install-claude-code.py
 
 USER rolecrawl
-RUN if [ "$CLAUDE_CODE" = "1" ]; then curl -fsSL https://claude.ai/install.sh | bash; fi
 ENV PYTHONUNBUFFERED=1 \
-    PATH=/home/rolecrawl/.local/bin:$PATH \
     XDG_CONFIG_HOME=/config \
     XDG_DATA_HOME=/data/share \
     XDG_STATE_HOME=/data/state \

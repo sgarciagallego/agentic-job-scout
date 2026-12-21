@@ -40,16 +40,16 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     url = str(cfg.get("notify_url") or "")
     if url:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
-        if get(url, data=body, headers={"Content-Type": "application/json"}) is None:
+        if get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None:
             log.warning("the notification to notify_url didn't arrive: %s: %s", title, message)
     if shutil.which("notify-send"):
         level = ["-u", "critical"] if urgent else []
         # Its own complaints (no desktop session, no notification service) are not for the terminal or the log.
-        subprocess.run(["notify-send", *level, "-a", "Job search", title, message], check=False, capture_output=True)
+        subprocess.run(["notify-send", *level, "-a", "rolecrawl", title, message], check=False, capture_output=True)
 
 
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:
     """Tell a monitoring service that a run finished, or that it stopped and why."""
     url = str(cfg.get("heartbeat_url") or "").rstrip("/")
-    if url and not muted() and get(url if ok else f"{url}/fail", data=detail.encode() or None) is None:
+    if url and not muted() and get(url if ok else f"{url}/fail", data=detail.encode() or None, polite=False) is None:
         log.warning("the heartbeat to heartbeat_url didn't arrive")

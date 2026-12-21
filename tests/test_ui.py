@@ -135,3 +135,71 @@ class TerminalOutput(unittest.TestCase):
             cli.main(["init"])
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("--defaults", err.getvalue())
+
+
+class HelpOnly(unittest.TestCase):
+    """Every command's --help prints its help and does nothing else, even before setup (clig.dev)."""
+
+    def test_every_command_helps_without_acting(self) -> None:
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        from rolecrawl import cli, files
+
+        for name in cli.COMMANDS:
+            with self.subTest(name), tempfile.TemporaryDirectory() as home:
+                env = {
+                    "HOME": home,
+                    "PATH": os.environ["PATH"],
+                    "NO_COLOR": "1",
+                    "ROLECRAWL_NO_ALERTS": "1",
+                    "ROLECRAWL_HOME": str(Path(home) / "config"),
+                    "ROLECRAWL_CONFIG": str(Path(home) / "config" / "config.toml"),
+                    "XDG_DATA_HOME": str(Path(home) / "data"),
+                    "XDG_STATE_HOME": str(Path(home) / "state"),
+                    "XDG_CACHE_HOME": str(Path(home) / "cache"),
+                }
+                r = subprocess.run(
+                    [sys.executable, str(files.ROOT / "rolecrawl"), name, "--help"],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=30,
+                    check=False,
+                )
+                self.assertEqual(r.returncode, 0, r.stderr[-300:])
+                self.assertIn(f"usage: ./rolecrawl {name}", r.stdout)
+                self.assertEqual([p for p in Path(home).rglob("*") if p.is_file()], [], "help must write nothing")
+
+
+class Bugs(unittest.TestCase):
+    """An unexpected error is a short message for you and a saved report for whoever fixes it."""
+
+    def test_a_crash_shows_where_the_report_is_not_a_traceback(self) -> None:
+        import io
+        import os
+        import tempfile
+        from contextlib import redirect_stderr
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import cli, common
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(common, "LOGS", Path(tmp)):
+            err = io.StringIO()
+            with (
+                mock.patch.object(cli, "run", side_effect=KeyError("types")),
+                mock.patch.dict(os.environ, {"ROLECRAWL_DEBUG": ""}),
+                redirect_stderr(err),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                cli.main(["tracker"])
+            reports = list(Path(tmp).glob("crash-*.log"))
+            self.assertEqual(len(reports), 1)
+            self.assertIn("KeyError: 'types'", reports[0].read_text())
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("That's a bug, not something you did", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())

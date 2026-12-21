@@ -98,6 +98,32 @@ def main(argv: list[str] | None = None) -> None:
         print(file=sys.stderr)
         ui.error("Stopped.")
         raise SystemExit(130) from None
+    except Exception:  # a bug: a short message for the person, the whole traceback for whoever fixes it
+        if os.environ.get("ROLECRAWL_DEBUG"):
+            raise
+        report = crash_report(name)
+        ui.error(
+            f"Something went wrong in {program()} {name}, and it stopped. That's a bug, not something you did. "
+            f"The details are in {ui.short(report)}: please report it, with that file, at {ISSUES}"
+        )
+        raise SystemExit(1) from None
+
+
+ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"
+
+
+def crash_report(command: str) -> Path:
+    """Write the traceback of the exception being handled to the logs folder, and return the file."""
+    import traceback
+    from datetime import datetime
+
+    from . import files
+    from .common import LOGS
+
+    files.make_dir(LOGS)
+    report = LOGS / f"crash-{datetime.now():%Y-%m-%d-%H%M%S}.log"
+    report.write_text(f"{program()} {command}, version {version()}\n\n{traceback.format_exc()}")
+    return report
 
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
@@ -121,5 +147,6 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
             "Your role notes use an older layout, from before each role had Company and Application notes.\n"
             f"Run {program()} init to convert them (it backs them up and asks first). Nothing was changed."
         )
-    sys.argv = [f"{program()} {name}", *rest]  # so each command's --help and usage show how it was started
+    sys.argv = [f"{program()} {name}", *rest]
+    os.environ["ROLECRAWL_PROG"] = f"{program()} {name}"  # so each command's --help and usage show how it was started
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()

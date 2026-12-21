@@ -23,7 +23,7 @@ import collections
 import json
 import re
 
-from . import files, roles, settings
+from . import files, roles, settings, ui
 from .common import REVIEWS, Config, config, today
 from .liveness import frontmatter
 from .verify_claims import TOOLS
@@ -93,7 +93,10 @@ def report(cfg: Config) -> str:
         ]
     else:
         lines += [
-            f"- {len(medium)} Medium-fit role(s) added so far, {len(passed_on)} passed on. Nothing to change yet."
+            (
+                f"- {len(medium)} Medium-fit {'role' if len(medium) == 1 else 'roles'} added so far, "
+                f"{len(passed_on)} passed on. Nothing to change yet."
+            )
         ]
     lines += [""]
 
@@ -159,6 +162,10 @@ def write(cfg: Config) -> str:
 
 
 def main() -> None:
+    ui.parser(
+        "Compare Claude's ratings with what you decided about each role, and write Calibration.md.",
+        ["./rolecrawl calibrate"],
+    ).parse_args()
     print(write(config()))
 
 

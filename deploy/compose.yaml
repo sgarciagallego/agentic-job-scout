@@ -19,7 +19,7 @@ services:
       - TZ=${TZ:-UTC}
     volumes:
       - ./config:/config # config.toml, and secrets.toml if you use one
-      - ./profile:/profile:ro # your master CV and its fonts; anything else you point settings at
+      - ./profile:/profile # your evidence, master CV and its fonts: setup puts a template of each here
       - ./data:/data # everything rolecrawl saves: back this up
       - ${VAULT_DIR:?set VAULT_DIR in .env to your vault's folder}:/vault
       - ${DOCUMENTS_DIR:-./documents}:/documents
@@ -34,7 +34,9 @@ services:
     container_name: rolecrawl-documents
     restart: unless-stopped
     ports:
-      - "${DOCUMENTS_PORT:-8085}:80"
+      # This machine only by default. To open it to your home network and VPN, set DOCUMENTS_BIND=0.0.0.0
+      # in .env, and never forward the port from your router: the documents hold your contact details.
+      - "${DOCUMENTS_BIND:-127.0.0.1}:${DOCUMENTS_PORT:-8085}:80"
     volumes:
       - ${DOCUMENTS_DIR:-./documents}:/usr/share/nginx/html:ro
       - ./src/deploy/documents.conf:/etc/nginx/conf.d/default.conf:ro

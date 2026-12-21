@@ -1,19 +1,27 @@
 """Turn a CV or cover letter's HTML into the PDF you send, with a headless browser.
 
-The HTML is the copy you keep and edit; the PDF is made from it. Two things happen on the way:
+The HTML is the copy you keep and edit; the PDF is made from it. On the way:
 
 - Values kept out of the HTML are filled in. A private TOML file (`secrets_file` in config.toml)
   maps a name to a value, such as `password = "..."`, and each `[password]` in the HTML becomes
-  that value in the PDF only. The filled copy lives in a private temporary folder that is
-  deleted straight after.
-- Fonts and images the HTML names by relative path are found beside your master CV, so a
-  tailored copy in a role's folder doesn't need its own.
+  that value in the PDF only.
+- The page is printed as untrusted. A draft is shaped by advert text a stranger wrote, so a
+  crafted advert could try to get a script, a frame or a link to one of your files into it,
+  and from there into a PDF you send. So scripts, frames, embedded objects and event
+  attributes are removed; the fonts and images it names beside your master CV are embedded
+  in the page itself; and a Content Security Policy lets it run no script and load nothing at
+  all, from anywhere.
+  (Chromium's own switch for turning JavaScript off also stops headless printing, so the
+  policy does that job.)
+- The filled-in page exists only in a temporary folder readable by you alone, for as long as
+  one print takes. Nothing is served, so no other user or program on the machine can ask for it.
 
 Chromium, Chrome or the copy Playwright downloads is used, whichever is found first.
 """
 
 from __future__ import annotations
 
+import base64
 import html
 import os
 import re
@@ -52,14 +60,76 @@ def secrets(cfg: Config) -> dict[str, str]:
     return {k: str(v) for k, v in files.read_toml(Path(path)).items()}
 
 
-def filled(text: str, values: dict[str, str], assets: Path | None) -> str:
-    """The HTML as it should print: each placeholder replaced by its value, and relative paths resolved in `assets`."""
+# Loads nothing but its own folder: no other site, no local file, no script, no frame, no form.
+CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+MEDIA = {
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".ttf": "font/ttf",
+    ".otf": "font/otf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+}
+# Elements that run code, load another document or change where the page loads from.
+DANGEROUS = re.compile(
+    r"(?is)<(script|iframe|frame|frameset|object|embed|applet|portal|template)\b.*?(</\1\s*>|$)"
+    r"|<(base|meta\s+http-equiv|link\b(?![^>]*rel=[\"']?stylesheet)|script|iframe|frame|object|embed)\b[^>]*>"
+)
+EVENTS = re.compile(r"(?i)\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
+RELATIVE = re.compile(r"""(?i)(?:\b(?:src|href)\s*=\s*["']|url\(\s*["']?)(?![a-z][a-z0-9+.-]*:|#|/)([^"')\s]+)""")
+
+
+def filled(text: str, values: dict[str, str]) -> str:
+    """The HTML with each placeholder replaced by its value, escaped so a value can't add markup."""
     for name, value in values.items():
         safe = html.escape(value)
         text = text.replace(PLACEHOLDER.format(name=name), safe).replace(f"[{name}]", safe)
-    if assets and "<base " not in text:
-        text = re.sub(r"(?i)<head>", f'<head>\n<base href="{assets.resolve().as_uri()}/">', text, count=1)
     return text
+
+
+def safe_page(text: str) -> str:
+    """The HTML with anything that runs code or reaches outside its folder taken out, and the policy put in."""
+    text = DANGEROUS.sub("", text)
+    text = EVENTS.sub("", text)
+    text = re.sub(
+        r"(?i)\b(href|src)\s*=\s*([\"'])\s*(javascript|vbscript|file|data:text/html)[^\"']*\2", r'\1="#"', text
+    )
+    text = re.sub(r"(?i)url\(\s*[\"']?\s*(file|javascript):[^)]*\)", "none", text)
+    text = re.sub(r"(?i)@import[^;]*;", "", text)
+    policy = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+    if re.search(r"(?i)<head[^>]*>", text):
+        return re.sub(r"(?i)(<head[^>]*>)", rf"\1\n{policy}", text, count=1)
+    return policy + "\n" + text
+
+
+def embed(text: str, assets: Path | None) -> str:
+    """The page with each font and image it names by relative path embedded as a data: URI.
+
+    Only files under `assets` (the master CV's folder) of a known font or image type are
+    embedded, so "../" or another kind of file can't be reached. Anything else stays a
+    relative path, which the page's policy then refuses to load.
+    """
+    if not assets:
+        return text
+    root = assets.resolve()
+
+    def inline(m: re.Match[str]) -> str:
+        ref = m.group(1)
+        found = (root / ref.split("?")[0].split("#")[0]).resolve()
+        kind = MEDIA.get(found.suffix.lower())
+        if not (kind and found.is_file() and found.is_relative_to(root)):
+            return m.group(0)
+        data = base64.b64encode(found.read_bytes()).decode()
+        return m.group(0).replace(ref, f"data:{kind};base64,{data}")
+
+    return RELATIVE.sub(inline, text)
 
 
 def to_pdf(source: Path, cfg: Config) -> Path:
@@ -69,9 +139,17 @@ def to_pdf(source: Path, cfg: Config) -> Path:
     pdf = source.with_suffix(".pdf")
     with tempfile.TemporaryDirectory(prefix="rolecrawl-render-") as work:  # private (0700), gone on exit
         page = Path(work) / "page.html"
-        page.write_text(filled(source.read_text(), secrets(cfg), assets))
+        # In a folder only you can read, for one print. It must be a file: a page passed on the
+        # command line would be readable by every user on the machine, through the process list.
+        page.write_text(embed(safe_page(filled(source.read_text(), secrets(cfg))), assets))
         out = Path(work) / "page.pdf"
-        cmd = [browser(), "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={out}"]
+        cmd = [
+            browser(),
+            "--headless",
+            "--disable-gpu",
+            "--no-pdf-header-footer",
+            f"--print-to-pdf={out}",
+        ]
         env = dict(os.environ)
         if os.geteuid() == 0 or Path("/.dockerenv").exists() or Path("/run/.containerenv").exists():
             # In a container the browser's own sandbox lacks the kernel features it needs, its home may be

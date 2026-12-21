@@ -22,7 +22,6 @@ to read again. check_docs.py runs this too.
 
 from __future__ import annotations
 
-import argparse
 import html
 import re
 import sys
@@ -144,10 +143,7 @@ def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
 def main() -> None:
     from .check_docs import find  # imported here: check_docs imports this module
 
-    ap = argparse.ArgumentParser(
-        description="Check a CV and cover letter's claims against your evidence file.",
-        epilog='example: ./rolecrawl claims "Acme"',
-    )
+    ap = ui.parser("Check a CV and cover letter's claims against your evidence file.", ['./rolecrawl claims "Acme"'])
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
     args = ap.parse_args()
     bad = False

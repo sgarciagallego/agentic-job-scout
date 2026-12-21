@@ -16,7 +16,6 @@ never overwrites an Evidence.md.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -278,7 +277,7 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "off_stack_must_haves",
         "Your skills",
         "Which skills don't you have?",
-        "An advert that requires one is a hard gap.",
+        "Optional. An advert that requires one is a hard gap. Such as Java or Kubernetes.",
         _words,
     ),
     (
@@ -396,7 +395,7 @@ def new_config(d: bool) -> dict[str, Any]:
     first_title = titles.split(",")[0].strip()
     candidate = ask(
         "How would you sum yourself up in one line?",
-        f"a {first_title} in {home['short']}",
+        f"a {first_title} in {country}",
         d,
         hint="Claude reads this alongside every advert.",
     )
@@ -709,7 +708,10 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = ui.parser(
+        __doc__.splitlines()[0],
+        ["./rolecrawl init", "./rolecrawl init --defaults    # take every default without asking"],
+    )
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
     args = ap.parse_args()
     d = args.defaults
@@ -764,16 +766,30 @@ def main() -> None:
     if cfg["apps_dir"]:
         folders.append(cfg["apps_dir"])
     for folder in folders:
-        folder.mkdir(parents=True, exist_ok=True)
-        ui.ok(ui.short(folder))
-    if not evidence.exists():
-        shutil.copy(files.find("templates/Evidence.md"), evidence)
-        ui.ok(f"Created {ui.short(evidence)}", "fill this in before the first run")
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            ui.ok(ui.short(folder))
+        except OSError as e:
+            ui.fail(ui.short(folder), f"can't be created ({e.strerror}): check the path in config.toml")
+            problems.append(f"the folder {ui.short(folder)}")
     master = cfg.get("master_cv_path")
-    if master and not Path(master).exists():
-        Path(master).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(files.find("templates/master-cv.html"), master)
-        ui.ok(f"Created {ui.short(Path(master))}", "fill this in before drafting an application")
+    for template, target, when in (
+        ("templates/Evidence.md", evidence, "before the first run"),
+        ("templates/master-cv.html", Path(master) if master else None, "before drafting an application"),
+    ):
+        if target is None or target.exists():
+            continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(files.find(template), target)
+            ui.ok(f"Created {ui.short(target)}", f"fill this in {when}")
+        except OSError as e:
+            # A read-only folder, as a container's profile mount can be: say where to put it instead.
+            ui.fail(
+                f"Couldn't create {ui.short(target)} ({e.strerror})",
+                "make its folder writable, or point the setting at a folder that is, then run ./rolecrawl init again",
+            )
+            problems.append(f"the template at {ui.short(target)}")
     if not existed:  # the tracker views; on an existing setup, ./rolecrawl tracker rewrites them when you ask
         tracker, env = files.command("tracker")
         r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)

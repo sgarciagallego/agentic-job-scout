@@ -202,7 +202,11 @@ ENV = dict(
     ROLECRAWL_HEADLESS="1",
 )
 CC_COMMON = ["--strict-mcp-config", "--no-session-persistence"]
-CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch"]
+# Claude Code reads the blocked sites' pages only through WebFetch, so each is denied there, the site and
+# every subdomain (https://code.claude.com/docs/en/permissions). A deny wins over the allow before it.
+# Its WebSearch takes no domain filter, so a blocked site can still appear in results; it can't be read.
+CC_BLOCKED = [rule for d in BLOCKED for rule in (f"WebFetch(domain:{d})", f"WebFetch(domain:*.{d})")]
+CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch", "--disallowedTools", *CC_BLOCKED]
 
 
 def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:

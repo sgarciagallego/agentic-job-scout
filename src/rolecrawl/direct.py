@@ -31,7 +31,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from .collect import board
-from .common import USER_AGENT, Job, add_companies, is_web, key, load_state, save_state
+from .common import Job, add_companies, allowed, is_web, key, load_state, save_state, user_agent
 from .liveness import BOARD, slug_of
 
 log = logging.getLogger(__name__)
@@ -62,10 +62,10 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 def status(url: str, timeout: float = 15) -> int | None:
     """The HTTP status of a URL without following redirects, or None if it can't be reached."""
-    if not is_web(url):
+    if not is_web(url) or not allowed(url):
         return None
     try:
-        with _opener.open(urllib.request.Request(url, headers=USER_AGENT), timeout=timeout) as r:  # noqa: S310 - is_web
+        with _opener.open(urllib.request.Request(url, headers={"User-Agent": user_agent()}), timeout=timeout) as r:  # noqa: S310 - is_web
             code: int = r.status
             return code
     except urllib.error.HTTPError as e:
@@ -141,7 +141,7 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
         if j["src"] not in BOARD_SOURCES:
             continue
         if entry := ats_of(j["url"]):
-            j["via"], j["direct"] = j["src"], True
+            j["via"], j["via_url"], j["direct"] = j["src"], j["url"], True
             found_boards.append(entry)
         elif j["co"].lower() in misses:
             j["board_only"] = True
@@ -158,6 +158,7 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
             j.update(
                 {k: match[k] or j[k] for k in ("url", "loc", "pay", "employment", "text", "date")},
                 via=j["src"],
+                via_url=j["url"],
                 src=entry["ats"],
                 direct=True,
             )
@@ -221,6 +222,9 @@ def add_boards(entries: list[dict[str, Any]]) -> int:
     new = add_companies([{"ats": e["ats"], "slug": e["slug"]} for e in entries])
     if new:
         log.info(
-            "added %d boards to your companies.json: %s", len(new), ", ".join(f"{e['ats']}:{e['slug']}" for e in new)
+            "added %d %s to your company list: %s",
+            len(new),
+            "job board" if len(new) == 1 else "job boards",
+            ", ".join(f"{e['ats']}:{e['slug']}" for e in new),
         )
     return len(new)

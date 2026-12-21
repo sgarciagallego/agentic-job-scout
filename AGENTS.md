@@ -31,7 +31,8 @@ Read the page for the area first. Each one gives the standard it follows and its
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
 | Prompts, reference lists, where files live | [docs/customising.md](docs/customising.md) |
-| A pipeline stage (discover, collect, gate, review, pay, publish), the board, the watcher, role notes | [docs/how-it-works.md](docs/how-it-works.md) |
+| A pipeline stage (discover, collect, gate, review, pay, publish), the board, the watcher, role notes | [docs/how-it-works.md](docs/how-it-works.md), [docs/reference.md](docs/reference.md) |
+| A command, the README, or what a user reads to set up and run it | [docs/operations.md](docs/operations.md), and the README's quick start |
 | CV and cover letter drafting or checks | [docs/applications.md](docs/applications.md) |
 | The container image or running on a server | [docs/deployment.md](docs/deployment.md), [docs/vault-sync.md](docs/vault-sync.md) |
 | Notifications and the status note | [docs/alerts.md](docs/alerts.md) |

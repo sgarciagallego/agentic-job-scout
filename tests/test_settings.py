@@ -169,3 +169,20 @@ class SettingPlacement(unittest.TestCase):
                 self.assertEqual(
                     files.set_toml(kept_heading, {k: self.raw[k] for k in keys}, settings.place), self.full
                 )
+
+
+class TrackerFolder(unittest.TestCase):
+    def test_an_existing_tracker_under_the_old_default_stays_where_it_is(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from rolecrawl import settings
+
+        with tempfile.TemporaryDirectory() as vault:
+            self.assertEqual(settings.keep_old_tracker({"vault": vault}), {"vault": vault})
+            (Path(vault) / "Job Scout").mkdir()
+            self.assertEqual(settings.keep_old_tracker({"vault": vault})["tracker_folder"], "Job Scout")
+            self.assertEqual(
+                settings.keep_old_tracker({"vault": vault, "tracker_folder": "Mine"})["tracker_folder"], "Mine"
+            )
+        self.assertEqual(settings.SETTINGS["tracker_folder"].default, "Job search")

@@ -129,7 +129,8 @@ def before_you_apply(job: Job) -> str:
         points.append(f"**Terms:** {v['eligibility_note']}")
     points.append(f"**Pay:** {p['detail']}")
     if job.get("via"):
-        points.append(f"**Found on:** {job['via']}. The advert link is the employer's own posting.")
+        found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
+        points.append(f"**Found on:** {found}. The advert link is the employer's own posting.")
     elif job.get("board_only"):
         points.append(
             f"**Found on:** {job['src']} only. No posting found on the employer's own careers page: "
@@ -236,7 +237,7 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
     c = stats.get("coverage")
     lines = ["## Coverage", ""]
     if c is None:
-        return [*lines, "Not measured on a rerun from saved listings.", ""]
+        return [*lines, "Not measured on a rerun from saved adverts.", ""]
     total = sum(c.values())
     if total:
         seen_direct = c["employer"] + c["board_and_direct"]
@@ -310,7 +311,7 @@ def write_run_note(
         "",
         f"# Job search run, {today()}",
         "",
-        f"- Listings collected: {stats['collected']}",
+        f"- Adverts collected: {stats['collected']}",
         f"- Passed the rules: {stats['gated']}",
         f"- Reviewed by Claude: {stats['reviewed']}",
         f"- Added to the tracker: {len(added)}",
@@ -372,7 +373,7 @@ def write_run_note(
             f"| {k} | {n} | {c} | {d} |" for k, (n, c, d) in sorted(h["by_kind"].items(), key=lambda x: -x[1][1])
         ] + [""]
         if h["went_empty"]:
-            lines += ["**Returned nothing today but had listings last run** (check these still work):", ""]
+            lines += ["**Returned nothing today but had adverts last run** (check these still work):", ""]
             lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
         if h["down"]:
             lines += [
@@ -405,6 +406,13 @@ def write_run_note(
     return p
 
 
+def schedule_words(cfg: Config) -> str:
+    """When runs are due, as a person would say it: "every day at 10:00", "on weekdays at 07:00 and 13:00"."""
+    days = cfg["run_days"]
+    when = "every day" if days == "daily" else ("on weekdays" if days == "weekdays" else "on " + ", ".join(days))
+    return f"{when} at {' and '.join(cfg['run_times'])}"
+
+
 STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now")
 
 
@@ -426,8 +434,10 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
     out += [
         "",
         (
-            f"Runs are due at {', '.join(cfg['run_times'])}. If the last run is older than that, and there is no "
-            "last attempt above saying why, the runs themselves have stopped: check that rolecrawl is still running."
+            f"Runs are due {schedule_words(cfg)}. If Last run is more than a day old and no Last attempt says why, "
+            "the runs have stopped. If Watcher is more than half an hour old, nothing is acting on the board. "
+            "Either way, check that rolecrawl is still running: ./rolecrawl schedule --show on a computer, "
+            "docker compose ps on a server."
         ),
         "",
     ]
@@ -463,7 +473,7 @@ def write_status(
 def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "") -> Path:
     """Record in Status.md that the board is being watched, and what is being drafted or why drafting is waiting."""
     lines = status_lines(cfg["tracker_dir"] / "Status.md")
-    lines["Watcher"] = f"running, last acted {when}" + (f". Drafting is waiting: {waiting}" if waiting else "")
+    lines["Watcher"] = f"last checked the board at {when}" + (f". Drafting is waiting: {waiting}" if waiting else "")
     if drafting:
         lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."
     else:
@@ -483,4 +493,4 @@ def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
     empty = (stats.get("health") or {}).get("went_empty") or []
     if empty or stats.get("errors"):
         msg += ". Some sources or reviews failed: see the run note"
-    subprocess.run(["notify-send", "-a", "Job search", "Job search", msg], check=False, capture_output=True)
+    subprocess.run(["notify-send", "-a", "rolecrawl", "rolecrawl", msg], check=False, capture_output=True)

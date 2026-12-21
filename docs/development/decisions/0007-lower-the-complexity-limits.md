@@ -3,13 +3,13 @@
 
 ## Status
 
-Proposed
+Accepted, 2026-12-21
 
 ## Context
 
 Ruff limits how complex one function may get, in `pyproject.toml`. The limits were set at the worst function on 21 December 2026, so nothing could get worse. The [workflow](../workflow.md#keeping-the-standard) says they only go down, as the coverage floor only goes up. One is lowered when a refactor brings the worst case under it.
 
-The planned change is issue #999. No format or convention changes: the rules are [Ruff's](https://docs.astral.sh/ruff/settings/#lintmccabe), and only their numbers fall.
+The planned change is issue #69. No format or convention changes: the rules are [Ruff's](https://docs.astral.sh/ruff/settings/#lintmccabe), and only their numbers fall.
 
 The limits were these, each at the worst function of its day:
 

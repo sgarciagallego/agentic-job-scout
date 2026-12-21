@@ -279,11 +279,9 @@ class StatusChanges(unittest.TestCase):
                 if not isinstance(node, ast.Call):
                     continue
                 name = getattr(node.func, "attr", getattr(node.func, "id", ""))
-                writes_status = (
-                    name == "set_field"
-                    and len(node.args) > 1
-                    and isinstance(node.args[1], ast.Constant)
-                    and node.args[1].value == "status"
+                given = [*node.args[1:2], *(k.value for k in node.keywords if k.arg == "field")]
+                writes_status = name == "set_field" and any(
+                    isinstance(a, ast.Constant) and a.value == "status" for a in given
                 )
                 if writes_status and not (path.name == "draft.py" and owner.get(id(node)) == "set_status"):
                     found.append(f"{path.name}:{node.lineno} writes status itself")
@@ -308,6 +306,22 @@ class StatusChanges(unittest.TestCase):
                 draft.main()
             set_status.assert_called_once_with(index, "Drafting", only_from="Shortlisted")
             self.assertIn('status: "Drafting"', index.read_text())
+
+    def test_drafting_from_the_command_line_stops_if_the_card_moved_as_it_started(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Roles" / "Acme"
+            folder.mkdir(parents=True)
+            (folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Shortlisted"\n---\n')
+            with (
+                mock.patch.object(draft, "config", return_value=CFG | {"roles_dir": Path(tmp) / "Roles"}),
+                mock.patch("sys.argv", ["draft", "Acme"]),
+                mock.patch.object(draft, "set_status", return_value=False),
+                mock.patch.object(draft, "generate") as generate,
+                self.assertRaises(SystemExit) as stop,
+            ):
+                draft.main()
+        self.assertIn("changed while the draft was starting", str(stop.exception.code))
+        generate.assert_not_called()
 
 
 class YourEditsAndNotes(WholeDraft):

@@ -18,7 +18,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## Changing a status
 
-- [ ] **A status changes only through `draft.set_status(..., only_from=...)`,** which reads the note again and changes it only if it still has the status the work started from. A card the user moved meanwhile stays where they put it. `only_from` is required, and a test in `tests/test_draft.py` fails if anything else writes `status`.
+- [ ] **A status changes only through `draft.set_status(..., only_from=...)`,** which reads the note again and changes it only if it still has the status the work started from. A card the user moved meanwhile stays where they put it. `only_from` is required, and a test in `tests/test_draft.py` fails if anything else calls `set_field` on `status`.
   Source: project rule, AGENTS.md's Gotchas and [How it works](../../how-it-works.md#the-watcher).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
   Source: project rule, [How it works](../../how-it-works.md#the-watcher).

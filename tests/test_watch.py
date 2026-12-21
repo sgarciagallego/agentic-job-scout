@@ -839,3 +839,19 @@ class BusyLocks(StubBoard):
         assess = self.busy_then(w, [StateBusyError("busy")] * 3)
         self.assertEqual(assess.call_count, 3)
         self.assertIn('status: "Assess failed"', stub.read_text())
+
+    def test_a_stop_inside_the_work_three_times_in_a_row_fails_the_card_once_paused_each_time(self) -> None:
+        stub = self.stub()
+        w = self.watcher()
+        stop = SystemExit("research.md has a mistake in its front matter.")
+        with mock.patch.object(self.add, "assess", side_effect=[stop] * 3) as assess:
+            self.settled(w)
+            for _ in range(3):
+                if w.assessing is None:
+                    break
+                self.done(w)
+                w.assess_paused_until = 0.0  # the 30 minutes have passed
+                self.settled(w)
+        self.assertEqual(assess.call_count, 3)
+        self.assertIn(f'assess_problem: "{watch.UNEXPECTED}"', stub.read_text())
+        self.assertEqual(w.busy, {})

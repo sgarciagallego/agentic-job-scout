@@ -333,9 +333,9 @@ class Watcher:
         except BaseException:  # the stub stays in Assessing, and goes back to Assess at a later look
             log.exception("assessing %s ended without a result", stub.name)
             return
-        if out.ended == BUSY:
+        if out.ended in (BUSY, STOPPED):  # a stop inside the work can come after Claude's review: counted too
             self.busy[stub] = self.busy.get(stub, 0) + 1
-        else:  # a success, another failure or an outage ends a run of busy locks
+        else:  # a success, another failure or an outage ends a run of busy locks and stops
             self.busy.pop(stub, None)
         if out.ended == ASSESS_FAILED:
             self.tell_failed(stub, out.why)
@@ -411,7 +411,7 @@ def assess_stub(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> As
 
     Runs in the assessing pool. The stub's new status and its properties go in one write, and only
     while it is still in Assessing, so a card you moved meanwhile stays where you put it. `busy_before`
-    is how many times in a row it met a busy lock: at BUSY_LIMIT it fails instead of going back.
+    is how many times in a row it met a busy lock or a stop: at BUSY_LIMIT it fails instead of going back.
     """
     try:
         r = add.assess(cfg, card.advert, card.text, card.company, card.generate)
@@ -421,7 +421,10 @@ def assess_stub(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> As
         if busy_before + 1 >= BUSY_LIMIT:
             return end(stub, ASSESS_FAILED, BUSY_TOO_LONG)
         return back_to_assess(stub, BUSY, "the state lock stayed busy")
-    except SystemExit as e:  # a check before work, made again inside add.assess
+    except SystemExit as e:  # a check before work made again, or a stop after Claude's review
+        if busy_before + 1 >= BUSY_LIMIT:  # it may come after the review, so it is not tried without end
+            log.error("assessing %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)
+            return end(stub, ASSESS_FAILED, UNEXPECTED)
         return back_to_assess(stub, STOPPED, str(e.code))
     except Exception:
         log.exception("assessing %s stopped", stub.name)

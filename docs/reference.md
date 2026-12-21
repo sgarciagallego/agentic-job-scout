@@ -89,7 +89,8 @@ A stub card has one more status, Added, which is no column. The watcher sets it 
 | Assess, on a stub card unchanged for 30 seconds, with no advert link | Sets Assess failed, with "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." |
 | Assess, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in Assess, and holds assessing for 30 minutes, with one alert giving the reason |
 | Assessing, when Claude is out of reach | Sets Assess again, and holds assessing and drafting for 30 minutes |
-| Assessing, when the shared files stay busy for a minute | Sets Assess again, and tries it at the next look. The third time in a row, it sets Assess failed instead, with one alert. A success, another failure or an outage starts the count again, and so does a restart of the watcher |
+| Assessing, when the shared files stay busy for a minute | Sets Assess again, and tries it at the next look. The third time in a row, it sets Assess failed instead, with one alert. Anything but another busy lock starts the count again. So does a restart of the watcher, or renaming the card |
+| Assessing, when a check stops it three times in a row | Sets Assess failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message |
 | Assessing, when anything else stops it | Sets Assess failed, with "Something unexpected stopped it. The watcher's log has the details." |
 | Assessing, when it starts, or once nothing is being assessed | Sets Assess again: a stopped watcher, or a rename, left it there |
 | Generate | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
@@ -143,7 +144,7 @@ The plus on the Assess column makes a stub card: a note in `Roles/`, beside the 
 | Property | Written by | Values |
 |---|---|---|
 | `advert` | You | The advert's link, shown as "Advert link". Required |
-| `generate` | You | A checkbox, shown as "Generate when added": tick it to have the role drafted once assessed. It is added at Generate instead of Shortlisted |
+| `generate` | You | A checkbox, shown as "Generate when added": tick it to have the role drafted once assessed. A new role is added at Generate instead of Shortlisted. A role the tracker has already keeps its status |
 | `assess_problem` | The watcher | Why it failed, in fixed words. It is emptied when the card is assessed again |
 | `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
 

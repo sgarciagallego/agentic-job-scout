@@ -174,7 +174,7 @@ Each move is one write, through the same rule as every other status change: only
 
 The card is never deleted or moved, so what you typed stays where you typed it. Added is no column, so the card leaves the board. Delete it whenever you like.
 
-When Claude is out of reach, the card goes back to Assess, and drafting and assessing both pause for 30 minutes. When the shared files stay busy, it goes back to Assess and is tried again at the next look. Each try repeats Claude's review and research, so the third busy try in a row sends the card to Assess failed. A card left in Assessing by a stopped watcher goes back to Assess when the watcher starts.
+When Claude is out of reach, the card goes back to Assess, and drafting and assessing both pause for 30 minutes. When the shared files stay busy, it goes back to Assess and is tried again at the next look. Each try can repeat Claude's review and research, so the third busy try in a row sends the card to Assess failed. A card left in Assessing by a stopped watcher goes back to Assess when the watcher starts.
 
 ## Role folders
 

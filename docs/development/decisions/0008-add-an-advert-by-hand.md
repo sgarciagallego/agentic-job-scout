@@ -80,7 +80,7 @@ We will add an advert by hand through one function, `add.assess`, called by a ne
 |---|---|---|---|---|
 | (none) | Assess | You | The plus on Assess | Obsidian's empty keys |
 | Assess | Assessing | Watcher | Settled for 30 seconds, `advert` is filled, and the checks before work pass (below) | `assess_problem` cleared |
-| Assess | Assess failed | Watcher | Settled, and `advert` is empty. An address is required even with pasted text: it is the role's link and how duplicates are found | `assess_problem`: "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." (worded so on 2026-12-21: see Amendments) |
+| Assess | Assess failed | Watcher | Settled, and `advert` is empty. A link is required even with pasted text: it is the role's link and how duplicates are found | `assess_problem`: "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." (worded so on 2026-12-21: see Amendments) |
 | Assess | Assess | Watcher | Settled, but a check before work stops: old-layout notes (`run.stop_for_flat_notes`) or an unfilled evidence file (`run.stop_for_unfilled_evidence`) | Nothing. Assessing pauses for `PAUSE`, with one alert giving the stop's message |
 | Assessing | Added | Watcher | The role's folder is written, or the advert is already tracked | `added`: a link to the role's Index |
 | Assessing | Assess failed | Watcher | The page, its text and the review all failed, or the review answered with an error | `assess_problem`: what failed, in fixed words that quote nothing |
@@ -89,7 +89,7 @@ We will add an advert by hand through one function, `add.assess`, called by a ne
 | Assessing | Assess failed | Watcher | The state lock stayed busy the third time in a row (added on 2026-12-21: see Amendments) | `assess_problem`: another rolecrawl process held the shared files for too long, what to check, and to move the card back to Assess |
 | Assessing | Assess failed | Watcher | Anything else stops it: a bug, a file that cannot be written | `assess_problem`: "Something unexpected stopped it. The watcher's log has the details." The traceback goes to the log |
 | Assessing | Assess | Watcher, on start | `recover` finds a stub left in Assessing | Nothing |
-| Assess failed | Assess | You | You drag it back, after fixing the address or pasting text | Nothing; the next `Assess → Assessing` clears `assess_problem` |
+| Assess failed | Assess | You | You drag it back, after fixing the link or pasting text | Nothing; the next `Assess → Assessing` clears `assess_problem` |
 
 A stub you drag anywhere else is left alone. The watcher assesses one stub at a time, in its own one-thread pool, beside the drafting pool. A failure sends one alert, "an advert could not be assessed", through `notify.send`, naming the stub and not the advert's text.
 
@@ -181,7 +181,7 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 `common.locked()` is a context manager. It takes an in-process `threading.RLock`, then an exclusive lock on `STATE/state.lock`, held only while files are read and written, never while waiting for the network or Claude.
 
 - **POSIX:** `fcntl.flock(fd, LOCK_EX | LOCK_NB)`. **Windows:** `msvcrt.locking(fd, LK_NBLCK, 1)` on byte 0. Both are the standard library. The module is chosen by `os.name`.
-- **A held lock:** the second process tries again every 0.2 seconds for up to 60 seconds (`LOCK_WAIT`). The sections it guards take milliseconds. Then it raises `StateBusyError`. The command reports that advert as failed and says to try again in a minute; the watcher puts the stub back in Assess, and fails it the third time in a row (amended on 2026-12-21).
+- **A held lock:** the second process tries again every 0.2 seconds for up to 60 seconds (`LOCK_WAIT`). The sections it guards take milliseconds. Then it raises `StateBusyError`. The command reports that advert as failed and says to try again in a minute. The watcher puts the stub back in Assess. It fails the stub the third time in a row (amended on 2026-12-21).
 - **After a crash:** both locks belong to an open file, and the operating system releases them when the process ends. The file stays on disk, empty, and is never deleted. Deleting it would let two processes lock different files.
 - **Over NFS:** the docs say to keep the state folder on a local disk. Linux emulates `flock` over NFS with byte-range locks (flock(2)).
 
@@ -337,7 +337,7 @@ It carries the fix the owner agreed to for `draft.brief`, which builds its `<adv
 
 ## Amendments
 
-- **2026-12-21, a lock that stays busy.** The owner changed the row for a busy lock in section 1. A card that meets a busy lock three times in a row now goes to Assess failed, with one alert, instead of being tried at every look. Each try repeats Claude's review and research before it meets the lock, so a lock held for good would spend without end. A success, another failure or an outage resets the count. The count is kept in the watcher's memory, so a restart starts it again at zero.
+- **2026-12-21, a lock that stays busy.** The owner changed the row for a busy lock in section 1. A card that meets a busy lock three times in a row now goes to Assess failed, with one alert. Before, it was tried at every look. Each try can repeat Claude's review and research before it meets the lock, so a lock held for good would spend without end. A success, another failure or an outage resets the count. The count is kept in the watcher's memory, so a restart starts it again at zero. A stop inside the work counts too, as it can come after the review: the third in a row fails the card with the message for anything unexpected.
 - **2026-12-21, one name for each action.** The owner asked that the board and the command line call each action and thing by one name. So the card's labels are now "Advert link" (was "Advert address") and "Generate when added" (was "Draft when assessed"), matching `--generate` and the Generate column. The command's metavar is `LINK` (was `URL`), and its help, messages and the docs say "link" for an advert's address. "Advert link" is the term released versions already used. The message for a card with no link is now "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." Statuses, property keys and option names are unchanged.
 
 ## Consequences

@@ -46,6 +46,8 @@ MY_COMPANIES = DATA / "companies.json"
 SAVED_IN = {
     "companies.json": DATA,
     "market_pay.json": DATA,
+    # Nothing reads or writes it now. scripts/standardise_notes.py, gone before 1.0.0, took it as --overrides; a
+    # user may have kept it in state/: named here, relocate.py moves it in with your data rather than state.
     "standardise_overrides.json": DATA,
     "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
 }

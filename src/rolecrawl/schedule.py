@@ -312,6 +312,11 @@ def main() -> None:
     args = ap.parse_args()
     cfg = config()
     if args.off:
+        if not shutil.which("systemctl"):  # no timer here to turn off: a cron line is yours to remove
+            ui.say(
+                "No systemd here, so there's no timer to turn off. Remove rolecrawl's lines with crontab -e instead."
+            )
+            return
         off()
         return
     if args.show:

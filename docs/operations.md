@@ -20,7 +20,7 @@ How to keep rolecrawl running on your own computer, and what to check when somet
 ./rolecrawl schedule --show                          # when it runs
 systemctl --user list-timers 'rolecrawl*'            # when it runs next
 systemctl --user start rolecrawl.service             # run now in the background
-./rolecrawl schedule --off                           # stop the scheduled runs and the watcher
+./rolecrawl schedule --off                           # stop the scheduled runs and the watcher (without systemd, remove the cron lines)
 journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with your cards
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run did
 ```

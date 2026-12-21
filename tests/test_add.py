@@ -193,6 +193,7 @@ class TheStages(Added):
         (run, "source_health"),
         (run, "prune"),
         (run, "sort_verdicts"),
+        (run, "discover"),
     )
 
     def test_the_stages_run_in_order_and_no_run_only_step_is_called(self) -> None:
@@ -247,7 +248,7 @@ class TheStages(Added):
         self.assertIn("**Skills (High):** Strong React match.", self.index_text(r))
         self.assertIn(
             "**Added by hand:** A run would have left this out: research found it closed to someone living in "
-            'United Kingdom: "the US only".',
+            'United Kingdom (`country`): "the US only".',
             self.before_you_apply(r)[0],
         )
         self.assertEqual(r.would_drop, [add.CLOSED])
@@ -279,6 +280,20 @@ class AlwaysPublished(Added):
         self.assertIn('status: "Shortlisted"', self.index_text(r))
         self.assertIn('source: "by hand"', self.index_text(r))
         self.assertIn('source: "ashby"', (r.index.parent / "Ad.md").read_text())  # type: ignore[union-attr]
+
+    def test_claudes_words_are_quoted_with_their_markdown_escaped(self) -> None:
+        self.verdict |= {"decision": "exclude", "reason": "**Pay:** see [here](https://x.example) \u201cnow\u201d"}
+        point = self.before_you_apply(self.assess())[0]
+        self.assertIn("excluded it: \"\\*\\*Pay:\\*\\* see \\[here\\]\\(https://x.example\\) 'now'\".", point)
+
+    def test_a_run_verdict_from_the_same_day_is_kept_beside_the_hand_added_one(self) -> None:
+        crawled = board_advert().job
+        assert crawled is not None
+        self.reviews.mkdir()
+        run.save_verdicts([crawled | {"verdict": {"decision": "exclude", "gaps": "Go"}}])
+        self.assess()
+        saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text())
+        self.assertEqual([bool(j.get("by_hand")) for j in saved], [False, True])
 
     def test_a_broken_rule_is_named_with_its_setting(self) -> None:
         self.adverts[BOARD_URL] = board_advert(title="Office Manager")
@@ -406,6 +421,12 @@ class Companies(Added):
     def test_a_careers_page_adds_no_company_and_suggests_watchlist(self) -> None:
         self.adverts[PAGE_URL] = page_advert()
         r = self.assess(PAGE_URL)
+        self.assertEqual(self.companies(), [])
+        self.assertTrue(any("`watchlist`" in p for p in self.before_you_apply(r)))
+
+    def test_pasted_text_on_a_board_address_adds_no_company_and_suggests_watchlist(self) -> None:
+        self.adverts[BOARD_URL] = pasted_advert(BOARD_URL)
+        r = self.assess(BOARD_URL, text=TEXT)
         self.assertEqual(self.companies(), [])
         self.assertTrue(any("`watchlist`" in p for p in self.before_you_apply(r)))
 

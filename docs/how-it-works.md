@@ -153,11 +153,11 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 4. **Claude's review, the pay and light research,** as for any role. The pay is always found, even for a role a run would leave out.
 5. **Publish.** The role's folder is written once, at Shortlisted, or at Generate with `--generate`. Its `source` is `by hand`.
 
-The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. It names the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It also names research finding it closed to where you live. Each reason names its setting. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
+The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. It names the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It also names research finding it closed to where you live. Each rule and threshold names the setting behind it. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
 
-After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. A company is added to your `companies.json` only when the advert is on a job board rolecrawl reads, so later runs read that board. Otherwise the role's note suggests adding its careers page to `watchlist`.
+After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. A company is added to your `companies.json` only when the advert is on a job board rolecrawl reads, so later runs read that board. Otherwise, as for pasted text, the role's note suggests adding its careers page to `watchlist`.
 
-An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. On the `api` backend, `monthly_budget` still applies to every call. The calibration report counts hand-added roles in their own section, "Roles you added by hand", and leaves them out of the rest.
+An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. On the `api` backend, `monthly_budget` still applies to every call. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
 
 ## Role folders
 

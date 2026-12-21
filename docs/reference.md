@@ -55,7 +55,7 @@ A command that stops with a message exits with code 1. An unknown command exits 
 
 Progress, warnings and errors go to stderr. It exits with code 0 when every address ends `added`, `tracked` or `would add`. Otherwise it tries every address, then exits with code 1. When Claude is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
 
-A role added by hand is always written, even where a run would have left it out. Its `Index` note's "Before you apply" starts with "Added by hand". That point names each rule or threshold a run would have left it out by, and the setting behind it. It never asks anything, so it works the same from a script.
+A role added by hand is always written, even where a run would have left it out. Its `Index` note's "Before you apply" starts with "Added by hand". That point names each reason a run would have left it out, with the setting behind each rule and threshold. It never asks anything, so it works the same from a script.
 
 ## Statuses
 

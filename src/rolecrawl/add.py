@@ -25,7 +25,6 @@ from pathlib import Path
 from . import changes, collect, direct, files, gate, llm, places, publish, research, roles, run, ui
 from .collect import Outcome, Route
 from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
-from .liveness import board_of
 from .pay import pay
 from .review import review
 
@@ -110,7 +109,7 @@ def assess(
     hold_to_thresholds(j, cfg)
     j["pay_info"] = pay(j, found.others or [j], cfg)
     research_it(j, cfg)
-    j["off_board"] = board_of(collect.normalised(given)) is None and found.board is None
+    j["off_board"] = found.board is None  # no board to add, so the note suggests watchlist instead
     with locked():
         index = publish.publish(j, cfg, "Generate" if generate else "Shortlisted", (given,))
         if index is None:  # another process added it since the check above
@@ -153,8 +152,11 @@ def gate_it(j: Job, cfg: Config) -> None:
 
 
 def quoted(text: object) -> str:
-    """Claude's own words on one line, in quotation marks, so they never read as the tool's statement."""
-    return '"' + " ".join(str(text or "").split()).replace('"', "'") + '"'
+    """Claude's own words on one line, in quotation marks and with Markdown escaped, so they never read as the tool's."""
+    flat = " ".join(str(text or "").split())
+    for mark in ('"', "\u201c", "\u201d"):
+        flat = flat.replace(mark, "'")
+    return '"' + publish.md_text(flat) + '"'
 
 
 def hold_to_thresholds(j: Job, cfg: Config) -> None:
@@ -186,7 +188,7 @@ def research_it(j: Job, cfg: Config) -> None:
         country = places.country(cfg)["name"]
         j["would_drop"].append(CLOSED)
         j["left_out_because"].append(
-            f"research found it closed to someone living in {country}: {quoted(found.get('hires_from'))}"
+            f"research found it closed to someone living in {country} (`country`): {quoted(found.get('hires_from'))}"
         )
 
 

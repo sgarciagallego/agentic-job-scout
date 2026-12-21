@@ -82,17 +82,19 @@ ignore = [
     "S607",    # those tools are found on PATH on purpose, so dnf or Homebrew installs both work
 ]
 
-# Set at the worst function in the code on 2026-12-21, so they stop it getting worse. They only go down,
-# as the coverage floor only goes up: lower one when a refactor brings the worst case under it.
-# The worst today: settings._check (complexity 52, 50 branches), init.main (92 statements).
+# Set at the worst function in the code, so they stop it getting worse. They only go down, as the
+# coverage floor only goes up: lower one when a refactor brings the worst case under it. Lowered after
+# the split of the largest functions (docs/development/decisions/0007-lower-the-complexity-limits.md).
+# The worst today: settings.upgrade and calibrate.report (complexity 14), calibrate.report (15 branches,
+# 54 statements), gate.drop_reason (10 returns), collect.job (10 arguments).
 [tool.ruff.lint.mccabe]
-max-complexity = 52
+max-complexity = 14
 
 [tool.ruff.lint.pylint]
-max-branches = 50
-max-returns = 16
+max-branches = 15
+max-returns = 10
 max-args = 10
-max-statements = 92
+max-statements = 54
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]  # unittest's own asserts narrow types for mypy

@@ -130,6 +130,42 @@ class StoppedRuns(unittest.TestCase):
         beat.assert_called_once()
         self.assertFalse(beat.call_args.kwargs["ok"])
 
+    def test_a_settings_error_reaches_the_alert_and_heartbeat_without_your_values(self) -> None:
+        from rolecrawl import run, settings
+
+        def bad_settings() -> None:
+            settings.load({"country": "Narnia", "salary_floor": "sixty grand"})
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(run, "config", return_value=CFG | {"tracker_dir": Path(tmp), "run_times": ["10:00"]}),
+            mock.patch.object(run, "run", side_effect=bad_settings),
+            mock.patch.object(notify, "send") as send,
+            mock.patch.object(notify, "heartbeat") as beat,
+            mock.patch("sys.argv", ["rolecrawl run"]),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            run.main()
+        self.assertIn("Narnia", str(stop.exception.code))  # your own screen still shows what you typed
+        sent = [str(send.call_args), str(beat.call_args)]
+        for told in sent:
+            self.assertNotIn("Narnia", told)
+            self.assertNotIn("sixty grand", told)
+        self.assertIn("country", beat.call_args.kwargs["detail"])
+        self.assertIn("salary_floor", beat.call_args.kwargs["detail"])
+
+    def test_a_review_that_failed_or_a_role_closed_to_you_is_logged_without_its_reason(self) -> None:
+        from rolecrawl import run
+
+        job = {"co": "Acme", "title": "Engineer", "verdict": {"reason": "isn't open to someone living in Narnia"}}
+        with self.assertLogs("rolecrawl.run") as logs:
+            run.log_without_reasons([job], closed=True)
+            run.log_without_reasons([job], closed=False)
+        said = "\n".join(logs.output)
+        self.assertNotIn("Narnia", said)
+        self.assertIn("left out after research: Acme, Engineer", said)
+        self.assertIn("review failed for Acme, Engineer: the reason is in", said)
+
     def test_a_preview_run_reports_nothing(self) -> None:
         from rolecrawl import run
 

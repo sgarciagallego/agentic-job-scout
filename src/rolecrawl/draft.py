@@ -198,9 +198,10 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
     profile = "\n\n".join(
         f"## {h}\n\n{company[h]}" for h in ("Mission", "Values", "Culture", "Recent news") if company.get(h)
     )
+    # The advert is a stranger's words, and pasted text can reach the Ad note: kept in a block it cannot close.
     this = (
-        f"<advert>\n{note(roles.AD)[:20000]}\n</advert>\n\n<application_notes>\n{prepared}\n</application_notes>\n\n"
-        f"<company>\n{profile}\n</company>"
+        f"{files.as_data('advert', note(roles.AD)[:20000])}\n\n{files.DATA.format('advert')}\n\n"
+        f"<application_notes>\n{prepared}\n</application_notes>\n\n<company>\n{profile}\n</company>"
     )
     if mine:
         this += f"\n\n<my_notes>\n{mine}\n</my_notes>"

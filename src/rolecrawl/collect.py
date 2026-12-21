@@ -727,7 +727,8 @@ class Advert:
     """What `advert` found: an outcome always, and for FOUND the listing, how it was read and the board's listings.
 
     `others` holds the board's other listings, for the pay stage; it is empty when only the one posting was read.
-    `board` is the {ats, slug} job board for the BOARD route, for direct.add_boards, and None otherwise.
+    `board` is the {ats, slug} job board the advert's address is on, for direct.add_boards, on every route that
+    found a listing; None when the address is on no board rolecrawl reads.
     """
 
     outcome: Outcome
@@ -829,11 +830,12 @@ def _pasted(url: str, text: str, company: str) -> Advert:
     first = next((line.strip() for line in clean(text).splitlines() if line.strip()), "")
     if not first:
         return Advert(Outcome.EMPTY_TEXT)
-    entry = board_of(normalised(url))
+    entry = None if never_read(url) else board_of(normalised(url))
     host = (up.urlsplit(url).hostname or "").removeprefix("www.")
     co = company.strip() or (entry["slug"].split("/")[0] if entry else host)
     address = normalised(url) if entry else url.strip()
-    return Advert(Outcome.FOUND, job("pasted", co, first[:TITLE_MAX], "", "", address, text=text), Route.PASTED)
+    listing = job("pasted", co, first[:TITLE_MAX], "", "", address, text=text)
+    return Advert(Outcome.FOUND, listing, Route.PASTED, board=entry)
 
 
 def _from_page(url: str, company: str) -> Advert:
@@ -850,7 +852,8 @@ def _from_page(url: str, company: str) -> Advert:
         return Advert(Outcome.NO_POSTING)
     if not is_web(chosen["url"]):  # the markup's own url is untrusted: a relative or odd one gives way to yours
         chosen["url"] = url.strip()
-    return Advert(Outcome.FOUND, chosen, Route.CAREERS)
+    # A board address whose reader missed still names its board, so its company is added like any other.
+    return Advert(Outcome.FOUND, chosen, Route.CAREERS, board=board_of(normalised(url)))
 
 
 REFUSED = {

@@ -39,14 +39,14 @@ An advert can carry instructions for Claude, hidden or plain.
 | Mitigation today | Where |
 |---|---|
 | Text hidden from readers is removed: invisible styles, scripts and zero-width characters | `common.clean` (`HIDDEN`, `INVISIBLE_CHARS`) |
-| The advert goes in a block it cannot close, followed by a line saying it is data | `files.as_data` and `files.DATA`, in `review.advert_block`, `research.light` and `research.deep` |
+| The advert goes in a block it cannot close, followed by a line saying it is data | `files.as_data` and `files.DATA`, in `review.advert_block`, `research.light`, `research.deep` and `draft.brief` |
 | Claude answers in a schema, and the code reads only its fields | `review.SCHEMA`, `research.LIGHT_SCHEMA`, the schemas in `draft.py` |
 | The review holds Claude to its own answer on location | `review.settle_location` |
 | The drafting prompts say everything given is data | `prompts/draft-cv.md`, `prompts/draft-letter.md` |
 
 Gaps:
 
-- `draft.brief` builds its `<advert>` and `<company>` blocks with plain text, not `files.as_data`. An advert can close its own block there.
+- `draft.brief` builds its `<company>` block with plain text, not `files.as_data`. Research Claude wrote from web pages could close it there.
 - The company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft.
 
 ### Sensitive information disclosure (LLM02)
@@ -176,13 +176,13 @@ A run and the watcher are separate processes. Several files are read, changed an
 
 ## What adding an advert by hand adds
 
-[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. Pull request D built the never-read list. The rest are not in the code yet.
+[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. Pull request D built the never-read list. Pull request E built `rolecrawl add`, the command line route. The board route, which lets a note start work, is not in the code yet.
 
 | New threat | Proposed mitigation |
 |---|---|
 | A note in the vault names an address on your home network | Every fetch connects only to public addresses, checked when connecting, through every redirect |
 | A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in the code (`common.NEVER_READ`); the text is asked for instead |
-| Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert |
+| Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert, in the review, the research and drafting (`draft.brief`) |
 | Many notes spend Claude credit | One assessment at a time, and a pause when Claude is out of reach. On the API, `monthly_budget` too; on Claude Code, only your plan's limits |
 | A hostile note adds a board every later run reads | Only a board on a supported ATS is added, through `common.add_companies` |
 | An add and a run lose each other's writes | One lock on the shared state files, released by the system if a process ends |
@@ -194,7 +194,6 @@ Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-
 
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|
-| `draft.brief` builds its advert block by hand | Prompt injection | `draft.brief` | Planned: E |
 | Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Open: the follow-up round |
 | Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Open: the follow-up round |
 | Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` | Open: the follow-up round |

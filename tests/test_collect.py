@@ -1115,6 +1115,15 @@ class OneAdvertFromABoard(unittest.TestCase):
                 fetch.assert_called_once_with(given)
                 self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
 
+    def test_a_board_address_whose_reader_misses_still_names_its_board_when_the_page_is_read(self) -> None:
+        given = GIVEN["lever"][0]
+        found, _, fetch = read_advert(given, {}, ld_json({"title": "Frontend Engineer", "url": given}))
+        fetch.assert_called_once_with(given)
+        self.assertEqual(
+            (found.outcome, found.route, found.board),
+            (collect.Outcome.FOUND, collect.Route.CAREERS, {"ats": "lever", "slug": "acme"}),
+        )
+
     def test_a_workday_advert_is_read_from_the_details_address_built_from_its_path(self) -> None:
         detail = {
             "title": "Frontend Engineer",
@@ -1348,6 +1357,16 @@ class OneAdvertNeverFetched(unittest.TestCase):
                 found, _, _ = read_advert(given, {}, text="Frontend Engineer")
                 assert found.job is not None
                 self.assertEqual((found.job["co"], found.job["url"]), (company, address))
+
+    def test_pasted_text_on_a_board_address_names_that_board_and_on_any_other_address_none(self) -> None:
+        for given, board in (
+            (GIVEN["lever"][0], {"ats": "lever", "slug": "acme"}),
+            ("https://acme.example/jobs/1", None),
+            ("https://www.linkedin.com/jobs/view/4012345678", None),
+        ):
+            with self.subTest(given):
+                found, _, _ = read_advert(given, {}, text="Frontend Engineer")
+                self.assertEqual((found.route, found.board), (collect.Route.PASTED, board))
 
     def test_a_pasted_title_is_cut_to_120_characters(self) -> None:
         found, _, _ = read_advert("https://acme.example/1", {}, text="x" * 300)

@@ -173,6 +173,32 @@ To add a careers page to your watchlist:
 
 A watchlist page on a supported platform is read as that job board. Any other page is read for schema.org `JobPosting` markup. A page with neither can go in `manual_check` instead, which the run note links every day ([Extra sources](configuration.md#extra-sources)).
 
+## Add an advert from the command line
+
+Use this for an advert the runs never found, such as a friend's link or a company's own page. The advert is reviewed, priced and researched like any other, then added under Shortlisted. A way to add one from the board is planned, and is not in this version.
+
+You need the advert's address. rolecrawl reads only public `http` and `https` addresses, and follows each site's robots.txt.
+
+1. Add it:
+
+   ```sh
+   ./rolecrawl add https://jobs.ashbyhq.com/example/1234
+   ```
+
+   To have it drafted straight away, add `--generate`. With `./rolecrawl watch` running, the watcher then drafts it.
+2. Read the line it prints. `added` gives the path of the role's `Index` note. `tracked` means the tracker has the role already, and gives where.
+3. Open the role on the board. If a run would have left it out, "Before you apply" says why, with the setting behind each rule and threshold.
+
+If the page cannot be read, for example on LinkedIn, save the advert's text to a file, with its title on the first line. Then:
+
+```sh
+./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
+```
+
+`--text -` reads the text from stdin instead. To see what a run's rules make of an advert first, without asking Claude, add `--dry-run`. To add several, list their addresses, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
+
+Each address you add costs one review and one light research by Claude. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. On the `api` backend, `monthly_budget` still applies. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [How it works](how-it-works.md#adverts-you-add-by-hand).
+
 ## Review a role again
 
 The gate skips an advert Claude has already reviewed. To have one reviewed again, for example after changing your evidence:
@@ -228,6 +254,23 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "Your role notes use an older layout" | Run `./rolecrawl init`. It backs up the Roles folder, then converts the notes |
 | "role notes in … use the older one-file layout" | Run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply` |
 | "country … is unknown", or "currency … is unknown" | Use a name from the list the message gives, in `country` or `currency` in `config.toml`. To add a country, see [Reference lists](customising.md#reference-lists) |
+| `./rolecrawl add` says "The address is not a web address" | Give the whole address, starting with `https://` or `http://` |
+| `./rolecrawl add` says "on a site rolecrawl never reads" | LinkedIn, Indeed, Glassdoor and Levels.fyi ban automated reading. Save the advert's text to a file and add it with `--text` |
+| `./rolecrawl add` says "The site's robots.txt turns rolecrawl away, or could not be read" | The site asks automated readers to stay away, or its robots.txt gave no answer, so rolecrawl left it alone. Check your connection, or add the advert with `--text` |
+| `./rolecrawl add` says "points at a private or local network address" | rolecrawl reads only public addresses, never one on your home network. Check the address. A page only your network reaches needs `--text` |
+| `./rolecrawl add` says "The page gave no answer, or an error" | Check the address in a browser. If it opens there, save its text and add it with `--text` |
+| `./rolecrawl add` says "no advert on it matched the address" | The page has no job advert rolecrawl can read. Give the advert's own page, or add it with `--text` |
+| `./rolecrawl add` says "The text given holds no words" | The file for `--text` is empty, or holds only spaces. Put the advert's title on the first line and its text below |
+| `./rolecrawl add` says "Claude's review of the advert failed" | The review gave no answer this time. Run the same command again later. Nothing was remembered for that advert |
+| `./rolecrawl add` says "Stopped: …" and lists addresses as `skipped` | Claude was out of reach: not signed in, a usage limit, out of credit or `monthly_budget` reached. Fix what the message names, then add the `failed` and `skipped` addresses again |
+| `./rolecrawl add` says "… adverts could not be added" | Some addresses failed, and the lines above say why for each. The rest were added. Running the command again marks those as `tracked` |
+| `./rolecrawl add` says "a run would have left … out" | The role was added anyway. Its `Index` note's "Before you apply" gives each reason, with the setting behind each rule and threshold |
+| `./rolecrawl add` says "is already tracked" | The tracker has that role already, so nothing was written. An archived one comes back with `./rolecrawl restore "<Company>"` |
+| `./rolecrawl add` stops with "give - once" | `-` reads the addresses from stdin, which can be read only once. Give `-` a single time |
+| `./rolecrawl add` stops with "no addresses were given" | Everything read from stdin was blank lines or lines starting with `#`. Check the file you sent it |
+| `./rolecrawl add` stops with "--text …: no file there, or it cannot be read" | Check the path given to `--text`, and that the file is yours to read |
+| `./rolecrawl add` stops with "the text is over 50 MB" | The file given to `--text` is too big to be an advert. Save only the advert's own text |
+| `./rolecrawl add` stops with "--text describes one advert", or "--text and --company describe one advert" | Give `--text` and `--company` with one address, typed on the command line rather than read with `-` |
 | "Another rolecrawl process or task held …/state.lock for 60 seconds, so this step stopped" | A run, the watcher or another command kept the shared files busy for a minute. Try again in a minute. If it keeps happening, look for a stuck `rolecrawl` process, and keep the state folder on a local disk ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)) |
 | "evidence_file in config.toml names …, and there's no file there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
 | `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |

@@ -1,0 +1,327 @@
+"""Add an advert you found yourself: fetch it, hold it to the rules, review it, find its pay and research it.
+
+Usage:
+  ./rolecrawl add <url> [<url> ...]   add each advert as a role under Shortlisted
+  ./rolecrawl add --generate <url>    add it at Generate, so the watcher drafts it
+  ./rolecrawl add --text FILE <url>   use the advert's text from FILE when the page cannot be read
+  ./rolecrawl add --dry-run <url>     fetch it and apply the rules only: nothing sent to Claude or written
+  ./rolecrawl add -                   read the addresses from stdin, one a line
+
+A hand-added advert is always published, even where a run would have left it out: its Index note
+says which rule or threshold it would have failed, naming the setting behind it. `assess` does the
+work for one advert, for this command and for the watcher (decision 0008, section 4).
+
+stdout carries one result line per address, tab-separated: the outcome, then the Index note's path
+or the address. Everything else goes to stderr.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import changes, collect, direct, files, gate, llm, places, publish, research, roles, run, ui
+from .collect import Outcome, Route
+from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
+from .pay import pay
+from .review import review
+
+log = logging.getLogger(__name__)
+
+ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = "added", "tracked", "would add", "failed", "skipped"
+
+# Why reading the advert failed, in fixed words that quote nothing, so the watcher can write them in a note too.
+READ_PROBLEMS = {
+    Outcome.BAD_ADDRESS: "The address is not a web address. Give one that starts with https:// or http://.",
+    Outcome.NEVER_READ: "The address is on a site rolecrawl never reads, as its terms ban automated reading.",
+    Outcome.ROBOTS: "The site's robots.txt turns rolecrawl away, or could not be read, so the page was not read.",
+    Outcome.NOT_PUBLIC: "The address points at a private or local network address, and rolecrawl reads only public ones.",
+    Outcome.NO_ANSWER: "The page gave no answer, or an error. Check the address.",
+    Outcome.NO_POSTING: "The page was read, and no advert on it matched the address.",
+    Outcome.EMPTY_TEXT: "The text given holds no words. Give the advert's text, with its title on the first line.",
+}
+REVIEW_FAILED = "Claude's review of the advert failed. Try again later."
+
+# Each rule the gate can drop a listing for, as a reason that names its setting.
+RULE_REASONS = {
+    "title": "its title is outside `job_titles`, or matches `title_exclude` or `core_title_exclude`",
+    "too many office days": "it asks for more office days than `office_days_max`",
+    "not in reach": "it is outside the places in `commutable`, and `work_setup` leaves out remote work",
+    "location": "its location is outside `locations_ok`, or in `locations_blocked`",
+    "remote elsewhere": "it is remote only from somewhere outside `locations_ok`",
+    "not remote": "it does not read as remote, and `work_setup` needs it to",
+    "contract or part-time": "it reads as a contract or part-time role, which the gate always leaves out",
+    "restricted elsewhere": "it limits the role to places that leave out where you live, by `country`",
+    "missing a must-mention word": "it mentions none of `advert_must_mention`",
+    "pay under floor": "the pay is under `salary_floor`",
+    "off-stack must-haves": "it requires more of `off_stack_must_haves` than `max_off_stack_terms`",
+}
+EXCLUDED, BELOW_FIT, CLOSED = "excluded by the review", "skills fit under tracker_min_fit", "closed to where you live"
+
+
+@dataclass
+class Result:
+    """How assessing one advert ended.
+
+    `outcome` is ADDED, TRACKED, WOULD_ADD or FAILED. `index` is the role's Index note when it was added
+    or was already tracked. `problem` says why it failed, in fixed words that quote nothing. `read` is how
+    reading the advert ended, so a caller can ask for its text. `would_drop` names the rules and thresholds
+    a run would have left it out by.
+    """
+
+    outcome: str
+    index: Path | None = None
+    problem: str = ""
+    read: Outcome | None = None
+    would_drop: list[str] = field(default_factory=list)
+    archived: bool = False
+
+
+def assess(
+    cfg: Config, url: str, text: str = "", company: str = "", generate: bool = False, dry_run: bool = False
+) -> Result:
+    """Fetch one advert, run the stages for it and publish it as a role, whatever a run would have made of it.
+
+    In order: the checks before work; reading the advert; the duplicate check; the gate's rules; with
+    `dry_run`, a stop there. Then Claude's review, the run's thresholds, the pay and light research, and,
+    under the state lock, the role's notes, the listings seen, the advert's fingerprint, the day's
+    verdicts and the board. Raises llm.UnavailableError when Claude is out of reach, with nothing
+    remembered, and StateBusyError when the lock stays busy. A stop before work raises SystemExit.
+    """
+    run.stop_for_flat_notes(cfg)
+    if not dry_run:
+        run.stop_for_unfilled_evidence(cfg)
+    found = collect.advert(url, text, company)
+    if found.outcome != Outcome.FOUND or found.job is None:
+        return Result(FAILED, problem=READ_PROBLEMS[found.outcome], read=found.outcome)
+    j, given = found.job, url.strip()
+    j["by_hand"] = True
+    if index := already_tracked(cfg, j, given, dry_run):
+        return tracked(cfg, index, found.outcome)
+    gate_it(j, cfg)
+    if dry_run:
+        return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]))
+    review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
+    if run.decision(j) not in ("include", "exclude"):
+        return Result(FAILED, problem=REVIEW_FAILED, read=found.outcome)
+    hold_to_thresholds(j, cfg)
+    j["pay_info"] = pay(j, found.others or [j], cfg)
+    research_it(j, cfg)
+    j["off_board"] = found.board is None  # the address is on no board rolecrawl reads: the note suggests watchlist
+    with locked():
+        index = publish.publish(j, cfg, "Generate" if generate else "Shortlisted", (given,))
+        if index is None:  # another process added it since the check above
+            return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found.outcome)
+        remember(j, given, found)
+    return Result(ADDED, index, read=found.outcome, would_drop=list(j["would_drop"]))
+
+
+def tracked(cfg: Config, index: Path | None, read: Outcome) -> Result:
+    """The result for a role the tracker has already, with where its Index note is and whether it is archived."""
+    archived = index is not None and roles.archive_dir(cfg) in index.parents
+    return Result(TRACKED, index, read=read, archived=archived)
+
+
+def already_tracked(cfg: Config, j: Job, given: str, dry_run: bool) -> Path | None:
+    """The Index note of the role already tracked for this advert, checked under the lock, or None.
+
+    A dry run reads without the lock, so it writes nothing, not even the lock's own file.
+    """
+    if dry_run:
+        return publish.tracked_as(cfg, j, (given,))
+    with locked():
+        return publish.tracked_as(cfg, j, (given,))
+
+
+def gate_it(j: Job, cfg: Config) -> None:
+    """Hold the listing to the gate's rules, keeping the first one it breaks in would_drop instead of dropping it.
+
+    An advert that gives no location skips the rules that read the location, as missing information is
+    never a reason to drop.
+    """
+    rules = gate.Rules(cfg)
+    j["location_unchecked"] = not j["loc"].strip()
+    why = gate.drop_reason(j, rules, check_location=not j["location_unchecked"])
+    gate.requirements(j, rules)  # off_stack and years, whichever rule broke
+    gate.score(j, rules)
+    j["where_doubt"] = gate.where_doubt(j, rules)
+    j["would_drop"] = [why] if why else []
+    j["left_out_because"] = [RULE_REASONS.get(why, f"the gate's rule {why!r}")] if why else []
+
+
+def quoted(text: object) -> str:
+    """Claude's own words on one line, in quotation marks and with Markdown escaped, so they never read as the tool's."""
+    flat = " ".join(str(text or "").split())
+    for mark in ('"', "\u201c", "\u201d"):
+        flat = flat.replace(mark, "'")
+    return '"' + publish.md_text(flat) + '"'
+
+
+def hold_to_thresholds(j: Job, cfg: Config) -> None:
+    """Add the run's own reasons for leaving the role out to would_drop: an exclude, then a fit under tracker_min_fit.
+
+    The checks run.sort_verdicts makes, without calling it, as it saves and logs the batch as a run's.
+    """
+    v = j["verdict"]
+    if run.decision(j) == "exclude":
+        j["would_drop"].append(EXCLUDED)
+        j["left_out_because"].append(f"Claude's review excluded it: {quoted(v.get('reason'))}")
+    floor = cfg["tracker_min_fit"]
+    if run.FIT_RANK.get(v.get("skills_fit"), 0) < run.FIT_RANK[floor]:
+        fit = v.get("skills_fit") if v.get("skills_fit") in run.FIT_RANK else "not rated"
+        j["would_drop"].append(BELOW_FIT)
+        j["left_out_because"].append(f"its skills fit, {fit}, is under `tracker_min_fit` ({floor})")
+
+
+def research_it(j: Job, cfg: Config) -> None:
+    """Light research for the one role, then what it found about where the employer hires.
+
+    max_research_per_run caps a run, not an add. research.closed_to_home is never called: it would
+    replace Claude's reason, which the note shows as the skills reason. The finding goes in would_drop.
+    """
+    for problem in research.research_jobs([j], cfg | {"max_research_per_run": 1}):
+        log.warning("%s", problem)
+    found = j.get("research") or {}
+    if found.get("open_to_home") == "No":
+        country = places.country(cfg)["name"]
+        j["would_drop"].append(CLOSED)
+        j["left_out_because"].append(
+            f"research found it closed to someone living in {country} (`country`): {quoted(found.get('hires_from'))}"
+        )
+
+
+def remember(j: Job, given: str, found: collect.Advert) -> None:
+    """What a run remembers of a role it reviewed: the listings seen, the fingerprint, the verdict and the board.
+
+    Called under the state lock, just after the role's notes are written. Pasted text keeps no
+    fingerprint: its words differ from the board's, and would read as an edit.
+    """
+    seen = {j["url"], given, key(j)}
+    update_state("seen.json", lambda now: sorted(set(now) | seen), [])
+    if found.route != Route.PASTED:
+        fingerprints: dict[str, dict[str, str]] = {}
+        changes.remember([j], fingerprints)
+        changes.save(fingerprints, {})
+    files.make_dir(REVIEWS)
+    run.save_verdicts([j])
+    if found.board:
+        direct.add_boards([found.board])
+
+
+# ---------- the command ----------
+
+
+def options() -> tuple[list[str], str, str, bool, bool]:
+    """The addresses, the pasted text, the company, --generate and --dry-run, from the command line."""
+    me = files.program()
+    ap = ui.parser(
+        "Add adverts you found yourself: each is reviewed, priced, researched and added to the tracker.",
+        [
+            f"{me} add https://jobs.example.com/acme/123",
+            f"{me} add --generate https://jobs.example.com/acme/123",
+            f"wl-paste | {me} add --text - https://jobs.example.com/acme/123",
+            f"{me} add - < adverts.txt          # one address a line",
+            f"{me} add --dry-run https://jobs.example.com/acme/123",
+        ],
+    )
+    ap.add_argument("urls", nargs="+", metavar="URL", help="an advert's address; - reads addresses from stdin")
+    ap.add_argument("--generate", action="store_true", help="send each role straight to Generate once assessed")
+    ap.add_argument("--text", metavar="FILE", help="the advert's text, from FILE or from stdin with -, for one URL")
+    ap.add_argument(
+        "--company", metavar="NAME", help="the company's name, where the page does not give it, for one URL"
+    )
+    ap.add_argument(
+        "--dry-run", action="store_true", help="fetch and apply the rules only: nothing is sent to Claude or written"
+    )
+    args = ap.parse_args()
+    if args.urls.count("-") > 1:
+        ap.error("give - once: stdin can be read only once")
+    if args.text is not None and "-" in args.urls:
+        ap.error("--text describes one advert, so give its URL on the command line, not with -")
+    urls = addresses(args.urls)
+    if not urls:
+        ap.error("no addresses were given: stdin held only blank lines and comments")
+    if (args.text is not None or args.company) and len(urls) > 1:
+        ap.error("--text and --company describe one advert: give one URL with them")
+    text = pasted(args.text) if args.text is not None else ""
+    if text is None:
+        ap.error(f"--text {args.text}: no file there, or it cannot be read")
+    elif len(text) > MAX_BODY:
+        ap.error(f"--text {args.text}: the text is over {MAX_BODY >> 20} MB")
+    return urls, text or "", args.company or "", args.generate, args.dry_run
+
+
+def addresses(given: list[str]) -> list[str]:
+    """The addresses given, with - replaced by stdin's lines, skipping blank lines and lines starting with #."""
+    out: list[str] = []
+    for u in given:
+        lines = sys.stdin.read().splitlines() if u == "-" else [u]
+        out += [line.strip() for line in lines if line.strip() and not line.strip().startswith("#")]
+    return out
+
+
+def pasted(source: str) -> str | None:
+    """The text from `source` (a file, or - for stdin), read up to just past MAX_BODY, or None if unreadable."""
+    if source == "-":
+        return sys.stdin.read(MAX_BODY + 1)
+    try:
+        with Path(source).expanduser().open(encoding="utf-8", errors="replace") as f:
+            return f.read(MAX_BODY + 1)
+    except OSError:
+        return None
+
+
+def result_line(outcome: str, where: str) -> None:
+    """One result on stdout, tab-separated: the outcome, then the Index note's path or the address."""
+    colour = {ADDED: ui.GREEN, FAILED: ui.RED, SKIPPED: ui.YELLOW}.get(outcome)
+    shown = ui.paint(outcome, colour, stream=sys.stdout) if colour else outcome
+    print(f"{shown}\t{where}", flush=True)
+
+
+def tell(url: str, r: Result) -> None:
+    """What happened to one advert, on stderr: the problem and its fix, or where the role is."""
+    if r.outcome == FAILED:
+        fix = " Give its text with --text FILE." if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) else ""
+        log.error("%s: %s%s", url, r.problem, fix)
+    elif r.outcome == TRACKED and r.index:
+        restore = (
+            f' It is archived: {files.program()} restore "{r.index.parent.name}" brings it back.' if r.archived else ""
+        )
+        log.info("%s is already tracked, in %s.%s Nothing was written.", url, ui.short(r.index.parent), restore)
+    if r.would_drop and r.outcome in (ADDED, WOULD_ADD):
+        where = "its Index note says why" if r.outcome == ADDED else "nothing was written"
+        log.warning("a run would have left %s out (%s): %s", url, ", ".join(r.would_drop), where)
+    elif r.outcome == WOULD_ADD:
+        log.info("%s would be added. Without --dry-run, Claude reviews and researches it.", url)
+
+
+def main() -> None:
+    urls, text, company, generate, dry_run = options()
+    setup_logging()
+    cfg = config()
+    run.stop_for_flat_notes(cfg)  # a stop before any address is tried, so stdout stays empty
+    if not dry_run:
+        run.stop_for_unfilled_evidence(cfg)
+    failed = 0
+    for n, url in enumerate(urls):
+        try:
+            r = assess(cfg, url, text, company, generate, dry_run)
+        except llm.UnavailableError as e:
+            result_line(FAILED, url)
+            for rest in urls[n + 1 :]:
+                result_line(SKIPPED, rest)
+            sys.exit(
+                f"Stopped: {e}. Nothing was remembered for {url}, and {len(urls) - n - 1} more "
+                f"{'address was' if len(urls) - n - 1 == 1 else 'addresses were'} skipped. Run the command again once Claude can be reached."
+            )
+        except StateBusyError as e:
+            log.error("%s: %s", url, e)
+            r = Result(FAILED)
+        if r.outcome != FAILED or r.problem:
+            tell(url, r)
+        failed += r.outcome == FAILED
+        result_line(r.outcome, str(r.index) if r.index and r.outcome in (ADDED, TRACKED) else url)
+    if failed:
+        sys.exit(f"{failed} of {len(urls)} adverts could not be added. The messages above say why.")

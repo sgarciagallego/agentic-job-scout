@@ -231,12 +231,17 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
 
 
 def save_verdicts(batch: list[Job]) -> None:
-    """Add this run's verdicts to today's file; a same-day rerun replaces only what it redid."""
+    """Add this run's verdicts to today's file; a same-day rerun replaces only what it redid.
+
+    A run's verdict and one for the same advert added by hand (`by_hand`) are kept apart, so neither
+    replaces the other: calibration reads both.
+    """
     out = REVIEWS / f"{today()}_reviewed.json"
-    redone = {j["url"] for j in batch}
+    redone = {(j["url"], bool(j.get("by_hand"))) for j in batch}
     with locked():  # from reading the day's file to writing it, so verdicts another process added stay
         earlier = json.loads(out.read_text()) if out.exists() else []
-        out.write_text(json.dumps([j for j in earlier if j["url"] not in redone] + batch, ensure_ascii=False, indent=1))
+        kept = [j for j in earlier if (j["url"], bool(j.get("by_hand"))) not in redone]
+        out.write_text(json.dumps(kept + batch, ensure_ascii=False, indent=1))
 
 
 def decision(job: Job) -> str | None:

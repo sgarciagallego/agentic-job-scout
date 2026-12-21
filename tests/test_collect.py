@@ -414,7 +414,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "loc": "London",
             "date": "2026-12-01",
             "url": "https://example.com/gh/1",
-            "pay": "60000-80000 GBP (UK); 1-2  ()",
+            "pay": "60000-80000 GBP (UK); 1-2",
             "employment": "",
             "text": "Build & ship",
             "based": "London, UK",
@@ -437,7 +437,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "ashby",
             "co": "acme",
             "title": "Frontend Engineer",
-            "loc": "Berlin; Paris;  (Hybrid)",
+            "loc": "Berlin; Paris (Hybrid)",
             "date": "2026-11-30",
             "url": "https://example.com/a/1",
             "pay": "€70K – €90K",
@@ -463,7 +463,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "lever",
             "co": "acme",
             "title": "Web Developer",
-            "loc": " (None)",
+            "loc": "",
             "date": "",
             "url": "https://example.com/l/2",
             "pay": "",
@@ -489,7 +489,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "workable",
             "co": "acme",
             "title": "Web Developer",
-            "loc": "None, None",
+            "loc": "",
             "date": "",
             "url": "https://example.com/w/2",
             "pay": "",
@@ -529,7 +529,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "pinpoint",
             "co": "acme",
             "title": "Web Developer",
-            "loc": " (None)",
+            "loc": "",
             "date": "",
             "url": "https://example.com/p/2",
             "pay": "",
@@ -555,7 +555,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "src": "smartrecruiters",
             "co": "acme",
             "title": "Web Developer",
-            "loc": "None, None",
+            "loc": "",
             "date": "",
             "url": "https://jobs.smartrecruiters.com/acme/2",
             "pay": "",
@@ -784,3 +784,79 @@ class PostingDates(unittest.TestCase):
     def test_a_lever_posting_with_no_created_time_has_no_date(self) -> None:
         posting = {"text": "Frontend Engineer", "hostedUrl": "https://example.com/1"}
         self.assertEqual(read("lever", [posting])[0]["date"], "")
+
+
+class MissingParts(unittest.TestCase):
+    """A part a source leaves out is left out of the listing, never written as the word None."""
+
+    def test_board_readers_leave_a_missing_place_or_setup_out_of_the_location(self) -> None:
+        cases: list[tuple[str, Any, str]] = [
+            ("workable", {"jobs": [{"title": "Dev", "url": "u"}]}, ""),
+            (
+                "workable",
+                {"jobs": [{"title": "Dev", "url": "u", "country": "Spain", "telecommuting": True}]},
+                "Spain (Remote)",
+            ),
+            ("lever", [{"text": "Dev", "hostedUrl": "u"}], ""),
+            ("lever", [{"text": "Dev", "hostedUrl": "u", "workplaceType": "remote"}], "(remote)"),
+            ("pinpoint", {"data": [{"title": "Dev", "url": "u", "location": {"name": None}}]}, ""),
+            (
+                "ashby",
+                {"jobs": [{"title": "Dev", "jobUrl": "u", "location": "Remote", "secondaryLocations": [{}]}]},
+                "Remote",
+            ),
+            ("breezy", [{"name": "Dev", "url": "u", "location": {"name": None, "is_remote": True}}], "(Remote)"),
+        ]
+        for ats, payload, loc in cases:
+            with self.subTest(ats, loc=loc):
+                self.assertEqual(read(ats, payload)[0]["loc"], loc)
+
+    def test_smartrecruiters_leaves_a_missing_city_out_of_the_location(self) -> None:
+        listings = {"content": [{"name": "Frontend Engineer", "id": "1", "location": {"country": "es"}}]}
+        with mock.patch.object(collect, "get_json", return_value={}):
+            self.assertEqual(read("smartrecruiters", listings)[0]["loc"], "es")
+
+    def test_a_place_that_contains_the_letters_none_is_kept_as_it_is(self) -> None:
+        payload = {"jobs": [{"title": "Dev", "url": "u", "city": "Nonesuch", "country": "United Kingdom"}]}
+        self.assertEqual(read("workable", payload)[0]["loc"], "Nonesuch, United Kingdom")
+
+    def test_a_pay_range_with_a_missing_currency_or_end_leaves_it_out(self) -> None:
+        greenhouse = {
+            "jobs": [
+                {
+                    "title": "Dev",
+                    "absolute_url": "u",
+                    "pay_input_ranges": [{"min_cents": 6000000, "max_cents": 8000000}],
+                }
+            ]
+        }
+        self.assertEqual(read("greenhouse", greenhouse)[0]["pay"], "60000-80000")
+        pinpoint = {
+            "data": [{"title": "Dev", "url": "u", "compensation_minimum": 50000, "compensation_currency": "GBP"}]
+        }
+        self.assertEqual(read("pinpoint", pinpoint)[0]["pay"], "50000 GBP")
+
+    def test_feeds_leave_missing_pay_and_places_out(self) -> None:
+        with mock.patch.object(collect, "get_json", return_value={"jobs": [{"title": "Dev", "minSalary": 50000}]}):
+            self.assertEqual(collect.himalayas("dev", 1)[0]["pay"], "50000")
+        with mock.patch.object(
+            collect, "get_json", return_value=[{"position": "Dev", "url": "u", "salary_min": 50000}]
+        ):
+            self.assertEqual(collect.remoteok(None)[0]["pay"], "50000 USD")
+        jobicy = {"jobs": [{"companyName": "A", "jobTitle": "Dev", "url": "u", "salaryMin": 50000, "salaryMax": None}]}
+        with mock.patch.object(collect, "get_json", return_value=jobicy):
+            self.assertEqual(collect.jobicy("")[0]["pay"], "50000")
+        arbeitnow = {"data": [{"title": "Dev", "url": "u", "remote": True, "location": None}]}
+        with mock.patch.object(collect, "get_json", side_effect=[arbeitnow, {}, {}]):
+            self.assertEqual(collect.arbeitnow(None)[0]["loc"], "(Remote)")
+        workable = {
+            "jobs": [
+                {"title": "Dev", "url": "u", "locations": ["TELECOMMUTE", "United Kingdom"], "workplace": "remote"}
+            ]
+        }
+        with mock.patch.object(collect, "get_json", return_value=workable):
+            self.assertEqual(collect.workable_search("dev")[0]["loc"], "TELECOMMUTE; United Kingdom (remote)")
+
+    def test_a_careers_page_salary_with_no_currency_leaves_it_out(self) -> None:
+        posting = {"title": "Dev", "baseSalary": {"currency": None, "value": {"minValue": 50000, "maxValue": 60000}}}
+        self.assertEqual(collect.posting_job(posting, "https://acme.test/jobs", "Acme")["pay"], "50000-60000")

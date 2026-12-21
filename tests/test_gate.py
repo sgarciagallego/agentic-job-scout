@@ -86,9 +86,14 @@ class GateRules(unittest.TestCase):
             "Kyiv, Ukraine; Global (Remote)",
             "London, UK (Home Based/Remote)",
             "Remote - Europe Timezone",
+            "(Remote)",
+            "(remote)",
         ]:
             with self.subTest(loc):
                 self.assertTrue(gate([listing(loc=loc)], CFG, set(), set())[0])
+
+    def test_a_listing_with_no_location_drops_for_location(self) -> None:
+        self.assertEqual(gate([listing(loc="")], CFG, set(), set())[1], {"location": 1})
 
     def test_solid_experience_is_not_the_solid_framework(self) -> None:
         job = listing(text="Solid experience with React and TypeScript. Fully remote. SQL a must.")

@@ -200,18 +200,46 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
         f"## {h}\n\n{company[h]}" for h in ("Mission", "Values", "Culture", "Recent news") if company.get(h)
     )
     # The advert is a stranger's words, and pasted text can reach the Ad note: kept in a block it cannot close.
+    # The research is Claude's words from web pages it read, so its two blocks are built the same way.
     this = (
-        f"{files.as_data('advert', note(roles.AD)[:20000])}\n\n{files.DATA.format('advert')}\n\n"
-        f"<application_notes>\n{prepared}\n</application_notes>\n\n<company>\n{profile}\n</company>"
+        f"{outside('advert', note(roles.AD)[:20000])}\n\n{files.DATA.format('advert')}\n\n"
+        f"{outside('application_notes', prepared)}\n\n{outside('company', profile)}"
     )
     if mine:
         this += f"\n\n<my_notes>\n{mine}\n</my_notes>"
     return same, this
 
 
+# The blocks the drafting and checking prompts are made of. None may open or close inside text you did not write,
+# in any spelling Claude could take for it, with a full-width less-than sign (U+FF1C) too.
+BLOCKS = re.compile(
+    r"[<\uff1c](\s*/?\s*(?:about_them|evidence|master_cv|guide|advert|application_notes|company|my[\s_-]?notes"
+    r"|other_openings|wants|letter)\b)",
+    re.I,
+)
+
+
+def unblocked(text: str) -> str:
+    """Text you did not write, with every tag of the prompts' blocks escaped (BLOCKS)."""
+    return BLOCKS.sub(r"&lt;\1", text)
+
+
+def outside(tag: str, text: str) -> str:
+    """Text you did not write, in a <tag> block it cannot close or open another in (files.as_data).
+
+    Above all a <my_notes> block: the drafting prompts follow it as your own words.
+    """
+    return files.as_data(tag, unblocked(text))
+
+
 def my_notes(index: str) -> str:
-    """What you wrote under "My notes" in a role's Index, without the line a new note starts with."""
-    text = index.split(f"## {roles.MY_NOTES}", 1)[1] if f"## {roles.MY_NOTES}" in index else ""
+    """What you wrote under "My notes" in a role's Index, without the line a new note starts with.
+
+    Read from below the last line that is that heading and nothing else: it is the Index's last section, and
+    text Claude wrote above it could hold the same words, to pass itself off as yours.
+    """
+    parts = re.split(rf"(?m)^## {re.escape(roles.MY_NOTES)}[ \t]*$", index)
+    text = parts[-1] if len(parts) > 1 else ""
     for placeholder in (roles.YOUR_NOTES, *roles.EARLIER_YOUR_NOTES):
         text = text.replace(placeholder, "")
     return text.strip()
@@ -261,7 +289,8 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
 def read_coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> tuple[dict[str, str | None], dict[str, Any]]:
     """One reading: each want's answer (None when the reading left it out), and the whole answer."""
     listed = "\n".join(f"{i}. {w}" for i, w in enumerate(wants, 1))
-    prompt = f"<wants>\n{listed}\n</wants>\n\n<letter>\n" + "\n\n".join(paragraphs) + "\n</letter>\n\nReturn the JSON."
+    # The wants come from research and the letter from Claude: neither may end its block and answer for the reading.
+    prompt = f"{outside('wants', listed)}\n\n{outside('letter', chr(10).join(paragraphs))}\n\nReturn the JSON."
     found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, model=cfg["review_model"])
     items = found.get("items") or []
     # Read by position, as the wants were numbered.
@@ -390,13 +419,13 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         failed_cv = [b for b in out.bad if b.startswith("CV")]
         if not letter_path.exists() or failed_letter:
             fix = (
-                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {b}" for b in failed_letter)
+                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {unblocked(b)}" for b in failed_letter)
                 if failed_letter
                 else ""
             )
             letter = llm.verdict(
                 letter_rules,
-                f"{this}\n\n<other_openings>\n{avoid}\n</other_openings>{fix}\n\nWrite the letter and return the JSON.",
+                f"{this}\n\n{outside('other_openings', avoid)}{fix}\n\nWrite the letter and return the JSON.",
                 LETTER_SCHEMA,
                 model=model,
                 context=same,
@@ -407,7 +436,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             out.reasons = [str(r) for r in letter.get("reasons_used") or []]
         if not cv_path.exists() or failed_cv:
             fix = (
-                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {b}" for b in failed_cv)
+                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {unblocked(b)}" for b in failed_cv)
                 if failed_cv
                 else ""
             )
@@ -443,7 +472,13 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
     if out.reasons:
         kept = body.get(roles.REASONS, "").split(USED)[0].strip()
         used = "\n".join(
-            [USED, "", *[f"- {r}" for r in out.reasons], "", "Keep only the ones true for you, then edit the letter."]
+            [
+                USED,
+                "",
+                *[f"- {roles.inline(r)}" for r in out.reasons],
+                "",
+                "Keep only the ones true for you, then edit the letter.",
+            ]
         )
         body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
     text = roles.with_sections(top, body)

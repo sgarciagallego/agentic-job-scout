@@ -34,12 +34,20 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
-| `./rolecrawl claims "Acme"` | The claim check on its own |
+| `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
 | `./rolecrawl calibrate` | The calibration report now |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
 | `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
 
 A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
+
+### Deprecated commands
+
+A deprecated command still works until the release that removes it. It is left off the list `./rolecrawl` shows. Each use prints one line on stderr saying what to type instead, and its `--help` gives that line under its usage line. Nothing it prints on stdout changes.
+
+| Deprecated | Use instead | Removed in |
+|---|---|---|
+| `./rolecrawl claims "Acme"` | `./rolecrawl check --claims "Acme"`, which prints the same and exits with the same code | 5.0.0 |
 
 ### Adding an advert by hand
 
@@ -119,6 +127,7 @@ Each action has one name on the board and on the command line, so the words you 
 | It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
 | Draft the CV and cover letter | Drag the card to Generate | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
+| Check only an application's claims | Not on the board | `./rolecrawl check --claims "<Company>"` |
 
 ## Role properties
 

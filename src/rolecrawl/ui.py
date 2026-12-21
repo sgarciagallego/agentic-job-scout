@@ -110,11 +110,11 @@ def heading(text: str) -> None:
     print(paint(text, BOLD))
 
 
-def _status(mark: str, colour: str, text: str, detail: str = "") -> None:
-    line = f"  {paint(mark, colour, BOLD)} {text}"
+def _status(mark: str, colour: str, text: str, detail: str = "", stream: TextIO | None = None) -> None:
+    line = f"  {paint(mark, colour, BOLD, stream=stream)} {text}"
     if detail:
-        line += paint(f"  {detail}", DIM)
-    print(line)
+        line += paint(f"  {detail}", DIM, stream=stream)
+    print(line, file=stream)
 
 
 def ok(text: str, detail: str = "") -> None:
@@ -127,9 +127,9 @@ def fail(text: str, fix: str = "") -> None:
     _status(symbol("✗", "x"), RED, text, fix)
 
 
-def warn(text: str, detail: str = "") -> None:
-    """Something worth a look that doesn't stop anything: ! text."""
-    _status("!", YELLOW, text, detail)
+def warn(text: str, detail: str = "", stream: TextIO | None = None) -> None:
+    """Something worth a look that doesn't stop anything: ! text. On stdout unless `stream` says otherwise."""
+    _status("!", YELLOW, text, detail, stream)
 
 
 def item(text: str) -> None:

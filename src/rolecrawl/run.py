@@ -45,6 +45,7 @@ from .common import (
     locked,
     save_state,
     setup_logging,
+    slug_ok,
     today,
     update_state,
 )
@@ -178,7 +179,9 @@ def watchlist_boards(cfg: Config) -> list[dict[str, str]]:
     out = []
     for w in cfg.get("watchlist", []):
         url = w.get("careers_url", "")
-        out.append(direct.ats_of(url) or {"ats": "careers", "slug": url, "name": w.get("name", "")})
+        entry = direct.ats_of(url)
+        # A board's slug that its ATS could never have is read as the careers page it is, never as a board.
+        out.append(entry if entry and slug_ok(entry) else {"ats": "careers", "slug": url, "name": w.get("name", "")})
     return out
 
 

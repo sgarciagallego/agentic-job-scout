@@ -15,6 +15,7 @@ Its log is `~/.local/state/rolecrawl/logs/discover.log`. A failed sweep never st
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
 - Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder).
 - The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
+- A registry row whose slug holds characters its platform's addresses never use is left out ([Company lists](configuration.md#company-lists)). Anyone can propose a row, and its slug becomes an address.
 
 ## 1. Collect
 
@@ -191,9 +192,25 @@ Each fact has one home:
 
 The `Ad` note keeps the advert word for word, because adverts get edited or taken down. It's the copy you applied to.
 
-The pipeline never writes below `Index`'s "My notes" heading: that part is yours. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one.
+The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one.
 
 The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead.
+
+### Nothing in a note loads or runs
+
+An advert's text and Claude's answers are written into the notes as Markdown. That covers the role's notes and the run note. A stranger wrote the advert, and it can steer what Claude writes. So anything Obsidian would load, embed or run is escaped first, and shows as the characters it is (`roles.inert`).
+
+| In the advert or the answer | In the note |
+|---|---|
+| An image, `![](https://…)`, or an embed of another note, `![[…]]` | A `!` and then a link, which loads nothing until you click it |
+| HTML, such as `<img>` or `<iframe>` | The tag as text |
+| A link to anything but a web page or an email address, such as `obsidian://` or `file:` | The link as text |
+| A code block, in a list or a quote too | The code, without its language, so no plugin such as Dataview runs it. A `<`, `!` or link in code shows a `\` before it |
+| A Dataview inline query, or a Templater command, in the text or a property | The query or command as text |
+| A heading of one or two levels, from Claude | The heading as text, so it cannot start a section of its own. The `Ad` note keeps the advert's headings |
+| A title, a reason or a log entry over several lines | One line, so nothing in it can start a block |
+
+Links to web pages and email addresses are left as they are. So are lists, tables, bold and italic, callouts, footnotes and smaller headings. So an honest advert reads as it did. One with a picture shows a `!` and a link to the picture instead.
 
 ## The board
 
@@ -253,7 +270,7 @@ On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a
 
 See [Drafting and checking an application](applications.md) for the steps, and [The rules for CVs and cover letters](application-rules.md) for what goes in a letter. How it's built:
 
-- **One role at a time, from the whole advert.** Each draft is its own request. It's given the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it.
+- **One role at a time, from the whole advert.** Each draft is its own request. It's given the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own, so nothing in them can pass for your notes or your writing guides. The coverage reading gets the wants and the letter the same way.
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles. So every letter looks like your CV, and no draft can break the layout.
 - **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
 - **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check.

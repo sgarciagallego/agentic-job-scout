@@ -18,6 +18,9 @@ Use this for a new command or option, and for any change to what a command print
 - [ ] **One name for each action and thing, wherever you meet it.** Columns, card fields, properties, commands, options, result words, messages, alerts and docs headings use the same word for the same thing. Where the board and the command line do the same thing, their words match. A released name wins over an unreleased one; renaming a released one waits for a major version. Each name you meet in more than one place is typed once, in `names.py`, and read from there. Each option of every command has a row in its `NAMES`, or is in `COMMAND_LINE_ONLY`. A test holds an option's word to its card field's label, and `NAMES` writes [Names](../../reference.md#names) in the reference.
   Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" and "Where possible, a CLI should follow patterns that already exist" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, set by the owner on 2026-12-21.
 
+- [ ] **A renamed command or option keeps its old name as a deprecated alias until the next major release.** Each use warns on stderr with what to type instead, and its `--help` says so. Reference lists it under Deprecated commands ([Deprecating a command or option](../terminal-output.md#deprecating-a-command-or-option)).
+  Source: clig.dev, "Warn before you make a non-additive change ... Make sure there's a way they can modify their usage today to make it future-proof, and tell them how to do it" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+
 ## Output
 
 - [ ] **Everything a person reads goes through `ui.py`.** No raw ANSI codes.

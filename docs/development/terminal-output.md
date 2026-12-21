@@ -52,6 +52,18 @@ Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../referenc
 
 `--help` and `--version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask.
 
+## Deprecating a command or option
+
+A command or option a user may have typed into a script is an interface. Renaming one follows clig.dev's [Future-proofing](https://clig.dev/#future-proofing): "Keep changes additive where you can" and "Warn before you make a non-additive change". Here that means:
+
+1. **Add the new name in a minor release,** doing exactly what the old one did. The old name keeps working as an alias.
+2. **Warn on each use of the old name,** as clig.dev asks: "when they pass the flag you're looking to deprecate, tell them it's going to change soon", and "tell them how to do it". The warning is one line on stderr, through `ui.warn(..., stream=sys.stderr)`. It says what to type instead and the release that removes it. Nothing on stdout changes, so a script reading the result sees no difference. Logs and journals get the line too, as stderr is where a script's warnings are read.
+3. **Stop warning once they use the new name.** The new name prints no warning, as clig.dev asks.
+4. **Hide the old name, but document it.** It is left off the list `./rolecrawl` shows. Its `--help` gives the same line under its usage line, and prints no warning on stderr as well. [Reference](../reference.md#deprecated-commands) lists it once, under Deprecated commands, with what replaces it and when it goes.
+5. **Remove it in the next major release,** as [Releases and CI](releases-and-ci.md#versions) asks for a change of name.
+
+For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and the release that removes it. `cli.py` prints the warning, and `cli.deprecation(name)` gives the line for its `--help`. A test holds each entry to its row in Reference. The first was `claims`, now `check --claims` ([decision 0009](decisions/0009-one-vocabulary.md)).
+
 ## Questions
 
 Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). A question looks like this:

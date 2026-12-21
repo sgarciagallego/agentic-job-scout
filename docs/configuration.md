@@ -227,3 +227,13 @@ The company job boards each run reads in full, as `{"ats": "ashby", "slug": "exa
 - `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the job boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.
+
+A slug becomes part of the job board's address, so it may hold only the characters that platform's addresses use:
+
+| Platform | A slug may hold |
+|---|---|
+| Ashby, Greenhouse, Lever, Workable, SmartRecruiters | Letters, digits, `-`, `_` and `.`, starting with a letter or a digit |
+| Pinpoint, Personio, Recruitee, Teamtailor, Breezy, HiBob | Letters, digits and `-`, up to 63 characters, with no `-` at either end |
+| Workday | `tenant/wdN/site`: the tenant as for Pinpoint, `wd` and a number, then letters, digits, `-` and `_` |
+
+A job board whose slug holds anything else is skipped, with a warning in the run's log. The run note lists it under Sources as giving no answer, until you correct or remove it. Discovery and `rolecrawl add` never add such a job board to your list.

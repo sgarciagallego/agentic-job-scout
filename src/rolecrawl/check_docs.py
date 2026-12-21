@@ -2,6 +2,7 @@
 """Stage 7, check: test an application's PDFs before you send them.
 
   ./rolecrawl check "Acme" [more...]
+  ./rolecrawl check --claims "Acme"    the claim check alone (verify_claims.py)
 
 Each argument is a role's folder in documents_dir, or any part of its name that matches
 only one folder. Checks:
@@ -29,7 +30,7 @@ from typing import Any, Literal
 from . import files, llm, roles, ui
 from .common import config, plain
 from .settings import rule_regex
-from .verify_claims import check_folder
+from .verify_claims import check_folder, check_roles
 from .verify_claims import load_settings as load_claim_settings
 
 # Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
@@ -225,10 +226,18 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
 
 def main() -> None:
     ap = ui.parser(
-        "Check an application's CV and cover letter before you send them.", [f'{files.program()} check "Acme"']
+        "Check an application's CV and cover letter before you send them.",
+        [f'{files.program()} check "Acme"', f'{files.program()} check --claims "Acme"'],
     )
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
+    ap.add_argument(
+        "--claims",
+        action="store_true",
+        help="only the claim check: every number and tool against your evidence file, and the claim_rules",
+    )
     args = ap.parse_args()
+    if args.claims:
+        check_roles(args.role)  # what the claims command did, which is now its deprecated alias
     failed = False
     for name in args.role:
         folder = find(name)

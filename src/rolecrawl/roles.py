@@ -67,6 +67,75 @@ NOT_FOUND = "Not found"
 UNSAFE = re.compile(r'[\\/:*?"<>|#^\[\]]')  # characters Obsidian or the file system can't use in a name
 
 
+# What inert() makes harmless in text an advert or Claude wrote, before it goes into a note. Each matches only when
+# an even number of backslashes comes before it, so "\\![](...)" is still caught: there the backslash is escaped.
+_UNESCAPED = r"(?<!\\)((?:\\\\)*)"
+_WEB = r"(?:https?://|mailto:)"  # what a link may go to; the rest (obsidian://, file:, javascript:, &#…;) is escaped
+# What may stand before a block on its line: indentation, blockquote markers and list markers, in any mix
+_LEAD = r"(?:[ \t]|>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))*"
+_FENCE = re.compile(rf"^({_LEAD})(`{{3,}}|~{{3,}})(.*)$")
+_HEADING = re.compile(rf"^({_LEAD})(?=#{{1,2}}(?:[ \t]|$))")  # "# " and "## ": a "## " line would start a section
+_SETEXT = re.compile(rf"^({_LEAD})(?=(?:=+|-+)[ \t]*$)")  # a line of = or - under text makes that text a heading
+_EMBED = re.compile(_UNESCAPED + r"!(?=\[)")  # ![alt](https://...) loads an image, ![[note]] shows another note
+_EMAIL = r"[^\s<>@]+@[^\s<>]+>"
+_TAG = re.compile(_UNESCAPED + rf"<(?=[A-Za-z/!?])(?!{_WEB}[^\s<>]*>|{_EMAIL})", re.I)  # <img>, <iframe>, not links
+_LINK = re.compile(_UNESCAPED + rf"\]\((?!\s*<?\s*(?:{_WEB}|#))", re.I)  # [text](target) whose target is no web page
+# [label]: target, whose label may hold escaped brackets and line breaks; a footnote, [^1]: text, is left alone
+_DEFINITION = re.compile(rf"(?m)^({_LEAD})\[(?!\^)(?=(?:\\.|[^\]\\])+\]:\s*+<?\s*+(?!{_WEB}))", re.I)
+_INLINE_QUERY = re.compile(_UNESCAPED + r"`(?=\s*\$?=)")  # Dataview's inline queries, `= ...` and `$= ...`
+
+
+def inert(text: str, headings: bool = True) -> str:
+    """Markdown an advert or Claude wrote, with what Obsidian would load, embed or run made plain text.
+
+    Remote images, embeds of other notes, HTML, links to anything but a web page or an email address,
+    Dataview's inline queries and Templater's commands are escaped, so they show as the characters
+    they are. Every code fence loses its language, which is what a plugin such as Dataview acts on,
+    and a block left open is closed. With `headings`, a "# " or "## " heading is escaped too: in an
+    Index, Company or Application note it would start a section of its own. Code is escaped like the
+    rest, as working out exactly where Obsidian's code begins and ends is where a gap would hide.
+    Links to web pages, lists, tables, emphasis, callouts and footnotes are left as they are.
+    Running it twice changes nothing more.
+    """
+    text = re.sub(r"\r\n?", "\n", text).replace("<%", "<\\%")  # Templater reads the file's text, escaped or not
+    text = _INLINE_QUERY.sub(r"\1\\`", _DEFINITION.sub(r"\1\\[", text))  # either may run across lines
+    out: list[str] = []
+    fence, lead, previous = "", "", ""
+    for line in text.split("\n"):
+        if m := _FENCE.match(line):
+            if not fence:
+                fence, lead = m[2], re.sub(r"[^ \t>]", " ", m[1])  # where a closing fence for it would sit
+            elif m[2][0] == fence[0] and len(m[2]) >= len(fence):  # its language is gone, so it closes
+                fence = ""
+            out.append(f"{m[1]}{m[2]}")
+        else:
+            out.append(_inert_line(line, headings, previous))
+        previous = line
+    if fence:  # closed here, so the text after it in the note is never read as code
+        out.append(f"{lead}{fence}")
+    return "\n".join(out)
+
+
+def inline(text: str) -> str:
+    """inert() for a value that goes into a note after other text on its line, such as a list item or a heading.
+
+    Its line breaks become spaces: after a prefix, no line of it can start a code block, a heading or a section.
+    """
+    one = " ".join(re.sub(r"\r\n?", "\n", text).split()).replace("<%", "<\\%")
+    return _inert_line(_INLINE_QUERY.sub(r"\1\\`", _DEFINITION.sub(r"\1\\[", one)), False, "")
+
+
+def _inert_line(line: str, headings: bool, previous: str) -> str:
+    """One line that is not a code fence, made inert as inert() says."""
+    if headings:
+        line = _HEADING.sub(r"\1\\", line)
+        if previous.strip():
+            line = _SETEXT.sub(r"\1\\", line)
+    for pattern, char in ((_EMBED, "!"), (_TAG, "<"), (_LINK, "](")):
+        line = pattern.sub(r"\1\\" + char, line)  # none of the characters is special in a replacement
+    return line
+
+
 def where_label(remote: str | None) -> str:
     """The location part of a folder name, from the review's remote value; '' when the countries aren't stated."""
     return "" if not remote or remote == "Unclear" else remote
@@ -236,7 +305,8 @@ def ad_note(job: Job, company: str) -> str:
     An advert found on a job feed and then on the employer's own job board keeps the feed's link
     too (`found_on`): the feeds ask to be named and linked as the source.
     """
-    body = (job.get("text") or "").strip() or "The job board gave no advert text: open the advert link to read it."
+    body = inert((job.get("text") or "").strip(), headings=False)
+    body = body or "The job board gave no advert text: open the advert link to read it."
     found_on = [f"found_on: {json.dumps(job['via_url'], ensure_ascii=False)}"] if job.get("via_url") else []
     head = [
         "---",
@@ -248,7 +318,7 @@ def ad_note(job: Job, company: str) -> str:
         "  - job-advert",
         "---",
         "",
-        f"# {company}: {job['title']}",
+        f"# {inline(company)}: {inline(job['title'])}",
         "",
     ]
     return "\n".join([*head, body, ""])
@@ -263,7 +333,7 @@ def company_note(company: str, found: dict[str, str] | None = None, depth: str =
     found = found or {}
     when = (researched or today()) if found else ""
     head = ["---", f"researched: {when}".rstrip(), f'depth: "{depth}"', "tags:", "  - job-company"]
-    top = "\n".join([*head, "---", "", f"# {company}", ""])
+    top = "\n".join([*head, "---", "", f"# {inline(company)}", ""])
     if found:
         top += "\nResearched by Claude with web search. Check anything you'll rely on.\n"
     else:
@@ -280,7 +350,7 @@ def light_sections(research: dict[str, Any]) -> dict[str, str]:
         if isinstance(value, list):
             value = "\n".join(f"- {v}" for v in value[:12])
         if value:
-            out[heading] = str(value)
+            out[heading] = inert(str(value))  # Claude's words, steered by the pages it read
     return out
 
 
@@ -331,7 +401,7 @@ def log_line(text: str, line: str) -> str:
     """An Application note with one dated line added to the end of its Log."""
     top, body = sections(text)
     entries = [e for e in body.get(LOG, "").splitlines() if e.startswith("- ")]
-    body[LOG] = "\n".join([*entries, f"- {today()}: {line}"])
+    body[LOG] = "\n".join([*entries, f"- {today()}: {inline(line)}"])
     return with_sections(top, body)
 
 

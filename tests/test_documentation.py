@@ -322,7 +322,7 @@ class TestNames(unittest.TestCase):
             f"{path.name}: {node.name}"
             for path in sorted((ROOT / "tests").glob("test_*.py"))
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
-            if isinstance(node, ast.FunctionDef)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             and node.name.startswith("test_")
             and len(node.name.removeprefix("test_").split("_")) < 4
         ]

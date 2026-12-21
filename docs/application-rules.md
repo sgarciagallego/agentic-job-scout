@@ -48,7 +48,7 @@ A draft is also checked for two things only a new letter needs:
 
 Then the claim check, which `./rolecrawl claims "<Company>"` also runs on its own:
 
-- **Numbers:** every number must appear in `Evidence.md`, the master CV or the role's `Ad` note.
+- **Numbers:** every number must appear in `Evidence.md`, the master CV or the role's `Ad` note. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May"), phone numbers and WCAG versions. Numbers written as words ("seven sites") are not checked.
 - **Tools:** every technology named must be in `Evidence.md` or the master CV, outside "Known gaps". Sentences that admit a gap ("I haven't used Express") are fine.
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 

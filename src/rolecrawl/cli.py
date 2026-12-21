@@ -39,6 +39,8 @@ def program() -> str:
     """
     from . import files
 
+    if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see run)
+        return known
     started = Path(sys.argv[0])
     installed = started.name == "rolecrawl" and started.resolve() != (files.ROOT / "rolecrawl").resolve()
     return "rolecrawl" if installed else "./rolecrawl"
@@ -147,6 +149,9 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
             "Your role notes use an older layout, from before each role had Company and Application notes.\n"
             f"Run {program()} init to convert them (it backs them up and asks first). Nothing was changed."
         )
-    sys.argv = [f"{program()} {name}", *rest]
-    os.environ["ROLECRAWL_PROG"] = f"{program()} {name}"  # so each command's --help and usage show how it was started
+    # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
+    os.environ["ROLECRAWL_PROGRAM"] = program()
+    shown = f"{program()} {name}"
+    sys.argv = [shown, *rest]
+    os.environ["ROLECRAWL_PROG"] = shown  # so each command's --help and usage show how it was started
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()

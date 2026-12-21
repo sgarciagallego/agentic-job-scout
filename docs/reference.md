@@ -114,7 +114,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
     llm.py            Claude, through Claude Code or the API, and what the API calls cost
     common.py         paths, logging, HTTP, text cleaning and state helpers
   scripts/            developer tooling: the commit-message check, and build_reference.py
-  tests/              unittest suite, the golden adverts (golden.json) and the test settings (config.toml)
+  tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml) and the test user's evidence (evidence.md)
 ~/.config/rolecrawl/          your settings (config.toml) and copies of shipped files
 ~/.local/share/rolecrawl/     worth backing up: companies.json (the boards your runs found),
                                       reviews/<date>_reviewed.json (Claude's verdicts), market_pay.json,

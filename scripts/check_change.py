@@ -91,7 +91,14 @@ SCHEMAS = (
     ("src/rolecrawl/draft.py", "COVERAGE_SCHEMA"),
 )
 # A change to any of these needs a golden run on its pushed branch (docs/development/checklists/prompts.md).
-GOLDEN_PATHS = ("src/rolecrawl/prompts/review.md", "src/rolecrawl/review.py", "src/rolecrawl/llm.py")
+# The golden cases' own files count too: their verdicts were recorded against that evidence and those adverts.
+GOLDEN_PATHS = (
+    "src/rolecrawl/prompts/review.md",
+    "src/rolecrawl/review.py",
+    "src/rolecrawl/llm.py",
+    "tests/evidence.md",
+    "tests/golden.json",
+)
 # Generated files: only their generator may change them.
 GENERATED = {
     "src/rolecrawl/config.example.toml": ("src/rolecrawl/settings.py", "scripts/build_reference.py"),
@@ -384,7 +391,8 @@ def check(change: Change) -> Verdict:
         ran = GOLDEN_LINE.findall(change.body)
         if not any(c.startswith(sha) for sha in ran for c in change.golden_commits):
             errors.append(
-                "A change to the review prompt, review.py, llm.py or a model needs a golden run on its pushed branch: "
+                "A change to the review prompt, review.py, llm.py, a model or the golden cases' evidence or adverts "
+                "needs a golden run on its pushed branch: "
                 "run ROLECRAWL_REVIEW=1 python3 -m unittest on the pull request's last commit, or one that comes "
                 "after its last change to those, and paste the result under 'Golden run on <commit>:' in the body."
             )

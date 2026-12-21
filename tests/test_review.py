@@ -6,9 +6,7 @@ import os
 import unittest
 from pathlib import Path
 
-from rolecrawl import files
-
-from .support import CFG, GOLDEN
+from .support import CFG, EVIDENCE, GOLDEN
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -18,17 +16,42 @@ class GoldenReview(unittest.TestCase):
     def test_golden_reviews(self) -> None:
         from rolecrawl.review import review
 
-        # The expected verdicts were recorded against a real evidence file: yours, from your own config.toml.
-        own = Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser() / "rolecrawl" / "config.toml"
-        evidence = files.read_toml(own).get("evidence_file", "") if own.exists() else ""
-        if not evidence or not Path(evidence).expanduser().exists():
-            self.skipTest("needs your own config.toml with an evidence_file")
-        cfg = CFG | {"evidence_file": str(Path(evidence).expanduser())}
+        # The fictional user's evidence, never yours: a test may not read your own settings or files.
+        cfg = CFG | {"evidence_file": str(EVIDENCE)}
         todo = [dict(c["job"], expect=c["expect_review"]) for c in GOLDEN if c["expect_review"]]
         for job in review(todo, cfg):
             with self.subTest(f"{job['co']}, {job['title']}"):
                 v = job["verdict"]
                 self.assertEqual(v.get("decision"), job["expect"], f"{v.get('skills_fit')}: {v.get('reason')}")
+
+
+class GoldenCasesStayFictional(unittest.TestCase):
+    """The golden cases are judged against the fictional user, whoever runs them. Claude is faked here."""
+
+    def test_the_golden_cases_use_the_fictional_evidence_not_your_own_settings(self) -> None:
+        import tempfile
+        from typing import Any
+        from unittest import mock
+
+        from rolecrawl import review
+
+        def judged(jobs: list[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str, Any]]:
+            seen.append(cfg["evidence_file"])
+            return [j | {"verdict": {"decision": j["expect"]}} for j in jobs]
+
+        seen: list[str] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            # A settings file where yours would be, naming an evidence file of its own.
+            own = Path(tmp, "rolecrawl", "config.toml")
+            own.parent.mkdir()
+            Path(tmp, "mine.md").write_text("# Someone's real evidence\n")
+            own.write_text(f'evidence_file = "{Path(tmp, "mine.md")}"\n')
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}),
+                mock.patch.object(review, "review", side_effect=judged),
+            ):
+                GoldenReview("test_golden_reviews").test_golden_reviews()
+        self.assertEqual(seen, [str(EVIDENCE)])
 
 
 class LocationAnswer(unittest.TestCase):

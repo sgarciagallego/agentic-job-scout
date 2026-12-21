@@ -293,6 +293,14 @@ class WhatEachTierOwes(unittest.TestCase):
         )  # in the pull request, but before the change
         self.assertNotIn("golden run", owes(f"Golden run on {SHA[:9]}:\nOK"))
 
+    def test_a_change_to_the_golden_cases_evidence_or_adverts_needs_a_golden_run(self) -> None:
+        for path in ("tests/evidence.md", "tests/golden.json"):
+            with self.subTest(path):
+                c = change("test: x", path, body=ASK_BODY, golden_commits=[SHA])
+                self.assertIn("golden run", errors(c))
+                ran = change("test: x", path, body=ASK_BODY + f"Golden run on {SHA[:9]}:\nOK", golden_commits=[SHA])
+                self.assertNotIn("golden run", errors(ran))
+
     def test_a_model_default_change_needs_a_golden_run(self) -> None:
         tables: dict[str, tuple[dict[str, str], dict[str, str]]] = {
             "SETTINGS": ({"review_model": "a"}, {"review_model": "b"})
@@ -498,6 +506,17 @@ class TheWorkflowPageAgrees(unittest.TestCase):
         for path in (*cc.ASK_PATHS, *cc.FETCHING, *cc.ASKS_THE_USER):
             with self.subTest(path):
                 self.assertIn(f"`{path}`", self.page)
+
+    def test_every_path_that_needs_a_golden_run_is_named_on_the_page(self) -> None:
+        line = next(ln for ln in self.page.splitlines() if "has a golden run" in ln)
+        for path in cc.GOLDEN_PATHS:
+            with self.subTest(path):
+                name = path.removeprefix("src/rolecrawl/")
+                self.assertTrue(
+                    f"`{path}`" in line
+                    or f"`{name}`" in line
+                    or (name == "prompts/review.md" and "review prompt" in line)
+                )
 
     def test_every_table_and_schema_the_script_reads_is_named_on_the_page(self) -> None:
         for name in (*(n for _, n, _ in cc.TABLES), *(n for _, n in cc.SCHEMAS)):

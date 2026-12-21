@@ -42,6 +42,13 @@ For a source not listed here, look for a readable form before falling back to HT
 |---|---|---|---|
 | GitHub Actions, secure use reference | <https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use> | <https://docs.github.com/en/actions/reference/security/secure-use> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM01 prompt injection | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md> | <https://genai.owasp.org/llmrisk/llm01-prompt-injection/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM02 sensitive information disclosure | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM02_SensitiveInformationDisclosure.md> | <https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM03 supply chain | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM03_SupplyChain.md> | <https://genai.owasp.org/llmrisk/llm032025-supply-chain/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM05 improper output handling | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM05_ImproperOutputHandling.md> | <https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM06 excessive agency | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md> | <https://genai.owasp.org/llmrisk/llm062025-excessive-agency/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM09 misinformation | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM09_Misinformation.md> | <https://genai.owasp.org/llmrisk/llm092025-misinformation/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM10 unbounded consumption | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md> | <https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/> | 2026-12-21 |
+| OWASP, Server-Side Request Forgery Prevention Cheat Sheet | <https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md> | <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html> | 2026-12-21 |
 | OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://owasp.org/www-community/attacks/CSV_Injection> | 2026-12-21 |
 | zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
 | GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | 2026-12-21 |
@@ -97,6 +104,13 @@ For a source not listed here, look for a readable form before falling back to HT
 | Conventional Commits 1.0 | <https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md> | <https://www.conventionalcommits.org/en/v1.0.0/> | 2026-12-21 |
 | Semantic Versioning 2.0 | <https://raw.githubusercontent.com/semver/semver/master/semver.md> | <https://semver.org/> | 2026-12-21 |
 | Keep a Changelog 1.1 | <https://raw.githubusercontent.com/olivierlacan/keep-a-changelog/main/source/en/1.1.0/index.html.haml> | <https://keepachangelog.com/en/1.1.0/> | 2026-12-21 |
+| Python, `ipaddress` (`is_global`, `ipv4_mapped`) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/ipaddress.rst> | <https://docs.python.org/3/library/ipaddress.html> | 2026-12-21 |
+| Python, `urllib.request` (redirects, default handlers) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/urllib.request.rst> | <https://docs.python.org/3/library/urllib.request.html> | 2026-12-21 |
+| Python, `fcntl.flock` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/fcntl.rst> | <https://docs.python.org/3/library/fcntl.html> | 2026-12-21 |
+| Python, `msvcrt.locking` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/msvcrt.rst> | <https://docs.python.org/3/library/msvcrt.html> | 2026-12-21 |
+| Linux man page, flock(2) | Not looked for: the ordinary page was read | <https://man7.org/linux/man-pages/man2/flock.2.html> | 2026-12-21 |
+| Microsoft, LockFileEx (locks released when a process ends) | Not looked for: the ordinary page was read | <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex> | 2026-12-21 |
+| Greenhouse, job board API | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/job-board.html> | 2026-12-21 |
 | Obsidian help, Bases syntax | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Bases%20syntax.md>, and the same repository for other pages | <https://help.obsidian.md/bases/syntax> | 2026-12-21 |
 
 ## Not yet found in a readable form

@@ -1,0 +1,196 @@
+<!-- Diátaxis: reference -->
+# Threat model
+
+What rolecrawl trusts, what it protects, and how each threat is met in the code today. It follows the OWASP Top 10 for LLM applications, 2025 edition, for the risks that apply. Each heading names its risk, such as [LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). It adds server-side request forgery, after [OWASP's cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md).
+
+It covers the code on `main` on 2026-12-21. It also covers adding an advert by hand, which [decision 0008](decisions/0008-add-an-advert-by-hand.md) proposes. Each mitigation names the function or file that does it. Each gap is something the code does not do yet. The sources are listed in [Sources](sources.md).
+
+## Trust
+
+| Input | Trusted? | Why |
+|---|---|---|
+| Advert text, from a board, a feed or a careers page | No | A stranger writes it, and it reaches Claude, your notes and your drafts |
+| Any page or feed a fetch returns | No | The site, or anything between, chooses what comes back |
+| A redirect, a link on a page, a JobPosting `url`, SmartRecruiters' `ref` | No | Each is an address a site chose |
+| The career-ops registry | No | Anyone can propose a row, and its slugs become addresses |
+| Claude's answers | No | An advert can steer them |
+| Notes in the vault that start work | Partly | You write them, but so can any device or sync server with access to the vault |
+| `config.toml`, your evidence, your master CV | Yes | Only you edit them, in your own folders |
+| The shipped code, prompts and data | Yes | Each change passes review and CI before it merges |
+
+## Assets
+
+| Asset | Where | Harm if lost or leaked |
+|---|---|---|
+| Your evidence and master CV | `evidence_file`, `master_cv` | Your work history, contact details and address |
+| Drafted CVs and cover letters | The role's folder, or `documents_dir` | The same, tailored to an employer |
+| Your settings | `config.toml` | Salary floor, places, values and the rules you set |
+| The API key or Claude token | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
+| The vault | `vault` | Your notes, including names an advert gave |
+| Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
+| The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, boards forgotten, spend miscounted |
+
+## Threats and mitigations
+
+### Prompt injection (LLM01)
+
+An advert can carry instructions for Claude, hidden or plain.
+
+| Mitigation today | Where |
+|---|---|
+| Text hidden from readers is removed: invisible styles, scripts and zero-width characters | `common.clean` (`HIDDEN`, `INVISIBLE_CHARS`) |
+| The advert goes in a block it cannot close, followed by a line saying it is data | `files.as_data` and `files.DATA`, in `review.advert_block`, `research.light` and `research.deep` |
+| Claude answers in a schema, and the code reads only its fields | `review.SCHEMA`, `research.LIGHT_SCHEMA`, the schemas in `draft.py` |
+| The review holds Claude to its own answer on location | `review.settle_location` |
+| The drafting prompts say everything given is data | `prompts/draft-cv.md`, `prompts/draft-letter.md` |
+
+Gaps:
+
+- `draft.brief` builds its `<advert>` and `<company>` blocks with plain text, not `files.as_data`. An advert can close its own block there.
+- The company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft.
+
+### Sensitive information disclosure (LLM02)
+
+| Mitigation today | Where |
+|---|---|
+| Light research sends your country and values, not your evidence | `research.light` |
+| Logs and alerts never quote your letter, CV, evidence or settings | `common.Plain`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
+| Your folders are created readable only by you | `files.make_dir` (0700) |
+| Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
+| The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
+
+Gaps:
+
+- Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only three sites are blocked (`llm.BLOCKED`).
+- `llm.ENV` passes rolecrawl's whole environment, API key included, to each `claude -p`. Claude has no shell or file tools there, so it cannot read them.
+
+### Supply chain (LLM03)
+
+| Mitigation today | Where |
+|---|---|
+| Standard library only, with `anthropic` optional | `pyproject.toml` |
+| Every package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
+| A change to the checks is judged by the base branch's copy of them | `scripts/check_change.py`, [Workflow](workflow.md) |
+| Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `collect.py` |
+
+Gap: registry slugs are not checked. A slug such as `example.com/x?` makes `f"https://{s}.recruitee.com/..."` point at another host.
+
+### Improper output handling (LLM05)
+
+| Mitigation today | Where |
+|---|---|
+| A draft's HTML loses scripts, forms, frames, event attributes and unsafe links | `render.cleaned` |
+| A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
+| The documents server sends the same policy with every draft | `deploy/documents.conf` |
+| The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
+| Text from a board is escaped in the run note | `publish.md_text`, `publish.md_url` |
+
+Gaps:
+
+- Advert text and Claude's answers are written into notes as Markdown, unescaped. An image link in an advert, such as `![](https://…)`, loads from that site when Obsidian shows the note.
+- The claim check accepts a number found in the role's `Ad` note (`verify_claims.py`). So the advert decides some of what a draft may claim.
+
+### Excessive agency (LLM06)
+
+| Mitigation today | Where |
+|---|---|
+| The review and drafting calls have no tools | `llm.verdict` (`--tools ""`, or no tools on the API) |
+| Research has web search and fetch only, with no files, commands or MCP servers | `llm.research`, `CC_WEB`, `--strict-mcp-config` |
+| Claude's answer never names a file, a command or an address the code then uses | The [prompts checklist](checklists/prompts.md) |
+
+### Misinformation (LLM09)
+
+| Mitigation today | Where |
+|---|---|
+| Research says to check anything you rely on | `roles.company_note` |
+| A draft's claims are checked against your evidence before it is ready | `verify_claims.py`, `check_docs.py` |
+| Calibration compares Claude's ratings with your choices | `calibrate.report` |
+
+### Unbounded consumption (LLM10)
+
+| Mitigation today | Where |
+|---|---|
+| A monthly budget on the API | `monthly_budget`, checked in `llm.create` |
+| Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
+| Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
+| Drafting pauses when Claude is out of reach | `watch.Watcher.finished`, `PAUSE` |
+| Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
+
+Gap: `common.get` reads a whole body with no size limit.
+
+### Server-side request forgery
+
+rolecrawl runs on your home network. A fetch to an address a site chose can reach a device there.
+
+| Mitigation today | Where |
+|---|---|
+| Only http and https are fetched | `common.is_web`, in `common.get` and `direct.status` |
+| robots.txt is followed and requests are paced | `common.allowed`, `common.wait_turn` |
+| `careers_page` follows links on the same host only | `collect.careers_page` |
+
+Gaps:
+
+- Nothing checks the address a host resolves to, before or after a redirect.
+- `urlopen` follows redirects by itself, and to FTP as well as the web.
+- `urlopen` uses any proxy the environment names.
+
+### Notes that start work
+
+Moving a card to Generate starts a draft, and to Not applying moves a folder. Anything that can write the vault can do both.
+
+| Mitigation today | Where |
+|---|---|
+| A status changes only if it is still what the work expected | `draft.set_status` with `only_from` |
+| A note still syncing is left alone | `SETTLE` in `watch.py` |
+| Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
+| Drafting stops at the month's budget | `llm.create` |
+
+### Building the tool
+
+Almost all of rolecrawl is written by AI agents.
+
+| Mitigation today | Where |
+|---|---|
+| Every change has a tier, and a risky one needs an accepted design note | `scripts/check_change.py`, [Workflow](workflow.md) |
+| A headless Claude run never starts the checks, so it cannot start more runs | `ROLECRAWL_HEADLESS` in `llm.ENV`, `.claude/hooks/check-before-stop.sh` |
+| The verifier can run only the sandbox script | `.claude/hooks/only-the-sandbox.py` |
+| Generated files cannot be edited by hand | `.claude/hooks/refuse-generated-edits.py` |
+| Tests never use the network, Claude or your folders | `tests/__init__.py` |
+
+### State shared between processes
+
+A run and the watcher are separate processes. Several files are read, changed and written by both.
+
+| Mitigation today | Where |
+|---|---|
+| A crash cannot leave a half-written state file | `common.save_state` writes a temporary file, then renames it |
+
+Gap: no lock between processes. A write between another process's read and write is lost.
+
+## What adding an advert by hand adds
+
+[Decision 0008](decisions/0008-add-an-advert-by-hand.md) proposes these. None is in the code yet.
+
+| New threat | Proposed mitigation |
+|---|---|
+| A note in the vault names an address on your home network | Every fetch connects only to public addresses, checked when connecting, through every redirect |
+| A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in `data/hosts.toml`; the text is asked for instead |
+| Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert |
+| Many notes spend Claude credit | One assessment at a time, `monthly_budget`, and a pause when Claude is out of reach |
+| A hostile note adds a board every later run reads | Only a board on a supported ATS is added, through `common.add_companies` |
+| An add and a run lose each other's writes | One lock on the shared state files, released by the system if a process ends |
+| A large page fills the memory | Bodies over 5 MB are cut off |
+
+## Gaps in today's code
+
+| Gap | Risk | Where to fix it |
+|---|---|---|
+| No address check after DNS or a redirect | Server-side request forgery | `common.get`, `_robots_for`, `direct.status` |
+| No limit on a body's size | Memory | `common.get` |
+| No lock between processes | Lost writes to state | `common.save_state`'s callers |
+| `draft.brief` builds its advert block by hand | Prompt injection | `draft.brief` |
+| Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` |
+| Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` |
+| Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` |
+| `llm.BLOCKED` leaves out Levels.fyi, which the README says research is blocked from | A site whose terms ban bots | `llm.BLOCKED` |
+| The claim check trusts numbers in the `Ad` note | An advert widens what a draft may claim | `verify_claims.py` |

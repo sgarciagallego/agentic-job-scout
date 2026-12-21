@@ -6,6 +6,10 @@
 # The judge is the base branch's copy of the script, not the pull request's: a pull request that
 # loosens the rules is still judged by the rules it started from. It runs on pull_request, never
 # pull_request_target, so a fork's pull request gets no secrets and a read-only token.
+#
+# The base branch is checked out by name, so the pull request is judged against it as it is when the
+# check runs. The event's base.sha is the base as it was at the last push, and a re-run or an edit to
+# the body keeps it, so a design note accepted on main since then would never be seen.
 name: Change rules
 
 on:
@@ -24,21 +28,23 @@ jobs:
     name: What the change owes
     runs-on: ubuntu-latest
     steps:
+      # First, so the pull request's checkout below, which fetches every branch, holds this commit too:
+      # main only moves forward (no force-push). The step after checks that and fetches it if not.
+      - name: Check out the base branch as it is now, whose script judges it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: judge
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
       - name: Check out the pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: pr
-          fetch-depth: 0 # the base commit too, to compare the code's tables before and after
+          fetch-depth: 0 # every branch and its history, to compare the code's tables at the branch point
           persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
-      - name: Check out the base branch, whose script judges it
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: judge
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-      # The title, body, branch and repositories are written by whoever opens the pull request, so they
-      # reach the script through env, never inside the command (GitHub's secure use reference; zizmor:
-      # template-injection).
+      # The title, body, branches and repositories are written by whoever opens the pull request, so
+      # they reach the script through env, never inside the command (GitHub's secure use reference;
+      # zizmor: template-injection).
       - name: Check the tier and what it owes
         working-directory: pr
         env:
@@ -49,9 +55,23 @@ jobs:
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # The base commit is the one the judge's checkout found, not the event's.
+          base=$(git -C ../judge rev-parse HEAD)
+          # The script reads both commits, and the history between them, from this checkout.
+          for commit in "$base" "$HEAD_SHA"; do
+            if ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
+              echo "Fetching $commit, which this checkout lacks."
+              git fetch --no-tags --quiet origin "$commit"
+            fi
+          done
+          if ! git merge-base "$base" "$HEAD_SHA" >/dev/null; then
+            echo "::error::This pull request shares no history with the tip of its base branch."
+            exit 1
+          fi
+          echo "Judging against $BASE_REF at $base."
           judge=../judge/scripts/check_change.py
           if [ ! -f "$judge" ]; then
             # Only the pull request that adds the script finds none on its base branch. Then, and only
@@ -59,4 +79,4 @@ jobs:
             echo "::warning::The base branch has no scripts/check_change.py yet, so this pull request's own copy judges it."
             judge=scripts/check_change.py
           fi
-          python3 -I "$judge" --base "$BASE_SHA" --head "$HEAD_SHA"
+          python3 -I "$judge" --base "$base" --head "$HEAD_SHA"

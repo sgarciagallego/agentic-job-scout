@@ -43,7 +43,7 @@ PR_TITLE="fix(gate): keep remote roles that a board tags Hybrid" PR_BODY="Tier: 
 
 The tier the script works out is the least a change can be. You may treat a change as a higher tier. You cannot treat it as a lower one: CI fails a pull request whose body names a lower tier than the rules give. Some risks never show in the paths, such as handling personal data in a new way. The [checklists](#checklists) say when to raise a change to Ask yourself, by writing `Tier: Ask` in the body.
 
-CI judges a pull request with the base branch's copy of `scripts/check_change.py`, not the pull request's own. So a change to the rules only applies to the pull requests after it. It compares the paths and the code's tables with the commit the branch started from. It counts a moved or deleted file under its old path too. It trusts release-please's and Dependabot's pull requests only when their branch is in this repository.
+CI judges a pull request with the base branch's copy of `scripts/check_change.py`, not the pull request's own. So a change to the rules only applies to the pull requests after it. Each time the check runs, it checks the base branch out by name. So it judges against `main` as it is then, not as it was at the pull request's last push. It compares the paths and the code's tables with the commit the branch started from. It reads accepted design notes from the tip of the base branch. So once the owner accepts a note on `main`, run the check again or edit the body; the branch needs no update. It counts a moved or deleted file under its old path too. It trusts release-please's and Dependabot's pull requests only when their branch is in this repository.
 
 ## Definitions of done
 

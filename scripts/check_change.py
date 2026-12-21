@@ -3,7 +3,7 @@
 
 CI runs it on every pull request (see docs/development/workflow.md), with the base branch's copy
 of this script, so a pull request can't rewrite the rules it is judged by:
-  python3 scripts/check_change.py --base <sha> --head <sha>
+  python3 scripts/check_change.py --base <the base branch's tip> --head <the pull request's last commit>
 
 What the pull request says about itself comes from the environment (PR_TITLE, PR_BODY, PR_HEAD_REF,
 PR_AUTHOR, PR_HEAD_REPO, PR_BASE_REPO, PR_NUMBER), never from the command line, so nobody's text is
@@ -482,7 +482,7 @@ def annotation(text: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--base", required=True, help="the commit the pull request starts from")
+    ap.add_argument("--base", required=True, help="the tip of the base branch, as it is now")
     ap.add_argument("--head", required=True, help="the pull request's last commit")
     args = ap.parse_args(argv)
     verdict = check(read(args.base, args.head))

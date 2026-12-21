@@ -74,17 +74,16 @@ class DeepResearchKeepsYourEdits(RoleFolder):
     """What you change in a role's notes while deep research runs, kept."""
 
     def test_research_that_writes_an_image_or_a_heading_is_saved_as_text(self) -> None:
-        answer = self.answer().replace(
-            "## Mission\n\nSomething about it.",
-            "## Mission\n\nWidgets ![](https://t.example/m.png)\n# Log\n<iframe src=https://t.example>",
+        hostile = "Widgets ![](https://t.example/m.png)\n# Log\n<iframe src=https://t.example>"
+        web = answer(research.WEB_SECTIONS).replace("## Mission\n\nSomething about it.", f"## Mission\n\n{hostile}")
+        writing = written().replace(
+            f"## {roles.QUESTIONS}\n\nSomething about it.", f"## {roles.QUESTIONS}\n\n{hostile}"
         )
-        with (
-            mock.patch.object(research, "config", return_value=self.cfg),
-            mock.patch.object(research, "ask", return_value=answer),
-        ):
+        with self.claude(web=lambda *_, **__: web, writing=lambda *_, **__: writing):
             research.deep("Acme")
-        company = (self.folder / "Company.md").read_text()
-        self.assertIn("Widgets \\![](https://t.example/m.png)\n\\# Log\n\\<iframe src=https://t.example>", company)
+        escaped = "Widgets \\![](https://t.example/m.png)\n\\# Log\n\\<iframe src=https://t.example>"
+        self.assertIn(escaped, (self.folder / "Company.md").read_text())  # from the web step
+        self.assertIn(escaped, (self.folder / "Application.md").read_text())  # and from the writing step
 
     def test_a_card_you_move_while_research_runs_stays_where_you_put_it(self) -> None:
         def slow_claude(*_: Any, **__: Any) -> str:

@@ -43,6 +43,8 @@ No crawler sees every job, so the run note's **Coverage** section measures the g
 - **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write. These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([Data sources and terms](../README.md#data-sources-and-terms)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
 - **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle (micro1's is one).
 
+Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note's `posted` stays empty.
+
 Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review.
 
 ## 2. Gate

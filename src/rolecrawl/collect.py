@@ -17,7 +17,8 @@ import time
 import urllib.parse as up
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 # Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
@@ -94,13 +95,32 @@ def job(
         "co": (co or "").strip(),
         "title": (title or "").strip(),
         "loc": str(loc or ""),
-        "date": str(date or "")[:10],
+        "date": posted_on(date),
         "url": url or "",
         "pay": str(pay or ""),
         "employment": str(employment or ""),
         "text": clean(text),
         "based": based_in(based),
     }
+
+
+def posted_on(value: Any) -> str:
+    """A source's posting date as an ISO date (YYYY-MM-DD), or '' when it cannot be read.
+
+    Most sources write ISO 8601, whose first ten characters are the date as the source gave it.
+    RSS feeds (Teamtailor, We Work Remotely) write RFC 822 dates, "Fri, 04 Dec 2026 10:00:00 +0100",
+    read as the calendar date in their own time zone like the ISO ones. Anything else is left
+    empty, which the gate and the role's note treat as a source that gives no date.
+    """
+    text = str(value or "").strip()
+    try:
+        return date.fromisoformat(text[:10]).isoformat()
+    except ValueError:
+        pass
+    try:
+        return parsedate_to_datetime(text).date().isoformat()
+    except (TypeError, ValueError, IndexError, OverflowError):  # a feed is untrusted: any bad date reads as none
+        return ""
 
 
 def based_in(parts: Any) -> str:
@@ -213,8 +233,6 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
 
 def workday_date(posted: str | None) -> str:
     """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date."""
-    from datetime import date, timedelta
-
     s = (posted or "").lower()
     if "today" in s:
         return date.today().isoformat()
@@ -290,7 +308,7 @@ def _lever(s: str) -> list[Job]:
                 s,
                 j["text"],
                 ", ".join(c.get("allLocations") or [c.get("location") or ""]) + f" ({j.get('workplaceType')})",
-                epoch((j.get("createdAt") or 0) // 1000),
+                epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
                 j["hostedUrl"],
                 lever_pay(j),
                 c.get("commitment"),

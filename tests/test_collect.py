@@ -464,7 +464,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "co": "acme",
             "title": "Web Developer",
             "loc": " (None)",
-            "date": "1970-01-01",
+            "date": "",
             "url": "https://example.com/l/2",
             "pay": "",
             "employment": "",
@@ -596,7 +596,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "co": "acme",
             "title": "Frontend Engineer",
             "loc": "Oslo Norway hybrid",
-            "date": "Fri, 04 De",
+            "date": "2026-12-04",
             "url": "https://example.com/t/1",
             "pay": "",
             "employment": "",
@@ -746,3 +746,41 @@ class LeverPay(unittest.TestCase):
     def test_the_salary_description_is_the_pay_when_there_is_no_range(self) -> None:
         job = read("lever", [self.posting(salaryDescription="£50,000 to £60,000 plus equity")])[0]
         self.assertEqual(job["pay"], "£50,000 to £60,000 plus equity")
+
+
+class PostingDates(unittest.TestCase):
+    """Every listing's date is an ISO date, whatever form its source writes it in, or '' when unreadable."""
+
+    def test_an_rfc_822_feed_date_becomes_its_iso_date(self) -> None:
+        self.assertEqual(
+            collect.job("x", "Acme", "Dev", "", "Fri, 04 Dec 2026 23:30:00 -0500", "u")["date"], "2026-12-04"
+        )
+
+    def test_an_iso_date_or_timestamp_keeps_its_calendar_date(self) -> None:
+        for given in ("2026-12-01", "2026-12-01T09:00:00Z", "2026-12-01 08:00:00 UTC"):
+            with self.subTest(given):
+                self.assertEqual(collect.job("x", "Acme", "Dev", "", given, "u")["date"], "2026-12-01")
+
+    def test_an_unreadable_date_is_left_empty_so_the_gate_treats_its_age_as_unknown(self) -> None:
+        for given in ("Posted 3 days ago", "2026-13-45", "Fri, 99 Foo", None):
+            with self.subTest(given):
+                listing = collect.job("x", "Acme", "Dev", "", given, "u")
+                self.assertEqual(listing["date"], "")
+                self.assertIsNone(gate.age_days(listing))
+
+    def test_a_date_too_large_to_read_is_left_empty_and_never_stops_the_source(self) -> None:
+        with mock.patch.object(collect, "parsedate_to_datetime", side_effect=OverflowError("too large")):
+            self.assertEqual(collect.posted_on("Fri, 04 Dec 99999999999 10:00:00 +0000"), "")
+
+    def test_we_work_remotely_pub_dates_are_read_as_iso_dates(self) -> None:
+        rss = (
+            "<rss><channel><item><title>Acme: Frontend Engineer</title>"
+            "<pubDate>Tue, 01 Dec 2026 15:04:05 +0000</pubDate><link>https://example.com/1</link></item>"
+            "</channel></rss>"
+        )
+        with mock.patch.object(collect, "get", return_value=rss):
+            self.assertEqual(collect.wwr(None)[0]["date"], "2026-12-01")
+
+    def test_a_lever_posting_with_no_created_time_has_no_date(self) -> None:
+        posting = {"text": "Frontend Engineer", "hostedUrl": "https://example.com/1"}
+        self.assertEqual(read("lever", [posting])[0]["date"], "")

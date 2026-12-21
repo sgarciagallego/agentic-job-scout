@@ -3,7 +3,7 @@
 
 What rolecrawl trusts, what it protects, and how each threat is met in the code today. It follows the OWASP Top 10 for LLM applications, 2025 edition, for the risks that apply. Each heading names its risk, such as [LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). It adds server-side request forgery, after [OWASP's cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md).
 
-It covers the code on `main` on 2026-12-21. It also covers adding an advert by hand, which [decision 0008](decisions/0008-add-an-advert-by-hand.md) proposes. Each mitigation names the function or file that does it. Each gap is something the code does not do yet. The sources are listed in [Sources](sources.md).
+It covers the code on `main` on 2026-12-21. It also covers adding an advert by hand, which [decision 0008](decisions/0008-add-an-advert-by-hand.md) plans. Each gap says whether a planned pull request or a later round fixes it. Each mitigation names the function or file that does it. Each gap is something the code does not do yet. The sources are listed in [Sources](sources.md).
 
 ## Trust
 
@@ -172,7 +172,7 @@ Gap: no lock between processes. A write between another process's read and write
 
 ## What adding an advert by hand adds
 
-[Decision 0008](decisions/0008-add-an-advert-by-hand.md) proposes these. None is in the code yet.
+[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. None is in the code yet.
 
 | New threat | Proposed mitigation |
 |---|---|
@@ -186,14 +186,17 @@ Gap: no lock between processes. A write between another process's read and write
 
 ## Gaps in today's code
 
-| Gap | Risk | Where to fix it |
-|---|---|---|
-| No address check after DNS or a redirect | Server-side request forgery | `common.get`, `_robots_for`, `direct.status` |
-| No limit on a body's size | Memory | `common.get` |
-| No lock between processes | Lost writes to state | `common.save_state`'s callers |
-| `draft.brief` builds its advert block by hand | Prompt injection | `draft.brief` |
-| Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` |
-| Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` |
-| Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` |
-| `llm.BLOCKED` leaves out Levels.fyi, which the README says research is blocked from | A site whose terms ban bots | `llm.BLOCKED` |
-| The claim check trusts numbers in the `Ad` note | An advert widens what a draft may claim | `verify_claims.py` |
+Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-by-hand.md) fixes it, named by its letter there. Open means a follow-up round after that feature fixes it.
+
+| Gap | Risk | Where to fix it | State |
+|---|---|---|---|
+| No address check after DNS or a redirect | Server-side request forgery | `common.get`, `_robots_for`, `direct.status` | Planned: A |
+| No limit on a body's size | Memory | `common.get` | Planned: A |
+| No lock between processes | Lost writes to state | `common.save_state`'s callers | Planned: B |
+| `draft.brief` builds its advert block by hand | Prompt injection | `draft.brief` | Planned: E |
+| `llm.BLOCKED` leaves out Levels.fyi, which the README says research is blocked from | A site whose terms ban bots | `llm.BLOCKED` | Planned: D |
+| Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Open: the follow-up round |
+| Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Open: the follow-up round |
+| Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` | Open: the follow-up round |
+| The claim check trusts numbers in the `Ad` note | An advert widens what a draft may claim | `verify_claims.py` | Open: the follow-up round |
+| No budget on the `claude-code` backend | Spend on your plan | `llm.py` | Open: the follow-up round |

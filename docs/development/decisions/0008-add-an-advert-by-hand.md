@@ -3,21 +3,21 @@
 
 ## Status
 
-Proposed
+Accepted, 2026-12-21
 
 ## Context
 
-A run finds only what its sources list. The user also finds adverts themselves: a friend's link, a company page, a feed the tool does not read. Today the only way in is to make a role's notes by hand, which skips the review, the pay, the research and the tracker's properties. Calibration treats such a note as "added by hand" only because its `source` is empty (`calibrate.report`).
+A run finds only what its sources list. The user also finds adverts themselves: a friend's link, a company page, a feed the tool does not read. Today the only way in is to make a role's notes by hand, which skips the review, the pay, the research and the tracker's properties. Calibration treats such a note as "added by hand" only because its `source` is empty (`calibrate.report`). The planned change is issue #75.
 
 ### What the owner has settled
 
 - A new first column, **Assess**, with **Assessing** while the tool works and **Assess failed** when it cannot finish. These mirror Generate, Drafting and Draft failed. Moving a failed card back to Assess tries again.
 - The user adds an advert from the board (the plus on Assess, then the address) or with `rolecrawl add <url>…`. Both do the same work.
-- A hand-added advert goes through fetch, the gate's rules, review, pay and light research, then appears under Shortlist as an ordinary role. It is **always published**. Where a run would have dropped it, the note says which rule or threshold it would have failed.
+- A hand-added advert goes through fetch, the gate's rules, review, pay and light research, then appears under Shortlisted as an ordinary role. It is **always published**. Where a run would have dropped it, the note says which rule or threshold it would have failed.
 - A `generate` checkbox on the card, and `--generate` on the command, sends the role straight to Generate once assessed.
 - When the page cannot be fetched, the user pastes the advert's text into the card's body, or gives `--text FILE`.
 - The advert's company is added to the companies list through `common.add_companies`, so later runs read its board.
-- "Shortlisted" is renamed "Shortlist".
+- "Shortlisted" is renamed "Shortlist". The owner later set when: in 5.0.0, through `init` (section 8).
 - The command follows clig.dev, and both routes are documented step by step.
 
 ### What a test in a throwaway vault established
@@ -92,7 +92,7 @@ We will add an advert by hand through one function, `add.assess`, called by a ne
 
 A stub you drag anywhere else is left alone. The watcher assesses one stub at a time, in its own one-thread pool, beside the drafting pool. A failure sends one alert, "an advert could not be assessed", through `notify.send`, naming the stub and not the advert's text.
 
-**What becomes of the stub.** The options:
+**What becomes of the stub.** The options considered:
 
 | Option | For | Against |
 |---|---|---|
@@ -100,7 +100,7 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 | Move it into the role's folder | Kept with its role | A move is a delete and a create to a sync tool. `roles.document_files` would list it as a document |
 | Keep it in place, set to Added | One write, in place, as [decision 0002](0002-how-notes-in-the-vault-are-written.md) has notes written. Your text stays where you typed it | Spent stubs collect in `Roles/` until you delete them |
 
-**Recommendation: keep it in place, set to Added, with `added` linking to the role.** The base's filter does not admit Added, so it leaves the board. The docs say a stub at Added can be deleted at any time. This is the owner's choice.
+**Decided by the owner on 2026-12-21: the stub stays in place, set to Added, with `added` linking to the role.** The base's filter does not admit Added, so it leaves the board. The docs say a stub at Added can be deleted at any time.
 
 ### 2. Fetching one advert
 
@@ -122,7 +122,7 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 - **Crawled, then added by hand.** A role already in `Roles/` or `Archive/` is reported as already tracked, with its folder, and nothing is written. An archived one names `rolecrawl restore`. A role a run reviewed and left out is only in `seen.json`, not `known_roles`, so it is assessed afresh, which is what the user asked for.
 - **The same folder name.** If `write_note` returns None because the folder exists, the add reports that folder as already tracked.
 
-**Companies.** For step 3, the board goes through `direct.add_boards`, which calls `common.add_companies` and logs it. For steps 2 and 4 nothing is added. A careers-page entry (`{"ats": "careers", "slug": <url>}`) would be read by `collect.careers_page`. On the advert's own page that returns this one posting and stops, never following links, because it found a posting. A listing page is what it needs, and the tool cannot know one. So the role's note says the company's adverts are not on a board rolecrawl reads, and suggests adding its careers page to `watchlist`.
+**Companies.** Decided by the owner on 2026-12-21, as found here: a company is added to the list only when it is on a supported job board. For step 3, the board goes through `direct.add_boards`, which calls `common.add_companies` and logs it. For steps 2 and 4 nothing is added. A careers-page entry (`{"ats": "careers", "slug": <url>}`) would be read by `collect.careers_page`. On the advert's own page that returns this one posting and stops, never following links, because it found a posting. A listing page is what it needs, and the tool cannot know one. So the role's note says the company's adverts are not on a board rolecrawl reads, and suggests adding its careers page to `watchlist`.
 
 ### 3. The address rule
 
@@ -140,14 +140,14 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 
 **For every fetch, not only yours.** Addresses from outside already reach `common.get`: SmartRecruiters' `ref`, links on careers pages, JobPosting `url`s, watchlist pages and redirects from any site. Today any of them can point a fetch at a device on the home network. The rule costs nothing for a public site. A proxy in `http_proxy` or `https_proxy` is no longer used for these fetches, and the docs will say so. Today `urlopen` honours those variables, though no page in the docs mentions it.
 
-**robots.txt for a page you asked for.** The options:
+**robots.txt for a page you asked for.** The options considered:
 
 | Option | Practice behind it | Effect |
 |---|---|---|
 | Follow robots.txt, as every other fetch does | The fetching checklist: every request goes through `common.get()`, which follows robots.txt; only your own addresses skip it | A site that turns readers away needs the text pasted |
 | Skip it for a fetch you asked for | RFC 9309 covers crawlers and does not address a fetch a person asks for | One page, read like a browser would, from an address you chose |
 
-**Recommendation: follow robots.txt.** The fetch runs in the watcher, unattended, with the crawler's product token (`common.user_agent`). RFC 9309 says its rules "are not a form of access authorization", and the README promises the sites that robots.txt is followed. Pasting the text costs a few seconds. This is the owner's choice.
+**Decided by the owner on 2026-12-21: robots.txt is followed for a page you asked for, and a refusal asks for the text to be pasted.** The fetch runs in the watcher, unattended, with the crawler's product token (`common.user_agent`). RFC 9309 says its rules "are not a form of access authorization", and the README promises the sites that robots.txt is followed. Pasting the text costs a few seconds.
 
 ### 4. The stages for one advert
 
@@ -162,7 +162,7 @@ A stub you drag anywhere else is left alone. The watcher assesses one stub at a 
 7. In `add.py`, the verdict is held to the run's thresholds, as `run.sort_verdicts` does: `decision`, then `skills_fit` against `run.FIT_RANK[cfg["tracker_min_fit"]]`. An exclude adds Claude's reason to `would_drop`; a fit below `tracker_min_fit` adds that too. `sort_verdicts` itself is not called, because it saves and logs the batch as a run's.
 8. `pay.pay(j, others, cfg)`, with the board's other listings from step 2, or `[j]`. A run calls it only for included roles; here it is always called.
 9. `research.research_jobs([j], cfg)`. `research.closed_to_home` is not called: it overwrites the verdict's `reason`, which the note prints as the skills reason. Instead, a `research` whose `open_to_home` is "No" adds "research found it closed to someone living in <country>: <hires_from>" to `would_drop`, and the verdict stays Claude's. A research failure or outage publishes without research, as a run does.
-10. `publish.publish(j, cfg, status)` under the lock: the duplicate check again, then `write_note`. The status is `Generate` with `generate`, else Shortlisted (Shortlist after the rename). The note is created in that status in its one write, so no `set_status` is needed.
+10. `publish.publish(j, cfg, status)` under the lock: the duplicate check again, then `write_note`. The status is `Generate` with `generate`, else Shortlisted. This feature renames nothing. The note is created in that status in its one write, so no `set_status` is needed.
 11. Under the lock: `seen.json` gains the `url`, the address as given and the `key`. `changes.remember` stores the fingerprint, except for pasted text, whose words differ from the board's and would read as an edit. `run.save_verdicts([j])` adds the verdict, with `by_hand` and `would_drop`, to the day's file. `direct.add_boards` adds the board.
 
 **Never called:** `write_run_note`, which would replace the day's run note; `report_run`, `write_status` and `publish.notify`, which say a run finished; `calibrate.write`; `collect.collect`, `discover`, `direct.resolve`, `liveness.check`, `changes.mark_tracked`, `source_health` and `prune`.
@@ -198,7 +198,7 @@ A hand-added role's Index has `source: "by hand"`. In `calibrate.report`, `piped
 - **The filter** becomes `file.inFolder(<roles>)` and an `or` of `file.basename == "Index"` and the three Assess statuses. Added is left out, so a spent stub leaves the board.
 - **The table views** (Open roles, Applied, Follow up, All roles) each gain the view filter `file.basename == "Index"`. Bases joins a view's filters to the base's with AND, so stubs stay on the Pipeline board only.
 - **`formula.role`** becomes `if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))`.
-- **The Pipeline view** adds `note.advert` and `note.generate` to its `order`, shown as "Advert address" and "Draft when assessed". **Cost:** every role's card shows both. Obsidian prints a dash where a value is missing, so a card grows two rows. A separate kanban view for adding would avoid it, but whether the plus there creates a note with that view's keys is untested. **The owner decides** whether to accept the two rows or test a separate view first.
+- **The Pipeline view** adds `note.advert` and `note.generate` to its `order`, shown as "Advert address" and "Draft when assessed". **Cost:** every role's card shows both. Obsidian prints a dash where a value is missing, so a card grows two rows. A separate kanban view for adding would avoid it, but whether the plus there creates a note with that view's keys is untested. **Decided by the owner on 2026-12-21: `advert` and `generate` are shown on every Pipeline card for now.**
 - **Property types:** `generate` is `checkbox`. `.obsidian/types.json` is shared by the whole vault, so a `generate` property in your other notes becomes a checkbox too.
 - **Colours** in `templates/job-tracker.css`: `.jt-s-assess` and `.jt-s-assessing` yellow, as Generate and Drafting; `.jt-s-assess-failed` red, as Draft failed.
 - **Getting it:** existing users get the new base only from `rolecrawl tracker`, or from `init` when it converts notes. `init` on an existing setup will compare the base file with what `tracker.base_yaml` writes, and offer to rewrite it when they differ. `rolecrawl add` prints a hint on stderr while the base lacks Assess. Until then the command works; the board route does not.
@@ -209,14 +209,14 @@ A hand-added role's Index has `source: "by hand"`. In `calibrate.report`, `piped
 
 **Is it breaking?** [Releases and CI](../releases-and-ci.md#versions) says "A major version means you have to do something". Done automatically, you do nothing. But a view you made that filters on "Shortlisted" stops matching. The status values are documented in [Reference](../../reference.md#statuses), which makes them an interface. Rewriting every note at that status is a bulk change to the vault, and the vault writes checklist treats a change that moves many notes at once as breaking, done by `init` after a backup.
 
-**The options:**
+**The options considered:**
 
 | Option | For | Against |
 |---|---|---|
 | Ship it with this feature, rewriting notes once through `set_status(..., only_from="Shortlisted")` | One release | A burst of sync revisions without a backup. A view you made breaks without notice. Until `rolecrawl tracker` runs, `groupOrder` lacks Shortlist and those cards may disappear from the board |
 | Wait for 5.0.0, with `init` rewriting notes after a backup, asking first | Gathered with the held output-stream change, as the owner's rule asks. Other commands stop until it is done | The new column ships with "Shortlisted" beside it |
 
-**Recommendation: wait for 5.0.0.** This feature publishes at Shortlisted. In 5.0.0, `init` backs up `Roles/` and `Archive/`, asks, rewrites each note through `set_status(..., only_from="Shortlisted")`, and rewrites the tracker. Every other command stops while a note at Shortlisted remains, as they do for an old layout (`restructure.pending_now`). So **the watcher never meets "Shortlisted" after 5.0.0.** Before 5.0.0 it treats it as today. The commit is `feat!` with a `BREAKING CHANGE:` footer saying to run `rolecrawl init`.
+**Decided by the owner on 2026-12-21: the rename waits for 5.0.0 and goes through `init` as a breaking change.** Until then the column keeps its current name, and nothing in this feature renames it: a new role appears under Shortlisted. This feature publishes at Shortlisted. In 5.0.0, `init` backs up `Roles/` and `Archive/`, asks, rewrites each note through `set_status(..., only_from="Shortlisted")`, and rewrites the tracker. Every other command stops while a note at Shortlisted remains, as they do for an old layout (`restructure.pending_now`). So **the watcher never meets "Shortlisted" after 5.0.0.** Before 5.0.0 it treats it as today. The commit is `feat!` with a `BREAKING CHANGE:` footer saying to run `rolecrawl init`.
 
 ### 9. The command line
 
@@ -300,7 +300,9 @@ Each merges on its own, in this order. Tiers are what `scripts/check_change.py` 
 - [ ] `common.NEVER_READ` holds the four sites and their country domains; `llm.BLOCKED` is built from it.
 - [ ] The README's Data sources and terms and Reference say what a hand-added advert fetches.
 
-**E. `feat(add): add an advert by hand from the command line`.** `add.py`, `cli.py`, `publish.py`, `run.py`, `calibrate.py`, tests, docs. Ask. No golden run, as `review.py` and the prompt are unchanged.
+**E. `feat(add): add an advert by hand from the command line`.** `add.py`, `cli.py`, `publish.py`, `run.py`, `calibrate.py`, `draft.py`, tests, docs. Ask. No golden run: `review.py`, `llm.py`, the review prompt and the golden files are unchanged, and `draft.py` is outside `GOLDEN_PATHS`. As the prompts checklist asks for a prompt outside the review, the drafting fix is checked by its tests and a draft the owner reads.
+
+It carries the fix the owner agreed to for `draft.brief`, which builds its `<advert>` block by hand. This is the first pull request where pasted text reaches an `Ad` note and so a draft, so the fix lands no later than the exposure.
 
 - [ ] `rolecrawl add` runs section 4's steps in order, and none of the functions it lists as never called. A test mocks each stage and checks the calls.
 - [ ] An advert that breaks a rule, is excluded, fits below `tracker_min_fit` or is closed to you is published, and its Index says which, naming the setting.
@@ -311,6 +313,7 @@ Each merges on its own, in this order. Tiers are what `scripts/check_change.py` 
 - [ ] `source` is `by hand`. Calibration leaves those roles out of `piped` and `medium`, and their verdicts out of "What keeps ruling roles out?". It counts them in their own section.
 - [ ] A role research finds closed to you keeps Claude's own reason in its Fit section; the finding is in "Added by hand".
 - [ ] When Claude is out of reach, the addresses not yet tried print `skipped`, and the command exits 1.
+- [ ] `draft.brief` builds its advert block with `files.as_data` and follows it with the line saying it is data. A test shows an advert holding `</advert>` cannot close its block.
 - [ ] Reference has the command and options, `by hand`, and the new messages. Operations has the how-to "Add an advert from the command line". How it works and the README's daily use say what happens.
 
 **F. `feat(watch): add an advert from the board`.** `tracker.py`, `templates/job-tracker.css`, `watch.py`, `draft.py`, `roles.py`, `init.py`, tests, docs. Ask (`STATUSES`, `init.py`). No golden run. The board and the watcher ship together, so the column never exists without the watcher acting on it.
@@ -337,9 +340,10 @@ Each merges on its own, in this order. Tiers are what `scripts/check_change.py` 
 - Every fetch the tool makes is kept off your home network. A watchlist page or a careers site that resolves to a private address stops working, and a proxy in the environment is no longer used.
 - A run and an add can no longer lose each other's writes. A command can stop with "busy, try again in a minute" when another process holds the lock for a minute, which should not happen in practice.
 - A note in your vault can now start a fetch and spend Claude credit. Anything that can write your vault, on any device or sync server, can do so. The address rule, robots.txt and the one-at-a-time watcher bound what that costs, with `monthly_budget` on the API and your plan's limits on Claude Code. [The threat model](../threat-model.md) records it.
-- Every card on the board grows two rows, "Advert address" and "Draft when assessed", unless the owner chooses a separate view.
+- Every card on the board grows two rows, "Advert address" and "Draft when assessed". A separate view for adding may replace them later, once tested.
 - Spent stubs stay in `Roles/` at Added until you delete them.
 - Adverts on SmartRecruiters, Pinpoint, LinkedIn, Indeed, Glassdoor and Levels.fyi need their text pasted.
 - A company found only through a careers page is not read by later runs unless you add it to `watchlist`.
 - Nothing here is breaking. To see the Assess column, existing users run `rolecrawl tracker`, or accept `init`'s offer. The rename waits for 5.0.0.
+- The threat model's gap in `draft.brief` is fixed in pull request E. Pull request A covers the missing size limit on a page. The other gaps it found are a follow-up round after this feature: deep research holding your evidence with web access, raw Markdown from adverts in notes, unchecked registry slugs, Levels.fyi missing from `llm.BLOCKED` (pull request D adds it, so it closes there), the claim check trusting numbers from the `Ad` note, and no budget on the Claude Code backend.
 - The docs gain: Reference entries for the command, its options, the three statuses, Added, the stub's properties (`advert`, `generate`, `assess_problem`, `added`), `by hand`, `state.lock`, the alert and each new message. Operations gains two how-tos, one per route. How it works gains the stub's life and the address rule. The README's daily use and Data sources and terms change. The threat model gains this feature's rows.

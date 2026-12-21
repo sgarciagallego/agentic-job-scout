@@ -1,21 +1,22 @@
 <!-- Diátaxis: how-to -->
 # Running and fixing it
 
-How to keep rolecrawl running on your own computer, and what to check when something goes wrong. For a server, see [Running on a server](deployment.md).
+How to keep rolecrawl running on your own computer, look after its files, and fix what goes wrong. For a server, see [Running on a server](deployment.md).
+
+The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx, type `rolecrawl` instead.
 
 ## Running it
 
-- **On a server:** to run it on a machine that is always on, in a container, see [`docs/deployment.md`](deployment.md).
-- **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run looks for new companies first when `discover_every_days` says it's due, then collects straight after.
-- **The watcher:** `rolecrawl-watch.service` runs while you're logged in and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
-- **Node:** a scheduled run and the watcher start with a bare `PATH`, so for Claude Code's hooks and the cover letter's prose check they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. Node installed another way is found on the `PATH` as usual.
+- **On a server:** to run it on a machine that is always on, in a container, see [Running on a server](deployment.md).
+- **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
+- **The watcher:** `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
+- **Node:** a scheduled run and the watcher start with a bare `PATH`. So for Claude Code's hooks and the cover letter's prose check, they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. Node installed another way is found on the `PATH` as usual.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network.
-- **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops without changing anything.
-- **Failures:** a run that stops says why in `Status.md` beside the tracker, in a desktop alert, and at `notify_url` and `heartbeat_url` if you set them ([Alerts](how-it-works.md#alerts)). A crash also triggers `rolecrawl-failed.service`.
+- **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
+- **Failures:** a run that stops says why in `Status.md` beside the tracker, and in a desktop alert. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). A crash also triggers `rolecrawl-failed.service`.
 - **Logs:** `pipeline.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. The watcher logs to the journal.
-- **Disk:** each run's adverts (about 350 MB) and discards files are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
-- **Upgrading:** `git pull`, read the [release notes](../CHANGELOG.md), then run `./rolecrawl init`. It is safe to run any number of times. After a breaking change (a new major version) it shows what it will move or convert, backs it up and asks first; until then, other commands stop and say so. Version 3 renamed the project from agentic-job-scout, and version 4 converted role notes to the Company and Application layout. Then `./rolecrawl schedule` to pick up any change to the services.
-- **Where your files live:** your settings in `~/.config/rolecrawl/`, what's worth backing up in `~/.local/share/rolecrawl/`, history between runs in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code can't lose it. [Customising](customising.md#where-your-files-live) has the details.
+- **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
+- **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
 
 ```sh
 ./rolecrawl schedule --show                          # when it runs
@@ -26,27 +27,237 @@ journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run did
 ```
 
+## Upgrade
+
+Read the [release notes](../CHANGELOG.md) first. A new major version (5.0.0 after 4.x) has a breaking change, and its notes say what you must run.
+
+1. Get the new version. In a clone:
+
+   ```sh
+   git pull
+   ```
+
+   With pipx:
+
+   ```sh
+   pipx upgrade rolecrawl
+   ```
+
+2. Run the setup again. It is safe to run any number of times:
+
+   ```sh
+   ./rolecrawl init
+   ```
+
+   It keeps your settings and asks only about settings that are new. After a breaking change it shows what it will move or convert, backs it up and asks first. Until then, other commands stop and say so.
+
+3. Pick up any change to the services:
+
+   ```sh
+   ./rolecrawl schedule
+   ```
+
+On a server, follow [Updating](deployment.md#updating) instead.
+
+### Upgrading from an older version
+
+`./rolecrawl init` moves everything older versions kept elsewhere. It shows what it will do, and asks, before it moves anything:
+
+| Older versions | What `./rolecrawl init` does |
+|---|---|
+| Settings in `config.json`, in the project folder | Moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>-<time>.bak` |
+| Older setting names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder` | Lists each change, keeps a dated copy of the old file, and writes the new one. Old regular expressions are kept as `re:` entries, so the search works exactly as before. Swap them for plain words whenever you like |
+| Data in the project's `state/` and `runs/` folders | Moves each file to the folders in [Where your files live](reference.md#where-your-files-live). A file it would write over stays where it is, for you to sort out |
+| Before version 3, folders named `agentic-job-scout`, such as `~/.config/agentic-job-scout/` | Renames them. Where a `rolecrawl` folder already exists, the files move across one by one. Any it already has stay in the old folder for you to sort out. It also replaces the old systemd timer, and keeps your schedule on if it was on. It keeps a copy of any unit file you had edited |
+| Before version 4, `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | Converts each role to `Company` and `Application` notes, and `skills`, `location` and `values`, after copying the Roles folder to `backups/` in your data folder. Anything you wrote in an `Index` under "My notes" is kept. Roles reviewed before `values` existed keep it empty |
+| One note per role, before role folders | Nothing: run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`. It copies the Roles folder to `backups/` in your data folder first |
+
+Until a move is done, every other command stops. That's deliberate: a run from empty folders would review every advert again.
+
+## Back up and restore
+
+Your vault is backed up by however you sync or back it up already. The rest is in three folders, plus any files your settings name outside the vault.
+
+To back up:
+
+1. Copy these folders somewhere safe:
+
+   - `~/.config/rolecrawl/`: your settings, the API key file and your own copies of shipped files
+   - `~/.local/share/rolecrawl/`: the job boards your runs found, and Claude's verdicts
+   - `~/.local/state/rolecrawl/`: the adverts already seen. Without it, the next run reviews every advert again
+
+2. Copy the files your settings name, unless they're in your vault: `evidence_file`, `master_cv`, `writing_guides` and `secrets_file`, and the `documents_dir` folder if you set one. By default the first two are in `~/Career/`.
+3. Leave out `~/.cache/rolecrawl/`. A run fetches it again.
+
+To restore, on the same computer or a new one:
+
+1. Get the code, as in the README's [quick start](../README.md#quick-start), but skip running the setup.
+2. Stop any schedule: `./rolecrawl schedule --off`.
+3. Copy the three folders back to the same places, and the files your settings name.
+4. Check the setup, and fix anything it lists:
+
+   ```sh
+   ./rolecrawl init
+   ```
+
+5. Start the schedule again: `./rolecrawl schedule`.
+
+The paths in `config.toml`, such as `vault` and `evidence_file`, must exist on the new computer. If they differ there, change them in `config.toml` before step 4.
+
+## Switch Claude backend
+
+rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the Anthropic API (`api`). To move to the API:
+
+1. Add the `anthropic` package. In a clone:
+
+   ```sh
+   python3 -m venv .venv && .venv/bin/pip install -e '.[api]'
+   ```
+
+   With pipx:
+
+   ```sh
+   pipx inject rolecrawl 'anthropic>=2'
+   ```
+
+2. Make an API key in the Claude Console, and save it where the scheduled runs read it:
+
+   ```sh
+   echo 'ANTHROPIC_API_KEY=<your key>' > ~/.config/rolecrawl/env
+   chmod 600 ~/.config/rolecrawl/env
+   ```
+
+3. In `config.toml`, set `claude_backend = "api"`, and set `monthly_budget` to the most you'll spend in a month, in US dollars. On a new setup, answer `api` when `./rolecrawl init` asks how to reach Claude instead.
+4. Load the key into your terminal, so commands you type see it too:
+
+   ```sh
+   set -a; . ~/.config/rolecrawl/env; set +a
+   ```
+
+5. Check the setup. In a clone, run commands with the virtual environment's Python from now on:
+
+   ```sh
+   .venv/bin/python rolecrawl init
+   ```
+
+   With pipx, `rolecrawl init` as before.
+
+6. Update the services, so the scheduled runs use the API too: `./rolecrawl schedule` (in a clone, `.venv/bin/python rolecrawl schedule`).
+
+To go back, set `claude_backend = "claude-code"`, run `claude` once and sign in, then run `./rolecrawl schedule`. [How Claude reviews](configuration.md#how-claude-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
+
+## Add a company or a careers page
+
+A company on Ashby, Greenhouse, Lever, Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob or Workday can be read as a job board. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Any other careers page can go on your watchlist.
+
+To add a job board:
+
+1. Open the company's careers page and find the slug in its address. [Company lists](configuration.md#company-lists) says which part it is for each platform.
+2. Open `~/.local/share/rolecrawl/companies.json`, and create it with `[]` in it if it does not exist yet.
+3. Add an entry such as `{"ats": "ashby", "slug": "example"}` inside the brackets, with a comma between entries.
+
+The next run reads the new job board in full.
+
+To add a careers page to your watchlist:
+
+1. Add it to `watchlist` in `config.toml`:
+
+   ```toml
+   watchlist = [
+     { name = "Example Ltd", careers_url = "https://example.com/careers" },
+   ]
+   ```
+
+2. Check the setting: `./rolecrawl init` lists any mistake.
+
+A watchlist page on a supported platform is read as that job board. Any other page is read for schema.org `JobPosting` markup. A page with neither can go in `manual_check` instead, which the run note links every day ([Extra sources](configuration.md#extra-sources)).
+
+## Review a role again
+
+The gate skips an advert Claude has already reviewed. To have one reviewed again, for example after changing your evidence:
+
+1. Find its link. Claude's reason for each advert is in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json`.
+2. Open `~/.local/state/rolecrawl/seen.json`. Remove two lines: the advert's link, and the line that starts with the company's name in lower case, followed by `|` and a shortened title. Keep the list valid JSON: the last line before `]` has no comma after it.
+3. Run again on the day's saved adverts, so nothing is downloaded:
+
+   ```sh
+   ./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json
+   ```
+
+A role already in the tracker is never reviewed again, whatever `seen.json` says. A role in `Archive/` comes back with `./rolecrawl restore "<Company>"` instead.
+
+## Read a crash report
+
+When a command stops with "That's a bug, not something you did", it has written a crash report. The message names the file, `~/.local/state/rolecrawl/logs/crash-<date>-<time>.log`.
+
+1. Open the file. The first line is the command and the version. The rest is the traceback: the chain of calls that led to the fault, with the last line naming it.
+2. Check it for anything personal, such as a file path with your name, and replace that with `<removed>`.
+3. Report it with the bug report form, at the [issues page](https://github.com/sgarciagallego/rolecrawl/issues), pasting the file's contents.
+
+To see the traceback on screen instead of in a file, run the command again with `ROLECRAWL_DEBUG=1` in front: `ROLECRAWL_DEBUG=1 ./rolecrawl run`.
+
+## Uninstall
+
+1. Stop the scheduled runs and the watcher:
+
+   ```sh
+   ./rolecrawl schedule --off
+   ```
+
+2. Remove the service files and tell systemd:
+
+   ```sh
+   rm ~/.config/systemd/user/rolecrawl.timer ~/.config/systemd/user/rolecrawl*.service
+   systemctl --user daemon-reload
+   ```
+
+3. Remove the code. In a clone, delete its folder. With pipx: `pipx uninstall rolecrawl`.
+4. If you're done with your data too, delete `~/.config/rolecrawl/`, `~/.local/share/rolecrawl/`, `~/.local/state/rolecrawl/` and `~/.cache/rolecrawl/`. Back them up first if you might come back.
+5. In your vault, the tracker folder, its notes and `.obsidian/snippets/job-tracker.css` stay until you delete them. The role properties stay listed in Obsidian's property types, which does no harm.
+
 ## Fixing it
 
 | Problem | What to check |
 |---|---|
-| A run stops with "config.toml needs fixing" | Fix each setting it lists; [`docs/configuration.md`](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. |
-| A command stops with "evidence_file in config.toml names …, which isn't there" | Run `./rolecrawl init` to make an evidence file to fill in, or set `evidence_file` to where yours is. |
-| `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there. |
-| A command stops with "config.toml isn't valid TOML" | It names the line with the mistake: check the quotes, commas and brackets there. If it says the file isn't saved as UTF-8, save it again as UTF-8 in your editor. |
-| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes. |
-| "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and will try again tomorrow. |
-| "The run stopped: Claude isn't signed in" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts. |
-| You moved a card to Generate and nothing happened | The watcher isn't running: `systemctl --user status rolecrawl-watch.service`, and `./rolecrawl schedule` to start it. If it is running, `journalctl --user -u rolecrawl-watch.service -n 50` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish. |
-| A card went back to Generate by itself | Drafting is waiting because Claude can't be reached (not signed in, a usage limit, the month's budget). The role's `Application` note says which, and it's drafted once that's fixed. |
-| A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft. |
-| `./rolecrawl check`, or a draft, stops saying it needs poppler or Node.js | Install the tool it names: `sudo dnf install poppler-utils` or `sudo apt install poppler-utils` for poppler, `sudo dnf install nodejs` or `sudo apt install nodejs` for Node.js, which the cover letter's prose check uses. A Node that nvm installed is found too. Then check again, or move the card back to Generate. |
-| A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](../README.md#prerequisites)), then move the card back to Generate. |
-| `./rolecrawl draft` or `./rolecrawl restore` stops with "changed while" | The role's `Index` note changed as the command started, perhaps from a sync or your own move. Check the card is where you want it, then run the command again. |
-| You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/`. |
-| A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it, or in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. |
-| A role's `Application` note doesn't list its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
-| A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/rolecrawl/seen.json`. |
-| Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
-| `./rolecrawl discover`, or `discover.log`, says it couldn't download the employer registry, or needs git | Discovery downloads the registry with git about once a week. Install git if it names it, and check the internet connection. A run still collects from the companies you have, and discovery tries again on the next run. |
-| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new job board to `~/.local/share/rolecrawl/companies.json`. |
+| A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes |
+| "isn't valid TOML" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is not saved as UTF-8, save it again as UTF-8 in your editor |
+| "No …/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
+| "Your settings are still in …/config.json" | An older version's settings. Run `./rolecrawl init` to move them |
+| "Your settings or data are still in the project's state/ and runs/ folders", or "in the folders named agentic-job-scout" | Run `./rolecrawl init`. It shows where each file goes and asks first. See [Upgrading from an older version](#upgrading-from-an-older-version) |
+| "Your role notes use an older layout" | Run `./rolecrawl init`. It backs up the Roles folder, then converts the notes |
+| "role notes in … use the older one-file layout" | Run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply` |
+| "country … isn't known", or "currency … isn't known" | Use a name from the list the message gives, in `country` or `currency` in `config.toml`. To add a country, see [Reference lists](customising.md#reference-lists) |
+| "evidence_file in config.toml names …, which isn't there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
+| `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |
+| "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts. Claude judges every advert against this file |
+| "only … listings, … sources down: looks like a network problem" | The run changed nothing and tries again next time. If it keeps happening, check your connection and the run note's "Sources" list |
+| "no network after 10 minutes" | The computer was offline when the run started. Nothing was changed |
+| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes |
+| "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and tries again tomorrow |
+| "Claude isn't signed in" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |
+| "Stopped before any role was added" | Claude was out of reach: not signed in, a usage limit, out of credit or `monthly_budget` reached. The message says which. The next run covers the same adverts |
+| "No draft was written" | The same, while drafting. Fix what the message names, then run the draft again |
+| "The drafts need fixing before they're sent" | The role is in Draft failed. The end of its `Application` note's Log says which check failed; see the next rows |
+| You moved a card to Generate and nothing happened | The watcher is stopped: `systemctl --user status rolecrawl-watch.service`, and `./rolecrawl schedule` to start it. If it is running, `journalctl --user -u rolecrawl-watch.service -n 50` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish |
+| A card went back to Generate by itself | Drafting is waiting because Claude is out of reach (not signed in, a usage limit, the month's budget). The role's `Application` note says which, and the role is drafted once that's fixed |
+| A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft |
+| A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](../README.md#prerequisites)), then move the card back to Generate |
+| `./rolecrawl draft` or `./rolecrawl restore` stops with "changed while" | The role's `Index` note changed as the command started, perhaps from a sync or your own move. Check the card is where you want it, then run the command again |
+| `./rolecrawl check`, or a draft, stops saying it needs poppler or Node.js | Install the tool it names. For poppler, `sudo dnf install poppler-utils` or `sudo apt install poppler-utils`. For Node.js, which the cover letter's prose check uses, `sudo dnf install nodejs` or `sudo apt install nodejs`. A Node that nvm installed is found too. Then check again, or move the card back to Generate |
+| "No saved advert or advert link for …" | The role's `Ad` note is missing or empty, and its `Index` has no `advert` link, so there is nothing to research. Paste the advert into `Ad`, or its link into `advert` |
+| "No role matches …", or "… matches 3 roles" | The name you gave matches no role folder, or more than one. Use more of the folder's name, or check the spelling |
+| "There's no folder at …: check vault, tracker_folder and documents_dir" | `./rolecrawl check` and `./rolecrawl claims` found no folder for documents. Check those three settings in `config.toml` |
+| "… already exists, so … can't be restored over it" | A role of the same name is on the board already. Rename or remove one of the two folders, then restore again |
+| You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |
+| A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it. Or search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped |
+| A role's `Application` note lists none of its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder. The role's documents folder must have the same name as its folder in the vault |
+| A role was rejected but should be reviewed again | See [Review a role again](#review-a-role-again) |
+| Pills show no colour in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings |
+| A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: see [Add a company or a careers page](#add-a-company-or-a-careers-page) |
+| `./rolecrawl discover`, or `discover.log`, says it could not download the employer registry, or needs git | Discovery downloads the registry with git about once a week. Install git if it names it, and check the internet connection. A run still collects from the companies you have, and discovery tries again on the next run |
+| Setup says "There's no terminal to answer questions on" | Run `./rolecrawl init --defaults` to take every default, then edit `config.toml` |
+| Setup ends with "Fix these first" | It lists what's missing. That can be a tool such as Claude Code or the `anthropic` package, or a folder or template it could not create. The lines above it say how to fix each one |
+| Setup says "Those answers don't work yet" | One of your answers breaks a setting's rules. The list says which; run `./rolecrawl init` again |
+| Setup stops with "Left where it is", "Left where they are" or "Left as it is" | You said no to a move or a rename. Runs stop until it's done, so run `./rolecrawl init` again when you're ready |
+| "… uses …, which aren't listed under [placeholders]", or "lists …, which the code doesn't fill in" | A mistake in your copy of a prompt. See [Prompts](customising.md#prompts) |
+| "That's a bug, not something you did" | See [Read a crash report](#read-a-crash-report) |

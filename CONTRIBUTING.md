@@ -1,64 +1,154 @@
-# Contributing
+# Contributing to rolecrawl
 
-Thanks for helping. Bug reports, fixes and new job sources are all welcome.
+Thanks for helping. This guide says how to report a problem, propose a change and make one, whoever or whatever makes it.
 
-## Reporting a problem
+You can help by:
 
-Open an issue with the bug report form: what you ran, what you expected and what happened, the output of `./rolecrawl --version`, and the relevant lines from `~/.local/state/rolecrawl/logs/pipeline.log`. Leave out your settings and anything personal: a job title and a country are usually enough to reproduce a problem. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
+- [reporting a bug](#report-a-bug), or a job the pipeline judged wrongly
+- [proposing a change](#share-ideas), such as a new job source or a better rule
+- [fixing a bug or adding a feature](#contribution-workflow)
+- improving the docs
 
-## Making a change
+rolecrawl only reads public job boards and feeds, within their terms. A change that reads LinkedIn, Indeed, Glassdoor or Levels.fyi, or applies for a job on the user's behalf, will not be accepted.
 
-Every change follows [the workflow](docs/development/workflow.md), whoever makes it. In short:
+## rolecrawl overview
 
-1. **Find its tier.** Ship (`docs`, `chore`, `style`, with no change to the Python in `src/rolecrawl/`), Show (a fix or a small feature in one module) or Ask (a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change, a convention). The workflow's table decides it from the paths you change, and `scripts/check_change.py` tells you. That is the least it can be: raise it yourself when a checklist says to, such as for personal data handled in a new way.
-2. **For Ask, write a design note first,** from [the template](docs/development/decisions/template.md), and wait for the maintainer to accept it before writing code.
-3. **For Show and Ask, open an issue** with the Planned change form, with acceptance criteria someone else can check.
-4. **Set up the checks once,** as [Setting up and checking your work](#setting-up-and-checking-your-work) below describes.
-5. **Follow the conventions and boundaries in [AGENTS.md](AGENTS.md).** They're written for coding agents, but they're the project's rules for everyone. Go through the [checklist](docs/development/workflow.md#checklists) for each area you touch; each item gives its rule and its source.
-6. **Add or update tests** in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
-7. **Update the docs in the same change,** as [Documentation](docs/development/documentation.md) says: a reference entry for every new command, option, setting, status, role property, file location and error message, and a how-to for every new task. Don't edit [CHANGELOG.md](CHANGELOG.md): it's written from commit messages when a release is made.
-8. **Check it:** `pre-commit run --all-files` must pass. After changing the review prompt, `review.py`, `llm.py` or a model, push, then run the golden review cases on that commit (`ROLECRAWL_REVIEW=1 python3 -m unittest`, which uses your Claude plan) and paste the result in the pull request.
-9. **Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/),** such as `fix(gate): keep remote roles that a board tags Hybrid`. The commit-msg hook checks them. A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool, and put what they must do after a breaking change in the `BREAKING CHANGE:` footer.
-10. **Open the pull request from the template,** naming the tier, the issue, the design note for Ask, the pages you changed and the checklists you went through.
+rolecrawl is a personal job search pipeline. It collects adverts, drops the ones that break the user's rules, has Claude review the rest, and tracks them in Obsidian. The [README](README.md) says what it does and how to use it.
 
-## Setting up and checking your work
+It's written in Python, standard library only, and almost all of it is written by AI coding agents. That's why every rule a change must follow is written down, and checked by a test where it can be.
 
-`.venv/` isn't tracked. Nothing you or the pipeline write lives in the project: your settings and data are in the XDG folders described under [Where your files live](docs/customising.md#where-your-files-live). Tests save to a temporary folder instead.
+## Ground rules
 
-```sh
-python3 -m unittest                          # rules and helpers, instant
-ROLECRAWL_REVIEW=1 python3 -m unittest    # also Claude's verdicts on the golden cases (a minute, uses your login)
-ruff check . && ruff format --check .        # lint and format
-mypy                                         # type check, strict (settings in pyproject.toml)
-```
+- **Be kind.** Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **Follow the project's rules.** They're in [AGENTS.md](AGENTS.md). It's written for coding agents, but its conventions and boundaries are the rules for everyone.
+- **Keep personal data out.** Leave your settings, CV and anything personal out of issues, commits and tests. A job title, a country and the advert's link are usually enough to reproduce a problem. `tests/config.toml`, `tests/evidence.md` and `tests/golden.json` hold a fictional user and public adverts only.
+- **Report a security problem privately,** as [SECURITY.md](SECURITY.md) describes, never in a public issue.
 
-Git hooks run Ruff, mypy, the JSON and TOML checks and the tests before each commit, and check the commit message follows [Conventional Commits](https://www.conventionalcommits.org/) with commitlint's standard rules (`fix(gate): …`, `feat: …`, `docs: …`). GitHub Actions runs the same checks on every push and pull request, on Python 3.12 to 3.15, and installs the wheel to check it works outside a clone. Set the hooks up once:
+## Share ideas
 
-```sh
-sudo dnf install ruff python3-mypy pre-commit   # or: pip install ruff mypy pre-commit
-pre-commit install
-```
+For anything bigger than a bug fix, open an issue first with the **Planned change** form. Say what changes for the user, and give acceptance criteria someone else could check.
 
-- **VS Code:** open the folder and accept the recommended extensions (Ruff and Mypy Type Checker). `.vscode/settings.json` turns off Pylance's own type checks, so the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
+Changes are sorted into three tiers, Ship, Show and Ask, by the paths they touch ([the workflow](docs/development/workflow.md#which-tier)). An Ask change needs a design note first. Write it from [the template](docs/development/decisions/template.md), and wait for the maintainer to accept it before writing code. Ask changes include a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change and a convention.
+
+## Before you start
+
+You need:
+
+- Linux, which is the only platform rolecrawl supports today
+- Python 3.12 or later, and Git
+- a GitHub account, to open issues and pull requests
+- for most code changes, nothing else: the tests mock Claude and need no network
+
+You only need Claude Code or an API key to run the golden review cases, after changing the review prompt or a model.
+
+## Environment setup
+
+1. Fork the repository on GitHub, then clone your fork:
+
+   ```sh
+   git clone https://github.com/<your-name>/rolecrawl.git
+   cd rolecrawl
+   ```
+
+2. Install the checking tools from your system's packages. On Fedora:
+
+   ```sh
+   sudo dnf install ruff python3-mypy pre-commit
+   ```
+
+   The project uses the versions Fedora ships, pinned in `.github/workflows/ci.yml` so CI agrees. On another distribution, install them from its packages. Only where one is missing, use `pipx install` for that tool, at the version CI pins.
+
+3. Set up the Git hooks once:
+
+   ```sh
+   pre-commit install
+   ```
+
+   Before each commit, they run Ruff, mypy, the JSON and TOML checks and the tests. They also check the commit message.
+
+4. Check everything passes:
+
+   ```sh
+   pre-commit run --all-files
+   ```
+
+Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the import path. `.venv/` is untracked, and nothing you or the pipeline write lives in the project. Your settings and data are in the folders described under [Where your files live](docs/reference.md#where-your-files-live), and tests save to a temporary folder.
+
+- **VS Code:** open the folder and accept the recommended extensions (Ruff and Mypy Type Checker). `.vscode/settings.json` turns off Pylance's own type checks. So the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
+- **Trying a command safely:** `scripts/sandboxed.sh <command>` runs it in a throwaway home, with no network and no Claude. It uses the fictional user in `tests/config.toml` and lists the files the command wrote.
+
+### Troubleshoot
+
+| Problem | What to do |
+|---|---|
+| `pre-commit: command not found` | Install it, as in step 2, then run `pre-commit install` again |
+| A hook says `ruff` or `mypy` is missing | The hooks use the tools on your machine and download nothing. Install them, as in step 2 |
+| The `unit tests` hook fails | Run `python3 -m unittest` to see which test failed and why |
+| A test fails only when you run its file directly | Run tests through `python3 -m unittest`. `tests/__init__.py` sets the test settings and folders, and running a file with `python3` skips it |
+| The commit message is refused | Write it as a Conventional Commit: `type(scope): summary`, a header of at most 100 characters, and body lines of at most 100 |
+| A Ruff or mypy result differs from CI | Compare your versions (`ruff --version`, `mypy --version`) with those pinned in `.github/workflows/ci.yml` |
+
+## Best practices
+
+- **Conventions:** [AGENTS.md](AGENTS.md) has the conventions and boundaries. [Standards](docs/development/standards.md) lists the standard each part follows and what enforces it.
 - **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
-- **Style:** PEP 8 and PEP 257, type hints on every function, `logging` for diagnostics, and `ui.py` for what a person reads (see [Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
-- **Standards:** [docs/development/standards.md](docs/development/standards.md) lists the standard each part follows and what enforces it.
-- **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists, never your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
-- **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py` to rebuild `config.example.toml` and `config.schema.json`. See [`docs/customising.md`](docs/customising.md#for-contributors).
-- **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit.
-- **When the pipeline gets a role wrong,** add the listing from `~/.cache/rolecrawl/listings/<date>_listings.json` to `tests/golden.json` with `expect_gate` and `expect_review`.
-- **Layout:** the code is one package in `src/rolecrawl/` (the src layout), with `cli.py` mapping each `./rolecrawl` command to a module. `./rolecrawl` only puts `src/` on the import path, so nothing needs installing to run or test it.
-- **To add a company,** add its board to `~/.local/share/rolecrawl/companies.json`, or to `data/companies.json` if it belongs in the list everyone starts from (see [`docs/configuration.md`](docs/configuration.md#company-lists)).
+- **Style:** PEP 8 and PEP 257, and type hints on every function. Use `logging` for diagnostics, and `ui.py` for what a person reads ([Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
+- **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists. They never read your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
+- **Checklists:** go through the [checklist](docs/development/workflow.md#checklists) for each area you touch. Each item gives its rule and its source.
+- **After adding or changing a setting** in `settings.py`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml` and `config.schema.json` ([For contributors](docs/customising.md#for-contributors)).
+- **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit:
 
-## Releases
+  ```sh
+  python3 -m unittest                    # rules and helpers, instant
+  ROLECRAWL_REVIEW=1 python3 -m unittest # also Claude's verdicts on the golden cases (a minute, uses your login)
+  ```
 
-[release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`. It works out the next version from the commits (`fix` a patch, `feat` a minor version, `!` a major one), bumps `pyproject.toml` and adds the changelog entry. Tidy the entry in that pull request if it needs it, then merge it: that tags the version and publishes the GitHub Release.
+- **When the pipeline gets a role wrong,** add the listing to `tests/golden.json`, with `expect_gate` and `expect_review`. Take it from `~/.cache/rolecrawl/listings/<date>_listings.json`.
+- **To add a company** for everyone, add its job board to `data/companies.json` ([Company lists](docs/configuration.md#company-lists)). For yourself only, use your own `companies.json`.
 
-Open a pull request against `main`. CI runs the same checks on Python 3.12 to 3.15 and checks every commit message.
+## Content style guide
 
-## Code of conduct
+Docs, `--help` and messages follow [Documentation](docs/development/documentation.md): plain British English after GOV.UK, the four Diátaxis kinds of page, and the accessibility rules. Short sections and tables, no em dashes, no negative contractions, and sentences of 25 words or fewer. A test checks the parts a test can.
 
-Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+## Contribution workflow
+
+Every change follows [the workflow](docs/development/workflow.md). In short:
+
+1. **Find its tier.** It's Ship for `docs`, `chore` or `style` that changes no Python in `src/rolecrawl/`, and Show for a fix or a small feature in one module. The riskiest changes are Ask (a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change, a convention).
+
+   `scripts/check_change.py` tells you ([Which tier](docs/development/workflow.md#which-tier)). That is the least it can be: raise it yourself when a checklist says to, such as for personal data handled in a new way.
+2. **For Ask, write a design note first,** and wait for it to be accepted ([Share ideas](#share-ideas)).
+3. **For Show and Ask, open an issue** with the Planned change form, with acceptance criteria someone else can check.
+4. **Make the change on its own branch,** with tests and docs in the same change.
+5. **Check it,** then open the pull request.
+
+### Report a bug
+
+Open an issue with the **Bug report** form. Give what you ran, what you expected and what happened, and the output of `./rolecrawl --version`. Add the relevant lines from `~/.local/state/rolecrawl/logs/pipeline.log`. If the command said "That's a bug", attach the crash report it named ([Read a crash report](docs/operations.md#read-a-crash-report)).
+
+### Tests
+
+Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
+
+### Docs
+
+Update the docs in the same change, as [What every change owes](docs/development/documentation.md#what-every-change-owes) says. Give a reference entry for every new command, option, setting, status, role property, file location and error message, and a how-to for every new task. Leave [CHANGELOG.md](CHANGELOG.md) alone: it's written from commit messages when a release is made.
+
+### Commit messages
+
+Write them as [Conventional Commits](https://www.conventionalcommits.org/), such as `fix(gate): keep remote roles that a board tags Hybrid`. The commit-msg hook checks them, with commitlint's standard rules. A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool. After a breaking change, put what the user must do in the `BREAKING CHANGE:` footer.
+
+### Pull requests
+
+1. **Check it:** `pre-commit run --all-files` must pass.
+2. **After changing the review prompt, `review.py`, `llm.py` or a model,** push, then run the golden review cases on that commit. Paste the result in the pull request.
+3. **Open the pull request against `main`** from the template. Name the tier, the issue, the design note for Ask, the pages you changed and the checklists you went through.
+
+GitHub Actions runs the same checks on every pull request, on Python 3.12 to 3.15. It also installs the wheel to check it works outside a clone, and checks every commit message. Show and Ask changes also get an independent review against their acceptance criteria, and the maintainer reads every Ask change. Replies can take a few days.
+
+### Releases
+
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`. It works out the next version from the commits: `fix` for a patch, `feat` for a minor version, `!` for a major one. It bumps `pyproject.toml` and adds the changelog entry. The maintainer tidies the entry in that pull request if it needs it, then merges it. That tags the version and publishes the GitHub Release.
 
 ## Licence
 

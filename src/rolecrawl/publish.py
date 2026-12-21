@@ -1,7 +1,7 @@
 """Stage 5, publish: write each approved role as a folder of notes the Bases tracker shows.
 
-Each role gets Index.md (the tracker's note), Ad.md, Research.md and Application
-Documents.md in its own folder (see roles.py). New roles arrive with status "Shortlisted".
+Each role gets Index.md (the tracker's note), Ad.md, Company.md and Application.md in its
+own folder (see roles.py). New roles arrive with status "Shortlisted".
 Existing notes are never overwritten, so statuses and notes you've edited stay as they are.
 """
 

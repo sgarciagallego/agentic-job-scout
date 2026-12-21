@@ -30,7 +30,8 @@ Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its S
 
 - [ ] `pre-commit run --all-files` passes
 - [ ] Tests cover the change, without the network, Claude or anyone's own folders (Show, Ask)
-- [ ] Every new or changed command, option, setting, status, role property, file location and error message has its reference entry, and every new task a how-to (Show, Ask)
+- [ ] Every new or changed command, option, setting, status, role property, file location and error message has its reference entry (Show, Ask)
+- [ ] Every new task has a how-to (Show, Ask)
 - [ ] The reviewer subagent, or another independent reading, checked it against the issue's acceptance criteria, and what it found is fixed or answered here (Show, Ask)
 - [ ] The title is a Conventional Commit, with a `feat` or `fix` summary written for someone using the tool
 

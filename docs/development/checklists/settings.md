@@ -1,0 +1,41 @@
+<!-- Diátaxis: reference -->
+# Checklist: settings and migration
+
+Use this for a new or changed setting, a change to what `./rolecrawl init` asks, or anything that changes how saved settings, data or notes are laid out. A new setting is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
+
+## A new setting
+
+- [ ] **Anything specific to one person is a setting, never a value in the code.** Names, places, skills, rules and preferences all count.
+  Source: project rule, AGENTS.md's Always and Never lists.
+- [ ] **The setting is added to `SETTINGS` in `settings.py`,** with its type, its default (or `REQUIRED`) and a description, which becomes its comment in the template.
+  Source: project rule, the docstring of `settings.py`.
+- [ ] **A setting only the user can answer has a question in `init.py`,** in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a second `./rolecrawl init` asks it.
+  Source: project rule, [Terminal output and prompts](../terminal-output.md#running-setup-again).
+- [ ] **It is named as a `snake_case` noun, with the unit when there is one:** `office_days_max`, `keep_run_files_days`.
+  Source: project convention, AGENTS.md's Conventions.
+- [ ] **It has a row in [Configuration](../../configuration.md)** under the group it belongs to. A test fails while any setting in `SETTINGS` has no row there, or a row names a setting that doesn't exist.
+  Source: project rule; OpenSSF Best Practices `documentation_interface`, "The project MUST provide reference documentation that describes the external interface (both input and output)" ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
+- [ ] **`config.example.toml` and `config.schema.json` are rebuilt with `python3 scripts/build_reference.py`, never edited by hand.** A test compares them with `SETTINGS`, and a Claude Code hook refuses an edit to either.
+  Source: project rule, AGENTS.md's Never list.
+- [ ] **A wrong value stops with a message that names the file, the setting and how to fix it.** Add the check to `settings.problems()`, and test it on the file's raw contents, not on `config()`'s result, which adds derived paths.
+  Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); the second half is a project gotcha in AGENTS.md.
+
+## Files the program writes
+
+- [ ] **TOML is for files people edit and JSON for files the program writes.**
+  Source: project convention, AGENTS.md; TOML "aims to be a minimal configuration file format that's easy to read" ([TOML](https://raw.githubusercontent.com/toml-lang/toml/main/toml.md)).
+- [ ] **Nothing is written into the project folder at runtime.** State goes through `common.load_state` and `common.save_state`, folders through `files.make_dir`, into the XDG folders described in [Where your files live](../../customising.md#where-your-files-live).
+  Source: project rule, AGENTS.md; the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) defines a separate base folder for configuration, data, state and cache.
+- [ ] **Shipped prompts, lists and templates are read through `files.find()`, `files.prompt()` or `files.reference()`,** so a user's own copy in `~/.config/rolecrawl/` wins.
+  Source: project rule, AGENTS.md's Always list.
+
+## A breaking change
+
+- [ ] **Ask the owner first.** A change that makes a user do something is a major version.
+  Source: project rule, AGENTS.md's Ask first list; Semantic Versioning, "Major version X ... MUST be incremented if any backward incompatible changes are introduced" ([SemVer](https://raw.githubusercontent.com/semver/semver/master/semver.md)).
+- [ ] **`./rolecrawl init` moves the user's settings and data across.** It never writes over a file, keeps the original, and asks first. Every other command stops until it's done, as they do today while an old `state/` or `runs/` folder exists.
+  Source: project rule, AGENTS.md's Ask first list and Gotchas.
+- [ ] **The commit has `!` after its type or scope and a `BREAKING CHANGE:` footer saying what the user must run.**
+  Source: Conventional Commits 1.0, whose summary says a `BREAKING CHANGE:` footer or a `!` after the type or scope "introduces a breaking API change (correlating with MAJOR in Semantic Versioning)" ([Conventional Commits](https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md)).
+- [ ] **Prefer a deprecation in a minor release, and gather breaking changes into one major release.**
+  Source: project rule, [Commits, releases and CI](../releases-and-ci.md#versions).

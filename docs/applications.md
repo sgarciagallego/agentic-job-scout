@@ -1,3 +1,4 @@
+<!-- Diátaxis: how-to -->
 # Drafting and checking an application
 
 For setup and daily use, see the [README](../README.md).

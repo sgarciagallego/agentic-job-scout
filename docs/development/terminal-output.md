@@ -1,3 +1,4 @@
+<!-- Diátaxis: reference -->
 # Terminal output and prompts
 
 Read this before changing what a command prints or asks. Everything a person reads goes through `src/rolecrawl/ui.py`; a command never prints ANSI codes of its own.

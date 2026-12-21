@@ -1,3 +1,4 @@
+<!-- Diátaxis: reference -->
 # Reference
 
 The commands, the properties each role's notes carry and where every file lives. For what to do day to day, see the [README](../README.md); for why it works the way it does, [How it works](how-it-works.md).
@@ -11,14 +12,17 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | Command | What it does |
 |---|---|
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
+| `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. For a machine with no terminal |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run without looking for new companies first |
+| `./rolecrawl run --discover` | A run that looks for new companies first, even if discovery isn't due |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Rerun on saved adverts without collecting |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
-| `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer |
+| `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
+| `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -27,6 +31,23 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl calibrate` | The calibration report now |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
 | `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
+
+## Statuses
+
+A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `tracker.py`.
+
+| Status | Set by | Means |
+|---|---|---|
+| Shortlisted | The run | A new role that fits |
+| Generate | You | Draft the CV and cover letter for this one |
+| Drafting | The watcher | A draft is being written |
+| Draft failed | The watcher | The draft stopped; the reason is at the end of the role's `Application` note |
+| Ready to apply | The watcher | The drafts are written and checked |
+| Applied | You | You've applied |
+| Interviewing | You | You're in the interview process |
+| Offer | You | You've had an offer |
+| Rejected | You | The employer said no |
+| Not applying | You | The role leaves the board and is kept in `Archive/` |
 
 ## Role properties
 

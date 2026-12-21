@@ -1,3 +1,4 @@
+<!-- Diátaxis: how-to -->
 # Running on a server
 
 For setup on your own computer, see the [README](../README.md). This page is for a machine that is always on, so the daily run and the board don't depend on your computer being awake.

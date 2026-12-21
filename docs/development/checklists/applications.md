@@ -1,0 +1,29 @@
+<!-- Diátaxis: reference -->
+# Checklist: CVs and cover letters
+
+Use this for any change to drafting (`draft.py`, `render.py`, the drafting prompts) or to the checks (`check_docs.py`, `verify_claims.py`). The rules themselves are in [Drafting and checking an application](../../applications.md), which is the source for every item here; this list is what to confirm a change keeps.
+
+## Drafting
+
+- [ ] **A draft is built only from the user's own `Evidence.md`, master CV, own words and the role's notes.** Nothing is invented to fill a gap.
+  Source: [Drafting](../../applications.md#drafting), and the README's [Disclaimer](../../../README.md#disclaimer) ("What it claims is yours").
+- [ ] **A redraft starts from scratch and never reads an earlier version of the letter or CV.**
+  Source: [Changing a draft](../../applications.md#changing-a-draft): "Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read".
+- [ ] **The letter follows [What goes in the letter](../../applications.md#what-goes-in-the-letter),** and the CV [What goes on the CV](../../applications.md#what-goes-on-the-cv): full web addresses for every link, a portfolio password on both if there is one, `right_to_work` in one line with no nationality.
+  Source: those sections.
+- [ ] **The letter asks nothing about location, remote work, visas or the office.**
+  Source: [What the checks test](../../applications.md#what-the-checks-test).
+
+## Checking
+
+- [ ] **Every check listed in [What the checks test](../../applications.md#what-the-checks-test) still runs on every draft and on `./rolecrawl check`.** A new check is added to that list in the same change.
+  Source: that section.
+- [ ] **The claim check fails any number or tool that isn't in `Evidence.md`, the master CV or the role's `Ad` note.** Don't loosen it to make a draft pass.
+  Source: [What the checks test](../../applications.md#what-the-checks-test).
+- [ ] **A rule only one person needs is a setting (`claim_rules`, `doc_bans`, `writing_guides`), not code.**
+  Source: [Rules for every application](../../applications.md#rules-for-every-application), and AGENTS.md's Never list.
+
+## Testing it
+
+- [ ] **Tests draft against the fictional user in `tests/config.toml` with `rolecrawl.llm` mocked.** No test sends a real CV anywhere.
+  Source: project rule, AGENTS.md's Never list.

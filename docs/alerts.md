@@ -1,3 +1,4 @@
+<!-- Diátaxis: how-to -->
 # Alerts
 
 rolecrawl tells you once when something needs you, and never once for each advert or card. [How it works](how-it-works.md#alerts) lists what triggers an alert. This page is how to receive them.

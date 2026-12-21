@@ -1,0 +1,46 @@
+<!-- Diátaxis: reference -->
+# Checklist: terminal output and commands
+
+Use this for a new command or option, and for any change to what a command prints or asks. A new command is Ask tier ([Workflow](../workflow.md)). The details are in [Terminal output and prompts](../terminal-output.md); the sources are listed in [Sources](../sources.md).
+
+## A command
+
+- [ ] **A new command is a `main()` listed in `COMMANDS` in `cli.py`,** and another command is started with `files.command()`, never by path to `./rolecrawl`.
+  Source: project rule, AGENTS.md's Conventions.
+- [ ] **Its parser comes from `ui.parser()`, with at least one example.** `--help` shows the examples under the options.
+  Source: clig.dev, "Lead with examples. Users tend to use examples over other forms of documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **`--help` writes nothing and changes nothing:** the parser is the first thing `main()` runs.
+  Source: project rule, the comment on `cli.run`, which reads no settings for `--help`.
+- [ ] **Every command and option has its entry in [Reference](../../reference.md#commands),** and every command and option there exists. A test compares them.
+  Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); clig.dev, Documentation, "Provide web-based documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **A flag with a standard name uses it,** such as `--dry-run`, `--help`, `--version`.
+  Source: clig.dev, "Use standard names for flags, if there is a standard" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+
+## Output
+
+- [ ] **Everything a person reads goes through `ui.py`.** No raw ANSI codes.
+  Source: project rule, AGENTS.md's Conventions.
+- [ ] **Logs and errors go to stderr, and a result meant for another program (a path, a list) goes to stdout on its own.** Whether progress messages from `ui.py` move to stderr too is open with the owner; until then `ui.py` prints them to stdout, as [Terminal output and prompts](../terminal-output.md) says.
+  Source: clig.dev, "Send messaging to `stderr`. Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **A command that writes a file says which one, by its short path.**
+  Source: clig.dev, "If you change state, tell the user" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **Colour is off when the output isn't a terminal, when `NO_COLOR` is set to a value, or with `--no-color`.**
+  Source: clig.dev, "Disable color if your program is not in a terminal or the user requested it" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); NO_COLOR, "a `NO_COLOR` environment variable that, when present and not an empty string ... prevents the addition of ANSI color" ([NO_COLOR](https://raw.githubusercontent.com/jcs/no_color/master/index.md)).
+- [ ] **Colour never carries meaning alone.** Every status has its own symbol, and a word where the symbol can't be shown.
+  Source: WCAG 2.2, 1.4.1 "Use of Color", "Color is not used as the only visual means of conveying information" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
+
+## Errors
+
+- [ ] **A command stops with `sys.exit("message")`,** which `cli.py` shows as an error and turns into exit code 1.
+  Source: project rule, AGENTS.md's Conventions; clig.dev, "Return zero exit code on success, non-zero on failure" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **The message says what is wrong, then how to fix it,** in plain words: "The salary must be a whole number, such as 60000."
+  Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **A new error message a user can meet has its entry in the docs,** in [Running and fixing it](../../operations.md#fixing-it) or the page for its area.
+  Source: project rule, [Documentation](../documentation.md#what-every-change-owes).
+
+## Questions
+
+- [ ] **Questions use `ui.ask` and `ui.confirm`, and follow [Questions](../terminal-output.md#questions):** short and plain, examples in the hint, the default in brackets, `[Y/n]` naming its subject.
+  Source: project rule, [Terminal output and prompts](../terminal-output.md).
+- [ ] **No command needs a prompt to work.** Without a terminal it stops and says which flag to use instead.
+  Source: clig.dev, Interactivity, "Only use prompts or interactive elements if `stdin` is an interactive terminal" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).

@@ -1,0 +1,37 @@
+# Every pull request's tier (Ship, Show or Ask), from its changed paths and title, and a check that it
+# owes nothing that tier needs: tests, docs, an issue, an accepted design note, a golden run. The rules
+# are in scripts/check_change.py and docs/development/workflow.md. Its own workflow, not a job in ci.yml,
+# so that editing the pull request's body runs this check again without running the whole test matrix.
+name: Change rules
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read # it only reads the code
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  owes:
+    name: What the change owes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the base commit too, to compare the code's tables before and after
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      # The title, body and branch are written by whoever opens the pull request, so they reach the
+      # script through env, never inside the command (GitHub's secure use reference; zizmor: template-injection).
+      - name: Check the tier and what it owes
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_change.py --base "$BASE_SHA" --head "$HEAD_SHA"

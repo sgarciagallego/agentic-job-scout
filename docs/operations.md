@@ -1,3 +1,4 @@
+<!-- Diátaxis: how-to -->
 # Running and fixing it
 
 How to keep rolecrawl running on your own computer, and what to check when something goes wrong. For a server, see [Running on a server](deployment.md).

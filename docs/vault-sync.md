@@ -1,3 +1,4 @@
+<!-- Diátaxis: how-to -->
 # Syncing a LiveSync vault to a server
 
 For running rolecrawl on a server, see [Running on a server](deployment.md). This page is for one case: your vault syncs with the Obsidian plugin Self-hosted LiveSync, so on the server it exists as CouchDB documents, not as the Markdown files rolecrawl reads and writes.

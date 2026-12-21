@@ -20,9 +20,13 @@ command -v pre-commit >/dev/null 2>&1 || exit 0
 [ -n "$(git status --porcelain 2>/dev/null)" ] || exit 0
 
 # Capped, so if anything ever spawns out of control only this scope is killed, not the desktop.
+# 300 tasks, not fewer: the browser test alone reaches about 160 on a 16-core machine, and at a cap
+# of 150 Chromium hung until its two-minute limit instead of printing.
+# The 280 seconds stay under the hook's own timeout in .claude/settings.json (300), so a slow run
+# is reported here rather than cut off by Claude Code; a test checks the two agree.
 # Without systemd-run (no user systemd), the checks run uncapped.
 if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
-    checks=(systemd-run --user --scope -q -p MemoryMax=3G -p TasksMax=150 timeout 280 pre-commit run --all-files)
+    checks=(systemd-run --user --scope -q -p MemoryMax=3G -p TasksMax=300 timeout 280 pre-commit run --all-files)
 else
     checks=(pre-commit run --all-files)
 fi

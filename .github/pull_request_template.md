@@ -1,10 +1,39 @@
 ## What and why
 
-<!-- What changes for someone using the tool, and why. -->
+<!-- What changes for someone using the tool, and why. Leave out your settings and anything personal. -->
 
-## Checks
+Tier: <!-- Ship, Show or Ask, from docs/development/workflow.md. CI works it out too and fails a lower one. -->
+
+Closes #<!-- the Planned change issue, for Show and Ask -->
+
+Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its Status set to Accepted -->
+
+## Docs
+
+<!-- The pages this changes, and the Diátaxis kind of any new page (tutorial, how-to, reference or explanation). -->
+
+## Checklists gone through
+
+<!-- Tick each one this change touches (docs/development/checklists/). -->
+
+- [ ] Prompts and golden cases
+- [ ] Settings and migration
+- [ ] Fetching and site terms
+- [ ] Personal data
+- [ ] Vault writes and sync safety
+- [ ] CVs and cover letters
+- [ ] Dependencies, workflows and releases
+- [ ] Terminal output and commands
+- [ ] Documentation
+
+## Done
 
 - [ ] `pre-commit run --all-files` passes
-- [ ] Tests cover the change, without the network, Claude or anyone's own settings
-- [ ] The README and `docs/` say what changed
-- [ ] The title is a Conventional Commit, such as `fix(gate): keep remote roles that a board tags Hybrid`
+- [ ] Tests cover the change, without the network, Claude or anyone's own folders (Show, Ask)
+- [ ] Every new or changed command, option, setting, status, role property, file location and error message has its reference entry, and every new task a how-to (Show, Ask)
+- [ ] The reviewer subagent, or another independent reading, checked it against the issue's acceptance criteria, and what it found is fixed or answered here (Show, Ask)
+- [ ] The title is a Conventional Commit, with a `feat` or `fix` summary written for someone using the tool
+
+<!-- A change to the review prompt, review.py, llm.py or a model setting: push first, run
+ROLECRAWL_REVIEW=1 python3 -m unittest on that commit, and paste the result under a line
+"Golden run on <commit>:" here. CI checks the commit is in this pull request. -->

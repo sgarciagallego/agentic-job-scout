@@ -1,0 +1,38 @@
+<!-- Diátaxis: reference -->
+# Checklist: fetching and site terms
+
+Use this for a new job source, a change to how a site is read, or any new outbound request. A new source is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
+
+## Asking politely
+
+- [ ] **Every request goes through `common.get()`,** which says who is asking, follows robots.txt and paces requests. Only your own addresses, such as `notify_url`, skip robots.txt and pacing.
+  Source: project rule, the docstring of `common.get()`.
+- [ ] **Every request names rolecrawl, its version and where to read about it** (`common.user_agent()`).
+  Source: RFC 9309 section 2.2.1, "Crawlers set their own name, which is called a product token" and "The product token SHOULD be a substring of the identification string that the crawler sends to the service" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
+- [ ] **A robots.txt that can't be reached because of a server or network error means the whole site is off limits for that run.**
+  Source: RFC 9309 section 2.3.1.4, "the crawler MUST assume complete disallow" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
+- [ ] **A cached robots.txt is used for no more than 24 hours** (`ROBOTS_DAYS` in `common.py`).
+  Source: RFC 9309 section 2.4, "Crawlers SHOULD NOT use the cached version for more than 24 hours, unless the robots.txt file is unreachable" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
+- [ ] **Requests to one site are spaced out, by the gaps in `data/hosts.toml` or the site's own Crawl-delay, whichever is longer.** A site that answers "too many requests" gets the time it asks for, once, and is then left until the next run.
+  Source: project rule, the README's [Data sources and terms](../../../README.md#data-sources-and-terms).
+
+## Which sites
+
+- [ ] **Public APIs and feeds only.** LinkedIn, Indeed, Glassdoor and Levels.fyi are never read, because their terms ban bots.
+  Source: project rule, the README's Data sources and terms.
+- [ ] **Before a new source is added, its terms and robots.txt are read, and the README's Data sources and terms says how it is read, under what licence, and what credit it asks for.** A source whose robots.txt turns automated readers away is skipped.
+  Source: project rule, the README's Data sources and terms, which records this for each source today.
+- [ ] **An address a source doesn't publish as an API is named as unofficial in the README,** because it can change without notice.
+  Source: project rule, the README's Data sources and terms (Workday and Workable).
+
+## What comes back
+
+- [ ] **Everything a site returns is untrusted.** Check its format and size before use, never run it, and never use it as a file path without cleaning it.
+  Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "treat all external inputs as untrusted and validate them" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
+- [ ] **Text from a site that reaches Claude is marked as data** (see the [prompts checklist](prompts.md#what-goes-in)).
+  Source: OWASP LLM01, indirect prompt injection ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).
+
+## Testing it
+
+- [ ] **No test uses the network.** Fake the other side: a saved response in the test, or a patched `common.get`.
+  Source: project rule, AGENTS.md's Never list.

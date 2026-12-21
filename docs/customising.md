@@ -1,3 +1,4 @@
+<!-- Diátaxis: how-to -->
 # Customising
 
 The parts of rolecrawl you're most likely to want to change are plain files, not code: what Claude is asked, the lists the checks rely on, and the files copied out for you. This page says where each one is, how to change it for yourself, and how to check the change worked. For your settings, see [Configuration](configuration.md).

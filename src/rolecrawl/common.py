@@ -201,7 +201,7 @@ def allowed(url: str) -> bool:
     return rules is None or rules.can_fetch("rolecrawl", url)
 
 
-def _wait_turn(url: str) -> None:
+def wait_turn(url: str) -> None:
     """Leave at least the site's gap between requests to it, however many threads are fetching."""
     parts = urllib.parse.urlsplit(url)
     host = parts.netloc.lower()
@@ -213,6 +213,15 @@ def _wait_turn(url: str) -> None:
         _next_slot[host] = slot + gap
     if slot > now:
         time.sleep(slot - now)
+
+
+def retry_after(e: urllib.error.HTTPError) -> int | None:
+    """Seconds to wait before asking once more, when a site says it has had too many requests or is busy.
+
+    None when it doesn't say, or asks for more than a minute: then it's left for the next run.
+    """
+    wait = (e.headers.get("Retry-After") or "") if e.code in (429, 503) else ""
+    return int(wait) if wait.isdigit() and int(wait) <= 60 else None
 
 
 def get(
@@ -233,7 +242,7 @@ def get(
     if polite:
         if not allowed(url):
             return None
-        _wait_turn(url)
+        wait_turn(url)
     req = urllib.request.Request(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})  # noqa: S310
     for attempt in (1, 2):
         try:
@@ -241,10 +250,8 @@ def get(
                 body: bytes = r.read()
                 return body.decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
-            # Too many requests, or busy: wait as long as it asks, once, then leave it for the next run.
-            wait = (e.headers.get("Retry-After") or "") if e.code in (429, 503) else ""
-            if attempt == 1 and wait.isdigit() and int(wait) <= 60:
-                time.sleep(int(wait))
+            if attempt == 1 and (wait := retry_after(e)) is not None:
+                time.sleep(wait)
                 continue
             return None
         except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers

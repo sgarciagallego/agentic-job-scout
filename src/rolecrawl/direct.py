@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +32,18 @@ from datetime import date, timedelta
 from typing import Any
 
 from .collect import board
-from .common import Job, add_companies, allowed, is_web, key, load_state, save_state, user_agent
+from .common import (
+    Job,
+    add_companies,
+    allowed,
+    is_web,
+    key,
+    load_state,
+    retry_after,
+    save_state,
+    user_agent,
+    wait_turn,
+)
 from .liveness import BOARD, slug_of
 
 log = logging.getLogger(__name__)
@@ -61,17 +73,26 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 def status(url: str, timeout: float = 15) -> int | None:
-    """The HTTP status of a URL without following redirects, or None if it can't be reached."""
+    """The HTTP status of a URL without following redirects, or None if it can't be reached.
+
+    Paced and checked against robots.txt as common.get is; it has its own opener only to see redirects.
+    """
     if not is_web(url) or not allowed(url):
         return None
-    try:
-        with _opener.open(urllib.request.Request(url, headers={"User-Agent": user_agent()}), timeout=timeout) as r:  # noqa: S310 - is_web
-            code: int = r.status
-            return code
-    except urllib.error.HTTPError as e:
-        return e.code
-    except Exception:  # noqa: BLE001 - unreachable for any reason means "can't tell"
-        return None
+    wait_turn(url)
+    for attempt in (1, 2):
+        try:
+            with _opener.open(urllib.request.Request(url, headers={"User-Agent": user_agent()}), timeout=timeout) as r:  # noqa: S310 - is_web
+                code: int = r.status
+                return code
+        except urllib.error.HTTPError as e:
+            if attempt == 1 and (wait := retry_after(e)) is not None:  # too many requests: wait as asked, once
+                time.sleep(wait)
+                continue
+            return e.code
+        except Exception:  # noqa: BLE001 - unreachable for any reason means "can't tell"
+            return None
+    return None
 
 
 def unread_platform(company: str) -> str | None:

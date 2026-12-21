@@ -290,6 +290,23 @@ class RobotsCache(unittest.TestCase):
         )
 
 
+class BusyCaches(unittest.TestCase):
+    def test_a_busy_lock_leaves_robots_txt_uncached_and_the_rules_still_apply(self) -> None:
+        own_state_folder(self)
+        page = mock.MagicMock(status=200)
+        page.read.return_value = b"User-agent: *\nDisallow: /private\n"
+        page.__enter__.return_value = page
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(common._robots, clear=True))
+            stack.enter_context(mock.patch("urllib.request.urlopen", return_value=page))
+            if hasattr(common, "OPENER"):
+                stack.enter_context(mock.patch.object(common.OPENER, "open", return_value=page))
+            stack.enter_context(mock.patch.object(common, "update_state", side_effect=common.busy()))
+            stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))
+            self.assertFalse(common.allowed("https://site.example/private/x"))
+            self.assertTrue(common.allowed("https://site.example/jobs"))
+
+
 def save_state_calls(tree: ast.AST) -> list[tuple[str, ast.Call]]:
     """Every call to save_state in a module, with the function it is in."""
     found = []

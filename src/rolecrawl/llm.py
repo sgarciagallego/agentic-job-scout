@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import re
 import subprocess
@@ -38,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files
-from .common import config, load_state, update_state
+from .common import StateBusyError, config, load_state, update_state
 
 # Short names kept from the `claude -p` days, so an old config still works.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
@@ -144,7 +145,10 @@ def record(model: str, usage: Any) -> None:
         return log
 
     # Under the state lock, which also keeps threads apart: a run and the watcher's drafts both add to it.
-    update_state("usage.json", add, {})
+    try:
+        update_state("usage.json", add, {})
+    except StateBusyError as e:  # the answer is paid for: keep it, and say the count is short
+        logging.getLogger(__name__).warning("usage.json is missing $%.4f of API use: %s", usd, e)
 
 
 def create(**request: Any) -> Any:

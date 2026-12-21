@@ -188,7 +188,10 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
             if status:  # an answer, cached for a day; a network failure is asked again next run
                 # Merged into the file as it is now, under the state lock, which the fetch above never holds.
                 entry = {"text": text, "status": status, "fetched": time.time()}
-                update_state("robots.json", lambda now: now | {origin: entry}, {})
+                try:
+                    update_state("robots.json", lambda now: now | {origin: entry}, {})
+                except StateBusyError:  # only a cache: use the answer now, and fetch it again next run
+                    logging.getLogger(__name__).warning("robots.txt for %s was not cached: %s", origin, busy())
         rules: urllib.robotparser.RobotFileParser | None = None
         delay = 0.0
         if 200 <= status < 300 and text.strip():
@@ -404,7 +407,7 @@ _holder: dict[str, int] = {"depth": 0, "fd": -1, "thread": 0}
 def busy() -> StateBusyError:
     """The error for a lock held too long, saying what to do."""
     return StateBusyError(
-        f"Another rolecrawl process held {STATE / LOCK_FILE} for {LOCK_WAIT} seconds, so this step stopped. "
+        f"Another rolecrawl process or task held {STATE / LOCK_FILE} for {LOCK_WAIT} seconds, so this step stopped. "
         "Nothing was half written. Try again in a minute."
     )
 

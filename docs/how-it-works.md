@@ -256,8 +256,10 @@ A run and the watcher are separate programs, and both save some of the same file
 - A program holds the lock only while it reads and writes those files, which takes milliseconds. It never holds it while it waits for a website or for Claude.
 - Each change is made to the file as it is at that moment, never to a copy read earlier. So a run that reviews for ten minutes keeps what the watcher saved meanwhile.
 - A program that finds the lock taken tries again for up to a minute. Then that step stops with a message to try again in a minute. Nothing is half written.
+- Two saves only keep a copy to save time: robots.txt and salary figures. When the lock stays busy, the work carries on without that copy.
+- An answer from Claude is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
 - If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on.
-- Threads inside one program take turns too, so a run and the drafts the watcher writes at once never clash.
+- Threads inside one program take turns too, so drafts the watcher writes at the same time never clash.
 
 The lock covers these:
 

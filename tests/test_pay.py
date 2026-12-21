@@ -144,3 +144,18 @@ class MarketPayCache(unittest.TestCase):
             self.assertEqual(module.itjobswatch("Frontend Developer")["median"], 70000)  # type: ignore[index]
         self.assertEqual(locked_while_fetching, [False])
         self.assertEqual(sorted(common.load_state("market_pay.json", {})), ["Frontend Developer", "Other"])
+
+    def test_a_busy_lock_returns_the_figures_without_caching_them(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common
+        from rolecrawl import pay as module
+
+        own_state_folder(self)
+        page = "Median annual salary (50 th Percentile) £70,000 Number of salaries quoted 300"
+        with (
+            mock.patch.object(module, "get", return_value=page),
+            mock.patch.object(module, "update_state", side_effect=common.busy()),
+            self.assertLogs("rolecrawl.pay", "WARNING"),
+        ):
+            self.assertEqual(module.itjobswatch("Frontend Developer")["median"], 70000)  # type: ignore[index]

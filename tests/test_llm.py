@@ -198,6 +198,24 @@ class Budget(unittest.TestCase):
         self.assertEqual(held, [False])
         self.assertEqual(json.loads((Path(tmp.name) / "usage.json").read_text())[llm.month()]["calls"], 1)
 
+    def test_a_busy_lock_keeps_a_paid_answer_and_logs_the_cost_left_out(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        answer = SimpleNamespace(usage=self.usage(input_tokens=10, output_tokens=0))
+        client = mock.Mock()
+        client.beta.messages.create.return_value = answer
+        with (
+            mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
+            mock.patch.object(llm, "client", return_value=client),
+            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            self.assertLogs("rolecrawl.llm", "WARNING") as logged,
+        ):
+            self.assertIs(llm.create(model="claude-sonnet-5-5"), answer)
+        self.assertIn("usage.json is missing", logged.output[0])
+
     def test_an_account_out_of_credit_stops_the_run_instead_of_failing_each_advert(self) -> None:
         from unittest import mock
 

@@ -226,11 +226,15 @@ class BoardInReference(unittest.TestCase):
         listed = re.findall(r"^\|\s*([A-Z][A-Za-z ]+?)\s*\|", reference_section("Statuses"), re.M)
         self.assertEqual([s for s in listed if s != "Status"], STATUSES)
 
-    def test_every_role_property_is_listed(self) -> None:
+    def test_every_role_property_is_listed_in_order_and_nothing_else(self) -> None:
         from rolecrawl.publish import PROPERTIES
 
-        listed = set(re.findall(r"`([a-z_]+)`", reference_section("Role properties")))
-        self.assertEqual(sorted(set(PROPERTIES) - listed), [])
+        listed = []
+        for row in reference_section("Role properties").splitlines():
+            cells = row.split("|")
+            if row.startswith("|") and len(cells) > 3 and not set(cells[2].strip()) <= set("-"):
+                listed += re.findall(r"`([a-z_]+)`", cells[2])  # the Property column, not the Values
+        self.assertEqual(listed, PROPERTIES)
 
 
 def package_names() -> set[str]:
@@ -276,18 +280,32 @@ class AgentInstructions(unittest.TestCase):
                 with self.subTest(test=span):
                     self.assertTrue(hasattr(importlib.import_module(test[0]), test[1]))
 
-    def test_every_function_and_table_it_names_exists(self) -> None:
+    def test_every_function_setting_test_and_table_it_names_exists(self) -> None:
+        from rolecrawl.settings import SETTINGS
+        from tests.support import CFG
+
         defined = package_names()
+        words = {"snake_case"}  # named as a convention, not as a thing in the code
         for span in self.spans:
-            if (m := re.fullmatch(r"(\w+)\.(\w+)(\(.*\))?", span)) and m.group(2) != "py":
+            # A test first, as Class.test_name: it has the shape of module.attr too, and no module of that name.
+            if m := re.fullmatch(r"([A-Z]\w+)\.(test_\w+)", span):
+                with self.subTest(test=span):
+                    found = [p for p in (ROOT / "tests").glob("test_*.py") if f"class {m.group(1)}(" in p.read_text()]
+                    self.assertTrue(found and f"def {m.group(2)}(" in found[0].read_text(), "no such test")
+            elif (m := re.fullmatch(r"(\w+)\.(\w+)(\(.*\))?", span)) and m.group(2) not in ("py", "md", "toml", "json"):
                 module, attr = m.group(1), m.group(2)
-                if (ROOT / "src" / "rolecrawl" / f"{module}.py").is_file():
-                    with self.subTest(name=span):
+                with self.subTest(name=span):
+                    if module == "rolecrawl":
+                        self.assertTrue((ROOT / "src" / "rolecrawl" / f"{attr}.py").is_file(), "no such module")
+                    elif module == "sys":
+                        self.assertTrue(hasattr(__import__("sys"), attr))
+                    else:
+                        self.assertTrue((ROOT / "src" / "rolecrawl" / f"{module}.py").is_file(), "no such module")
                         self.assertTrue(hasattr(importlib.import_module(f"rolecrawl.{module}"), attr))
             elif re.fullmatch(r"[A-Z][A-Z_]{3,}", span) and not span.startswith("ROLECRAWL_"):
                 with self.subTest(name=span):
                     self.assertIn(span, defined)
-            elif m := re.fullmatch(r"(\w+)\.(test_\w+)", span):
-                with self.subTest(test=span):
-                    found = [p for p in (ROOT / "tests").glob("test_*.py") if f"class {m.group(1)}(" in p.read_text()]
-                    self.assertTrue(found and f"def {m.group(2)}(" in found[0].read_text())
+            elif re.fullmatch(r"[a-z][a-z0-9]*(_[a-z0-9]+)+", span) and span not in words:
+                # A function, a setting, or one of the paths config() adds to the settings.
+                with self.subTest(name=span):
+                    self.assertIn(span, defined | set(SETTINGS) | set(CFG), "no function, setting or path of that name")

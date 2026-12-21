@@ -424,11 +424,20 @@ class Companies(Added):
         self.assertEqual(self.companies(), [])
         self.assertTrue(any("`watchlist`" in p for p in self.before_you_apply(r)))
 
-    def test_pasted_text_on_a_board_address_adds_no_company_and_suggests_watchlist(self) -> None:
-        self.adverts[BOARD_URL] = pasted_advert(BOARD_URL)
+    def test_pasted_text_on_a_board_address_adds_that_board_and_no_watchlist_hint(self) -> None:
+        self.adverts[BOARD_URL] = Advert(
+            Outcome.FOUND, pasted_advert(BOARD_URL).job, Route.PASTED, [], {"ats": "ashby", "slug": "acme"}
+        )
         r = self.assess(BOARD_URL, text=TEXT)
-        self.assertEqual(self.companies(), [])
-        self.assertTrue(any("`watchlist`" in p for p in self.before_you_apply(r)))
+        self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
+        self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
+
+    def test_a_board_page_read_for_its_markup_adds_that_board_and_no_watchlist_hint(self) -> None:
+        found = page_advert(BOARD_URL)
+        self.adverts[BOARD_URL] = Advert(found.outcome, found.job, Route.CAREERS, [], {"ats": "ashby", "slug": "acme"})
+        r = self.assess(BOARD_URL)
+        self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
+        self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
 
     def test_a_board_advert_never_suggests_watchlist(self) -> None:
         r = self.assess()

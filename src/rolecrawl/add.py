@@ -109,7 +109,7 @@ def assess(
     hold_to_thresholds(j, cfg)
     j["pay_info"] = pay(j, found.others or [j], cfg)
     research_it(j, cfg)
-    j["off_board"] = found.board is None  # no board to add, so the note suggests watchlist instead
+    j["off_board"] = found.board is None  # the address is on no board rolecrawl reads: the note suggests watchlist
     with locked():
         index = publish.publish(j, cfg, "Generate" if generate else "Shortlisted", (given,))
         if index is None:  # another process added it since the check above

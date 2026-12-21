@@ -31,6 +31,7 @@ One role takes a few minutes. Several cards moved together are drafted at the sa
 Then, with the card in **Ready to apply**:
 
 1. Open the role's `Application` note. Its Documents section links the PDFs, and its Log says what was checked and what to reread.
+   A number that "comes only from the advert" is one of the employer's figures in the letter. Check its sentence claims nothing for you.
 2. Read "Used in the letter" at the top of "Reasons to want this job". The reasons are inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
 3. Read both documents and change anything you would never say yourself.
 

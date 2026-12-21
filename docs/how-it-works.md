@@ -15,6 +15,7 @@ Its log is `~/.local/state/rolecrawl/logs/discover.log`. A failed sweep never st
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
 - Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder).
 - The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
+- A registry row whose slug holds characters its platform's addresses never use is left out ([Company lists](configuration.md#company-lists)). Anyone can propose a row, and its slug becomes an address.
 
 ## 1. Collect
 
@@ -191,9 +192,25 @@ Each fact has one home:
 
 The `Ad` note keeps the advert word for word, because adverts get edited or taken down. It's the copy you applied to.
 
-The pipeline never writes below `Index`'s "My notes" heading: that part is yours. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one.
+The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one.
 
 The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead.
+
+### Nothing in a note loads or runs
+
+An advert's text and Claude's answers are written into the notes as Markdown. That covers the role's notes and the run note. A stranger wrote the advert, and it can steer what Claude writes. So anything Obsidian would load, embed or run is escaped first, and shows as the characters it is (`roles.inert`).
+
+| In the advert or the answer | In the note |
+|---|---|
+| An image, `![](https://…)`, or an embed of another note, `![[…]]` | A `!` and then a link, which loads nothing until you click it |
+| HTML, such as `<img>` or `<iframe>` | The tag as text |
+| A link to anything but a web page or an email address, such as `obsidian://` or `file:` | The link as text |
+| A code block, in a list or a quote too | The code, without its language, so no plugin such as Dataview runs it. A `<`, `!` or link in code shows a `\` before it |
+| A Dataview inline query, or a Templater command, in the text or a property | The query or command as text |
+| A heading of one or two levels, from Claude | The heading as text, so it cannot start a section of its own. The `Ad` note keeps the advert's headings |
+| A title, a reason or a log entry over several lines | One line, so nothing in it can start a block |
+
+Links to web pages and email addresses are left as they are. So are lists, tables, bold and italic, callouts, footnotes and smaller headings. So an honest advert reads as it did. One with a picture shows a `!` and a link to the picture instead.
 
 ## The board
 

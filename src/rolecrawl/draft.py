@@ -233,8 +233,13 @@ def outside(tag: str, text: str) -> str:
 
 
 def my_notes(index: str) -> str:
-    """What you wrote under "My notes" in a role's Index, without the line a new note starts with."""
-    text = index.split(f"## {roles.MY_NOTES}", 1)[1] if f"## {roles.MY_NOTES}" in index else ""
+    """What you wrote under "My notes" in a role's Index, without the line a new note starts with.
+
+    Read from below the last line that is that heading and nothing else: it is the Index's last section, and
+    text Claude wrote above it could hold the same words, to pass itself off as yours.
+    """
+    parts = re.split(rf"(?m)^## {re.escape(roles.MY_NOTES)}[ \t]*$", index)
+    text = parts[-1] if len(parts) > 1 else ""
     for placeholder in (roles.YOUR_NOTES, *roles.EARLIER_YOUR_NOTES):
         text = text.replace(placeholder, "")
     return text.strip()
@@ -467,7 +472,13 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
     if out.reasons:
         kept = body.get(roles.REASONS, "").split(USED)[0].strip()
         used = "\n".join(
-            [USED, "", *[f"- {r}" for r in out.reasons], "", "Keep only the ones true for you, then edit the letter."]
+            [
+                USED,
+                "",
+                *[f"- {roles.inline(r)}" for r in out.reasons],
+                "",
+                "Keep only the ones true for you, then edit the letter.",
+            ]
         )
         body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
     text = roles.with_sections(top, body)

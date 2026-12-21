@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from rolecrawl import files
+
 from .support import CFG, EVIDENCE, GOLDEN
 
 
@@ -31,7 +33,6 @@ class GoldenCasesStayFictional(unittest.TestCase):
 
     def test_the_golden_cases_use_the_fictional_evidence_not_your_own_settings(self) -> None:
         import tempfile
-        from typing import Any
         from unittest import mock
 
         from rolecrawl import review
@@ -51,7 +52,9 @@ class GoldenCasesStayFictional(unittest.TestCase):
                 mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}),
                 mock.patch.object(review, "review", side_effect=judged),
             ):
-                GoldenReview("test_golden_reviews").test_golden_reviews()
+                GoldenReview(
+                    "test_claude_includes_or_excludes_each_golden_advert_as_recorded"
+                ).test_claude_includes_or_excludes_each_golden_advert_as_recorded()
         self.assertEqual(seen, [str(EVIDENCE)])
 
 

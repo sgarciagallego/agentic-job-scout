@@ -18,6 +18,11 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
 | `./rolecrawl run --discover` | A run that looks for new companies first, even when discovery is not due |
+| `./rolecrawl add <url>` | Add an advert you found yourself, as a role under Shortlisted. It is fetched, held to the rules, reviewed, priced and researched, and always added. Give several addresses to add several ([Adding an advert by hand](#adding-an-advert-by-hand)) |
+| `./rolecrawl add --generate <url>` | The same, with the role added at Generate, so the watcher drafts it |
+| `./rolecrawl add --text <file> --company <name> <url>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one address only |
+| `./rolecrawl add --dry-run <url>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache |
+| `./rolecrawl add -` | Read the addresses from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
@@ -36,14 +41,30 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 
 A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
 
+### Adding an advert by hand
+
+`./rolecrawl add` prints one line on stdout for each address, and nothing else. Each line is the outcome, a tab, then the role's `Index` note or the address:
+
+| Outcome | Means | Then |
+|---|---|---|
+| `added` | The role was written | The path of its `Index` note |
+| `tracked` | The tracker has this role already, in `Roles/` or `Archive/`. Nothing was written | The path of its `Index` note |
+| `would add` | A dry run found the advert and applied the rules | The address |
+| `failed` | It could not be added. The message on stderr says why | The address |
+| `skipped` | Claude was out of reach, so this address was never tried | The address |
+
+Progress, warnings and errors go to stderr. It exits with code 0 when every address ends `added`, `tracked` or `would add`. Otherwise it tries every address, then exits with code 1. When Claude is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
+
+A role added by hand is always written, even where a run would have left it out. Its `Index` note's "Before you apply" starts with "Added by hand". That point names each rule or threshold a run would have left it out by, and the setting behind it. It never asks anything, so it works the same from a script.
+
 ## Statuses
 
 A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `tracker.py`.
 
 | Status | Set by | Means |
 |---|---|---|
-| Shortlisted | The run | A new role that fits |
-| Generate | You | Draft the CV and cover letter for this one |
+| Shortlisted | The run, or `./rolecrawl add` | A new role that fits, or one you added yourself |
+| Generate | You, or `./rolecrawl add --generate` | Draft the CV and cover letter for this one |
 | Drafting | The watcher | A draft is being written |
 | Draft failed | The watcher | The draft stopped; the reason is at the end of the role's `Application` note |
 | Ready to apply | The watcher | The drafts are written and checked |
@@ -70,7 +91,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 
 | Group | Property | Values |
 |---|---|---|
-| The role | `company`, `role`, `advert`, `source` | The company's own name (from Claude's review), the advert's title and link, and the job board |
+| The role | `company`, `role`, `advert`, `source` | The company's own name (from Claude's review), the advert's title and link, and the job board. `source` is `by hand` for a role you added with `./rolecrawl add` |
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
 | | `employment` | Permanent full-time or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |

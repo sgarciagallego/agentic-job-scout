@@ -1,7 +1,8 @@
 """Stage 5, publish: write each approved role as a folder of notes the Bases tracker shows.
 
 Each role gets Index.md (the tracker's note), Ad.md, Company.md and Application.md in its
-own folder (see roles.py). New roles arrive with status "Shortlisted".
+own folder (see roles.py). New roles arrive with status "Shortlisted", or "Generate" when
+added by hand with --generate (see add.py).
 Existing notes are never overwritten, so statuses and notes you've edited stay as they are.
 """
 
@@ -33,6 +34,7 @@ PROPERTIES = [
 ]  # fmt: skip
 DATES = {"found", "posted", "closes", "applied", "advert_changed", "follow_up"}
 RATINGS = ("High", "Medium", "Low")
+BY_HAND = "by hand"  # the Index's source for a role you added (add.py); calibrate.py counts these apart
 # What the tracker shows for where a role can be done from, when the review gave only its remote value.
 LOCATION_LABELS = {"Worldwide": "Remote, worldwide", "Unclear": "Remote, country not stated"}
 
@@ -71,6 +73,24 @@ def known_roles(cfg: Config) -> set[str]:
         if advert := frontmatter(text, "advert"):
             known.add(advert)
     return known
+
+
+def tracked_as(cfg: Config, job: Job, addresses: tuple[str, ...] = ()) -> Path | None:
+    """The Index note of the role already tracked for this listing, archived ones included, or None.
+
+    Matched as known_roles matches: by the listing's address, any of `addresses` (such as the one you
+    typed), or its company and title. A folder of the same name counts too, as write_note would refuse it.
+    """
+    wanted = {job["url"], key(job), *(a for a in addresses if a)}
+    for p in roles.index_notes(cfg, archived=True):
+        text = p.read_text()
+        if (
+            frontmatter(text, "advert") in wanted
+            or key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}) in wanted
+        ):
+            return p
+    same_name: Path = cfg["roles_dir"] / note_name(job) / f"{roles.INDEX}.md"
+    return same_name if same_name.exists() else None
 
 
 def company_of(job: Job) -> str:
@@ -114,10 +134,34 @@ def bullets(text: str) -> str:
     return "\n".join(f"- {p[0].upper()}{p[1:]}" for p in points)
 
 
+def by_hand_points(job: Job) -> list[str]:
+    """The points a role you added by hand starts "Before you apply" with: what a run would have made of it.
+
+    Built from fixed words and the reasons add.py gave, each naming its rule and setting, so nothing
+    Claude wrote reads as the tool's own statement.
+    """
+    if not job.get("by_hand"):
+        return []
+    why = job.get("left_out_because") or []
+    points = [
+        f"**Added by hand:** A run would have left this out: {'; '.join(why)}."
+        if why
+        else "**Added by hand:** A run would have added it too."
+    ]
+    if job.get("location_unchecked"):
+        points.append("**Location rules:** The location rules were not checked: the advert gives no location.")
+    if job.get("off_board"):
+        points.append(
+            "**Later runs:** Its company's adverts are not on a job board rolecrawl reads. "
+            "Add its careers page to `watchlist` to have it checked every run."
+        )
+    return points
+
+
 def before_you_apply(job: Job) -> str:
     """Index's "Before you apply" section: everything to check or know, one point a line, each said once."""
     v, p = job["verdict"], job["pay_info"]
-    points = []
+    points = by_hand_points(job)
     if v.get("open_to_home") == "Not stated":
         doubt = f" ({job['where_doubt']})" if job.get("where_doubt") else ""
         points.append(
@@ -172,11 +216,12 @@ def index_body(job: Job) -> dict[str, str]:
     }
 
 
-def write_note(job: Job, cfg: Config) -> Path | None:
-    """Write a new role's folder, with its Index.md at status Shortlisted. None if it already exists.
+def write_note(job: Job, cfg: Config, status: str = "Shortlisted") -> Path | None:
+    """Write a new role's folder, with its Index.md at `status`. None if it already exists.
 
     Returns the Index.md path. Each file is written once: every write is a new revision for
-    sync tools such as Obsidian LiveSync.
+    sync tools such as Obsidian LiveSync. A role added by hand has `source` "by hand" in its
+    Index; its Ad note keeps where the advert was read from.
     """
     v, p = job["verdict"], job["pay_info"]
     name = note_name(job)
@@ -184,7 +229,7 @@ def write_note(job: Job, cfg: Config) -> Path | None:
         "company": company_of(job),
         "role": job["title"],
         "advert": job["url"],
-        "source": job["src"],
+        "source": BY_HAND if job.get("by_hand") else job["src"],
         "location": location_of(job),
         "employment": v.get("employment") or "Not stated",
         "pay_min": p["pay_min"],
@@ -197,7 +242,7 @@ def write_note(job: Job, cfg: Config) -> Path | None:
         "years_asked": job.get("years"),
         "needs_check": bool(v.get("needs_check")),
         "research": False,
-        "status": "Shortlisted",
+        "status": status,
         "listing": "Open",
         "found": today(),
         "posted": a_date(job.get("date")),
@@ -222,17 +267,18 @@ def write_note(job: Job, cfg: Config) -> Path | None:
     return index
 
 
-def publish(job: Job, cfg: Config) -> Path | None:
+def publish(job: Job, cfg: Config, status: str = "Shortlisted", addresses: tuple[str, ...] = ()) -> Path | None:
     """Write a new role's notes, unless the tracker has it already. Returns the Index.md path, or None.
 
     The check and the write are one step under the state lock, so a role another process added
     since the gate ran, by its advert's address or its company and title, is never added twice.
+    `addresses` are other addresses the role is known by, such as the one you gave `add`.
     """
     with locked():
         known = known_roles(cfg)
-        if job["url"] in known or key(job) in known:
+        if job["url"] in known or key(job) in known or any(a in known for a in addresses if a):
             return None
-        return write_note(job, cfg)
+        return write_note(job, cfg, status)
 
 
 def md_text(s: str) -> str:

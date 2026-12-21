@@ -1,0 +1,545 @@
+"""Tests for add.py: an advert added by hand, with the page, Claude and the pay faked."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import logging
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from rolecrawl import add, calibrate, changes, collect, common, direct, gate, liveness, llm, publish, research, run
+from rolecrawl.collect import Advert, Outcome, Route
+from rolecrawl.common import StateBusyError, today
+
+from .support import CFG, Trace, nothing_slow_under_the_lock, own_state_folder
+
+BOARD_URL = "https://jobs.ashbyhq.com/acme/1111-2222"
+PAGE_URL = "https://acme.example/careers/frontend-engineer"
+TEXT = "We use React and TypeScript. Fully remote within the UK. Permanent, full-time."
+VERDICT = {
+    "decision": "include",
+    "skills_fit": "High",
+    "values": "Medium",
+    "values_why": "",
+    "company_name": "Acme",
+    "remote": "UK",
+    "location": "Remote, UK",
+    "closes": "",
+    "open_to_home": "Yes",
+    "location_evidence": "",
+    "employment": "Permanent full-time",
+    "eligibility_note": "",
+    "what_they_do": "Widgets.",
+    "reason": "Strong React match.",
+    "gaps": "",
+    "confidence": "High",
+    "needs_check": False,
+    "would_change": "",
+}
+RESEARCH = {
+    "stands_for": "Widgets for all.",
+    "values": "Care.",
+    "culture": "Calm.",
+    "benefits": "Leave.",
+    "employees_say": "Kind.",
+    "certifications": "None found",
+    "news": "None found",
+    "red_flags": "None found",
+    "hires_from": "UK and Ireland",
+    "values_fit": "Medium",
+    "values_why": "Care.",
+    "open_to_home": "Yes",
+    "sources": ["https://acme.example/about"],
+}
+PAY = {
+    "pay_min": 60000,
+    "pay_max": 70000,
+    "pay_basis": "Advertised",
+    "pay_advertised": "£60,000 to £70,000",
+    "detail": "Stated in the advert.",
+}
+RESULT_LINE = re.compile(r"^(added|tracked|would add|failed|skipped)\t[^\t\n]+$")
+
+
+def board_advert(url: str = BOARD_URL, title: str = "Frontend Engineer", **over: Any) -> Advert:
+    """What collect.advert gives for a posting on a job board rolecrawl reads."""
+    job = collect.job("ashby", "acme", title, "United Kingdom (Remote)", "", url, text=TEXT) | over
+    return Advert(Outcome.FOUND, job, Route.BOARD, [], {"ats": "ashby", "slug": "acme"})
+
+
+def page_advert(url: str = PAGE_URL, **over: Any) -> Advert:
+    """What collect.advert gives for a page with JobPosting markup, on no job board rolecrawl reads."""
+    job = collect.job("careers", "Acme", "Frontend Engineer", "United Kingdom (Remote)", "", url, text=TEXT) | over
+    return Advert(Outcome.FOUND, job, Route.CAREERS)
+
+
+def pasted_advert(url: str = PAGE_URL) -> Advert:
+    """What collect.advert gives for pasted text: no location, and nothing fetched."""
+    return Advert(
+        Outcome.FOUND, collect.job("pasted", "Acme", "Frontend Engineer", "", "", url, text=TEXT), Route.PASTED
+    )
+
+
+class Added(unittest.TestCase):
+    """A temporary vault, state folder and verdicts folder, with the page, Claude and the pay faked."""
+
+    def setUp(self) -> None:
+        self.state = own_state_folder(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "Evidence.md").write_text("# Evidence\n\nBuilt React apps at Acme.\n")
+        self.reviews = self.root / "reviews"
+        self.cfg = CFG | {
+            "roles_dir": self.root / "Tracker" / "Roles",
+            "tracker_dir": self.root / "Tracker",
+            "runs_dir": self.root / "Tracker" / "Runs",
+            "apps_dir": None,
+            "evidence_file": str(self.root / "Evidence.md"),
+            "tracker_min_fit": "Medium",
+        }
+        self.verdict = dict(VERDICT)
+        self.research = dict(RESEARCH)
+        self.reviewed: list[str] = []
+        self.adverts: dict[str, Advert] = {}
+        for patch in (
+            mock.patch.object(add, "REVIEWS", self.reviews),
+            mock.patch.object(run, "REVIEWS", self.reviews),
+            mock.patch.object(add, "review", side_effect=self.review),
+            mock.patch.object(add, "pay", return_value=PAY),
+            mock.patch.object(research, "light", side_effect=lambda *_a, **_k: dict(self.research)),
+            mock.patch.object(collect, "advert", side_effect=self.read),
+            mock.patch.object(common, "COMPANIES", self.root / "shipped-companies.json"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def read(self, url: str, text: str = "", company: str = "") -> Advert:
+        del text, company
+        found = self.adverts.get(url) or board_advert(url)
+        return Advert(found.outcome, dict(found.job) if found.job else None, found.route, found.others, found.board)
+
+    def review(self, jobs: list[dict[str, Any]], _cfg: Any) -> list[dict[str, Any]]:
+        for j in jobs:
+            self.reviewed.append(j["url"])
+            j["verdict"] = dict(self.verdict)
+        return jobs
+
+    def assess(self, url: str = BOARD_URL, **kwargs: Any) -> add.Result:
+        return add.assess(self.cfg, url, **kwargs)
+
+    def index_text(self, r: add.Result) -> str:
+        assert r.index is not None
+        return r.index.read_text()
+
+    def before_you_apply(self, r: add.Result) -> list[str]:
+        section = self.index_text(r).split("## Before you apply", 1)[1].split("\n## ", 1)[0]
+        return [line for line in section.splitlines() if line.startswith("- ")]
+
+    def seen(self) -> list[str]:
+        return list(common.load_state("seen.json", []))
+
+    def command(self, *argv: str, stdin: str = "") -> tuple[int, str, str]:
+        """Run `add` as the command line would: its exit code, stdout and stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        handler = logging.StreamHandler(err)
+        logger = logging.getLogger("rolecrawl")
+
+        def logging_to_err() -> None:
+            logger.addHandler(handler)
+            logger.setLevel(logging.INFO)
+
+        code = 0
+        with (
+            mock.patch("sys.argv", ["rolecrawl add", *argv]),
+            mock.patch("sys.stdin", io.StringIO(stdin)),
+            mock.patch.object(add, "setup_logging", logging_to_err),
+            mock.patch.object(add, "config", return_value=self.cfg),
+            mock.patch.object(logger, "propagate", False),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            try:
+                add.main()
+            except SystemExit as e:
+                code = 1 if isinstance(e.code, str) else int(e.code or 0)
+                if isinstance(e.code, str):
+                    err.write(e.code + "\n")  # as cli.py shows it
+            finally:
+                logger.removeHandler(handler)
+        return code, out.getvalue(), err.getvalue()
+
+
+class TheStages(Added):
+    """`assess` runs section 4's stages in order, and none of the steps that belong to a run."""
+
+    NEVER = (
+        (publish, "write_run_note"),
+        (run, "report_run"),
+        (publish, "write_status"),
+        (publish, "notify"),
+        (calibrate, "write"),
+        (research, "closed_to_home"),
+        (collect, "collect"),
+        (direct, "resolve"),
+        (liveness, "check"),
+        (changes, "mark_tracked"),
+        (run, "source_health"),
+        (run, "prune"),
+        (run, "sort_verdicts"),
+    )
+
+    def test_the_stages_run_in_order_and_no_run_only_step_is_called(self) -> None:
+        trace = Trace()
+        steps = [
+            (run, "stop_for_flat_notes"),
+            (run, "stop_for_unfilled_evidence"),
+            (collect, "advert"),
+            (publish, "tracked_as"),
+            (gate, "drop_reason"),
+            (add, "review"),
+            (add, "pay"),
+            (research, "research_jobs"),
+            (publish, "publish"),
+            (add, "update_state"),
+            (changes, "remember"),
+            (run, "save_verdicts"),
+            (direct, "add_boards"),
+        ]
+        with contextlib.ExitStack() as stack:
+            for target, name in steps:
+                real = getattr(target, name)
+                stack.enter_context(mock.patch.object(target, name, trace.fake(name, effect=real)))
+            for target, name in self.NEVER:
+                stack.enter_context(mock.patch.object(target, name, side_effect=AssertionError(f"{name} was called")))
+            r = self.assess()
+        self.assertEqual(r.outcome, add.ADDED)
+        self.assertEqual([e.removeprefix("call ") for e in trace.events], [name for _, name in steps])
+
+    def test_nothing_slow_runs_while_the_state_lock_is_held(self) -> None:
+        held: list[tuple[str, bool]] = []
+        for target, name in ((add, "review"), (add, "pay"), (collect, "advert"), (research, "light")):
+            real = getattr(target, name)
+
+            def spy(*args: Any, _name: str = name, _real: Any = real, **kwargs: Any) -> Any:
+                held.append((_name, common.holding_lock()))
+                return _real(*args, **kwargs)
+
+            patch = mock.patch.object(target, name, side_effect=spy)
+            patch.start()
+            self.addCleanup(patch.stop)
+        with nothing_slow_under_the_lock() as tried:
+            self.assertEqual(self.assess().outcome, add.ADDED)
+        self.assertEqual(tried, [])
+        self.assertEqual(sorted(held), [("advert", False), ("light", False), ("pay", False), ("review", False)])
+
+    def test_a_role_research_finds_closed_keeps_claudes_reason_in_its_fit_section(self) -> None:
+        self.research["open_to_home"] = "No"
+        self.research["hires_from"] = "the US only"
+        r = self.assess()
+        self.assertEqual(r.outcome, add.ADDED)
+        self.assertIn("**Skills (High):** Strong React match.", self.index_text(r))
+        self.assertIn(
+            "**Added by hand:** A run would have left this out: research found it closed to someone living in "
+            'United Kingdom: "the US only".',
+            self.before_you_apply(r)[0],
+        )
+        self.assertEqual(r.would_drop, [add.CLOSED])
+
+    def test_max_research_per_run_never_stops_an_add_from_being_researched(self) -> None:
+        self.cfg["max_research_per_run"] = 0
+        r = self.assess()
+        self.assertIn("Widgets for all.", (r.index.parent / "Company.md").read_text())  # type: ignore[union-attr]
+
+    def test_a_failed_review_writes_nothing_and_remembers_nothing(self) -> None:
+        self.verdict = {"decision": "error", "reason": "review failed: boom"}
+        r = self.assess()
+        self.assertEqual((r.outcome, r.problem), (add.FAILED, add.REVIEW_FAILED))
+        self.assertFalse(self.cfg["roles_dir"].exists())
+        self.assertEqual(self.seen(), [])
+
+
+class AlwaysPublished(Added):
+    """Whatever a run would have made of it, the role is written, and its Index says why a run would have left it out."""
+
+    def test_an_excluded_advert_is_published_with_claudes_reason_quoted_first(self) -> None:
+        self.verdict |= {"decision": "exclude", "reason": "Needs Go."}
+        r = self.assess()
+        self.assertEqual(r.outcome, add.ADDED)
+        self.assertEqual(
+            self.before_you_apply(r)[0],
+            '- **Added by hand:** A run would have left this out: Claude\'s review excluded it: "Needs Go.".',
+        )
+        self.assertIn('status: "Shortlisted"', self.index_text(r))
+        self.assertIn('source: "by hand"', self.index_text(r))
+        self.assertIn('source: "ashby"', (r.index.parent / "Ad.md").read_text())  # type: ignore[union-attr]
+
+    def test_a_broken_rule_is_named_with_its_setting(self) -> None:
+        self.adverts[BOARD_URL] = board_advert(title="Office Manager")
+        r = self.assess()
+        self.assertEqual((r.outcome, r.would_drop), (add.ADDED, ["title"]))
+        self.assertIn("`job_titles`", self.before_you_apply(r)[0])
+
+    def test_a_fit_below_tracker_min_fit_is_named_with_the_threshold(self) -> None:
+        self.verdict["skills_fit"] = "Low"
+        r = self.assess()
+        self.assertIn("its skills fit, Low, is under `tracker_min_fit` (Medium)", self.before_you_apply(r)[0])
+        self.assertEqual(r.would_drop, [add.BELOW_FIT])
+
+    def test_an_advert_a_run_would_add_says_so(self) -> None:
+        r = self.assess()
+        self.assertEqual(self.before_you_apply(r)[0], "- **Added by hand:** A run would have added it too.")
+        self.assertEqual(r.would_drop, [])
+
+    def test_pasted_text_with_no_location_says_the_location_rules_were_not_checked(self) -> None:
+        self.adverts[PAGE_URL] = pasted_advert()
+        r = self.assess(PAGE_URL, text=TEXT)
+        points = self.before_you_apply(r)
+        self.assertIn("the advert gives no location", points[1])
+        self.assertIn("`watchlist`", points[2])
+        self.assertNotIn("fingerprints.json", [p.name for p in self.state.iterdir()])  # pasted words are no fingerprint
+
+    def test_generate_writes_the_index_at_generate_in_its_one_write(self) -> None:
+        r = self.assess(generate=True)
+        self.assertIn('status: "Generate"', self.index_text(r))
+
+    def test_the_verdict_is_saved_with_by_hand_and_what_a_run_would_have_dropped(self) -> None:
+        self.verdict["decision"] = "exclude"
+        self.assess()
+        saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text())
+        self.assertEqual([(j["by_hand"], j["would_drop"]) for j in saved], [(True, [add.EXCLUDED])])
+
+    def test_the_days_run_note_is_left_as_it_is(self) -> None:
+        note = self.cfg["runs_dir"] / f"{today()}.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("# Job search run\n")
+        self.assess()
+        self.assertEqual([p.name for p in self.cfg["runs_dir"].iterdir()], [note.name])
+        self.assertEqual(note.read_text(), "# Job search run\n")
+
+
+class Duplicates(Added):
+    """An advert the tracker has already writes nothing; one a run only reviewed is assessed again."""
+
+    def tracked_role(self, folder: str = "Roles", advert: str = BOARD_URL, company: str = "Acme") -> Path:
+        index: Path = self.cfg["tracker_dir"] / folder / "Acme, Frontend Engineer" / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(f'---\ncompany: "{company}"\nrole: "Frontend Engineer"\nadvert: "{advert}"\n---\n')
+        return index
+
+    def files_now(self) -> list[Path]:
+        return sorted(p for p in self.root.rglob("*") if p.is_file())
+
+    def test_an_advert_tracked_by_its_address_writes_nothing_and_says_where(self) -> None:
+        index = self.tracked_role()
+        before = self.files_now()
+        r = self.assess()
+        self.assertEqual((r.outcome, r.index, r.archived), (add.TRACKED, index, False))
+        self.assertEqual(self.files_now(), before)
+        self.assertEqual(self.reviewed, [])
+
+    def test_an_advert_tracked_by_the_address_you_gave_counts_as_tracked(self) -> None:
+        self.tracked_role(advert="https://acme.example/jobs/1", company="Other")
+        self.adverts["https://acme.example/jobs/1"] = board_advert()  # the board's own address differs
+        self.assertEqual(self.assess("https://acme.example/jobs/1").outcome, add.TRACKED)
+
+    def test_an_advert_tracked_by_company_and_title_counts_as_tracked(self) -> None:
+        self.tracked_role(advert="https://elsewhere.example/9")
+        self.assertEqual(self.assess().outcome, add.TRACKED)
+
+    def test_an_archived_role_is_tracked_and_the_command_names_restore(self) -> None:
+        self.tracked_role(folder="Archive")
+        code, out, err = self.command(BOARD_URL)
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("tracked\t"))
+        self.assertIn('restore "Acme, Frontend Engineer"', err)
+
+    def test_a_role_added_by_hand_is_dropped_when_a_run_crawls_it(self) -> None:
+        self.assess()
+        crawled = board_advert().job
+        assert crawled is not None
+        passed, dropped = gate.gate([crawled], self.cfg, set(), publish.known_roles(self.cfg))
+        self.assertEqual((passed, dropped), ([], {"already seen": 1}))
+
+    def test_an_advert_a_run_reviewed_and_left_out_is_assessed_again(self) -> None:
+        common.update_state("seen.json", lambda _: [BOARD_URL], [])
+        r = self.assess()
+        self.assertEqual(r.outcome, add.ADDED)
+        self.assertEqual(self.reviewed, [BOARD_URL])
+
+    def test_the_same_address_twice_is_added_then_tracked(self) -> None:
+        code, out, _ = self.command(BOARD_URL, BOARD_URL)
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["added", "tracked"])
+
+    def test_another_process_adding_it_meanwhile_counts_as_tracked(self) -> None:
+        def added_meanwhile(jobs: list[dict[str, Any]], cfg: Any) -> list[dict[str, Any]]:
+            self.tracked_role()
+            return self.review(jobs, cfg)
+
+        with mock.patch.object(add, "review", side_effect=added_meanwhile):
+            r = self.assess()
+        self.assertEqual(r.outcome, add.TRACKED)
+        self.assertEqual(self.seen(), [])
+
+
+class Companies(Added):
+    """A company is added to your list only from a job board rolecrawl reads, and only once."""
+
+    def companies(self) -> list[dict[str, str]]:
+        return list(common.load_state("companies.json", []))
+
+    def test_a_board_is_added_once_for_two_adverts_on_it(self) -> None:
+        self.adverts["https://jobs.ashbyhq.com/acme/3333-4444"] = board_advert(
+            "https://jobs.ashbyhq.com/acme/3333-4444", title="Senior Frontend Engineer"
+        )
+        self.assess()
+        self.assess("https://jobs.ashbyhq.com/acme/3333-4444")
+        self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
+
+    def test_a_careers_page_adds_no_company_and_suggests_watchlist(self) -> None:
+        self.adverts[PAGE_URL] = page_advert()
+        r = self.assess(PAGE_URL)
+        self.assertEqual(self.companies(), [])
+        self.assertTrue(any("`watchlist`" in p for p in self.before_you_apply(r)))
+
+    def test_a_board_advert_never_suggests_watchlist(self) -> None:
+        r = self.assess()
+        self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
+
+
+class DryRun(Added):
+    def test_a_dry_run_calls_no_claude_and_writes_no_note_or_state(self) -> None:
+        code, out, err = self.command("--dry-run", BOARD_URL)
+        self.assertEqual((code, out), (0, f"would add\t{BOARD_URL}\n"))
+        self.assertEqual(self.reviewed, [])
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assertFalse(self.cfg["tracker_dir"].exists())
+        self.assertFalse(self.reviews.exists())
+        self.assertIn("would be added", err)
+
+    def test_a_dry_run_names_the_rule_a_run_would_drop_it_by(self) -> None:
+        self.adverts[BOARD_URL] = board_advert(title="Office Manager")
+        code, _, err = self.command("--dry-run", BOARD_URL)
+        self.assertEqual(code, 0)
+        self.assertIn("a run would have left", err)
+        self.assertIn("(title)", err)
+
+
+class TheCommand(Added):
+    """Results on stdout, one tab-separated line each; messages on stderr; exit codes 0, 1 and 2."""
+
+    def assert_only_result_lines(self, out: str) -> None:
+        for line in out.splitlines():
+            self.assertRegex(line, RESULT_LINE)
+
+    def test_an_added_role_prints_its_index_path_on_stdout_only(self) -> None:
+        code, out, err = self.command(BOARD_URL)
+        self.assertEqual(code, 0)
+        index = self.cfg["roles_dir"] / "Acme, Frontend Engineer - UK" / "Index.md"
+        self.assertEqual(out, f"added\t{index}\n")
+        self.assertNotIn("added\t", err)
+
+    def test_each_reading_failure_gives_its_message_and_exit_code_one(self) -> None:
+        for outcome, problem in add.READ_PROBLEMS.items():
+            with self.subTest(outcome):
+                self.adverts[BOARD_URL] = Advert(outcome)
+                code, out, err = self.command(BOARD_URL)
+                self.assertEqual((code, out), (1, f"failed\t{BOARD_URL}\n"))
+                self.assertIn(problem, err)
+                self.assertIn("1 of 1 adverts could not be added", err)
+                self.assertEqual("--text FILE" in err, outcome != Outcome.BAD_ADDRESS)
+        self.assertEqual(set(add.READ_PROBLEMS), set(Outcome) - {Outcome.FOUND})
+
+    def test_several_addresses_with_one_failing_tries_every_one_then_exits_one(self) -> None:
+        self.adverts["https://bad.example/1"] = Advert(Outcome.NO_POSTING)
+        code, out, err = self.command("https://bad.example/1", BOARD_URL)
+        self.assertEqual(code, 1)
+        self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["failed", "added"])
+        self.assert_only_result_lines(out)
+        self.assertIn("1 of 2 adverts could not be added", err)
+
+    def test_addresses_are_read_from_stdin_skipping_blanks_and_comments(self) -> None:
+        other = "https://jobs.ashbyhq.com/acme/3333-4444"
+        self.adverts[other] = board_advert(other, title="Senior Frontend Engineer")
+        code, out, _ = self.command("-", stdin=f"# my list\n{BOARD_URL}\n\n  {other}  \n")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.splitlines()), 2)
+        self.assert_only_result_lines(out)
+
+    def test_text_from_a_file_reaches_the_reader(self) -> None:
+        pasted = self.root / "advert.txt"
+        pasted.write_text("Frontend Engineer\n\n" + TEXT)
+        with mock.patch.object(collect, "advert", side_effect=lambda url, *_: pasted_advert(url)) as read:
+            code, _, _ = self.command("--text", str(pasted), "--company", "Acme", PAGE_URL)
+        self.assertEqual(code, 0)
+        self.assertEqual(read.call_args.args, (PAGE_URL, "Frontend Engineer\n\n" + TEXT, "Acme"))
+
+    def test_text_from_stdin_reaches_the_reader(self) -> None:
+        with mock.patch.object(collect, "advert", side_effect=lambda url, *_: pasted_advert(url)) as read:
+            code, _, _ = self.command("--text", "-", PAGE_URL, stdin="Frontend Engineer\n" + TEXT)
+        self.assertEqual(code, 0)
+        self.assertEqual(read.call_args.args[1], "Frontend Engineer\n" + TEXT)
+
+    def test_text_with_several_addresses_or_with_stdin_addresses_is_a_usage_mistake(self) -> None:
+        pasted = self.root / "advert.txt"
+        pasted.write_text(TEXT)
+        for argv, stdin in (
+            (("--text", str(pasted), BOARD_URL, PAGE_URL), ""),
+            (("--text", str(pasted), "-"), BOARD_URL),
+            (("--text", "-", "-"), BOARD_URL),
+            (("--company", "Acme", BOARD_URL, PAGE_URL), ""),
+            (("--text", str(self.root / "missing.txt"), BOARD_URL), ""),
+            (("-", "-"), BOARD_URL),
+            (("-",), "\n# nothing\n"),
+            ((), ""),
+        ):
+            with self.subTest(argv):
+                code, out, _ = self.command(*argv, stdin=stdin)
+                self.assertEqual((code, out), (2, ""))
+        self.assertEqual(self.reviewed, [])
+
+    def test_claude_out_of_reach_skips_the_rest_and_remembers_nothing_for_that_advert(self) -> None:
+        second, third = "https://jobs.ashbyhq.com/acme/3333-4444", "https://jobs.ashbyhq.com/acme/5555-6666"
+        self.adverts[second] = board_advert(second, title="Senior Frontend Engineer")
+
+        def review(jobs: list[dict[str, Any]], cfg: Any) -> list[dict[str, Any]]:
+            if jobs[0]["url"] == second:
+                raise llm.UnavailableError("Claude is signed out")
+            return self.review(jobs, cfg)
+
+        with mock.patch.object(add, "review", side_effect=review):
+            code, out, err = self.command(BOARD_URL, second, third)
+        self.assertEqual(code, 1)
+        self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["added", "failed", "skipped"])
+        self.assertTrue(out.splitlines()[2].endswith(third))
+        self.assertIn("Claude is signed out", err)
+        self.assertNotIn(second, self.seen())
+        self.assertIn(BOARD_URL, self.seen())
+
+    def test_a_busy_lock_fails_that_advert_and_carries_on(self) -> None:
+        real = add.already_tracked
+
+        def busy_first(cfg: Any, j: dict[str, Any], given: str, dry_run: bool) -> Any:
+            if given == "https://busy.example/1":
+                raise StateBusyError("Another rolecrawl process held the lock. Try again in a minute.")
+            return real(cfg, j, given, dry_run)
+
+        self.adverts["https://busy.example/1"] = page_advert("https://busy.example/1", title="Web Engineer")
+        with mock.patch.object(add, "already_tracked", side_effect=busy_first):
+            code, out, err = self.command("https://busy.example/1", BOARD_URL)
+        self.assertEqual(code, 1)
+        self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["failed", "added"])
+        self.assertIn("Try again in a minute", err)
+
+    def test_a_stop_before_work_prints_no_result_line(self) -> None:
+        with mock.patch.object(run, "stop_for_flat_notes", side_effect=SystemExit("old layout")):
+            code, out, err = self.command(BOARD_URL)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("old layout", err)

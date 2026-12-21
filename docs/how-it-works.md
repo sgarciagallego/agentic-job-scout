@@ -143,6 +143,22 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 - Each role's **Application** note is brought up to date with the documents saved for it.
 - The **run note** is written, **calibration** is updated, and a **desktop notification** is sent.
 
+## Adverts you add by hand
+
+`./rolecrawl add <url>` takes one advert through the same stages as a run, in this order ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md)):
+
+1. **Read the advert.** A site in the never-read list (LinkedIn, Indeed, Glassdoor, Levels.fyi) is never fetched. With `--text`, nothing is fetched at all. On a job board rolecrawl reads, its board is read through the board's own reader, and the advert picked out. Anywhere else, the page itself is read for schema.org `JobPosting` markup. Every fetch follows robots.txt and reads only public addresses.
+2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `tracked`, and nothing is written. It is matched by its address, the address you typed, or its company and title. An advert a run reviewed and left out is assessed again.
+3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, as missing information is never a reason to drop.
+4. **Claude's review, the pay and light research,** as for any role. The pay is always found, even for a role a run would leave out.
+5. **Publish.** The role's folder is written once, at Shortlisted, or at Generate with `--generate`. Its `source` is `by hand`.
+
+The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. It names the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It also names research finding it closed to where you live. Each reason names its setting. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
+
+After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. A company is added to your `companies.json` only when the advert is on a job board rolecrawl reads, so later runs read that board. Otherwise the role's note suggests adding its careers page to `watchlist`.
+
+An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. On the `api` backend, `monthly_budget` still applies to every call. The calibration report counts hand-added roles in their own section, "Roles you added by hand", and leaves them out of the rest.
+
 ## Role folders
 
 Each role is a folder of four notes, each with one job: `Index`, `Ad`, `Company` and `Application` ([Role notes](reference.md#role-notes) lists what each holds). Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing, so you always know where to look.

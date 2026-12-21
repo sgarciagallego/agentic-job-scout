@@ -12,6 +12,9 @@ Run every day by run.py. It answers four questions:
    against Rejected, by skills fit. Roles still waiting are left out, not counted as failures.
 4. What keeps ruling roles out? The gaps Claude names most often across every excluded
    advert: a list of things worth learning, or of rules worth checking.
+5. Roles you added by hand (`./rolecrawl add`): how many, and which rules a run would have left
+   them out by. A rule that keeps coming up there may be too strict for you. These roles are left
+   out of questions 1, 2 and 4, so your own picks never count as the pipeline's or as Claude's.
 
 Rates are only shown from 5 roles up: "2 of 3" is an anecdote, not a rate. Nothing here
 changes a rule by itself; it tells you which rule to look at.
@@ -23,10 +26,12 @@ import collections
 import json
 import re
 import sys
+from typing import Any
 
 from . import files, roles, settings, ui
 from .common import REVIEWS, Config, config, today
 from .liveness import frontmatter
+from .publish import BY_HAND
 from .verify_claims import TOOLS
 
 # data/gap-labels.toml: what else counts as a gap, as word lists, and tools counted as one.
@@ -51,7 +56,7 @@ def report(cfg: Config) -> str:
             {k: frontmatter(t, k) for k in ("status", "skills", "confidence", "source", "why_not")}
             | {"name": roles.name_of(p)}
         )
-    piped = [n for n in notes if n["source"]]  # added by the pipeline, not by hand
+    piped = [n for n in notes if n["source"] and n["source"] != BY_HAND]  # added by the pipeline, not by hand
     lines = [
         f"# Pipeline calibration, {today()}",
         "",
@@ -85,7 +90,7 @@ def report(cfg: Config) -> str:
     lines += [""]
 
     # 2. cut-off
-    medium = [n for n in notes if n["skills"] == "Medium" and n["source"]]
+    medium = [n for n in piped if n["skills"] == "Medium"]
     passed_on = [n for n in medium if n["status"] == "Not applying"]
     lines += ["## Is letting Medium fits through right?", ""]
     if len(medium) >= 5 and len(passed_on) > len(medium) / 2:
@@ -116,35 +121,60 @@ def report(cfg: Config) -> str:
         lines += ["- No applications yet. This fills in once roles reach Applied."]
     lines += [""]
 
-    # 4. blockers
+    # 4. blockers, and 5. your own picks, from the verdicts
+    verdicts = [j for f in sorted(REVIEWS.glob("*_reviewed.json")) for j in json.loads(f.read_text())]
+    lines += blockers([j for j in verdicts if not j.get("by_hand")])
+    lines += added_by_hand(notes, [j for j in verdicts if j.get("by_hand")])
+    return "\n".join(lines) + "\n"
+
+
+def blockers(verdicts: list[dict[str, Any]]) -> list[str]:
+    """The section on what keeps ruling roles out: the gaps Claude names most across the adverts it excluded.
+
+    Roles you added by hand are left out by the caller, so your own picks never count as Claude's exclusions.
+    """
     gaps: collections.Counter[str] = collections.Counter()
     excluded = 0
-    for f in sorted(REVIEWS.glob("*_reviewed.json")):
-        for j in json.loads(f.read_text()):
-            v = j.get("verdict", {})
-            if v.get("decision") != "exclude":
-                continue
-            excluded += 1
-            g = v.get("gaps", "") + " " + v.get("reason", "")
-            found = {tool for tool in TOOLS if re.search(r"(?<![\w.])" + re.escape(tool) + r"(?![\w])", g)}
-            found -= {
-                a for a in found for b in found if a != b and b.startswith(a + " ")
-            }  # "React" inside "React Native"
-            found = {SAME_TOOL.get(t, t) for t in found}
-            found |= {label for label, pattern in GAP_LABELS.items() if pattern.search(g)}
-            gaps.update(found)
-    lines += [
+    for j in verdicts:
+        v = j.get("verdict", {})
+        if v.get("decision") != "exclude":
+            continue
+        excluded += 1
+        g = v.get("gaps", "") + " " + v.get("reason", "")
+        found = {tool for tool in TOOLS if re.search(r"(?<![\w.])" + re.escape(tool) + r"(?![\w])", g)}
+        found -= {a for a in found for b in found if a != b and b.startswith(a + " ")}  # "React" inside "React Native"
+        found = {SAME_TOOL.get(t, t) for t in found}
+        found |= {label for label, pattern in GAP_LABELS.items() if pattern.search(g)}
+        gaps.update(found)
+    lines = [
         "## What keeps ruling roles out?",
         "",
         f"Across {excluded} adverts Claude excluded, these gaps came up most:",
         "",
     ]
     lines += [f"- {g}: {c}" for g, c in gaps.most_common(15)] or ["- No exclusions yet."]
-    lines += [
+    return [
+        *lines,
         "",
         "A skill near the top that you'd like to learn is worth adding to `Profile/Evidence.md` once you have proof of it.",
+        "",
     ]
-    return "\n".join(lines) + "\n"
+
+
+def added_by_hand(notes: list[dict[str, str]], verdicts: list[dict[str, Any]]) -> list[str]:
+    """The section on roles you added by hand: how many, and the rules a run would have left them out by."""
+    yours = sum(n["source"] == BY_HAND for n in notes)
+    rules = collections.Counter(rule for j in verdicts for rule in j.get("would_drop") or [])
+    left_out = sum(bool(j.get("would_drop")) for j in verdicts)
+    lines = ["## Roles you added by hand", ""]
+    if not yours and not verdicts:
+        return [*lines, "- None yet. Roles you add with the add command show here."]
+    lines += [
+        f"- {yours} {'role' if yours == 1 else 'roles'} in the tracker you added yourself.",
+        f"- A run would have left out {left_out} of the {len(verdicts)} you added, for these reasons:",
+    ]
+    lines += [f"  - {rule}: {count}" for rule, count in rules.most_common(10)] or ["  - None."]
+    return [*lines, "", "A rule that keeps coming up here may be too strict for you: check its setting."]
 
 
 def own_sections(old: str, report: str) -> str:

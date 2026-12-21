@@ -860,12 +860,12 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         return
     ui.heading("Tracker views")
     ui.say(
-        f"{base.name} differs from the views this version writes, such as the Assess column for adding an "
+        f"{base.name} differs from the views this version writes, such as the To add column for adding an "
         "advert from the board. That is either from an older version, or an edit of your own."
     )
     ui.hint(
         f"Rewriting it keeps a copy of it, the CSS snippet and .obsidian/types.json in {ui.short(common.BACKUPS)} "
-        "first. It also makes generate a checkbox property, in every note of the vault."
+        "first. It also makes draft_when_added a checkbox property, in every note of the vault."
     )
     if d or not yes("Rewrite the tracker views?", d, default=True):
         ui.hint(f"Left as it is. {files.program()} tracker rewrites them whenever you are ready.")

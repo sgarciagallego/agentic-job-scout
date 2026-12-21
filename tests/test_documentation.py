@@ -396,13 +396,17 @@ class OneNameForEachAction(unittest.TestCase):
                 self.assertIn(option.strip("-").lower(), label.lower().split())
                 self.assertIn(f"note.{field}", tracker.CARD)  # shown on the card, so Obsidian gives a new card the key
 
-    def test_an_option_named_after_a_column_matches_it(self) -> None:
-        from rolecrawl import add, tracker
+    def test_an_option_that_starts_work_uses_the_verb_of_that_work_s_command_and_statuses(self) -> None:
+        # --draft adds a role at Generate, the column whose cards are drafted. Generate is the one name that says
+        # otherwise, and it becomes To draft in the next major release (decision 0009). Until then the option is
+        # held to the verb that the command, `draft`, and the statuses Drafting and Draft failed already use.
+        from rolecrawl import add, cli, tracker
 
-        for option in add.BOARD_FIELDS:
-            word = option.strip("-").capitalize()
-            if word in tracker.STATUSES:
-                self.assertIn(word, tracker.COLUMN_NAMES[f"note.{add.BOARD_FIELDS[option]}"])
+        for option in [o for o in add.BOARD_FIELDS if o.startswith("--")]:
+            verb = option.strip("-")
+            with self.subTest(option=option):
+                self.assertIn(verb, cli.COMMANDS)
+                self.assertTrue(any(s.lower().startswith(verb) for s in tracker.STATUSES), tracker.STATUSES)
 
     def test_reference_maps_every_option_and_card_field_between_the_two_routes(self) -> None:
         from rolecrawl import add, tracker
@@ -413,6 +417,68 @@ class OneNameForEachAction(unittest.TestCase):
         for field in add.BOARD_FIELDS.values():
             self.assertIn(f'"{tracker.COLUMN_NAMES[f"note.{field}"]}"', table)
             self.assertIn(f"(`{field}`)", table)
+
+
+# Names retired before they were released (decision 0009, accepted on 2026-12-21), each as a pattern. Decision
+# notes keep them in their own history; nothing a user reads, and no string in the code, may bring one back.
+RETIRED = {
+    "Assess, Assessing, Assess failed": r"\bAssess(ing| failed)?\b",
+    "assess_problem": r"\bassess_problem\b",
+    "--generate": r"--generate\b(?!-hashes)",
+    "the generate property": r"\bnote\.generate\b|\(`generate`\)|\bgenerate:",
+    "Generate when added": r"Generate when added",
+    "Draft when assessed": r"Draft when assessed",
+    "Advert address": r"Advert address",
+    "stub card": r"(?i)\bstub cards?\b",
+    "the result word tracked": r"`tracked`|\btracked\\t",
+}
+
+
+def code_strings(path: Path) -> list[str]:
+    """Every string literal in a module, docstrings included, but none of its comments."""
+    import ast
+
+    return [
+        n.value
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    ]
+
+
+class RetiredNames(unittest.TestCase):
+    """A name retired before release never comes back in the docs or in what the code says."""
+
+    def test_no_retired_name_is_in_a_page_or_a_message(self) -> None:
+        places = {
+            str(p.relative_to(ROOT)): p.read_text(encoding="utf-8")
+            for p in written_pages()
+            if "decisions" not in p.parts
+        }
+        for module in sorted((ROOT / "src" / "rolecrawl").rglob("*.py")):
+            places[str(module.relative_to(ROOT))] = "\n".join(code_strings(module))
+        css = files.find("templates/job-tracker.css")
+        places["templates/job-tracker.css"] = css.read_text(encoding="utf-8")
+        for name, pattern in RETIRED.items():
+            hits = [where for where, text in places.items() if re.search(pattern, text)]
+            with self.subTest(name=name):
+                self.assertEqual(hits, [])
+
+    def test_the_check_finds_a_retired_name_and_spares_the_new_ones(self) -> None:
+        for name, sample in (
+            ("Assess, Assessing, Assess failed", "Move the card back to Assess."),
+            ("--generate", "rolecrawl add --generate <link>"),
+            ("stub card", "A Stub card in Roles/"),
+            ("the result word tracked", "`tracked` means the tracker has it"),
+        ):
+            self.assertRegex(sample, RETIRED[name])
+        for text in (
+            "To add, Adding, Add failed",
+            "--draft",
+            "draft_when_added: true",
+            "`already tracked`",
+            "a card you add",
+        ):
+            self.assertFalse(any(re.search(p, text) for p in RETIRED.values()), text)
 
 
 def configuration_keys() -> set[str]:

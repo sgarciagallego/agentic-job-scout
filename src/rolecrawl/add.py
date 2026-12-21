@@ -2,13 +2,13 @@
 
 Usage:
   ./rolecrawl add <link> [<link> ...]   add each advert as a role under Shortlisted
-  ./rolecrawl add --generate <link>     add it at Generate, so the watcher drafts it
+  ./rolecrawl add --draft <link>        add it at Generate, the column for drafting, so the watcher drafts it
   ./rolecrawl add --text FILE <link>    use the advert's text from FILE when the page cannot be read
   ./rolecrawl add --dry-run <link>      fetch it and apply the rules only: nothing sent to Claude or written
   ./rolecrawl add -                     read the links from stdin, one a line
 
 A hand-added advert is always published, even where a run would have left it out: its Index note
-says which rule or threshold it would have failed, naming the setting behind it. `assess` does the
+says which rule or threshold it would have failed, naming the setting behind it. `add_advert` does the
 work for one advert, for this command and for the watcher (decision 0008, section 4).
 
 stdout carries one result line per link, tab-separated: the outcome, then the Index note's path
@@ -32,12 +32,12 @@ from .review import review
 
 log = logging.getLogger(__name__)
 
-ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = "added", "tracked", "would add", "failed", "skipped"
+ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = "added", "already tracked", "would add", "failed", "skipped"
 LINK = "LINK"  # how --help names an advert's link: the card's "Advert link", the role's `advert`
 
 # One name for each action (owner's decision, 2026-12-21). Each option here that the board does with a card's
 # field, by the property behind it: the option's word is in that field's label, and a test holds it so.
-BOARD_FIELDS = {LINK: "advert", "--generate": "generate"}
+BOARD_FIELDS = {LINK: "advert", "--draft": "draft_when_added"}
 # The options the board does another way, or not at all: a test checks every option is in one of the two.
 BOARD_OTHERWISE = {"--company": "the card's title", "--text": "the card's body", "--dry-run": ""}
 
@@ -72,7 +72,7 @@ EXCLUDED, BELOW_FIT, CLOSED = "excluded by the review", "skills fit under tracke
 
 @dataclass
 class Result:
-    """How assessing one advert ended.
+    """How adding one advert ended.
 
     `outcome` is ADDED, TRACKED, WOULD_ADD or FAILED. `index` is the role's Index note when it was added
     or was already tracked. `problem` says why it failed, in fixed words that quote nothing. `read` is how
@@ -88,8 +88,8 @@ class Result:
     archived: bool = False
 
 
-def assess(
-    cfg: Config, url: str, text: str = "", company: str = "", generate: bool = False, dry_run: bool = False
+def add_advert(
+    cfg: Config, url: str, text: str = "", company: str = "", draft: bool = False, dry_run: bool = False
 ) -> Result:
     """Fetch one advert, run the stages for it and publish it as a role, whatever a run would have made of it.
 
@@ -120,7 +120,7 @@ def assess(
     research_it(j, cfg)
     j["off_board"] = found.board is None  # the address is on no board rolecrawl reads: the note suggests watchlist
     with locked():
-        index = publish.publish(j, cfg, "Generate" if generate else "Shortlisted", (given,))
+        index = publish.publish(j, cfg, "Generate" if draft else "Shortlisted", (given,))
         if index is None:  # another process added it since the check above
             return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found.outcome)
         remember(j, given, found)
@@ -223,20 +223,24 @@ def remember(j: Job, given: str, found: collect.Advert) -> None:
 
 
 def options() -> tuple[list[str], str, str, bool, bool]:
-    """The links, the pasted text, the company, --generate and --dry-run, from the command line."""
+    """The links, the pasted text, the company, --draft and --dry-run, from the command line."""
     me = files.program()
     ap = ui.parser(
         "Add adverts you found yourself: each is reviewed, priced, researched and added to the tracker.",
         [
             f"{me} add https://jobs.example.com/acme/123",
-            f"{me} add --generate https://jobs.example.com/acme/123",
+            f"{me} add --draft https://jobs.example.com/acme/123",
             f"wl-paste | {me} add --text - https://jobs.example.com/acme/123",
             f"{me} add - < adverts.txt          # one link a line",
             f"{me} add --dry-run https://jobs.example.com/acme/123",
         ],
     )
     ap.add_argument("urls", nargs="+", metavar=LINK, help="an advert's link; - reads links from stdin")
-    ap.add_argument("--generate", action="store_true", help="add each role at Generate, so the watcher drafts it")
+    ap.add_argument(
+        "--draft",
+        action="store_true",
+        help="draft each role once it is added: it is added at Generate, the column whose cards the watcher drafts",
+    )
     ap.add_argument("--text", metavar="FILE", help="the advert's text, from FILE or from stdin with -, for one link")
     ap.add_argument(
         "--company", metavar="NAME", help="the company's name, where the page does not give it, for one link"
@@ -259,7 +263,7 @@ def options() -> tuple[list[str], str, str, bool, bool]:
         ap.error(f"--text {args.text}: no file there, or it cannot be read")
     elif len(text) > MAX_BODY:
         ap.error(f"--text {args.text}: the text is over {MAX_BODY >> 20} MB")
-    return urls, text or "", args.company or "", args.generate, args.dry_run
+    return urls, text or "", args.company or "", args.draft, args.dry_run
 
 
 def addresses(given: list[str]) -> list[str]:
@@ -307,21 +311,21 @@ def tell(url: str, r: Result) -> None:
 
 
 def board_hint(cfg: Config) -> None:
-    """On stderr, while your board has no Assess column: how to add one, so adverts can be added from the board too."""
+    """On stderr, while your board has no To add column: how to add one, so adverts can be added from the board too."""
     base = cfg["tracker_dir"] / tracker.BASE
     try:
         text = base.read_text() if base.is_file() else None
     except (OSError, ValueError):
         return
-    if text is not None and not re.search(rf'^\s*- "{roles.ASSESS}"$', text, re.M):
+    if text is not None and not re.search(rf'^\s*- "{roles.TO_ADD}"$', text, re.M):
         log.info(
-            "Your board has no Assess column yet. %s tracker adds it, so you can add adverts from the board too.",
+            "Your board has no To add column yet. %s tracker adds it, so you can add adverts from the board too.",
             files.program(),
         )
 
 
 def main() -> None:
-    urls, text, company, generate, dry_run = options()
+    urls, text, company, draft, dry_run = options()
     setup_logging()
     cfg = config()
     board_hint(cfg)
@@ -331,7 +335,7 @@ def main() -> None:
     failed = 0
     for n, url in enumerate(urls):
         try:
-            r = assess(cfg, url, text, company, generate, dry_run)
+            r = add_advert(cfg, url, text, company, draft, dry_run)
         except llm.UnavailableError as e:
             result_line(FAILED, url)
             for rest in urls[n + 1 :]:

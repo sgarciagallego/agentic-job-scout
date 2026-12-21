@@ -40,7 +40,7 @@ if __name__ == "__main__":
 
 
 class StubsBesideRoleFolders(unittest.TestCase):
-    """A stub card sits in Roles/ beside the role folders, and no command takes it for an old one-file role note."""
+    """A card you add sits in Roles/ beside the role folders, and no command takes it for an old one-file role note."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -129,8 +129,8 @@ class StubsBesideRoleFolders(unittest.TestCase):
 
     def test_a_stub_s_body_is_everything_after_its_properties(self) -> None:
         self.assertEqual(
-            roles.stub_body("---\nstatus: Assess\nadvert:\n---\n\nSenior engineer\n\n---\nMore\n"),
+            roles.stub_body("---\nstatus: To add\nadvert:\n---\n\nSenior engineer\n\n---\nMore\n"),
             "Senior engineer\n\n---\nMore",
         )
-        self.assertEqual(roles.stub_body("---\nstatus: Assess\nadvert:\n---\n"), "")
-        self.assertEqual(roles.stub_body("---\nstatus: Assess\n"), "")
+        self.assertEqual(roles.stub_body("---\nstatus: To add\nadvert:\n---\n"), "")
+        self.assertEqual(roles.stub_body("---\nstatus: To add\n"), "")

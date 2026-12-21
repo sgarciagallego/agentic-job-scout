@@ -147,7 +147,7 @@ def flat_notes(cfg: Config) -> list[Path]:
     """Role notes still in the older one-file layout, which the pipeline no longer reads.
 
     Only notes with company and role properties count, so a folder note or README in Roles/
-    doesn't stop every run or get migrated as a role. A stub card never counts (is_role_note).
+    doesn't stop every run or get migrated as a role. A card you add never counts (is_role_note).
     """
     if not cfg["roles_dir"].is_dir():
         return []
@@ -157,7 +157,7 @@ def flat_notes(cfg: Config) -> list[Path]:
 def is_role_note(text: str) -> bool:
     """Whether a note's frontmatter has the company and role properties every role note has.
 
-    A stub card is never one, even when a view of yours gives it company and role keys.
+    A card you add is never one, even when a view of yours gives it company and role keys.
     """
     if not text.startswith("---\n") or is_stub(text):
         return False
@@ -165,24 +165,24 @@ def is_role_note(text: str) -> bool:
     return bool(re.search(r"^company:", head, re.M) and re.search(r"^role:", head, re.M))
 
 
-# ---------- stub cards: an advert you add from the board (decision 0008, section 1) ----------
+# ---------- cards you add: an advert you add from the board (decision 0008, section 1) ----------
 
-ASSESS, ASSESSING, ASSESS_FAILED, ADDED = "Assess", "Assessing", "Assess failed", "Added"
-STUB_STATUSES = (ASSESS, ASSESSING, ASSESS_FAILED, ADDED)
+TO_ADD, ADDING, ADD_FAILED, ADDED = "To add", "Adding", "Add failed", "Added"
+STUB_STATUSES = (TO_ADD, ADDING, ADD_FAILED, ADDED)
 # What a stub holds besides its status: the address and the checkbox you fill in, and what the watcher writes.
-STUB_PROPERTIES = ("advert", "generate", "assess_problem", "added")
+STUB_PROPERTIES = ("advert", "draft_when_added", "why_failed", "added")
 UNTITLED = re.compile(r"Untitled(?: \d+)?")  # the names Obsidian gives a new note before you type a title
 
 
 def is_stub(text: str) -> bool:
-    """Whether a note is a stub card: one whose status is Assess, Assessing, Assess failed or Added."""
+    """Whether a note is a card you add: one whose status is To add, Adding, Add failed or Added."""
     from .liveness import frontmatter  # here: liveness imports this module
 
     return text.startswith("---\n") and frontmatter(text, "status") in STUB_STATUSES
 
 
 def stubs(cfg: Config) -> list[Path]:
-    """Every stub card: a note directly in Roles/, beside the role folders, at one of STUB_STATUSES."""
+    """Every card you add: a note directly in Roles/, beside the role folders, at one of STUB_STATUSES."""
     if not cfg["roles_dir"].is_dir():
         return []
     out = []

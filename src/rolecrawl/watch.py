@@ -2,18 +2,18 @@
 """Watch the board and act when you move a card.
 
 Usage:
-  ./rolecrawl watch           react to cards moved to Generate or Not applying, until stopped
+  ./rolecrawl watch           react to cards added to To add or moved to Generate or Not applying, until stopped
   ./rolecrawl watch --runs    also start the daily run at run_times, for a machine with no systemd timer
   ./rolecrawl watch --once    look once, wait for the work that starts, and stop
 
 Dragging a card to another column in Obsidian rewrites the `status` property of that role's
 Index note. This reads every Index note's status every couple of seconds and acts on two of them:
 
-- Assess: a stub card you made with the plus on that column, a note directly in Roles/ with the
-  advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Assessing
-  and add.assess fetches, reviews, prices and researches the advert, one at a time. The stub then
-  moves to Added, with a link to the new role, or to Assess failed with the reason in
-  `assess_problem`. It stays where it is, and leaves the board (decision 0008, section 1).
+- To add: a card you add with the plus on that column, a note directly in Roles/ with the
+  advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Adding
+  and add.add_advert fetches, reviews, prices and researches the advert, one at a time. The stub then
+  moves to Added, with a link to the new role, or to Add failed with the reason in
+  `why_failed`. It stays where it is, and leaves the board (decision 0008, section 1).
 
 - Generate: the card moves to Drafting, the CV and cover letter are drafted and checked
   (draft.py), and it moves to Ready to apply, or to Draft failed with the reason in the role's
@@ -64,21 +64,21 @@ STATUS_EVERY = (
     10 * 60
 )  # how often Status.md's Watcher line is refreshed while nothing else changes  # how long to hold new drafts after Claude couldn't be reached, before trying one again
 GENERATE, DRAFTING, NOT_APPLYING = "Generate", "Drafting", "Not applying"
-# A stub card unchanged this long, by the watcher's own clock, is one you have finished typing into. Measured
+# A card you add unchanged this long, by the watcher's own clock, is one you have finished typing into. Measured
 # from when the watcher first saw it as it is now, as Obsidian keeps a file's modification time when it renames it.
 STUB_SETTLE = 30.0
-ASSESS, ASSESSING, ASSESS_FAILED, ADDED = roles.ASSESS, roles.ASSESSING, roles.ASSESS_FAILED, roles.ADDED
+TO_ADD, ADDING, ADD_FAILED, ADDED = roles.TO_ADD, roles.ADDING, roles.ADD_FAILED, roles.ADDED
 
-# What a stub's assess_problem says, in fixed words that quote nothing from the advert or from Claude.
+# What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
 NO_ADDRESS = "Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
 UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details."
-PASTE = " Paste the advert's text below the properties, then move the card back to Assess."
+PASTE = " Paste the advert's text below the properties, then move the card back to To add."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
 # meets the lock. So a card that meets it this many times in a row fails (owner's decision, 2026-12-21).
 BUSY_LIMIT = 3
 BUSY_TOO_LONG = (
     "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
-    "has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to Assess."
+    "has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to To add."
 )
 
 
@@ -109,10 +109,10 @@ class Watcher:
         self.waiting = ""  # why drafting is paused, for the status note
         self.shown: tuple[tuple[str, ...], str] | None = None  # what Status.md last said
         self.shown_at = 0.0
-        # Stub cards are assessed one at a time, in a pool of their own, so drafting and the run never wait on them.
-        self.assess_pool = ThreadPoolExecutor(1, thread_name_prefix="assess")
-        self.assessing: tuple[Path, Future[Assessed]] | None = None
-        self.assess_paused_until = 0.0  # no stub is assessed before this time: a check before work stopped
+        # Cards you add are added one at a time, in a pool of their own, so drafting and the run never wait on them.
+        self.add_pool = ThreadPoolExecutor(1, thread_name_prefix="add")
+        self.adding: tuple[Path, Future[AddEnded]] | None = None
+        self.add_paused_until = 0.0  # no stub is added before this time: a check before work stopped
         # Each stub as last seen (modification time, size and text), with when it was first seen so, by self.clock.
         self.stub_seen: dict[Path, tuple[tuple[int, int, str], float]] = {}
         # How many times in a row each stub met a busy lock. Kept in memory only: a restart starts it at zero,
@@ -121,7 +121,7 @@ class Watcher:
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
 
     def recover(self) -> None:
-        """Put back in the queue any role left in Drafting, and any stub left in Assessing, by a stopped watcher."""
+        """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher."""
         for index in roles.index_notes(self.cfg):
             try:
                 if frontmatter(index.read_text(), "status") == DRAFTING and draft.set_status(index, GENERATE, DRAFTING):
@@ -130,8 +130,8 @@ class Watcher:
                 continue  # look() reports a note that can't be read
         for stub in roles.stubs(self.cfg):
             try:
-                if frontmatter(stub.read_text(), "status") == ASSESSING and draft.set_status(stub, ASSESS, ASSESSING):
-                    log.info("%s was left in Assessing; queued again", stub.name)
+                if frontmatter(stub.read_text(), "status") == ADDING and draft.set_status(stub, TO_ADD, ADDING):
+                    log.info("%s was left in Adding; queued again", stub.name)
             except (OSError, ValueError):
                 continue
 
@@ -162,7 +162,7 @@ class Watcher:
                     )
         self.stub_cards()
         self.finished()
-        self.finished_assessing()
+        self.finished_adding()
         if self.runs:
             self.daily_run()
         self.show()
@@ -233,21 +233,21 @@ class Watcher:
                 notify.send(self.cfg, "rolecrawl: a draft needs you", f"{name}: {failed(out)}.")
 
     def wait_for_claude(self, why: str) -> None:
-        """Hold new drafts and assessments for PAUSE: Claude is out of reach. Said once, not once a card."""
+        """Hold new drafts and new adds for PAUSE: Claude is out of reach. Said once, not once a card."""
         if time.time() >= self.paused_until:  # the first card to hit it
-            log.warning("drafting and assessing paused for %d minutes: %s", PAUSE // 60, why)
+            log.warning("drafting and adding paused for %d minutes: %s", PAUSE // 60, why)
             notify.send(
                 self.cfg,
-                "rolecrawl: drafting is waiting",
-                f"{why} Cards in Generate and Assess stay there and are handled once that's fixed.",
+                "rolecrawl: drafting and adding are waiting",
+                f"{why} Cards in Generate and To add stay there and are handled once that's fixed.",
             )
         self.paused_until = time.time() + PAUSE
         self.waiting = why
 
-    # ---------- stub cards ----------
+    # ---------- cards you add ----------
 
     def stub_cards(self) -> None:
-        """Act on each stub card that has settled: assess it, fail it for want of a link, or put it back.
+        """Act on each card you add that has settled: add it, fail it for want of a link, or put it back.
 
         Each stub is handled on its own, so one that cannot be read never stops the others.
         """
@@ -261,11 +261,11 @@ class Watcher:
             except Exception:
                 if stub.name not in self.unreadable:
                     self.unreadable.add(stub.name)
-                    log.exception("cannot act on the stub card %s", stub.name)
+                    log.exception("cannot act on %s, a card you added", stub.name)
         self.stub_seen = seen
 
     def stub_card(self, stub: Path, seen: dict[Path, tuple[tuple[int, int, str], float]]) -> None:
-        """Act on one stub card once it has been unchanged for long enough, by the watcher's own clock."""
+        """Act on one card you add once it has been unchanged for long enough, by the watcher's own clock."""
         st, text = stub.stat(), stub.read_text()
         now_is = (st.st_mtime_ns, st.st_size, text)
         before = self.stub_seen.get(stub)
@@ -273,79 +273,81 @@ class Watcher:
         seen[stub] = (now_is, since)
         still = self.clock() - since
         status = frontmatter(text, "status")
-        if status == ASSESSING and self.assessing is None and still >= SETTLE:
-            # Nothing is being assessed, so this was left by a stop, or renamed while it was assessed.
-            if draft.set_status(stub, ASSESS, only_from=ASSESSING):
-                log.info("%s was left in Assessing; queued again", stub.name)
-        elif status == ASSESS and still >= STUB_SETTLE:
-            self.start_assessing(stub, text)
+        if status == ADDING and self.adding is None and still >= SETTLE:
+            # Nothing is being added, so this was left by a stop, or renamed while it was added.
+            if draft.set_status(stub, TO_ADD, only_from=ADDING):
+                log.info("%s was left in Adding; queued again", stub.name)
+        elif status == TO_ADD and still >= STUB_SETTLE:
+            self.start_adding(stub, text)
 
-    def start_assessing(self, stub: Path, text: str) -> None:
-        """Move a settled stub to Assessing and assess it, or to Assess failed when it gives no link.
+    def start_adding(self, stub: Path, text: str) -> None:
+        """Move a settled stub to Adding and add it, or to Add failed when it gives no link.
 
-        It waits while another stub is assessed, while Claude is out of reach, and while a check before
+        It waits while another stub is added, while Claude is out of reach, and while a check before
         work stops, which it says once in an alert.
         """
         advert = frontmatter(text, "advert").strip().strip("'").strip()
         if not advert:
-            if draft.set_status(stub, ASSESS_FAILED, only_from=ASSESS, fields={"assess_problem": NO_ADDRESS}):
+            if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={"why_failed": NO_ADDRESS}):
                 self.tell_failed(stub, NO_ADDRESS)
             return
-        if self.assessing is not None or time.time() < max(self.paused_until, self.assess_paused_until):
+        if self.adding is not None or time.time() < max(self.paused_until, self.add_paused_until):
             return
         try:
             run.stop_for_flat_notes(self.cfg)
             run.stop_for_unfilled_evidence(self.cfg)
         except SystemExit as e:
-            self.wait_to_assess(str(e.code))
+            self.wait_to_add(str(e.code))
             return
-        clear = {"assess_problem": ""} if frontmatter(text, "assess_problem") else {}
-        if not draft.set_status(stub, ASSESSING, only_from=ASSESS, fields=clear):
+        clear = {"why_failed": ""} if frontmatter(text, "why_failed") else {}
+        if not draft.set_status(stub, ADDING, only_from=TO_ADD, fields=clear):
             return
-        card = Card(advert, roles.stub_body(text), roles.stub_company(stub), frontmatter(text, "generate") == "true")
-        log.info("assessing %s", stub.name)
-        self.assessing = (stub, self.assess_pool.submit(assess_stub, self.cfg, stub, card, self.busy.get(stub, 0)))
+        card = Card(
+            advert, roles.stub_body(text), roles.stub_company(stub), frontmatter(text, "draft_when_added") == "true"
+        )
+        log.info("adding %s", stub.name)
+        self.adding = (stub, self.add_pool.submit(add_card, self.cfg, stub, card, self.busy.get(stub, 0)))
 
-    def wait_to_assess(self, why: str) -> None:
-        """Hold assessing for PAUSE, as a check before work stopped it. Said once in an alert, not once a look."""
-        if time.time() >= self.assess_paused_until:
-            log.warning("assessing paused for %d minutes: %s", PAUSE // 60, why)
+    def wait_to_add(self, why: str) -> None:
+        """Hold adding for PAUSE, as a check before work stopped it. Said once in an alert, not once a look."""
+        if time.time() >= self.add_paused_until:
+            log.warning("adding paused for %d minutes: %s", PAUSE // 60, why)
             notify.send(
                 self.cfg,
-                "rolecrawl: assessing is waiting",
-                f"{why} Cards in Assess stay there and are assessed once that is fixed.",
+                "rolecrawl: adding is waiting",
+                f"{why} Cards in To add stay there and are added once that is fixed.",
             )
-        self.assess_paused_until = time.time() + PAUSE
+        self.add_paused_until = time.time() + PAUSE
 
     def tell_failed(self, stub: Path, problem: str) -> None:
-        """One alert for a stub that went to Assess failed, naming the stub and the fixed reason, never the advert."""
-        log.warning("%s could not be assessed: %s", stub.name, problem)
-        notify.send(self.cfg, "rolecrawl: an advert could not be assessed", f"{stub.stem}: {problem}")
+        """One alert for a stub that went to Add failed, naming the stub and the fixed reason, never the advert."""
+        log.warning("%s could not be added: %s", stub.name, problem)
+        notify.send(self.cfg, "rolecrawl: an advert could not be added", f"{stub.stem}: {problem}")
 
-    def finished_assessing(self) -> None:
-        """Report the assessment that has ended, if it has: an alert for a failure, a pause for Claude."""
-        if self.assessing is None or not self.assessing[1].done():
+    def finished_adding(self) -> None:
+        """Report the add that has ended, if it has: an alert for a failure, a pause for Claude."""
+        if self.adding is None or not self.adding[1].done():
             return
-        stub, future = self.assessing
-        self.assessing = None
+        stub, future = self.adding
+        self.adding = None
         try:
             out = future.result()
-        except BaseException:  # the stub stays in Assessing, and goes back to Assess at a later look
-            log.exception("assessing %s ended without a result", stub.name)
+        except BaseException:  # the stub stays in Adding, and goes back to To add at a later look
+            log.exception("adding %s ended without a result", stub.name)
             return
         if out.ended in (BUSY, STOPPED):  # a stop inside the work can come after Claude's review: counted too
             self.busy[stub] = self.busy.get(stub, 0) + 1
         else:  # a success, another failure or an outage ends a run of busy locks and stops
             self.busy.pop(stub, None)
-        if out.ended == ASSESS_FAILED:
+        if out.ended == ADD_FAILED:
             self.tell_failed(stub, out.why)
         elif out.ended == PAUSED:
             self.wait_for_claude(out.why)
         elif out.ended == STOPPED:
-            self.wait_to_assess(out.why)
+            self.wait_to_add(out.why)
         elif out.ended == BUSY and out.left is not None:
             self.stub_seen[stub] = (out.left, float("-inf"))  # its own write, not yours: tried again at the next look
-            log.info("%s went back to Assess: %s", stub.name, out.why)
+            log.info("%s went back to To add: %s", stub.name, out.why)
         else:
             log.info("%s: %s", stub.name, out.why)
 
@@ -380,93 +382,93 @@ class Watcher:
                 self.run = subprocess.Popen(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
 
     def idle(self) -> bool:
-        return not self.drafting and self.run is None and self.assessing is None
+        return not self.drafting and self.run is None and self.adding is None
 
 
-# How an assessment ended, besides the statuses a stub can reach.
+# How an add ended, besides the statuses a stub can reach.
 PAUSED, STOPPED, BUSY, MOVED = "paused", "stopped", "busy", "moved"
 
 
 @dataclass
 class Card:
-    """What a stub card gives: the advert's link, any pasted text, the company from its title, and generate."""
+    """What a card you add gives: the advert's link, any pasted text, the company from its title, and draft_when_added."""
 
     advert: str
     text: str
     company: str
-    generate: bool
+    draft_when_added: bool
 
 
 @dataclass
-class Assessed:
-    """How assessing one stub ended: the status it reached or why it went back, a fixed reason, and its text then."""
+class AddEnded:
+    """How adding one stub ended: the status it reached or why it went back, a fixed reason, and its text then."""
 
     ended: str
     why: str = ""
-    left: tuple[int, int, str] | None = None  # the stub as the watcher left it, when it went back to Assess
+    left: tuple[int, int, str] | None = None  # the stub as the watcher left it, when it went back to To add
 
 
-def assess_stub(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> Assessed:
-    """Assess one stub's advert with add.assess, then move the stub: to Added, Assess failed, or back to Assess.
+def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEnded:
+    """To add one stub's advert with add.add_advert, then move the stub: to Added, Add failed, or back to To add.
 
-    Runs in the assessing pool. The stub's new status and its properties go in one write, and only
-    while it is still in Assessing, so a card you moved meanwhile stays where you put it. `busy_before`
+    Runs in the adding pool. The stub's new status and its properties go in one write, and only
+    while it is still in Adding, so a card you moved meanwhile stays where you put it. `busy_before`
     is how many times in a row it met a busy lock or a stop: at BUSY_LIMIT it fails instead of going back.
     """
     try:
-        r = add.assess(cfg, card.advert, card.text, card.company, card.generate)
+        r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added)
     except llm.UnavailableError as e:
-        return back_to_assess(stub, PAUSED, str(e))
+        return back_to_to_add(stub, PAUSED, str(e))
     except StateBusyError:
         if busy_before + 1 >= BUSY_LIMIT:
-            return end(stub, ASSESS_FAILED, BUSY_TOO_LONG)
-        return back_to_assess(stub, BUSY, "the state lock stayed busy")
+            return end(stub, ADD_FAILED, BUSY_TOO_LONG)
+        return back_to_to_add(stub, BUSY, "the state lock stayed busy")
     except SystemExit as e:  # a check before work made again, or a stop after Claude's review
         if busy_before + 1 >= BUSY_LIMIT:  # it may come after the review, so it is not tried without end
-            log.error("assessing %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)
-            return end(stub, ASSESS_FAILED, UNEXPECTED)
-        return back_to_assess(stub, STOPPED, str(e.code))
+            log.error("adding %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)
+            return end(stub, ADD_FAILED, UNEXPECTED)
+        return back_to_to_add(stub, STOPPED, str(e.code))
     except Exception:
-        log.exception("assessing %s stopped", stub.name)
-        return end(stub, ASSESS_FAILED, UNEXPECTED)
+        log.exception("adding %s stopped", stub.name)
+        return end(stub, ADD_FAILED, UNEXPECTED)
     if r.outcome in (add.ADDED, add.TRACKED) and r.index is not None:
         try:
             link = roles.index_link(cfg, r.index)
             return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {"added": link})
         except (OSError, ValueError):
             log.exception("%s: the role is written, and the stub could not be set to Added", stub.name)
-            return end(stub, ASSESS_FAILED, UNEXPECTED)
+            return end(stub, ADD_FAILED, UNEXPECTED)
     problem = r.problem or UNEXPECTED
     if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) and not card.text:
         problem += PASTE  # the page could not be read: the text pasted into the card is the way round
-    return end(stub, ASSESS_FAILED, problem)
+    return end(stub, ADD_FAILED, problem)
 
 
-def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | None = None) -> Assessed:
-    """Move a stub from Assessing to `status`, with `fields`, or to Assess failed with `why` as its problem."""
-    if status == ASSESS_FAILED:
-        fields = {"assess_problem": why}
+def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | None = None) -> AddEnded:
+    """Move a stub from Adding to `status`, with `fields`, or to Add failed with `why` as its problem."""
+    if status == ADD_FAILED:
+        fields = {"why_failed": why}
     try:
-        if draft.set_status(stub, status, only_from=ASSESSING, fields=fields):
-            return Assessed(status, why)
+        if draft.set_status(stub, status, only_from=ADDING, fields=fields):
+            return AddEnded(status, why)
     except FileNotFoundError:
         pass
-    return Assessed(MOVED, f"moved or renamed while it was assessed, so it was left as it is ({status} was due)")
+    return AddEnded(MOVED, f"moved or renamed while it was added, so it was left as it is ({status} was due)")
 
 
-def back_to_assess(stub: Path, ended: str, why: str) -> Assessed:
-    """Put a stub back in Assess, unchanged but for its status, and say why.
+def back_to_to_add(stub: Path, ended: str, why: str) -> AddEnded:
+    """Put a stub back in To add, unchanged but for its status, and say why.
 
     When the card was moved or renamed meanwhile it is left as it is, and `ended` still says why the
-    work stopped, so a Claude outage pauses assessing whatever became of the card.
+    work stopped, so a Claude outage pauses adding whatever became of the card.
     """
     try:
-        if draft.set_status(stub, ASSESS, only_from=ASSESSING):
+        if draft.set_status(stub, TO_ADD, only_from=ADDING):
             st = stub.stat()
-            return Assessed(ended, why, (st.st_mtime_ns, st.st_size, stub.read_text()))
+            return AddEnded(ended, why, (st.st_mtime_ns, st.st_size, stub.read_text()))
     except FileNotFoundError:
         pass
-    return Assessed(ended, why)
+    return AddEnded(ended, why)
 
 
 def restore() -> None:

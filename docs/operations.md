@@ -185,8 +185,8 @@ You need the advert's link. rolecrawl reads only links to public `http` and `htt
    ./rolecrawl add https://jobs.ashbyhq.com/example/1234
    ```
 
-   To have it drafted straight away, add `--generate`. With `./rolecrawl watch` running, the watcher then drafts it.
-2. Read the line it prints. `added` gives the path of the role's `Index` note. `tracked` means the tracker has the role already, and gives where.
+   To have it drafted straight away, add `--draft`. With `./rolecrawl watch` running, the watcher then drafts it.
+2. Read the line it prints. `added` gives the path of the role's `Index` note. `already tracked` means the tracker has the role already, and gives where.
 3. Open the role on the board. If a run would have left it out, "Before you apply" says why, with the setting behind each rule and threshold.
 
 If the page cannot be read, for example on LinkedIn, save the advert's text to a file, with its title on the first line. Then:
@@ -203,23 +203,23 @@ Each advert you add costs one review and one light research by Claude. `max_revi
 
 This does what `./rolecrawl add` does, from the board in Obsidian. It needs `./rolecrawl watch` running, which `./rolecrawl schedule` starts. It was tested in Obsidian 1.15.1 on a desktop. The mobile app is untested.
 
-You need the board's Assess column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date.
+You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date.
 
-1. Open the tracker's **Pipeline** view, and click the plus at the top of the **Assess** column. Obsidian makes a new card, called "Untitled", and opens it.
+1. Open the tracker's **Pipeline** view, and click the plus at the top of the **To add** column. Obsidian makes a new card, called "Untitled", and opens it.
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
 3. Paste the advert's link into **Advert link** (`advert`). It is required, even when you paste the text.
-4. To have the CV and cover letter drafted once the advert is assessed, tick **Generate when added** (`generate`). It does what `--generate` does on the command line.
+4. To have the CV and cover letter drafted once the advert is added, tick **Draft when added** (`draft_when_added`). It does what `--draft` does on the command line.
 5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line.
 6. Close the card and leave it. The watcher waits until the card has been unchanged for 30 seconds, so you can finish typing.
 
-Then the card moves to **Assessing**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are assessed one at a time. Then one of two things happens:
+Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:
 
 - **The role is added.** It appears under Shortlisted, or under Generate if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. If the tracker had the role already, the link points at that one. An archived role stays in `Archive/`, off the board: `./rolecrawl restore "<Company>"` brings it back.
-- **It fails.** The card moves to **Assess failed**, and `assess_problem` says why. An alert says so too. Fix what it says, such as the link, or paste the advert's text into the body. Then drag the card back to Assess to try again.
+- **It fails.** The card moves to **Add failed**, and `why_failed` says why. An alert says so too. Fix what it says, such as the link, or paste the advert's text into the body. Then drag the card back to To add to try again.
 
 A card set to Added stays in the tracker's `Roles/` folder, beside the role folders, so nothing you typed is lost. Delete it whenever you like. To find these cards, search the vault for `status: Added`.
 
-When Claude is out of reach, or a check before work stops, the card stays in Assess and is tried again later. [What the watcher does](reference.md#what-the-watcher-does) lists each case.
+When Claude is out of reach, or a check before work stops, the card stays in To add and is tried again later. [What the watcher does](reference.md#what-the-watcher-does) lists each case.
 
 ## Review a role again
 
@@ -285,21 +285,21 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl add` says "The text given holds no words" | The file for `--text` is empty, or holds only spaces. Put the advert's title on the first line and its text below |
 | `./rolecrawl add` says "Claude's review of the advert failed" | The review gave no answer this time. Run the same command again later. Nothing was remembered for that advert |
 | `./rolecrawl add` says "Stopped: …" and lists links as `skipped` | Claude was out of reach: not signed in, a usage limit, out of credit or `monthly_budget` reached. Fix what the message names, then add the `failed` and `skipped` links again |
-| `./rolecrawl add` says "… adverts could not be added" | Some links failed, and the lines above say why for each. The rest were added. Running the command again marks those as `tracked` |
+| `./rolecrawl add` says "… adverts could not be added" | Some links failed, and the lines above say why for each. The rest were added. Running the command again marks those as `already tracked` |
 | `./rolecrawl add` says "a run would have left … out" | The role was added anyway. Its `Index` note's "Before you apply" gives each reason, with the setting behind each rule and threshold |
 | `./rolecrawl add` says "is already tracked" | The tracker has that role already, so nothing was written. An archived one comes back with `./rolecrawl restore "<Company>"` |
 | `./rolecrawl add` stops with "give - once" | `-` reads the links from stdin, which can be read only once. Give `-` a single time |
 | `./rolecrawl add` stops with "no links were given" | Everything read from stdin was blank lines or lines starting with `#`. Check the file you sent it |
 | `./rolecrawl add` stops with "--text …: no file there, or it cannot be read" | Check the path given to `--text`, and that the file is yours to read |
-| `./rolecrawl add` says "Your board has no Assess column yet" | Your tracker's views are from an older version. Run `./rolecrawl tracker` to rewrite them, or accept the offer in `./rolecrawl init` |
-| You added a card with the plus on Assess and it never appears | The board needs this version's views. Run `./rolecrawl tracker`, then reopen the base |
-| A card stays in Assess | The watcher waits until a card has been unchanged for 30 seconds. Check it is running, as for a card in Generate below. If drafting or assessing is waiting, an alert said why, and the card is tried again after 30 minutes |
-| A card is in Assess failed with "Paste the advert's link into Advert link" | Paste the advert's link into **Advert link**, then drag the card back to Assess |
-| A card is in Assess failed, and `assess_problem` asks for the advert's text | rolecrawl could not read the page. Paste the advert's text into the card's body, title first, then drag the card back to Assess |
-| A card is in Assess failed with "Something unexpected stopped it" | The watcher's log has the details: `journalctl --user -u rolecrawl-watch.service -n 50`. Drag the card back to Assess to try again. If it fails again, report it as a bug |
-| A card is in Assess failed with another reason | `assess_problem` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then drag the card back to Assess |
-| "Assessing is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in Assess are assessed within 30 minutes |
-| A card is in Assess failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl`, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to Assess |
+| `./rolecrawl add` says "Your board has no To add column yet" | Your tracker's views are from an older version. Run `./rolecrawl tracker` to rewrite them, or accept the offer in `./rolecrawl init` |
+| You added a card with the plus on To add and it never appears | The board needs this version's views. Run `./rolecrawl tracker`, then reopen the base |
+| A card stays in To add | The watcher waits until a card has been unchanged for 30 seconds. Check it is running, as for a card in Generate below. If drafting or adding is waiting, an alert said why, and the card is tried again after 30 minutes |
+| A card is in Add failed with "Paste the advert's link into Advert link" | Paste the advert's link into **Advert link**, then drag the card back to To add |
+| A card is in Add failed, and `why_failed` asks for the advert's text | rolecrawl could not read the page. Paste the advert's text into the card's body, title first, then drag the card back to To add |
+| A card is in Add failed with "Something unexpected stopped it" | The watcher's log has the details: `journalctl --user -u rolecrawl-watch.service -n 50`. Drag the card back to To add to try again. If it fails again, report it as a bug |
+| A card is in Add failed with another reason | `why_failed` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then drag the card back to To add |
+| "Adding is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in To add are added within 30 minutes |
+| A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl`, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to To add |
 | Cards set to Added collect in `Roles/` | Each is a card you made, kept so nothing you typed is lost. Delete them whenever you like |
 | `./rolecrawl init` says the tracker's views differ from this version's | Your views are from an older version, or you edited them. Say yes to rewrite them. A copy of the old views, CSS snippet and `types.json` is kept in `~/.local/share/rolecrawl/backups/` |
 | `./rolecrawl add` stops with "the text is over 50 MB" | The file given to `--text` is too big to be an advert. Save only the advert's own text |
@@ -320,7 +320,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "… was moved or archived while it was being researched", or "while it was drafted" | The role's folder left `Roles/` before the work ended, so its notes were left as they are. To finish it, restore the role with `./rolecrawl restore "<Company>"` and run the command again |
 | "The drafts need fixing before they're sent" | The role is in Draft failed. The end of its `Application` note's Log says which check failed; see the next rows |
 | You moved a card to Generate and nothing happened | The watcher is stopped: `systemctl --user status rolecrawl-watch.service`, and `./rolecrawl schedule` to start it. If it is running, `journalctl --user -u rolecrawl-watch.service -n 50` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish |
-| A card went back to Generate or Assess by itself | Drafting and assessing are waiting because Claude is out of reach (not signed in, a usage limit, the month's budget). The "Drafting is waiting" alert says which. The card is handled again once that's fixed. A card in Assess also goes back when the shared files stay busy, and is tried again at once |
+| A card went back to Generate or To add by itself | Drafting and adding are waiting because Claude is out of reach (not signed in, a usage limit, the month's budget). The "Drafting and adding are waiting" alert says which. The card is handled again once that's fixed. A card in To add also goes back when the shared files stay busy, and is tried again at once |
 | A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft |
 | "Coverage check: the check didn't say whether it answers" | The separate reading of the letter twice gave no answer for one of the employer's top wants. The letter may be fine. Read it against that want. Then save its HTML, edited or not, to have it checked again without that reading |
 | A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](../README.md#prerequisites)), then move the card back to Generate |

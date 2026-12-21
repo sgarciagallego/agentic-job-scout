@@ -143,18 +143,18 @@ Outside the rule, on purpose:
 
 ### Notes that start work
 
-Moving a card to Generate starts a draft, and to Not applying moves a folder. A stub card in Assess starts a fetch and Claude's review, light research and pay. Anything that can write the vault can do all three.
+Moving a card to Generate starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Anything that can write the vault can do all three.
 
 | Mitigation today | Where |
 |---|---|
 | A status changes only if it is still what the work expected | `draft.set_status` with `only_from` |
 | A note still syncing is left alone | `SETTLE` in `watch.py` |
-| A stub card is acted on only once it has been unchanged for 30 seconds, by the watcher's own clock | `STUB_SETTLE`, `watch.Watcher.stub_card` |
-| One stub card is assessed at a time, in its own thread, and assessing pauses with drafting when Claude is out of reach | `watch.Watcher.assess_pool`, `watch.Watcher.wait_for_claude` |
+| A card you add is acted on only once it has been unchanged for 30 seconds, by the watcher's own clock | `STUB_SETTLE`, `watch.Watcher.stub_card` (the code still says stub) |
+| One card is added at a time, in its own thread, and adding pauses with drafting when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
-| A stub's advert link goes through the public-address rule and robots.txt like any fetch; its body reaches Claude only as advert text | `add.assess`, `collect.advert`, `files.as_data` |
-| Only fixed words are written back into a stub, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_ADDRESS`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `roles.UNSAFE`, the check in `draft.set_status` |
-| A stub is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
+| A card's advert link goes through the public-address rule and robots.txt like any fetch. Its body reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
+| Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_ADDRESS`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `roles.UNSAFE`, the check in `draft.set_status` |
+| A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
 | Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
 | On the API, drafting stops at the month's budget | `llm.create` |
 
@@ -189,7 +189,7 @@ A run and the watcher are separate processes. Several files are read, changed an
 | A note in the vault names an address on your home network | Every fetch connects only to public addresses, checked when connecting, through every redirect |
 | A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in the code (`common.NEVER_READ`); the text is asked for instead |
 | Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert, in the review, the research and drafting (`draft.brief`) |
-| Many notes spend Claude credit | One assessment at a time, and a pause when Claude is out of reach. On the API, `monthly_budget` too; on Claude Code, only your plan's limits |
+| Many notes spend Claude credit | One added card at a time, and a pause when Claude is out of reach. On the API, `monthly_budget` too; on Claude Code, only your plan's limits |
 | A hostile note adds a board every later run reads | Only a board on a supported ATS is added, through `common.add_companies` |
 | An add and a run lose each other's writes | One lock on the shared state files, released by the system if a process ends |
 | A large page fills the memory | Bodies over 50 MB are cut off |

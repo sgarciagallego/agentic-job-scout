@@ -26,7 +26,7 @@ class Board(unittest.TestCase):
                 "formula.due",
                 "formula.pay",
                 "note.advert",
-                "note.generate",
+                "note.draft_when_added",
             ],
         )
 
@@ -56,19 +56,19 @@ class Board(unittest.TestCase):
 
 
 class StubCardsOnTheBoard(unittest.TestCase):
-    """The board as decision 0008, section 7, gives it: an Assess column whose plus makes a stub card."""
+    """The board as decision 0008, section 7, gives it: a To add column whose plus makes a card you add."""
 
     def setUp(self) -> None:
         self.yaml = tracker.base_yaml("J/Roles")
         self.views = self.yaml.split("\nviews:\n")[1].split("  - type: ")[1:]
 
-    def test_the_three_assess_statuses_come_first_and_added_is_no_column(self) -> None:
-        self.assertEqual(tracker.STATUSES[:4], ["Assess", "Assessing", "Assess failed", "Shortlisted"])
+    def test_the_three_to_add_statuses_come_first_and_added_is_no_column(self) -> None:
+        self.assertEqual(tracker.STATUSES[:4], ["To add", "Adding", "Add failed", "Shortlisted"])
         self.assertNotIn("Added", tracker.STATUSES)
-        self.assertEqual(tracker.BEFORE_APPLYING[:3], ["Assess", "Assessing", "Assess failed"])
+        self.assertEqual(tracker.BEFORE_APPLYING[:3], ["To add", "Adding", "Add failed"])
         self.assertEqual(tracker.DONE, ["Applied", "Rejected", "Not applying", "Interviewing", "Offer"])
 
-    def test_the_base_filter_admits_index_notes_and_stubs_in_the_three_assess_columns(self) -> None:
+    def test_the_base_filter_admits_index_notes_and_stubs_in_the_three_to_add_columns(self) -> None:
         head = self.yaml.split("formulas:")[0]
         self.assertEqual(
             head,
@@ -77,9 +77,9 @@ class StubCardsOnTheBoard(unittest.TestCase):
             '    - "file.inFolder(\\"J/Roles\\")"\n'
             "    - or:\n"
             '        - "file.basename == \\"Index\\""\n'
-            '        - "note.status == \\"Assess\\""\n'
-            '        - "note.status == \\"Assessing\\""\n'
-            '        - "note.status == \\"Assess failed\\""\n',
+            '        - "note.status == \\"To add\\""\n'
+            '        - "note.status == \\"Adding\\""\n'
+            '        - "note.status == \\"Add failed\\""\n',
         )
         self.assertNotIn("Added", head)
 
@@ -96,18 +96,18 @@ class StubCardsOnTheBoard(unittest.TestCase):
             'if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))',
         )
 
-    def test_the_stub_fields_have_names_and_generate_is_a_checkbox(self) -> None:
+    def test_the_card_fields_have_names_and_draft_when_added_is_a_checkbox(self) -> None:
         self.assertEqual(tracker.COLUMN_NAMES["note.advert"], "Advert link")
-        self.assertEqual(tracker.COLUMN_NAMES["note.generate"], "Generate when added")
-        self.assertEqual(tracker.PROPERTY_TYPES["generate"], "checkbox")
+        self.assertEqual(tracker.COLUMN_NAMES["note.draft_when_added"], "Draft when added")
+        self.assertEqual(tracker.PROPERTY_TYPES["draft_when_added"], "checkbox")
 
     def test_the_new_statuses_have_their_colours_in_the_snippet(self) -> None:
         from rolecrawl import files
 
         css = files.find("templates/job-tracker.css").read_text()
         for line in (
-            ".jt-s-assess { --jt: var(--color-yellow-rgb); }",
-            ".jt-s-assessing { --jt: var(--color-yellow-rgb); }",
-            ".jt-s-assess-failed { --jt: var(--color-red-rgb); }",
+            ".jt-s-to-add { --jt: var(--color-yellow-rgb); }",
+            ".jt-s-adding { --jt: var(--color-yellow-rgb); }",
+            ".jt-s-add-failed { --jt: var(--color-red-rgb); }",
         ):
             self.assertIn(line, css)

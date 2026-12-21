@@ -2,7 +2,7 @@
 
 Each role gets Index.md (the tracker's note), Ad.md, Company.md and Application.md in its
 own folder (see roles.py). New roles arrive with status "Shortlisted", or "Generate" when
-added by hand with --generate (see add.py).
+added by hand with --draft (see add.py).
 Existing notes are never overwritten, so statuses and notes you've edited stay as they are.
 """
 
@@ -531,11 +531,11 @@ def write_status(
 
 
 def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "") -> Path:
-    """Record in Status.md that the board is being watched, and what is being drafted or why drafting is waiting."""
+    """Record in Status.md that the board is being watched, and what is being drafted or why drafting and adding are waiting."""
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         lines["Watcher"] = f"last checked the board at {when}" + (
-            f". Drafting is waiting: {waiting}" if waiting else ""
+            f". Drafting and adding are waiting: {waiting}" if waiting else ""
         )
         if drafting:
             lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."

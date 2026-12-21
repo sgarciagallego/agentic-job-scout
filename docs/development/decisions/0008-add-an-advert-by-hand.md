@@ -206,6 +206,8 @@ A hand-added role's Index has `source: "by hand"`. In `calibrate.report`, `piped
 
 ### 8. Shortlisted to Shortlist
 
+Withdrawn by the owner on 2026-12-21 (see Amendments): Shortlisted stays.
+
 **Where the word lives:** `STATUSES` (`tracker.py`); `publish.write_note` and the module docstring; `roles.restore` and its docstring; `watch.restore`; `liveness.CHECKED`; `calibrate.report`, twice; `templates/job-tracker.css` (`.jt-s-shortlisted`); the README; `docs/reference.md`, three times; `docs/how-it-works.md`, twice; tests in `test_draft.py`, `test_liveness.py`, `test_research.py`, `test_roles.py` and `test_watch.py`. Outside the code: every role note at that status, in `Roles/` and `Archive/`, and any view you made that filters on it.
 
 **Is it breaking?** [Releases and CI](../releases-and-ci.md#versions) says "A major version means you have to do something". Done automatically, you do nothing. But a view you made that filters on "Shortlisted" stops matching. The status values are documented in [Reference](../../reference.md#statuses), which makes them an interface. Rewriting every note at that status is a bulk change to the vault, and the vault writes checklist treats a change that moves many notes at once as breaking, done by `init` after a backup.
@@ -329,7 +331,7 @@ It carries the fix the owner agreed to for `draft.brief`, which builds its `<adv
 - [ ] `init` offers to rewrite tracker views that differ from `base_yaml`.
 - [ ] Reference has the statuses, the stub's properties, the watcher's rows and the alert. Operations has the how-to "Add an advert from the board". How it works has the stub's life.
 
-**G. `feat!: rename Shortlisted to Shortlist`.** Held for 5.0.0 with the output-stream branch. Ask, breaking.
+**G. `feat!: rename Shortlisted to Shortlist`.** Withdrawn on 2026-12-21: it will not be made (see Amendments). Held for 5.0.0 with the output-stream branch. Ask, breaking.
 
 - [ ] `init` backs up `Roles/` and `Archive/`, asks, rewrites each note at Shortlisted through `set_status`, and rewrites the tracker.
 - [ ] Every other command stops while a note at Shortlisted remains.
@@ -339,6 +341,20 @@ It carries the fix the owner agreed to for `draft.brief`, which builds its `<adv
 
 - **2026-12-21, a lock that stays busy.** The owner changed the row for a busy lock in section 1. A card that meets a busy lock three times in a row now goes to Assess failed, with one alert. Before, it was tried at every look. Each try can repeat Claude's review and research before it meets the lock, so a lock held for good would spend without end. A success, another failure or an outage resets the count. The count is kept in the watcher's memory, so a restart starts it again at zero. A stop inside the work counts too, as it can come after the review: the third in a row fails the card with the message for anything unexpected.
 - **2026-12-21, one name for each action.** The owner asked that the board and the command line call each action and thing by one name. So the card's labels are now "Advert link" (was "Advert address") and "Generate when added" (was "Draft when assessed"), matching `--generate` and the Generate column. The command's metavar is `LINK` (was `URL`), and its help, messages and the docs say "link" for an advert's address. "Advert link" is the term released versions already used. The message for a card with no link is now "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." Statuses, property keys and option names are unchanged.
+- **2026-12-21, the names of decision 0009, one vocabulary.** The owner accepted a vocabulary drawn from other tools. So what was built uses these names, where this note says the earlier ones:
+
+  | This note says | Built as |
+  |---|---|
+  | Assess, Assessing, Assess failed | To add, Adding, Add failed. Added is unchanged |
+  | `assess_problem` | `why_failed` |
+  | `--generate`, the property `generate`, "Generate when added" | `--draft`, `draft_when_added`, "Draft when added". The role is still added at the status Generate |
+  | The result word `tracked` | `already tracked` |
+  | "an advert could not be assessed", "assessing is waiting", "drafting is waiting" when both wait | "an advert could not be added", "adding is waiting", "drafting and adding are waiting" |
+  | A stub card | A card you add. The code still calls it a stub |
+  | `add.assess` | `add.add_advert` |
+
+  The CSS classes are `.jt-s-to-add`, `.jt-s-adding` and `.jt-s-add-failed`.
+- **2026-12-21, Shortlisted stays.** The owner withdrew the rename of Shortlisted to Shortlist (section 8), following decision 0009. Pull request G will not be made, and Shortlisted stays everywhere.
 
 ## Consequences
 

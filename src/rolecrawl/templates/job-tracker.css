@@ -12,9 +12,9 @@
   background-color: rgba(var(--jt), 0.14);
   border: 1px solid rgba(var(--jt), 0.45);
 }
-.jt-s-assess { --jt: var(--color-yellow-rgb); }
-.jt-s-assessing { --jt: var(--color-yellow-rgb); }
-.jt-s-assess-failed { --jt: var(--color-red-rgb); }
+.jt-s-to-add { --jt: var(--color-yellow-rgb); }
+.jt-s-adding { --jt: var(--color-yellow-rgb); }
+.jt-s-add-failed { --jt: var(--color-red-rgb); }
 .jt-s-shortlisted { --jt: var(--color-cyan-rgb); }
 .jt-s-generate { --jt: var(--color-yellow-rgb); }
 .jt-s-drafting { --jt: var(--color-yellow-rgb); }

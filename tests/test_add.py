@@ -64,7 +64,7 @@ PAY = {
     "pay_advertised": "£60,000 to £70,000",
     "detail": "Stated in the advert.",
 }
-RESULT_LINE = re.compile(r"^(added|tracked|would add|failed|skipped)\t[^\t\n]+$")
+RESULT_LINE = re.compile(r"^(added|already tracked|would add|failed|skipped)\t[^\t\n]+$")
 
 
 def board_advert(url: str = BOARD_URL, title: str = "Frontend Engineer", **over: Any) -> Advert:
@@ -131,8 +131,8 @@ class Added(unittest.TestCase):
             j["verdict"] = dict(self.verdict)
         return jobs
 
-    def assess(self, url: str = BOARD_URL, **kwargs: Any) -> add.Result:
-        return add.assess(self.cfg, url, **kwargs)
+    def add_advert(self, url: str = BOARD_URL, **kwargs: Any) -> add.Result:
+        return add.add_advert(self.cfg, url, **kwargs)
 
     def index_text(self, r: add.Result) -> str:
         assert r.index is not None
@@ -177,7 +177,7 @@ class Added(unittest.TestCase):
 
 
 class TheStages(Added):
-    """`assess` runs section 4's stages in order, and none of the steps that belong to a run."""
+    """`adding` runs section 4's stages in order, and none of the steps that belong to a run."""
 
     NEVER = (
         (publish, "write_run_note"),
@@ -219,7 +219,7 @@ class TheStages(Added):
                 stack.enter_context(mock.patch.object(target, name, trace.fake(name, effect=real)))
             for target, name in self.NEVER:
                 stack.enter_context(mock.patch.object(target, name, side_effect=AssertionError(f"{name} was called")))
-            r = self.assess()
+            r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
         self.assertEqual([e.removeprefix("call ") for e in trace.events], [name for _, name in steps])
 
@@ -236,14 +236,14 @@ class TheStages(Added):
             patch.start()
             self.addCleanup(patch.stop)
         with nothing_slow_under_the_lock() as tried:
-            self.assertEqual(self.assess().outcome, add.ADDED)
+            self.assertEqual(self.add_advert().outcome, add.ADDED)
         self.assertEqual(tried, [])
         self.assertEqual(sorted(held), [("advert", False), ("light", False), ("pay", False), ("review", False)])
 
     def test_a_role_research_finds_closed_keeps_claudes_reason_in_its_fit_section(self) -> None:
         self.research["open_to_home"] = "No"
         self.research["hires_from"] = "the US only"
-        r = self.assess()
+        r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
         self.assertIn("**Skills (High):** Strong React match.", self.index_text(r))
         self.assertIn(
@@ -255,12 +255,12 @@ class TheStages(Added):
 
     def test_max_research_per_run_never_stops_an_add_from_being_researched(self) -> None:
         self.cfg["max_research_per_run"] = 0
-        r = self.assess()
+        r = self.add_advert()
         self.assertIn("Widgets for all.", (r.index.parent / "Company.md").read_text())  # type: ignore[union-attr]
 
     def test_a_failed_review_writes_nothing_and_remembers_nothing(self) -> None:
         self.verdict = {"decision": "error", "reason": "review failed: boom"}
-        r = self.assess()
+        r = self.add_advert()
         self.assertEqual((r.outcome, r.problem), (add.FAILED, add.REVIEW_FAILED))
         self.assertFalse(self.cfg["roles_dir"].exists())
         self.assertEqual(self.seen(), [])
@@ -271,7 +271,7 @@ class AlwaysPublished(Added):
 
     def test_an_excluded_advert_is_published_with_claudes_reason_quoted_first(self) -> None:
         self.verdict |= {"decision": "exclude", "reason": "Needs Go."}
-        r = self.assess()
+        r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
         self.assertEqual(
             self.before_you_apply(r)[0],
@@ -283,7 +283,7 @@ class AlwaysPublished(Added):
 
     def test_claudes_words_are_quoted_with_their_markdown_escaped(self) -> None:
         self.verdict |= {"decision": "exclude", "reason": "**Pay:** see [here](https://x.example) \u201cnow\u201d"}
-        point = self.before_you_apply(self.assess())[0]
+        point = self.before_you_apply(self.add_advert())[0]
         self.assertIn("excluded it: \"\\*\\*Pay:\\*\\* see \\[here\\]\\(https://x.example\\) 'now'\".", point)
 
     def test_a_run_verdict_from_the_same_day_is_kept_beside_the_hand_added_one(self) -> None:
@@ -291,42 +291,42 @@ class AlwaysPublished(Added):
         assert crawled is not None
         self.reviews.mkdir()
         run.save_verdicts([crawled | {"verdict": {"decision": "exclude", "gaps": "Go"}}])
-        self.assess()
+        self.add_advert()
         saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text())
         self.assertEqual([bool(j.get("by_hand")) for j in saved], [False, True])
 
     def test_a_broken_rule_is_named_with_its_setting(self) -> None:
         self.adverts[BOARD_URL] = board_advert(title="Office Manager")
-        r = self.assess()
+        r = self.add_advert()
         self.assertEqual((r.outcome, r.would_drop), (add.ADDED, ["title"]))
         self.assertIn("`job_titles`", self.before_you_apply(r)[0])
 
     def test_a_fit_below_tracker_min_fit_is_named_with_the_threshold(self) -> None:
         self.verdict["skills_fit"] = "Low"
-        r = self.assess()
+        r = self.add_advert()
         self.assertIn("its skills fit, Low, is under `tracker_min_fit` (Medium)", self.before_you_apply(r)[0])
         self.assertEqual(r.would_drop, [add.BELOW_FIT])
 
     def test_an_advert_a_run_would_add_says_so(self) -> None:
-        r = self.assess()
+        r = self.add_advert()
         self.assertEqual(self.before_you_apply(r)[0], "- **Added by hand:** A run would have added it too.")
         self.assertEqual(r.would_drop, [])
 
     def test_pasted_text_with_no_location_says_the_location_rules_were_not_checked(self) -> None:
         self.adverts[PAGE_URL] = pasted_advert()
-        r = self.assess(PAGE_URL, text=TEXT)
+        r = self.add_advert(PAGE_URL, text=TEXT)
         points = self.before_you_apply(r)
         self.assertIn("the advert gives no location", points[1])
         self.assertIn("`watchlist`", points[2])
         self.assertNotIn("fingerprints.json", [p.name for p in self.state.iterdir()])  # pasted words are no fingerprint
 
-    def test_generate_writes_the_index_at_generate_in_its_one_write(self) -> None:
-        r = self.assess(generate=True)
+    def test_draft_writes_the_index_at_generate_in_its_one_write(self) -> None:
+        r = self.add_advert(draft=True)
         self.assertIn('status: "Generate"', self.index_text(r))
 
     def test_the_verdict_is_saved_with_by_hand_and_what_a_run_would_have_dropped(self) -> None:
         self.verdict["decision"] = "exclude"
-        self.assess()
+        self.add_advert()
         saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text())
         self.assertEqual([(j["by_hand"], j["would_drop"]) for j in saved], [(True, [add.EXCLUDED])])
 
@@ -334,13 +334,13 @@ class AlwaysPublished(Added):
         note = self.cfg["runs_dir"] / f"{today()}.md"
         note.parent.mkdir(parents=True)
         note.write_text("# Job search run\n")
-        self.assess()
+        self.add_advert()
         self.assertEqual([p.name for p in self.cfg["runs_dir"].iterdir()], [note.name])
         self.assertEqual(note.read_text(), "# Job search run\n")
 
 
 class Duplicates(Added):
-    """An advert the tracker has already writes nothing; one a run only reviewed is assessed again."""
+    """An advert the tracker has already writes nothing; one a run only reviewed is added again."""
 
     def tracked_role(self, folder: str = "Roles", advert: str = BOARD_URL, company: str = "Acme") -> Path:
         index: Path = self.cfg["tracker_dir"] / folder / "Acme, Frontend Engineer" / "Index.md"
@@ -354,7 +354,7 @@ class Duplicates(Added):
     def test_an_advert_tracked_by_its_address_writes_nothing_and_says_where(self) -> None:
         index = self.tracked_role()
         before = self.files_now()
-        r = self.assess()
+        r = self.add_advert()
         self.assertEqual((r.outcome, r.index, r.archived), (add.TRACKED, index, False))
         self.assertEqual(self.files_now(), before)
         self.assertEqual(self.reviewed, [])
@@ -362,36 +362,36 @@ class Duplicates(Added):
     def test_an_advert_tracked_by_the_address_you_gave_counts_as_tracked(self) -> None:
         self.tracked_role(advert="https://acme.example/jobs/1", company="Other")
         self.adverts["https://acme.example/jobs/1"] = board_advert()  # the board's own address differs
-        self.assertEqual(self.assess("https://acme.example/jobs/1").outcome, add.TRACKED)
+        self.assertEqual(self.add_advert("https://acme.example/jobs/1").outcome, add.TRACKED)
 
     def test_an_advert_tracked_by_company_and_title_counts_as_tracked(self) -> None:
         self.tracked_role(advert="https://elsewhere.example/9")
-        self.assertEqual(self.assess().outcome, add.TRACKED)
+        self.assertEqual(self.add_advert().outcome, add.TRACKED)
 
     def test_an_archived_role_is_tracked_and_the_command_names_restore(self) -> None:
         self.tracked_role(folder="Archive")
         code, out, err = self.command(BOARD_URL)
         self.assertEqual(code, 0)
-        self.assertTrue(out.startswith("tracked\t"))
+        self.assertTrue(out.startswith("already tracked\t"))
         self.assertIn('restore "Acme, Frontend Engineer"', err)
 
     def test_a_role_added_by_hand_is_dropped_when_a_run_crawls_it(self) -> None:
-        self.assess()
+        self.add_advert()
         crawled = board_advert().job
         assert crawled is not None
         passed, dropped = gate.gate([crawled], self.cfg, set(), publish.known_roles(self.cfg))
         self.assertEqual((passed, dropped), ([], {"already seen": 1}))
 
-    def test_an_advert_a_run_reviewed_and_left_out_is_assessed_again(self) -> None:
+    def test_an_advert_a_run_reviewed_and_left_out_is_added_again(self) -> None:
         common.update_state("seen.json", lambda _: [BOARD_URL], [])
-        r = self.assess()
+        r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
         self.assertEqual(self.reviewed, [BOARD_URL])
 
     def test_the_same_address_twice_is_added_then_tracked(self) -> None:
         code, out, _ = self.command(BOARD_URL, BOARD_URL)
         self.assertEqual(code, 0)
-        self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["added", "tracked"])
+        self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["added", "already tracked"])
 
     def test_another_process_adding_it_meanwhile_counts_as_tracked(self) -> None:
         def added_meanwhile(jobs: list[dict[str, Any]], cfg: Any) -> list[dict[str, Any]]:
@@ -399,7 +399,7 @@ class Duplicates(Added):
             return self.review(jobs, cfg)
 
         with mock.patch.object(add, "review", side_effect=added_meanwhile):
-            r = self.assess()
+            r = self.add_advert()
         self.assertEqual(r.outcome, add.TRACKED)
         self.assertEqual(self.seen(), [])
 
@@ -414,13 +414,13 @@ class Companies(Added):
         self.adverts["https://jobs.ashbyhq.com/acme/3333-4444"] = board_advert(
             "https://jobs.ashbyhq.com/acme/3333-4444", title="Senior Frontend Engineer"
         )
-        self.assess()
-        self.assess("https://jobs.ashbyhq.com/acme/3333-4444")
+        self.add_advert()
+        self.add_advert("https://jobs.ashbyhq.com/acme/3333-4444")
         self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
 
     def test_a_careers_page_adds_no_company_and_suggests_watchlist(self) -> None:
         self.adverts[PAGE_URL] = page_advert()
-        r = self.assess(PAGE_URL)
+        r = self.add_advert(PAGE_URL)
         self.assertEqual(self.companies(), [])
         self.assertTrue(any("`watchlist`" in p for p in self.before_you_apply(r)))
 
@@ -428,19 +428,19 @@ class Companies(Added):
         self.adverts[BOARD_URL] = Advert(
             Outcome.FOUND, pasted_advert(BOARD_URL).job, Route.PASTED, [], {"ats": "ashby", "slug": "acme"}
         )
-        r = self.assess(BOARD_URL, text=TEXT)
+        r = self.add_advert(BOARD_URL, text=TEXT)
         self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
         self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
 
     def test_a_board_page_read_for_its_markup_adds_that_board_and_no_watchlist_hint(self) -> None:
         found = page_advert(BOARD_URL)
         self.adverts[BOARD_URL] = Advert(found.outcome, found.job, Route.CAREERS, [], {"ats": "ashby", "slug": "acme"})
-        r = self.assess(BOARD_URL)
+        r = self.add_advert(BOARD_URL)
         self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
         self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
 
     def test_a_board_advert_never_suggests_watchlist(self) -> None:
-        r = self.assess()
+        r = self.add_advert()
         self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
 
 
@@ -576,25 +576,25 @@ class TheCommand(Added):
 
 
 class TheBoardHint(Added):
-    """While your board has no Assess column, the command says on stderr how to add one, and only there."""
+    """While your board has no To add column, the command says on stderr how to add one, and only there."""
 
-    def test_a_board_without_the_assess_column_gets_a_hint_on_stderr(self) -> None:
+    def test_a_board_without_the_to_add_column_gets_a_hint_on_stderr(self) -> None:
         from rolecrawl import tracker
 
         self.cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
         base = self.cfg["tracker_dir"] / tracker.BASE
-        base.write_text(tracker.base_for(self.cfg).replace('      - "Assess"\n', ""))
+        base.write_text(tracker.base_for(self.cfg).replace('      - "To add"\n', ""))
         code, out, err = self.command(BOARD_URL)
         self.assertEqual(code, 0)
-        self.assertIn("Your board has no Assess column yet.", err)
-        self.assertNotIn("Assess column", out)
+        self.assertIn("Your board has no To add column yet.", err)
+        self.assertNotIn("To add column", out)
 
-    def test_a_board_with_the_assess_column_or_no_board_gets_no_hint(self) -> None:
+    def test_a_board_with_the_to_add_column_or_no_board_gets_no_hint(self) -> None:
         from rolecrawl import tracker
 
         _, _, err = self.command(BOARD_URL)
-        self.assertNotIn("Assess column", err)
+        self.assertNotIn("To add column", err)
         base = self.cfg["tracker_dir"] / tracker.BASE
         base.write_text(tracker.base_for(self.cfg))
         _, _, err = self.command(BOARD_URL)
-        self.assertNotIn("Assess column", err)
+        self.assertNotIn("To add column", err)

@@ -401,14 +401,14 @@ class StatusChanges(unittest.TestCase):
     def test_a_status_and_the_properties_that_go_with_it_are_written_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             stub = Path(tmp) / "Acme.md"
-            stub.write_text("---\nstatus: Assessing\nadvert: https://a/1\ngenerate:\n---\nText\n")
+            stub.write_text("---\nstatus: Adding\nadvert: https://a/1\ndraft_when_added:\n---\nText\n")
             with mock.patch.object(Path, "write_text", autospec=True, side_effect=Path.write_text) as write:
-                self.assertTrue(draft.set_status(stub, "Added", "Assessing", {"added": "[[Roles/A/Index|A]]"}))
-                self.assertFalse(draft.set_status(stub, "Added", "Assessing", {"added": "[[Roles/B/Index|B]]"}))
+                self.assertTrue(draft.set_status(stub, "Added", "Adding", {"added": "[[Roles/A/Index|A]]"}))
+                self.assertFalse(draft.set_status(stub, "Added", "Adding", {"added": "[[Roles/B/Index|B]]"}))
             write.assert_called_once()
             self.assertEqual(
                 stub.read_text(),
-                '---\nstatus: "Added"\nadvert: https://a/1\ngenerate:\nadded: "[[Roles/A/Index|A]]"\n---\nText\n',
+                '---\nstatus: "Added"\nadvert: https://a/1\ndraft_when_added:\nadded: "[[Roles/A/Index|A]]"\n---\nText\n',
             )
 
     def test_drafting_from_the_command_line_moves_the_card_only_from_where_it_was(self) -> None:

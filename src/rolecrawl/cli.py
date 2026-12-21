@@ -23,7 +23,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "collect": ("collect", "main", "download today's listings and count them, nothing else"),
     "research": ("research", "main", 'deep company research before drafting: {program} research "Acme"'),
     "draft": ("draft", "main", 'draft and check a role\'s CV and cover letter: {program} draft "Acme"'),
-    "watch": ("watch", "main", "act when you move a card: draft for Generate, archive for Not applying"),
+    "watch": ("watch", "main", "act on the board: add for To add, draft for Generate, archive for Not applying"),
     "restore": ("watch", "restore", 'bring an archived role back to the board: {program} restore "Acme"'),
     "check": ("check_docs", "main", 'check an application\'s CV and cover letter: {program} check "Acme"'),
     "claims": ("verify_claims", "main", 'only the claim check: {program} claims "Acme"'),

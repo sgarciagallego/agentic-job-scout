@@ -19,9 +19,9 @@ from .common import Config, config
 
 # The board's columns, in order. You move a card between them; the ones marked "pipeline" are set for you.
 STATUSES = [
-    "Assess",  # you: assess this advert
-    "Assessing",  # pipeline: the advert is being assessed
-    "Assess failed",  # pipeline: the reason is in the card's `assess_problem`
+    "To add",  # you: add this advert
+    "Adding",  # pipeline: the advert is being added
+    "Add failed",  # pipeline: the reason is in the card's `why_failed`
     "Shortlisted",  # pipeline: a new role that fits
     "Generate",  # you: draft the CV and cover letter for this one
     "Drafting",  # pipeline: a draft is being written
@@ -35,9 +35,9 @@ STATUSES = [
 ]
 BEFORE_APPLYING = STATUSES[: STATUSES.index("Applied")]
 DONE = ["Applied", "Rejected", "Not applying", "Interviewing", "Offer"]
-# The columns a stub card shows in: you add an advert with the plus on Assess (roles.stubs). Added is left
+# The columns a card you add shows in: you add an advert with the plus on To add (roles.stubs). Added is left
 # out, so a stub the watcher has finished with leaves the board.
-STUB_COLUMNS = [roles.ASSESS, roles.ASSESSING, roles.ASSESS_FAILED]
+STUB_COLUMNS = [roles.TO_ADD, roles.ADDING, roles.ADD_FAILED]
 BASE = "Job search tracker.base"
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
@@ -71,7 +71,7 @@ CLOSES = (
 )
 
 FORMULAS = {
-    # Every role's note is called Index, so the role's name comes from its properties instead. A stub card
+    # Every role's note is called Index, so the role's name comes from its properties instead. A card you add
     # has neither, so it shows its own title: the company you typed.
     "role": 'if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))',
     "status_pill": pill("status", "s"),
@@ -130,7 +130,7 @@ COLUMN_NAMES = {
     "note.needs_check": "Needs a look",
     "note.advert_changed": "Advert changed on",
     "note.advert": "Advert link",
-    "note.generate": "Generate when added",
+    "note.draft_when_added": "Draft when added",
 }
 
 PROPERTY_TYPES = {
@@ -146,7 +146,7 @@ PROPERTY_TYPES = {
     "needs_check": "checkbox",
     "advert_changed": "date",
     "research": "checkbox",
-    "generate": "checkbox",  # a stub card's: draft the role once it is assessed
+    "draft_when_added": "checkbox",  # a card you add: draft the role once it is added
 }
 
 # What a card on the board shows, top to bottom: only what decides your next move.
@@ -158,9 +158,9 @@ CARD = [
     "formula.listing_pill",
     "formula.due",
     "formula.pay",
-    # A stub card's two fields: Obsidian gives a note made with the plus an empty key for each, to fill in.
+    # A card you add's two fields: Obsidian gives a note made with the plus an empty key for each, to fill in.
     "note.advert",
-    "note.generate",
+    "note.draft_when_added",
 ]
 
 
@@ -191,7 +191,7 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     """The whole .base file: filters, formulas, column names and the five views."""
     still_open = [f'note.status != "{s}"' for s in DONE]
     y = ["filters:", "  and:", f"    - {q('file.inFolder(' + q(roles_folder) + ')')}", "    - or:"]
-    # Every role's Index, and a stub card while it is in a column of its own (decision 0008, section 7).
+    # Every role's Index, and a card you add while it is in a column of its own (decision 0008, section 7).
     y += [f"        - {q(f)}" for f in [INDEX_ONLY, *(f"note.status == {q(s)}" for s in STUB_COLUMNS)]]
     y += ["formulas:"]
     y += [f"  {k}: {q(v)}" for k, v in (FORMULAS | {"pay": pay_formula(symbol)}).items()]

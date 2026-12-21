@@ -8,31 +8,27 @@ The HTML is the copy you keep and edit; the PDF is made from it. On the way:
 - The page is printed as untrusted. A draft is shaped by advert text a stranger wrote, so a
   crafted advert could try to get a script, a frame or a link to one of your files into it,
   and from there into a PDF you send. So scripts, frames, embedded objects and event
-  attributes are removed; the page is served from a private folder holding only it and the
-  fonts and images it names beside your master CV, at a local address that lives for one print;
-  and a Content Security Policy lets it run no script and load nothing from anywhere else.
+  attributes are removed; the fonts and images it names beside your master CV are embedded
+  in the page itself; and a Content Security Policy lets it run no script and load nothing at
+  all, from anywhere.
   (Chromium's own switch for turning JavaScript off also stops headless printing, so the
   policy does that job.)
+- The filled-in page exists only in a temporary folder readable by you alone, for as long as
+  one print takes. Nothing is served, so no other user or program on the machine can ask for it.
 
 Chromium, Chrome or the copy Playwright downloads is used, whichever is found first.
 """
 
 from __future__ import annotations
 
-import functools
+import base64
 import html
-import http.server
 import os
 import re
 import shutil
-import socketserver
 import subprocess
 import tempfile
-import threading
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
 
 from . import files
 from .common import Config
@@ -66,9 +62,21 @@ def secrets(cfg: Config) -> dict[str, str]:
 
 # Loads nothing but its own folder: no other site, no local file, no script, no frame, no form.
 CSP = (
-    "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; "
+    "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+MEDIA = {
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".ttf": "font/ttf",
+    ".otf": "font/otf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+}
 # Elements that run code, load another document or change where the page loads from.
 DANGEROUS = re.compile(
     r"(?is)<(script|iframe|frame|frameset|object|embed|applet|portal|template)\b.*?(</\1\s*>|$)"
@@ -101,39 +109,27 @@ def safe_page(text: str) -> str:
     return policy + "\n" + text
 
 
-def gather(text: str, assets: Path | None, into: Path) -> None:
-    """Copy the fonts and images the page names by relative path, from beside the master CV, into its folder.
+def embed(text: str, assets: Path | None) -> str:
+    """The page with each font and image it names by relative path embedded as a data: URI.
 
-    Only files under `assets` are copied, so "../" can't reach anything else.
+    Only files under `assets` (the master CV's folder) of a known font or image type are
+    embedded, so "../" or another kind of file can't be reached. Anything else stays a
+    relative path, which the page's policy then refuses to load.
     """
     if not assets:
-        return
+        return text
     root = assets.resolve()
-    for ref in set(RELATIVE.findall(text)):
-        path = ref.split("?")[0].split("#")[0]
-        found = (root / path).resolve()
-        if found.is_file() and found.is_relative_to(root):
-            target = into / found.relative_to(root)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(found, target)
 
+    def inline(m: re.Match[str]) -> str:
+        ref = m.group(1)
+        found = (root / ref.split("?")[0].split("#")[0]).resolve()
+        kind = MEDIA.get(found.suffix.lower())
+        if not (kind and found.is_file() and found.is_relative_to(root)):
+            return m.group(0)
+        data = base64.b64encode(found.read_bytes()).decode()
+        return m.group(0).replace(ref, f"data:{kind};base64,{data}")
 
-@contextmanager
-def served(folder: Path) -> Iterator[str]:
-    """The folder at a local web address, only on this machine, for as long as the block runs."""
-
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *_: Any) -> None:  # the browser's requests aren't for the terminal
-            return
-
-    handler = functools.partial(Quiet, directory=str(folder))
-    with socketserver.TCPServer(("127.0.0.1", 0), handler) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            yield f"http://127.0.0.1:{server.server_address[1]}"
-        finally:
-            server.shutdown()
+    return RELATIVE.sub(inline, text)
 
 
 def to_pdf(source: Path, cfg: Config) -> Path:
@@ -142,11 +138,10 @@ def to_pdf(source: Path, cfg: Config) -> Path:
     assets = Path(master).parent if master else None
     pdf = source.with_suffix(".pdf")
     with tempfile.TemporaryDirectory(prefix="rolecrawl-render-") as work:  # private (0700), gone on exit
-        site = Path(work) / "site"
-        site.mkdir()
-        text = safe_page(filled(source.read_text(), secrets(cfg)))
-        (site / "page.html").write_text(text)
-        gather(text, assets, site)
+        page = Path(work) / "page.html"
+        # In a folder only you can read, for one print. It must be a file: a page passed on the
+        # command line would be readable by every user on the machine, through the process list.
+        page.write_text(embed(safe_page(filled(source.read_text(), secrets(cfg))), assets))
         out = Path(work) / "page.pdf"
         cmd = [
             browser(),
@@ -170,10 +165,7 @@ def to_pdf(source: Path, cfg: Config) -> Path:
             env |= {"HOME": work, "XDG_CONFIG_HOME": f"{work}/config", "XDG_CACHE_HOME": f"{work}/cache"}
         try:
             # check=False: whether it worked is read from the PDF, which says more than the exit code.
-            with served(site) as address:
-                r = subprocess.run(
-                    [*cmd, f"{address}/page.html"], capture_output=True, text=True, timeout=120, check=False, env=env
-                )
+            r = subprocess.run([*cmd, page.as_uri()], capture_output=True, text=True, timeout=120, check=False, env=env)
         except subprocess.TimeoutExpired:
             raise RenderError(
                 f"the browser took longer than two minutes to print {source.name} and was stopped"

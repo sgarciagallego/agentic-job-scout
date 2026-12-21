@@ -18,16 +18,20 @@ class Printing(unittest.TestCase):
         self.assertIn("password: a&lt;b</p>", out)
         self.assertNotIn("todo", out)
 
-    def test_fonts_named_by_relative_path_are_copied_from_beside_the_master_cv_and_nothing_else(self) -> None:
+    def test_fonts_beside_the_master_cv_are_embedded_and_nothing_else_is(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            assets, site = Path(tmp) / "Profile", Path(tmp) / "site"
+            assets = Path(tmp) / "Profile"
             (assets / "fonts").mkdir(parents=True)
-            site.mkdir()
-            (assets / "fonts" / "a.woff2").write_text("font")
-            (Path(tmp) / "secret.txt").write_text("private")
-            page = '<style>@font-face { src: url("fonts/a.woff2") }</style><img src="../secret.txt">'
-            render.gather(page, assets, site)
-            self.assertEqual(sorted(p.name for p in site.rglob("*") if p.is_file()), ["a.woff2"])
+            (assets / "fonts" / "a.woff2").write_bytes(b"font")
+            (assets / "notes.txt").write_text("private")
+            (Path(tmp) / "secret.png").write_bytes(b"outside")
+            page = (
+                '<style>@font-face { src: url("fonts/a.woff2") }</style><img src="../secret.png"><img src="notes.txt">'
+            )
+            out = render.embed(page, assets)
+        self.assertIn('url("data:font/woff2;base64,Zm9udA==")', out)
+        self.assertIn('src="../secret.png"', out)  # outside the folder: left for the policy to refuse
+        self.assertIn('src="notes.txt"', out)  # not a font or an image
 
     def test_secrets_come_from_the_private_file_and_none_is_fine(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

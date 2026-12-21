@@ -139,7 +139,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 
 ## Cards you add
 
-The plus on the To add column makes a card: a note in `Roles/`, beside the role folders, named after the title you type. rolecrawl reads it, and writes only its status and the two properties below. It never treats a stub as a role note, so no command stops for one. A note directly in `Roles/` is a stub while its `status` is To add, Adding, Add failed or Added.
+The plus on the To add column makes a card: a note in `Roles/`, beside the role folders, named after the title you type. rolecrawl reads it, and writes only its status and the two properties below. It never treats a card you add as a role note, so no command stops for one. A note directly in `Roles/` is a card you add while its `status` is To add, Adding, Add failed or Added.
 
 | Property | Written by | Values |
 |---|---|---|
@@ -148,7 +148,7 @@ The plus on the To add column makes a card: a note in `Roles/`, beside the role 
 | `why_failed` | The watcher | Why it failed, in fixed words. It is emptied when the card is added again |
 | `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
 
-The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card set to Added can be deleted at any time. A card you add you drag to any other column is left alone, and leaves the board.
+The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card set to Added can be deleted at any time. A card you add that you drag to any other column is left alone, and leaves the board.
 
 ## Role notes
 
@@ -194,7 +194,7 @@ The Pipeline view is a board with a column per status. A card shows only what de
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status Generate, to be drafted |
 
-Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows, for now, as a dash and the advert's link. A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
+Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows, for now, as the advert's link and a dash. A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
 
 ## Alerts
 
@@ -289,7 +289,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | `<tracker_folder>/Calibration.md` | How Claude's ratings compare with your decisions |
 | `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, and the month's API spend |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
-| `<tracker_folder>/Roles/<title>.md` | A card you add you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
+| `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
 | `.../.earlier-drafts/<date>-<time>/` | Inside a role's folder: an earlier draft, set aside when the role was drafted again. Never read |
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
 | `<tracker_folder>/Runs/<date>.md` | One note per run |

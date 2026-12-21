@@ -158,7 +158,7 @@ CARD = [
     "formula.listing_pill",
     "formula.due",
     "formula.pay",
-    # A card you add's two fields: Obsidian gives a note made with the plus an empty key for each, to fill in.
+    # The two fields of a card you add: Obsidian gives a note made with the plus an empty key for each, to fill in.
     "note.advert",
     "note.draft_when_added",
 ]

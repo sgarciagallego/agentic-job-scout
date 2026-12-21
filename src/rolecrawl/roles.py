@@ -169,7 +169,7 @@ def is_role_note(text: str) -> bool:
 
 TO_ADD, ADDING, ADD_FAILED, ADDED = "To add", "Adding", "Add failed", "Added"
 STUB_STATUSES = (TO_ADD, ADDING, ADD_FAILED, ADDED)
-# What a stub holds besides its status: the address and the checkbox you fill in, and what the watcher writes.
+# What a stub holds besides its status: the link and the checkbox you fill in, and what the watcher writes.
 STUB_PROPERTIES = ("advert", "draft_when_added", "why_failed", "added")
 UNTITLED = re.compile(r"Untitled(?: \d+)?")  # the names Obsidian gives a new note before you type a title
 

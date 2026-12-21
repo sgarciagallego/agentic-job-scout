@@ -541,14 +541,12 @@ class StubCards(StubBoard):
         self.settled(w)
         w.look()
         adding.assert_not_called()
-        self.assertEqual(self.status_calls(stub), [("Add failed", "To add", {"why_failed": watch.NO_ADDRESS})])
+        self.assertEqual(self.status_calls(stub), [("Add failed", "To add", {"why_failed": watch.NO_LINK})])
         self.assertEqual(
-            watch.NO_ADDRESS,
+            watch.NO_LINK,
             "Paste the advert's link into Advert link. Paste its text below if the page cannot be read.",
         )
-        self.send.assert_called_once_with(
-            self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.NO_ADDRESS}"
-        )
+        self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.NO_LINK}")
 
     # To add -> To add: a check before work stops
 
@@ -605,7 +603,7 @@ class StubCards(StubBoard):
         self.assertNotIn("Ignore", head)
 
     def test_every_fixed_problem_is_safe_to_write_as_a_property(self) -> None:
-        for problem in [*self.add.READ_PROBLEMS.values(), self.add.REVIEW_FAILED, watch.NO_ADDRESS, watch.UNEXPECTED]:
+        for problem in [*self.add.READ_PROBLEMS.values(), self.add.REVIEW_FAILED, watch.NO_LINK, watch.UNEXPECTED]:
             for text in (problem, problem + watch.PASTE):
                 self.assertFalse(set('"\\\n') & set(text), text)
 
@@ -711,7 +709,7 @@ class StubCards(StubBoard):
         self.assertNotIn("\nadded:", stub.read_text())
 
     def test_a_failed_card_you_drag_back_to_to_add_is_added_again(self) -> None:
-        stub = self.stub(status='"Add failed"', why_failed=f'"{watch.NO_ADDRESS}"')
+        stub = self.stub(status='"Add failed"', why_failed=f'"{watch.NO_LINK}"')
         adding = self.add_advert(index=self.role())
         w = self.watcher()
         self.settled(w)

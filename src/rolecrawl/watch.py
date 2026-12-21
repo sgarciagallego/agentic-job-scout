@@ -11,7 +11,7 @@ Index note. This reads every Index note's status every couple of seconds and act
 
 - To add: a card you add with the plus on that column, a note directly in Roles/ with the
   advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Adding
-  and add.add_advert fetches, reviews, prices and researches the advert, one at a time. The stub then
+  and add.add_advert fetches, reviews, prices and researches the advert, one at a time. The card then
   moves to Added, with a link to the new role, or to Add failed with the reason in
   `why_failed`. It stays where it is, and leaves the board (decision 0008, section 1).
 
@@ -70,7 +70,7 @@ STUB_SETTLE = 30.0
 TO_ADD, ADDING, ADD_FAILED, ADDED = roles.TO_ADD, roles.ADDING, roles.ADD_FAILED, roles.ADDED
 
 # What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
-NO_ADDRESS = "Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
+NO_LINK = "Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
 UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details."
 PASTE = " Paste the advert's text below the properties, then move the card back to To add."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
@@ -288,8 +288,8 @@ class Watcher:
         """
         advert = frontmatter(text, "advert").strip().strip("'").strip()
         if not advert:
-            if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={"why_failed": NO_ADDRESS}):
-                self.tell_failed(stub, NO_ADDRESS)
+            if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={"why_failed": NO_LINK}):
+                self.tell_failed(stub, NO_LINK)
             return
         if self.adding is not None or time.time() < max(self.paused_until, self.add_paused_until):
             return
@@ -409,7 +409,7 @@ class AddEnded:
 
 
 def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEnded:
-    """To add one stub's advert with add.add_advert, then move the stub: to Added, Add failed, or back to To add.
+    """Add one card's advert with add.add_advert, then move the card: to Added, Add failed, or back to To add.
 
     Runs in the adding pool. The stub's new status and its properties go in one write, and only
     while it is still in Adding, so a card you moved meanwhile stays where you put it. `busy_before`
@@ -436,7 +436,7 @@ def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEn
             link = roles.index_link(cfg, r.index)
             return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {"added": link})
         except (OSError, ValueError):
-            log.exception("%s: the role is written, and the stub could not be set to Added", stub.name)
+            log.exception("%s: the role is written, and the card could not be set to Added", stub.name)
             return end(stub, ADD_FAILED, UNEXPECTED)
     problem = r.problem or UNEXPECTED
     if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) and not card.text:

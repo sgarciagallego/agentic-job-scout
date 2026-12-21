@@ -430,18 +430,27 @@ RETIRED = {
     "Draft when assessed": r"Draft when assessed",
     "Advert address": r"Advert address",
     "stub card": r"(?i)\bstub cards?\b",
+    # The code calls a card you add a stub, in its names; no page or message does, but in a name in backticks.
+    "stub": r"(?<![`_.])\bstubs?\b(?![`_(])",
     "the result word tracked": r"`tracked`|\btracked\\t",
 }
 
 
-def code_strings(path: Path) -> list[str]:
-    """Every string literal in a module, docstrings included, but none of its comments."""
+def code_strings(path: Path, docstrings: bool = True) -> list[str]:
+    """Every string literal in a module, but none of its comments, and its docstrings unless told otherwise."""
     import ast
 
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    skip = set()
+    if not docstrings:
+        for node in ast.walk(tree):
+            body = getattr(node, "body", None)
+            if isinstance(body, list) and body and isinstance(body[0], ast.Expr):
+                skip.add(id(body[0].value))
     return [
         n.value
-        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
-        if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip
     ]
 
 
@@ -456,10 +465,16 @@ class RetiredNames(unittest.TestCase):
         }
         for module in sorted((ROOT / "src" / "rolecrawl").rglob("*.py")):
             places[str(module.relative_to(ROOT))] = "\n".join(code_strings(module))
+            # A docstring is for contributors, and the code's own names say stub: only messages are held to it.
+            places[f"{module.relative_to(ROOT)} (messages)"] = "\n".join(code_strings(module, docstrings=False))
         css = files.find("templates/job-tracker.css")
         places["templates/job-tracker.css"] = css.read_text(encoding="utf-8")
         for name, pattern in RETIRED.items():
-            hits = [where for where, text in places.items() if re.search(pattern, text)]
+            hits = [
+                where
+                for where, text in places.items()
+                if re.search(pattern, text) and (name != "stub" or not where.endswith(".py"))
+            ]
             with self.subTest(name=name):
                 self.assertEqual(hits, [])
 
@@ -468,6 +483,7 @@ class RetiredNames(unittest.TestCase):
             ("Assess, Assessing, Assess failed", "Move the card back to Assess."),
             ("--generate", "rolecrawl add --generate <link>"),
             ("stub card", "A Stub card in Roles/"),
+            ("stub", "the stub could not be set to Added"),
             ("the result word tracked", "`tracked` means the tracker has it"),
         ):
             self.assertRegex(sample, RETIRED[name])

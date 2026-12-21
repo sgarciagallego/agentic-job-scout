@@ -9,6 +9,8 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, AGENTS.md's Gotchas: the user may be editing the same note on another device.
 - [ ] **A new note is written once, with everything it needs, not written and then updated seconds later.** Research runs before a role's notes are saved for this reason.
   Source: project incident, [How it works](../../how-it-works.md#company-research): "a second write seconds later can leave Obsidian LiveSync with a conflict".
+- [ ] **A note read before a long wait (Claude, the network) is read again just before it is written,** and only the fields the work owns are changed in that fresh text.
+  Source: project incident, finding 22 of the 2026-12-21 audit: deep research waited up to 15 minutes and wrote back the `Index` it had read, undoing a card the user moved. [Decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
 - [ ] **A note is written only when its text has changed** (`research.write_if_changed`).
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
 - [ ] **What the user typed is never rewritten.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body.
@@ -16,7 +18,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## Changing a status
 
-- [ ] **A status changes only through `draft.set_status(..., only_from=...)`,** which reads the note again and changes it only if it still has the status the work started from. A card the user moved meanwhile stays where they put it.
+- [ ] **A status changes only through `draft.set_status(..., only_from=...)`,** which reads the note again and changes it only if it still has the status the work started from. A card the user moved meanwhile stays where they put it. `only_from` is required, and a test in `tests/test_draft.py` fails if anything else writes `status`.
   Source: project rule, AGENTS.md's Gotchas and [How it works](../../how-it-works.md#the-watcher).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
   Source: project rule, [How it works](../../how-it-works.md#the-watcher).

@@ -260,6 +260,56 @@ class Prompts(unittest.TestCase):
             self.assertIn(f"`{field}`", letter)
 
 
+class StatusChanges(unittest.TestCase):
+    """Every status change goes through draft.set_status with the status it expects to find."""
+
+    def test_nothing_but_set_status_writes_a_status_and_every_call_says_what_it_expects(self) -> None:
+        import ast
+
+        src = Path(draft.__file__).parent
+        found = []
+        for path in sorted(src.glob("*.py")):
+            tree = ast.parse(path.read_text())
+            owner: dict[int, str] = {}
+            for fn in ast.walk(tree):
+                if isinstance(fn, ast.FunctionDef):
+                    for node in ast.walk(fn):
+                        owner.setdefault(id(node), fn.name)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+                writes_status = (
+                    name == "set_field"
+                    and len(node.args) > 1
+                    and isinstance(node.args[1], ast.Constant)
+                    and node.args[1].value == "status"
+                )
+                if writes_status and not (path.name == "draft.py" and owner.get(id(node)) == "set_status"):
+                    found.append(f"{path.name}:{node.lineno} writes status itself")
+                if name == "set_status" and len(node.args) < 3 and not any(k.arg == "only_from" for k in node.keywords):
+                    found.append(f"{path.name}:{node.lineno} sets a status without only_from")
+        self.assertEqual(found, [])
+
+    def test_drafting_from_the_command_line_moves_the_card_only_from_where_it_was(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Roles" / "Acme"
+            folder.mkdir(parents=True)
+            index = folder / "Index.md"
+            index.write_text('---\ncompany: "Acme"\nstatus: "Shortlisted"\n---\n')
+            cfg = CFG | {"roles_dir": Path(tmp) / "Roles"}
+            with (
+                mock.patch.object(draft, "config", return_value=cfg),
+                mock.patch("sys.argv", ["draft", "Acme"]),
+                mock.patch.object(draft, "set_status", wraps=draft.set_status) as set_status,
+                mock.patch.object(draft, "generate", return_value=draft.Outcome()),
+                mock.patch("rolecrawl.ui.ok"),
+            ):
+                draft.main()
+            set_status.assert_called_once_with(index, "Drafting", only_from="Shortlisted")
+            self.assertIn('status: "Drafting"', index.read_text())
+
+
 class YourEditsAndNotes(WholeDraft):
     """What you write and change is used: your notes steer a draft, and an edited draft is printed and checked again."""
 

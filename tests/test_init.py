@@ -1235,3 +1235,66 @@ MOVED: dict[str, str] = {
     'advert: "https://example.com/core"\n'
     "---\n",
 }
+
+
+class OutOfDateTrackerViews(unittest.TestCase):
+    """On an existing setup, init offers to rewrite tracker views that differ from this version's, keeping a copy."""
+
+    def setUp(self) -> None:
+        from rolecrawl import tracker
+
+        self.tracker = tracker
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.cfg = CFG | {"vault": str(self.root), "tracker_dir": self.root / "Job Search"}
+        self.cfg["tracker_dir"].mkdir()
+        self.base = self.cfg["tracker_dir"] / tracker.BASE
+        self.backups = self.root / "backups"
+        for patch in (
+            mock.patch.object(common, "BACKUPS", self.backups),
+            mock.patch("rolecrawl.init.write_tracker_views"),
+            mock.patch("rolecrawl.init.ui.say"),
+            mock.patch("rolecrawl.init.ui.ok"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def offer(self, answer: bool, defaults: bool = False) -> mock.Mock:
+        from rolecrawl import init
+
+        with mock.patch.object(init, "yes", return_value=answer) as yes:
+            init.offer_tracker_views(self.cfg, defaults)
+        return yes
+
+    def test_views_that_match_this_version_are_left_alone_without_a_question(self) -> None:
+        from rolecrawl import init
+
+        self.base.write_text(self.tracker.base_for(self.cfg))
+        yes = self.offer(True)
+        yes.assert_not_called()
+        init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
+
+    def test_out_of_date_views_are_rewritten_on_yes_after_a_copy_is_kept(self) -> None:
+        from rolecrawl import init
+
+        self.base.write_text("filters:\n  and: []\n# my own edit\n")
+        yes = self.offer(True)
+        yes.assert_called_once_with("Rewrite the tracker views?", False, default=True)
+        init.write_tracker_views.assert_called_once_with()  # type: ignore[attr-defined]
+        kept = list(self.backups.glob(f"tracker-*/{self.tracker.BASE}"))
+        self.assertEqual([p.read_text() for p in kept], ["filters:\n  and: []\n# my own edit\n"])
+
+    def test_out_of_date_views_are_kept_as_they_are_on_no_or_with_defaults(self) -> None:
+        from rolecrawl import init
+
+        self.base.write_text("my own views\n")
+        self.offer(False)
+        self.offer(True, defaults=True)
+        init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
+        self.assertEqual(self.base.read_text(), "my own views\n")
+        self.assertFalse(self.backups.exists())
+
+    def test_no_base_file_means_no_offer(self) -> None:
+        yes = self.offer(True)
+        yes.assert_not_called()

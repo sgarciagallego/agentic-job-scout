@@ -573,3 +573,28 @@ class TheCommand(Added):
             code, out, err = self.command(BOARD_URL)
         self.assertEqual((code, out), (1, ""))
         self.assertIn("old layout", err)
+
+
+class TheBoardHint(Added):
+    """While your board has no Assess column, the command says on stderr how to add one, and only there."""
+
+    def test_a_board_without_the_assess_column_gets_a_hint_on_stderr(self) -> None:
+        from rolecrawl import tracker
+
+        self.cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
+        base = self.cfg["tracker_dir"] / tracker.BASE
+        base.write_text(tracker.base_for(self.cfg).replace('      - "Assess"\n', ""))
+        code, out, err = self.command(BOARD_URL)
+        self.assertEqual(code, 0)
+        self.assertIn("Your board has no Assess column yet.", err)
+        self.assertNotIn("Assess column", out)
+
+    def test_a_board_with_the_assess_column_or_no_board_gets_no_hint(self) -> None:
+        from rolecrawl import tracker
+
+        _, _, err = self.command(BOARD_URL)
+        self.assertNotIn("Assess column", err)
+        base = self.cfg["tracker_dir"] / tracker.BASE
+        base.write_text(tracker.base_for(self.cfg))
+        _, _, err = self.command(BOARD_URL)
+        self.assertNotIn("Assess column", err)

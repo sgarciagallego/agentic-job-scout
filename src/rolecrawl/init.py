@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import common, files, places, relocate, render, restructure, roles, schedule, settings, ui
+from . import common, files, places, relocate, render, restructure, roles, schedule, settings, tracker, ui
 from .common import LEGACY_CONFIG, ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
@@ -729,8 +729,10 @@ def main() -> None:
     problems += check_own_files()
     problems += make_folders(cfg)
     problems += copy_templates(cfg)
-    if not existed:  # the tracker views; on an existing setup, ./rolecrawl tracker rewrites them when you ask
+    if not existed:  # the tracker views; on an existing setup, only when you say yes
         write_tracker_views()
+    else:
+        offer_tracker_views(cfg, d)
 
     print()
     offer_schedule(cfg, d, scheduled)
@@ -842,6 +844,36 @@ def write_tracker_views() -> None:
         ui.ok("Tracker views")
     else:
         ui.fail("Tracker views", r.stderr.strip()[-200:])
+
+
+def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to rewrite the tracker's views when they differ from this version's, keeping a copy of them first.
+
+    They differ after an update that changed the board, or when you edited them yourself, so they are
+    never rewritten without asking. With --defaults they are left as they are.
+    """
+    base = cfg["tracker_dir"] / tracker.BASE
+    try:
+        if not base.is_file() or base.read_text() == tracker.base_for(cfg):
+            return
+    except (OSError, ValueError):
+        return
+    ui.heading("Tracker views")
+    ui.say(
+        f"{base.name} differs from the views this version writes, such as the Assess column for adding an "
+        "advert from the board. That is either from an older version, or an edit of your own."
+    )
+    ui.hint(f"Rewriting it keeps a copy of it and of the CSS snippet in {ui.short(common.BACKUPS)} first.")
+    if d or not yes("Rewrite the tracker views?", d, default=True):
+        ui.hint(f"Left as it is. {files.program()} tracker rewrites them whenever you are ready.")
+        return
+    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
+    files.make_dir(kept)
+    for old in (base, Path(cfg["vault"]) / ".obsidian" / "snippets" / "job-tracker.css"):
+        if old.is_file():
+            shutil.copy2(old, kept / old.name)
+    ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
+    write_tracker_views()
 
 
 def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:

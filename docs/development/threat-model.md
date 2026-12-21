@@ -143,12 +143,17 @@ Outside the rule, on purpose:
 
 ### Notes that start work
 
-Moving a card to Generate starts a draft, and to Not applying moves a folder. Anything that can write the vault can do both.
+Moving a card to Generate starts a draft, and to Not applying moves a folder. A stub card in Assess starts a fetch and Claude's review, light research and pay. Anything that can write the vault can do all three.
 
 | Mitigation today | Where |
 |---|---|
 | A status changes only if it is still what the work expected | `draft.set_status` with `only_from` |
 | A note still syncing is left alone | `SETTLE` in `watch.py` |
+| A stub card is acted on only once it has been unchanged for 30 seconds, by the watcher's own clock | `STUB_SETTLE`, `watch.Watcher.stub_card` |
+| One stub card is assessed at a time, in its own thread, and assessing pauses with drafting when Claude is out of reach | `watch.Watcher.assess_pool`, `watch.Watcher.wait_for_claude` |
+| A stub's address goes through the public-address rule and robots.txt like any fetch; its body reaches Claude only as advert text | `add.assess`, `collect.advert`, `files.as_data` |
+| Only fixed words are written back into a stub, never text from the advert or from Claude, and none that could break its properties | `add.READ_PROBLEMS`, `watch.NO_ADDRESS`, `watch.UNEXPECTED`, the check in `draft.set_status` |
+| A stub is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
 | Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
 | On the API, drafting stops at the month's budget | `llm.create` |
 
@@ -176,7 +181,7 @@ A run and the watcher are separate processes. Several files are read, changed an
 
 ## What adding an advert by hand adds
 
-[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. Pull request D built the never-read list. Pull request E built `rolecrawl add`, the command line route. The board route, which lets a note start work, is not in the code yet.
+[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. Pull request D built the never-read list. Pull request E built `rolecrawl add`, the command line route. Pull request F built the board route, which lets a note start work ([Notes that start work](#notes-that-start-work)).
 
 | New threat | Proposed mitigation |
 |---|---|

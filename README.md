@@ -138,9 +138,9 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
 6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
-7. **Add an advert the runs missed** with `./rolecrawl add <url>`. It is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the command line](docs/operations.md#add-an-advert-from-the-command-line).
+7. **Add an advert the runs missed.** On the board, click the plus on the Assess column, type the company as the title and paste the address into "Advert address". Or run `./rolecrawl add <url>`. Either way it is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the board](docs/operations.md#add-an-advert-from-the-board) and [from the command line](docs/operations.md#add-an-advert-from-the-command-line).
 
-Statuses run Shortlisted → Generate → Drafting → Ready to apply → Applied → Interviewing → Offer, with Draft failed, Rejected and Not applying beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
+Statuses run Assess → Assessing → Shortlisted → Generate → Drafting → Ready to apply → Applied → Interviewing → Offer, with Assess failed, Draft failed, Rejected and Not applying beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
 
 Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived.
 

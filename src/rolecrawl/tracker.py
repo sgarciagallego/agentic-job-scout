@@ -14,11 +14,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import files, places, ui
-from .common import config
+from . import files, places, roles, ui
+from .common import Config, config
 
 # The board's columns, in order. You move a card between them; the ones marked "pipeline" are set for you.
 STATUSES = [
+    "Assess",  # you: assess this advert
+    "Assessing",  # pipeline: the advert is being assessed
+    "Assess failed",  # pipeline: the reason is in the card's `assess_problem`
     "Shortlisted",  # pipeline: a new role that fits
     "Generate",  # you: draft the CV and cover letter for this one
     "Drafting",  # pipeline: a draft is being written
@@ -32,6 +35,11 @@ STATUSES = [
 ]
 BEFORE_APPLYING = STATUSES[: STATUSES.index("Applied")]
 DONE = ["Applied", "Rejected", "Not applying", "Interviewing", "Offer"]
+# The columns a stub card shows in: you add an advert with the plus on Assess (roles.stubs). Added is left
+# out, so a stub the watcher has finished with leaves the board.
+STUB_COLUMNS = [roles.ASSESS, roles.ASSESSING, roles.ASSESS_FAILED]
+BASE = "Job search tracker.base"
+INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
 
 def q(s: str) -> str:
@@ -63,8 +71,9 @@ CLOSES = (
 )
 
 FORMULAS = {
-    # Every role's note is called Index, so the role's name comes from its properties instead.
-    "role": 'file.asLink(note.company + ", " + note.role)',
+    # Every role's note is called Index, so the role's name comes from its properties instead. A stub card
+    # has neither, so it shows its own title: the company you typed.
+    "role": 'if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))',
     "status_pill": pill("status", "s"),
     "skills_pill": pill("skills", "r"),
     "values_pill": pill("values", "r"),
@@ -120,6 +129,8 @@ COLUMN_NAMES = {
     "formula.flags": "To check",
     "note.needs_check": "Needs a look",
     "note.advert_changed": "Advert changed on",
+    "note.advert": "Advert address",
+    "note.generate": "Draft when assessed",
 }
 
 PROPERTY_TYPES = {
@@ -135,6 +146,7 @@ PROPERTY_TYPES = {
     "needs_check": "checkbox",
     "advert_changed": "date",
     "research": "checkbox",
+    "generate": "checkbox",  # a stub card's: draft the role once it is assessed
 }
 
 # What a card on the board shows, top to bottom: only what decides your next move.
@@ -146,6 +158,9 @@ CARD = [
     "formula.listing_pill",
     "formula.due",
     "formula.pay",
+    # A stub card's two fields: Obsidian gives a note made with the plus an empty key for each, to fill in.
+    "note.advert",
+    "note.generate",
 ]
 
 
@@ -175,8 +190,10 @@ def view(
 def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     """The whole .base file: filters, formulas, column names and the five views."""
     still_open = [f'note.status != "{s}"' for s in DONE]
-    y = ["filters:", "  and:", f"    - {q('file.inFolder(' + q(roles_folder) + ')')}"]
-    y += [f"    - {q('file.basename == ' + q('Index'))}", "formulas:"]
+    y = ["filters:", "  and:", f"    - {q('file.inFolder(' + q(roles_folder) + ')')}", "    - or:"]
+    # Every role's Index, and a stub card while it is in a column of its own (decision 0008, section 7).
+    y += [f"        - {q(f)}" for f in [INDEX_ONLY, *(f"note.status == {q(s)}" for s in STUB_COLUMNS)]]
+    y += ["formulas:"]
     y += [f"  {k}: {q(v)}" for k, v in (FORMULAS | {"pay": pay_formula(symbol)}).items()]
     y += ["properties:"]
     for k, v in COLUMN_NAMES.items():
@@ -202,14 +219,14 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
             "note.posted",
             "note.found",
         ],
-        filters=still_open,
+        filters=[INDEX_ONLY, *still_open],
         sort=[("note.status", "ASC")],
     )
     y += view(
         "table",
         "Applied",
         ["formula.role", "formula.status_pill", "note.applied", "note.location", "formula.advert_link"],
-        filters=[f'note.status != "{s}"' for s in BEFORE_APPLYING],
+        filters=[INDEX_ONLY, *(f'note.status != "{s}"' for s in BEFORE_APPLYING)],
         sort=[("note.applied", "DESC")],
     )
     y += view(
@@ -225,7 +242,7 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
             "note.referral",
             "formula.advert_link",
         ],
-        filters=['note.status == "Applied" || note.status == "Interviewing"'],
+        filters=[INDEX_ONLY, 'note.status == "Applied" || note.status == "Interviewing"'],
         sort=[("note.follow_up", "ASC")],
     )
     y += view(
@@ -245,9 +262,15 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
             "formula.advert_link",
             "note.found",
         ],
+        filters=[INDEX_ONLY],
         sort=[("note.status", "ASC")],
     )
     return "\n".join(y) + "\n"
+
+
+def base_for(cfg: Config) -> str:
+    """The base file for these settings, as this version writes it."""
+    return base_yaml(cfg["roles_folder"], places.CURRENCIES[places.currency(cfg)]["symbol"])
 
 
 def main() -> None:
@@ -258,9 +281,7 @@ def main() -> None:
     cfg = config()
     vault = Path(cfg["vault"])
     cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
-    (cfg["tracker_dir"] / "Job search tracker.base").write_text(
-        base_yaml(cfg["roles_folder"], places.CURRENCIES[places.currency(cfg)]["symbol"])
-    )
+    (cfg["tracker_dir"] / BASE).write_text(base_for(cfg))
     snippets = vault / ".obsidian" / "snippets"
     snippets.mkdir(parents=True, exist_ok=True)
     (snippets / "job-tracker.css").write_text(files.find("templates/job-tracker.css").read_text())

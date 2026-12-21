@@ -18,11 +18,12 @@ or the address. Everything else goes to stderr.
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import changes, collect, direct, files, gate, llm, places, publish, research, roles, run, ui
+from . import changes, collect, direct, files, gate, llm, places, publish, research, roles, run, tracker, ui
 from .collect import Outcome, Route
 from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
 from .pay import pay
@@ -297,10 +298,25 @@ def tell(url: str, r: Result) -> None:
         log.info("%s would be added. Without --dry-run, Claude reviews and researches it.", url)
 
 
+def board_hint(cfg: Config) -> None:
+    """On stderr, while your board has no Assess column: how to add one, so adverts can be added from the board too."""
+    base = cfg["tracker_dir"] / tracker.BASE
+    try:
+        text = base.read_text() if base.is_file() else None
+    except (OSError, ValueError):
+        return
+    if text is not None and not re.search(rf'^\s*- "{roles.ASSESS}"$', text, re.M):
+        log.info(
+            "Your board has no Assess column yet. %s tracker adds it, so you can add adverts from the board too.",
+            files.program(),
+        )
+
+
 def main() -> None:
     urls, text, company, generate, dry_run = options()
     setup_logging()
     cfg = config()
+    board_hint(cfg)
     run.stop_for_flat_notes(cfg)  # a stop before any address is tried, so stdout stays empty
     if not dry_run:
         run.stop_for_unfilled_evidence(cfg)

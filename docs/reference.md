@@ -29,7 +29,7 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
-| `./rolecrawl watch` | Act when you move a card: draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops |
+| `./rolecrawl watch` | Act when you move a card: assess for Assess, draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -63,6 +63,9 @@ A role's `status` is its column on the board, in this order. The list lives in `
 
 | Status | Set by | Means |
 |---|---|---|
+| Assess | You, with the plus on that column | Assess this advert: a stub card with its address in `advert` ([Stub cards](#stub-cards)) |
+| Assessing | The watcher | The advert is being assessed |
+| Assess failed | The watcher | The reason is in the card's `assess_problem` |
 | Shortlisted | The run, or `./rolecrawl add` | A new role that fits, or one you added yourself |
 | Generate | You, or `./rolecrawl add --generate` | Draft the CV and cover letter for this one |
 | Drafting | The watcher | A draft is being written |
@@ -74,12 +77,21 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Rejected | You | The employer said no |
 | Not applying | You | The role leaves the board and is kept in `Archive/` |
 
+A stub card has one more status, Added, which is no column. The watcher sets it once the role exists, and the card leaves the board.
+
 ## What the watcher does
 
 `./rolecrawl watch` reads every `Index` note's status every two seconds and acts on what it finds:
 
 | Status it finds | What it does |
 |---|---|
+| Assess, on a stub card unchanged for 30 seconds, with `advert` filled in | Sets Assessing and assesses the advert, one card at a time, as `./rolecrawl add` does. Then sets Added, with `added` linking to the role, or Assess failed, with the reason in `assess_problem` |
+| Assess, on a stub card unchanged for 30 seconds, with `advert` empty | Sets Assess failed, with "Give the advert's address in advert. Paste its text below if the page cannot be read." |
+| Assess, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in Assess, and holds assessing for 30 minutes, with one alert giving the reason |
+| Assessing, when Claude is out of reach | Sets Assess again, and holds assessing and drafting for 30 minutes |
+| Assessing, when the shared files stay busy for a minute | Sets Assess again, and tries it at the next look |
+| Assessing, when anything else stops it | Sets Assess failed, with "Something unexpected stopped it. The watcher's log has the details." |
+| Assessing, when it starts, or once nothing is being assessed | Sets Assess again: a stopped watcher, or a rename, left it there |
 | Generate | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
@@ -105,6 +117,19 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | | `tags` | `job-role` |
 
 `values` rates how well the employer matches your `personal_values`. The review rates it from the advert. The light research reads the company's own pages, and replaces that rating when it finds enough to say.
+
+## Stub cards
+
+The plus on the Assess column makes a stub card: a note in `Roles/`, beside the role folders, named after the title you type. rolecrawl reads it, and writes only its status and the two properties below. It never treats a stub as a role note, so no command stops for one. A note directly in `Roles/` is a stub while its `status` is Assess, Assessing, Assess failed or Added.
+
+| Property | Written by | Values |
+|---|---|---|
+| `advert` | You | The advert's address. Required |
+| `generate` | You | A checkbox: tick it to have the role drafted once assessed. It is added at Generate instead of Shortlisted |
+| `assess_problem` | The watcher | Why it failed, in fixed words. It is emptied when the card is assessed again |
+| `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
+
+The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card set to Added can be deleted at any time. A stub card you drag to any other column is left alone, and leaves the board.
 
 ## Role notes
 
@@ -147,8 +172,10 @@ The Pipeline view is a board with a column per status. A card shows only what de
 | Listing | `listing` | Open or Closed |
 | Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
 | Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
+| Advert address | `advert` | The advert's address, which you paste into a stub card |
+| Draft when assessed | `generate` | A stub card's checkbox |
 
-Obsidian prints each field's name above its value on a card, and a dash where there is none. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
+Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows, for now, as a dash and the advert's address. A stub card shows its own title where a role shows its company and role. The board shows each role's `Index`, and stub cards in Assess, Assessing and Assess failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
 
 ## Alerts
 
@@ -156,7 +183,9 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 |---|---|---|
 | A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
-| Claude is out of reach while drafting: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate, and drafting pauses for 30 minutes before trying one again |
+| Claude is out of reach while drafting or assessing: not signed in, a usage limit, the month's budget | "Drafting is waiting", once | Each card goes back to Generate or Assess. Drafting and assessing pause for 30 minutes before trying one again |
+| A stub card went to Assess failed | "An advert could not be assessed", naming the card and the reason in fixed words | The card waits in Assess failed until you drag it back to Assess |
+| A check before work stops assessing: role notes in an older layout, an unfilled `Evidence.md` | "Assessing is waiting", once, with the check's message | Cards stay in Assess, and assessing pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 
 Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. [Alerts](alerts.md) says how to receive them on your phone.
@@ -198,6 +227,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `standardise_overrides.json` | Only if you used `scripts/standardise_notes.py`, from before version 1.0.0: the properties you set by hand for it. `./rolecrawl init` moved it here from the old `state/` folder. Nothing reads it now, so you can delete it |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
+| `backups/tracker-<date>-<time>/` | A copy of the tracker's base file and CSS snippet, taken by `./rolecrawl init` before it rewrote views that were out of date |
 
 ### History between runs: `~/.local/state/rolecrawl/`
 
@@ -240,11 +270,12 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | `<tracker_folder>/Calibration.md` | How Claude's ratings compare with your decisions |
 | `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, and the month's API spend |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
+| `<tracker_folder>/Roles/<title>.md` | A stub card you made with the plus on Assess ([Stub cards](#stub-cards)). Delete it once it is Added |
 | `.../.earlier-drafts/<date>-<time>/` | Inside a role's folder: an earlier draft, set aside when the role was drafted again. Never read |
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
 | `<tracker_folder>/Runs/<date>.md` | One note per run |
 | `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it |
-| `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest |
+| `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest. It makes `generate` a checkbox, in every note of the vault |
 
 With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder.
 

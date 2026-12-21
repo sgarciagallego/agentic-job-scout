@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from rolecrawl import tracker
+from rolecrawl import roles, tracker
 from rolecrawl.publish import PROPERTIES
 
 
@@ -25,6 +25,8 @@ class Board(unittest.TestCase):
                 "formula.listing_pill",
                 "formula.due",
                 "formula.pay",
+                "note.advert",
+                "note.generate",
             ],
         )
 
@@ -44,10 +46,68 @@ class Board(unittest.TestCase):
         import re
 
         used = set(re.findall(r"note\.([a-z_]+)", self.yaml))
-        self.assertEqual(used - set(PROPERTIES), set())
+        self.assertEqual(used - set(PROPERTIES) - set(roles.STUB_PROPERTIES), set())
 
     def test_due_is_the_closing_date(self) -> None:
         self.assertIn("note.closes", tracker.FORMULAS["due"])
         self.assertEqual(tracker.PROPERTY_TYPES["closes"], "date")
         # Most adverts give no closing date. The card says so, where an empty field would show a dash.
         self.assertTrue(tracker.FORMULAS["due"].endswith('"None stated")'))
+
+
+class StubCardsOnTheBoard(unittest.TestCase):
+    """The board as decision 0008, section 7, gives it: an Assess column whose plus makes a stub card."""
+
+    def setUp(self) -> None:
+        self.yaml = tracker.base_yaml("J/Roles")
+        self.views = self.yaml.split("\nviews:\n")[1].split("  - type: ")[1:]
+
+    def test_the_three_assess_statuses_come_first_and_added_is_no_column(self) -> None:
+        self.assertEqual(tracker.STATUSES[:4], ["Assess", "Assessing", "Assess failed", "Shortlisted"])
+        self.assertNotIn("Added", tracker.STATUSES)
+        self.assertEqual(tracker.BEFORE_APPLYING[:3], ["Assess", "Assessing", "Assess failed"])
+        self.assertEqual(tracker.DONE, ["Applied", "Rejected", "Not applying", "Interviewing", "Offer"])
+
+    def test_the_base_filter_admits_index_notes_and_stubs_in_the_three_assess_columns(self) -> None:
+        head = self.yaml.split("formulas:")[0]
+        self.assertEqual(
+            head,
+            "filters:\n"
+            "  and:\n"
+            '    - "file.inFolder(\\"J/Roles\\")"\n'
+            "    - or:\n"
+            '        - "file.basename == \\"Index\\""\n'
+            '        - "note.status == \\"Assess\\""\n'
+            '        - "note.status == \\"Assessing\\""\n'
+            '        - "note.status == \\"Assess failed\\""\n',
+        )
+        self.assertNotIn("Added", head)
+
+    def test_every_table_view_shows_index_notes_only(self) -> None:
+        tables = [v for v in self.views if v.startswith("table")]
+        self.assertEqual(len(tables), 4)
+        for view in tables:
+            self.assertIn('    filters:\n      and:\n        - "file.basename == \\"Index\\""\n', view)
+        self.assertNotIn("filters:", self.views[0])  # the board shows stubs too
+
+    def test_a_card_with_no_company_shows_its_own_title(self) -> None:
+        self.assertEqual(
+            tracker.FORMULAS["role"],
+            'if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))',
+        )
+
+    def test_the_stub_fields_have_names_and_generate_is_a_checkbox(self) -> None:
+        self.assertEqual(tracker.COLUMN_NAMES["note.advert"], "Advert address")
+        self.assertEqual(tracker.COLUMN_NAMES["note.generate"], "Draft when assessed")
+        self.assertEqual(tracker.PROPERTY_TYPES["generate"], "checkbox")
+
+    def test_the_new_statuses_have_their_colours_in_the_snippet(self) -> None:
+        from rolecrawl import files
+
+        css = files.find("templates/job-tracker.css").read_text()
+        for line in (
+            ".jt-s-assess { --jt: var(--color-yellow-rgb); }",
+            ".jt-s-assessing { --jt: var(--color-yellow-rgb); }",
+            ".jt-s-assess-failed { --jt: var(--color-red-rgb); }",
+        ):
+            self.assertIn(line, css)

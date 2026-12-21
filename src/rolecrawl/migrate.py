@@ -82,9 +82,9 @@ def saved_listing(url: str) -> dict[str, Any] | None:
 def ad_from_file(text: str, company: str, title: str, url: str) -> str:
     """Ad.md from an older "Job advert.md" (its own title dropped), ending with the source link."""
     body = re.sub(r"\A# .*\n+", "", text.strip() + "\n").strip()
-    if url:
-        body += f"\n\n---\n\nSource: [{url}]({url})"
-    return f"---\ntags:\n  - job-advert\n---\n\n# {company}: {title}\n\n{body}\n"
+    # An advert with nothing but its title leaves no blank lines where its text would be.
+    body = "\n\n---\n\n".join(p for p in (body, f"Source: [{url}]({url})" if url else "") if p)
+    return f"---\ntags:\n  - job-advert\n---\n\n# {company}: {title}\n" + (f"\n{body}\n" if body else "")
 
 
 def plan(cfg: Config) -> list[dict[str, Any]]:
@@ -214,7 +214,9 @@ def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done
     (folder / f"{roles.AD}.md").write_text(advert(m, ad_file, url))
     light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
     (folder / f"{RESEARCH}.md").write_text(research_note(m["name"], light, deep_research(deep_file)))
-    (folder / f"{roles.INDEX}.md").write_text(head + sep + keep.rstrip() + "\n\n" + "\n".join(footer(cfg, m["name"])))
+    # A note with no body keeps one blank line after its properties, not two.
+    kept = keep.rstrip() + "\n\n" if keep.strip() else "\n"
+    (folder / f"{roles.INDEX}.md").write_text(head + sep + kept + "\n".join(footer(cfg, m["name"])))
 
     if docs:
         moved = backup / "Documents" / docs.name

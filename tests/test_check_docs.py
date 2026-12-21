@@ -62,3 +62,51 @@ class ApplicationRules(unittest.TestCase):
         self.assertNotIn("What matters", mine)  # no values given, so no empty line for them
         empty = CFG | {"elevator_pitch": "", "personal_values": [], "personal_interests": []}
         self.assertIn("None given", about_you(empty))
+
+
+class MissingTools(unittest.TestCase):
+    """A tool the check needs that isn't installed is a stop that says how to install it, not a crash."""
+
+    def test_a_missing_pdf_tool_stops_with_how_to_install_poppler(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        gone = FileNotFoundError(2, "No such file or directory", "pdfinfo")
+        with mock.patch("subprocess.run", side_effect=gone), self.assertRaises(SystemExit) as stop:
+            check_docs.pdf("CV.pdf")
+        self.assertIsInstance(stop.exception.code, str)
+        self.assertIn("poppler", str(stop.exception.code))
+
+    def test_missing_node_stops_with_how_to_install_it_and_leaves_no_letter_text_behind(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        gone = FileNotFoundError(2, "No such file or directory", "node")
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.object(tempfile, "tempdir", tmp),
+                mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+                mock.patch("subprocess.run", side_effect=gone),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                check_docs.prose_check(["Dear Acme,", "I build calm software."])
+            self.assertEqual(list(Path(tmp).iterdir()), [])  # the letter's text isn't left in the temp folder
+        self.assertIsInstance(stop.exception.code, str)
+        self.assertIn("Node.js", str(stop.exception.code))
+
+    def test_the_prose_check_finds_the_node_nvm_installed_as_a_scheduled_run_does(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import check_docs, llm
+
+        done = mock.MagicMock(stdout="")
+        with (
+            mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+            mock.patch("subprocess.run", return_value=done) as run,
+        ):
+            check_docs.prose_check(["Dear Acme,"])
+        self.assertEqual(run.call_args.kwargs.get("env"), llm.ENV)  # the watcher's bare PATH plus nvm's Node

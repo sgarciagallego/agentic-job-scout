@@ -127,7 +127,7 @@ Put the ones a pattern can catch in `claim_rules` and `doc_bans` in `config.toml
 
 A draft is also checked for two things only a new letter needs:
 
-- **It answers the advert.** A separate reading, by Claude with no part in writing it, says whether each of the top three things the employer wants is answered with a specific piece of your work, and whether the reason for applying would still be true with another company's name swapped in. Either fails the draft.
+- **It answers the advert.** A separate reading, by Claude with no part in writing it, says whether each of the top three things the employer wants is answered with a specific piece of your work, and whether the reason for applying would still be true with another company's name swapped in. Either fails the draft. So does a want the reading gives no answer for: the log says "the check didn't say whether it answers" it.
 - **It doesn't open like another of your letters.** A sentence in the first paragraph that another role's letter already uses fails the draft.
 
 Then the claim check, which `./rolecrawl claims "<Company>"` also runs on its own:

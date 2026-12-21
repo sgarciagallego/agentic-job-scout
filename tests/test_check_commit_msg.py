@@ -20,7 +20,7 @@ class CommitMessages(unittest.TestCase):
         found: tuple[list[str], list[str]] = check.problems(message)
         return found
 
-    def test_good_messages_pass(self) -> None:
+    def test_well_formed_messages_pass(self) -> None:
         for message in [
             "fix(gate): keep remote roles that a board tags Hybrid",
             "docs: add AGENTS.md\n\nWhy it helps.",

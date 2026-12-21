@@ -24,7 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import roles, ui
+from . import llm, roles, ui
 from .common import config
 from .settings import rule_regex
 from .verify_claims import check_folder
@@ -54,11 +54,17 @@ PROSE = [str(_cfg["prose_check"])] if _cfg.get("prose_check") else installed_pro
 
 def pdf(path: str) -> tuple[int, str]:
     """Page count and text of a PDF, via poppler's pdfinfo and pdftotext."""
-    # check=False: an unreadable PDF gives no page count, which is reported as the wrong one.
-    info = subprocess.run(["pdfinfo", path], capture_output=True, text=True, check=False).stdout
+    try:
+        # check=False: an unreadable PDF gives no page count, which is reported as the wrong one.
+        info = subprocess.run(["pdfinfo", path], capture_output=True, text=True, check=False).stdout
+        text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True, check=False).stdout
+    except FileNotFoundError as e:
+        sys.exit(
+            f"Checking the PDFs needs {e.filename} from poppler, which isn't installed where rolecrawl runs. "
+            "Install it (sudo dnf install poppler-utils, or sudo apt install poppler-utils) and check again."
+        )
     m = re.search(r"Pages:\s+(\d+)", info)
     pages = int(m.group(1)) if m else 0  # unreadable PDF: reported as the wrong page count
-    text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True, check=False).stdout
     return pages, text
 
 
@@ -88,6 +94,35 @@ def find(name: str) -> Path:
     if exact or len(hits) == 1:
         return (exact or hits)[0]
     raise ui.no_match(name, hits, APPS)
+
+
+def prose_check(paras: list[str]) -> str:
+    """The prose check's report on a cover letter's paragraphs."""
+    # A folder, not a file, so the letter's text is deleted however the check ends.
+    with tempfile.TemporaryDirectory(prefix="rolecrawl-") as tmp:
+        text = Path(tmp) / "letter.txt"
+        text.write_text(html.unescape("\n\n".join(paras)))
+        try:
+            r = subprocess.run(
+                [
+                    "node",
+                    PROSE[-1],
+                    "--locale",
+                    _cfg.get("locale", "en-GB"),
+                    *(a for sig in _cfg.get("signature_phrases", []) for a in ("--signature", sig)),
+                    str(text),
+                ],
+                capture_output=True,
+                text=True,
+                env=llm.ENV,  # a scheduled run's or the watcher's bare PATH, plus the Node that nvm installed
+                check=False,  # the prose check's findings are read from its output, whatever its exit code
+            )
+        except FileNotFoundError:
+            sys.exit(
+                "The cover letter's prose check needs Node.js, which isn't installed where rolecrawl runs. "
+                "Install it (sudo dnf install nodejs, or sudo apt install nodejs) and check again."
+            )
+    return r.stdout
 
 
 def check(folder: Path) -> tuple[list[str], list[str]]:
@@ -131,30 +166,13 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         ]
         h = h[starts[0] :] if starts else h
         h = re.sub(r"(?s)<ul>.*?</ul>|<p class=\"(?:sign|sig|contact)\">.*?</p>", "", h)
-        paras = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"(?s)<p[^>]*>(.*?)</p>", h)]
-        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
-            f.write(html.unescape("\n\n".join(paras)))
-        tmp = Path(f.name)
-        r = subprocess.run(
-            [
-                "node",
-                PROSE[-1],
-                "--locale",
-                _cfg.get("locale", "en-GB"),
-                *(a for sig in _cfg.get("signature_phrases", []) for a in ("--signature", sig)),
-                str(tmp),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,  # the prose check's findings are read from its output, whatever its exit code
-        )
-        tmp.unlink()
-        m = re.search(r"longest (\d+), over 30 words: (\d+)", r.stdout)
+        report = prose_check([re.sub(r"<[^>]+>", "", m) for m in re.findall(r"(?s)<p[^>]*>(.*?)</p>", h)])
+        m = re.search(r"longest (\d+), over 30 words: (\d+)", report)
         if m and int(m.group(2)) > 1:
             warn.append(
                 f"Cover letter: {m.group(2)} sentences over 30 words (longest {m.group(1)}); consider splitting"
             )
-        for line in r.stdout.splitlines():
+        for line in report.splitlines():
             if re.search(r"tell|spelling|TODO", line, re.I) and not line.startswith("#"):
                 bad.append(f"Cover letter prose check: {line.strip()}")
     return bad, warn

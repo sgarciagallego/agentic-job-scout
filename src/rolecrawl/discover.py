@@ -39,6 +39,7 @@ from .gate import Rules
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
 REFRESH_REGISTRY_DAYS = 7
 TIME_LIMIT = 40 * 60
+GIT_SECONDS = 10 * 60  # for each git step of the registry download
 
 TYPES = [
     "greenhouse",
@@ -59,24 +60,43 @@ log = logging.getLogger(__name__)
 
 
 def registry() -> list[dict[str, str]]:
-    """Shallow, sparse download of just the boards we can read."""
-    tmp = Path(tempfile.mkdtemp(prefix="career-ops-registry-"))
+    """Shallow, sparse download of just the boards we can read, or a stop that says what to check."""
+    # Removed however the download ends, a half-made clone included.
+    with tempfile.TemporaryDirectory(prefix="career-ops-registry-") as name:
+        tmp = Path(name)
 
-    def run(*args: str) -> None:
-        subprocess.run(["git", *args], cwd=tmp, check=True, capture_output=True)
+        def run(*args: str) -> None:
+            # A time limit, so a stalled download stops here, where the folder is removed, and not at run's.
+            subprocess.run(["git", *args], cwd=tmp, check=True, capture_output=True, timeout=GIT_SECONDS)
 
-    run("clone", "--depth", "1", "--filter=blob:none", "--sparse", REPO, ".")
-    run("sparse-checkout", "set", *[f"employers/boards/{t}" for t in TYPES])
-    rows = []
-    for f in (tmp / "employers/boards").rglob("*.ndjson"):
-        for line in f.read_text().splitlines():
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            if r.get("ats") in TYPES and r.get("board"):
-                rows.append({"ats": r["ats"], "slug": r["board"], "name": r.get("name", "")})
-    subprocess.run(["rm", "-rf", str(tmp)], check=False)
+        try:
+            run("clone", "--depth", "1", "--filter=blob:none", "--sparse", REPO, ".")
+            run("sparse-checkout", "set", *[f"employers/boards/{t}" for t in TYPES])
+        except FileNotFoundError:
+            sys.exit(
+                "Finding new companies needs git, which isn't installed where rolecrawl runs. "
+                "Install it (sudo dnf install git, or sudo apt install git) and try again."
+            )
+        except subprocess.TimeoutExpired:
+            sys.exit(
+                f"Couldn't download the employer registry with git: it took more than {GIT_SECONDS // 60} minutes. "
+                "Check the internet connection and try again; your companies are unchanged."
+            )
+        except subprocess.CalledProcessError as e:
+            said = (e.stderr or b"").decode(errors="replace").strip().splitlines()[-1:] or ["no reason given"]
+            sys.exit(
+                f"Couldn't download the employer registry with git ({said[0]}). "
+                "Check the internet connection and try again; your companies are unchanged."
+            )
+        rows = []
+        for f in (tmp / "employers/boards").rglob("*.ndjson"):
+            for line in f.read_text().splitlines():
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("ats") in TYPES and r.get("board"):
+                    rows.append({"ats": r["ats"], "slug": r["board"], "name": r.get("name", "")})
     return rows
 
 

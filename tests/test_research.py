@@ -1,4 +1,4 @@
-"""Tests for research.py: deep research filing its answer into a role's notes, with Claude faked."""
+"""Tests for research.py: deep research, with Claude faked."""
 
 from __future__ import annotations
 
@@ -46,6 +46,25 @@ class DeepResearchKeepsYourEdits(unittest.TestCase):
         self.assertIn('status: "Not applying"', text)
         self.assertIn("My note.", text)
         self.assertIn("research: true", text)
+
+
+class DeepResearch(unittest.TestCase):
+    def test_a_missing_evidence_file_stops_with_how_to_make_one_before_asking_claude(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            role = Path(tmp) / "roles" / "Acme - Frontend Engineer"
+            role.mkdir(parents=True)
+            (role / "Index.md").write_text('---\nadvert: "https://example.com/1"\ncompany: "Acme"\n---\n')
+            cfg = CFG | {"roles_dir": Path(tmp) / "roles", "evidence_file": str(Path(tmp) / "Evidence.md")}
+            with (
+                mock.patch.object(research, "config", return_value=cfg),
+                mock.patch.object(research, "ask") as claude,
+                self.assertRaises(SystemExit) as stop,
+            ):
+                research.deep("Acme")
+        claude.assert_not_called()
+        self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
+        self.assertIn("evidence_file", str(stop.exception.code))
+        self.assertIn("./rolecrawl init", str(stop.exception.code))
 
 
 if __name__ == "__main__":

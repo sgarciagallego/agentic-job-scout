@@ -13,7 +13,7 @@ from .support import listing
 
 
 class Pay(unittest.TestCase):
-    def test_pounds_from_text(self) -> None:
+    def test_pounds_are_read_from_the_advert_text(self) -> None:
         self.assertEqual(pay_max({"pay": "", "text": "Salary £55,000 to £70k"}), 70000)
 
     def test_dollars_and_euros_converted_from_pay_field(self) -> None:
@@ -41,7 +41,7 @@ class Pay(unittest.TestCase):
         self.assertIsNone(pay_max({"pay": "", "text": "5 years 20000 users"}, "INR", usd))
         self.assertEqual(pay_max({"pay": "Rs 15,00,000", "text": ""}, "INR", usd), 1500000)
 
-    def test_european_thousands_separators(self) -> None:
+    def test_european_thousands_separators_are_read_as_thousands(self) -> None:
         usd = places.rates({})
         self.assertEqual(pay_max({"pay": "€45.000 - €50.000", "text": ""}, "EUR", usd), 50000)
         self.assertEqual(pay_max({"pay": "55 000 EUR", "text": ""}, "EUR", usd), 55000)

@@ -79,10 +79,14 @@ MEDIA = {
 }
 # Elements that run code, load another document or change where the page loads from.
 DANGEROUS = re.compile(
-    r"(?is)<(script|iframe|frame|frameset|object|embed|applet|portal|template)\b.*?(</\1\s*>|$)"
-    r"|<(base|meta\s+http-equiv|link\b(?![^>]*rel=[\"']?stylesheet)|script|iframe|frame|object|embed)\b[^>]*>"
+    r"(?is)<(script|iframe|frame|frameset|object|embed|applet|portal|template|form)\b.*?(</\1\s*>|$)"
+    r"|<(base|meta\s+http-equiv|link\b(?![^>]*rel=[\"']?stylesheet)|script|iframe|frame|object|embed|form)\b[^>]*>"
 )
-EVENTS = re.compile(r"(?i)\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
+# An event attribute after a space, a slash or a closing quote: <svg/onload=...>, <img src="x"onerror=...>.
+EVENTS = re.compile(r"(?i)(?<=[\s/\"'])on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
+# An address in an attribute, quoted or not, to be read as a browser would before its scheme is checked.
+ADDRESS = re.compile(r"(?i)\b(href|src|action|formaction|xlink:href)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
+UNSAFE_SCHEME = re.compile(r"(?i)^(javascript|vbscript|file|data:text/html)")
 RELATIVE = re.compile(r"""(?i)(?:\b(?:src|href)\s*=\s*["']|url\(\s*["']?)(?![a-z][a-z0-9+.-]*:|#|/)([^"')\s]+)""")
 
 
@@ -94,15 +98,24 @@ def filled(text: str, values: dict[str, str]) -> str:
     return text
 
 
-def safe_page(text: str) -> str:
-    """The HTML with anything that runs code or reaches outside its folder taken out, and the policy put in."""
+def unsafe(value: str) -> bool:
+    """Whether an attribute's address runs code or reads a local file, after entities, quotes and spaces."""
+    plain = re.sub(r"[\x00-\x20]", "", html.unescape(value.strip("\"'")))
+    return bool(UNSAFE_SCHEME.match(plain))
+
+
+def cleaned(text: str) -> str:
+    """The HTML with anything that runs code, submits a form or reaches outside its folder taken out."""
     text = DANGEROUS.sub("", text)
     text = EVENTS.sub("", text)
-    text = re.sub(
-        r"(?i)\b(href|src)\s*=\s*([\"'])\s*(javascript|vbscript|file|data:text/html)[^\"']*\2", r'\1="#"', text
-    )
+    text = ADDRESS.sub(lambda m: f'{m.group(1)}="#"' if unsafe(m.group(2)) else m.group(0), text)
     text = re.sub(r"(?i)url\(\s*[\"']?\s*(file|javascript):[^)]*\)", "none", text)
-    text = re.sub(r"(?i)@import[^;]*;", "", text)
+    return re.sub(r"(?i)@import[^;]*;", "", text)
+
+
+def safe_page(text: str) -> str:
+    """The HTML cleaned (see `cleaned`), with the policy that lets it run nothing and load nothing put in."""
+    text = cleaned(text)
     policy = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
     if re.search(r"(?i)<head[^>]*>", text):
         return re.sub(r"(?i)(<head[^>]*>)", rf"\1\n{policy}", text, count=1)

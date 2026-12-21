@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import render
+from rolecrawl import files, render
 
 
 class Printing(unittest.TestCase):
@@ -88,6 +89,18 @@ class UntrustedDrafts(unittest.TestCase):
                 self.assertNotIn(gone, out)
         self.assertIn("Content-Security-Policy", out)
         self.assertIn("<p>Experience at Acme.</p>", out)
+
+    def test_the_documents_server_sends_a_policy_that_runs_nothing_from_a_draft(self) -> None:
+        conf = (files.ROOT / "deploy" / "documents.conf").read_text()
+        policy = re.search(r'location ~\* \\\.html\?\$ \{[^}]*Content-Security-Policy "([^"]+)" always;', conf)
+        self.assertIsNotNone(policy, "documents.conf sends no Content-Security-Policy with the drafts' HTML")
+        assert policy is not None
+        for rule in ("default-src 'none'", "form-action 'none'", "base-uri 'none'", "font-src 'self'", "style-src"):
+            with self.subTest(rule):
+                self.assertIn(rule, policy.group(1))
+        self.assertNotIn("script-src", policy.group(1))
+        # nginx drops the server's headers in a location that adds its own, so this one must repeat them.
+        self.assertIn('X-Robots-Tag "noindex, nofollow" always;', policy.group(0))
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_a_hostile_draft_prints_without_running_or_reading_anything(self) -> None:

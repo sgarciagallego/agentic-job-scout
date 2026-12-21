@@ -338,3 +338,117 @@ class ReadingToml(unittest.TestCase):
                 files.read_toml(path)
         self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
         self.assertIn("UTF-8", str(stop.exception.code))
+
+
+def old_folder_name_rule(text: str) -> str:
+    """How roles.folder_name made a name safe before files.safe_name, kept to check names already made."""
+    return re.sub(r"\s{2,}", " ", re.sub(r'[\\/:*?"<>|#^\[\]]', "", text))[:120].strip().rstrip(". ")
+
+
+class SafeNames(unittest.TestCase):
+    """One rule for every file or folder name built from a company, a title or your name."""
+
+    def test_every_character_a_system_or_obsidian_refuses_is_removed(self) -> None:
+        spaces = "\t\n\v\f\r"  # these become a space instead, so the words either side stay apart
+        for char in [chr(c) for c in range(32) if chr(c) not in spaces] + list('<>:"/\\|?*#^[]'):
+            with self.subTest(repr(char)):
+                self.assertEqual(files.safe_name(f"Acme{char}Labs"), "AcmeLabs")
+        for char in spaces:
+            with self.subTest(repr(char)):
+                self.assertEqual(files.safe_name(f"Senior{char}Engineer"), "Senior Engineer")
+                self.assertEqual(files.safe_name(f"Senior {char} Engineer"), "Senior Engineer")
+
+    def test_spaces_left_behind_are_closed_up_and_the_end_is_trimmed(self) -> None:
+        self.assertEqual(files.safe_name("Next.js / TypeScript"), "Next.js TypeScript")
+        self.assertEqual(files.safe_name("Acme Ltd. "), "Acme Ltd")
+        long = files.safe_name("Engineer" + " x" * 60 + " .tail")
+        self.assertLessEqual(len(long), 120)
+        self.assertEqual(long, long.rstrip(". "))
+        self.assertEqual(files.safe_name("a" * 50, limit=10), "a" * 10)
+
+    def test_a_reserved_device_name_gets_an_underscore_in_any_case_and_with_any_extension(self) -> None:
+        for reserved in sorted(files.RESERVED):
+            for name, safe in (
+                (reserved, f"{reserved}_"),
+                (reserved.lower(), f"{reserved.lower()}_"),
+                (f"{reserved}.txt", f"{reserved}_.txt"),
+                (f"{reserved}.tar.gz", f"{reserved}_.tar.gz"),
+                (f"{reserved} .md", f"{reserved} _.md"),
+            ):
+                with self.subTest(name):
+                    self.assertEqual(files.safe_name(name), safe)
+
+    def test_a_name_that_only_starts_like_a_device_is_left_alone(self) -> None:
+        for name in ("CONSOLE", "Nullable.md", "COM10", "LPT", "Aux Labs", "Con Edison, Engineer - UK"):
+            with self.subTest(name):
+                self.assertEqual(files.safe_name(name), name)
+
+    def test_the_start_of_a_name_is_looked_for_as_safe_name_writes_it(self) -> None:
+        for name in ("Alex Example", "Aux. Smith", "Con.Lee", "Con", "Jo [Jones]", "Alex Jr."):
+            with self.subTest(name):
+                built = files.safe_name(f"{name} - Acme", suffix=".html")
+                self.assertTrue(built.startswith(files.name_part(name) + " - "), built)
+
+    def test_a_suffix_is_kept_whole_and_a_dot_before_it_stays(self) -> None:
+        self.assertEqual(files.safe_name("Alex - Acme Inc.", suffix=".html"), "Alex - Acme Inc..html")
+        self.assertEqual(files.safe_name("Alex - Con", suffix=".html"), "Alex - Con.html")
+        self.assertEqual(files.safe_name("nul", suffix=".html"), "nul_.html")
+        cut = files.safe_name("a" * 300, limit=200, suffix=".html")
+        self.assertEqual((len(cut), cut[-5:]), (200, ".html"))
+        self.assertEqual(files.safe_name("Alex - Acme / Labs", suffix=".html"), "Alex - Acme Labs.html")
+
+    def test_a_name_with_nothing_safe_left_becomes_the_fallback(self) -> None:
+        self.assertEqual(files.safe_name("///"), "Untitled")
+        self.assertEqual(files.safe_name(" . ", empty="Role"), "Role")
+
+    def test_a_name_that_was_safe_before_keeps_the_name_it_had(self) -> None:
+        for name in (
+            "Acme, Frontend Engineer - Remote",
+            "Wansom AI, Senior Full-Stack Engineer (Next.js / TypeScript) - Worldwide",
+            "Café Ünïcode, Ingénieur — Paris",
+            "Acme: Labs, Engineer [Platform] #2",
+            "Acme, Engineer" + " x" * 60 + " .tail",
+            "  Lead   Engineer  ",
+            "Alex Example",
+        ):
+            with self.subTest(name):
+                self.assertEqual(files.safe_name(name), old_folder_name_rule(name))
+
+    def test_every_safe_name_can_be_created_as_a_real_file(self) -> None:
+        # On Windows (CI from decision 0012's pull request I) this proves each name is one it accepts.
+        names = [*sorted(files.RESERVED), *(f"{r.lower()}.txt" for r in sorted(files.RESERVED))]
+        names += [f"Acme{chr(c)}Labs" for c in range(32)] + [f"Acme{c}Labs." for c in '<>:"/\\|?*#^[]']
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in names:
+                with self.subTest(repr(name)):
+                    path = Path(tmp) / files.safe_name(name)
+                    path.write_text("x")
+                    self.assertEqual(path.parent, Path(tmp))
+                    self.assertEqual(path.read_text(), "x")
+                    path.unlink()
+
+    def test_a_role_folder_from_an_advert_with_control_characters_is_one_safe_name(self) -> None:
+        self.assertEqual(roles.folder_name("Acme\tLtd", "Engineer\n", "UK"), "Acme Ltd, Engineer - UK")
+        self.assertEqual(roles.folder_name("Acme\x00\x1b", "Engineer", "UK"), "Acme, Engineer - UK")
+        self.assertEqual(roles.folder_name("CON", "Engineer", "UK"), "CON, Engineer - UK")
+
+
+class NamedFiles(unittest.TestCase):
+    """Files found by a name from outside text, as written, never as a pattern."""
+
+    def test_brackets_in_a_name_match_only_brackets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for name in ("Jo [Jones] - Acme.html", "Jo J - Acme.html", "Jo Jones - Acme.html"):
+                (folder / name).write_text("x")
+            found = [p.name for p in files.named(folder, "Jo [Jones]", " - *.html")]
+        self.assertEqual(found, ["Jo Jones - Acme.html", "Jo [Jones] - Acme.html"])
+
+    def test_a_name_that_holds_a_slash_never_looks_outside_its_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Role"
+            folder.mkdir()
+            (Path(tmp) / "x - Acme.html").write_text("outside")
+            (folder / "x - Acme.html").write_text("inside")
+            self.assertEqual(files.named(folder, "../x", " - *.html"), [])
+            self.assertEqual(files.named(folder, "/x", " - *.html"), [folder / "x - Acme.html"])

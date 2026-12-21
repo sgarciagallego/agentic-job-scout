@@ -347,6 +347,118 @@ class WholeDraft(unittest.TestCase):
         researched.assert_called_once_with(self.folder.name)
 
 
+class SafeDocumentNames(WholeDraft):
+    """A document's name is built from your name and the company's, so both are made safe first."""
+
+    def draft_and_check(self, company: str, applicant: str = "Alex Example") -> tuple[list[str], list[str]]:
+        """Draft the role for `company` as `applicant`, then run the real checks on what was saved."""
+        from rolecrawl import check_docs, verify_claims
+
+        self.index.write_text(self.index.read_text().replace('company: "Acme"', f'company: "{company}"'))
+        self.cfg = self.cfg | {"applicant_name": applicant}
+
+        def pdf(path: str) -> tuple[int, str]:
+            letter = "Cover letter" in path
+            return (check_docs._cfg["letter_pages"] if letter else check_docs._cfg["cv_pages"]), ""
+
+        with (
+            mock.patch.object(check_docs, "NAME", applicant),
+            mock.patch.object(verify_claims, "NAME", applicant),
+            mock.patch.object(verify_claims, "_cfg", self.cfg | {"claim_rules": []}),
+            mock.patch.object(verify_claims, "EVIDENCE", Path(self.cfg["evidence_file"])),
+            mock.patch.object(verify_claims, "MASTER", None),
+            mock.patch.object(check_docs, "PROSE", []),
+            mock.patch.object(check_docs, "pdf", side_effect=pdf),
+            mock.patch.object(check_docs, "own_rules", return_value=([], [])),
+        ):
+            out = self.run_draft([([], [])])
+            self.assertTrue(out.ok, out.bad)
+            for page in self.folder.glob("*.html"):
+                page.with_suffix(".pdf").write_bytes(b"%PDF-1.4")  # the browser is faked: stand in for its output
+            return check_docs.check(self.folder)
+
+    def saved(self) -> list[str]:
+        return sorted(p.name for p in self.folder.iterdir() if p.suffix in (".html", ".pdf"))
+
+    def test_a_company_with_a_slash_drafts_into_the_roles_own_folder_and_passes_its_check(self) -> None:
+        bad, _ = self.draft_and_check("Acme / Labs")
+        self.assertEqual(bad, [])
+        self.assertEqual(
+            self.saved(),
+            [
+                "Alex Example - Acme Labs.html",
+                "Alex Example - Acme Labs.pdf",
+                "Alex Example - Cover letter (Acme Labs).html",
+                "Alex Example - Cover letter (Acme Labs).pdf",
+            ],
+        )
+        self.assertEqual([p.name for p in self.folder.iterdir() if p.is_dir()], [])
+
+    def test_a_company_and_a_name_with_brackets_draft_and_pass_their_check(self) -> None:
+        bad, _ = self.draft_and_check("Acme [UK]", applicant="Alex [Sam] Example")
+        self.assertEqual(bad, [])
+        self.assertIn("Alex Sam Example - Cover letter (Acme UK).html", self.saved())
+        self.assertIn("Alex Sam Example - Acme UK.html", self.saved())
+
+    def test_documents_saved_under_your_name_as_typed_are_still_found_and_set_aside(self) -> None:
+        old = self.folder / "Alex [Sam] Example - Acme.html"
+        old.write_text("<p>An earlier CV.</p>")
+        self.cfg = self.cfg | {"applicant_name": "Alex [Sam] Example"}
+        self.assertEqual(draft.edited(self.cfg, self.folder), [old])
+        draft.set_aside(self.folder, "Alex [Sam] Example")
+        self.assertFalse(old.exists())
+        self.assertEqual(len(list((self.folder / ".earlier-drafts").glob("*/Alex [[]Sam] Example - Acme.html"))), 1)
+
+    def test_a_company_whose_name_was_already_safe_keeps_its_document_names(self) -> None:
+        for company in ("Acme Ltd", "Acme Inc.", "Con"):
+            with self.subTest(company):
+                for page in self.folder.glob("*.*"):
+                    if page.suffix in (".html", ".pdf"):
+                        page.unlink()
+                self.index.write_text(
+                    '---\ncompany: "Acme"\nrole: "Frontend Engineer"\nstatus: "Drafting"\n---\n\n# Acme\n'
+                )
+                self.draft_and_check(company)
+                self.assertIn(f"Alex Example - Cover letter ({company}).html", self.saved())
+                self.assertIn(f"Alex Example - {company}.html", self.saved())
+
+    def test_a_very_long_company_keeps_the_letters_closing_bracket_and_passes_its_check(self) -> None:
+        company = "Acme " + "Very Long Name " * 13
+        bad, _ = self.draft_and_check(company)
+        self.assertEqual(bad, [])
+        letter = next(n for n in self.saved() if "Cover letter" in n and n.endswith(".html"))
+        self.assertTrue(letter.endswith(").html"), letter)
+        self.assertLess(len(letter.encode()), 255)
+
+    def test_a_name_that_starts_like_a_device_drafts_and_its_documents_are_found(self) -> None:
+        bad, _ = self.draft_and_check("Acme", applicant="Aux. Smith")
+        self.assertEqual(bad, [])
+        self.assertIn("Aux_. Smith - Acme.html", self.saved())
+
+    def test_the_checks_find_documents_saved_under_your_name_as_you_typed_it(self) -> None:
+        from rolecrawl import check_docs, verify_claims
+
+        cv = self.folder / "Alex [Sam] Example - Acme.html"
+        cv.write_text("<p>I moved 9,876 product pages.</p>")
+        cv.with_suffix(".pdf").write_bytes(b"%PDF-1.4")
+        with (
+            mock.patch.object(check_docs, "NAME", "Alex [Sam] Example"),
+            mock.patch.object(verify_claims, "NAME", "Alex [Sam] Example"),
+            mock.patch.object(verify_claims, "_cfg", self.cfg | {"claim_rules": []}),
+            mock.patch.object(verify_claims, "EVIDENCE", Path(self.cfg["evidence_file"])),
+            mock.patch.object(verify_claims, "MASTER", None),
+            mock.patch.object(check_docs, "PROSE", []),
+            mock.patch.object(check_docs, "pdf", return_value=(check_docs._cfg["cv_pages"], "")),
+            mock.patch.object(check_docs, "own_rules", return_value=([], [])),
+        ):
+            claims = verify_claims.check_folder(self.folder)
+            bad, _ = check_docs.check(self.folder)
+        self.assertEqual(list(claims), [cv.name])
+        self.assertTrue(claims[cv.name][0], "the unsupported number was not caught")
+        self.assertFalse(any(b.startswith("no CV HTML") for b in bad), bad)
+        self.assertTrue(any(b.startswith("CV:") and "9,876" in b for b in bad), bad)
+
+
 class Prompts(unittest.TestCase):
     def test_the_deep_research_headings_are_the_notes_sections(self) -> None:
         import re

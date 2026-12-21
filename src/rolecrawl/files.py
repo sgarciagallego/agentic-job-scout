@@ -19,6 +19,7 @@ This module imports nothing else from the package, so any module can use it.
 
 from __future__ import annotations
 
+import glob
 import importlib.resources
 import json
 import os
@@ -112,6 +113,71 @@ def make_dir(path: Path) -> Path:
     if (path == cache or cache in path.parents) and not (cache / "CACHEDIR.TAG").exists():
         (cache / "CACHEDIR.TAG").write_text(CACHEDIR_TAG)
     return path
+
+
+# What a file or folder name built from outside text (a company, a title, your name) must never hold:
+# control characters, the characters Windows reserves, and Obsidian's link characters # ^ [ ]. Microsoft's
+# "Naming Files, Paths, and Namespaces" lists the reserved characters and names; decision 0012, section 7.
+UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]]')
+# Windows' device names, which it refuses as a name in any case, even with an extension after them.
+RESERVED = frozenset(
+    ["CON", "PRN", "AUX", "NUL"] + [f"{dev}{n}" for dev in ("COM", "LPT") for n in [*"0123456789", "¹", "²", "³"]]
+)
+
+
+def _closed(text: str) -> str:
+    """Unsafe characters removed, and the runs of spaces that can leave ("Next.js / TypeScript") closed up.
+
+    A tab or line break becomes a space first, so "Senior\tEngineer" keeps its two words apart.
+    """
+    return re.sub(r"\s{2,}", " ", UNSAFE.sub("", re.sub(r"[\t\n\v\f\r]", " ", text)))
+
+
+def _unreserved(body: str, whole: str) -> str:
+    """`body` with "_" after a device name Windows reserves, when `whole`, the name it starts, begins with one."""
+    head = whole.partition(".")[0]
+    if head.rstrip(" ").upper() in RESERVED:  # "CON", "nul.txt", "COM1 .md": Windows reads each as a device
+        return f"{body[: len(head)]}_{body[len(head) :]}"
+    return body
+
+
+def name_part(text: str) -> str:
+    """`text` as it reads at the start of a name safe_name builds from it, as files.named looks for it.
+
+    The device rule applies only when `text` has a dot: otherwise the whole name's part before its first dot is
+    longer than `text`, as in "Aux Smith - Acme.html".
+    """
+    part = _closed(text).strip()
+    return _unreserved(part, part) if "." in part else part
+
+
+def safe_name(text: str, limit: int = 120, empty: str = "Untitled", suffix: str = "") -> str:
+    """`text` then `suffix` as a file or folder name every system can hold, at most `limit` characters.
+
+    `empty` stands in when nothing of `text` is left. The same rule on Linux, macOS and Windows, so a vault
+    synced to Windows never holds a name it can't open. A name that held none of the characters it removes
+    comes back unchanged. `suffix` (".html") is kept whole, so a cut never reaches it and a dot before it stays.
+    """
+    room = limit - len(suffix)
+
+    def trimmed(body: str) -> str:
+        # Cut first, then trim: a cut can leave a trailing space or dot, which Windows and some sync tools reject.
+        body = body[:room].strip()
+        return body if suffix else body.rstrip(". ")
+
+    body = trimmed(_closed(text)) or empty
+    return trimmed(_unreserved(body, body + suffix)) + suffix
+
+
+def named(folder: Path, name: str, rest: str) -> list[Path]:
+    """The files in `folder` whose names are `name` and then the glob pattern `rest`, sorted.
+
+    `name` is matched as it is written, never as a pattern, so a "[" in it is only a "[". Files are
+    found under both the form safe_name gives it at the start of a name and, when that differs and is
+    still one name, the form it had before names were made safe, so documents saved then are still found.
+    """
+    forms = dict.fromkeys(form for form in (name_part(name), name) if form and len(Path(form).parts) == 1)
+    return sorted({p for form in forms for p in folder.glob(glob.escape(form) + rest)})
 
 
 def find(relative: str) -> Path:

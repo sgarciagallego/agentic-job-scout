@@ -19,6 +19,7 @@ env:
   # The versions Fedora installs on the maintainer's machine, so CI and the hooks agree.
   RUFF_VERSION: "0.17.7"
   MYPY_VERSION: "1.18.2"
+  COVERAGE_VERSION: "7.18.0"
 
 jobs:
   lint:
@@ -50,7 +51,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest
+      - run: pip install "coverage==$COVERAGE_VERSION"
+      # The whole suite, measured. It fails if coverage falls under the floor in pyproject.toml, which
+      # only ever goes up (ratchet it when the figure rises).
+      - run: coverage run -m unittest
+      - run: coverage report
 
   package:
     name: Install the wheel

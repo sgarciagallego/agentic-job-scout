@@ -4,6 +4,16 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.3.4](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.3...v4.3.4) (2026-12-21)
+
+
+### Fixed
+
+* **privacy:** keep your letter, CV and settings out of logs, alerts and the golden cases ([#37](https://github.com/sgarciagallego/rolecrawl/issues/37)) ([3c2247b](https://github.com/sgarciagallego/rolecrawl/commit/3c2247b45fd9a6ec2b1c971c54e97041ba1a96f4))
+* **research:** read the advert as data, so its text can't give research instructions ([#32](https://github.com/sgarciagallego/rolecrawl/issues/32)) ([6bc90d4](https://github.com/sgarciagallego/rolecrawl/commit/6bc90d44b080e7de42c8c5c756747100f50aa244))
+* say what to install or check when a tool or file is missing, instead of a crash report ([#47](https://github.com/sgarciagallego/rolecrawl/issues/47)) ([0282353](https://github.com/sgarciagallego/rolecrawl/commit/0282353d8f9a353b4491ed7bdf2e2574178d4ccd))
+* **vault:** keep a card where you moved it while research, draft or restore runs ([#35](https://github.com/sgarciagallego/rolecrawl/issues/35)) ([cb0531e](https://github.com/sgarciagallego/rolecrawl/commit/cb0531eabb286ecfd34015101f55ea6d25e5cf2c))
+
 ## [4.3.3](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.2...v4.3.3) (2026-12-21)
 
 

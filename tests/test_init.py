@@ -939,7 +939,7 @@ class OldVault:
 
 
 class MovingRoleNotes(unittest.TestCase):
-    """What migrate prints and writes, pinned before migrate.main was split."""
+    """What migrate prints and writes, pinned when migrate.main was split."""
 
     maxDiff = None
 
@@ -1034,7 +1034,27 @@ class MovingRoleNotes(unittest.TestCase):
         )
 
 
-# Every file in the vault after the move above, as the code wrote them before migrate.main was split.
+class TidyMovedNotes(unittest.TestCase):
+    """The notes migrate writes have one blank line between parts, however little the old note held."""
+
+    def test_an_advert_file_with_only_a_title_leaves_no_run_of_blank_lines(self) -> None:
+        ad = migrate.ad_from_file("# Old title\n", "Acme", "Engineer", "https://example.com/acme")
+        self.assertEqual(
+            ad,
+            "---\ntags:\n  - job-advert\n---\n\n# Acme: Engineer\n\nSource: [https://example.com/acme](https://example.com/acme)\n",
+        )
+        self.assertNotIn("\n\n\n", migrate.ad_from_file("# Old title\n", "Acme", "Engineer", ""))
+
+    def test_a_note_with_only_properties_gives_an_index_with_one_blank_line_before_the_links(self) -> None:
+        v = OldVault(self.enterContext(tempfile.TemporaryDirectory()))
+        v.note("Core", "\n\n")
+        v.run("--apply")
+        index = v.files()["J/Roles/Core, Engineer - UK/Index.md"]
+        self.assertIn("---\n\n## In this folder\n", index)
+        self.assertNotIn("\n\n\n", index)
+
+
+# Every file in the vault after the move above.
 MOVED: dict[str, str] = {
     "Applications/Acme, Engineer - UK/CV.pdf": "pdf",
     "Daily.md": "[[J/Roles/Acme, Engineer - UK/Index|Acme, Engineer]] [[J/Roles/Core, Engineer - UK/Index#Pay|pay]]",
@@ -1144,7 +1164,6 @@ MOVED: dict[str, str] = {
     'remote: "UK"\n'
     'advert: "https://example.com/core"\n'
     "---\n"
-    "\n"
     "\n"
     "## In this folder\n"
     "\n"

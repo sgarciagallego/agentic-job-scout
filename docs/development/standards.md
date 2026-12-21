@@ -12,7 +12,7 @@ Each part of the project follows an established standard. This page lists them, 
 | Shipped files | Package data inside the package, read through `importlib.resources` | A test checks every shipped file is in `package-data`; CI installs the wheel and reads them |
 | Style | [PEP 8](https://peps.python.org/pep-0008/) and [PEP 257](https://peps.python.org/pep-0257/) | Ruff (`pyproject.toml`) |
 | Types | [PEP 484](https://peps.python.org/pep-0484/) hints on every function, with postponed annotations ([PEP 563](https://peps.python.org/pep-0563/)) | mypy in strict mode, Ruff's required import |
-| Tests | `unittest`, one test file per module (`tests/test_gate.py` for `gate.py`, as CPython's `Lib/test/` does), one `TestCase` class per feature, each test named after the behaviour it checks | pre-commit and CI run them on Python 3.12 to 3.15 |
+| Tests | `unittest`, one test file per module (`tests/test_gate.py` for `gate.py`, as CPython's `Lib/test/` does), one `TestCase` class per feature, each test named after the behaviour it checks | pre-commit and CI run them on Python 3.12 to 3.15; `TestNames` in `tests/test_documentation.py` fails on a test name shorter than four words |
 | Dependencies | Standard library only; `anthropic` is optional for the `api` backend | AGENTS.md: ask before adding one |
 
 ## Files and settings

@@ -46,4 +46,5 @@ tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last timed run d
 | A role's `Application` note doesn't list its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder, and that the role's documents folder has the same name as its folder in the vault. |
 | A role was rejected but should be reviewed again | Remove its URL from `~/.local/state/rolecrawl/seen.json`. |
 | Pills don't show in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings. |
+| `./rolecrawl discover`, or `discover.log`, says it couldn't download the employer registry, or needs git | Discovery downloads the registry with git about once a week. Install git if it names it, and check the internet connection. A run still collects from the companies you have, and discovery tries again on the next run. |
 | A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: add its new job board to `~/.local/share/rolecrawl/companies.json`. |

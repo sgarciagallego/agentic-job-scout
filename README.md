@@ -117,7 +117,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
 Read `config.toml` once along the way: every setting has a comment. A mistake stops the next run with the setting's name and how to fix it. All of them are in [Configuration](docs/configuration.md).
 
-To use the API instead of Claude Code, follow [Switch Claude backend](docs/operations.md#switch-claude-backend) after step 1.
+To use the API instead of Claude Code, answer `api` when the setup asks how to reach Claude. Before that, follow steps 1 and 2 of [Switch Claude backend](docs/operations.md#switch-claude-backend) to add the `anthropic` package and save your key.
 
 <a id="daily-use"></a>
 
@@ -178,7 +178,7 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 
 rolecrawl runs as you, on your own machine, and reads text from adverts and web pages it does not control.
 
-- **Keep your secrets readable by you alone** (`chmod 600`): `config.toml`, which holds `notify_url`, the API key file `~/.config/rolecrawl/env`, and your `secrets_file`. The folders rolecrawl creates are readable only by you already.
+- **Keep your secrets readable by you alone** (`chmod 600`): `config.toml`, which holds `notify_url`, the API key file `~/.config/rolecrawl/env`, and your `secrets_file`. Run `chmod 700 ~/.config/rolecrawl` too. The data, state and cache folders are created readable only by you already.
 - **Treat what Claude writes as a draft.** Advert text is passed to Claude marked as data, and drafts are printed with scripts removed. Still read every review, research note and document before you rely on it.
 - **Keep the documents server private.** On a server, it listens on the machine itself until you open it. Keep it behind your VPN, never on the public internet ([Documents](docs/deployment.md#documents)).
 - **Keep your vault to yourself.** Role notes can name a recruiter or hiring manager.

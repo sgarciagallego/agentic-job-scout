@@ -76,7 +76,7 @@ Until a move is done, every other command stops. That's deliberate: a run from e
 
 ## Back up and restore
 
-Your vault is backed up by however you sync or back it up already. The rest is in three folders.
+Your vault is backed up by however you sync or back it up already. The rest is in three folders, plus any files your settings name outside the vault.
 
 To back up:
 
@@ -86,13 +86,14 @@ To back up:
    - `~/.local/share/rolecrawl/`: the job boards your runs found, and Claude's verdicts
    - `~/.local/state/rolecrawl/`: the adverts already seen. Without it, the next run reviews every advert again
 
-2. Leave out `~/.cache/rolecrawl/`. A run fetches it again.
+2. Copy the files your settings name, unless they're in your vault: `evidence_file`, `master_cv`, `writing_guides` and `secrets_file`, and the `documents_dir` folder if you set one. By default the first two are in `~/Career/`.
+3. Leave out `~/.cache/rolecrawl/`. A run fetches it again.
 
 To restore, on the same computer or a new one:
 
 1. Get the code, as in the README's [quick start](../README.md#quick-start), but skip running the setup.
 2. Stop any schedule: `./rolecrawl schedule --off`.
-3. Copy the three folders back to the same places.
+3. Copy the three folders back to the same places, and the files your settings name.
 4. Check the setup, and fix anything it lists:
 
    ```sh
@@ -126,7 +127,7 @@ rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the
    chmod 600 ~/.config/rolecrawl/env
    ```
 
-3. In `config.toml`, set `claude_backend = "api"`, and set `monthly_budget` to the most you'll spend in a month, in US dollars.
+3. In `config.toml`, set `claude_backend = "api"`, and set `monthly_budget` to the most you'll spend in a month, in US dollars. On a new setup, answer `api` when `./rolecrawl init` asks how to reach Claude instead.
 4. Load the key into your terminal, so commands you type see it too:
 
    ```sh
@@ -147,7 +148,7 @@ To go back, set `claude_backend = "claude-code"`, run `claude` once and sign in,
 
 ## Add a company or a careers page
 
-A company on Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, Teamtailor, Breezy or Workday can be read as a job board. Any other careers page can go on your watchlist.
+A company on Ashby, Greenhouse, Lever, Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob or Workday can be read as a job board. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Any other careers page can go on your watchlist.
 
 To add a job board:
 
@@ -176,7 +177,7 @@ A watchlist page on a supported platform is read as that job board. Any other pa
 The gate skips an advert Claude has already reviewed. To have one reviewed again, for example after changing your evidence:
 
 1. Find its link. Claude's reason for each advert is in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json`.
-2. Open `~/.local/state/rolecrawl/seen.json`. Remove two lines: the advert's link, and the line made of the company and the title in lower case, joined by `|`.
+2. Open `~/.local/state/rolecrawl/seen.json`. Remove two lines: the advert's link, and the line that starts with the company's name in lower case, followed by `|` and a shortened title. Keep the list valid JSON: the last line before `]` has no comma after it.
 3. Run again on the day's saved adverts, so nothing is downloaded:
 
    ```sh
@@ -220,8 +221,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 |---|---|
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes |
 | "isn't valid TOML" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is not saved as UTF-8, save it again as UTF-8 in your editor |
-| "No ~/.config/rolecrawl/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
-| "Your settings are still in config.json" | An older version's settings. Run `./rolecrawl init` to move them |
+| "No …/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
+| "Your settings are still in …/config.json" | An older version's settings. Run `./rolecrawl init` to move them |
 | "Your settings or data are still in the project's state/ and runs/ folders", or "in the folders named agentic-job-scout" | Run `./rolecrawl init`. It shows where each file goes and asks first. See [Upgrading from an older version](#upgrading-from-an-older-version) |
 | "Your role notes use an older layout" | Run `./rolecrawl init`. It backs up the Roles folder, then converts the notes |
 | "role notes in … use the older one-file layout" | Run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply` |

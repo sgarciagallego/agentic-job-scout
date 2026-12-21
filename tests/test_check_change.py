@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -346,6 +347,20 @@ def run_script(tmp: str, base: str, head: str, title: str, body: str) -> subproc
     )
 
 
+def workflow_step(name: str) -> str:
+    """The shell script of one step of change-rules.yml, read from the text: the standard library has no YAML."""
+    lines = (files.ROOT / ".github" / "workflows" / "change-rules.yml").read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {name}")
+    run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+    indent = len(lines[run]) - len(lines[run].lstrip()) + 2
+    script = []
+    for line in lines[run + 1 :]:
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        script.append(line[indent:])
+    return "\n".join(script) + "\n"
+
+
 class FromGit(unittest.TestCase):
     """The script reads a real pull request from git: run end to end on a throwaway repository."""
 
@@ -416,6 +431,54 @@ class FromGit(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout)
             self.assertIn("Tier: Ship", out.stdout)
 
+    def test_a_note_accepted_on_the_base_after_the_branch_point_is_found(self) -> None:
+        # The workflow's own step, on a pull request checked out before the owner accepted its note on
+        # main, judged by a base checkout made after. The event's base.sha would still be the old main.
+        with tempfile.TemporaryDirectory() as tmp:
+            clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            origin, pr, judge = Path(tmp) / "origin", Path(tmp) / "pr", Path(tmp) / "judge"
+            origin.mkdir()
+            git = git_in(str(origin))
+            (origin / "scripts").mkdir()
+            for script in ("check_change.py", "check_commit_msg.py"):
+                shutil.copy(files.ROOT / "scripts" / script, origin / "scripts" / script)
+            (origin / NOTE).parent.mkdir(parents=True)
+            (origin / NOTE).write_text(PROPOSED)
+            (origin / "AGENTS.md").write_text("x\n")
+            git("add", ".")
+            git("commit", "-q", "-m", "chore: start")
+            stale = git("rev-parse", "HEAD")
+            git("checkout", "-q", "-b", "topic")
+            (origin / "AGENTS.md").write_text("y\n")
+            git("commit", "-qam", "docs: x")
+            head = git("rev-parse", "HEAD")
+            git("checkout", "-q", "main")
+            subprocess.run(["git", "clone", "-q", str(origin), str(pr)], check=True, env=clean)
+            (origin / NOTE).write_text(ACCEPTED)
+            git("commit", "-qam", "docs: accept the note")
+            subprocess.run(["git", "clone", "-q", "-b", "main", str(origin), str(judge)], check=True, env=clean)
+
+            step = Path(tmp) / "step.sh"
+            step.write_text(workflow_step("Check the tier and what it owes"))
+            env = clean | {
+                "PR_TITLE": "docs: x",
+                "PR_BODY": ASK_BODY,
+                "BASE_REF": "main",
+                "BASE_SHA": stale,  # what the event says, which the step must not trust
+                "HEAD_SHA": head,
+            }
+            out = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", str(step)],
+                cwd=pr,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn("Tier: Ask", out.stdout)
+            self.assertIn("Fetching", out.stdout)  # the pull request's checkout predates the accepted note
+
     def test_a_path_cant_print_a_workflow_command(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = Path(tmp), git_in(tmp)
@@ -449,14 +512,31 @@ class TheWorkflowFile(unittest.TestCase):
         self.assertEqual(self.text.count("persist-credentials: false"), self.text.count("actions/checkout@"))
 
     def test_it_runs_the_base_copy_of_the_script(self) -> None:
-        self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", self.text)
         run = self.text.split("run: |", 1)[1]
         self.assertIn("judge/scripts/check_change.py", run)
+        self.assertIn('python3 -I "$judge"', run)
+
+    def test_it_judges_against_the_base_branch_as_it_is_now_not_the_events_old_commit(self) -> None:
+        # base.sha is the base branch at the pull request's last push, and a re-run or an edit keeps it.
+        self.assertNotRegex(self.text, r"\$\{\{\s*github\.event\.pull_request\.base\.sha")
+        judge, pr = self.text.index("path: judge"), self.text.index("path: pr")
+        checkout = self.text[self.text.rindex("uses: actions/checkout@", 0, judge) : pr]
+        self.assertIn("ref: ${{ github.event.pull_request.base.ref }}", checkout)
+        self.assertLess(judge, pr, "check the base out first, so the pull request's fetch holds its commit")
+        run = self.text.split("run: |", 1)[1]
+        self.assertIn("base=$(git -C ../judge rev-parse HEAD)", run)
+        self.assertIn('--base "$base"', run)
+
+    def test_it_fetches_the_base_commit_when_the_pull_requests_checkout_lacks_it(self) -> None:
+        run = self.text.split("run: |", 1)[1]
+        self.assertIn('git cat-file -e "$commit^{commit}"', run)
+        self.assertIn('git fetch --no-tags --quiet origin "$commit"', run)
+        self.assertIn('git merge-base "$base" "$HEAD_SHA"', run)
 
     def test_pull_request_text_reaches_the_script_only_through_env(self) -> None:
         run = self.text.split("run: |", 1)[1]
         self.assertNotIn("${{", run)
-        for name in ("PR_HEAD_REPO", "PR_BASE_REPO", "PR_NUMBER"):
+        for name in ("PR_HEAD_REPO", "PR_BASE_REPO", "PR_NUMBER", "BASE_REF", "HEAD_SHA"):
             with self.subTest(name):
                 self.assertIn(f"{name}: ${{{{", self.text)
 

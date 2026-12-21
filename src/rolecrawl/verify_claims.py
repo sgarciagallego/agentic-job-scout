@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Check a CV or cover letter's claims against Profile/Evidence.md.
 
-  ./rolecrawl claims "Acme"        any unique part of a role's folder name in documents_dir
+  ./rolecrawl check --claims "Acme"    any unique part of a role's folder name in documents_dir
+
+./rolecrawl claims "Acme" does the same until 5.0.0, as a deprecated alias.
 
 Three checks, all on the HTML (what you'll render), sentence by sentence:
 
@@ -21,7 +23,7 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    you must never use, and so on).
 
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
-to read again. check_docs.py runs this too.
+to read again. check_docs.py runs this too, among its other checks.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ import sys
 import threading
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from . import files, roles, ui
 from .common import config, read_evidence
@@ -217,15 +219,23 @@ def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
 
 
 def main() -> None:
-    from .check_docs import find  # imported here: check_docs imports this module
+    """rolecrawl claims, deprecated: the same claim check as rolecrawl check --claims, until 5.0.0 removes it."""
+    from .cli import deprecation  # imported here: cli loads each command's module only when it runs
 
     ap = ui.parser(
-        "Check a CV and cover letter's claims against your evidence file.", [f'{files.program()} claims "Acme"']
+        f"{deprecation('claims')}\n\nCheck a CV and cover letter's claims against your evidence file.",
+        [f'{files.program()} check --claims "Acme"'],
     )
     ap.add_argument("role", nargs="+", help="a company's name, or any unique part of the role's folder name")
-    args = ap.parse_args()
+    check_roles(ap.parse_args().role)
+
+
+def check_roles(names: list[str]) -> NoReturn:
+    """The claim check alone on each named role's documents, then exit 1 if any claim fails, else 0."""
+    from .check_docs import find  # imported here: check_docs imports this module
+
     bad = False
-    for name in args.role:
+    for name in names:
         folder = find(name)
         ui.heading(folder.name)
         for f, (fails, warns) in check_folder(folder).items():

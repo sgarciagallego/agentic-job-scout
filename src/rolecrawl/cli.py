@@ -32,6 +32,18 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "migrate": ("migrate", "main", "move one-file role notes into folders (--apply to do it)"),
 }
 
+# A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
+# command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
+DEPRECATED: dict[str, tuple[str, str]] = {
+    "claims": ("check --claims", "5.0.0"),
+}
+
+
+def deprecation(name: str) -> str:
+    """The one line a deprecated command prints on stderr, and its --help starts with."""
+    instead, removed = DEPRECATED[name]
+    return f"Deprecated: use {program()} {instead} instead. {program()} {name} is removed in {removed}."
+
 
 def program() -> str:
     """How the user started this: rolecrawl when installed with pip, ./rolecrawl from a clone (files.program)."""
@@ -57,6 +69,7 @@ def usage() -> str:
     rows = "\n".join(
         f"  {ui.paint(f'{name:<{width}}', ui.BOLD, ui.CYAN)}  {about.format(program=me)}"
         for name, (_, _, about) in COMMANDS.items()
+        if name not in DEPRECATED
     )
     return (
         f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] <command> [options]\n"
@@ -83,6 +96,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"\n{usage()}", file=sys.stderr)
         sys.exit(2)
     module, function, _ = COMMANDS[name]
+    if name in DEPRECATED and not asks_for_help(rest):  # stderr only, so a script reading stdout sees no change
+        ui.warn(deprecation(name), stream=sys.stderr)
     try:
         run(name, module, function, rest)
     except SystemExit as e:
@@ -109,6 +124,13 @@ def main(argv: list[str] | None = None) -> None:
             f"The details are in {ui.short(report)}: please report it, with that file, at {ISSUES}"
         )
         raise SystemExit(1) from None
+
+
+def asks_for_help(rest: list[str]) -> bool:
+    """Whether a command's arguments ask for its help, which then says it is deprecated instead."""
+    before = rest[: rest.index("--")] if "--" in rest else rest
+    # argparse also takes --he for --help, and -h among short flags grouped together, as in -hh
+    return any((len(a) > 2 and "--help".startswith(a)) or (a[:1] == "-" != a[1:2] and "h" in a) for a in before)
 
 
 ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"

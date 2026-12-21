@@ -211,7 +211,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 |---|---|---|
 | A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
-| Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget | "Drafting and adding are waiting", once | Each card goes back to Generate or To add. Drafting and adding pause for 30 minutes before trying one again |
+| Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting and adding are waiting", once | Each card goes back to Generate or To add. Drafting and adding pause for 30 minutes before trying one again, or until midnight for the day's limit of calls |
 | A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you drag it back to To add |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
@@ -271,7 +271,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
-| `usage.json` | API spend and tokens by month, on the `api` backend |
+| `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each timed run did, with timestamps |

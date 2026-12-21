@@ -109,6 +109,11 @@ SETTINGS: dict[str, Setting] = {
     "monthly_budget": S(
         "number", 0, "API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit"
     ),
+    "max_calls_per_day": S(
+        "number",
+        400,
+        "calls to Claude in one day, on either backend, at which calls stop until midnight; 0 for no limit",
+    ),
     # Company research
     "max_research_per_run": S("number", 10, "new roles that get light company research in one run"),
     "research_minutes": S("number", 12, "time allowed for that research"),

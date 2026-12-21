@@ -758,6 +758,47 @@ class StubCards(StubBoard):
         self.done(w)
         self.assertGreater(w.paused_until, time.time())
 
+    def test_the_day_limit_of_calls_pauses_adding_and_drafting_until_midnight_with_one_alert(self) -> None:
+        from rolecrawl import llm
+
+        stub = self.stub()
+        midnight = time.time() + 10 * 3600  # hours away, far past the usual pause
+        adding = self.enter(mock.patch.object(self.add, "add_advert", side_effect=llm.CallLimitError(400)))
+        self.enter(mock.patch.object(llm, "calls_resume_at", return_value=midnight))
+        w = self.watcher()
+        self.settled(w)
+        self.done(w)
+        self.assertIn('status: "To add"', stub.read_text())
+        self.assertEqual(w.paused_until, midnight)
+        self.assertIn("today's limit of 400 calls", self.send.call_args.args[2])
+        w.wait_for_claude(str(llm.CallLimitError(400)))  # a draft that met it too: no second alert
+        self.t += 10 * watch.STUB_SETTLE
+        w.look()
+        self.assertEqual(adding.call_count, 1)
+        self.send.assert_called_once()
+
+    def test_raising_the_day_limit_of_calls_ends_the_pause_at_the_next_look(self) -> None:
+        from rolecrawl import llm
+
+        midnight = time.time() + 10 * 3600
+        resume = self.enter(mock.patch.object(llm, "calls_resume_at", return_value=midnight))
+        w = self.watcher()
+        w.wait_for_claude(str(llm.CallLimitError(400)))
+        w.look()
+        self.assertEqual(w.paused_until, midnight)  # still at the limit
+        resume.return_value = 0.0  # max_calls_per_day raised in config.toml
+        w.look()
+        self.assertEqual(w.paused_until, 0.0)
+
+    def test_a_pause_for_another_reason_is_not_ended_by_the_day_limit_check(self) -> None:
+        from rolecrawl import llm
+
+        self.enter(mock.patch.object(llm, "calls_resume_at", return_value=0.0))
+        w = self.watcher()
+        w.wait_for_claude("Claude is signed out.")
+        w.look()
+        self.assertGreater(w.paused_until, time.time())
+
     def test_a_role_written_whose_link_cannot_be_a_property_fails_the_card_in_fixed_words(self) -> None:
         stub = self.stub()
         index = self.tracker / "Roles" / "Acme\nEngineer" / "Index.md"

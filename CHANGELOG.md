@@ -4,6 +4,13 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.3.2](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.1...v4.3.2) (2026-12-21)
+
+
+### Fixed
+
+* **image:** leave pip and its vendored libraries out of the published image ([#25](https://github.com/sgarciagallego/rolecrawl/issues/25)) ([9931cfe](https://github.com/sgarciagallego/rolecrawl/commit/9931cfe5ecd61497e267f351adb0d95934acfa91))
+
 ## [4.3.1](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.0...v4.3.1) (2026-12-21)
 
 

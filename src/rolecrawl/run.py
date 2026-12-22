@@ -29,7 +29,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import calibrate, changes, direct, files, llm, names, places, research, roles, ui
+from . import calibrate, changes, direct, export, files, llm, names, places, research, roles, ui
 from . import notify as alerts
 from .collect import collect
 from .common import (
@@ -516,6 +516,23 @@ def remember_reviewed(batch: list[Job], fingerprints: dict[str, Any]) -> None:
     changes.remember(batch, fingerprints)
 
 
+def keep_csv_copy(cfg: Config) -> None:
+    """Rewrite tracker_csv_file, when it is set, from every role in the vault (decision 0014).
+
+    The file is only a copy, so a refused or failed write logs one warning and the run carries on.
+    """
+    if not cfg.get("tracker_csv_file"):
+        return
+    path = Path(cfg["tracker_csv_file"])
+    try:
+        done = export.export(cfg, path)
+    except (export.ExportError, OSError, RuntimeError, ValueError) as e:  # a copy only: never stop the run
+        log.warning("could not write the CSV copy to %s: %s", path, e)
+        return
+    for folder in done.skipped:
+        log.warning("left %s out of the CSV copy at %s: its Index note could not be read", folder, path)
+
+
 def report_run(
     cfg: Config, stats: dict[str, Any], added: list[Any], left_out: list[Job], borderline: list[Job], t0: float
 ) -> None:
@@ -523,6 +540,7 @@ def report_run(
     write_run_note(cfg, stats, added, left_out, borderline)
     calibrate.write(cfg)
     roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
+    keep_csv_copy(cfg)
     prune(cfg["keep_run_files_days"])
     notify(added, stats)
     spent = llm.spent() if cfg["claude_backend"] == "api" else None

@@ -246,6 +246,14 @@ A role already in the tracker is never reviewed again, whatever `seen.json` says
    - **LibreOffice Calc:** open the file. In the Text Import window, choose "Unicode (UTF-8)" as the character set and the comma as the separator.
    - **Google Sheets:** choose File, Import, Upload, then pick the file. Leave the separator to be detected automatically.
 
+To keep a copy up to date without typing it, set `tracker_csv_file` in `config.toml` to a full path:
+
+```toml
+tracker_csv_file = "~/Documents/roles.csv"
+```
+
+Each run then rewrites the file once it has written the run note, even a run that adds no role. It is as fresh as the last run. A card you move, or a role that `add` or the watcher adds, shows after the next run. A preview with `--dry-run` or `--no-review` leaves it alone. If the file cannot be written, the run carries on, and its log says why. That is the screen for a run you start, and `pipeline.log` for a timed run.
+
 To send it to another program instead, leave out `-o`. The CSV goes to stdout, with no byte order mark:
 
 ```sh
@@ -386,4 +394,9 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl export` says "… could not be written: …" | The reason is the system's own, such as a full disk or a folder you cannot write to. Fix that, then export again. The old file is left as it was |
 | `./rolecrawl export` says "No roles folder at …" | Check `vault` and `tracker_folder` in `config.toml`. A first run makes the roles folder |
 | `./rolecrawl export` warns "Left out …: its Index note could not be read" | That role's `Index` note is not UTF-8 text, or could not be opened. The other roles were exported. Open the note in Obsidian and save it again |
+| "tracker_csv_file: give a full path" | A timed run starts in a folder you do not choose, so give the whole path, such as `~/Documents/roles.csv` |
+| "tracker_csv_file: give a file name that ends in .csv" | Change the name in `config.toml` so it ends in `.csv` |
+| "tracker_csv_file: this is inside rolecrawl's own folder" | Choose a path outside the clone or the installed package, such as `~/Documents/roles.csv` |
+| A run's log, or `pipeline.log`, says "could not write the CSV copy to …" | The run finished, and only the copy was left as it was. The reason after the path is one of the `./rolecrawl export` messages above, or the system's own. Fix that, and the next run writes it |
+| A run's log, or `pipeline.log`, says "left … out of the CSV copy" | That role's `Index` note is not UTF-8 text, or could not be opened. The other roles are in the copy. Open the note in Obsidian and save it again |
 | "That's a bug, not something you did" | See [Read a crash report](#read-a-crash-report) |

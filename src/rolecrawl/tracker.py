@@ -268,14 +268,14 @@ def main() -> None:
     cfg = config()
     vault = Path(cfg["vault"])
     cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
-    (cfg["tracker_dir"] / BASE).write_text(base_for(cfg))
+    files.write_text(cfg["tracker_dir"] / BASE, base_for(cfg))
     snippets = vault / ".obsidian" / "snippets"
     snippets.mkdir(parents=True, exist_ok=True)
-    (snippets / "job-tracker.css").write_text(files.find("templates/job-tracker.css").read_text())
+    files.write_text(snippets / "job-tracker.css", files.find("templates/job-tracker.css").read_text(encoding="utf-8"))
     types_file = vault / ".obsidian" / "types.json"
-    types = json.loads(types_file.read_text()) if types_file.exists() else {}
+    types = json.loads(types_file.read_text(encoding="utf-8")) if types_file.exists() else {}
     types.setdefault("types", {}).update(PROPERTY_TYPES)
-    types_file.write_text(json.dumps(types, indent=2))
+    files.write_text(types_file, json.dumps(types, indent=2))
     ui.ok("Wrote the tracker views, CSS snippet and property types")
 
 

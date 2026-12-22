@@ -48,7 +48,7 @@ class ApplicationRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for doc in (f"{check_docs.NAME} - Acme", f"{check_docs.NAME} - Cover letter (Acme)"):
                 for suffix in (".html", ".pdf"):
-                    (Path(tmp) / (doc + suffix)).write_text("x")
+                    (Path(tmp) / (doc + suffix)).write_text("x", encoding="utf-8")
             with (
                 mock.patch.object(check_docs, "pdf", return_value=(3, "Could I work remotely from Leeds?")),
                 mock.patch.object(check_docs, "check_folder", return_value={}),
@@ -73,10 +73,10 @@ class ApplicationRules(unittest.TestCase):
         advert = "Our best hires have cut page load times by 47%. Join a team of 300 engineers."
         with tempfile.TemporaryDirectory() as tmp:
             cv, letter = Path(tmp, f"{check_docs.NAME} - Acme"), Path(tmp, f"{check_docs.NAME} - Cover letter (Acme)")
-            cv.with_suffix(".html").write_text("<ul><li>Cut page load times by 47%.</li></ul>")
-            letter.with_suffix(".html").write_text("<p>Your team of 300 engineers is growing.</p>")
+            cv.with_suffix(".html").write_text("<ul><li>Cut page load times by 47%.</li></ul>", encoding="utf-8")
+            letter.with_suffix(".html").write_text("<p>Your team of 300 engineers is growing.</p>", encoding="utf-8")
             for doc in (cv, letter):
-                doc.with_suffix(".pdf").write_text("x")
+                doc.with_suffix(".pdf").write_text("x", encoding="utf-8")
             with (
                 mock.patch.object(check_docs, "pdf", return_value=(1, "")),
                 mock.patch.object(verify_claims, "sources", return_value=("Built React sites.", advert)),
@@ -103,7 +103,7 @@ class ApplicationRules(unittest.TestCase):
             for market, version in (("someone", "1.9.0"), ("another", "1.10.0")):
                 path = Path(tmp, market, "technical-storyteller", version, script)
                 path.parent.mkdir(parents=True)
-                path.write_text("")
+                path.write_text("", encoding="utf-8")
             found = check_docs.installed_prose_checks(Path(tmp))
         self.assertEqual(len(found), 2)
         self.assertIn("/another/technical-storyteller/1.10.0/", found[-1])  # the newest version is used
@@ -180,8 +180,10 @@ class ClaimsOption(unittest.TestCase):
 
         folder = Path(tmp) / "apps" / "Acme, Frontend Engineer"
         folder.mkdir(parents=True)
-        (folder / f"{verify_claims.NAME} - Acme.html").write_text(f"<p>I moved {pages} product pages.</p>")
-        (Path(tmp) / "Evidence.md").write_text(self.EVIDENCE)
+        (folder / f"{verify_claims.NAME} - Acme.html").write_text(
+            f"<p>I moved {pages} product pages.</p>", encoding="utf-8"
+        )
+        (Path(tmp) / "Evidence.md").write_text(self.EVIDENCE, encoding="utf-8")
 
     def run_command(self, tmp: str, *argv: str) -> tuple[object, str, str]:
         """The exit code, stdout and stderr of rolecrawl with `argv`, against the application in `tmp`."""

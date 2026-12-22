@@ -27,7 +27,7 @@ from unittest import mock
 from rolecrawl import common, files
 from rolecrawl.common import config
 
-GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text())
+GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
 
 
 TEST_CONFIG = Path(__file__).parent / "config.toml"

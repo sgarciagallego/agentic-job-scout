@@ -72,7 +72,12 @@ def problems(message: str) -> tuple[list[str], list[str]]:
 def messages(revisions: str) -> list[tuple[str, str]]:
     """(short hash, message) for each commit in a range such as origin/main..HEAD."""
     out = subprocess.run(
-        ["git", "log", "--format=%h%x00%B%x01", revisions], capture_output=True, text=True, check=True
+        ["git", "log", "--format=%h%x00%B%x01", revisions],
+        capture_output=True,
+        text=True,
+        check=True,
+        encoding="utf-8",
+        errors="replace",
     ).stdout
     return [tuple(c.strip("\n").split("\0", 1)) for c in out.split("\1") if c.strip()]  # type: ignore[misc]
 
@@ -85,7 +90,7 @@ def main() -> int:
     if args.revisions:
         todo = messages(args.revisions)
     elif args.file:
-        todo = [("this commit", Path(args.file).read_text())]
+        todo = [("this commit", Path(args.file).read_text(encoding="utf-8"))]
     else:
         ap.error("give a message file or --range")
     failed = False

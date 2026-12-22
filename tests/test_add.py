@@ -94,7 +94,7 @@ class Added(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        (self.root / "Evidence.md").write_text("# Evidence\n\nBuilt React apps at Acme.\n")
+        (self.root / "Evidence.md").write_text("# Evidence\n\nBuilt React apps at Acme.\n", encoding="utf-8")
         self.reviews = self.root / "reviews"
         self.cfg = CFG | {
             "roles_dir": self.root / "Tracker" / "Roles",
@@ -136,7 +136,7 @@ class Added(unittest.TestCase):
 
     def index_text(self, r: add.Result) -> str:
         assert r.index is not None
-        return r.index.read_text()
+        return r.index.read_text(encoding="utf-8")
 
     def before_you_apply(self, r: add.Result) -> list[str]:
         section = self.index_text(r).split("## Before you apply", 1)[1].split("\n## ", 1)[0]
@@ -256,7 +256,7 @@ class TheStages(Added):
     def test_max_research_per_run_never_stops_an_add_from_being_researched(self) -> None:
         self.cfg["max_research_per_run"] = 0
         r = self.add_advert()
-        self.assertIn("Widgets for all.", (r.index.parent / "Company.md").read_text())  # type: ignore[union-attr]
+        self.assertIn("Widgets for all.", (r.index.parent / "Company.md").read_text(encoding="utf-8"))  # type: ignore[union-attr]
 
     def test_a_failed_review_writes_nothing_and_remembers_nothing(self) -> None:
         self.verdict = {"decision": "error", "reason": "review failed: boom"}
@@ -279,7 +279,7 @@ class AlwaysPublished(Added):
         )
         self.assertIn('status: "Shortlisted"', self.index_text(r))
         self.assertIn('source: "by hand"', self.index_text(r))
-        self.assertIn('source: "ashby"', (r.index.parent / "Ad.md").read_text())  # type: ignore[union-attr]
+        self.assertIn('source: "ashby"', (r.index.parent / "Ad.md").read_text(encoding="utf-8"))  # type: ignore[union-attr]
 
     def test_claudes_words_are_quoted_with_their_markdown_escaped(self) -> None:
         self.verdict |= {"decision": "exclude", "reason": "**Pay:** see [here](https://x.example) \u201cnow\u201d"}
@@ -292,7 +292,7 @@ class AlwaysPublished(Added):
         self.reviews.mkdir()
         run.save_verdicts([crawled | {"verdict": {"decision": "exclude", "gaps": "Go"}}])
         self.add_advert()
-        saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text())
+        saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text(encoding="utf-8"))
         self.assertEqual([bool(j.get("by_hand")) for j in saved], [False, True])
 
     def test_a_broken_rule_is_named_with_its_setting(self) -> None:
@@ -327,16 +327,16 @@ class AlwaysPublished(Added):
     def test_the_verdict_is_saved_with_by_hand_and_what_a_run_would_have_dropped(self) -> None:
         self.verdict["decision"] = "exclude"
         self.add_advert()
-        saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text())
+        saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text(encoding="utf-8"))
         self.assertEqual([(j["by_hand"], j["would_drop"]) for j in saved], [(True, [add.EXCLUDED])])
 
     def test_the_days_run_note_is_left_as_it_is(self) -> None:
         note = self.cfg["runs_dir"] / f"{today()}.md"
         note.parent.mkdir(parents=True)
-        note.write_text("# Job search run\n")
+        note.write_text("# Job search run\n", encoding="utf-8")
         self.add_advert()
         self.assertEqual([p.name for p in self.cfg["runs_dir"].iterdir()], [note.name])
-        self.assertEqual(note.read_text(), "# Job search run\n")
+        self.assertEqual(note.read_text(encoding="utf-8"), "# Job search run\n")
 
 
 class Duplicates(Added):
@@ -345,7 +345,9 @@ class Duplicates(Added):
     def tracked_role(self, folder: str = "Roles", advert: str = BOARD_URL, company: str = "Acme") -> Path:
         index: Path = self.cfg["tracker_dir"] / folder / "Acme, Frontend Engineer" / "Index.md"
         index.parent.mkdir(parents=True)
-        index.write_text(f'---\ncompany: "{company}"\nrole: "Frontend Engineer"\nadvert: "{advert}"\n---\n')
+        index.write_text(
+            f'---\ncompany: "{company}"\nrole: "Frontend Engineer"\nadvert: "{advert}"\n---\n', encoding="utf-8"
+        )
         return index
 
     def files_now(self) -> list[Path]:
@@ -505,7 +507,7 @@ class TheCommand(Added):
 
     def test_text_from_a_file_reaches_the_reader(self) -> None:
         pasted = self.root / "advert.txt"
-        pasted.write_text("Frontend Engineer\n\n" + TEXT)
+        pasted.write_text("Frontend Engineer\n\n" + TEXT, encoding="utf-8")
         with mock.patch.object(collect, "advert", side_effect=lambda url, *_: pasted_advert(url)) as read:
             code, _, _ = self.command("--text", str(pasted), "--company", "Acme", PAGE_URL)
         self.assertEqual(code, 0)
@@ -519,7 +521,7 @@ class TheCommand(Added):
 
     def test_text_with_several_addresses_or_with_stdin_addresses_is_a_usage_mistake(self) -> None:
         pasted = self.root / "advert.txt"
-        pasted.write_text(TEXT)
+        pasted.write_text(TEXT, encoding="utf-8")
         for argv, stdin in (
             (("--text", str(pasted), BOARD_URL, PAGE_URL), ""),
             (("--text", str(pasted), "-"), BOARD_URL),
@@ -594,7 +596,7 @@ class TheBoardHint(Added):
 
         self.cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
         base = self.cfg["tracker_dir"] / tracker.BASE
-        base.write_text(tracker.base_for(self.cfg).replace('      - "To add"\n', ""))
+        base.write_text(tracker.base_for(self.cfg).replace('      - "To add"\n', ""), encoding="utf-8")
         code, out, err = self.command(BOARD_URL)
         self.assertEqual(code, 0)
         self.assertIn("Your board has no To add column yet.", err)
@@ -606,6 +608,6 @@ class TheBoardHint(Added):
         _, _, err = self.command(BOARD_URL)
         self.assertNotIn("To add column", err)
         base = self.cfg["tracker_dir"] / tracker.BASE
-        base.write_text(tracker.base_for(self.cfg))
+        base.write_text(tracker.base_for(self.cfg), encoding="utf-8")
         _, _, err = self.command(BOARD_URL)
         self.assertNotIn("To add column", err)

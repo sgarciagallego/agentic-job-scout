@@ -59,7 +59,7 @@ def old_layout(folder: Path) -> bool:
     index = folder / f"{roles.INDEX}.md"
     if (folder / f"{OLD_RESEARCH}.md").exists() or (folder / f"{OLD_DOCUMENTS}.md").exists():
         return True
-    return index.exists() and bool(OLD_PROPERTIES.search(index.read_text().split("\n---", 1)[0]))
+    return index.exists() and bool(OLD_PROPERTIES.search(index.read_text(encoding="utf-8").split("\n---", 1)[0]))
 
 
 def pending(cfg: Config) -> list[Path]:
@@ -217,30 +217,33 @@ def convert(folder: Path, cfg: Config) -> None:
     """Bring one role folder to the current layout: new notes written, then the older ones removed."""
     name = folder.name
     index_path = folder / f"{roles.INDEX}.md"
-    index = index_path.read_text()
+    index = index_path.read_text(encoding="utf-8")
     links = " · ".join(
         f"[[{cfg['roles_folder']}/{name}/{note}|{label}]]"
         for note, label in ((roles.AD, "Advert"), (roles.COMPANY, "Company"), (roles.APPLICATION, "Application"))
     )
     research = folder / f"{OLD_RESEARCH}.md"
-    company, application, depth, when = split_research(research.read_text()) if research.exists() else ({}, {}, "", "")
+    company, application, depth, when = (
+        split_research(research.read_text(encoding="utf-8")) if research.exists() else ({}, {}, "", "")
+    )
     company_path = folder / f"{roles.COMPANY}.md"
     if not company_path.exists():
         earlier = company.pop(EARLIER, "")
         note = roles.company_note(frontmatter(index, "company") or name, company, depth, when)
         if earlier:
             note += f"\n## {EARLIER}\n\nFrom before the company notes had fixed sections. The next research replaces it.\n\n{earlier}\n"
-        company_path.write_text(note)
+        files.write_text(company_path, note)
     application_path = folder / f"{roles.APPLICATION}.md"
     if not application_path.exists():
-        application_path.write_text(
-            roles.log_line(roles.application_note(cfg, name, application), "moved to the current note layout.")
+        files.write_text(
+            application_path,
+            roles.log_line(roles.application_note(cfg, name, application), "moved to the current note layout."),
         )
     ad = folder / f"{roles.AD}.md"
-    if ad.exists() and not ad.read_text().startswith("---\nadvert:"):
-        ad.write_text(new_ad(ad.read_text(), index))
+    if ad.exists() and not ad.read_text(encoding="utf-8").startswith("---\nadvert:"):
+        files.write_text(ad, new_ad(ad.read_text(encoding="utf-8"), index))
     if OLD_PROPERTIES.search(index.split("\n---", 1)[0]) or "## In this folder" in index:
-        index_path.write_text(new_index(index, links))
+        files.write_text(index_path, new_index(index, links))
     for old in (research, folder / f"{OLD_DOCUMENTS}.md"):
         old.unlink(missing_ok=True)
 
@@ -260,12 +263,12 @@ def relink(cfg: Config) -> int:
     for note in Path(cfg["vault"]).rglob("*.md"):
         if ".obsidian" in note.parts or ".trash" in note.parts:
             continue
-        text = note.read_text()
+        text = note.read_text(encoding="utf-8")
         new = pattern.sub(
             lambda m: m.group(1) + (roles.COMPANY if m.group(2) == OLD_RESEARCH else roles.APPLICATION), text
         )
         if new != text:
-            note.write_text(new)
+            files.write_text(note, new)
             changed += 1
     return changed
 

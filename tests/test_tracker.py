@@ -104,7 +104,7 @@ class StubCardsOnTheBoard(unittest.TestCase):
     def test_the_new_statuses_have_their_colours_in_the_snippet(self) -> None:
         from rolecrawl import files
 
-        css = files.find("templates/job-tracker.css").read_text()
+        css = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
         for line in (
             ".jt-s-to-add { --jt: var(--color-yellow-rgb); }",
             ".jt-s-adding { --jt: var(--color-yellow-rgb); }",

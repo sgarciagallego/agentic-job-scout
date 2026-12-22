@@ -237,6 +237,8 @@ The project folder holds only the code and the files that ship with it. Everythi
 
 If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead. As the specification says, a relative path in one of these is ignored. The folders are created readable only by you. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
+rolecrawl reads and writes every text file as UTF-8, with LF line endings, on every system. That covers your settings, your own copies, the notes in your vault and its own files. So save a file you edit, such as `config.toml`, as UTF-8. A file saved with CRLF line endings is read the same. Role notes and `Status.md` are rewritten only when their text changes, so CRLF there is left as it is.
+
 ## Files
 
 Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the day, such as `2026-12-21`, and `<time>` the time, such as `073015`.

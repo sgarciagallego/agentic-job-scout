@@ -102,6 +102,17 @@ def user_dir() -> Path:
     return xdg("XDG_CONFIG_HOME", "~/.config") / APP
 
 
+def write_text(path: Path, text: str) -> None:
+    """Write `text` to `path` in place, as UTF-8 with LF line endings on every system (decision 0012).
+
+    Path.write_text would use the system's encoding and newline: on Windows before Python 3.15, the ANSI
+    code page and CRLF. Every file rolecrawl writes goes through here, so a note synced between Windows
+    and Linux never differs only in its encoding or line endings. Reading needs no help: text mode reads
+    CRLF as LF everywhere. The write is in place, as decision 0002 keeps it for notes.
+    """
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def make_dir(path: Path) -> Path:
     """Create a folder, and any missing above it, readable only by you (0700, as the XDG spec asks).
 
@@ -112,7 +123,7 @@ def make_dir(path: Path) -> Path:
             folder.mkdir(mode=0o700)
     cache = xdg("XDG_CACHE_HOME", "~/.cache") / APP
     if (path == cache or cache in path.parents) and not (cache / "CACHEDIR.TAG").exists():
-        (cache / "CACHEDIR.TAG").write_text(CACHEDIR_TAG)
+        write_text(cache / "CACHEDIR.TAG", CACHEDIR_TAG)
     return path
 
 
@@ -242,7 +253,7 @@ PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     """prompts/<name>.md (your copy, unless `shipped`) as its front matter and its text."""
     path = SHIPPED / f"prompts/{name}.md" if shipped else find(f"prompts/{name}.md")
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     m = FRONT.match(text)
     if not m:
         raise SystemExit(f"{path} should start with front matter between +++ lines (see docs/customising.md)")

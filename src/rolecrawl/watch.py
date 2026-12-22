@@ -134,13 +134,17 @@ class Watcher:
             log.info("drafting and adding wait until midnight: %s", self.waiting)
         for index in roles.index_notes(self.cfg):
             try:
-                if frontmatter(index.read_text(), "status") == DRAFTING and draft.set_status(index, GENERATE, DRAFTING):
+                if frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING and draft.set_status(
+                    index, GENERATE, DRAFTING
+                ):
                     log.info("%s was left in %s; queued again", roles.name_of(index), DRAFTING)
             except (OSError, ValueError):
                 continue  # look() reports a note that can't be read
         for stub in roles.stubs(self.cfg):
             try:
-                if frontmatter(stub.read_text(), "status") == ADDING and draft.set_status(stub, TO_ADD, ADDING):
+                if frontmatter(stub.read_text(encoding="utf-8"), "status") == ADDING and draft.set_status(
+                    stub, TO_ADD, ADDING
+                ):
                     log.info("%s was left in %s; queued again", stub.name, ADDING)
             except (OSError, ValueError):
                 continue
@@ -196,7 +200,7 @@ class Watcher:
         name = roles.name_of(index)
         if now - index.stat().st_mtime < SETTLE or name in self.drafting:
             return
-        status = frontmatter(index.read_text(), "status")
+        status = frontmatter(index.read_text(encoding="utf-8"), "status")
         if status == GENERATE:
             if now >= self.paused_until and draft.set_status(index, DRAFTING, only_from=GENERATE):
                 log.info("drafting %s", name)
@@ -300,7 +304,7 @@ class Watcher:
 
     def stub_card(self, stub: Path, seen: dict[Path, tuple[tuple[int, int, str], float]]) -> None:
         """Act on one card you add once it has been unchanged for long enough, by the watcher's own clock."""
-        st, text = stub.stat(), stub.read_text()
+        st, text = stub.stat(), stub.read_text(encoding="utf-8")
         now_is = (st.st_mtime_ns, st.st_size, text)
         before = self.stub_seen.get(stub)
         since = before[1] if before and before[0] == now_is else self.clock()
@@ -525,7 +529,7 @@ def back_to_to_add(stub: Path, ended: str, why: str) -> AddEnded:
     try:
         if draft.set_status(stub, TO_ADD, only_from=ADDING):
             st = stub.stat()
-            return AddEnded(ended, why, (st.st_mtime_ns, st.st_size, stub.read_text()))
+            return AddEnded(ended, why, (st.st_mtime_ns, st.st_size, stub.read_text(encoding="utf-8")))
     except FileNotFoundError:
         pass
     return AddEnded(ended, why)
@@ -545,7 +549,7 @@ def restore() -> None:
 
 def beat() -> None:
     """Record that the watcher is alive, for a container's health check."""
-    Path(LOGS / "watch.alive").write_text(datetime.now().isoformat(timespec="seconds"))
+    files.write_text(Path(LOGS / "watch.alive"), datetime.now().isoformat(timespec="seconds"))
 
 
 def main() -> None:

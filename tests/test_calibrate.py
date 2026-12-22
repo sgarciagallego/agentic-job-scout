@@ -36,7 +36,7 @@ class AddedByHand(unittest.TestCase):
     ) -> None:
         index = roles_dir / name / "Index.md"
         index.parent.mkdir(parents=True)
-        index.write_text(f'---\nsource: "{source}"\nskills: "{skills}"\nstatus: "{status}"\n---\n')
+        index.write_text(f'---\nsource: "{source}"\nskills: "{skills}"\nstatus: "{status}"\n---\n', encoding="utf-8")
 
     def test_by_hand_roles_and_verdicts_are_left_out_of_the_pipelines_counts_and_counted_apart(self) -> None:
         import json
@@ -58,7 +58,8 @@ class AddedByHand(unittest.TestCase):
                         excluded | {"by_hand": True, "would_drop": ["excluded by the review", "pay under floor"]},
                         {"verdict": {"decision": "include"}, "by_hand": True, "would_drop": []},
                     ]
-                )
+                ),
+                encoding="utf-8",
             )
             with mock.patch.object(calibrate, "REVIEWS", reviews):
                 text = calibrate.report(cfg)

@@ -156,7 +156,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
 
 def review(jobs: list[Job], cfg: Config, workers: int = 3) -> list[Job]:
     """Add a `verdict` to each listing, reviewing a few at a time."""
-    evidence = Path(cfg["evidence_file"]).read_text()
+    evidence = Path(cfg["evidence_file"]).read_text(encoding="utf-8")
     with ThreadPoolExecutor(workers) as ex:
         verdicts = list(ex.map(lambda j: review_one(j, cfg, evidence), jobs))
     for j, v in zip(jobs, verdicts, strict=True):

@@ -73,9 +73,11 @@ class Languages(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
             Path(tmp, "data").mkdir()
-            shipped = (files.SHIPPED / "data" / "places.toml").read_text()
+            shipped = (files.SHIPPED / "data" / "places.toml").read_text(encoding="utf-8")
             old = shipped.split("[languages]")[0] + "[currencies" + shipped.split("[currencies", 1)[1]
-            Path(tmp, "data", "places.toml").write_text(old + '\n[languages]\nen-ZA = "South African English"\n')
+            Path(tmp, "data", "places.toml").write_text(
+                old + '\n[languages]\nen-ZA = "South African English"\n', encoding="utf-8"
+            )
             mine = files.reference("places")
             self.assertNotIn("en-GB", mine["languages"])  # a copy made before the table, plus one of its own
             names = places.languages(mine)

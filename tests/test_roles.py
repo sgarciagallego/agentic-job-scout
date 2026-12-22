@@ -21,13 +21,13 @@ class Restore(unittest.TestCase):
         self.cfg = CFG | {"roles_dir": root / "Roles"}
         self.folder = root / "Archive" / "Acme"
         self.folder.mkdir(parents=True)
-        (self.folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Not applying"\n---\n')
+        (self.folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Not applying"\n---\n', encoding="utf-8")
 
     def test_a_restored_role_changes_status_only_from_the_one_it_had(self) -> None:
         with mock.patch.object(draft, "set_status", wraps=draft.set_status) as set_status:
             back = roles.restore(self.cfg, "acme")
         set_status.assert_called_once_with(self.folder / "Index.md", "Shortlisted", only_from="Not applying")
-        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text())
+        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text(encoding="utf-8"))
 
     def test_a_role_that_changed_as_it_was_restored_stays_in_the_archive(self) -> None:
         with mock.patch.object(draft, "set_status", return_value=False), self.assertRaises(SystemExit):
@@ -40,7 +40,7 @@ class Restore(unittest.TestCase):
             roles.restore(self.cfg, "acme")
         self.assertIn("Acme could not be moved back: a file in it is open in another program.", str(stop.exception))
         self.assertIn("restore again", str(stop.exception))
-        self.assertIn('status: "Not applying"', index.read_text())  # the status it had, put back
+        self.assertIn('status: "Not applying"', index.read_text(encoding="utf-8"))  # the status it had, put back
         self.assertEqual(list((self.folder.parent.parent / "Roles").iterdir()), [])
 
     def test_off_windows_a_refused_restore_is_a_real_permission_error(self) -> None:
@@ -51,7 +51,7 @@ class Restore(unittest.TestCase):
     def test_a_role_held_for_a_moment_is_restored_once_it_is_let_go(self) -> None:
         with held_files(3):
             back = roles.restore(self.cfg, "acme")
-        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text())
+        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text(encoding="utf-8"))
         self.assertFalse(self.folder.exists())
 
 
@@ -64,7 +64,7 @@ class Archive(unittest.TestCase):
         self.cfg = CFG | {"roles_dir": Path(tmp.name) / "Roles"}
         self.folder = self.cfg["roles_dir"] / "Acme"
         self.folder.mkdir(parents=True)
-        (self.folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Not applying"\n---\n')
+        (self.folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Not applying"\n---\n', encoding="utf-8")
 
     def test_a_folder_held_for_good_raises_busy_and_moves_nothing(self) -> None:
         with held_files(None), self.assertRaises(roles.BusyError) as stop:
@@ -122,20 +122,26 @@ class StubsBesideRoleFolders(unittest.TestCase):
         self.stubs = []
         for n, status in enumerate(roles.STUB_STATUSES):
             p = self.roles / f"Untitled {n}.md"
-            p.write_text(f"---\nstatus: {status}\ncompany:\nrole:\nadvert: https://jobs.example.com/a/{n}\n---\nText\n")
+            p.write_text(
+                f"---\nstatus: {status}\ncompany:\nrole:\nadvert: https://jobs.example.com/a/{n}\n---\nText\n",
+                encoding="utf-8",
+            )
             self.stubs.append(p)
         index = self.roles / "Acme, Engineer" / "Index.md"
         index.parent.mkdir()
-        index.write_text('---\ncompany: "Acme"\nrole: "Engineer"\nstatus: "Shortlisted"\nadvert: "https://a/1"\n---\n')
+        index.write_text(
+            '---\ncompany: "Acme"\nrole: "Engineer"\nstatus: "Shortlisted"\nadvert: "https://a/1"\n---\n',
+            encoding="utf-8",
+        )
 
     def test_a_note_at_any_stub_status_is_a_stub_and_never_a_role_note(self) -> None:
         for p in self.stubs:
-            self.assertTrue(roles.is_stub(p.read_text()), p.name)
-            self.assertFalse(roles.is_role_note(p.read_text()), p.name)
+            self.assertTrue(roles.is_stub(p.read_text(encoding="utf-8")), p.name)
+            self.assertFalse(roles.is_role_note(p.read_text(encoding="utf-8")), p.name)
         self.assertTrue(roles.is_role_note('---\ncompany: "Old"\nrole: "Engineer"\nstatus: "Applied"\n---\n'))
 
     def test_stubs_lists_the_stubs_and_nothing_else(self) -> None:
-        (self.roles / "README.md").write_text("Notes about my search.\n")
+        (self.roles / "README.md").write_text("Notes about my search.\n", encoding="utf-8")
         (self.roles / "Bad.md").write_bytes(b"---\nstatus: \xff\n---\n")
         self.assertEqual(roles.stubs(self.cfg), sorted(self.stubs))
 
@@ -145,7 +151,7 @@ class StubsBesideRoleFolders(unittest.TestCase):
         self.assertEqual(roles.flat_notes(self.cfg), [])
         run.stop_for_flat_notes(self.cfg)  # no stop
         old = self.roles / "Old, Engineer.md"
-        old.write_text('---\ncompany: "Old"\nrole: "Engineer"\n---\n')
+        old.write_text('---\ncompany: "Old"\nrole: "Engineer"\n---\n', encoding="utf-8")
         self.assertEqual(roles.flat_notes(self.cfg), [old])
         with self.assertRaises(SystemExit):
             run.stop_for_flat_notes(self.cfg)
@@ -171,7 +177,7 @@ class StubsBesideRoleFolders(unittest.TestCase):
     def test_the_commands_that_walk_role_notes_never_read_or_write_a_stub(self) -> None:
         from rolecrawl import calibrate, changes, common, liveness, publish
 
-        before = [p.read_text() for p in self.stubs]
+        before = [p.read_text(encoding="utf-8") for p in self.stubs]
         self.assertEqual(roles.index_notes(self.cfg), [self.roles / "Acme, Engineer" / "Index.md"])
         self.assertEqual(
             publish.known_roles(self.cfg), {"https://a/1", common.key({"co": "Acme", "title": "Engineer"})}

@@ -77,7 +77,7 @@ def pinned(path: Path) -> dict[str, str]:
     """The versions a requirements file pins now, by canonical name."""
     if not path.exists():
         return {}
-    return {canonical(n): v for n, v in PIN.findall(path.read_text())}
+    return {canonical(n): v for n, v in PIN.findall(path.read_text(encoding="utf-8"))}
 
 
 def requirements(lock: Lock, now: dict[str, str]) -> list[str]:
@@ -103,7 +103,7 @@ def resolve(reqs: list[str], python: str, arch: str) -> dict[str, str]:
         command = [sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed", "--quiet"]
         command += ["--report", str(report), "--target", str(Path(tmp) / "t"), *target(python, arch), *reqs]
         subprocess.run(command, check=True)
-        items = json.loads(report.read_text())["install"]
+        items = json.loads(report.read_text(encoding="utf-8"))["install"]
     for i in items:
         for dep in i["metadata"].get("requires_dist", []):
             if "platform_machine" in dep and "extra ==" not in dep:
@@ -151,7 +151,7 @@ def write(name: str, lock: Lock) -> Path:
         digests = hashes(pkg, version)
         lines += [f"    --hash=sha256:{d}" + (" \\" if i < len(digests) - 1 else "") for i, d in enumerate(digests)]
     OUT.mkdir(exist_ok=True)
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return path
 
 

@@ -238,7 +238,8 @@ def is_web(url: str) -> bool:
 
 # Sites whose terms ban automated collection, never read by rolecrawl and blocked from Claude's research (llm.BLOCKED).
 # A project rule, not a preference, so it lives here: a user's copy of data/hosts.toml replaces the shipped one whole,
-# and a copy made to tune pacing would drop it. Each name covers its subdomains too.
+# and a copy made to tune pacing would drop it. Each name covers its subdomains too. never_read and Claude Code know a
+# country site by its name (NEVER_READ_NAMES). The API's block list takes no wildcard, so it blocks those named here.
 NEVER_READ = (
     "linkedin.com",
     "lnkd.in",  # LinkedIn's own short links
@@ -252,17 +253,37 @@ NEVER_READ = (
     "glassdoor.es",
     "glassdoor.fr",
     "glassdoor.ie",
+    "glassdoor.at",
+    "glassdoor.be",
+    "glassdoor.ch",
+    "glassdoor.co.in",
+    "glassdoor.co.nz",
+    "glassdoor.co.za",
+    "glassdoor.com.ar",
+    "glassdoor.com.br",
+    "glassdoor.com.hk",
+    "glassdoor.com.mx",
+    "glassdoor.it",
+    "glassdoor.nl",
+    "glassdoor.pl",
+    "glassdoor.pt",
+    "glassdoor.se",
+    "glassdoor.sg",
     "levels.fyi",
 )
+# Names that belong to one of those sites under any country's ending: .nl, .co.nz or .com.br. Two letters are always
+# a country, so no list of them grows old. Levels.fyi has one address, and "levels" is anyone's word.
+NEVER_READ_NAMES = ("linkedin", "indeed", "glassdoor")
+_COUNTRY_SITE = re.compile(rf"(?:^|\.)(?:{'|'.join(NEVER_READ_NAMES)})\.(?:com?\.)?[a-z]{{2}}$")
 
 
 def never_read(url: str) -> bool:
-    """Whether an address is on a site in NEVER_READ, or on one of its subdomains."""
+    """Whether an address is on a site in NEVER_READ, on its site for a country, or on a subdomain of either."""
     try:
         host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
     except ValueError:  # no address at all, such as http://[: nothing can fetch it
         return False
-    return any(host == site or host.endswith("." + site) for site in NEVER_READ)
+    return any(host == site or host.endswith("." + site) for site in NEVER_READ) or bool(_COUNTRY_SITE.search(host))
 
 
 def version() -> str:

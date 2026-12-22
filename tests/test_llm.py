@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -356,6 +357,18 @@ class BlockedSites(unittest.TestCase):
             with self.subTest(site):
                 self.assertIn(f"WebFetch(domain:{site})", denied)
                 self.assertIn(f"WebFetch(domain:*.{site})", denied)
+
+        def refused(host: str) -> bool:
+            """As Claude Code matches a rule: a leading *. is any subdomain, and another * the text between two dots."""
+            rules = [re.escape(r.removeprefix("WebFetch(domain:").removesuffix(")")) for r in denied if "domain:" in r]
+            return any(re.fullmatch(re.sub(r"^\\\*\\\.", r".+\.", r).replace(r"\*", r"[^.]*"), host) for r in rules)
+
+        for host in ("www.glassdoor.nl", "glassdoor.co.nz", "nl.indeed.com", "www.linkedin.com.br", "indeed.fr"):
+            with self.subTest(host):
+                self.assertTrue(refused(host))
+        for host in ("glassdoor.example.com", "www.glassdoor.example.com", "acme.example", "levels.nl"):
+            with self.subTest(host):
+                self.assertFalse(refused(host))
 
 
 class WritingWithNoTools(unittest.TestCase):

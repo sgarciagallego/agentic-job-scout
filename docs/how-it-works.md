@@ -344,8 +344,8 @@ Light research is sent the advert's link, the job title, the employer's name and
 
 Light research, and the web step of deep research below, get web search and page fetching only. They have no files, commands or MCP servers, and treat web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `common.py`), so a copy of `data/hosts.toml` cannot drop it:
 
-- On the API, both tools refuse them.
-- In Claude Code, page fetching refuses them and their subdomains. Its search has no filter, so one may appear in results, but it cannot be read.
+- On the API, both tools refuse them. Its list takes no wildcard, so a country site that the code does not name could still be read.
+- In Claude Code, page fetching refuses them, their subdomains and their sites for any country. Its search has no filter, so one may appear in results, but it cannot be read.
 
 The review, the research and the cover letter are written in the language your `locale` names, such as British English for `en-GB`. A tailored CV keeps the master CV's language.
 

@@ -507,16 +507,58 @@ class NeverRead(unittest.TestCase):
     def test_a_site_and_its_subdomains_are_never_read_and_a_lookalike_is(self) -> None:
         from rolecrawl import common
 
-        for url in ("https://www.levels.fyi/jobs", "https://uk.linkedin.com/jobs/view/1", "HTTPS://WWW.Indeed.Co.UK/x"):
+        for url in (
+            "https://www.levels.fyi/jobs",
+            "https://uk.linkedin.com/jobs/view/1",
+            "HTTPS://WWW.Indeed.Co.UK/x",
+            "https://www.indeed.fr/",
+            "https://www.linkedin.cn/",
+        ):
             with self.subTest(url):
                 self.assertTrue(common.never_read(url))
         for url in (
             "https://notlinkedin.com/",
             "https://linkedin.com.example.org/",
             "https://acme.example/linkedin.com",
+            "https://glassdoor.example.com/",
+            "https://glassdoor.com.example.org/",
+            "https://myglassdoor.nl/",
+            "https://glassdoor.software/",
+            "https://levels.nl/",
+            "https://indeed.acme.io/",
         ):
             with self.subTest(url):
                 self.assertFalse(common.never_read(url))
+
+    def test_glassdoor_is_never_read_in_any_country(self) -> None:
+        from rolecrawl import common
+
+        endings = [
+            "co.in",
+            "nl",
+            "it",
+            "at",
+            "be",
+            "ch",
+            "sg",
+            "co.nz",
+            "com.hk",
+            "com.br",
+            "com.mx",
+            "com.ar",
+            "pt",
+            "se",
+            "pl",
+            "co.za",
+            "dk",
+            "fi",
+            "co.jp",
+            "com.tr",
+        ]
+        for ending in endings:
+            with self.subTest(ending):
+                self.assertTrue(common.never_read(f"https://www.glassdoor.{ending}/Job/x"))
+                self.assertTrue(common.never_read(f"https://glassdoor.{ending}"))
 
 
 # A rolecrawl process logging one line, as a run or the watcher would: argv[1] is its log file.

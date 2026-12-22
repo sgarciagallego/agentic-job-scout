@@ -429,7 +429,11 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
             if private_site(new.full_url):  # refused as a connection to it is, not as robots.txt's answer
                 raise urllib.error.URLError(NotPublicError(new.host))
             if not allowed(new.full_url):
-                _log.warning("Refused a redirect from %s to %s: its robots.txt does not allow it", req.host, new.host)
+                _log.warning(
+                    "Refused a redirect from %s to %s: its robots.txt does not allow it, or could not be read",
+                    req.host,
+                    new.host,
+                )
                 raise RobotsRefusedError(new.host)
             wait_turn(new.full_url)
         return new

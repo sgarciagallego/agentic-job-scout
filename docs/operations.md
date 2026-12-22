@@ -762,7 +762,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A role was rejected but should be reviewed again | See [Review a role again](#review-a-role-again) |
 | Pills show no colour in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings |
 | The log says "Refused to connect to …: it resolves to an address that is not public" | rolecrawl reads only public addresses. That site, or a redirect from it, named an address on a private or local network, so nothing was fetched. A careers page on your own network cannot go on your watchlist |
-| The log says "Refused a redirect from … to …: its robots.txt does not allow it" | The first site sent rolecrawl to a second one that turns automated readers away. In a run, that job board counts as one that gave no answer, and none of its roles is marked closed |
+| The log says "Refused a redirect from … to …: its robots.txt does not allow it, or could not be read" | The first site sent rolecrawl to a second one that turns automated readers away, or whose robots.txt gave no answer. In a run, that job board counts as one that gave no answer, and none of its roles is marked closed |
 | The log says "Refused a redirect from … to an address that is not http or https" | A site sent rolecrawl to an `ftp` address. Nothing was fetched from it. Other kinds, such as `file`, are refused without this line |
 | The log says "Stopped reading …: its answer is over 50 MB" | The page was too large to be an advert or a job board, so it was treated as no answer |
 | A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: see [Add a company or a careers page](#add-a-company-or-a-careers-page) |

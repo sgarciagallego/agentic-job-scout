@@ -1644,6 +1644,6 @@ class Command(unittest.TestCase):
             contextlib.redirect_stderr(err),
         ):
             collect.main()
-        self.assertEqual(out.getvalue(), "  ok 2 listings  1 source down\n")
+        self.assertEqual(out.getvalue(), "  ok 2 adverts  1 source down\n")
         self.assertIn("Reading every job board", err.getvalue())
         self.assertNotIn("listings", err.getvalue())

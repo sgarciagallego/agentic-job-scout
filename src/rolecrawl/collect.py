@@ -1239,7 +1239,7 @@ def main() -> None:
     down = sum(not h["ok"] for h in health.values())
     with ui.result():  # the count is what was asked for: stdout
         ui.ok(
-            f"{len(jobs):,} listings",
+            f"{len(jobs):,} adverts",
             f"{down} source{'s' if down != 1 else ''} down" if down else "every source answered",
         )
 

@@ -8,9 +8,12 @@ tests/pinned/. A deliberate change to one of them updates its pinned copy in the
 from __future__ import annotations
 
 import contextlib
+import importlib
 import io
 import json
 import os
+import re
+import sys
 import tempfile
 import time
 import unittest
@@ -19,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, draft, files, notify, publish, run, tracker, ui, watch
+from rolecrawl import add, cli, draft, files, notify, publish, run, settings, tracker, ui, watch
 
 from .support import CFG
 
@@ -168,3 +171,57 @@ class WhatAUserSees(unittest.TestCase):
         for part in pinned:
             with self.subTest(part=part):
                 self.assertEqual(now[part], pinned[part])
+
+
+class OneWordForAnAdvert(unittest.TestCase):
+    """What a user reads calls an advert an advert, never a listing or a posting (documentation.md, Names)."""
+
+    OTHER = re.compile(r"\b(listings?|postings?)\b", re.IGNORECASE)
+
+    def test_no_commands_help_says_listing_or_posting(self) -> None:
+        for name, (module, function, about) in cli.COMMANDS.items():
+            with self.subTest(name):
+                start = getattr(importlib.import_module(f"rolecrawl.{module}"), function)
+                self.assertNotRegex(about, self.OTHER)
+                self.assertNotRegex(json.dumps(parser_of(start, f"rolecrawl {name}")), self.OTHER)
+
+    def test_no_settings_help_says_listing_or_posting(self) -> None:
+        for name, setting in settings.SETTINGS.items():
+            with self.subTest(name):
+                self.assertNotRegex(setting.help, self.OTHER)
+
+    def test_a_run_that_reads_too_little_counts_adverts(self) -> None:
+        with (
+            mock.patch.object(run, "collect", return_value=([], {"a": {"ok": False}})),
+            mock.patch.object(run, "tracked_boards", return_value=[]),
+            mock.patch.object(run, "watchlist_boards", return_value=[]),
+            self.assertRaisesRegex(SystemExit, "only 0 adverts, 1 of 1 sources down"),
+        ):
+            run.collect_listings(CFG, None)
+
+    def test_the_run_notes_sources_table_counts_adverts(self) -> None:
+        health = {"by_kind": {"ashby": [1, 2, 0]}, "went_empty": [], "down": [], "boards": 1}
+        self.assertIn("| Source | Checked | Adverts | Down |", publish.source_lines(health))
+
+    def test_a_roles_note_calls_the_employers_own_advert_an_advert(self) -> None:
+        from tests.test_publish import reviewed
+
+        for extra in ({"via": "Remotive"}, {"board_only": True}):
+            with self.subTest(extra):
+                self.assertNotRegex(publish.before_you_apply(reviewed(age=120, **extra)), self.OTHER)
+
+    def test_the_file_with_every_view_is_the_tracker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp)}
+            for name in (tracker.BASE, tracker.EARLIER_BASE):
+                (Path(tmp) / name).write_text(tracker.base_for(cfg), encoding="utf-8")
+            said = io.StringIO()
+            with (
+                mock.patch.object(tracker, "config", return_value=cfg),
+                mock.patch.object(sys, "argv", ["tracker"]),
+                contextlib.redirect_stderr(said),
+            ):
+                tracker.main()
+        words = " ".join(said.getvalue().split())
+        self.assertIn("Tracker.base is the tracker.", words)
+        self.assertNotIn("the board and its views", words)

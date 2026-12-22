@@ -109,7 +109,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Open the board.** In Obsidian, open `Tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
+6. **Open the tracker.** In Obsidian, open `Tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
 
 7. **Start the daily run and the watcher,** if setup did not:
 
@@ -128,7 +128,7 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 ## 🚸 Daily use
 
 1. **After each run** a notification says how many roles were added. On Windows it comes through `notify_url`. Open the tracker's **Pipeline** view.
-2. **Read each new role.** Its card shows skills, values, location, whether the listing is open, the closing date and pay. Its notes hold the rest:
+2. **Read each new role.** Its card shows skills, values, location, whether the advert is open, the closing date and pay. Its notes hold the rest:
    - `Index`: the summary, fit, gaps and what to check before applying
    - `Ad`: the advert word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say

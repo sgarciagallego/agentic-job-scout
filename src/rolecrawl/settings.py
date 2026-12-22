@@ -90,7 +90,7 @@ SETTINGS: dict[str, Setting] = {
     ),
     "employment": S("text", "", "anything else about employment terms, in words, for Claude; empty for nothing"),
     "locations_ok": S("list", [], "places that count as reachable; empty means worked out from your country"),
-    "locations_blocked": S("list", [], "places that rule a listing out; empty means worked out from your country"),
+    "locations_blocked": S("list", [], "places that rule an advert out; empty means worked out from your country"),
     # What to search for
     "job_titles": S("words", REQUIRED, "a job title must contain one of these", not_empty=True),
     "title_exclude": S("words", [], "a job title containing any of these is dropped"),
@@ -194,7 +194,7 @@ SETTINGS: dict[str, Setting] = {
         "",
         "a monitoring address fetched after each run, with /fail added when a run stops, such as a Healthchecks.io check",
     ),
-    "keep_run_files_days": S("number", 7, "days to keep each run's raw listings"),
+    "keep_run_files_days": S("number", 7, "days to keep each run's raw adverts"),
     "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
 }
 

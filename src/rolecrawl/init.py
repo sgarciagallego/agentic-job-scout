@@ -1046,7 +1046,7 @@ def make_folders(cfg: dict[str, Any]) -> list[str]:
         files.make_dir(folder)
     ui.ok(ui.short(common.DATA), "your job boards and Claude's verdicts: back this up")
     ui.ok(ui.short(common.STATE), "seen adverts, fingerprints, logs")
-    ui.ok(ui.short(common.CACHE), "listings a run can fetch again")
+    ui.ok(ui.short(common.CACHE), "adverts a run can fetch again")
     folders = [Path(cfg["evidence_file"]).parent, cfg["roles_dir"], cfg["runs_dir"]]
     if cfg["apps_dir"]:
         folders.append(cfg["apps_dir"])

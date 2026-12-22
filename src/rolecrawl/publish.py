@@ -297,10 +297,10 @@ def before_you_apply(job: Job) -> str:
     points.append(f"**Pay:** {p['detail']}")
     if job.get("via"):
         found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
-        points.append(f"**Found on:** {found}. The advert link is the employer's own posting.")
+        points.append(f"**Found on:** {found}. The advert link is the employer's own advert.")
     elif job.get("board_only"):
         points.append(
-            f"**Found on:** {job['src']} only. No posting found on the employer's own careers page: "
+            f"**Found on:** {job['src']} only. No advert found on the employer's own careers page: "
             "look for one before applying, as applying direct tends to work better."
             + (
                 f" They seem to post on {job['platform']}, which the pipeline has no reader for yet."
@@ -310,7 +310,7 @@ def before_you_apply(job: Job) -> str:
         )
     if job.get("age") and job["age"] > 90:
         points.append(
-            f"**Listing age:** posted {job['age']} days ago. Long-open adverts are often evergreen or ghost "
+            f"**Advert age:** posted {job['age']} days ago. Long-open adverts are often evergreen or ghost "
             "jobs: confirm it's a live opening before tailoring."
         )
     if job.get("edited"):
@@ -503,7 +503,7 @@ def source_lines(h: dict[str, Any]) -> list[str]:
     """The run note's Sources section from run.source_health: each kind's counts, and which gave nothing."""
     if not h:
         return []
-    lines = ["## Sources", "", "| Source | Checked | Listings | Down |", "|---|---|---|---|"]
+    lines = ["## Sources", "", "| Source | Checked | Adverts | Down |", "|---|---|---|---|"]
     lines += [f"| {k} | {n} | {c} | {d} |" for k, (n, c, d) in sorted(h["by_kind"].items(), key=lambda x: -x[1][1])]
     lines += [""]
     if h["went_empty"]:
@@ -558,7 +558,7 @@ def write_run_note(
         lines += [
             "## Only on job boards",
             "",
-            "No posting found on these employers' own careers pages. Look for one before applying.",
+            "No advert found on these employers' own careers pages. Look for one before applying.",
             "",
         ]
         lines += [f"- {role_link(cfg, j)} ({j['src']})" for j in stats["board_only"]] + [""]

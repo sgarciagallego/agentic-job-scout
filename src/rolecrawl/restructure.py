@@ -126,7 +126,7 @@ def new_index(text: str, link_line: str) -> str:
         for line in old.get("Eligibility and pay", "").splitlines()
         if line.startswith("- ") and not line.startswith("- **Listed as:**")
     ]
-    before += as_bullets(old.get("Listing age", ""), "Listing age")
+    before += as_bullets(old.get("Listing age", ""), "Advert age")
     before += as_bullets(old.get("Advert edited", ""), "Advert edited")
     before += as_bullets(old.get("Check before applying", ""), "Check")
     before += [line for line in old.get(roles.BEFORE, "").splitlines() if line.strip()]

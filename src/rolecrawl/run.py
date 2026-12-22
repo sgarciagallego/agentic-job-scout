@@ -256,7 +256,7 @@ def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
     if source == "-":  # from stdin, as clig.dev asks of a file option
-        ui.say_paste("the listings, as JSON")
+        ui.say_paste("the adverts, as JSON")
         return json.load(sys.stdin), {}
     if source:
         return json.loads(Path(source).read_text(encoding="utf-8")), {}
@@ -265,7 +265,7 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
     down, asked = sources_down(health)
     if not jobs or down > MAX_SOURCES_DOWN * max(asked, 1):
         sys.exit(
-            f"only {len(jobs)} listings, {down} of {asked} sources down: "
+            f"only {len(jobs)} adverts, {down} of {asked} sources down: "
             "looks like a network problem, so nothing was changed"
         )
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))
@@ -458,11 +458,11 @@ def options() -> argparse.Namespace:
         ],
     )
     ap.add_argument(
-        "--dry-run", action="store_true", help="look for no new companies, write no notes and remember no listings"
+        "--dry-run", action="store_true", help="look for no new companies, write no notes and remember no adverts"
     )
     ap.add_argument("--no-review", action="store_true", help="stop after the gate, without looking for new companies")
-    ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run; - reads stdin")
-    ap.add_argument("--limit", type=int, help="review at most this many listings")
+    ap.add_argument("--from", dest="source", metavar="FILE", help="adverts saved by an earlier run; - reads stdin")
+    ap.add_argument("--limit", type=int, help="review at most this many adverts")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
     ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
     return ap.parse_args()

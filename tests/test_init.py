@@ -1301,7 +1301,7 @@ FOLDERS = [
     *["call make_dir"] * 5,
     "print   ok ~/.local/share/rolecrawl  your job boards and Claude's verdicts: back this up",
     "print   ok ~/.local/state/rolecrawl  seen adverts, fingerprints, logs",
-    "print   ok ~/.cache/rolecrawl  listings a run can fetch again",
+    "print   ok ~/.cache/rolecrawl  adverts a run can fetch again",
     "print   ok ~/Notes",
     "print   ok ~/Notes/Roles",
     "print   ok ~/Notes/Runs",

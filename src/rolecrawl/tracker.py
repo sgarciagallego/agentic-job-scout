@@ -283,7 +283,7 @@ def say_unused(cfg: Config) -> None:
     """Name a second base file nothing uses, for you to delete: rolecrawl deletes nothing in the vault."""
     if old := unused_base(cfg):
         ui.warn(
-            f"{ui.short(old)} is not used", f"{BASE} is the board. Delete the other in Obsidian if you do not want it"
+            f"{ui.short(old)} is not used", f"{BASE} is the tracker. Delete the other in Obsidian if you do not want it"
         )
 
 
@@ -378,7 +378,7 @@ def main() -> None:
         ui.hint("Nothing changed. Run it without --dry-run to write them.")
         return
     write(cfg)
-    ui.ok(f"Wrote {ui.short(base)}", "the board and its views")
+    ui.ok(f"Wrote {ui.short(base)}", "the board and the other views")
     ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
     ui.ok(f"Updated {ui.short(types_file)}", "the role properties' types")
     say_unused(cfg)

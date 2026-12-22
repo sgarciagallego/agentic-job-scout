@@ -350,7 +350,7 @@ class StoppedRuns(unittest.TestCase):
         from rolecrawl import run
 
         with (
-            mock.patch.object(run, "run", side_effect=SystemExit("only 0 listings")),
+            mock.patch.object(run, "run", side_effect=SystemExit("only 0 adverts")),
             mock.patch.object(run, "report_stop") as report,
             mock.patch("sys.argv", ["rolecrawl run", "--dry-run"]),
             self.assertRaises(SystemExit),

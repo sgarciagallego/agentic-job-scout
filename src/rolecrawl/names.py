@@ -84,6 +84,16 @@ READY_TO_APPLY = "Ready to apply"  # the watcher: the drafts are written and che
 # backup, and every other command stops while a role's Index still has one (rename.py; decision 0012, section 16).
 RENAMED = {"Generate": TO_DRAFT}  # 5.0.0 (decision 0009)
 
+
+def current(status: str) -> str:
+    """A status by its current name: an old one from RENAMED as its new one, any other as it is.
+
+    After init's step, a device that has not synced the new board can still write an old name, which the
+    watcher repairs. A reader that compares statuses before that goes through here.
+    """
+    return RENAMED.get(status, status)
+
+
 # ---------- The rest of the board ----------
 
 SHORTLISTED = "Shortlisted"  # a run, add or restore: a new role that fits

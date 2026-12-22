@@ -183,6 +183,7 @@ class RenameStatuses(Vault):
             rename.apply(self.cfg)
         self.assertEqual(rename.pending(self.cfg), [self.old[1]])
         self.assertTrue(rename.old_board(self.cfg))  # the views come after the notes
+        self.assertTrue(rename.pending_step(self.cfg))  # so the step is still to do, and the next run finishes it
         with mock.patch.object(rename, "datetime") as clock:  # the same second as the first run
             clock.now.return_value = datetime(2027, 1, 4, 9, 0, 0)
             first = rename.backup(self.cfg)
@@ -190,6 +191,7 @@ class RenameStatuses(Vault):
         self.assertEqual(done.renamed, [self.old[1]])
         self.assertEqual(rename.pending(self.cfg), [])
         self.assertFalse(rename.old_board(self.cfg))
+        self.assertFalse(rename.pending_step(self.cfg))
         assert done.backup is not None
         self.assertNotEqual(done.backup, first)
         oldest = min(self.backups.iterdir())
@@ -396,7 +398,7 @@ class WatcherWaits(Vault):
         roles = vault_hashes(self.roles)
         with (
             self.assertLogs("watch", "INFO") as logs,
-            mock.patch.object(rename, "pending", wraps=rename.pending) as looked,
+            mock.patch.object(rename, "pending_step", wraps=rename.pending_step) as looked,
         ):
             self.assertTrue(w.waiting_for_init())
             w.recover_owed = True  # as main does when it starts waiting
@@ -444,7 +446,7 @@ class WatcherWaits(Vault):
         self.assertEqual(stop.exception.code, rename.message())
         self.drafted.assert_not_called()
 
-    def test_drafts_already_started_are_reported_and_once_stops_when_a_card_turns_old(self) -> None:
+    def test_drafts_already_started_are_reported_and_once_stops_when_init_gains_work(self) -> None:
         rename.apply(self.cfg)
         for index in self.roles.glob("*/Index.md"):
             os.utime(index, (time.time() - 60, time.time() - 60))
@@ -453,7 +455,7 @@ class WatcherWaits(Vault):
         w = self.watcher()
         w.look()  # drafts start for the cards at To draft, and are still going
         self.assertTrue(w.drafting)
-        self.role("Late", OLD)  # another device, before it synced the new views
+        (self.roles / "Acme" / "Research.md").write_text("old", encoding="utf-8")  # a note restored from a backup
         gate.set()
         for future in list(w.drafting.values()):
             future.result()
@@ -492,3 +494,194 @@ class WatcherWaits(Vault):
             w = self.watcher()
             w.look()
         self.assertIn(rename.message(), wrote.call_args.args[3])
+
+
+class PendingRule(Vault):
+    """What makes init's step still to do: the tracker's views, or, in a vault without this version's views, the notes."""
+
+    def test_views_naming_the_old_status_make_it_pending_even_with_no_note_at_it(self) -> None:
+        for index in self.old:
+            draft.set_status(index, NEW, only_from=rename.old_status(index))
+        self.assertTrue(rename.pending_step(self.cfg))
+
+    def test_once_the_views_are_this_versions_a_stray_card_never_makes_it_pending(self) -> None:
+        rename.apply(self.cfg)
+        self.role("Late", OLD)
+        with mock.patch.object(rename, "pending", side_effect=AssertionError("read the notes")):
+            self.assertFalse(rename.pending_step(self.cfg))  # one or two small files, and no note, are read
+
+    def test_without_views_the_notes_decide_and_init_ends_it(self) -> None:
+        for path in tracker.paths(self.cfg):
+            path.unlink()
+        self.assertTrue(rename.pending_step(self.cfg))
+        done = rename.apply(self.cfg)
+        self.assertFalse(done.board)
+        self.assertFalse(tracker.paths(self.cfg)[0].exists())  # views you never had are not made
+        self.assertFalse(rename.pending_step(self.cfg))
+
+    def test_a_base_edited_by_hand_to_name_neither_is_decided_by_the_snippet_or_the_notes(self) -> None:
+        base, css, _ = tracker.paths(self.cfg)
+        files.write_text(base, "views: []\n")  # your own, naming no status
+        self.assertTrue(rename.pending_step(self.cfg))  # the snippet still has the old colour
+        css.unlink()
+        self.assertTrue(rename.pending_step(self.cfg))  # no mark of this version, and notes at the old name
+        rename.apply(self.cfg)
+        self.assertEqual(self.text(base), "views: []\n")  # left as you made it
+        self.assertFalse(rename.pending_step(self.cfg))
+
+    def test_the_current_name_of_a_status(self) -> None:
+        self.assertEqual(names.current(OLD), NEW)
+        self.assertEqual(names.current(names.APPLIED), names.APPLIED)
+
+
+class StaleDevice(Vault):
+    """After the move, a card at the old name came from a device that has not synced the board: repaired, drafted once."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        rename.apply(self.cfg)
+        self.late = self.role("Late", OLD)
+        self.state: dict[str, Any] = {}  # watch.json, kept across a restart as the file would be
+        self.t = 0.0
+        self.drafted = mock.Mock(side_effect=self.ends_ready)
+        for patch in (
+            mock.patch.object(draft, "generate", self.drafted),
+            mock.patch.object(watch, "calls_resume_at", return_value=0.0),
+            mock.patch.object(watch, "load_state", lambda name, default: dict(self.state.get(name) or default)),
+            mock.patch.object(watch, "save_state", lambda name, data: self.state.__setitem__(name, dict(data))),
+            mock.patch.object(watch, "write_watcher_status"),
+            mock.patch.object(notify, "send"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        for index in self.roles.glob("*/Index.md"):
+            self.settle(index)
+
+    def ends_ready(self, _cfg: dict[str, Any], folder: Path) -> draft.Outcome:
+        """The draft's own last write, as draft.generate makes it: Ready to apply, only from Drafting."""
+        draft.set_status(folder / "Index.md", names.READY_TO_APPLY, only_from=names.DRAFTING)
+        return draft.Outcome()
+
+    def settle(self, index: Path) -> None:
+        os.utime(index, (time.time() - 60, time.time() - 60))
+
+    def watcher(self) -> watch.Watcher:
+        w = watch.Watcher(self.cfg)
+        w.clock = lambda: self.t
+        self.addCleanup(w.pool.shutdown, True)
+        self.addCleanup(w.add_pool.shutdown)
+        return w
+
+    def look(self, w: watch.Watcher) -> None:
+        """One look, then every draft it started ends and is reported, and every note has settled."""
+        w.look()
+        for future in list(w.drafting.values()):
+            future.result()
+        w.finished()
+        for index in self.roles.glob("*/Index.md"):
+            self.settle(index)
+
+    def drafts_of(self, name: str) -> int:
+        return sum(c.args[1].name == name for c in self.drafted.call_args_list)
+
+    def test_it_is_renamed_in_its_status_line_alone_said_once_and_drafted_once(self) -> None:
+        before, w = self.text(self.late), self.watcher()
+        with self.assertLogs("watch", "INFO") as logs:
+            self.look(w)
+        self.assertEqual(self.text(self.late), before.replace(f"status: {OLD}", f'status: "{NEW}"'))
+        said = [line for line in logs.output if "has not synced the board" in line]
+        self.assertEqual(len(said), 1)
+        self.assertIn("Late was at Generate", said[0])
+        for _ in range(3):
+            self.look(w)
+        self.assertEqual(self.drafts_of("Late"), 1)
+        self.assertIn(f'status: "{names.READY_TO_APPLY}"', self.text(self.late))
+        notify.send.assert_not_called()  # type: ignore[attr-defined]
+
+    def test_no_command_stops_for_it(self) -> None:
+        with mock.patch.object(rename, "config", return_value=self.cfg):
+            self.assertFalse(rename.pending_now())
+        self.assertEqual(watch.init_first(self.cfg), "")
+
+    def test_a_card_you_move_before_the_repair_lands_stays_where_you_put_it(self) -> None:
+        real = draft.set_status
+
+        def moved_first(index: Path, new: str, only_from: str, **kw: Any) -> bool:
+            if index == self.late and only_from == OLD:
+                files.write_text(index, self.text(index).replace(f"status: {OLD}", f'status: "{names.APPLIED}"'))
+            return real(index, new, only_from=only_from, **kw)
+
+        with mock.patch.object(draft, "set_status", side_effect=moved_first):
+            w = self.watcher()
+            for _ in range(3):
+                self.look(w)
+        self.assertIn(f'status: "{names.APPLIED}"', self.text(self.late))
+        self.assertEqual(self.drafts_of("Late"), 0)
+
+    def test_the_old_name_written_again_after_the_draft_puts_it_back_where_the_draft_left_it(self) -> None:
+        w = self.watcher()
+        for _ in range(3):
+            self.look(w)
+        files.write_text(self.late, self.text(self.late).replace(f'"{names.READY_TO_APPLY}"', OLD))  # the echo
+        self.settle(self.late)
+        with self.assertLogs("watch", "INFO") as logs:
+            for _ in range(3):
+                self.look(w)
+        self.assertEqual(self.drafts_of("Late"), 1)
+        self.assertIn(f'status: "{names.READY_TO_APPLY}"', self.text(self.late))
+        self.assertIn(f"drafted already, so it is back in {names.READY_TO_APPLY}", "\n".join(logs.output))
+
+    def test_the_old_name_written_during_the_draft_is_drafted_once_and_ends_where_the_draft_did(self) -> None:
+        gate, real = threading.Event(), self.ends_ready
+
+        def slow(cfg: dict[str, Any], folder: Path) -> draft.Outcome:
+            if folder.name == "Late":  # every other card ends at once
+                gate.wait(5)
+            return real(cfg, folder)  # its last write finds the old name, and is left out
+
+        self.drafted.side_effect = slow
+        w = self.watcher()
+        self.look(w)  # renamed
+        w.look()  # drafting starts, and is still going
+        self.assertIn("Late", w.drafting)
+        files.write_text(self.late, self.text(self.late).replace(f'"{names.DRAFTING}"', OLD))  # the echo
+        self.settle(self.late)
+        w.look()  # left alone while it is drafted
+        self.assertIn(f"status: {OLD}", self.text(self.late))
+        gate.set()
+        for _ in range(3):
+            self.look(w)
+        self.assertEqual(self.drafts_of("Late"), 1)
+        self.assertIn(f'status: "{names.READY_TO_APPLY}"', self.text(self.late))
+
+    def test_a_restart_keeps_what_it_knows_so_an_echo_is_never_drafted_again(self) -> None:
+        w = self.watcher()
+        self.look(w)  # renamed, and remembered
+        restarted = self.watcher()  # the service restarts
+        restarted.recover()
+        for _ in range(2):
+            self.look(restarted)
+        self.assertEqual(self.drafts_of("Late"), 1)
+        files.write_text(self.late, self.text(self.late).replace(f'"{names.READY_TO_APPLY}"', OLD))
+        self.settle(self.late)
+        again = self.watcher()
+        again.recover()
+        for _ in range(2):
+            self.look(again)
+        self.assertEqual(self.drafts_of("Late"), 1)
+        self.assertIn(f'status: "{names.READY_TO_APPLY}"', self.text(self.late))
+
+    def test_a_card_moved_to_to_draft_on_purpose_later_is_drafted_again(self) -> None:
+        w = self.watcher()
+        for _ in range(3):
+            self.look(w)
+        draft.set_status(self.late, NEW, only_from=names.READY_TO_APPLY)  # you, on an up-to-date device
+        self.settle(self.late)
+        for _ in range(2):
+            self.look(w)
+        self.assertEqual(self.drafts_of("Late"), 2)
+
+    def test_init_run_later_still_renames_it(self) -> None:
+        done = rename.apply(self.cfg)
+        self.assertEqual(done.renamed, [self.late])
+        self.assertFalse(done.board)

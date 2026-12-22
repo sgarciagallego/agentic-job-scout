@@ -96,9 +96,9 @@ Version 5.0.0 also renames the board's Generate column to To draft ([decision 00
 2. Update, then run `./rolecrawl init`. It lists each card at Generate and the tracker's views, backs them up, and asks. Then it renames each card to To draft.
 3. Run `./rolecrawl schedule`, so the services start again on the new version.
 
-Until then, every command but `init` stops and says so. `init` still runs `migrate` and `tracker` as its own steps. The watcher waits instead of stopping, so its service never restarts it in a loop. It acts on no card, says why in its log and `Status.md`, and looks again every minute. Once `init` has run, it drafts each card at To draft, once.
+Until then, every command but `init` stops and says so. The step is done once the tracker's views name To draft. Without views, it is done once no note is at Generate. `init` still runs `migrate` and `tracker` as its own steps. The watcher waits instead of stopping, so its service never restarts it in a loop. It acts on no card, says why in its log and `Status.md`, and looks again every minute. Once `init` has run, it drafts each card at To draft, once.
 
-Another device may set a card to Generate before it has synced the new views of the board. Every command then stops again, and `./rolecrawl init` renames that card too.
+After that, another device may set a card to Generate before it has synced the new views of the board. Nothing stops. The watcher renames the card To draft, logs one line naming it, and drafts it once. If that device writes Generate again after the draft, the card goes back to where the draft left it.
 
 Until a move is done, every other command stops. That's deliberate: a run from empty folders would review every advert again.
 
@@ -362,11 +362,12 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "Adding is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in To add are added within 30 minutes |
 | A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl`, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to To add |
 | Cards set to Added collect in `Roles/` | Each is a card you made, kept so nothing you typed is lost. Delete them whenever you like |
-| "Some role notes have a status this version renamed" | A role's `Index` still has the status Generate, which 5.0.0 renamed To draft. Run `./rolecrawl init`: it backs up the Roles folder and the tracker's views, asks, then renames it. See [Upgrade](#upgrade) |
+| "Some role notes have a status this version renamed" | Your vault has not been moved to 5.0.0 yet: the tracker's views, or a role's `Index`, still name Generate, which 5.0.0 renamed To draft. Run `./rolecrawl init`: it backs up the Roles folder and the tracker's views, asks, then renames it. See [Upgrade](#upgrade) |
 | `Status.md` says the watcher is waiting for `./rolecrawl init` | Role notes need converting, or a status needs renaming, before the watcher acts on a card. Run `./rolecrawl init`. The watcher carries on by itself within a minute |
 | `./rolecrawl watch --once` stops with "Run … init to rename the Generate column to To draft" or "… to convert your role notes to the current layout" | `init` has work to do first. Run `./rolecrawl init`, then the watcher again |
 | `./rolecrawl init` says it left a role as it is | You moved that card while `init` renamed the statuses, so it stays where you put it |
-| `./rolecrawl init` says "A card reached an old status while this ran" | Another device set a card to Generate before it synced the new views of the board. Run `./rolecrawl init` again |
+| `./rolecrawl init` says "A card reached an old status while this ran" | Another device set a card to Generate before it synced the new views of the board. The watcher renames it, or run `./rolecrawl init` again |
+| A card shows under Generate, outside the board's columns, or the watcher's log says a role "was at Generate, from a device that has not synced the board since the update" | A device with the views from before 5.0.0 moved it. The board has no Generate column now, so the card sits apart under that name until the watcher renames it To draft, within seconds. Let that device sync |
 | `./rolecrawl init` says the tracker's views differ from this version's | Your views are from an older version, or you edited them. Say yes to rewrite them. A copy of the old views, CSS snippet and `types.json` is kept in `~/.local/share/rolecrawl/backups/` |
 | `./rolecrawl add` stops with "the text is over 50 MB" | The file given to `--text` is too big to be an advert. Save only the advert's own text |
 | `./rolecrawl add` stops with "--text describes one advert", or "--text and --company describe one advert" | Give `--text` and `--company` with one link, typed on the command line rather than read with `-` |

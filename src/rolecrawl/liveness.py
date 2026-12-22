@@ -95,7 +95,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
     closed, checked = [], 0
     for p in roles.index_notes(cfg):
         text = p.read_text(encoding="utf-8")
-        if frontmatter(text, "status") not in CHECKED:
+        if names.current(frontmatter(text, "status")) not in CHECKED:
             continue
         url = frontmatter(text, names.ADVERT.key)
         entry = board_of(url)

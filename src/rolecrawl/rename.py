@@ -1,8 +1,9 @@
 """Rename in your notes the statuses a major release renamed: in 5.0.0, Generate becomes To draft.
 
 Offered by `rolecrawl init`, which lists what will change and asks first (decision 0012, section 16).
-Until it is done, every other command stops, and the watcher waits without acting on a card: a card
-at Generate would otherwise sit in a column the board no longer has, and never be drafted.
+Until it is done (pending_step), every other command stops, and the watcher waits without acting on a
+card. Once it is done, a card at an old name comes from a device that has not synced the new board, and
+the watcher repairs it (watch.Watcher.repair): one drag on such a device never stops the runs.
 
 What it changes, and nothing else:
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -56,24 +58,46 @@ def pending(cfg: Config) -> list[Path]:
     return [index for index in roles.index_notes(cfg) if old_status(index)]
 
 
+def pending_step(cfg: Config) -> bool:
+    """Whether init's rename step is still to do, which stops every other command and holds the watcher.
+
+    The tracker's views mark a vault moved to 5.0.0: while the base file or the CSS snippet names an old
+    status, the step is to do. Once they name the new one, it is done, and a card at an old name later
+    comes from a device that has not synced them yet: the watcher repairs it, and nothing stops. A vault
+    whose views name neither, or that has none, has no such mark: there the step is to do while any
+    note has an old status. Only that case reads the notes.
+    """
+    return old_board(cfg) or (not new_board(cfg) and bool(pending(cfg)))
+
+
 def pending_now() -> bool:
-    """Whether any note still needs renaming, for the check before each command. False when there are no settings yet."""
+    """pending_step for the settings, for the check before each command. False when there are no settings yet."""
     try:
-        return bool(pending(config()))
+        return pending_step(config())
     except SystemExit:
+        return False
+
+
+def views_name(cfg: Config, statuses: Iterable[str]) -> bool:
+    """Whether the base file names one of `statuses` as a column, or the CSS snippet gives one a colour."""
+    base, css, _ = tracker.paths(cfg)
+    statuses = list(statuses)
+    try:
+        return (base.is_file() and any(json.dumps(s) in base.read_text(encoding="utf-8") for s in statuses)) or (
+            css.is_file() and any(names.status_class(s) in css.read_text(encoding="utf-8") for s in statuses)
+        )
+    except (OSError, ValueError):
         return False
 
 
 def old_board(cfg: Config) -> bool:
     """Whether the base file or the CSS snippet still names a renamed status, as an earlier version wrote them."""
-    base, css, _ = tracker.paths(cfg)
-    olds = names.RENAMED
-    try:
-        return (base.is_file() and any(json.dumps(old) in base.read_text(encoding="utf-8") for old in olds)) or (
-            css.is_file() and any(names.status_class(old) in css.read_text(encoding="utf-8") for old in olds)
-        )
-    except (OSError, ValueError):
-        return False
+    return views_name(cfg, names.RENAMED)
+
+
+def new_board(cfg: Config) -> bool:
+    """Whether the base file or the CSS snippet names a status by its new name, as this version writes them."""
+    return views_name(cfg, names.RENAMED.values())
 
 
 def backup(cfg: Config) -> Path:

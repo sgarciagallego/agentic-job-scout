@@ -128,7 +128,7 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Rejected | You | The employer said no |
 | Not applying | You | The role leaves the board and is kept in `Archive/` |
 
-Before 5.0.0, To draft was called Generate. `./rolecrawl init` renames it in your notes ([Upgrade](operations.md#upgrade)). Until then, every other command stops, and the watcher waits.
+Before 5.0.0, To draft was called Generate. `./rolecrawl init` renames it in your notes ([Upgrade](operations.md#upgrade)). Until then, every other command stops, and the watcher waits. After that, a card at Generate comes from a device that has not synced the new views, and the watcher repairs it.
 
 A card you add has one more status, Added, which is no column. The watcher sets it once the role exists, and the card leaves the board.
 
@@ -149,6 +149,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there |
+| Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the draft ended at. So the role is never drafted twice. It remembers which in `watch.json` |
 | Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 

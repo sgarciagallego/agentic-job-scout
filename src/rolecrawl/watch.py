@@ -128,6 +128,9 @@ class Watcher:
         self.recover_owed = False  # recover() waits for init, when the watcher started while init had work
         self.for_init = ""  # what init must do first, while the watcher waits for it (decision 0012, section 16)
         self.init_checked = float("-inf")  # when, by self.clock, the watcher last looked whether init has run
+        # Roles whose card came at an old status name, and the status their draft ended at ("" until it has), so a
+        # stale device writing the old name again never has a role drafted twice. Kept in watch.json across restarts.
+        self.from_old: dict[str, str] = dict(load_state("watch.json", {}).get("from_old", {}))
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -235,15 +238,44 @@ class Watcher:
         if now - index.stat().st_mtime < SETTLE or name in self.drafting:
             return
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
-        if status == TO_DRAFT:
+        if status in names.RENAMED:
+            self.repair(index, name, status)
+        elif status == TO_DRAFT:
             if now >= self.paused_until and draft.set_status(index, DRAFTING, only_from=TO_DRAFT):
                 log.info("drafting %s", name)
+                if name in self.from_old:
+                    self.remember(name, "")
                 self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
         elif status == NOT_APPLYING:
             if now - index.stat().st_mtime >= ARCHIVE_AFTER:
                 self.archive(index.parent)
         else:
             self.edited_drafts(index.parent, now)
+
+    def repair(self, index: Path, name: str, old: str) -> None:
+        """Give a card at an old status name its new one, or, once its draft has ended, the status it ended at.
+
+        Only a device that has not synced the new board writes an old name, so the card is acted on as at
+        the new name, once: renamed now, and drafted at a later look. If the same device writes the old name
+        again after that draft ended, the card goes back to where the draft left it, never to a second draft.
+        One single-field write, only from the old name, so a card you moved meanwhile stays where you put it.
+        """
+        ended = self.from_old.get(name, "")
+        if not draft.set_status(index, ended or names.RENAMED[old], only_from=old):
+            return
+        stale = f"{name} was at {old}, from a device that has not synced the board since the update"
+        if ended:
+            log.info(
+                "%s. It was drafted already, so it is back in %s: move it to %s for a new draft", stale, ended, TO_DRAFT
+            )
+        else:
+            log.info("%s: it is at %s now, and is drafted once", stale, names.RENAMED[old])
+            self.remember(name, "")
+
+    def remember(self, name: str, ended: str) -> None:
+        """Keep where the draft of a card that came at an old name ended, in memory and in watch.json."""
+        self.from_old[name] = ended
+        save_state("watch.json", load_state("watch.json", {}) | {"from_old": self.from_old})
 
     def archive(self, folder: Path) -> None:
         """Move a role in Not applying to Archive/, or leave it for the next look while a file in it is held."""
@@ -283,6 +315,8 @@ class Watcher:
             except BaseException:
                 log.exception("the draft of %s ended without a result", name)
                 out = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
+            if name in self.from_old and not out.paused and not out.moved:
+                self.remember(name, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED)
             if out.paused:
                 self.wait_for_claude(out.paused, out.paused_for_day)
             elif out.moved:
@@ -477,7 +511,7 @@ def init_first(cfg: Config) -> str:
         older = []
     if older:
         return f"Run {files.program()} init to convert your role notes to the current layout (it backs them up and asks first)."
-    if rename.pending(cfg):
+    if rename.pending_step(cfg):
         return rename.message()
     return ""
 

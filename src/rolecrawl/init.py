@@ -27,7 +27,21 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import common, files, names, places, relocate, render, restructure, roles, schedule, settings, tracker, ui
+from . import (
+    common,
+    files,
+    names,
+    places,
+    relocate,
+    render,
+    research,
+    restructure,
+    roles,
+    schedule,
+    settings,
+    tracker,
+    ui,
+)
 from .common import LEGACY_CONFIG, ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
@@ -112,9 +126,13 @@ def check_tools(backend: str) -> list[str]:
 
 
 def check_own_files() -> list[str]:
-    """List your own copies of shipped files, and any mistakes in your prompts. Returns the problems."""
+    """List your own copies of shipped files, any mistakes in your prompts, and any old prompt. Returns the problems.
+
+    A copy of the old research-deep.md matches no shipped file, so it is named on its own and left where it is.
+    """
     mine = files.overrides()
-    if not mine:
+    old_prompt = (files.user_dir() / research.OLD_DEEP_PROMPT).is_file()
+    if not (mine or old_prompt):
         return []
     ui.heading(f"Your own copies, in {ui.short(files.user_dir())}")
     problems = []
@@ -125,6 +143,8 @@ def check_own_files() -> list[str]:
         else:
             ui.ok(rel)
         problems += found
+    if old_prompt:
+        research.warn_old_prompt()
     return problems
 
 

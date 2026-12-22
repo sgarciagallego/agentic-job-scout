@@ -100,7 +100,7 @@ The deep research runs in two steps ([How it works](how-it-works.md#deep-researc
 
 The web step's prompts are sent where Claude can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.
 
-Before the two steps, one prompt did both: `prompts/research-deep.md`. Your own copy of it is no longer read, and every deep research says so until you delete it. To keep your changes:
+Before the two steps, one prompt did both: `prompts/research-deep.md`. Your own copy of it is no longer read. Every deep research and `./rolecrawl init` say so until you delete it. To keep your changes:
 
 1. Copy the shipped `research-web.md` and `research-writing.md`, as in [Change a file for yourself](#change-a-file-for-yourself).
 2. Move each change to the prompt that now holds its section. The company's sections and "Their words" are in `research-web.md`, and the rest are in `research-writing.md`.
@@ -123,7 +123,7 @@ The gap labels in `data/gap-labels.toml` are word lists, written the same way as
 
 ## Check a change
 
-For your own copies, run `./rolecrawl init`. It lists each copy, loads your reference lists the way a run does, and checks your prompts' placeholders.
+For your own copies, run `./rolecrawl init`. It lists each copy, loads your reference lists the way a run does, and checks your prompts' placeholders. It also names an old `prompts/research-deep.md`, and leaves it where it is.
 
 To check the shipped files after editing them in a clone, run the tests:
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import errno
-import hashlib
 import html
 import http.client
 import ipaddress
@@ -564,11 +563,6 @@ def clean(text: str | None) -> str:
     t = re.sub(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t)
     t = re.sub(r"<[^>]+>", "", t)
     return re.sub(r"\n\s*\n+", "\n", t).strip()
-
-
-def job_id(job: Job) -> str:
-    """A short stable id for a listing, from its URL."""
-    return hashlib.sha1(job["url"].encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 def _place_words() -> re.Pattern[str]:

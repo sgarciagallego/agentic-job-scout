@@ -433,7 +433,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         research.deep(folder.name)
         wants = top_wants(files.note_text(application_path))
     if not wants:
-        raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at')
+        raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at.')
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     docs.mkdir(parents=True, exist_ok=True)
@@ -520,7 +520,9 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
                 f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
             )
         else:
-            line = "the drafts were written but failed these checks: " + "; ".join(out.bad) + f" {NEXT_STEP}"
+            line = (
+                "the drafts were written but failed these checks: " + "; ".join(out.bad).rstrip(".") + f". {NEXT_STEP}"
+            )
         research.write_if_changed(path, roles.log_line(text, line))
 
 

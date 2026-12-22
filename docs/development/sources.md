@@ -15,6 +15,10 @@ For a source not listed here, look for a readable form before falling back to HT
 | The Scrum Guide, Definition of Done | None found: HTML only | <https://scrumguides.org/scrum-guide.html> | 2026-12-21 |
 | Documenting architecture decisions, Michael Nygard | None found: HTML only | <https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions> | 2026-12-21 |
 | Nygard's template, as reproduced by Joel Parker Henderson | <https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/locales/en-001/templates/decision-record-template-by-michael-nygard/index.md> | <https://github.com/architecture-decision-record/architecture-decision-record> | 2026-12-21 |
+| Architecture decision record, Martin Fowler | Not looked for: the ordinary page was read | <https://martinfowler.com/bliki/ArchitectureDecisionRecord.html> | 2026-12-22 |
+| Architectural decision record process, AWS Prescriptive Guidance | Not looked for: the ordinary page was read | <https://docs.aws.amazon.com/prescriptive-guidance/latest/architectural-decision-records/adr-process.html> | 2026-12-22 |
+| Architecture decision record, Joel Parker Henderson's README | <https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/README.md> | <https://github.com/joelparkerhenderson/architecture-decision-record> | 2026-12-22 |
+| Documenting architecture decisions, the GDS Way | Not looked for: the ordinary page was read | <https://gds-way.digital.cabinet-office.gov.uk/standards/architecture-decisions.html> | 2026-12-22 |
 | OpenSSF, Security-Focused Guide for AI Code Assistant Instructions | <https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md> | <https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions> | 2026-12-21 |
 | OpenSSF Best Practices badge criteria | <https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md> | <https://www.bestpractices.dev/en/criteria/0> | 2026-12-21 |
 | OpenSSF Scorecard checks | <https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md> | <https://scorecard.dev/> | 2026-12-21 |
@@ -34,6 +38,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | Claude Code, CLI reference (`--tools`, `--max-turns`, `--max-budget-usd`, `--bare`, `--setting-sources`, `--settings`, `--disable-slash-commands`, `--strict-mcp-config`) | <https://code.claude.com/docs/en/cli-reference.md> | <https://code.claude.com/docs/en/cli-reference> | 2026-12-21 |
 | Claude Code, permissions (`WebFetch(domain:…)`, `dontAsk`, workspace trust in print mode) | <https://code.claude.com/docs/en/permissions.md> | <https://code.claude.com/docs/en/permissions> | 2026-12-21 |
 | Claude Code, headless mode and bare mode | <https://code.claude.com/docs/en/headless.md> | <https://code.claude.com/docs/en/headless> | 2026-12-21 |
+| Claude Code, LLM gateways | <https://code.claude.com/docs/en/llm-gateway.md> | <https://code.claude.com/docs/en/llm-gateway> | 2026-12-22 |
 | Claude Code, environment variables | <https://code.claude.com/docs/en/env-vars.md> | <https://code.claude.com/docs/en/env-vars> | 2026-12-21 |
 | Claude Code, settings and their precedence | <https://code.claude.com/docs/en/settings.md> | <https://code.claude.com/docs/en/settings> | 2026-12-21 |
 | Claude Code, settings reference (`disableAllHooks`) | <https://code.claude.com/docs/en/settings-reference.md> | <https://code.claude.com/docs/en/settings-reference> | 2026-12-21 |
@@ -91,6 +96,7 @@ For a source not listed here, look for a readable form before falling back to HT
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
+| How GitHub makes a heading's address, html-pipeline 2.14.3 | <https://raw.githubusercontent.com/gjtorikian/html-pipeline/v2.14.3/lib/html/pipeline/toc_filter.rb> | <https://github.com/gjtorikian/html-pipeline> | 2026-12-22 |
 | Diátaxis | <https://diataxis.fr/_sources/index.rst.txt>, and per page, such as `_sources/compass.rst.txt`, `_sources/reference.rst.txt` | <https://diataxis.fr/> | 2026-12-21 |
 | GOV.UK, writing to GOV.UK standards (content design) | None found: HTML only, and the content API now returns only a redirect | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/> | 2026-12-21 |
 | GOV.UK, use clear language | None found: HTML only | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/> | 2026-12-21 |
@@ -257,6 +263,7 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Python, What's New in 3.12 (`os.mkdir` and `tempfile.mkdtemp` limit a `0o700` folder to its creator on Windows from 3.12.4) | <https://raw.githubusercontent.com/python/cpython/3.12/Doc/whatsnew/3.12.rst> | <https://docs.python.org/3.12/whatsnew/3.12.html> | 2026-12-22 |
 | Python, `subprocess` security considerations (batch files on Windows) and `tempfile.gettempdir` (where the temporary folder is) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/subprocess.rst>, and `tempfile.rst` | <https://docs.python.org/3/library/subprocess.html#security-considerations> | 2026-12-22 |
 | Ruff, `PLW1514` unspecified-encoding | <https://raw.githubusercontent.com/astral-sh/ruff/main/crates/ruff_linter/src/rules/pylint/rules/unspecified_encoding.rs> | <https://docs.astral.sh/ruff/rules/unspecified-encoding/> | 2026-12-21 |
+| Ruff, settings (`lint.mccabe`) | <https://raw.githubusercontent.com/astral-sh/ruff/main/crates/ruff_workspace/src/options.rs> | <https://docs.astral.sh/ruff/settings/> | 2026-12-22 |
 | Microsoft, naming files, paths and namespaces | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/FileIO/naming-a-file.md> | <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> | 2026-12-21 |
 | Microsoft, maximum path length | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/FileIO/maximum-file-path-limitation.md> | <https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation> | 2026-12-21 |
 | Microsoft, `CreateFileW` (sharing modes) and `CreateProcessW` | <https://raw.githubusercontent.com/MicrosoftDocs/sdk-api/docs/sdk-api-src/content/fileapi/nf-fileapi-createfilew.md>, and `processthreadsapi/nf-processthreadsapi-createprocessw.md` | <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew> | 2026-12-21 |
@@ -270,6 +277,7 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Apple, iCloud Drive folders and files (Optimise Mac Storage) | None found: HTML only | <https://support.apple.com/en-au/guide/mac-help/mchl1a02d711/mac> | 2026-12-21 |
 | CodeMirror 6, `lineSeparator` | <https://raw.githubusercontent.com/codemirror/state/main/src/state.ts> | <https://codemirror.net/docs/ref/#state.EditorState^lineSeparator> | 2026-12-21 |
 | Obsidian forum, line endings re-saved as LF | <https://forum.obsidian.md/raw/37955> | <https://forum.obsidian.md/t/viewing-a-file-with-different-line-endings-causes-file-to-save-with-new-line-endings/37955> | 2026-12-21 |
+| Obsidian forum, links to files whose names start with a dot | <https://forum.obsidian.md/raw/43105> | <https://forum.obsidian.md/t/links-to-files-starting-with-dot-break/43105> | 2026-12-22 |
 | git, `gitattributes` | <https://raw.githubusercontent.com/git/git/master/Documentation/gitattributes.adoc> | <https://git-scm.com/docs/gitattributes> | 2026-12-21 |
 | GitHub, configuring Git to handle line endings | <https://docs.github.com/api/article/body?pathname=/en/get-started/git-basics/configuring-git-to-handle-line-endings> | <https://docs.github.com/en/get-started/git-basics/configuring-git-to-handle-line-endings> | 2026-12-21 |
 | Git for Windows installer (`core.autocrlf` default) | <https://raw.githubusercontent.com/git-for-windows/build-extra/main/installer/install.iss> | <https://gitforwindows.org/> | 2026-12-21 |
@@ -380,6 +388,12 @@ Read for [decision 0015](decisions/0015-scheduled-audits.md): what drifts with n
 | Stack Overflow, Developer Survey 2025, technology (the tools in `data/tools.toml`) | None found: HTML only | <https://survey.stackoverflow.co/2025/technology> | 2026-12-22 |
 | O*NET 31.1 Database, software skills (the same) | <https://www.onetcenter.org/dl_files/database/db_31_1_csv/software_skills.csv> | <https://www.onetcenter.org/database.html> | 2026-12-22 |
 | O*NET, content licence | None found: HTML only | <https://www.onetcenter.org/license_db.html> | 2026-12-22 |
+
+## Job sources
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| We Work Remotely, RSS feed: anyone can use it, with a link back | None found: HTML only. It answers 403 to some automated readers | <https://weworkremotely.com/remote-job-rss-feed> | 2026-12-22 |
 
 ## Cover letters
 

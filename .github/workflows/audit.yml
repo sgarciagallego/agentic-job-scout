@@ -14,12 +14,13 @@ name: audit
 on:
   schedule:
     - cron: "23 7 * * 1" # repository, Mondays
+    - cron: "37 7 * * 1" # dependencies, Mondays
   workflow_dispatch:
     inputs:
       audit:
         description: Which audit to run
         type: choice
-        options: [repository, all]
+        options: [repository, dependencies, all]
         default: all
 
 permissions: {} # none by default (zizmor: excessive-permissions)
@@ -54,3 +55,80 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/audit.py repository --issue
+
+  dependencies:
+    name: Dependencies audit
+    if: >-
+      github.repository == 'sgarciagallego/rolecrawl' &&
+      (github.event.schedule == '37 7 * * 1' || inputs.audit == 'dependencies' || inputs.audit == 'all')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out the workflows, the Dockerfile and the settings template
+      issues: write # to open, update and close the audit's issue, and create its label
+      attestations: read # for gh attestation verify to read the images' signed provenance
+    concurrency:
+      group: audit-dependencies
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Each published image and platform by digest. The script prints only names it chose and digests
+      # it checked against sha256:<64 hex>, so nothing else from the registry reaches a step below.
+      - name: Find the published images by digest
+        id: images
+        run: |
+          mkdir -p trivy-reports
+          python3 -I scripts/audit.py dependencies --image-refs >> "$GITHUB_OUTPUT"
+      # The same scan as publish-image.yml's before a push, reported instead of blocking: critical and
+      # high, with a fix available. The script reads the four reports.
+      - name: Scan the API image for amd64
+        if: steps.images.outputs.api_amd64 != ''
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.api_amd64 }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+          format: json
+          output: trivy-reports/api_amd64.json
+      - name: Scan the API image for arm64
+        if: steps.images.outputs.api_arm64 != ''
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.api_arm64 }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+          format: json
+          output: trivy-reports/api_arm64.json
+      - name: Scan the Claude Code image for amd64
+        if: steps.images.outputs.claude_code_amd64 != ''
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.claude_code_amd64 }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+          format: json
+          output: trivy-reports/claude_code_amd64.json
+      - name: Scan the Claude Code image for arm64
+        if: steps.images.outputs.claude_code_arm64 != ''
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.claude_code_arm64 }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+          format: json
+          output: trivy-reports/claude_code_arm64.json
+      # gh, on the runner, verifies the provenance with the job's token.
+      - name: Audit the dependencies and report to its issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TRIVY_REPORTS: trivy-reports
+        run: python3 -I scripts/audit.py dependencies --issue

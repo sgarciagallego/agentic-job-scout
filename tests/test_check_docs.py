@@ -170,7 +170,7 @@ class MissingTools(unittest.TestCase):
 
 
 class ClaimsOption(unittest.TestCase):
-    """check --claims is the claim check alone, and claims still works as its deprecated alias (decision 0009)."""
+    """check --claims is the claim check alone, and the claims command it replaced is gone (decision 0012, section 16)."""
 
     EVIDENCE = "## Work\nMoved 1,200 product pages to the new templates.\n"
 
@@ -216,43 +216,30 @@ class ClaimsOption(unittest.TestCase):
             cli.main(list(argv))
         return stop.exception.code, out.getvalue(), err.getvalue()
 
-    def test_check_claims_gives_what_claims_gives_for_a_passing_and_a_failing_application(self) -> None:
+    def test_check_claims_passes_or_fails_by_the_claims_alone_and_prints_no_warning(self) -> None:
         import tempfile
 
         for pages, code in (("1,200", 0), ("900", 1)):
             with self.subTest(pages=pages), tempfile.TemporaryDirectory() as tmp:
                 self.application(tmp, pages)
                 option = self.run_command(tmp, "check", "--claims", "Acme")
-                alias = self.run_command(tmp, "claims", "Acme")
             self.assertEqual(option[0], code)
-            self.assertEqual(alias[:2], option[:2])
             self.assertIn("Acme, Frontend Engineer", option[1])
-            self.assertEqual(option[2], "")  # the option prints no warning
+            self.assertEqual("claim to fix" in option[1], bool(code))
+            self.assertEqual(option[2], "")
 
-    def test_claims_warns_once_on_stderr_and_adds_nothing_to_stdout(self) -> None:
+    def test_claims_is_an_unknown_command_that_suggests_check_claims(self) -> None:
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
             self.application(tmp, "1,200")
-            _, out, err = self.run_command(tmp, "claims", "Acme")
-            option_out = self.run_command(tmp, "check", "--claims", "Acme")[1]
-        self.assertEqual(out, option_out)
-        self.assertNotIn("eprecated", out)
+            code, out, err = self.run_command(tmp, "claims", "Acme")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
         self.assertEqual(
-            err, "  ! Deprecated: use rolecrawl check --claims instead. rolecrawl claims is removed in 5.0.0.\n"
+            err.strip().splitlines()[-1],
+            "x There's no command 'claims'. Did you mean check --claims? rolecrawl --help lists them all.",
         )
-
-    def test_claims_help_says_what_replaces_it_and_prints_no_warning(self) -> None:
-        import tempfile
-
-        for spelling in ("-h", "-hh", "--he"):
-            with self.subTest(spelling=spelling), tempfile.TemporaryDirectory() as tmp:
-                self.assertEqual(self.run_command(tmp, "claims", spelling)[2], "")
-        with tempfile.TemporaryDirectory() as tmp:
-            code, out, err = self.run_command(tmp, "claims", "--help")
-        self.assertEqual(code, 0)
-        self.assertIn("\nDeprecated: use rolecrawl check --claims instead. rolecrawl claims is removed in 5.0.0.", out)
-        self.assertEqual(err, "")
 
     def test_check_help_offers_the_claim_check_alone(self) -> None:
         import tempfile
@@ -286,7 +273,7 @@ class ClaimsOption(unittest.TestCase):
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
-            for argv in (["check", "--claims"], ["claims"], ["check"]):
+            for argv in (["check", "--claims"], ["check"]):
                 with self.subTest(argv=argv):
                     code, out, err = self.run_command(tmp, *argv)
                     self.assertEqual(code, 2)

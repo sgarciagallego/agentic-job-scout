@@ -113,6 +113,18 @@ class Alerts(unittest.TestCase):
         for url in ("http://[::1]:8123/x", "https://user:pw@ntfy.example/topic?a=b"):
             self.assertEqual(settings.address_fault(url), "")
 
+    def test_a_space_or_a_new_line_after_an_address_stops_nothing(self) -> None:
+        from rolecrawl import settings
+
+        cfg = CFG | {"notify_url": "https://ntfy.example/x \n", "heartbeat_url": "https://hc.example/x/\n"}
+        self.assertEqual(settings.corrections(cfg), [])
+        with mock.patch.object(notify, "get", return_value="OK") as sent, mock.patch("shutil.which", return_value=None):
+            notify.send(cfg, "t", "m")
+            notify.heartbeat(cfg, ok=False)
+        self.assertEqual(
+            [c.args[0] for c in sent.call_args_list], ["https://ntfy.example/x", "https://hc.example/x/fail"]
+        )
+
 
 # Text an alert can carry, from an advert's company or title: quotes, backslashes, new lines and AppleScript itself.
 HOSTILE = (

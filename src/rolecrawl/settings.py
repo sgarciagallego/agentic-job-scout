@@ -545,7 +545,11 @@ PRIVATE_URLS = ("notify_url", "heartbeat_url")  # each can hold a secret, so no 
 
 
 def address_fault(url: str) -> str:
-    """What stops a web address from being opened, without quoting any of it, or "" when nothing does."""
+    """What stops a web address from being opened, without quoting any of it, or "" when nothing does.
+
+    A space or a new line around it stops nothing, as it is left out before the address is opened.
+    """
+    url = url.strip()
     if re.search(r"[\x00-\x20\x7f]", url):
         return "it has a space or a control character in it"
     try:

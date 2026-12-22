@@ -40,7 +40,7 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     """Send one notification every way that's set up."""
     if muted():
         return
-    url = str(cfg.get("notify_url") or "")
+    url = str(cfg.get("notify_url") or "").strip()
     if url:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
         # A malformed address was named when the settings were read (settings.corrections): here it is only not opened.
@@ -91,7 +91,7 @@ def desktop(title: str, message: str, urgent: bool = True) -> None:
 
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:
     """Tell a monitoring service that a run finished, or that it stopped and why."""
-    url = str(cfg.get("heartbeat_url") or "").rstrip("/")
+    url = str(cfg.get("heartbeat_url") or "").strip().rstrip("/")
     if not url or muted():
         return
     if address_fault(url) or get(url if ok else f"{url}/fail", data=detail.encode() or None, polite=False) is None:

@@ -105,10 +105,11 @@ class MarketPay(unittest.TestCase):
         self.assertEqual(self.asked, ["senior ios developer", "ios developer"])
         self.assertEqual(p["pay_max"], 90000)
 
-    def test_a_tool_the_title_does_not_name_is_found_in_the_advert(self) -> None:
-        with self.figures(react_developer=self.page(65000)):
-            pay(listing(title="Software Engineer", text="We build in React and TypeScript."), [], None)
-        self.assertEqual(self.asked, ["react developer"])
+    def test_a_tool_in_the_advert_never_changes_the_rate_its_title_gives(self) -> None:
+        with self.figures(data_engineer=self.page(70000), software_engineer=self.page(65000)):
+            for title in ("Data Engineer", "Software Engineer"):
+                pay(listing(title=title, text="We build in React and TypeScript."), [], None)
+        self.assertEqual(self.asked, ["data engineer", "software engineer"])
 
     def test_outside_the_sources_country_or_currency_pay_stays_unknown(self) -> None:
         with self.figures(software_engineer=self.page(70000)):

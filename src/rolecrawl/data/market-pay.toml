@@ -15,13 +15,11 @@ min_salaries = 20
 
 # Which of the source's pages fits an advert. The first entry whose `titles` match the advert's
 # title is used, so put the narrower ones first. `titles` is a word list, as in config.toml.
-# `in_text = true` also looks in the opening of the advert, for a tool a title rarely names.
 # `page` is the page's name on ITJobsWatch; "senior " is tried in front of it for senior titles.
 # To add your field, add an entry with a page name that exists at itjobswatch.co.uk/jobs/uk/.
 
 [[pages]]
 titles = ["react", "next.js"]
-in_text = true
 page = "react developer"
 
 [[pages]]

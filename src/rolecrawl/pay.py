@@ -73,14 +73,13 @@ def itjobswatch(title: str) -> dict[str, Any] | None:
     return data
 
 
-def market(job_title: str, text: str) -> dict[str, Any] | None:
+def market(job_title: str) -> dict[str, Any] | None:
     """Published figures for the page that fits this title, or None when none fits or it has too few salaries.
 
     The senior page is tried first for a senior title, then the page for the role at any level.
     """
     for entry in _MARKET["pages"]:
-        words = matcher(entry["titles"])
-        if not (words.search(job_title) or (entry.get("in_text") and words.search(text[:3000]))):
+        if not matcher(entry["titles"]).search(job_title):
             continue
         names = [entry["page"]]
         if SENIOR.search(job_title):
@@ -141,7 +140,7 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             "detail": detail,
         }
     covered = home["code"] == _MARKET["country"] and code == _MARKET["currency"]
-    m = market(job["title"], job["text"]) if covered else None
+    m = market(job["title"]) if covered else None
     if m and m.get("median"):
         detail = (
             f"UK market rate, not this company's: ITJobsWatch '{m['title']}', permanent adverts, {m['period']}: "

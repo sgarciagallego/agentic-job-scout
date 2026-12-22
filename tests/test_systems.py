@@ -66,6 +66,12 @@ def tracker_folder(platform: str) -> str:
     return {"Jobs/Tracker/Roles": "Between folders, as `/` is", "Jobs\\Tracker/Roles": "Part of a folder's name"}[roles]
 
 
+def other_users_home(platform: str) -> str:
+    with mock.patch.object(sys, "platform", platform):
+        refused = settings.csv_file_problems("~root/roles.csv")
+    return "Refused, since Windows only guesses where it is" if refused else "That user's folder"
+
+
 def key_file(platform: str) -> str:
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "platform", platform):
         env = Path(tmp) / "env"
@@ -139,6 +145,7 @@ CHECKS: dict[str, Check] = {
     "supported": supported,
     **{kind: folder(kind) for kind in files.KINDS},
     "tracker_folder": tracker_folder,
+    "other_users_home": other_users_home,
     "key_file": key_file,
     "held_file": held_file,
     "long_paths": long_paths,

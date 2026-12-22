@@ -66,6 +66,13 @@ DIFFERENCES = (
         "Between folders, as `/` is",
     ),
     Difference(
+        "other_users_home",
+        "`~name` in `tracker_csv_file`, for another user's folder",
+        "That user's folder",
+        "That user's folder",
+        "Refused, since Windows only guesses where it is",
+    ),
+    Difference(
         "key_file",
         "A warning when the key file can be read by other users",
         "Yes",

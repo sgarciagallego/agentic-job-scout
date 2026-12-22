@@ -13,16 +13,16 @@ The plugin's author publishes a command-line client built from the same code. It
 
 Leave the CouchDB documents themselves alone: the format is not a stable interface, and with encryption on it cannot be written by hand.
 
-**What is tested.** The steps were run with version 1.0.57 of the client (the image tag `1.0.57-cli`) and CouchDB 3.5.3, on 70 made-up notes. Encryption and path obfuscation were on. A second client stood in for Obsidian, and podman for Docker. Not tested: the plugin itself, a phone, the client's `resolve` command, and the last two steps of [the move](#move-to-your-real-database). Your setup can behave differently, so step 3 has you check each point yourself.
+**What is tested.** The steps were run with version 1.0.57 of the client (the image tag `1.0.57-cli`) and CouchDB 3.5.3, on 70 made-up notes. Encryption and path obfuscation were on. A second client stood in for Obsidian, and podman for Docker. Not tested: the plugin itself, a phone, and the client's `resolve` command. Nor were rolecrawl's own container and watcher, the copy of `data/`, or the last two steps of [the move](#move-to-your-real-database). Your setup can behave differently, so step 3 has you check each point yourself.
 
 A second writer on your vault can damage every device at once, because deletions sync too. People have reported faults in the client that [deleted files from the database at start-up](https://github.com/vrtmrz/obsidian-livesync/issues/1143). Before pointing it at your real database:
 
 1. Back up: replicate the database to a second one in CouchDB, and keep a copy of the vault's folder from a device.
 2. Point the client at the copied database, not the original, and at an empty folder. Know these first:
 
-   - **A copy made by CouchDB replication cannot be decrypted** until you also copy the `_local/obsidian_livesync_sync_parameters` document, which replication leaves behind. It holds [the salt the encryption uses](https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/datastructure.md).
-   - **A container may not reach your public sync address.** Give the client CouchDB's own address on the Docker network instead, with `remote-set <id> "sls+http://<user>:<password>@couchdb:5984/?db=<database>"`. A plain `http://` address fails. `remote-ls` lists the IDs, and `remote-export <id>` prints the present address. That holds your CouchDB password, so never paste it anywhere public.
-   - **A database can refuse a new device at first.** `daemon` then says "The remote database has been rebuilt or corrupted since we have synchronized last time", and `sync` says "The remote database is locked and this device is not yet accepted". LiveSync does that for a device it does not know. Run `fetch --force --write-settings` with an empty folder, then start the daemon.
+   - **A copy made by CouchDB replication cannot be decrypted** until you also copy the `_local/obsidian_livesync_sync_parameters` document, which replication leaves behind. Copy it before any client connects: a client that finds none writes its own, and the copy can then never be decrypted. It holds [the salt the encryption uses](https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/datastructure.md).
+   - **A container may not reach your public sync address.** Give the client CouchDB's own address on the Docker network instead, with `remote-set <id> 'sls+http://<user>:<password>@couchdb:5984/?db=<database>'`. The single quotes protect a `$` in the password. A plain `http://` address fails. `remote-ls` lists the IDs, and `remote-export <id>` prints the present address. That holds your CouchDB password, so never paste it anywhere public.
+   - **A database can refuse a new device at first.** `daemon` then says "The remote database has been rebuilt or corrupted since we have synchronized last time". LiveSync does that for a device it does not know. Run `fetch --force --write-settings` with an empty folder, then start the daemon.
 
 3. Before you start rolecrawl on the test folder, stop it and copy its `data/` folder to `data-before-test/`. What it reviews in the test is remembered in `data/`, so a later run would skip those adverts. Then check each of these against the copy:
 
@@ -36,7 +36,7 @@ A second writer on your vault can damage every device at once, because deletions
    | A note edited on two sides at once | Changes to different lines merge. Changes to the same line, such as `status:`, do not ([A note that stops syncing](#a-note-that-stops-syncing)) |
 
 4. Name one version of the image, close to your plugin's, never `latest`.
-5. Limit how often it restarts by itself. Its start-up check stops when more than ten files look missing, or more than a tenth of them in a large vault. A restart runs the check again, and it passes as soon as fewer are missing. The files still missing are then recorded as deleted, on every device. So stop the client before you restore or move the vault ([Restore notes](#restore-notes-beside-livesync)). The check does not protect a vault of ten files or fewer. Nor does it cover files deleted while the client runs: those are deleted everywhere at once, however many.
+5. Limit how often it restarts by itself. Its start-up check stops when more than ten files look missing, or more than a tenth of them in a large vault. A restart runs the check again, and it passes as soon as fewer are missing. The files still missing are then recorded as deleted, on every device. So stop the client before you restore or move the vault ([Restore notes](#restore-notes-beside-livesync)). The check does not protect a vault of ten files or fewer. Nor does it cover files deleted while the client runs: that has no limit, and 41 went at once in our test.
 6. Keep the rest of your vault out of its reach, if you can. A `.livesync/ignore` file in the vault's root lists what the client leaves alone, in both directions. It has no way to say "only this folder", so list the other folders one by one, each as `Folder/` or `Folder/**`. A bare `Folder`, or `Folder/*`, does not cover the notes in its subfolders. Restart the client after changing it.
 7. When every check passes, [move to your real database](#move-to-your-real-database).
 
@@ -44,12 +44,13 @@ A second writer on your vault can damage every device at once, because deletions
 
 Never point the client you tested with at the real database. Its own database remembers the files of the copy. A file it remembers and cannot find counts as deleted, and that deletion reaches every device. So the real database gets a new client folder and a new vault folder, both empty.
 
-Stop at the first one that fails. Until step 6 the client writes no note to your database.
+Stop at the first step that fails. Until step 6 the client writes no note to your database.
 
 1. Stop rolecrawl and the client, and leave both stopped. Check that neither is in the list `docker ps` prints.
 2. Back up again, as in step 1 above, into a database with a new name. Copying into the first copy would mix the two. Check that the backup is whole before you go on:
 
-   - **The database:** CouchDB shows the same `doc_count` for the copy as for the original, at `http://<couchdb address>/<database>`. The copy holds the `_local/obsidian_livesync_sync_parameters` document too.
+   - **The database:** CouchDB shows the same `doc_count` for the copy as for the original, at `http://<couchdb address>/<database>`.
+   - **The salt:** copy the `_local/obsidian_livesync_sync_parameters` document before any client connects to the copy. Then open it in both databases, at `http://<couchdb address>/<database>/_local/obsidian_livesync_sync_parameters`. `pbkdf2salt` must be the same in both, or the backup can never be decrypted.
    - **The vault's folder:** the copy has as many notes as the device, and a few of them open with their text.
 3. Make two new, empty folders, one for the vault and one for the client. Keep the old ones until you have finished, and copy nothing from them but `.livesync/ignore`, if you use it. It goes in the new vault folder. Then list both:
 
@@ -58,7 +59,7 @@ Stop at the first one that fails. Until step 6 the client writes no note to your
    ```
 
    Nothing but `.livesync` may be in them. The line that ends in a single `.` shows each folder's owner, which must be the user and group rolecrawl runs as.
-4. Create the client's settings from your setup URI. In each command here, replace the parts in angle brackets. `<network>` is the Docker network CouchDB is on, and `<user>:<group>` the IDs rolecrawl runs as.
+4. Create the client's settings from your setup URI. In each command here, replace the parts in angle brackets. `<network>` is the Docker network CouchDB is on, and `<user>:<group>` the IDs rolecrawl runs as. With rootless Podman, add `--userns=keep-id` to each `docker run`, and `--security-opt label=disable` where SELinux is on, as on Fedora.
 
    ```sh
    docker run --rm -v <new client folder>:/data --user <user>:<group> ghcr.io/vrtmrz/livesync-cli:<version>-cli init-settings /data/.livesync/settings.json
@@ -67,15 +68,13 @@ Stop at the first one that fails. Until step 6 the client writes no note to your
    ```
 
    If the first says `Settings file already exists`, an earlier try made it: go on to `setup`. The second asks for the setup URI's passphrase. The third lists the database the client will use, marked `active`. Go on only if it names the real one, at an address the container can reach. If you change the address with `remote-set`, run `remote-ls` again and check it.
-
-   Then set `"liveSync": true` in `<new client folder>/.livesync/settings.json`, so that a moved card arrives in about a second. That file holds your passwords: keep it private.
 5. Fetch the whole vault into the empty folder, and wait for the command to end:
 
    ```sh
    docker run --rm --network <network> -v <new client folder>:/data -v <new vault folder>:/vault --user <user>:<group> ghcr.io/vrtmrz/livesync-cli:<version>-cli --vault /vault fetch --force --write-settings
    ```
 
-   `--force` replaces the client's own database, not the one on your server. Keep `--write-settings`: without it, version 1.0.43 [has been reported](https://github.com/vrtmrz/obsidian-livesync/issues/1304) to go on with an empty database and delete notes. If the command fails, do not start the client's `daemon`. If the settings are right, correct the cause and run the same command again. If the address or another setting is wrong, empty both new folders and start again from step 3. `setup` and `remote-set` refuse to run after a failed fetch.
+   `--force` replaces the client's own database, not the one on your server. Keep `--write-settings`: without it, version 1.0.43 [has been reported](https://github.com/vrtmrz/obsidian-livesync/issues/1304) to go on with an empty database and delete notes. If the command fails, do not start the client's `daemon`. If the settings are right, correct the cause and run the same command again. If the address or another setting is wrong, start again from step 3 with two more new folders, and copy `.livesync/ignore` again. Do not empty these ones: the record of the failed fetch is in the hidden `.livesync` folder. `setup` and `remote-set` refuse to run after a failed fetch.
 
    Then check that every note is there. Compare the number of notes with a device's, leaving out what `.livesync/ignore` lists, and open a few. This counts them:
 
@@ -83,10 +82,10 @@ Stop at the first one that fails. Until step 6 the client writes no note to your
    find <new vault folder> -name '*.md' | wc -l
    ```
 
-   Two kinds of note can be missing. The client never writes a note with `#` or `?` in its name: rename it on a device. A note with an unresolved conflict can be left out too: settle it on a device. Then empty both folders and start again from step 3.
+   Two kinds of note can be missing. The client never writes a note with any of `# ? \ " : < > | *` in its name: rename it on a device. A note with an unresolved conflict can be left out too: settle it on a device. Then start again from step 3 with two more new folders.
 
    If any other note is missing, stop here. The notes in your database and on your devices are as they were.
-6. Start the client's `daemon`, with the same two folders and the same user:
+6. Set `"liveSync": true` in `<new client folder>/.livesync/settings.json`, so that a moved card arrives in about a second. That file holds your passwords: keep it private. Then start the client's `daemon`, with the same two folders and the same user:
 
    ```sh
    docker run -d --name livesync-client --network <network> -v <new client folder>:/data -v <new vault folder>:/vault --user <user>:<group> ghcr.io/vrtmrz/livesync-cli:<version>-cli --vault /vault daemon
@@ -99,7 +98,7 @@ Stop at the first one that fails. Until step 6 the client writes no note to your
 
 ### A note that stops syncing
 
-When the same line of a note changes on two sides at once, neither wins. Each side keeps its own text, and later edits to that note stop crossing. The client's log says nothing by default. So if a card differs between the server and your phone, look for a conflict. Stop the client first, as only one may use its folder at a time:
+When the same line of a note changes on two sides at once, neither wins. Each side keeps its own text, and later edits on the device stop reaching the server. The client's log says nothing by default. So if a card differs between the server and your phone, look for a conflict. Stop the client first, as only one may use its folder at a time:
 
 ```sh
 docker run --rm -v <client folder>:/data -v <vault folder>:/vault --user <user>:<group> ghcr.io/vrtmrz/livesync-cli:<version>-cli --vault /vault info "<note>"

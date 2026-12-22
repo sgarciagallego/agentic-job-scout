@@ -7,8 +7,8 @@ anywhere = ["Worldwide", "Anywhere", "Global"]
 
 # The names of countries and states below come from Natural Earth (https://www.naturalearthdata.com),
 # read in December 2026: public domain, with a few everyday spellings and "New England" added. shared_names was
-# found by looking up every place in this file among its countries, states and towns, with Cambridge in the
-# United States added.
+# found by looking up every place in this file among its countries, states and towns. Its list of towns
+# leaves some out, so shared_names may hold a name it does not, such as Cambridge in Ontario.
 
 # Other names that are surely outside every country under [countries]. A remote advert is dropped when its
 # location names one of these, or a place in another of those countries, and none in yours. A place in no
@@ -75,7 +75,7 @@ APAC = ["APAC", "Asia Pacific", "Asia-Pacific"]
 # lives in one of them, the name never drops an advert. For anyone else it is a place abroad.
 [shared_names]
 Bristol = ["United Kingdom", "United States"]
-Cambridge = ["United Kingdom", "United States", "New Zealand"]
+Cambridge = ["United Kingdom", "Canada", "United States", "New Zealand"]
 Dublin = ["Ireland", "United States"]
 London = ["United Kingdom", "Canada", "United States"]
 Manchester = ["United Kingdom", "United States"]
@@ -83,6 +83,7 @@ Melbourne = ["Australia", "United States"]
 Ontario = ["Canada", "United States"]
 Sydney = ["Australia", "Canada"]
 Vancouver = ["Canada", "United States"]
+Valencia = ["Spain", "United States"]
 Victoria = ["Australia", "Canada", "United States"]
 Wales = ["United Kingdom", "United States"]
 

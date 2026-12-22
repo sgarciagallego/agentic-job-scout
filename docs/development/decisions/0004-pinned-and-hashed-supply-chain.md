@@ -25,6 +25,7 @@ We will pin and check everything that the builds fetch:
 - **Python packages** come from a file in `requirements/`, with every version pinned and every file hashed. `scripts/lock_requirements.py` writes these files, on the standard library and pip alone.
 - **The project itself** is installed without its dependencies and without an isolated build, because pip cannot hash a folder.
 - **Images and actions** are pinned to a digest or a commit SHA.
+- **Values reach a workflow's script through `env:`,** never as an expression inside it.
 - **Dependabot moves the pins,** seven days after a release. Security updates do not wait.
 - **Each architecture's image is built and scanned before anything is pushed.** The push then reuses those builds. arm64 is built under QEMU.
 

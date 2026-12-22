@@ -29,7 +29,10 @@ This note is also the design note for a change that only follows an audit or a q
 
 - fix what one of them found, so that the project meets a rule it has
 - move a limit down or the coverage floor up
+- move a Scorecard floor or an expected setting, to match a decision that the maintainer records in the pull request
 - update `REVIEWED_MODELS` after a golden run that passed on the new model
+
+A fix that makes a design choice needs a note of its own.
 
 We rejected:
 
@@ -48,7 +51,7 @@ We rejected:
 
 ## 📈 Consequences
 
-- Drift ends in an issue assigned to the maintainer: within a week for the repository's settings, and within about a month for the rest.
+- Drift ends in an issue assigned to the maintainer: within a week for the repository's settings and the dependencies, and within about a month for links and limits.
 - The maintainer has up to four rolling issues and one quarterly issue to read. Quarterly is a judgement: no source gives a figure for a project with one maintainer.
 - No secret, action or dependency is added.
 - When the repository is quiet for 60 days, GitHub stops the schedules. Someone has to turn them on again, and nothing reports it.

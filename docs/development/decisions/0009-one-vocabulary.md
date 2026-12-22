@@ -30,7 +30,7 @@ We will give each concept one name, and the common one where the evidence gives 
 - **`names.py` holds each name once.** It writes the [Names](../../reference.md#names) section of Reference. The board's file, the help and the messages are built from it or tested against it.
 - **"The board" is the kanban,** and a "job board" is a site with adverts.
 - **`claims` becomes `check --claims`,** because `check` already does the rest of that work.
-- **The labels "Due", "Advert" and "Listing" become "Closes", "Advert link" and "Advert".** This part is not built yet.
+- **The labels "Due", "Advert" and "Listing" become "Closes", "Advert link" and "Advert".**
 
 We rejected:
 
@@ -40,6 +40,8 @@ We rejected:
 - **Shortlist for Shortlisted.** It is a noun or a verb, and the other states are adjectives or participles.
 - **`--then-draft`.** It is plainer than `--draft`, but longer, and does not match the command.
 - **`draft` as the property's key.** A user may have a property of that name already, with another type.
+
+[Names](../../reference.md#names) in Reference lists every name, the smaller ones too.
 
 Some names stay on purpose, because a new one would break notes or scripts for a word that is already clear. They are the `listing` and `closes` keys, the `Ad` note, the `tracker` command and `migrate --apply`. So are `schedule`, Not applying, the `tracker_*` settings and the Pipeline view.
 

@@ -19,7 +19,7 @@ OWASP says to give a model only the tools its task needs ([LLM06](https://raw.gi
 
 We will close each gap:
 
-- **Deep research runs in two steps.** The web step gets the advert and the employer, with search and fetch, and nothing about the user. The writing step gets its findings, the evidence and the user's own words, with no tools.
+- **Deep research runs in two steps.** The web step gets the advert and the employer, with search and fetch, and nothing about the user. The writing step gets those findings, the advert, the evidence and the user's own words, with no tools.
 - **A number that only the advert holds fails the claim check when its sentence is about the user:** "I", "my" or "me". In any other sentence, it is a warning.
 - **Each call to Claude counts towards `max_calls_per_day`,** 400 unless the user sets another number. Calls then stop until midnight. The count covers both backends.
 - **A research call on Claude Code stops after 50 turns.**
@@ -40,4 +40,5 @@ A daily count needs no network and no estimate, and it resets by itself.
 - Each deep research costs one more call, about a minute. The writing step cannot search for something it notices in the evidence.
 - An honest quote of the employer's figures gets a line to reread. In a sentence about the user, it must be reworded.
 - A flood of cards can use up the day, and then stop the user's own drafts and the next run until midnight.
+- The advert is a stranger's text, and the writing step still reads it beside the evidence. With no tools, that step cannot send anything out.
 - A page that Claude read can still steer a letter, inside its block. The letter draws on the employer's profile, so that remains.

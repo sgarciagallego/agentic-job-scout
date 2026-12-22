@@ -22,7 +22,7 @@ We will keep the vault as the only record, and export copies of it.
 
 - **`rolecrawl export` writes every role to a CSV file.** `tracker_csv_file` refreshes the file after each run.
 - **A small interface, `export.Format`, stands between the roles and the file.** It is called Format, not Destination, because it is one form of the same record.
-- **Code that reads many properties goes through `publish.tracked_roles`.** Writing to the vault gets no interface. `liveness.py` keeps its own reading, because `publish.py` imports it, and the reverse would be a cycle.
+- **Code that reads many properties goes through `publish.tracked_roles`.** Writing to the vault gets no interface. Two readers keep their own reading. `liveness.py` does because `publish.py` imports it, and the reverse would be a cycle. `changes.mark_tracked` does because it reads and writes a note in one step.
 - **The columns are the keys in `publish.PROPERTIES`.** The board's labels are only a display layer, and some properties have none.
 - **Each cell is made safe for a spreadsheet:** a value that starts like a formula gets a `'` in front.
 - **A file is built as bytes, and starts with a byte order mark.** The bytes are then the same on every system, as text mode on Windows would turn CR LF into CR CR LF. stdout gets no mark, because another program reads it.

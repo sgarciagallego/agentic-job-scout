@@ -11,7 +11,7 @@ A run finds only what its sources list. Users also find adverts themselves: a fr
 
 What limits the design:
 
-- **Obsidian's board.** The plus on a column makes a note in `Roles/`, beside the role folders. The card's title is its file name, so it cannot hold a link. These are results of a test in Obsidian on a desktop, as its help covers none of it. The mobile app was not tested.
+- **Obsidian's board.** The plus on a column makes a note in `Roles/`, beside the role folders. The card's title is its file name, so it cannot hold a link. Most of this comes from a test in Obsidian on a desktop, as its help covers only part of how a board behaves. The mobile app was not tested.
 - **Trust.** A link in a synced note is untrusted input, given to a program on the user's home network. Links from outside also reach a fetch in other ways: through redirects, careers pages and job data.
 - **Shared files.** A run, the watcher and an add may write the same state file at the same time.
 
@@ -20,7 +20,7 @@ What limits the design:
 We will add an advert through one function, `add.add_advert`. The command `rolecrawl add` calls it, and so does the watcher, for a card made with the plus on To add. [How it works](../../how-it-works.md) follows an advert through it.
 
 - **It takes a run's stages in order:** fetch, rules, review, pay, light research, notes.
-- **It always adds the advert.** The user chose it, so rolecrawl advises and does not decide. The note says what a run would have left it out for.
+- **It always adds the advert,** unless the tracker has it already. The user chose it, so rolecrawl advises and does not decide. The note says what a run would have left it out for.
 - **The spent card stays where it is,** at Added, with a link to the role. The board's filter leaves it out.
 - **When a page cannot be read, the user pastes its text.** The title is then the text's first line.
 - **Every fetch of another site reaches only public addresses.** The address is checked when connecting, so the check covers redirects and DNS rebinding. The [threat model](../threat-model.md) has the rule.

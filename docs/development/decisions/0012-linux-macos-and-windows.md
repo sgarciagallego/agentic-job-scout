@@ -28,6 +28,8 @@ We will support Linux and macOS in full. Windows is for running rolecrawl, not f
 - **Names from an advert** are made safe for all three systems.
 - **PDFs.** Pages are counted without a PDF tool. The text comes from `pdftotext`, or from the HTML when that is missing, with a warning.
 - **Alerts.** `notify_url` works everywhere. Linux and macOS also show them on the desktop.
+- **Notes that are only in the cloud.** The watcher leaves them unread, as reading one may download it. `Status.md` says how many there are.
+- **A role folder that Windows will not move.** The watcher keeps trying. After two hours it sends an alert that names the folder.
 - **Differences.** Each one has a row in `systems.DIFFERENCES`, which writes the table in [Reference](../../reference.md#linux-macos-and-windows).
 
 [Standards](../standards.md#linux-macos-and-windows) holds the rules for code.

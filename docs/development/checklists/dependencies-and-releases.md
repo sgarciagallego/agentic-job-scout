@@ -34,6 +34,8 @@ Use this for a new dependency, and for a change to anything in `pyproject.toml` 
   Source: OpenSSF guide, "ensure secrets are stored securely (e.g., using GitHub Secrets or environment variables) and not hard-coded in the workflow files" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A new CI check is shown failing on a deliberately bad sample, then passing,** in its test or in the pull request.
   Source: project rule, set by the owner on 2026-12-21 ([Workflow](../workflow.md)).
+- [ ] **A scheduled job reports what it finds to an audit issue, never only by a red run.** A red run reaches one person by email and leaves no record. The run is red only when the job could not run.
+  Source: project rule, [decision 0015](../decisions/0015-scheduled-audits.md); GitHub, notifications for scheduled workflows go "to the user who initially created the workflow" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs)).
 
 ## Commits and releases
 

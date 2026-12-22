@@ -15,6 +15,10 @@ services:
     container_name: rolecrawl
     restart: unless-stopped
     env_file: .env
+    # No more rights than it needs: no capabilities, none gained by a program it starts, and a limit on processes.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
     environment:
       - TZ=${TZ:-UTC}
     volumes:

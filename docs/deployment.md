@@ -83,6 +83,8 @@ sudo chown -R <user ID>:<group ID> config profile data documents
 
 Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`. Point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
+**What the container may do.** `compose.yaml` starts the `rolecrawl` service with no Linux capabilities, and no program in it can gain more rights than it started with. It can run 512 processes and threads at once. The browser that makes the PDFs has no sandbox of its own there, so the container is what holds it. If you copied `compose.yaml` before they were in it, add its `cap_drop`, `security_opt` and `pids_limit` lines to yours, then run `docker compose up -d`.
+
 <a id="settings-on-a-server"></a>
 
 ## 🔧 Settings on a server

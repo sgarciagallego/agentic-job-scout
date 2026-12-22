@@ -210,7 +210,7 @@ Each fact has one home:
 
 The `Ad` note keeps the advert word for word, because adverts get edited or taken down. It's the copy you applied to.
 
-The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one.
+The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one. The text it replaces moves to "Earlier research", at the end of the note, in case you had typed in it ([Role notes](reference.md#role-notes)).
 
 No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](development/decisions/0018-tracker-file-names-and-no-title-headings.md)). `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
 
@@ -254,7 +254,7 @@ The same advert can appear more than once in a run with slightly different text.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles a day, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` rewrites the role's `Company` note in more depth and fills its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 

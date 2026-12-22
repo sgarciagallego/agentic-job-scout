@@ -308,6 +308,93 @@ class CallsWithWebTools(unittest.TestCase):
                         self.assertNotIn(one, sent)
 
 
+class DeepResearchKeepsWhatYouTyped(RoleFolder):
+    """Text you typed into Company or Application is still in the note after deep research."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.company, self.application = self.folder / "Company.md", self.folder / "Application.md"
+        self.company.write_text(
+            roles.company_note({"Mission": "Light mission.", "Values": "Light values."}, "light"), encoding="utf-8"
+        )
+        self.application.write_text(roles.application_note(self.cfg, self.folder.name), encoding="utf-8")
+
+    def edit(self, note: Path, *changes: tuple[str, str]) -> None:
+        text = note.read_text(encoding="utf-8")
+        for before, after in changes:
+            self.assertIn(before, text)
+            text = text.replace(before, after, 1)
+        note.write_text(text, encoding="utf-8")
+
+    def research(self) -> tuple[str, dict[str, str], dict[str, str]]:
+        """Research the role: what stands above Company's sections, its sections, and Application's."""
+        with self.claude():
+            research.deep("Acme")
+        top, company = roles.sections(self.company.read_text(encoding="utf-8"))
+        return top, company, roles.sections(self.application.read_text(encoding="utf-8"))[1]
+
+    def test_a_section_of_your_own_stays_in_both_notes(self) -> None:
+        for note in (self.company, self.application):
+            note.write_text(
+                note.read_text(encoding="utf-8") + "\n## People I know\n\nSam, in sales.\n", encoding="utf-8"
+            )
+        _, company, application = self.research()
+        self.assertEqual(company["People I know"], "Sam, in sales.")
+        self.assertEqual(application["People I know"], "Sam, in sales.")
+
+    def test_text_and_properties_above_the_first_section_stay_and_the_research_ones_change(self) -> None:
+        self.edit(self.company, ("tags:", "rating: 4\ntags:"), (roles.RESEARCHED, f"{roles.RESEARCHED}\n\nAsk Sam."))
+        top, _, _ = self.research()
+        self.assertIn("\nrating: 4\n", top)
+        self.assertIn("Ask Sam.", top)
+        self.assertIn('\ndepth: "deep"\n', top)
+        self.assertEqual((top.count("depth:"), top.count("researched:"), top.count(roles.RESEARCHED)), (1, 1, 1))
+
+    def test_an_edit_inside_a_researched_section_is_kept_under_earlier_research(self) -> None:
+        self.edit(self.company, ("Light mission.", "Light mission. Sam says it is real."))
+        self.edit(
+            self.application, (f"## {roles.REASONS}\n\n{roles.NOT_PREPARED}", f"## {roles.REASONS}\n\nMy own reason.")
+        )
+        _, company, application = self.research()
+        self.assertEqual(company["Mission"], "Something about it.")
+        self.assertIn("Light mission. Sam says it is real.", company[roles.EARLIER])
+        self.assertIn("### Mission, until ", company[roles.EARLIER])
+        self.assertIn("My own reason.", application[roles.EARLIER])
+        self.assertEqual((list(company)[-1], list(application)[-1]), (roles.EARLIER, roles.EARLIER))
+
+    def test_a_second_section_with_a_heading_of_ours_is_kept(self) -> None:
+        self.company.write_text(self.company.read_text(encoding="utf-8") + "\n## Values\n\nMine.\n", encoding="utf-8")
+        _, company, _ = self.research()
+        self.assertIn("Light values.\n\nMine.", company[roles.EARLIER])
+
+    def test_a_note_with_no_properties_keeps_its_text(self) -> None:
+        self.company.write_text("Only my words.\n", encoding="utf-8")
+        top, _, _ = self.research()
+        self.assertTrue(top.startswith("---\nresearched: "))
+        self.assertIn("Only my words.", top)
+
+    def test_a_placeholder_is_not_kept_and_the_same_research_again_changes_nothing(self) -> None:
+        self.company.write_text(roles.company_note(), encoding="utf-8")
+        top, company, application = self.research()
+        self.assertNotIn(roles.EARLIER, [*company, *application])
+        self.assertNotIn("Not researched yet", top)
+        before = self.company.read_text(encoding="utf-8")
+        self.research()
+        self.assertEqual(self.company.read_text(encoding="utf-8"), before)
+
+    def test_a_section_the_research_has_nothing_for_is_left_alone(self) -> None:
+        web = answer([h for h in research.WEB_SECTIONS if h != "Values"])
+        with self.claude(web=lambda *_, **__: web):
+            research.deep("Acme")
+        self.assertEqual(roles.sections(self.company.read_text(encoding="utf-8"))[1]["Values"], "Light values.")
+
+    def test_drafting_never_reads_what_was_replaced(self) -> None:
+        self.edit(self.company, ("Light mission.", "Old mission."))
+        self.research()
+        with mock.patch.object(draft, "master_parts", return_value=("", "")):
+            self.assertNotIn("Old mission.", "".join(draft.brief(self.cfg, self.folder)))
+
+
 class DeepResearchInTwoSteps(RoleFolder):
     """Decision 0010, A2: the request that can reach the web never holds anything about you."""
 

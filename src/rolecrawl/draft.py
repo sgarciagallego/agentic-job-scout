@@ -522,7 +522,8 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
                     "Keep only the ones true for you, then edit the letter.",
                 ]
             )
-            body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
+            reasons = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
+            body = roles.in_order(body, roles.replaced(body, {roles.REASONS: reasons})) | {roles.REASONS: reasons}
         text = roles.with_sections(top, body)
         if out.ok:
             line = "drafted the CV and cover letter; every check passed" + (

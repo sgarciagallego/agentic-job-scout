@@ -308,11 +308,12 @@ def still_there(note: Path) -> None:
 
 
 def deep(name: str) -> Path:
-    """Research a role in depth: rewrite its Company note, fill its Application note, tick `research` on its Index.
+    """Research a role in depth: fill its Company and Application notes, tick `research` on its Index.
 
     It runs in two steps, `find_out` then `write_up`, and writes nothing until both have
     answered. Each answer is Markdown whose "## " headings are the notes' sections (see
-    roles.py), so each part is filed under the heading it belongs to.
+    roles.py), so each part is filed under the heading it belongs to. What it replaces is kept
+    under "Earlier research" in the same note, as you may have typed in it.
     """
     cfg = config()
     folder = find_role(cfg, name)
@@ -333,10 +334,10 @@ def deep(name: str) -> Path:
     found = findings | write_up(cfg, folder.name, url, advert, evidence, findings)
     still_there(note)
     with note_lock():  # never between `init` reading the note and writing it without its title
-        write_if_changed(
-            folder / f"{roles.COMPANY}.md",
-            roles.company_note({h: found[h] for h in roles.COMPANY_SECTIONS if h in found}, "deep"),
-        )
+        profile = folder / f"{roles.COMPANY}.md"
+        old = profile.read_text(encoding="utf-8") if profile.exists() else ""
+        researched = {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}
+        write_if_changed(profile, roles.company_note(researched, "deep", existing=old))
     application = folder / f"{roles.APPLICATION}.md"
     prepared = {h: found[h] for h in roles.PREPARED if h in found}
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost

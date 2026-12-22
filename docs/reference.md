@@ -250,6 +250,8 @@ None of them has a title. Obsidian shows the file name above the note, and the f
 
 Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing.
 
+What you type into `Company` or `Application` is kept. A section of your own stays, below the ones above. So does text above the first section, in Log or under Documents. When research or a new draft replaces a section, the old text moves to **Earlier research**, the note's last section. It is dated, and named after the section it came from. rolecrawl cannot tell your edits from older research there, so it keeps both. Delete what you do not need: drafting never reads it.
+
 The deep research (`./rolecrawl research`, or the first step of a draft) fills these sections of the `Application` note:
 
 | Section | What it gives you |
@@ -263,7 +265,7 @@ The deep research (`./rolecrawl research`, or the first step of a draft) fills t
 | How the letter could open | Two drafts of the first paragraph |
 | Questions to ask them | For the interview |
 
-Documents lists every file in the role's documents folder that is neither one of its notes nor hidden. That includes the tailored CV and cover letter, and any file you add yourself, such as `Form answers.md`. Log is a dated line for each research, draft and check.
+Documents lists every file in the role's documents folder that is neither one of its notes nor hidden. That includes the tailored CV and cover letter, and any file you add yourself, such as `Form answers.md`. If you rename the role's folder outside Obsidian, links to its old name stay there as if you had typed them. Delete those by hand. Log is a dated line for each research, draft and check.
 
 ## The board
 

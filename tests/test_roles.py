@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from rolecrawl import common, draft, files, roles
@@ -316,6 +317,74 @@ class ActiveMarkdownMadeInert(unittest.TestCase):
     def test_a_log_line_with_claudes_words_is_inert(self) -> None:
         note = roles.log_line("# x\n\n## Log\n\nNothing yet.\n", "failed: <img src=https://t.example>")
         self.assertIn("failed: \\<img src=https://t.example>", note)
+
+
+class ApplicationKeepsWhatYouTyped(unittest.TestCase):
+    """Refreshing the document list or adding a log line loses nothing you typed."""
+
+    def test_a_refresh_and_a_log_line_keep_your_section_your_log_text_and_your_text_under_documents(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"roles_dir": Path(tmp), "roles_folder": "Jobs/Roles", "apps_dir": None}
+            folder = Path(tmp) / "Acme"
+            folder.mkdir()
+            (folder / "CV.pdf").write_text("x", encoding="utf-8")
+            note = roles.log_line(roles.application_note(cfg, "Acme"), "researched.")
+            self.assertIn("## Log\n\n- ", note)  # the placeholder goes with the first line
+            typed = note.replace("CV.pdf]]", "CV.pdf]]\n\nSend the short one.\n- [[People/Sam]]") + (
+                "\nRang them, no answer.\n\n## Interview\n\nTuesday at 10.\n"
+            )
+            (folder / "Letter.pdf").write_text("x", encoding="utf-8")
+            for _ in range(2):  # and doing it again adds nothing twice
+                typed = roles.application_note(cfg, "Acme", existing=typed)
+            typed = roles.log_line(typed, "drafted.")
+        body = roles.sections(typed)[1]
+        self.assertEqual(body["Interview"], "Tuesday at 10.")
+        self.assertRegex(body["Log"], r"researched\.\n\nRang them, no answer\.\n- .*drafted\.$")
+        self.assertEqual(
+            body["Documents"],
+            "- [[Jobs/Roles/Acme/CV.pdf|CV.pdf]]\n- [[Jobs/Roles/Acme/Letter.pdf|Letter.pdf]]\n\n"
+            "Send the short one.\n- [[People/Sam]]",
+        )
+
+    def documents(self, existing: str, **settings: Any) -> str:
+        """The Documents section of Acme's note, which had `existing` there, with one document, CV.pdf."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"roles_dir": Path(tmp), "roles_folder": "Jobs/Roles", "apps_dir": None} | settings
+            if cfg["apps_dir"]:
+                cfg["apps_dir"] = Path(tmp) / cfg["apps_dir"]
+            folder = roles.documents_folder(cfg, "Acme, Dev")
+            folder.mkdir(parents=True)
+            (folder / "CV.pdf").write_text("x", encoding="utf-8")
+            return roles.documents_section(cfg, "Acme, Dev", existing)
+
+    def test_a_link_you_type_under_documents_is_yours_whatever_its_shape(self) -> None:
+        for line in (
+            "- [[People/Sam|Sam]]",
+            "- [Portfolio](<https://example.com/me>)",
+            "- [CV.pdf](<https://example.com/CV.pdf>)",
+            "- [[Jobs/Roles/Acme, Dev/CV.pdf|my best CV]]",
+            "- [[Jobs/Roles/Acme, Dev/Ad|Ad]]",
+            "- [Company.md](<file:///home/sam/Jobs/Acme%2C%20Dev/Company.md>)",
+        ):
+            with self.subTest(line):
+                self.assertTrue(self.documents(line).endswith(f"|CV.pdf]]\n\n{line}"))
+
+    def test_the_links_we_wrote_never_pile_up_when_the_folder_or_the_address_changes(self) -> None:
+        ours = (
+            "- [[Jobs/Roles/Acme, Dev/CV.pdf|CV.pdf]]\n- [[Old Search/Roles/Acme, Dev/Letter.pdf|Letter.pdf]]\n"
+            "- [CV.pdf](<https://old.example/docs/Acme%2C%20Dev/CV.pdf>)\n"
+            "- [CV.pdf](<file:///home/sam/Old/Acme%2C%20Dev/CV.pdf>)\n- [CV.pdf](<file:///C:/Docs/Acme,%20Dev/CV.pdf>)"
+        )
+        for settings in ({}, {"apps_dir": "docs"}, {"apps_dir": "docs", "documents_url": "https://new.example"}):
+            with self.subTest(settings):
+                self.assertEqual(self.documents(ours, **settings).count("\n"), 0)
+
+    def test_text_added_to_the_placeholder_s_line_is_kept_and_the_placeholder_goes(self) -> None:
+        for status in ("To draft", "Generate"):  # the column's name now, and before 5.0.0
+            line = f"None yet. Moving the role to {status} drafts the CV and cover letter."
+            self.assertNotIn("\n", self.documents(line))
+            self.assertTrue(self.documents(f"{line} Ask Sam first.").endswith("|CV.pdf]]\n\nAsk Sam first."))
+        self.assertTrue(self.documents("None yet. I will write one.").endswith("\n\nNone yet. I will write one."))
 
 
 class CloudNotes(unittest.TestCase):

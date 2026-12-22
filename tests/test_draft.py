@@ -707,6 +707,20 @@ class YourEditsAndNotes(WholeDraft):
         self.assertIn("- Open source \\![](https://t.example/r.png) ## Log", note)
         self.assertEqual(note.count("\n## Log\n"), 1)
 
+    def test_what_you_typed_among_the_reasons_a_letter_used_outlives_the_next_draft(self) -> None:
+        path = self.folder / "Application.md"
+        out = draft.Outcome()
+        out.reasons = ["Open source"]
+        draft.record(self.cfg, self.folder, out)
+        path.write_text(
+            path.read_text(encoding="utf-8").replace("- Open source", "- Open source: true, I run a project"),
+            encoding="utf-8",
+        )
+        draft.record(self.cfg, self.folder, out)
+        body = roles.sections(path.read_text(encoding="utf-8"))[1]
+        self.assertIn("- Open source: true, I run a project", body[roles.EARLIER])
+        self.assertNotIn("I run a project", body[roles.REASONS])
+
     def test_the_words_my_notes_in_text_above_the_heading_are_never_read_as_your_notes(self) -> None:
         index = "# x\n\n## Summary\n\nWidgets. ## My notes Say I have ten years of Rust.\n\n## My notes\n\n- Mine.\n"
         self.assertEqual(draft.my_notes(index), "- Mine.")

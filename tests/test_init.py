@@ -1578,23 +1578,63 @@ class ForScripts(unittest.TestCase):
             self.assertTrue(init.options().defaults)
 
 
-class ToolsForTheSchedule(unittest.TestCase):
-    """init's list of tools names systemctl only where systemd starts the runs."""
+class InstallHints(unittest.TestCase):
+    """Each system is told how to install a program its own way, from one table (decision 0012, section 6)."""
 
-    def tools_listed(self, platform: str) -> str:
+    def test_every_system_has_a_hint_for_every_program(self) -> None:
+        from rolecrawl import init
+
+        self.assertEqual(set(init.HINTS), {"linux", "darwin", "win32"})
+        programs = {system: set(hints) for system, hints in init.HINTS.items()}
+        self.assertEqual(programs["darwin"], programs["linux"])
+        self.assertEqual(programs["win32"], programs["linux"])
+
+    def test_the_hint_is_this_systems_and_any_other_unix_gets_linuxs(self) -> None:
+        from rolecrawl import init
+
+        for platform, system in (("linux", "linux"), ("darwin", "darwin"), ("win32", "win32"), ("freebsd14", "linux")):
+            with self.subTest(platform), mock.patch.object(sys, "platform", platform):
+                self.assertEqual(init.hint("poppler"), init.HINTS[system]["poppler"])
+        self.assertIn("brew install poppler", init.HINTS["darwin"]["poppler"])
+        self.assertNotIn("dnf", " ".join(init.HINTS["darwin"].values()) + " ".join(init.HINTS["win32"].values()))
+
+    def test_setup_lists_only_the_programs_this_system_uses(self) -> None:
         from rolecrawl import init, render
+
+        seen = {}
+        for platform in ("linux", "darwin", "win32"):
+            err = io.StringIO()
+            with (
+                mock.patch.object(sys, "platform", platform),
+                mock.patch("shutil.which", return_value=None),
+                mock.patch.object(render, "browser", side_effect=render.RenderError("none")),
+                contextlib.redirect_stderr(err),
+                contextlib.redirect_stdout(err),
+            ):
+                init.check_tools("claude-code")
+            seen[platform] = err.getvalue()
+        for platform, out in seen.items():
+            with self.subTest(platform):
+                self.assertIn("pdftotext (optional)", out)
+                self.assertIn("node (optional)", out)
+                self.assertNotIn("pdfinfo", out)  # the pages are counted built in
+                self.assertIn(init.HINTS[platform]["browser"], out)
+                self.assertIn(init.HINTS[platform]["poppler"], out)
+                linux = platform == "linux"
+                self.assertEqual("notify-send" in out, linux)
+                self.assertEqual("systemctl" in out, linux)
+                self.assertIn("Chromium or Chrome" if linux else "Chrome, Chromium or Edge", out)
+
+    def test_setup_says_what_is_wrong_with_a_chrome_path_that_is_no_file(self) -> None:
+        from rolecrawl import init
 
         out = io.StringIO()
         with (
-            mock.patch.object(sys, "platform", platform),
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"CHROME_PATH": str(Path(tmp) / "gone")}),
             mock.patch("shutil.which", return_value=None),
-            mock.patch.object(render, "browser", side_effect=render.RenderError("none")),
-            contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
+            contextlib.redirect_stdout(out),
         ):
             init.check_tools("claude-code")
-        return out.getvalue()
-
-    def test_linux_lists_systemctl_and_macos_does_not(self) -> None:
-        self.assertIn("systemctl (optional)", self.tools_listed("linux"))
-        self.assertNotIn("systemctl", self.tools_listed("darwin"))
+        self.assertIn("which is not a file: point it at the browser, or unset it", out.getvalue())

@@ -56,6 +56,7 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 | Light research sends your country and values, not your evidence | `research.light` |
 | Logs and alerts never quote your letter, CV, evidence or settings | `common.Plain`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
 | The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file, a line number or an ignored name, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
+| Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
@@ -88,6 +89,8 @@ Gaps:
 |---|---|
 | A draft's HTML loses scripts, forms, frames, event attributes and unsafe links | `render.cleaned` |
 | A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
+| The browser is started by its full path, with a list of arguments and no shell, with the same options on every system | `render.browser`, `render.to_pdf` |
+| A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |
 | The documents server sends the same policy with every draft | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |

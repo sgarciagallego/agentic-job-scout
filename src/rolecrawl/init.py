@@ -51,6 +51,34 @@ SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see doc
 
 COMMAS = "Separate several with commas."
 
+# How to install each program rolecrawl can use, by system (decision 0012, section 6). Every message that
+# says how to install one reads it from here, through hint().
+HINTS: dict[str, dict[str, str]] = {
+    "linux": {
+        "browser": "sudo dnf install chromium, or sudo apt install chromium",
+        "poppler": "sudo dnf install poppler-utils, or sudo apt install poppler-utils",
+        "node": "sudo dnf install nodejs, or sudo apt install nodejs",
+        "git": "sudo dnf install git, or sudo apt install git",
+    },
+    "darwin": {
+        "browser": "brew install --cask google-chrome, or download Chrome from https://www.google.com/chrome/",
+        "poppler": "brew install poppler",
+        "node": "brew install node",
+        "git": "xcode-select --install, or brew install git",
+    },
+    "win32": {
+        "browser": "winget install Google.Chrome",
+        "poppler": "conda install -c conda-forge poppler, or scoop install poppler",
+        "node": "winget install OpenJS.NodeJS.LTS",
+        "git": "winget install Git.Git",
+    },
+}
+
+
+def hint(program: str) -> str:
+    """How to install `program` (a key of HINTS' rows) on this system."""
+    return HINTS[render.system()][program]
+
 
 def ask(question: str, default: str, use_defaults: bool, note: str = "", hint: str = "") -> str:
     """Your answer, or `default` on Enter (or with --defaults). `note` shows instead of an empty default,
@@ -106,28 +134,27 @@ def check_tools(backend: str) -> list[str]:
         line(key, "ANTHROPIC_API_KEY", f"put ANTHROPIC_API_KEY=... in {ui.short(files.env_file())} (chmod 600)")
         if not sdk:
             problems.append("the anthropic SDK")
-    for tool, why in [
-        ("pdfinfo", f"page counts in {files.program()} check (poppler-utils)"),
-        ("notify-send", "desktop alerts (libnotify)"),
-        ("node", "the cover letter prose check"),
-        *(
-            []
-            if schedule.watcher_is_scheduler()  # where the watcher starts the runs, systemd plays no part
-            else [("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)")]
+    tools = [
+        (
+            "pdftotext",
+            f"the text checks in {files.program()} check, which read the HTML without it ({hint('poppler')})",
         ),
-    ]:
+        ("node", f"the cover letter prose check ({hint('node')})"),
+    ]
+    if render.system() == "linux":  # desktop alerts and systemd are Linux's alone (decision 0012, section 6)
+        tools[1:1] = [("notify-send", "desktop alerts (libnotify)")]
+        tools.append(("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"))
+    for tool, why in tools:
         line(shutil.which(tool) is not None, f"{tool} (optional)", f"needed only for {why}", optional=True)
+    fix = f"it prints drafted CVs and letters to PDF: install one ({hint('browser')})"
     try:
         render.browser()
         printer = True
-    except render.RenderError:
+    except render.RenderError as e:
         printer = False
-    line(
-        printer,
-        "Chromium or Chrome (for drafting)",
-        "it prints drafted CVs and letters to PDF: install chromium",
-        optional=True,
-    )
+        fix = str(e) if os.environ.get("CHROME_PATH") else fix  # a mistyped CHROME_PATH, said as it is
+    names = "Chromium or Chrome" if render.system() == "linux" else "Chrome, Chromium or Edge"
+    line(printer, f"{names} (for drafting)", fix, optional=True)
     return problems
 
 

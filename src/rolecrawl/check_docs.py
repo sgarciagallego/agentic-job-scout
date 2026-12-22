@@ -20,14 +20,16 @@ from __future__ import annotations
 
 import html
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
-from . import files, llm, names, roles, ui
+from . import files, llm, names, render, roles, ui
 from .common import config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
@@ -90,29 +92,152 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-def pdf(path: str) -> tuple[int, str]:
-    """Page count and text of a PDF, via poppler's pdfinfo and pdftotext."""
+# The most of a PDF read to count its pages. A CV or letter Chromium prints is well under a megabyte.
+MAX_PDF = 32 * 1024 * 1024
+MAX_OBJECT = 64 * 1024  # the catalogue and the page tree's root are a few hundred bytes
+MAX_TABLES = 32  # cross-reference tables followed through /Prev
+XREF_START = re.compile(rb"startxref\s+(\d{1,10})\s+%%EOF")
+SUBSECTION = re.compile(rb"\s*(\d{1,10}) (\d{1,10})[ \t]*\r?\n")
+ENTRY = re.compile(rb"(\d{10}) (\d{5}) ([nf])")
+PREV = re.compile(rb"/Prev\s+(\d{1,10})")
+
+
+def _tables(data: bytes) -> tuple[dict[int, int], bytes] | None:
+    """Each object's offset from the classic cross-reference tables, newest first, and the newest trailer."""
+    tail = data[-2048:]
+    starts = list(XREF_START.finditer(tail))
+    if not starts:
+        return None
+    offsets: dict[int, int] = {}
+    newest = b""
+    at: int | None = int(starts[-1].group(1))
+    seen: set[int] = set()
+    for _ in range(MAX_TABLES):  # a bound however the tables point at each other
+        if at is None or at in seen:
+            break
+        seen.add(at)
+        if data[at : at + 4] != b"xref":  # a cross-reference stream, or a wrong offset
+            return None
+        pos = at + 4
+        while sub := SUBSECTION.match(data, pos):
+            first, count = int(sub.group(1)), int(sub.group(2))
+            pos = sub.end()
+            if count * 20 > len(data) - pos:
+                return None
+            for n in range(count):
+                entry = ENTRY.match(data, pos + 20 * n)
+                if not entry:
+                    return None
+                if entry.group(3) == b"n":
+                    offsets.setdefault(first + n, int(entry.group(1)))
+            pos += 20 * count
+        trailer = data[pos : pos + MAX_OBJECT].lstrip()
+        if not trailer.startswith(b"trailer"):
+            return None
+        trailer = trailer.split(b"startxref", 1)[0]
+        newest = newest or trailer
+        prev = PREV.search(trailer)
+        at = int(prev.group(1)) if prev else None
+    return offsets, newest
+
+
+def _object(data: bytes, offsets: dict[int, int], ref: re.Match[bytes] | None) -> bytes | None:
+    """The body of the object a reference names, between "N G obj" and "endobj", or None."""
+    if ref is None or (at := offsets.get(int(ref.group(1)))) is None:
+        return None
+    head = re.compile(rb"\s*%d\s+\d+\s+obj\b" % int(ref.group(1))).match(data, at)
+    if head is None:
+        return None
+    end = data.find(b"endobj", head.end(), head.end() + MAX_OBJECT)
+    return data[head.end() : end] if end >= 0 else None
+
+
+def page_count(path: Path) -> int | None:
+    """How many pages a PDF has, read from its page tree, or None when that cannot be read for certain.
+
+    Follows the classic cross-reference table to the trailer's /Root, the catalogue's /Pages and that
+    node's /Count, the total (ISO 32000-1, 7.7.3.2). Chromium's printer writes PDFs this way. A PDF with
+    object streams or a cross-reference stream, one cut short or damaged, or one over MAX_PDF gives None,
+    never a guess. Reads at most MAX_PDF bytes and never loops on a hostile file.
+    """
     try:
-        # check=False: an unreadable PDF gives no page count, which is reported as the wrong one.
-        info = subprocess.run(
-            ["pdfinfo", path], capture_output=True, text=True, check=False, encoding="utf-8", errors="replace"
-        ).stdout
-        text = subprocess.run(
-            ["pdftotext", "-enc", "UTF-8", path, "-"],
-            capture_output=True,
-            text=True,
-            check=False,
-            encoding="utf-8",
-            errors="replace",
-        ).stdout
-    except FileNotFoundError as e:
-        sys.exit(
-            f"Checking the PDFs needs {e.filename} from poppler, which is missing where rolecrawl runs. "
-            "Install it (sudo dnf install poppler-utils, or sudo apt install poppler-utils) and check again."
+        with path.open("rb") as f:
+            data = f.read(MAX_PDF + 1)
+    except OSError:
+        return None
+    if len(data) > MAX_PDF or not data.startswith(b"%PDF-") or b"/ObjStm" in data:
+        return None
+    found = _tables(data)
+    if found is None:
+        return None
+    offsets, trailer = found
+    catalogue = _object(data, offsets, re.search(rb"/Root\s+(\d{1,10})\s+\d+\s+R", trailer))
+    if catalogue is None:
+        return None
+    tree = _object(data, offsets, re.search(rb"/Pages\s+(\d{1,10})\s+\d+\s+R", catalogue))
+    if tree is None or not re.search(rb"/Type\s*/Pages\b", tree):
+        return None
+    count = re.search(rb"/Count\s+(\d{1,9})\b", tree)
+    return int(count.group(1)) if count else None
+
+
+def _output(cmd: list[str]) -> str | None:
+    """What a poppler tool printed, or None when it failed to start, took over a minute or reported an error."""
+    try:
+        # check=False: a failure is read from the exit code here, and the caller falls back.
+        done = subprocess.run(
+            cmd, capture_output=True, text=True, check=False, timeout=60, encoding="utf-8", errors="replace"
         )
-    m = re.search(r"Pages:\s+(\d+)", info)
-    pages = int(m.group(1)) if m else 0  # unreadable PDF: reported as the wrong page count
-    return pages, text
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def pdf(path: str) -> tuple[int | None, str | None]:
+    """A PDF's page count, or None when it cannot be counted, and its text, or None when pdftotext gives none.
+
+    The pages are counted built in (page_count), then by poppler's pdfinfo when that fails and pdfinfo is
+    installed. The text comes from poppler's pdftotext, found on PATH and started by its full path.
+    """
+    pages = page_count(Path(path))
+    if pages is None and (info := shutil.which("pdfinfo")):
+        m = re.search(r"Pages:\s+(\d+)", _output([info, path]) or "")
+        pages = int(m.group(1)) if m else None
+    tool = shutil.which("pdftotext")
+    return pages, (_output([tool, "-enc", "UTF-8", path, "-"]) if tool else None)
+
+
+# The failure for a PDF whose pages cannot be counted: about the file, so a draft is not written again for it.
+UNCOUNTED = "cannot count the pages of the PDF: re-render it, or install poppler for pdfinfo"
+
+# Inline elements, whose tags join the words either side, as a PDF shows them; any other tag breaks the line.
+INLINE = "a|abbr|b|bdi|bdo|cite|code|data|dfn|em|i|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr"
+
+
+def html_text(page: Path, names: Iterable[str] = ()) -> str:
+    """The words in a document's HTML, for the text checks when pdftotext gives none.
+
+    The head, styles, scripts and comments are left out, as they never print. Unlike the PDF's text, this
+    keeps any text a style hides. Each placeholder in `names`, those secrets_file has a value for, becomes
+    its own name, so [password] reads "password": no value is ever put in. Any other [name] stays.
+    """
+    h = render.filled(page.read_text(encoding="utf-8", errors="replace"), {n: n for n in names})
+    h = re.sub(r"(?s)<!--.*?-->", " ", h)
+    h = re.sub(r"(?is)<(head|style|script|template|noscript)\b.*?</\1\s*>", " ", h)
+    h = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", h)
+    return html.unescape(re.sub(r"<[^>]*>", "\n", h))
+
+
+def from_html_warning() -> str:
+    """The warning for a check that read the documents' HTML because pdftotext is missing."""
+    from .init import hint  # init imports most modules, this one among them, so only when needed
+
+    return (
+        "pdftotext (poppler) is missing or failed, so doc_bans, the letter's logistics questions and right_to_work "
+        "were checked against the HTML. That includes any text a style hides, marked (in the HTML) when it "
+        "fails, and leaves out what secrets_file fills in. For the PDFs' own text, install poppler "
+        f"({hint('poppler')}) and check again."
+    )
 
 
 # Logistics are for the interview: a letter never asks about them.
@@ -169,9 +294,11 @@ def prose_check(paras: list[str]) -> str:
                 errors="replace",
             )
         except FileNotFoundError:
+            from .init import hint  # init imports most modules, this one among them, so only when needed
+
             sys.exit(
                 "The cover letter's prose check needs Node.js, which is missing where rolecrawl runs. "
-                "Install it (sudo dnf install nodejs, or sudo apt install nodejs) and check again."
+                f"Install it ({hint('node')}) and check again."
             )
     return r.stdout
 
@@ -181,6 +308,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
     _load()
     bad: list[str] = []
     early_warn: list[str] = []
+    from_html = False
     letters = files.named(folder, NAME, " - Cover letter (*).html")
     cvs = [p for p in files.named(folder, NAME, " - *.html") if "Cover letter" not in p.name]
     if not cvs:
@@ -200,15 +328,24 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         if source_html.exists() and source_html.stat().st_mtime > p.stat().st_mtime:
             bad.append(plain(label, "the HTML is newer than the PDF, so re-render it"))
         pages, text = pdf(str(p))
-        if pages != want:
+        if pages is None:
+            bad.append(plain(label, UNCOUNTED))
+        elif pages != want:
             bad.append(plain(label, "{} pages, expected {}", pages, want))
-        for ban in _cfg.get("doc_bans", []):
-            if ban.get("in", label) == label and rule_regex(ban).search(text):
-                bad.append(f"{label}: {ban['message']}")
-        fails, warns = own_rules(label, text, _cfg.get("right_to_work", ""))
-        bad += [f"{label}: {f}" for f in fails]
-        early_warn += [f"{label}: {w}" for w in warns]
-    warn = early_warn
+        where = ""
+        if text is None:  # no text from pdftotext: the HTML the PDF was printed from stands in, and the report says so
+            from_html = True
+            filled = list(render.secrets(_cfg))  # the names only: their values are dropped here, never used
+            text, where = html_text(source_html, filled), " (in the HTML)"  # each PDF here was found by its HTML
+        fails = [
+            ban["message"]
+            for ban in _cfg.get("doc_bans", [])
+            if ban.get("in", label) == label and rule_regex(ban).search(text)
+        ]
+        own_fails, warns = own_rules(label, text, _cfg.get("right_to_work", ""))
+        bad += [f"{label}: {f}{where}" for f in fails + own_fails]
+        early_warn += [f"{label}: {w}{where}" for w in warns]
+    warn = ([from_html_warning()] if from_html else []) + early_warn
     # Claims: numbers, tools and rules checked against Profile/Evidence.md (see verify_claims.py).
     for name, (fails, warns) in check_folder(folder).items():
         label = "Cover letter" if "Cover letter" in name else "CV"

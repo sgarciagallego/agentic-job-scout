@@ -115,6 +115,20 @@ DIFFERENCES = (
         "Left stopped: run `rolecrawl watch` yourself",
     ),
     Difference(
+        "browser",
+        "Where the browser that prints PDFs is looked for",
+        "`CHROME_PATH`, then `PATH`, then Playwright's copy",
+        "`CHROME_PATH`, then `PATH`, then Chrome, Chromium or Edge in `/Applications`, then Playwright's copy",
+        "`CHROME_PATH`, then Chrome, Chromium or Edge where their installers put them, then Playwright's copy",
+    ),
+    Difference(
+        "pdf_text",
+        "The text `check` reads from a PDF",
+        "`pdftotext` (`poppler-utils`), else the HTML",
+        "`pdftotext` (`brew install poppler`), else the HTML",
+        "`pdftotext` (poppler from conda-forge or Scoop), else the HTML",
+    ),
+    Difference(
         "tested",
         "How it is tested",
         "In CI on every change, and in daily use",

@@ -757,17 +757,19 @@ class SourceHealth(unittest.TestCase):
             "wwr:devops-sysadmin": {"count": 0, "ok": False},
             "wwr:back-end-programming": {"count": 3, "ok": True},
             "remotive:None": {"count": 0, "ok": False},
+            **{f"himalayas:('term {n}', 1)": {"count": 0, "ok": False} for n in range(30)},
             "greenhouse:acme": {"count": 0, "ok": False},
             "careers:https://acme.test/jobs": {"count": 0, "ok": False},
         }
         last = {"remotive:None": {"count": 9, "ok": True}}
         with mock.patch.object(run, "load_state", return_value=last), mock.patch.object(run, "save_state"):
             found = run.source_health(health)
-        self.assertEqual(found["feeds_down"], ["remotive:None", "wwr:devops-sysadmin"])
+        self.assertEqual({n.split(":")[0] for n in found["feeds_down"]}, {"himalayas", "remotive", "wwr"})
         self.assertEqual(found["went_empty"], [])  # said once, as no answer
         lines = publish.source_lines(found)
-        self.assertIn("- wwr:devops-sysadmin", lines)
-        self.assertIn("- remotive", lines)
+        self.assertIn("- wwr: 1 of 2 (devops-sysadmin)", lines)
+        self.assertIn("- remotive: 1 of 1", lines)
+        self.assertIn("- himalayas: 30 of 30", lines)
         self.assertIn("**These job feeds gave no answer today** (they are tried again in a later run):", lines)
         with mock.patch.object(publish, "desktop") as told:
             publish.notify([], {"health": found})

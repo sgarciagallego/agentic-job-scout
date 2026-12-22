@@ -511,7 +511,11 @@ def source_lines(h: dict[str, Any]) -> list[str]:
         lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
     if h.get("feeds_down"):
         lines += ["**These job feeds gave no answer today** (they are tried again in a later run):", ""]
-        lines += [f"- {n.removesuffix(':None')}" for n in h["feeds_down"][:20]] + [""]
+        for kind in sorted({n.split(":")[0] for n in h["feeds_down"]}):
+            down = [n.partition(":")[2] for n in h["feeds_down"] if n.split(":")[0] == kind]
+            which = f" ({', '.join(down)})" if len(down) <= 4 and down != ["None"] else ""
+            lines.append(f"- {kind}: {len(down)} of {h['by_kind'][kind][0]}{which}")
+        lines.append("")
     if h["down"]:
         lines += [
             f"{len(h['down'])} of {h['boards']} company job boards gave no answer (moved, renamed or down). They're kept and retried.",

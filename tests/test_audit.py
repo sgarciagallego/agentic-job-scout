@@ -267,6 +267,17 @@ class RepositoryAudit(unittest.TestCase):
         self.assertIn("`disabled_inactivity`", found["workflow:.github/workflows/ci.yml"])
         self.assertIn("gh workflow enable 7", found["workflow:.github/workflows/ci.yml"])
 
+    def test_a_deleted_workflow_whose_runs_remain_gives_no_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/actions/workflows"]["workflows"][0]["state"] = "deleted"
+        self.assertEqual(findings(answers), {})
+
+    def test_private_reporting_refused_with_the_token_is_read_without_it(self) -> None:
+        answers = clean()
+        answers[f"{R}/private-vulnerability-reporting"] = audit.RefusedError("403")
+        answers[f"{audit.API}{R}/private-vulnerability-reporting"] = {"enabled": False}
+        self.assertEqual(list(findings(answers)), ["private-reporting"])
+
     def test_a_failed_scheduled_run_is_a_finding_that_links_it(self) -> None:
         answers = clean()
         answers[f"{R}/actions/workflows/codeql.yml/runs"] = {
@@ -347,6 +358,17 @@ class RepositoryAudit(unittest.TestCase):
         answers = clean()
         next(c for c in answers[f"{audit.SCORECARD_API}/{REPO}"]["checks"] if c["name"] == "SAST")["score"] = -1
         self.assertEqual(findings(answers), {})
+
+    def test_a_floored_check_scorecard_stops_reporting_is_a_finding(self) -> None:
+        answers = clean()
+        answers[f"{audit.SCORECARD_API}/{REPO}"]["checks"].pop()
+        self.assertEqual(list(findings(answers)), ["scorecard-missing:Vulnerabilities"])
+
+    def test_a_scorecard_answer_with_no_checks_could_not_run(self) -> None:
+        answers = clean()
+        answers[f"{audit.SCORECARD_API}/{REPO}"] = {"checks": []}
+        with self.assertRaises(audit.AuditError):
+            findings(answers)
 
     def test_a_scorecard_check_with_no_floor_is_a_finding(self) -> None:
         answers = clean()
@@ -490,7 +512,8 @@ class RollingIssue(unittest.TestCase):
     def test_a_ticked_box_changes_nothing(self) -> None:
         gh = FakeGitHub()
         self.report(gh, [finding("a")])
-        gh.issues[0]["body"] = gh.issues[0]["body"].replace("- [ ]", "- [x]")
+        # As the browser saves it: ticked, with CRLF line endings.
+        gh.issues[0]["body"] = gh.issues[0]["body"].replace("- [ ]", "- [x]").replace("\n", "\r\n")
         self.report(gh, [finding("a")])
         self.assertEqual(gh.comments, {})
         self.assertIn("- [ ] Finding a.", gh.issues[0]["body"])

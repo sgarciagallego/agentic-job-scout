@@ -27,6 +27,7 @@ findings, the issue handling and the command line stay as they are.
 from __future__ import annotations
 
 import argparse
+import http.client
 import itertools
 import json
 import os
@@ -59,7 +60,7 @@ LABEL = {"name": "audit", "color": "5319e7", "description": "Found by a schedule
 BOT = "github-actions[bot]"  # who opens the issues when the workflow runs
 MAX_SHOWN = 150  # an issue body holds 65,536 characters; past this, keys are kept but not shown
 MAX_TEXT = 120  # characters of one untrusted value
-KEY_LINE = re.compile(r"<!-- key: ([^\s<>]+) -->$", re.MULTILINE)
+KEY_LINE = re.compile(r"<!-- key: ([^\s<>]+) -->\r?$", re.MULTILINE)  # an edit in the browser saves CRLF
 
 # The repository audit's rules (section 3 of the note). Each is a rule, not an ignore list: changing
 # one is an Ask change that records the owner's decision.
@@ -220,7 +221,7 @@ class GitHub:
                     raise RefusedError(f"{what} answered {e.code}: the token is missing or lacks a permission") from e
                 if e.code < 500 or attempt == TRIES:
                     raise AuditError(f"{what} answered {e.code} after {attempt} tries") from e
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as e:
                 if attempt == TRIES:
                     raise AuditError(f"{what} failed after {TRIES} tries: {e}") from e
             self._sleep(RETRY_SECONDS)
@@ -465,7 +466,14 @@ def check_rulesets(ctx: Context) -> list[Finding]:
 
 
 def check_private_reporting(ctx: Context) -> list[Finding]:
-    if ctx.gh.get(f"/repos/{ctx.repo}/private-vulnerability-reporting").get("enabled") is True:
+    path = f"/repos/{ctx.repo}/private-vulnerability-reporting"
+    try:
+        answer = ctx.gh.get(path)
+    except RefusedError:
+        # GitHub may refuse a token without Administration, which the job's token cannot have, where
+        # it answers a request with no token at all.
+        answer = ctx.gh.outside(f"{API}{path}")
+    if answer.get("enabled") is True:
         return []
     return [
         Finding(
@@ -479,7 +487,7 @@ def check_private_reporting(ctx: Context) -> list[Finding]:
 def check_workflows(ctx: Context) -> list[Finding]:
     found = []
     for wf in ctx.gh.get_all(f"/repos/{ctx.repo}/actions/workflows", "workflows"):
-        if wf.get("state") != "active":
+        if wf.get("state") not in ("active", "deleted"):  # a deleted file's runs stay listed
             found.append(
                 Finding(
                     key("workflow", wf.get("path", wf.get("name"))),
@@ -573,8 +581,17 @@ def check_codeql(ctx: Context) -> list[Finding]:
 
 def check_scorecard(ctx: Context) -> list[Finding]:
     result = ctx.gh.outside(f"{SCORECARD_API}/{ctx.repo}")
-    found = []
-    for check in result.get("checks", []):
+    checks = result.get("checks") if isinstance(result, dict) else None
+    if not checks:
+        raise AuditError("Scorecard's answer lists no checks")
+    found = [
+        Finding(
+            key("scorecard-missing", name),
+            f"Scorecard no longer reports {code(name)}. Remove its floor from `SCORECARD_FLOORS`.",
+        )
+        for name in sorted(SCORECARD_FLOORS.keys() - {str(c.get("name")) for c in checks})
+    ]
+    for check in checks:
         name, score = str(check.get("name")), check.get("score")
         if name not in SCORECARD_FLOORS:
             found.append(
@@ -834,7 +851,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         repo = repository_name(dict(os.environ))
         return run(args, GitHub(os.environ.get("GITHUB_TOKEN") or None), repo, datetime.now(UTC), print)
-    except (AuditError, OSError, ValueError, KeyError, TypeError) as e:
+    except (AuditError, OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException) as e:
         print(f"The {args.audit} audit could not run: {e}", file=sys.stderr)
         return 2
 

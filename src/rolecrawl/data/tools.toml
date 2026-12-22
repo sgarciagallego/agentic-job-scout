@@ -1,8 +1,32 @@
 # Technologies the claim check looks for in your CV and cover letter: each one named must be in
 # Evidence.md or your master CV. ./rolecrawl calibrate counts them as gaps too. Add any your field uses,
 # spelt as adverts spell them.
+#
+# Where a new entry can come from, so the list favours no field:
+# - The technology section of the Stack Overflow Developer Survey, https://survey.stackoverflow.co/2025/technology:
+#   what 5% or more of all respondents use.
+# - O*NET, https://www.onetcenter.org/database.html: the software it marks "In Demand" for a computer or
+#   mathematical occupation (codes starting 15) or computer hardware engineers (17-2061). This file includes
+#   information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training
+#   Administration, used under the CC BY 4.0 licence (https://creativecommons.org/licenses/by/4.0/). Names are
+#   shortened to how adverts write them.
+# Under each group, "Survey" and "O*NET" say which source each entry came from. An entry named under neither
+# was here before this rule. It stays, because taking one out would leave a claim unchecked.
+#
+# Left out, though a source has them:
+# - Names too general to match: "C", "R", "Make", "Spring", "Ninja".
+# - HTML and CSS: other entries imply them, so evidence that names React or Sass would fail for not saying so.
+# - GitHub: it labels the link in a letter's contact line. Git, GitHub Actions and GitLab are here.
+# - .NET: evidence often says C# or ASP.NET instead, and "ASP.NET" does not count as ".NET".
+# - Platforms such as iOS and Windows: a letter names them as what the employer's product runs on.
+# - A second name for an entry already here, such as "Google Cloud" for GCP or "Transact-SQL" for SQL Server.
+# - Package managers, general editors and office software.
+# In neither source at that level: SwiftUI, Jetpack Compose, JUnit, Appium, Cucumber, pytest, CMake, FreeRTOS.
+# Add the ones your field uses to your own copy.
 
 tools = [
+  # Web: frameworks and libraries
+  #   Survey: jQuery 23.4%.
   "React",
   "Next.js",
   "TypeScript",
@@ -19,10 +43,10 @@ tools = [
   "Redux",
   "Zustand",
   "MobX",
+  "jQuery",
   "GraphQL",
   "Apollo",
   "tRPC",
-  "Prisma",
   "Zod",
   "Tailwind",
   "Sass",
@@ -30,12 +54,16 @@ tools = [
   "CSS Modules",
   "styled-components",
   "Emotion",
+  "Motion",
+  "Framer Motion",
+  "GSAP",
+  "Three.js",
+  "WebGL",
+  "D3",
+  "Figma",
+  # Web: building and checking
   "Storybook",
   "Chromatic",
-  "Jest",
-  "Vitest",
-  "Cypress",
-  "Playwright",
   "Testing Library",
   "axe-core",
   "Lighthouse",
@@ -46,7 +74,7 @@ tools = [
   "pnpm",
   "Vite",
   "Webpack",
-  "Figma",
+  # Web: content, shops and hosting
   "Storyblok",
   "Prismic",
   "DatoCMS",
@@ -61,22 +89,14 @@ tools = [
   "Vercel",
   "Netlify",
   "Cloudflare",
-  "AWS",
-  "Azure",
-  "GCP",
-  "Docker",
-  "Kubernetes",
-  "Terraform",
-  "PostgreSQL",
-  "Postgres",
-  "MySQL",
-  "MongoDB",
-  "Redis",
-  "Supabase",
-  "Firebase",
-  "SQL",
+  # Back end: languages and frameworks
+  #   Survey: Flask 14.4%, FastAPI 14.8%, Spring Boot 14.7%, C# 27.8%, ASP.NET 19.7%, Blazor 7%, C++ 23.5%,
+  #   Lua 9.2%, NestJS 6.7%.
+  #   O*NET: Scala.
   "Python",
   "Django",
+  "Flask",
+  "FastAPI",
   "PHP",
   "Laravel",
   "Ruby",
@@ -84,32 +104,170 @@ tools = [
   "Go",
   "Rust",
   "Java",
+  "Spring Boot",
+  "C#",
+  "ASP.NET",
+  "Blazor",
+  "C++",
+  "Scala",
+  "Lua",
+  "Express",
+  "NestJS",
+  "Prisma",
+  # Databases and search
+  #   Survey: MariaDB 22.5%, SQLite 37.5%, SQL Server 30.1%, DynamoDB 9.8%, Firestore 5.7%, Elasticsearch
+  #   16.7%.
+  #   O*NET: Oracle Database.
+  "SQL",
+  "PostgreSQL",
+  "Postgres",
+  "MySQL",
+  "MariaDB",
+  "SQLite",
+  "SQL Server",
+  "Oracle Database",
+  "MongoDB",
+  "Redis",
+  "DynamoDB",
+  "Firestore",
+  "Elasticsearch",
+  "Algolia",
+  "Supabase",
+  "Firebase",
+  # Data and machine learning
+  #   Survey: BigQuery 6.5%, Jupyter 14.1%.
+  #   O*NET: pandas, NumPy, scikit-learn, PyTorch, TensorFlow, Hugging Face, PySpark, Hadoop, Kafka, Airflow,
+  #   Snowflake, Redshift, SageMaker, Tableau, Power BI, SAS, MATLAB, Informatica, Data Factory, SSIS, PL/SQL,
+  #   SPSS, Stata, ArcGIS, QGIS.
+  "pandas",
+  "NumPy",
+  "scikit-learn",
+  "PyTorch",
+  "TensorFlow",
+  "Hugging Face",
+  "PySpark",
+  "Hadoop",
+  "Kafka",
+  "Airflow",
+  "Snowflake",
+  "BigQuery",
+  "Redshift",
+  "SageMaker",
+  "Tableau",
+  "Power BI",
+  "SAS",
+  "MATLAB",
+  "Jupyter",
+  "Informatica",
+  "Data Factory",
+  "SSIS",
+  "PL/SQL",
+  "SPSS",
+  "Stata",
+  "ArcGIS",
+  "QGIS",
+  # Mobile and desktop
+  #   Survey: Dart 5.9%, Android Studio 15%, Xcode 10%.
   "Kotlin",
   "Swift",
   "React Native",
   "Flutter",
-  "Express",
-  "Motion",
-  "Framer Motion",
-  "GSAP",
-  "Three.js",
-  "WebGL",
-  "D3",
-  "Amplitude",
-  "Optimizely",
-  "LaunchDarkly",
-  "Segment",
-  "Google Analytics",
-  "Algolia",
-  "Stripe",
+  "Dart",
+  "Android Studio",
+  "Xcode",
+  # Embedded and hardware
+  #   Survey: Assembly 7.1%.
+  #   O*NET: Verilog, SystemVerilog, VHDL.
+  "Assembly",
+  "Verilog",
+  "SystemVerilog",
+  "VHDL",
+  # Games
+  #   O*NET: Unity, Unreal Engine.
+  "Unity",
+  "Unreal Engine",
+  # Cloud, operations and delivery
+  #   Survey: Heroku 5.4%, DigitalOcean 10.7%, Ansible 11.7%, Podman 11.1%, Bash 48.7%, PowerShell 23.2%,
+  #   Maven 16.4%, Gradle 14.4%, Prometheus 11.8%.
+  #   O*NET: CloudFormation, Linux, Git, GitLab, Jenkins, Grafana, Splunk.
+  "AWS",
+  "Azure",
+  "GCP",
+  "Heroku",
+  "DigitalOcean",
+  "CloudFormation",
+  "Terraform",
+  "Ansible",
+  "Docker",
+  "Podman",
+  "Kubernetes",
+  "Linux",
+  "Bash",
+  "PowerShell",
+  "Git",
+  "GitHub Actions",
+  "GitLab",
+  "Jenkins",
+  "Maven",
+  "Gradle",
+  "Prometheus",
+  "Grafana",
+  "Sentry",
+  "Datadog",
+  "Splunk",
+  # Testing
+  #   O*NET: Selenium, Postman, JMeter, TestNG, REST Assured.
+  "Jest",
+  "Vitest",
+  "Cypress",
+  "Playwright",
+  "Selenium",
+  "Postman",
+  "JMeter",
+  "TestNG",
+  "REST Assured",
+  # Security
+  #   O*NET: Active Directory, Burp Suite, Metasploit, Nessus, MITRE ATT&CK.
+  "Active Directory",
+  "Burp Suite",
+  "Metasploit",
+  "Nessus",
+  "MITRE ATT&CK",
+  # AI tools and services
   "MCP",
   "Claude Code",
   "OpenAI",
   "LangChain",
   "n8n",
+  # Products and services
+  #   O*NET: ServiceNow, Confluence.
+  "Amplitude",
+  "Optimizely",
+  "LaunchDarkly",
+  "Segment",
+  "Google Analytics",
+  "Stripe",
   "Zapier",
-  "Sentry",
-  "Datadog",
-  "GitHub Actions",
+  "ServiceNow",
   "Jira",
+  "Confluence",
+]
+
+# The entries above that also open an ordinary sentence, such as "Swift replies matter". In a cover letter,
+# the check asks you to reread such a sentence rather than failing the draft. It still fails when the advert
+# names the tool, or the sentence says "I", "me", "my", "we", "us" or "our". On a CV it always fails.
+also_words = [
+  "Assembly",
+  "Emotion",
+  "Express",
+  "Go",
+  "Less",
+  "Motion",
+  "Payload",
+  "Prettier",
+  "Rust",
+  "Sanity",
+  "Segment",
+  "Swift",
+  "Unity",
 ]

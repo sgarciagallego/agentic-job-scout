@@ -321,6 +321,43 @@ class Settings(unittest.TestCase):
         self.assertNotIn("fx_to_gbp", new)
         self.assertFalse(settings.OLD & set(new))
         self.assertTrue(notes)
+        # Nothing the file never had is made up for you: init asks for it, or its default applies.
+        self.assertFalse({"search_terms", "boost_keywords", "field", "outside_field"} & set(new))
+
+    def test_an_old_file_with_one_folder_name_of_a_pair_ends_with_none_of_them(self) -> None:
+        for old, kept, said in (
+            ({"runs_folder": "Work/Jobs/Runs"}, {"tracker_folder": "Work/Jobs"}, "tracker_folder ('Work/Jobs'"),
+            ({"runs_folder": "Diary"}, {}, "run notes now go in"),
+            ({"runs_folder": "Old/Runs", "tracker_folder": "Jobs"}, {"tracker_folder": "Jobs"}, "'Jobs/Runs'"),
+            ({"applications_folder": "~/Letters"}, {"documents_dir": "~/Letters"}, "documents_dir ('~/Letters')"),
+            ({"applications_folder": "Letters"}, {}, "set documents_dir"),
+            ({"applications_folder": "Letters", "documents_dir": "~/D"}, {"documents_dir": "~/D"}, "documents_dir"),
+        ):
+            with self.subTest(old):
+                new, notes = settings.upgrade(old)
+                self.assertEqual(new, kept)
+                self.assertIn(said, notes[0])
+
+    def test_an_old_folder_name_that_is_not_text_stops_and_says_what_to_do(self) -> None:
+        for name in ("roles_folder", "runs_folder", "career_dir", "applications_folder"):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(settings.ConfigError, f"{name} in your config must be text"),
+            ):
+                settings.upgrade({name: 3})
+
+    def test_only_titles_in_plain_words_are_offered_as_searches(self) -> None:
+        for titles, plain in (
+            (["Data engineer", "re:data (scientist|analyst)", "QA engineer"], ["Data engineer", "QA engineer"]),
+            (["re:ios developer|android developer"], ["ios developer", "android developer"]),
+            (["re:back[- ]?end", "architect*", "SRE or platform engineer"], []),
+            (["[A job title you want, such as: software engineer]"], []),
+            ("C++ developer", ["C++ developer"]),
+            (None, []),
+            (5, []),
+        ):
+            with self.subTest(titles):
+                self.assertEqual(settings.plain_titles(titles), plain)
 
 
 class SettingPlacement(unittest.TestCase):

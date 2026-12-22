@@ -806,56 +806,10 @@ def schema() -> dict[str, Any]:
 
 # ---------- upgrading an older config ----------
 
-# What the code used to hard-wire, so an upgraded config searches exactly as before.
-LEGACY_SEARCH_TERMS = [
-    "frontend engineer",
-    "front end developer",
-    "frontend developer",
-    "react developer",
-    "web developer",
-    "web engineer",
-    "next.js",
-    "typescript react",
-    "ui engineer",
-    "product engineer frontend",
-]
-LEGACY_BOOST = [
-    "re:next\\.?js",
-    "re:headless|storyblok|prismic|contentful|datocms|\\bcms\\b",
-    "re:accessib|wcag",
-    "re:design system|design tokens|component librar",
-    "re:storybook",
-    "re:\\bseo\\b|core web vitals|lighthouse|structured data|redirects",
-    "re:typescript",
-    "re:tailwind",
-    "re:marketing (web)?site|website|landing page",
-]
-LEGACY_OUTSIDE = ["native mobile", "backend services", "data engineering", "DevOps", "machine learning"]
 
-
-def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """An older config in today's form, and a line for each change made.
-
-    Regular expressions are kept exactly, as `re:` entries, so nothing searches differently.
-    """
-    c = dict(old)
-    notes = []
-
-    def regex_list(v: Any) -> list[str]:
-        return [f"re:{v}"] if isinstance(v, str) and v else list(v or [])
-
-    for was, now in RENAMED.items():
-        if was in c:
-            v = c.pop(was)
-            c[now] = regex_list(v) if now != "salary_floor" else v
-            notes.append(f"{was} is now {now}")
-    for k in ("title_exclude", "core_title_exclude", "advert_must_mention"):
-        if isinstance(c.get(k), str):
-            c[k] = regex_list(c[k])
-            notes.append(f"{k} is now a word list (your pattern is kept as a re: entry)")
-    if "fx_to_gbp" in c:
-        c.pop("fx_to_gbp")
-        notes.append("fx_to_gbp is replaced by built-in rates (override them with fx_to_usd)")
+def tracker_from_old_names(c: dict[str, Any]) -> list[str]:
+    """roles_folder and runs_folder, together or alone, as tracker_folder."""
+    notes: list[str] = []
     if "roles_folder" in c:
         roles = vault_folder(c.pop("roles_folder"))
         runs = vault_folder(c.pop("runs_folder", ""))
@@ -872,6 +826,21 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         notes.append(f"roles_folder and runs_folder are now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")
         if runs and runs.rsplit("/", 1)[0] != parent:
             notes.append(f"runs_folder was {runs!r}: run notes now go in '{parent}/Runs'")
+    if "runs_folder" in c:  # on its own: nothing says where the roles are, but Runs/ always sat beside them
+        runs = vault_folder(c.pop("runs_folder"))
+        parent, _, last = runs.rpartition("/")
+        if last == "Runs" and "tracker_folder" not in c:
+            c["tracker_folder"] = parent
+            notes.append(f"runs_folder is now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")
+        else:
+            tracker = c.get("tracker_folder", SETTINGS["tracker_folder"].default)
+            notes.append(f"runs_folder was {runs!r}: run notes now go in '{tracker}/Runs' (tracker_folder)")
+    return notes
+
+
+def documents_from_old_names(c: dict[str, Any]) -> list[str]:
+    """career_dir and applications_folder, together or alone, as documents_dir."""
+    notes: list[str] = []
     if "career_dir" in c:
         career = c.pop("career_dir").rstrip("/")
         apps = c.pop("applications_folder", "Applications")
@@ -880,16 +849,71 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         if mcv and not absolute_text(mcv):
             c["master_cv"] = f"{career}/{mcv}"
         notes.append(f"career_dir and applications_folder are now documents_dir ('{c['documents_dir']}')")
-    for k, v, why in (
-        ("search_terms", LEGACY_SEARCH_TERMS, "the searches the code used to make"),
-        ("boost_keywords", LEGACY_BOOST, "the ranking words the code used to have"),
-        ("field", "frontend web work", "the field the review prompt used to assume"),
-        ("outside_field", LEGACY_OUTSIDE, "the disciplines the review prompt used to name"),
-    ):
-        if k not in c:
-            c[k] = v
-            notes.append(f"added {k}: {why}")
+    if "applications_folder" in c:  # on its own
+        apps = c.pop("applications_folder")
+        if "documents_dir" not in c and absolute_text(apps):
+            c["documents_dir"] = apps
+            notes.append(f"applications_folder is now documents_dir ('{apps}')")
+        elif "documents_dir" in c:
+            notes.append("applications_folder is gone: documents_dir already says where documents go")
+        else:
+            notes.append(
+                f"applications_folder was {apps!r}, inside a career_dir the file never names: to keep documents "
+                "there, set documents_dir to its full path. Without it they go in each role's folder"
+            )
+    return notes
+
+
+def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """An older config in today's form, and a line for each change made.
+
+    Regular expressions are kept exactly, as `re:` entries, so your filters match what they did. A setting the
+    old file never had stays unset: init asks for it, or its default applies.
+    """
+    c = dict(old)
+    notes = []
+    for k in ("roles_folder", "runs_folder", "career_dir", "applications_folder"):
+        if not isinstance(c.get(k, ""), str):
+            raise ConfigError(
+                f"{k} in your config must be text in quotes. Correct it, then run {files.program()} init again."
+            )
+
+    def regex_list(v: Any) -> Any:
+        return [f"re:{v}"] if isinstance(v, str) and v else (v or [])
+
+    for was, now in RENAMED.items():
+        if was in c:
+            v = c.pop(was)
+            c[now] = regex_list(v) if now != "salary_floor" else v
+            notes.append(f"{was} is now {now}")
+    for k in ("title_exclude", "core_title_exclude", "advert_must_mention"):
+        if isinstance(c.get(k), str):
+            c[k] = regex_list(c[k])
+            notes.append(f"{k} is now a word list (your pattern is kept as a re: entry)")
+    if "fx_to_gbp" in c:
+        c.pop("fx_to_gbp")
+        notes.append("fx_to_gbp is replaced by built-in rates (override them with fx_to_usd)")
+    notes += tracker_from_old_names(c) + documents_from_old_names(c)
     return c, notes
+
+
+def plain_titles(job_titles: Any) -> list[str]:
+    """The job titles that are plain words, so a job site can be asked for them as they are.
+
+    A `re:` entry that is only words with | between them counts as those words. Any other pattern, a * or an
+    " or " is left out: a job site would search for the signs themselves.
+    """
+    if isinstance(job_titles, str):
+        job_titles = [job_titles]
+    out: list[str] = []
+    for entry in job_titles if isinstance(job_titles, list) else []:  # anything else is a mistake problems() names
+        text = str(entry).strip()
+        if text.lower().startswith("re:"):
+            words = text[3:].split("|") if re.fullmatch(r"[\w |-]+", text[3:]) else []
+        else:
+            words = [text] if re.fullmatch(r"[\w .+#/&-]+", text) and not re.search(r"\sor\s", text, re.I) else []
+        out += [w.strip() for w in words if w.strip()]
+    return list(dict.fromkeys(out))
 
 
 def order(c: dict[str, Any]) -> dict[str, Any]:

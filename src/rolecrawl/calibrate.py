@@ -32,9 +32,10 @@ from typing import Any
 from . import files, names, settings, ui
 from .common import REVIEWS, Config, config, config_path, today
 from .publish import BY_HAND, tracked_roles
-from .verify_claims import TOOLS
+from .verify_claims import TOOLS, as_written
 
-# data/gap-labels.toml: what else counts as a gap, as word lists, and tools counted as one.
+# data/gap-labels.toml: what else counts as a gap in any field, as word lists, and tools counted as one.
+# What counts in yours alone comes from your outside_field.
 _LABELS = files.reference("gap-labels")
 GAP_LABELS = {label: settings.matcher(words) for label, words in _LABELS["gaps"].items()}
 SAME_TOOL: dict[str, str] = _LABELS["same_tool"]
@@ -118,17 +119,19 @@ def report(cfg: Config) -> str:
 
     # 4. blockers, and 5. your own picks, from the verdicts
     verdicts = [j for f in sorted(REVIEWS.glob("*_reviewed.json")) for j in json.loads(f.read_text(encoding="utf-8"))]
-    lines += blockers([j for j in verdicts if not j.get("by_hand")])
+    lines += blockers([j for j in verdicts if not j.get("by_hand")], cfg["outside_field"])
     lines += added_by_hand(notes, [j for j in verdicts if j.get("by_hand")])
     lines += ["", *where_to_change_it(cfg)]
     return "\n".join(lines)
 
 
-def blockers(verdicts: list[dict[str, Any]]) -> list[str]:
+def blockers(verdicts: list[dict[str, Any]], outside_field: list[str]) -> list[str]:
     """The section on what keeps ruling roles out: the gaps Claude names most across the adverts it excluded.
 
+    A gap is a tool in tools.toml, a label in gap-labels.toml or a discipline in your `outside_field`.
     Roles you added by hand are left out by the caller, so your own picks never count as Claude's exclusions.
     """
+    labels = {d: settings.matcher([d]) for d in outside_field if d.strip()} | GAP_LABELS
     gaps: collections.Counter[str] = collections.Counter()
     excluded = 0
     for j in verdicts:
@@ -137,10 +140,10 @@ def blockers(verdicts: list[dict[str, Any]]) -> list[str]:
             continue
         excluded += 1
         g = v.get("gaps", "") + " " + v.get("reason", "")
-        found = {tool for tool in TOOLS if re.search(r"(?<![\w.])" + re.escape(tool) + r"(?![\w])", g)}
+        found = {tool for tool in TOOLS if re.search(rf"(?<![\w.]){as_written(tool)}(?!\w)", g)}
         found -= {a for a in found for b in found if a != b and b.startswith(a + " ")}  # "React" inside "React Native"
         found = {SAME_TOOL.get(t, t) for t in found}
-        found |= {label for label, pattern in GAP_LABELS.items() if pattern.search(g)}
+        found |= {label for label, pattern in labels.items() if pattern.search(g)}
         gaps.update(found)
     lines = [
         "## What keeps ruling roles out?",

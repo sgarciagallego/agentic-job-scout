@@ -53,6 +53,11 @@ SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see doc
 
 
 COMMAS = "Separate several with commas."
+STRENGTHS_HINT = (
+    "Three to six things you can show proof of, such as designing APIs, data pipelines in Python or test automation. "
+    + COMMAS
+)
+SEARCH_HINT = "What job feeds and search sites search for, in plain words. " + COMMAS
 
 # How to install each program rolecrawl can use, by system (decision 0012, section 6). Every message that
 # says how to install one reads it from here, through hint().
@@ -89,6 +94,13 @@ def ask(question: str, default: str, use_defaults: bool, note: str = "", hint: s
     if use_defaults:
         return default
     return ui.ask(question, default, note, hint)
+
+
+def ask_until_answered(question: str, default: str, hint: str) -> str:
+    """Your answer to a question with no safe default: an empty one is asked again."""
+    while not (answer := ask(question, default, False, hint=hint).strip(" ,")):
+        ui.warn("This one needs an answer.")
+    return answer
 
 
 def ask_list(question: str, default: str, use_defaults: bool, hint: str = "") -> list[str]:
@@ -467,12 +479,8 @@ def new_config(d: bool) -> dict[str, Any]:
     ui.heading("What you're looking for")
     titles = ask("Which job titles are you looking for?", "software engineer, software developer", d, hint=COMMAS)
     field = ask("What's your field?", "software engineering", d, hint="In a few words.")
-    strengths = ask(
-        "What are you best at?",
-        "building and testing web applications, TypeScript",
-        d,
-        hint="Three to six things you can show proof of. " + COMMAS,
-    )
+    # No default to press Enter on: it would be saved as your strength. With --defaults, the titles stand in.
+    strengths = titles if d else ask_until_answered("What are you best at?", "", STRENGTHS_HINT)
     first_title = titles.split(",")[0].strip()
     candidate = ask(
         "How would you sum yourself up in one line?",
@@ -604,6 +612,18 @@ def show_settings(raw: dict[str, Any], path: Path) -> None:
         )
 
 
+def missing_searches(raw: dict[str, Any], d: bool) -> dict[str, Any]:
+    """`search_terms` for a file that has none, offering the job titles that are plain words.
+
+    With --defaults and no such title it stays unset, and the check that follows stops and names it.
+    """
+    if raw.get("search_terms"):
+        return {}
+    titles = ", ".join(settings.plain_titles(raw.get("job_titles")))
+    terms = titles if d else ask_until_answered("What should job sites be asked for?", titles, SEARCH_HINT)
+    return {"search_terms": _words(terms)} if terms else {}
+
+
 def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[str, Any], bool]:
     """A config checked and completed: (the config, the settings changed, whether to rewrite it whole)."""
     changes: dict[str, Any] = {}
@@ -615,14 +635,14 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
         for n in notes:
             ui.item(n)
         ui.say(
-            "Your filters work exactly as before. Job sites are now asked for search_terms, set to the searches "
-            "the code made before; Workday sites are searched with the first four of those instead of single words."
+            "Your filters keep the patterns you wrote. A setting the file never had is asked for, or takes its default."
         )
         if not yes("Update the setting names?", d, default=True):
             sys.exit(
                 f"Left as it is. The pipeline needs the new names, so run {files.program()} init again when you're ready."
             )
         raw, whole = new, True
+    changes |= missing_searches(raw, d)
     current = raw.get("master_cv") or ""
     master = str(Path(current).expanduser()) if current else ""
     if not master or not Path(master).is_file():

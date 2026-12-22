@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import changes, common, files, migrate, roles, settings, ui
+from rolecrawl import changes, common, files, init, migrate, roles, settings, ui
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing, posix_only
 
@@ -121,6 +121,99 @@ class SetupRerun(unittest.TestCase):
         self.assertIn("salary_floor", text)
         self.assertNotIn("candidate", text)  # not in the file, so not listed as set
         self.assertIn(f"{len(settings.SETTINGS) - 2} more are still unset, so they use their defaults", text)
+
+
+class AnOldSettingsFile(unittest.TestCase):
+    """A file from before version 1 ends with every required setting, or a stop that names what to add."""
+
+    OLD: ClassVar[dict[str, Any]] = {
+        "applicant_name": "Sam Lee",
+        "candidate": "a data engineer in Cork",
+        "title_include": "data engineer|analytics engineer",
+        "title_exclude": "junior|\\blead\\b",
+        "salary_floor_gbp": 50000,
+        "strengths": ["pipelines in Python"],
+        "roles_folder": "Jobs/Roles",
+        "runs_folder": "Jobs/Runs",
+        "career_dir": "~/Career",
+        "vault": "~/Notes",
+        "evidence_file": "~/Career/Evidence.md",
+    }
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = self.root / "config.toml"
+
+    def run_setup(self, old: dict[str, Any], d: bool, answers: dict[str, str] | None = None) -> str:
+        """init's settings step on this file, answering `answers` and taking the default elsewhere: what it said."""
+        self.path.write_text("".join(f"{k} = {files.toml_value(v)}\n" for k, v in old.items()), encoding="utf-8")
+        self.before = self.path.read_bytes()
+        self.asked: list[tuple[str, str]] = []
+
+        def answer(question: str, default: str = "", *_: Any, **__: Any) -> str:
+            self.asked.append((question, default))
+            return (answers or {}).get(question, default)
+
+        said = io.StringIO()
+        with (
+            mock.patch("rolecrawl.common.config_path", return_value=self.path),
+            mock.patch("rolecrawl.ui.ask", side_effect=answer),
+            mock.patch("rolecrawl.ui.confirm", side_effect=lambda _question, default=False: default),
+            contextlib.redirect_stderr(said),
+        ):
+            try:
+                init.settings_file(d)
+            except SystemExit as e:
+                said.write(f"\nexit {e.code}")
+        return said.getvalue()
+
+    def assert_original_kept(self) -> None:
+        self.assertEqual([p.read_bytes() for p in self.root.glob("config.toml.*.bak")], [self.before])
+
+    def test_the_searches_offered_are_your_own_titles_and_enter_takes_them(self) -> None:
+        said = self.run_setup(self.OLD, False)
+        self.assertNotIn("exit", said)
+        self.assertIn(("What should job sites be asked for?", "data engineer, analytics engineer"), self.asked)
+        now = files.read_toml(self.path)
+        self.assertEqual(settings.problems(now), [])
+        self.assertEqual(now["search_terms"], ["data engineer", "analytics engineer"])
+        self.assertEqual(now["job_titles"], ["re:data engineer|analytics engineer"])
+        self.assertEqual((now.get("boost_keywords", []), now.get("outside_field", [])), ([], []))
+        self.assert_original_kept()
+
+    def test_with_defaults_the_searches_are_your_own_titles(self) -> None:
+        said = self.run_setup(self.OLD, True)
+        self.assertNotIn("exit", said)
+        self.assertEqual(self.asked, [])
+        now = files.read_toml(self.path)
+        self.assertEqual(settings.problems(now), [])
+        self.assertEqual(now["search_terms"], ["data engineer", "analytics engineer"])
+        self.assert_original_kept()
+
+    def test_with_defaults_and_only_a_pattern_it_stops_and_names_the_setting(self) -> None:
+        said = self.run_setup(self.OLD | {"title_include": "data[- ]?engineer"}, True)
+        self.assertIn("search_terms: missing (what job feeds and search sites are asked for)", said)
+        self.assertTrue(said.endswith("exit 1"), said)
+        self.assertNotIn("search_terms", files.read_toml(self.path))
+        self.assert_original_kept()
+
+    def test_every_other_missing_setting_is_named_too(self) -> None:
+        old = {k: v for k, v in self.OLD.items() if k not in {"candidate", "strengths"}}
+        said = self.run_setup(old, True)
+        for name in ("candidate", "strengths"):
+            self.assertIn(f"{name}: missing", said)
+        self.assertTrue(said.endswith("exit 1"), said)
+        self.assert_original_kept()
+
+    def test_a_pattern_offers_nothing_and_the_question_is_asked_until_it_is_answered(self) -> None:
+        question = "What should job sites be asked for?"
+        replies = iter(["", " , ", "data engineer"])
+        with mock.patch("rolecrawl.ui.ask", side_effect=lambda *_: next(replies)), mock.patch("builtins.print"):
+            self.assertEqual(init.ask_until_answered(question, "", ""), "data engineer")
+        said = self.run_setup(self.OLD | {"title_include": "data[- ]?engineer"}, False, {question: "data engineer"})
+        self.assertNotIn("exit", said)
+        self.assertIn((question, ""), self.asked)
+        self.assertEqual(files.read_toml(self.path)["search_terms"], ["data engineer"])
 
 
 class Setup(unittest.TestCase):
@@ -349,6 +442,24 @@ class Setup(unittest.TestCase):
             raw, changes, _ = init.existing_config(good | {"master_cv": "/not/mounted/CV.html"}, True)
         self.assertEqual(raw["master_cv"], "/not/mounted/CV.html")
         self.assertNotIn("master_cv", changes)
+
+    def test_no_strength_is_offered_and_with_defaults_your_titles_stand_in(self) -> None:
+        asked: dict[str, str] = {}
+
+        def answer(question: str, default: str = "", *_: Any, **__: Any) -> str:
+            asked[question] = default
+            return default or ("test automation, " if question == "What are you best at?" else "")
+
+        with mock.patch("builtins.print"):
+            self.assertEqual(init.new_config(True)["strengths"], ["software engineer", "software developer"])
+            with (
+                mock.patch("rolecrawl.ui.ask", side_effect=answer),
+                mock.patch("rolecrawl.ui.confirm", return_value=False),
+            ):
+                cfg = init.new_config(False)
+        self.assertEqual(asked["What are you best at?"], "")
+        self.assertEqual(cfg["strengths"], ["test automation"])
+        self.assertEqual(settings.problems(cfg), [])
 
     def test_a_new_setup_asks_for_the_calls_a_day_and_enter_keeps_400(self) -> None:
         from rolecrawl import init

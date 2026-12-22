@@ -55,7 +55,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | Command | What it does |
 |---|---|
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
-| `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. For a machine with no terminal |
+| `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. `strengths` has none, so your job titles stand in until you change it. So does a missing `search_terms`, or setup stops and names it. For a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |

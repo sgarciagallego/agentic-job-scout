@@ -17,7 +17,9 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
    you haven't used something ("new to", "haven't", "not yet") are skipped, because naming a
-   gap honestly is fine.
+   gap honestly is fine. So are a letter's greeting and the employer's own name. In a letter,
+   a name that opens a sentence as an ordinary word could ("Swift replies matter") is a warning,
+   unless the advert names the tool or the sentence says "I", "my", "we" or "our".
 3. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
    you must never use, and so on).
 
@@ -76,7 +78,10 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-TOOLS: list[str] = files.reference("tools")["tools"]  # data/tools.toml
+_LIST = files.reference("tools")  # data/tools.toml
+TOOLS: list[str] = _LIST["tools"]
+# Those that are ordinary words too. Your own copy of the file may be older and have no such list.
+ALSO_WORDS: frozenset[str] = frozenset(_LIST.get("also_words", []))
 NEGATED = re.compile(
     r"haven't|have not|hasn't|not yet|new to|never|no experience|don't have|didn't|learning|"
     r"would be new|gap|unfamiliar|not used|isn't something",
@@ -99,6 +104,13 @@ SIZE = {"k": 1000, "m": 1000_000, "bn": 1000_000_000}
 # A letter's sentence about you, in the words decision 0010 gives: "I" (with "I'm", "I've"...), "me", "my", "mine",
 # "myself". Case matters for "I", so the "i" of "i.e." isn't it. A CV needs none: every line of it is about you.
 FIRST_PERSON = re.compile(r"\bI\b|\b(?i:me|my|mine|myself)\b")
+# The same with "we" and "our", which name a tool as yours as much as "I" does. "US" is the country.
+SPEAKER = re.compile(rf"{FIRST_PERSON.pattern}|\b(?:(?i:we|our|ours|ourselves)|[Uu]s)\b")
+# A greeting and nothing more: up to five words, with no comma or full stop before the end.
+GREETING = re.compile(r"(?:Dear|Hello|Hi)(?: (?:Mr|Mrs|Ms|Dr|Prof)\.)?(?: [^\s,.!?:]+){1,5}\s?[,:!]?$")
+
+
+NOT_A_TITLE = "".join(rf"(?<!\b{t}\.)" for t in ("Mr", "Mrs", "Ms", "Dr", "Prof"))  # "Ms. Lee" is no sentence end
 
 
 def text_of(path: Path) -> list[str]:
@@ -112,7 +124,7 @@ def text_of(path: Path) -> list[str]:
     for raw in t.splitlines():
         line = re.sub(r"\s+", " ", raw).strip()
         if line:
-            out += [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", line) if s.strip()]
+            out += [s.strip() for s in re.split(rf"{NOT_A_TITLE}(?<=[.!?])\s+(?=[A-Z])", line) if s.strip()]
     return out
 
 
@@ -196,14 +208,56 @@ def number_problems(s: str, own: set[str], known: set[str], about_you: bool) -> 
     return fails, warns
 
 
+def as_written(name: str) -> str:
+    """A tool's name as a pattern: with a capital where a line starts ("Pandas") or a version after it ("C++17").
+
+    Otherwise as it is spelt in the list: "remix" and "express" in prose are not tools.
+    """
+    first = f"[{name[0].upper()}{name[0]}]" if name[0].islower() else re.escape(name[0])
+    return rf"{first}{re.escape(name[1:])}\d*"
+
+
 def tool_re(name: str) -> re.Pattern[str]:
-    # Case-sensitive: tool names have fixed capitals, and "remix" or "express" in prose aren't tools.
     return re.compile(
-        r"(?<![\w.-])"
-        + re.escape(name)
-        + r"(?![\w-])"
-        + ("" if name != "Go" else r"(?!\s+(?:live|deep|to|through|beyond))")
+        rf"(?<![\w.-]){as_written(name)}(?![\w-])" + ("" if name != "Go" else r"(?!\s+(?:live|deep|to|through|beyond))")
     )
+
+
+def may_be_a_word(name: str, s: str) -> bool:
+    """Whether this tool's name in `s` could be an ordinary word, as in "Swift replies matter".
+
+    Only for the names in ALSO_WORDS, and only as the first word of a sentence, where the capital says nothing.
+    check_file asks only about a letter's sentence that is not about you, for a tool the advert never names.
+    """
+    return (
+        name in ALSO_WORDS
+        and len(tool_re(name).findall(s)) == 1
+        and re.match(rf"\W*{re.escape(name)}\s+[a-z]", s) is not None
+    )
+
+
+def tool_problems(s: str, supported: str, advert: str, employer: str, cv: bool) -> tuple[list[str], list[str]]:
+    """Failures and warnings for the tools a sentence names and your evidence does not.
+
+    A letter's greeting is left out, since a surname can be a tool's name ("Dear Ms Jenkins,"). So is the
+    employer's own name where the sentence uses it: at Grafana Labs, "I ran Grafana" is still a claim.
+    """
+    if NEGATED.search(s) or (not cv and GREETING.match(s) and not SPEAKER.search(s)):
+        return [], []
+    fails, warns = [], []
+    rest = re.sub(rf"(?<!\w){re.escape(employer)}(?!\w)", " ", s) if employer else s
+    for tool in TOOLS:
+        if tool.lower() == employer.lower():
+            continue  # the employer's own name in its own application
+        if not tool_re(tool).search(rest) or tool_re(tool).search(supported):
+            continue
+        if tool_re(tool).search(advert):
+            fails.append(f'names {tool}, which your evidence never mentions (it is in the advert): "{s[:110]}"')
+        elif not cv and not SPEAKER.search(s) and may_be_a_word(tool, s):
+            warns.append(f'"{tool}" is a tool your evidence never mentions, or an ordinary word here: "{s[:110]}"')
+        else:
+            fails.append(f'names {tool}, which your evidence never mentions: "{s[:110]}"')
+    return fails, warns
 
 
 def check_file(
@@ -225,15 +279,9 @@ def check_file(
         fails += num_fails
         warns += num_warns
         # 2. tools
-        if not NEGATED.search(s):
-            for tool in TOOLS:
-                if tool.lower() == employer.lower():
-                    continue  # the employer's own name in its own application
-                if tool_re(tool).search(s) and not tool_re(tool).search(supported):
-                    in_ad = bool(tool_re(tool).search(advert))
-                    fails.append(
-                        f'names {tool}, which your evidence never mentions{" (it is in the advert)" if in_ad else ""}: "{s[:110]}"'
-                    )
+        tool_fails, tool_warns = tool_problems(s, supported, advert, employer, cv)
+        fails += tool_fails
+        warns += tool_warns
         # 3. rules
         for r in rules:
             if r.get("skip_if_gap") and NEGATED.search(s):

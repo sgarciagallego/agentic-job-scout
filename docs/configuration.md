@@ -62,7 +62,7 @@ Case never matters. Write a regular expression in 'single quotes', so its backsl
 | `first_name` | first word of `applicant_name` | How the prompts address you. |
 | `candidate` | required | You in one line, for Claude: "a frontend engineer in Leeds". |
 | `field` | `software engineering` | The kind of work you do. A job whose core is something else is rated Low. |
-| `outside_field` | none | Disciplines outside your field, such as "native mobile" or "data engineering". A must-have in one of them is a hard gap. |
+| `outside_field` | none | Disciplines outside your field, such as "native mobile" or "data engineering". A must-have in one of them is a hard gap, and `./rolecrawl calibrate` counts how often each comes up in adverts Claude left out. It looks for the words as you wrote them, so a short entry such as "backend" counts more adverts than "backend services". |
 
 ### In your own words
 

@@ -431,7 +431,7 @@ Two things tell you when no alert can:
 - **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`why_not`).
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` back to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
-- **Blockers:** the gaps that rule out the most adverts, such as backend work, seniority or testing. These are worth learning, or worth checking the rules against.
+- **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.
 
 Rates are only shown from five roles up. It never changes a rule by itself. What you change is `Evidence.md` and `config.toml`, and the report ends with which part of each a rating comes from.
 

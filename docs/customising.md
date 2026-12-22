@@ -123,9 +123,9 @@ To add a country:
 3. Make its `locale` a code under `[languages]`, or add one there with the name of its language, such as `en-ZA = "South African English"`.
 4. Run `./rolecrawl init`, which lists the new country straight away.
 
-To make the claim check aware of a tool your field uses, add it to `tools` in `data/tools.toml`, spelt the way adverts spell it.
+To make the claim check aware of a tool your field uses, add it to `tools` in `data/tools.toml`, spelt the way adverts spell it. If the name also opens ordinary sentences, as "Swift" does, add it to `also_words` in the same file. In a letter, the check then asks you to reread such a sentence, unless the advert names the tool or the sentence is about you.
 
-The gap labels in `data/gap-labels.toml` are word lists, written the same way as the [word lists in your settings](configuration.md#word-lists).
+The gap labels in `data/gap-labels.toml` are word lists, written the same way as the [word lists in your settings](configuration.md#word-lists). They hold only what counts in any field. For what counts in yours alone, set [`outside_field`](configuration.md#about-you): the calibration report counts it too.
 
 ## Check a change
 

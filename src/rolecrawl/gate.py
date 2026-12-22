@@ -168,12 +168,14 @@ class Rules:
         self.commutable = matcher(c["commutable"]) if c["commutable"] else NEVER
         self.office_days_max = c["office_days_max"]
         ok = c.get("locations_ok") or places.locations_ok(home)
-        blocked = c.get("locations_blocked") or places.locations_blocked(home)
+        # A list of your own says exactly what counts, so nothing is read more loosely around it. The built-in
+        # one cannot name every town.
+        self.own_places = bool(c.get("locations_ok"))
+        built_in = places.locations_blocked(home)
+        blocked = c.get("locations_blocked") or (built_in if self.own_places else places.not_yours(home, built_in))
         self.location_ok = places.place_pattern(ok)
         self.location_blocked = places.place_pattern(blocked)
-        # A list of your own says exactly what counts. The built-in one cannot name every town.
-        self.own_places = bool(c.get("locations_ok"))
-        self.reachable = places.reachable(home)
+        self.reachable = places.reachable(home, states=not self.own_places)
         self.elsewhere = places.place_pattern(places.elsewhere(home))
         self.near = matcher([p for p in (c["home"], *c["commutable"]) if p.strip()])
         self.home = places.place_pattern(home["places"])

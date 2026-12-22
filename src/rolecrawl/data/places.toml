@@ -6,8 +6,9 @@
 anywhere = ["Worldwide", "Anywhere", "Global"]
 
 # The names of countries and states below come from Natural Earth (https://www.naturalearthdata.com),
-# read in December 2026: public domain, with a few everyday spellings added. shared_names was found by looking up
-# every place in this file among its countries, states and towns.
+# read in December 2026: public domain, with a few everyday spellings and "New England" added. shared_names was
+# found by looking up every place in this file among its countries, states and towns, with Cambridge in the
+# United States added.
 
 # Other names that are surely outside every country under [countries]. A remote advert is dropped when its
 # location names one of these, or a place in another of those countries, and none in yours. A place in no
@@ -42,14 +43,6 @@ elsewhere = [
   "Middle East", "Central America", "South America",
 ]
 
-# Names in this file that are also a place in a second country, such as London in Ontario. One of these
-# never drops an advert, and in its own country's list it still counts as home.
-shared_names = [
-  "Barcelona", "Bristol", "Cambridge", "Dublin", "Florida", "Georgia", "Hyderabad", "London",
-  "Manchester", "Maryland", "Melbourne", "Montana", "Ontario", "San Francisco", "Sydney",
-  "Valencia", "Vancouver", "Victoria", "Wales",
-]
-
 # States and provinces that adverts often give in place of the country, spelt out: a code such as "OR" or
 # "IN" is also a word.
 [states]
@@ -57,7 +50,7 @@ shared_names = [
   "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut",
   "Delaware", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas",
   "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
-  "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey",
+  "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New England", "New Hampshire", "New Jersey",
   "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon",
   "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas",
   "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
@@ -77,6 +70,21 @@ Australia = [
 Europe = ["Europe", "EMEA"]
 "North America" = ["North America", "Americas"]
 APAC = ["APAC", "Asia Pacific", "Asia-Pacific"]
+
+# Names in this file that two or more of the countries here have, such as London in Ontario. For someone who
+# lives in one of them, the name never drops an advert. For anyone else it is a place abroad.
+[shared_names]
+Bristol = ["United Kingdom", "United States"]
+Cambridge = ["United Kingdom", "United States", "New Zealand"]
+Dublin = ["Ireland", "United States"]
+London = ["United Kingdom", "Canada", "United States"]
+Manchester = ["United Kingdom", "United States"]
+Melbourne = ["Australia", "United States"]
+Ontario = ["Canada", "United States"]
+Sydney = ["Australia", "Canada"]
+Vancouver = ["Canada", "United States"]
+Victoria = ["Australia", "Canada", "United States"]
+Wales = ["United Kingdom", "United States"]
 
 # The language each locale code names, as the review and research prompts ask for it. `locale` in
 # config.toml picks one. A code missing here is sent as its language with the code after it, such

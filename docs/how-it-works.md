@@ -72,7 +72,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.
    - The location must name a country, a state or a town that `data/places.toml` lists, and nothing in your country, its region or anywhere.
    - A place on no list is only unknown. "Galway (Remote)" goes on to the review with a doubt.
-   - A name that two countries have, such as London or Ontario, never drops an advert.
+   - A name that your country shares with another, such as London for someone in Canada, never drops an advert.
    - "EU" counts only for countries in the EU, so it fails for the UK.
    - If you set `locations_ok`, it replaces the list: a remote advert is then dropped when its location names any place outside yours.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.

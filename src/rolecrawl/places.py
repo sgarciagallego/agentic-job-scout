@@ -45,9 +45,9 @@ def names(key: str) -> Any:
     return _REF[key] if key in _REF else files.read_toml(files.SHIPPED / "data/places.toml")[key]
 
 
-# Names that are surely outside every listed country, names that two countries have, and states by country.
+# Names that are surely outside every listed country, the countries that share a name, and states by country.
 ELSEWHERE: list[str] = names("elsewhere")
-SHARED: set[str] = set(names("shared_names"))
+SHARED: dict[str, list[str]] = names("shared_names")
 STATES: dict[str, list[str]] = names("states")
 
 
@@ -134,10 +134,15 @@ def other_regions(c: dict[str, Any]) -> list[str]:
     return [*out, "LATAM", "Latin America"]
 
 
+def not_yours(c: dict[str, Any], places: list[str]) -> list[str]:
+    """These places without the names that your country has too: London, for someone in Canada."""
+    return [p for p in places if c["name"] not in SHARED.get(p, [])]
+
+
 def locations_blocked(c: dict[str, Any]) -> list[str]:
     """Places outside the region that drop a listing when they're the only ones named."""
     out = [p for other in COUNTRIES.values() if other["region"] != c["region"] for p in other["places"]]
-    return [*(p for p in out if p not in SHARED), *other_regions(c)]
+    return [*out, *other_regions(c)]
 
 
 def elsewhere(c: dict[str, Any]) -> list[str]:
@@ -145,12 +150,12 @@ def elsewhere(c: dict[str, Any]) -> list[str]:
     out = [p for name, other in COUNTRIES.items() if name != c["name"] for p in other["places"]]
     out += [s for name, states in STATES.items() if name != c["name"] for s in states]
     out += [*ELSEWHERE, *other_regions(c), *([] if c["eu"] else EU_TERMS)]
-    return [p for p in out if p not in SHARED]
+    return not_yours(c, out)
 
 
-def reachable(c: dict[str, Any]) -> re.Pattern[str]:
-    """Words that mean a location includes you: the country, its states, its region or anywhere."""
-    words = [*c["places"], *STATES.get(c["name"], []), *region_terms(c), *ANYWHERE]
+def reachable(c: dict[str, Any], states: bool = True) -> re.Pattern[str]:
+    """Words that mean a location includes you: the country, its states if asked, its region or anywhere."""
+    words = [*c["places"], *(STATES.get(c["name"], []) if states else []), *region_terms(c), *ANYWHERE]
     return place_pattern(words)
 
 

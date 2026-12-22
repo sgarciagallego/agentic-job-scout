@@ -96,12 +96,43 @@ class RemotePlaces(unittest.TestCase):
             with self.subTest(country):
                 self.assertEqual(len(self.result(country, "Acme Payroll | Frontend Engineer | REMOTE")[0]), 1)
 
-    def test_a_name_two_countries_have_never_drops(self) -> None:
-        for country in REMOTE_FROM:
-            for name in places.SHARED:
-                with self.subTest(country=country, name=name):
-                    self.assertEqual(len(self.result(country, f"{name} (Remote)")[0]), 1)
+    def test_a_name_your_country_shares_never_drops_and_any_other_place_abroad_does(self) -> None:
+        for country, loc, kept in [
+            ("Canada", "London (Remote)", True),
+            ("United States", "Cambridge, MA (Remote)", True),
+            ("United States", "Vancouver, WA (Remote)", True),
+            ("Canada", "Victoria (Remote)", True),
+            ("Germany", "London (Remote)", False),
+            ("United Kingdom", "San Francisco, CA (Remote)", False),
+            ("United Kingdom", "Remote (Ontario)", False),
+            ("United Kingdom", "Remote - Georgia", False),
+            ("Ireland", "Hyderabad (Remote)", False),
+        ]:
+            with self.subTest(country=country, loc=loc):
+                self.assertEqual(len(self.result(country, loc)[0]), int(kept))
         self.assertEqual(self.result("Canada", "London, Ontario (Remote)")[0][0]["where_doubt"], "")
+
+    def test_a_shared_name_in_the_text_rules_out_only_people_from_neither_country(self) -> None:
+        def drops(country: str, text: str) -> dict[str, int]:
+            cfg = CFG | {"country": country, "currency": "", "salary_floor": 0}
+            return gate([listing(loc=f"{country} (Remote)", text=f"React. {text}")], cfg, set(), set())[1]
+
+        rule = {"restricted elsewhere": 1}
+        self.assertEqual(drops("United Kingdom", "You must be based in San Francisco."), rule)
+        self.assertEqual(drops("Germany", "You must be based in Vancouver."), rule)
+        self.assertEqual(drops("Canada", "You must be based in London."), {})
+
+    def test_every_shared_name_is_listed_for_one_of_its_countries(self) -> None:
+        for name, owners in places.SHARED.items():
+            with self.subTest(name):
+                self.assertLessEqual(set(owners), set(places.COUNTRIES))
+                self.assertGreater(len(owners), 1)
+                listed = [n for n in owners if name in places.COUNTRIES[n]["places"] + places.STATES.get(n, [])]
+                self.assertTrue(listed)
+
+    def test_new_england_is_in_the_united_states(self) -> None:
+        self.assertEqual(self.result("United States", "Remote - New England")[0][0]["where_doubt"], "")
+        self.assertEqual(self.result("Canada", "Remote - New England")[0], [])
 
     def test_a_states_name_in_the_text_never_drops(self) -> None:
         text = "We use React. Fully remote. If you are based in California, read our privacy notice."

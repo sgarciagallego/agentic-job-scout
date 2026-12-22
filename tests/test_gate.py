@@ -69,6 +69,7 @@ class GateRules(unittest.TestCase):
             "France (remote)",
             "EU; Berlin Office (Remote)",
             "Remote (Alberta)",
+            "Remote (Ontario)",
             "New York City, NY (Remote)",
             "Bucharest, Romania (Remote)",
         ]:
@@ -79,7 +80,7 @@ class GateRules(unittest.TestCase):
                 self.assertIn(next(iter(dropped)), ("remote elsewhere", "location"))
 
     def test_a_remote_place_rolecrawl_does_not_know_passes_with_a_doubt(self) -> None:
-        for loc in ["Bucharest, ro (Remote)", "Leeds (Remote)", "Remote (Ontario)", "Acme Payroll | Engineer | REMOTE"]:
+        for loc in ["Bucharest, ro (Remote)", "Leeds (Remote)", "Acme Payroll | Engineer | REMOTE"]:
             with self.subTest(loc):
                 passed, _ = gate([listing(loc=loc)], CFG, set(), set())
                 self.assertIn("cannot tell which country", passed[0]["where_doubt"])
@@ -96,6 +97,14 @@ class GateRules(unittest.TestCase):
         for loc in ["Remote, Ireland", "Leeds (Remote)", "United Kingdom (Remote)", "Acme | Engineer | REMOTE"]:
             with self.subTest(loc):
                 self.assertEqual(gate([listing(loc=loc)], cfg, set(), set())[1], {"remote elsewhere": 1})
+
+    def test_a_list_of_your_own_keeps_every_built_in_name_in_the_text_rule(self) -> None:
+        cfg = CFG | {"country": "Canada", "currency": "", "salary_floor": 0, "locations_ok": ["Canada", "Remote"]}
+        job = listing(loc="Canada (Remote)", text="React. Remote. You must be based in London.")
+        self.assertEqual(gate([job], cfg, set(), set())[1], {"restricted elsewhere": 1})
+        us = CFG | {"country": "United States", "currency": "", "locations_ok": ["Ohio", "Remote"]}
+        job = listing(loc="Remote, Ohio", based="Germany")
+        self.assertIn("Germany", where_doubt(job, Rules(us)))
 
     def test_remote_anywhere_or_uk_passes(self) -> None:
         for loc in [

@@ -58,14 +58,18 @@ def program() -> str:
     Every message that names a command uses this, so it reads right however rolecrawl was
     installed. Both are called rolecrawl, so the clone's launcher is told apart by where it is.
     Started as python -m rolecrawl (by the systemd timer, or a cron line), it's a clone when
-    the launcher sits beside src/.
+    the launcher sits beside src/. Windows runs no shebang line, so there a clone's launcher is
+    started as python rolecrawl (decision 0012, owner's choice 7a). This is text for a person:
+    command() is what starts another command.
     """
     if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see cli.run)
         return known
     started, launcher = Path(sys.argv[0]), ROOT / "rolecrawl"
     if started.name == "rolecrawl" and started.resolve() != launcher.resolve():
         return "rolecrawl"
-    return "./rolecrawl" if launcher.is_file() else "rolecrawl"
+    if not launcher.is_file():
+        return "rolecrawl"
+    return "python rolecrawl" if sys.platform == "win32" else "./rolecrawl"
 
 
 APP = "rolecrawl"

@@ -53,7 +53,7 @@ A mistake on the command line is answered by `ui.Parser` (every `ui.parser()`) a
 
 Write every message as the [documentation standard](documentation.md#style) asks, with no negative contractions: "cannot", "never" or "no file there", not "can't" or "isn't". A test reads every string in the code, so a message that uses one fails it (`Messages` in `tests/test_documentation.py`).
 
-Name the program with `files.program()`, never by typing `./rolecrawl` into a message. It gives `rolecrawl` for a copy installed with pipx or pip, and `./rolecrawl` in a clone. The same test checks. Text written into a file that outlives the command follows these rules:
+Name the program with `files.program()`, never by typing `./rolecrawl` into a message. It gives `rolecrawl` for a copy installed with pipx or pip, and `./rolecrawl` in a clone, or `python rolecrawl` in a clone on Windows. The same test checks. Text written into a file that outlives the command follows these rules:
 
 | Where | Names the program |
 |---|---|

@@ -3,7 +3,7 @@
 
 How to keep rolecrawl running on your own computer, look after its files, and fix what goes wrong. For a server, see [Running on a server](deployment.md).
 
-The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx, type `rolecrawl` instead.
+The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx, type `rolecrawl` instead. In a clone on Windows, type `python rolecrawl`, as its messages do.
 
 ## Running it
 

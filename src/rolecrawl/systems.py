@@ -31,6 +31,13 @@ NOT_YET = "Not yet"
 DIFFERENCES = (
     Difference("supported", "Supported", "Yes", NOT_YET, NOT_YET),
     Difference(
+        "command",
+        "How a command is typed from a clone, and how messages name it",
+        "`./rolecrawl <command>`",
+        "`./rolecrawl <command>`",
+        "`python rolecrawl <command>`, since Windows runs no shebang line",
+    ),
+    Difference(
         "config",
         "Your settings, the key file and your own copies",
         "`~/.config/rolecrawl/`",

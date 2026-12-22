@@ -178,7 +178,7 @@ class WhereFilesLive(unittest.TestCase):
         ):
             cli.main(["calibrate"])
         self.assertEqual(stop.exception.code, 1)
-        self.assertIn("./rolecrawl init", err.getvalue())
+        self.assertIn(f"{files.program()} init", err.getvalue())
 
 
 # Where each folder was before files.app_dir, on Linux and macOS: the XDG default, under rolecrawl.

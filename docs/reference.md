@@ -5,7 +5,7 @@ The commands, the board, the notes each role gets, every file rolecrawl reads or
 
 ## Commands
 
-In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way.
+In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way. On Windows, a clone's commands are `python rolecrawl <command>`, since Windows runs no shebang line, and every message names them that way.
 
 `./rolecrawl` on its own lists the commands, and `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion.
 
@@ -322,6 +322,7 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | Supported | Yes | Not yet | Not yet |
+| How a command is typed from a clone, and how messages name it | `./rolecrawl <command>` | `./rolecrawl <command>` | `python rolecrawl <command>`, since Windows runs no shebang line |
 | Your settings, the key file and your own copies | `~/.config/rolecrawl/` | `~/.config/rolecrawl/` | `%APPDATA%\rolecrawl\` |
 | Data worth backing up | `~/.local/share/rolecrawl/` | `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` |
 | History between runs, and the logs | `~/.local/state/rolecrawl/` | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` |

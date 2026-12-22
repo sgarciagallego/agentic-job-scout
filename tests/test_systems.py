@@ -65,6 +65,20 @@ def folder(kind: str) -> Check:
     return where
 
 
+def command(platform: str) -> str:
+    """What every message names as the command, from this clone, as its launcher was started."""
+    env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"}  # worked out afresh here
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(sys, "argv", [str(files.ROOT / "rolecrawl")]),
+    ):
+        typed = files.program()
+    return {"./rolecrawl": "`./rolecrawl <command>`"}.get(
+        typed, f"`{typed} <command>`, since Windows runs no shebang line"
+    )
+
+
 def tracker_folder(platform: str) -> str:
     with mock.patch.object(sys, "platform", platform):
         roles = settings.load(files.read_toml(TEST_CONFIG) | {"tracker_folder": "Jobs\\Tracker"})["roles_folder"]
@@ -391,6 +405,7 @@ def tested(platform: str) -> str:
 
 CHECKS: dict[str, Check] = {
     "supported": supported,
+    "command": command,
     **{kind: folder(kind) for kind in files.KINDS},
     "tracker_folder": tracker_folder,
     "other_users_home": other_users_home,

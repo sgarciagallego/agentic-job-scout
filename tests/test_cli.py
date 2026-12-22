@@ -137,3 +137,42 @@ class NoConsole(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeprecatedAlias(unittest.TestCase):
+    """The mechanism for the next renamed command, held with a made-up alias now that none is deprecated."""
+
+    def call(self, *argv: str) -> tuple[list[list[str]], str, str]:
+        """The arguments the alias ran with, then stdout and stderr, for rolecrawl `argv`."""
+        ran: list[list[str]] = []
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(cli.COMMANDS, {"oldname": ("check_docs", "main", "the old name")}),
+            mock.patch.dict(cli.DEPRECATED, {"oldname": ("check --claims", "6.0.0")}),
+            mock.patch.object(cli, "run", lambda *args: ran.append(args[-1])),
+            mock.patch.dict(os.environ, {"ROLECRAWL_PROGRAM": "rolecrawl", "NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            cli.main(list(argv))
+        return ran, out.getvalue(), err.getvalue()
+
+    def test_each_use_warns_once_on_stderr_with_what_to_type_instead_and_still_runs(self) -> None:
+        ran, out, err = self.call("oldname", "Acme")
+        self.assertEqual(ran, [["Acme"]])
+        self.assertEqual(out, "")
+        self.assertEqual(
+            err, "  ! Deprecated: use rolecrawl check --claims instead. rolecrawl oldname is removed in 6.0.0.\n"
+        )
+
+    def test_asking_for_its_help_prints_no_warning(self) -> None:
+        for spelling in ("-h", "-hh", "--he", "--help"):
+            with self.subTest(spelling=spelling):
+                ran, _, err = self.call("oldname", spelling)
+                self.assertEqual(ran, [[spelling]])
+                self.assertEqual(err, "")
+
+    def test_the_command_list_leaves_it_out(self) -> None:
+        _, out, _ = self.call("--help")
+        self.assertIn("\n  check ", out)
+        self.assertNotIn("oldname", out)

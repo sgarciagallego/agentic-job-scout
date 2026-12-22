@@ -248,7 +248,7 @@ def main() -> None:
     )
     args = ap.parse_args()
     if args.claims:
-        check_roles(args.role)  # what the claims command did, which is now its deprecated alias
+        check_roles(args.role)  # the claim check alone
     failed = False
     for name in args.role:
         folder = find(name)

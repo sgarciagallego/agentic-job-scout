@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 import unittest
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -50,6 +50,31 @@ def posix_only(why: str) -> Callable[[Any], Any]:
 def windows_only(why: str) -> Callable[[Any], Any]:
     """Run a test on Windows alone, saying what only Windows does (decision 0012, section 11)."""
     return unittest.skipUnless(sys.platform == "win32", f"Windows only (decision 0012): {why}")
+
+
+# What GitHub sets on a runner it hosts, read as the one sign a test may change the machine's own state, such as
+# registering a real task: GitHub's runners are destroyed after each job. Its "Variables reference": CI is "Always set
+# to `true`", GITHUB_ACTIONS is "Always set to `true` when GitHub Actions is running the workflow", RUNNER_ENVIRONMENT
+# is "github-hosted for GitHub-hosted runners", and a workflow "can't overwrite" the GITHUB_* and RUNNER_* ones.
+GITHUB_HOSTED = {"CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
+
+
+def not_a_github_windows_runner(env: Mapping[str, str], platform: str) -> str:
+    """Why this is not a Windows runner GitHub hosts, or "" when it is: every variable must say so, and the system."""
+    if platform != "win32":
+        return f"this is {platform}, not Windows"
+    wanted = {**GITHUB_HOSTED, "RUNNER_OS": "Windows"}
+    wrong = [f"{name} is {env.get(name)!r}, not {value!r}" for name, value in wanted.items() if env.get(name) != value]
+    return "; ".join(wrong)
+
+
+def github_windows_runner_only(why: str) -> Callable[[Any], Any]:
+    """Run a test only on a Windows runner GitHub hosts and throws away after the job: never on a person's machine,
+    nor on a self-hosted runner, which someone keeps."""
+    refused = not_a_github_windows_runner(os.environ, sys.platform)
+    return unittest.skipIf(
+        bool(refused), f"only on a GitHub-hosted Windows runner (decision 0012): {why}. Here {refused}"
+    )
 
 
 # The pull requests of decision 0012 that come after its CI (I), each making a system do what a test asks.

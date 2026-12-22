@@ -21,7 +21,15 @@ from unittest import mock
 
 from rolecrawl import common, schedule
 
-from .support import CFG, SystemTools, posix_only, scheduling_on
+from .support import (
+    CFG,
+    GITHUB_HOSTED,
+    SystemTools,
+    github_windows_runner_only,
+    not_a_github_windows_runner,
+    posix_only,
+    scheduling_on,
+)
 
 
 class WithoutSystemd(unittest.TestCase):
@@ -534,6 +542,12 @@ class LogonTask(unittest.TestCase):
         self.assertEqual(self.err.getvalue(), "")
         self.assertEqual([c[1] for c in self.tools.calls], ["/query", "/query"])
 
+    def test_schedule_names_the_task_rolecrawl_watch_and_only_a_test_names_another(self) -> None:
+        self.schedule()
+        self.assertEqual(self.find(self.task(), "RegistrationInfo/URI"), "\\rolecrawl\\watch")
+        other = ET.fromstring(schedule.task_xml(self.python, "DESK\\zoe", "x\\y").split("?>", 1)[1])  # noqa: S314
+        self.assertEqual(self.find(other, "RegistrationInfo/URI"), "\\x\\y")
+
     def test_no_crontab_is_read_on_windows(self) -> None:
         self.schedule()
         self.assertEqual(self.tools.ran("crontab"), [])
@@ -547,3 +561,163 @@ class LogonTask(unittest.TestCase):
             self.assertEqual(
                 Path(schedule.python_for({"claude_backend": "api"})), common.ROOT / ".venv" / "bin" / "python"
             )
+
+
+RUNNER = {**GITHUB_HOSTED, "RUNNER_OS": "Windows"}  # what a Windows runner GitHub hosts sets
+
+
+class RunnerGuard(unittest.TestCase):
+    """The real task is registered only on a Windows runner GitHub hosts, where nothing outlives the job."""
+
+    def test_a_github_hosted_windows_runner_passes(self) -> None:
+        self.assertEqual(not_a_github_windows_runner(RUNNER, "win32"), "")
+
+    def test_anything_less_than_every_sign_is_refused(self) -> None:
+        cases: dict[str, tuple[dict[str, str], str]] = {
+            "a person's Windows machine": ({}, "win32"),
+            "a self-hosted runner": ({**RUNNER, "RUNNER_ENVIRONMENT": "self-hosted"}, "win32"),
+            "another CI that sets CI": ({"CI": "true"}, "win32"),
+            "CI turned off": ({**RUNNER, "CI": "false"}, "win32"),
+            "GitHub Actions unset": ({k: v for k, v in RUNNER.items() if k != "GITHUB_ACTIONS"}, "win32"),
+            "a Linux runner": ({**RUNNER, "RUNNER_OS": "Linux"}, "win32"),
+            "True, not true": ({**RUNNER, "GITHUB_ACTIONS": "True"}, "win32"),
+            "every sign, but not Windows": (RUNNER, "linux"),
+        }
+        for name in RUNNER:
+            cases[f"{name} missing"] = ({k: v for k, v in RUNNER.items() if k != name}, "win32")
+            cases[f"{name} wrong"] = ({**RUNNER, name: "something else"}, "win32")
+        for case, (env, platform) in cases.items():
+            with self.subTest(case):
+                self.assertNotEqual(not_a_github_windows_runner(env, platform), "")
+
+    def test_the_reason_names_what_is_missing(self) -> None:
+        reason = not_a_github_windows_runner({**RUNNER, "RUNNER_ENVIRONMENT": "self-hosted"}, "win32")
+        self.assertIn("RUNNER_ENVIRONMENT is 'self-hosted', not 'github-hosted'", reason)
+
+
+def task_names(cmd: list[str]) -> list[str]:
+    """The task names a schtasks command was given after /tn."""
+    return [cmd[i + 1] for i, arg in enumerate(cmd[:-1]) if arg == "/tn"]
+
+
+def decoded(raw: bytes) -> str:
+    """What schtasks printed, in the UTF-16 it may write, or else in UTF-8 (the runner's paths are ASCII)."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in raw[:200]:
+        return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-16-le", errors="replace")
+    return raw.decode("utf-8", errors="replace")
+
+
+@github_windows_runner_only("registers and deletes a real task with schtasks")
+class TaskOnTheWindowsRunner(unittest.TestCase):
+    """Windows accepts the task XML schedule writes, as its file, and deletes the task again (decision 0012, section 13).
+
+    It is the product's XML, from task_xml and register_task, with one change: the task's own Settings/Enabled is
+    false, as the task must never start here. A disabled task "can be performed only when this setting is True"
+    (Task Scheduler schema), so neither its logon trigger nor anything else starts the watcher, and /run is never
+    called. The name is its own, in the same rolecrawl folder, so it cannot meet a real rolecrawl\\watch.
+    """
+
+    def setUp(self) -> None:
+        run = "-".join(os.environ.get(v, "0") for v in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
+        self.name = f"rolecrawl\\watch-{run}-{os.getpid()}-ci-test"
+        self.seen: list[subprocess.CompletedProcess[str]] = []
+        real = schedule.tool
+
+        def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProcess[str]:
+            # Only this test's task, never rolecrawl\watch nor a start: a mistake stops before schtasks runs.
+            assert name == "schtasks" and task_names([name, *args]) == [self.name], args
+            assert args[0] in ("/create", "/query", "/end", "/delete"), args
+            r = real(name, *args, quiet=quiet)
+            self.seen.append(r)
+            return r
+
+        patch = mock.patch.object(schedule, "tool", side_effect=tool)
+        patch.start()
+        self.addCleanup(patch.stop)
+        # Cleanups run last added, first: this one runs before the patch stops, and needs it not, as it calls schtasks
+        # itself. It deletes the task even when an assertion failed, and is added before any task is registered.
+        self.addCleanup(self.delete_anyway)
+
+    def delete_anyway(self) -> None:
+        subprocess.run(["schtasks", "/delete", "/tn", self.name, "/f"], capture_output=True, check=False, timeout=60)
+
+    def said(self) -> str:
+        """Every schtasks command this test ran and what it printed, for the log when something fails."""
+        return "\n".join(f"{r.args}: exit {r.returncode}\n{r.stdout}{r.stderr}" for r in self.seen)
+
+    def query_xml(self) -> ET.Element:
+        r = subprocess.run(
+            ["schtasks", "/query", "/tn", self.name, "/xml"], capture_output=True, check=False, timeout=60
+        )
+        text = decoded(r.stdout).lstrip("\ufeff \r\n")
+        self.assertEqual(r.returncode, 0, f"{text}{decoded(r.stderr)}")
+        if text.startswith("<?xml"):
+            text = text.split("?>", 1)[1]
+        return ET.fromstring(text)  # noqa: S314 - what Task Scheduler says of the task this test registered
+
+    def account_sid(self) -> str:
+        """The runner account's SID: Task Scheduler may report a UserId as one."""
+        r = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, check=False, timeout=60)
+        sid = decoded(r.stdout).strip().rsplit(",", 1)[-1].strip('"')
+        self.assertEqual(r.returncode, 0, decoded(r.stdout) + decoded(r.stderr))
+        self.assertTrue(sid.startswith("S-1-"), sid)
+        return sid
+
+    def test_schtasks_accepts_the_task_xml_reports_its_settings_and_deletes_it(self) -> None:
+        pythonw = Path(schedule.python_for(CFG)).with_name("pythonw.exe")
+        self.assertTrue(pythonw.is_file(), pythonw)
+        sent = schedule.task_xml(pythonw, schedule.task_user(), self.name)
+        enabled = "<AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled>"
+        self.assertEqual(sent.count(enabled), 1, sent)  # the task's own Enabled, not its trigger's
+        off = sent.replace(enabled, "<AllowStartOnDemand>true</AllowStartOnDemand><Enabled>false</Enabled>")
+
+        self.assertTrue(schedule.register_task(off, self.name), self.said())
+        self.assertTrue(schedule.task_is_on(self.name), self.said())
+
+        ours = ET.fromstring(off.split("?>", 1)[1])  # noqa: S314 - task_xml's own output
+        theirs = self.query_xml()
+        users = {schedule.task_user().casefold(), self.account_sid().casefold()}
+        defaults = {"Settings/MultipleInstancesPolicy": "IgnoreNew", "Principals/Principal/RunLevel": "LeastPrivilege"}
+        for path in (
+            "RegistrationInfo/URI",
+            "Actions/Exec/Command",
+            "Actions/Exec/Arguments",
+            "Actions/Exec/WorkingDirectory",
+            "Settings/ExecutionTimeLimit",
+            "Settings/Enabled",
+            "Settings/MultipleInstancesPolicy",
+            "Settings/DisallowStartIfOnBatteries",
+            "Settings/StopIfGoingOnBatteries",
+            "Settings/RestartOnFailure/Interval",
+            "Settings/RestartOnFailure/Count",
+            "Principals/Principal/LogonType",
+            "Principals/Principal/RunLevel",
+        ):
+            found = theirs.find(path.replace("/", "/t:").join(["t:", ""]), TASK_NS)
+            with self.subTest(path):
+                expected = ours.find(path.replace("/", "/t:").join(["t:", ""]), TASK_NS)
+                assert expected is not None, path
+                reported = found.text if found is not None else defaults.get(path)  # a default may go unsaid
+                self.assertEqual(reported, expected.text, ET.tostring(theirs, encoding="unicode"))
+        self.assertEqual(expected_text(ours, "Settings/Enabled"), "false")
+        self.assertIsNotNone(theirs.find("t:Triggers/t:LogonTrigger", TASK_NS))
+        self.assertIsNone(theirs.find("t:Triggers/t:TimeTrigger", TASK_NS))
+        for path in ("Triggers/LogonTrigger/UserId", "Principals/Principal/UserId"):
+            with self.subTest(path):
+                reported = expected_text(theirs, path)
+                self.assertNotEqual(reported, "")
+                self.assertIn(reported.casefold(), users)
+        self.assertIsNone(theirs.find("t:Principals/t:Principal/t:Password", TASK_NS))
+
+        try:
+            schedule.task_off(self.name)
+        except SystemExit as refused:
+            self.fail(f"{refused}\n{self.said()}")
+        self.assertFalse(schedule.task_is_on(self.name), self.said())
+
+
+def expected_text(task: ET.Element, path: str) -> str:
+    """The text at `path` in a task's XML, which must be there."""
+    found = task.find(path.replace("/", "/t:").join(["t:", ""]), TASK_NS)
+    assert found is not None, path
+    return found.text or ""

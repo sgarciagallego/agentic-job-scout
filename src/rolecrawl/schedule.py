@@ -642,9 +642,9 @@ def schtasks(*args: str, quiet: bool = False) -> bool:
     return tool("schtasks", *args, quiet=quiet).returncode == 0
 
 
-def task_is_on() -> bool:
+def task_is_on(name: str = TASK) -> bool:
     """Whether the task is registered: schtasks /query exits 0."""
-    return schtasks("/query", "/tn", TASK, quiet=True)
+    return schtasks("/query", "/tn", name, quiet=True)
 
 
 def task_user() -> str:
@@ -654,12 +654,13 @@ def task_user() -> str:
     return f"{domain}\\{name}" if domain else name
 
 
-def task_xml(pythonw: Path, user: str) -> str:
-    """The task, as Task Scheduler's XML: `watch --runs` under pythonw.exe at your logon, in your own session.
+def task_xml(pythonw: Path, user: str, name: str = TASK) -> str:
+    """The task `name`, as Task Scheduler's XML: `watch --runs` under pythonw.exe at your logon, in your own session.
 
     Built with ElementTree, which escapes every value, so no path or name can change the XML around it.
     InteractiveToken runs it only in your session, with no password stored; LeastPrivilege, never elevated.
-    ExecutionTimeLimit PT0S, or Task Scheduler stops it after 72 hours.
+    ExecutionTimeLimit PT0S, or Task Scheduler stops it after 72 hours. `name` is TASK but for the CI test that
+    registers it for real under a name of its own (tests/test_schedule.py, TaskOnTheWindowsRunner).
     """
 
     def add(parent: ET.Element, tag: str, text: str = "", **attributes: str) -> ET.Element:
@@ -670,7 +671,7 @@ def task_xml(pythonw: Path, user: str) -> str:
     task = ET.Element("Task", {"version": "1.2", "xmlns": TASK_XMLNS})
     info = add(task, "RegistrationInfo")
     add(info, "Description", "rolecrawl: act when you move a card on the board, and start the daily run at run_times")
-    add(info, "URI", "\\" + TASK)
+    add(info, "URI", "\\" + name)
     trigger = add(add(task, "Triggers"), "LogonTrigger")
     add(trigger, "Enabled", "true")
     add(trigger, "UserId", user)  # your own logon, never anyone's
@@ -711,11 +712,8 @@ def task_install(cfg: Config) -> str:
             f"Install Python from python.org, which includes it, then run {files.program()} schedule again."
         )
     files.make_dir(LOGS)
-    with tempfile.TemporaryDirectory() as tmp:
-        xml = Path(tmp) / "rolecrawl-watch.xml"
-        xml.write_bytes(task_xml(pythonw, task_user()).encode("utf-16"))  # with its byte order mark, as declared
-        if not schtasks("/create", "/xml", str(xml), "/tn", TASK, "/f"):
-            return f"Task Scheduler did not register {TASK}: see the warning above. Nothing was changed."
+    if not register_task(task_xml(pythonw, task_user())):
+        return f"Task Scheduler did not register {TASK}: see the warning above. Nothing was changed."
     schtasks("/end", "/tn", TASK, quiet=True)  # so the watcher starts again on this code; none may be running
     ui.ok(f"Registered the task {TASK}", "it starts the watcher when you log on, and starts it again if it fails")
     schtasks("/run", "/tn", TASK)
@@ -727,12 +725,23 @@ def task_install(cfg: Config) -> str:
     return ""
 
 
-def task_off() -> None:
+def register_task(xml: str, name: str = TASK) -> bool:
+    """Whether schtasks registered `xml` as the task `name`, replacing one of that name, from a temporary file.
+
+    The file is UTF-16 with its byte order mark, as task_xml's declaration says.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "rolecrawl-watch.xml"
+        path.write_bytes(xml.encode("utf-16"))
+        return schtasks("/create", "/xml", str(path), "/tn", name, "/f")
+
+
+def task_off(name: str = TASK) -> None:
     """End the watcher and delete the task: the one thing `schedule` registered on Windows."""
-    schtasks("/end", "/tn", TASK, quiet=True)  # it may not be running
-    if not schtasks("/delete", "/tn", TASK, "/f", quiet=True) and task_is_on():  # refused, rather than not there
+    schtasks("/end", "/tn", name, quiet=True)  # it may not be running
+    if not schtasks("/delete", "/tn", name, "/f", quiet=True) and task_is_on(name):  # refused, rather than not there
         sys.exit(
-            f"Task Scheduler did not delete {TASK}, so it still starts at logon. Run: schtasks /delete /tn {TASK} /f"
+            f"Task Scheduler did not delete {name}, so it still starts at logon. Run: schtasks /delete /tn {name} /f"
         )
     ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
 

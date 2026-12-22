@@ -846,6 +846,9 @@ def get_json(url: str, **kw: Any) -> Any:
         return None
 
 
+DISK_FULL = "The disk is full, so this stopped. Free some space, then run it again."
+
+
 def disk_full(e: BaseException) -> bool:
     """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
     return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)

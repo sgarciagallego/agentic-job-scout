@@ -25,6 +25,7 @@ on both backends, because their terms ban automated collection (see llm.py).
 
 from __future__ import annotations
 
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -365,7 +366,12 @@ def main() -> None:
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
     role = ap.parse_args().role
     ui.say(f'Researching "{role}". This takes a few minutes.')  # before Claude's long silence (clig.dev)
-    ui.out(str(deep(role)))  # the Application note's path, on stdout
+    try:
+        application = deep(role)
+    except llm.ClaudeError as e:  # raised before anything is written; out of reach already says what to do
+        again = "" if isinstance(e, llm.UnavailableError) else " Run it again."
+        sys.exit(f"The research stopped, and no note was changed: {str(e).rstrip('.')}.{again}")
+    ui.out(str(application))  # the Application note's path, on stdout
 
 
 if __name__ == "__main__":

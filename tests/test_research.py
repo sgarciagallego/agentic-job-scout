@@ -193,6 +193,25 @@ class DeepResearch(unittest.TestCase):
         self.assertIn(f"{files.program()} init", str(stop.exception.code))
 
 
+class ResearchThatClaudeCannotDo(unittest.TestCase):
+    def test_it_stops_with_the_reason_and_what_to_do_instead_of_a_crash_report(self) -> None:
+        for error, says in (
+            (llm.SignInError("not signed in. Run `claude`"), "not signed in. Run `claude`."),
+            (llm.ClaudeError("Claude took longer than 25 minutes to answer."), "25 minutes to answer. Run it again."),
+        ):
+            with (
+                self.subTest(says),
+                mock.patch.object(research, "deep", side_effect=error),
+                mock.patch("sys.argv", ["rolecrawl research", "Acme"]),
+                mock.patch("sys.stderr"),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                research.main()
+            said = str(stop.exception.code)
+            self.assertTrue(said.startswith("The research stopped, and no note was changed: "), said)
+            self.assertTrue(said.endswith(says), said)
+
+
 # Settings that describe you, each set to a value no advert or prompt would hold by chance.
 PERSONAL = {
     "applicant_name": "Quillon Marchetti",

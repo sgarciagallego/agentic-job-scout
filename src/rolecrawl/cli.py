@@ -141,10 +141,17 @@ def main(argv: list[str] | None = None) -> None:
         ui.error("Stopped.")
         raise SystemExit(130) from None
     except Exception as e:  # a bug: a short message for the person, the whole traceback for whoever fixes it
-        from .common import StateBusyError  # here: loaded by then, as the command that raised it read the state
+        from .common import (  # here: loaded by then, as the command that raised it read the state
+            DISK_FULL,
+            StateBusyError,
+            disk_full,
+        )
 
         if isinstance(e, StateBusyError):  # another process held the state lock: not a bug, and it says what to do
             ui.error(str(e))
+            raise SystemExit(1) from None
+        if disk_full(e):  # not a bug either
+            ui.error(DISK_FULL)
             raise SystemExit(1) from None
         if os.environ.get("ROLECRAWL_DEBUG"):
             raise

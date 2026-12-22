@@ -34,6 +34,7 @@ from . import changes, direct, export, files, llm, names, places, research, role
 from . import notify as alerts
 from .collect import JOB_FEEDS, collect
 from .common import (
+    DISK_FULL,
     LISTINGS,
     LOGS,
     REVIEWS,
@@ -397,9 +398,10 @@ def main() -> None:
         if not preview:
             report_stop(str(e))
         raise
-    except Exception:
+    except Exception as e:
         if not preview:
-            report_stop(f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}")
+            unexpected = f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}"
+            report_stop(DISK_FULL if disk_full(e) else unexpected)
         raise
 
 

@@ -222,16 +222,24 @@ class Trace:
 
     @contextlib.contextmanager
     def watching(self, logger: str) -> Iterator[None]:
-        """Record what is printed to stdout and logged to `logger` (INFO and up) while inside."""
+        """Record what is printed and logged to `logger` (INFO and up) while inside, in the order it happens.
+
+        A line on stderr, where every message goes, is "print …"; a line of the command's result, on stdout,
+        is "out …", so a trace pins the stream of each line as well as its text (decision 0003).
+        """
         trace = self
 
         class Lines(io.StringIO):
             partial = ""
 
+            def __init__(self, kind: str) -> None:
+                super().__init__()
+                self.kind = kind
+
             def write(self, text: str) -> int:
                 self.partial += text
                 *lines, self.partial = self.partial.split("\n")
-                trace.events.extend(f"print {line}" for line in lines)
+                trace.events.extend(f"{self.kind} {line}" for line in lines)
                 return len(text)
 
         class Logged(logging.Handler):
@@ -246,7 +254,8 @@ class Trace:
             with (
                 mock.patch.object(log, "propagate", False),
                 mock.patch.dict(os.environ, {"COLUMNS": "88", "NO_COLOR": "1"}),
-                contextlib.redirect_stdout(Lines()),
+                contextlib.redirect_stdout(Lines("out")),
+                contextlib.redirect_stderr(Lines("print")),
             ):
                 yield
         finally:

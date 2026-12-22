@@ -7,30 +7,37 @@ Use this for a new command or option, and for any change to what a command print
 
 - [ ] **A new command is a `main()` listed in `COMMANDS` in `cli.py`,** and another command is started with `files.command()`, never by path to `./rolecrawl`.
   Source: project rule, AGENTS.md's Conventions.
-- [ ] **Its parser comes from `ui.parser()`, with at least one example.** `--help` shows the examples under the options.
-  Source: clig.dev, "Lead with examples. Users tend to use examples over other forms of documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **Its parser comes from `ui.parser()`, with at least one example.** `--help` shows the examples before the options, and links the docs.
+  Source: clig.dev, "Lead with examples. Users tend to use examples over other forms of documentation" and "In help text, link to the web version of the documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **`--help` writes nothing and changes nothing:** the parser is the first thing `main()` runs.
   Source: project rule, the comment on `cli.run`, which reads no settings for `--help`.
 - [ ] **Every command and option has its entry in [Reference](../../reference.md#commands),** and every command and option there exists. A test compares them.
   Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); clig.dev, Documentation, "Provide web-based documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
-- [ ] **A flag with a standard name uses it,** such as `--dry-run`, `--help`, `--version`.
+- [ ] **A flag with a standard name uses it,** such as `--dry-run`, `--force`, `--help`, `--version`, and an option every command needs goes in `GLOBAL_OPTIONS` in `cli.py`.
   Source: clig.dev, "Use standard names for flags, if there is a standard" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **One name for each action and thing, wherever you meet it.** Columns, card fields, properties, commands, options, result words, messages, alerts and docs headings use the same word for the same thing. Where the board and the command line do the same thing, their words match. A released name wins over an unreleased one; renaming a released one waits for a major version. Each name you meet in more than one place is typed once, in `names.py`, and read from there. Each option of every command has a row in its `NAMES`, or is in `COMMAND_LINE_ONLY`. A test holds an option's word to its card field's label, and `NAMES` writes [Names](../../reference.md#names) in the reference.
   Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" and "Where possible, a CLI should follow patterns that already exist" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, set by the owner on 2026-12-21.
-
 - [ ] **A renamed command or option keeps its old name as a deprecated alias until the next major release.** Each use warns on stderr with what to type instead, and its `--help` says so. Reference lists it under Deprecated commands ([Deprecating a command or option](../terminal-output.md#deprecating-a-command-or-option)).
   Source: clig.dev, "Warn before you make a non-additive change ... Make sure there's a way they can modify their usage today to make it future-proof, and tell them how to do it" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **A preview is called `--dry-run`,** shows on stdout what would change and changes nothing. A command that makes a large or bulk change offers one. `run --dry-run` is the exception in decision 0003: it reports on stderr. Something hard to undo is confirmed first, with a flag (`--force`) that confirms it for a script.
+  Source: clig.dev, "Confirm before doing anything dangerous ... requiring them to pass `-f` or `--force` otherwise" and "`-n`, `--dry-run`: Dry run" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **A file option takes `-` for stdin or stdout.**
+  Source: clig.dev, "If input or output is a file, support `-` to read from `stdin` or write to `stdout`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 
 ## Output
 
 - [ ] **Everything a person reads goes through `ui.py`.** No raw ANSI codes.
   Source: project rule, AGENTS.md's Conventions.
-- [ ] **Logs and errors go to stderr, and a result meant for another program (a path, a list) goes to stdout on its own.** Whether progress messages from `ui.py` move to stderr too is open with the owner. Until then `ui.py` prints them to stdout, as [Terminal output and prompts](../terminal-output.md) says.
-  Source: clig.dev, "Send messaging to `stderr`. Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **The command's result, and only that, goes to stdout,** inside `with ui.result():` or through `ui.out()`. Everything else (progress, confirmations, hints, warnings, questions, errors, logs) goes to stderr, which every `ui` helper does by default. The result is listed in [Reference](../../reference.md#output-and-exit-codes), and a test checks nothing else reaches stdout.
+  Source: clig.dev, "The primary output for your command should go to `stdout`" and "Send messaging to `stderr`. Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); owner's decision, [0003](../decisions/0003-the-command-line-follows-clig-dev.md).
+- [ ] **Before anything slow, it says what it is doing,** and something that takes minutes shows progress.
+  Source: clig.dev, "Responsive is more important than fast. Print something to the user in <100ms" and "Show progress if something takes a long time" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **Under `--quiet`, only warnings, errors and the result show.** A message that only reports progress uses `say`, `ok`, `hint` or a log line at `INFO`, which `--quiet` hides.
+  Source: clig.dev, "you can provide a `-q` option to suppress all non-essential output" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **A command that writes a file says which one, by its short path.**
   Source: clig.dev, "If you change state, tell the user" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
-- [ ] **Colour is off when the output is not a terminal, when `NO_COLOR` is set to a value, or with `--no-color`.**
-  Source: clig.dev, "Disable color if your program is not in a terminal or the user requested it" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); NO_COLOR, "a `NO_COLOR` environment variable that, when present and not an empty string ... prevents the addition of ANSI color" ([NO_COLOR](https://raw.githubusercontent.com/jcs/no_color/master/index.md)).
+- [ ] **Colour is off when the stream a line goes to is not a terminal.** It is also off with `NO_COLOR` or `ROLECRAWL_NO_COLOR` set to a value, with `TERM=dumb`, and with `--no-color`.
+  Source: clig.dev, "Disable color if your program is not in a terminal or the user requested it" and "It's best to individually check" each stream ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); NO_COLOR, "a `NO_COLOR` environment variable that, when present and not an empty string ... prevents the addition of ANSI color" ([NO_COLOR](https://raw.githubusercontent.com/jcs/no_color/master/index.md)).
 - [ ] **Colour never carries meaning alone.** Every status has its own symbol, and a word where the symbol cannot be shown.
   Source: WCAG 2.2, 1.4.1 "Use of Color", "Color is not used as the only visual means of conveying information" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
 
@@ -49,5 +56,5 @@ Use this for a new command or option, and for any change to what a command print
 
 - [ ] **Questions use `ui.ask` and `ui.confirm`, and follow [Questions](../terminal-output.md#questions):** short and plain, examples in the hint, the default in brackets, `[Y/n]` naming its subject.
   Source: project rule, [Terminal output and prompts](../terminal-output.md).
-- [ ] **No command needs a prompt to work.** Without a terminal it stops and says which flag to use instead.
-  Source: clig.dev, Interactivity, "Only use prompts or interactive elements if `stdin` is an interactive terminal" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **No command needs a prompt to work.** Without a terminal, or with `--no-input`, it takes its defaults or stops and says which flag to use instead.
+  Source: clig.dev, Interactivity, "Only use prompts or interactive elements if `stdin` is an interactive terminal" and "If `--no-input` is passed, don't prompt or do anything interactive" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).

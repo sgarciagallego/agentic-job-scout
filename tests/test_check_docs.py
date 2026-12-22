@@ -289,4 +289,62 @@ class ClaimsOption(unittest.TestCase):
                     code, out, err = self.run_command(tmp, *argv)
                     self.assertEqual(code, 2)
                     self.assertEqual(out, "")
-                    self.assertIn("the following arguments are required: role", err)
+                    self.assertIn("following arguments are required: role", err.lower())
+
+
+class Command(unittest.TestCase):
+    def test_the_report_is_on_stdout_and_the_exit_code_says_whether_it_passed(self) -> None:
+        import contextlib
+        import io
+        import os
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        for bad, code in (([], 0), (["CV: two pages"], 1)):
+            out, err = io.StringIO(), io.StringIO()
+            with (
+                self.subTest(bad=bad),
+                mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
+                mock.patch.object(check_docs, "check", return_value=(bad, [])),
+                mock.patch("rolecrawl.roles.refresh_documents"),
+                mock.patch("sys.argv", ["check", "Acme"]),
+                mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                check_docs.main()
+            self.assertEqual(stop.exception.code, code)
+            self.assertIn("Acme, Engineer, Remote", out.getvalue())
+            self.assertEqual(err.getvalue(), "")
+
+    def test_check_claims_puts_its_report_on_stdout_and_a_warning_said_while_checking_on_stderr(self) -> None:
+        import contextlib
+        import io
+        import os
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs, ui, verify_claims
+
+        def checking(_folder: Path) -> dict[str, tuple[list[str], list[str]]]:
+            ui.warn("secrets.toml can be read by other users")  # as render.secrets warns, mid-check
+            return {"CV.html": (["9 years of Rust"], [])}
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
+            mock.patch.object(verify_claims, "check_folder", side_effect=checking),
+            mock.patch("sys.argv", ["check", "--claims", "Acme"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            check_docs.main()
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("9 years of Rust", out.getvalue())
+        self.assertNotIn("other users", out.getvalue())
+        self.assertIn("other users", err.getvalue())

@@ -150,8 +150,11 @@ def no_connection_to_wait_for() -> bool:
 
 
 def attended() -> bool:
-    """Whether a person started this at a terminal, and so is watching what it prints."""
-    return sys.stdin.isatty() and sys.stderr.isatty()
+    """Whether a person started this at a terminal, and so is watching what it prints.
+
+    Judged by stderr alone, where every message goes: stdin may be a file, as with --from -.
+    """
+    return sys.stderr.isatty()
 
 
 def network_problem(patient: bool) -> str:
@@ -202,6 +205,7 @@ def discover() -> None:
     """
     log.info("looking for new companies first (%s)", LOGS / "discover.log")
     discover_cmd, env = files.command("discover")
+    env.pop("ROLECRAWL_QUIET", None)  # discover.log is a record: -q on this run never thins it
     with (LOGS / "discover.log").open("a", encoding="utf-8") as out:
         try:
             r = subprocess.run(
@@ -220,8 +224,13 @@ def discover() -> None:
 
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
+    if source == "-":  # from stdin, as clig.dev asks of a file option
+        if sys.stdin.isatty():
+            log.info("reading listings from stdin; end with Ctrl+D")
+        return json.load(sys.stdin), {}
     if source:
         return json.loads(Path(source).read_text(encoding="utf-8")), {}
+    log.info("reading today's job boards and feeds")  # before the slow part, so the run never looks stuck
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
     down = sum(1 for h in health.values() if not h.get("ok"))
     if not jobs or down > MAX_SOURCES_DOWN * max(len(health), 1):
@@ -403,7 +412,7 @@ def options() -> argparse.Namespace:
         "--dry-run", action="store_true", help="look for no new companies, write no notes and remember no listings"
     )
     ap.add_argument("--no-review", action="store_true", help="stop after the gate, without looking for new companies")
-    ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run")
+    ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run; - reads stdin")
     ap.add_argument("--limit", type=int, help="review at most this many listings")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
     ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
@@ -449,10 +458,10 @@ def show_would_review(batch: list[Job]) -> None:
         ui.say("No advert passed the rules today, so there's nothing to review.")
         return
     ui.say(f"Claude would review these {len(batch)}, best match first:")
-    print(f"  {'Match':>5}  {'Company':24} {'Role':52} {'Days open':>9}  Skills you lack")
+    ui.out(f"  {'Match':>5}  {'Company':24} {'Role':52} {'Days open':>9}  Skills you lack")  # the result: stdout
     for j in batch:
         age = "" if j["age"] is None else str(j["age"])
-        print(f"  {j['score']:>5}  {j['co'][:24]:24} {j['title'][:52]:52} {age:>9}  {', '.join(j['off_stack'])}")
+        ui.out(f"  {j['score']:>5}  {j['co'][:24]:24} {j['title'][:52]:52} {age:>9}  {', '.join(j['off_stack'])}")
     ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
 
 

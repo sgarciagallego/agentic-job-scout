@@ -65,3 +65,67 @@ class KeyFileInTheUnits(unittest.TestCase):
         self.assertIn(f"EnvironmentFile=-{schedule.DEFAULT_ENV}", before)
         with mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(Path.home() / "elsewhere")}):
             self.assertIn(before, schedule.generated(name))
+
+
+class Streams(unittest.TestCase):
+    def test_show_reports_on_stdout_and_install_messages_go_to_stderr(self) -> None:
+        from rolecrawl import schedule
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch("shutil.which", return_value=None),  # no systemd: not scheduled
+            mock.patch("sys.argv", ["schedule", "--show"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            schedule.main()
+        self.assertIn("Not scheduled", out.getvalue())
+        self.assertEqual(err.getvalue(), "")
+
+    def test_without_systemd_only_the_cron_lines_are_on_stdout(self) -> None:
+        from rolecrawl import schedule
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch("shutil.which", return_value=None),
+            mock.patch("sys.argv", ["schedule"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit),
+        ):
+            schedule.main()
+        self.assertTrue(out.getvalue().strip())
+        self.assertTrue(all("rolecrawl" in line for line in out.getvalue().splitlines()), out.getvalue())
+        self.assertIn("crontab -e", err.getvalue())
+
+
+class EveryLineIsKept(unittest.TestCase):
+    """What starts rolecrawl unattended keeps both streams, since messages are on stderr (decision 0003)."""
+
+    def test_the_run_s_unit_appends_stdout_and_stderr_to_the_same_log(self) -> None:
+        shipped = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
+        out = next(line for line in shipped.splitlines() if line.startswith("StandardOutput="))
+        err = next(line for line in shipped.splitlines() if line.startswith("StandardError="))
+        self.assertTrue(out.startswith("StandardOutput=append:") and out.endswith("/pipeline.log"), out)
+        self.assertEqual(err.removeprefix("StandardError="), out.removeprefix("StandardOutput="))
+
+    def test_the_watcher_s_unit_leaves_both_streams_to_the_journal(self) -> None:
+        shipped = (schedule.UNITS / "rolecrawl-watch.service").read_text(encoding="utf-8")
+        self.assertNotIn("StandardOutput=", shipped)  # the default: both streams go to the journal
+        self.assertNotIn("StandardError=", shipped)
+
+    def test_the_cron_line_sends_both_streams_to_pipeline_log(self) -> None:
+        for line in schedule.cron_line(CFG, "python3"):
+            if " run " in f"{line} ":
+                self.assertTrue(line.endswith(f">> {common.LOGS / 'pipeline.log'} 2>&1"), line)
+
+    def test_the_container_redirects_neither_stream(self) -> None:
+        for name in ("Dockerfile", "deploy/compose.yaml"):
+            text = (common.ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(name=name):  # docker logs shows stdout and stderr as long as neither is redirected
+                self.assertNotIn("2>", text)
+                self.assertNotIn("/dev/null", text)

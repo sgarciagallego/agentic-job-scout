@@ -641,18 +641,21 @@ def main() -> None:
         sys.exit(f"No draft was written: {out.paused}")
     if out.moved:
         sys.exit(out.moved)
-    ui.heading(folder.name)
-    for b in out.bad:
-        ui.fail(b)
-    for w in out.warn:
-        ui.warn(w)
-    for f in out.files:
-        ui.item(ui.short(f))
-    if not out.ok:
-        sys.exit(
-            f"The drafts need fixing before they're sent: the role is in {names.DRAFT_FAILED}, and its Application note says why."
+    with ui.result():  # the report below is what was asked for: stdout
+        ui.heading(folder.name)
+        for b in out.bad:
+            ui.fail(b)
+        for w in out.warn:
+            ui.warn(w)
+        for f in out.files:
+            ui.item(ui.short(f))
+        if not out.ok:
+            sys.exit(
+                f"The drafts need fixing before they're sent: the role is in {names.DRAFT_FAILED}, and its Application note says why."
+            )
+        ui.ok(
+            names.READY_TO_APPLY, 'check the reasons at the top of the Application note\'s "Reasons to want this job"'
         )
-    ui.ok(names.READY_TO_APPLY, 'check the reasons at the top of the Application note\'s "Reasons to want this job"')
 
 
 if __name__ == "__main__":

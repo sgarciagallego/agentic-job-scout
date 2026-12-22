@@ -328,8 +328,12 @@ def link(cfg: Config, name: str, note: str = INDEX, label: str | None = None) ->
 
 
 def file_url(p: Path) -> str:
-    """A file:// link to a file on this computer, safe as a Markdown link target."""
-    return "<file://" + quote(str(p)) + ">"
+    """A file:// link to a file on this computer, safe as a Markdown link target.
+
+    Path.as_uri, as decision 0012 asks of every file URL: the same text on Linux and macOS, and file:///C:/...
+    on Windows, where quoting the path by hand gave file://C%3A%5C..., which nothing opens.
+    """
+    return f"<{p.absolute().as_uri()}>"
 
 
 def ad_note(job: Job, company: str) -> str:

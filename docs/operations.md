@@ -8,9 +8,9 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 ## Running it
 
 - **On a server:** to run it on a machine that is always on, in a container, see [Running on a server](deployment.md).
-- **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
+- **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS and Windows it works differently: see [Schedule it on macOS](#schedule-it-on-macos) and [Schedule it on Windows](#schedule-it-on-windows). Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
 - **The watcher:** `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
-- **Node:** a scheduled run and the watcher start with a bare `PATH`. So for Claude Code's hooks and the cover letter's prose check, they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. Node installed another way is found on the `PATH` as usual.
+- **Node:** a scheduled run and the watcher start with a bare `PATH`. So they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. That is for a Claude Code installed with npm, and for the cover letter's prose check. Node installed another way is found on the `PATH` as usual. On Windows, nvm's folder is not searched.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network, and logs that it's waiting.
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
@@ -27,6 +27,84 @@ systemctl --user start rolecrawl.service             # run now in the background
 journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with your cards
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did
 tail -50 ~/.local/state/rolecrawl/logs/watch.log     # what the watcher did, on any system
+```
+
+## Schedule it on macOS
+
+On macOS there is no systemd timer. The watcher starts each run itself at `run_times`, as it does in the container. `./rolecrawl schedule` writes one LaunchAgent that keeps the watcher going while you are logged in. macOS is not supported yet ([decision 0012](development/decisions/0012-linux-macos-and-windows.md)): this is tested by the project's automatic checks, never yet on a real Mac.
+
+1. Set `run_days` and `run_times` in `config.toml`.
+2. Run the schedule:
+
+   ```sh
+   ./rolecrawl schedule
+   ```
+
+   It writes `~/Library/LaunchAgents/rolecrawl.watch.plist` and loads it. On macOS 13 or later, macOS tells you a background item was added. It is listed under System Settings, General, Login Items.
+3. Check it:
+
+   ```sh
+   ./rolecrawl schedule --show
+   ```
+
+   It says when the next run is, and whether the watcher answered in the last two minutes.
+
+What to know:
+
+| | On macOS |
+|---|---|
+| When it runs | While you are logged in. The LaunchAgent starts the watcher at login |
+| If the watcher stops | launchd starts it again, at most once every 30 seconds, however it stopped. A run it started carries on meanwhile |
+| A run missed while the Mac was asleep | Run on waking, the same day only. A Mac asleep until the next day skips it |
+| Logs | `~/.local/state/rolecrawl/logs/watch.log` for the watcher, and `pipeline.log` for each run |
+| A cron line from before | `schedule` warns when your crontab runs rolecrawl too, as each run would then happen twice. Remove the line with `crontab -e`: rolecrawl never edits your crontab |
+| After changing `config.toml` or updating | Run `./rolecrawl schedule` again, so the watcher starts again on the new settings and code |
+
+To stop it, run `./rolecrawl schedule --off`. It unloads the LaunchAgent and deletes its file, and nothing else. To remove it by hand instead:
+
+```sh
+launchctl bootout gui/$(id -u)/rolecrawl.watch
+rm ~/Library/LaunchAgents/rolecrawl.watch.plist
+```
+
+## Schedule it on Windows
+
+On Windows the watcher starts each run itself at `run_times`, as on macOS. `rolecrawl schedule` registers one task in Task Scheduler that starts the watcher when you log on. Windows is not supported yet ([decision 0012](development/decisions/0012-linux-macos-and-windows.md)). The project's automatic checks test the task it writes, but it has never been registered on a real Windows machine.
+
+1. Set `run_days` and `run_times` in `config.toml`.
+2. Run the schedule:
+
+   ```sh
+   rolecrawl schedule
+   ```
+
+   It registers the task `rolecrawl\watch` and starts it. It stores no password, and the task never runs with administrator rights. Whether a standard account can register it is yet to be tried.
+3. Check it:
+
+   ```sh
+   rolecrawl schedule --show
+   ```
+
+   It says when the next run is, and whether the watcher answered in the last two minutes.
+
+What to know:
+
+| | On Windows |
+|---|---|
+| When it runs | While you are logged on. The task starts at your logon, in your own session |
+| What it runs | `pythonw.exe -m rolecrawl watch --runs`, from the same Python folder as `rolecrawl`. The watcher opens no window. A program a run starts, such as Claude Code, may still show one briefly |
+| How long it runs | Until you log off. The task has no time limit: Task Scheduler's default would stop it after 72 hours |
+| If the watcher stops | Task Scheduler starts it again every minute, up to 255 times, when it counts the task as failed. Microsoft does not say whether an error exit counts, so check `rolecrawl schedule --show` |
+| On battery | It keeps running |
+| A run missed while the computer was asleep | Run on waking, the same day only. A computer asleep until the next day skips it |
+| Logs | `%LOCALAPPDATA%\rolecrawl\state\logs\watch.log` for the watcher, and `pipeline.log` for each run |
+| After changing `config.toml` or updating | Run `rolecrawl schedule` again. It ends the watcher, registers the task again and starts it |
+
+To stop it, run `rolecrawl schedule --off`. It ends the watcher and deletes the task, and nothing else. To remove it by hand instead:
+
+```sh
+schtasks /end /tn rolecrawl\watch
+schtasks /delete /tn rolecrawl\watch /f
 ```
 
 ## Use rolecrawl in a script
@@ -302,13 +380,13 @@ To see the traceback on screen instead of in a file, run the command again with 
 
 ## Uninstall
 
-1. Stop the scheduled runs and the watcher:
+1. Stop the scheduled runs and the watcher. On macOS this also deletes the LaunchAgent, and on Windows the task:
 
    ```sh
    ./rolecrawl schedule --off
    ```
 
-2. Remove the service files and tell systemd:
+2. On Linux, remove the service files and tell systemd:
 
    ```sh
    rm ~/.config/systemd/user/rolecrawl.timer ~/.config/systemd/user/rolecrawl*.service
@@ -327,6 +405,12 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "There's no command …", "Did you mean …?" | A mistyped command or option. Type the one it suggests, or see `./rolecrawl --help` |
 | "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
+| `./rolecrawl schedule --show` says "The watcher is not answering" | The watcher has not read every card in the last two minutes. It may have stopped, or a card's note cannot be read. The end of `watch.log` says which |
+| "Your crontab runs rolecrawl too, so each run would happen twice" | On macOS, a cron line from before still runs rolecrawl. Remove its lines with `crontab -e`. The LaunchAgent's watcher starts the runs now |
+| "Task Scheduler did not register rolecrawl\watch" | Windows refused the task. The warning before it gives the reason from `schtasks`. Nothing was changed. Run `rolecrawl schedule` again from your own account, at a terminal you opened yourself |
+| "Task Scheduler did not delete rolecrawl\watch, so it still starts at logon" | `rolecrawl schedule --off` ended the watcher, and Windows refused to delete the task. Run the `schtasks /delete` command the message gives |
+| "… pythonw.exe is missing, and the task needs it to run without a window" | The Python that runs rolecrawl has no `pythonw.exe` beside it. Install Python from python.org, which includes it, then run `rolecrawl schedule` again |
+| "launchd did not load …" | macOS refused the LaunchAgent. The warning before it gives launchctl's reason. Run `./rolecrawl schedule` at the Mac you are logged in at, never over SSH. If rolecrawl is turned off under System Settings, General, Login Items, turn it on first. `./rolecrawl init` says the same and carries on |
 | "… can be read by other users: run chmod 600 …" | The key file or your `secrets_file` is readable by others on this machine. Run the `chmod` it gives. The command carries on meanwhile |
 | "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
 | "…/env: rolecrawl skipped line …, which is not NAME=value" | That line of the key file has no `=`, or starts with something other than a name, such as `export`. Write it as `ANTHROPIC_API_KEY=<your key>`. The message gives the line's number, never its text |
@@ -383,6 +467,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "… no network connection to wait for" | An unattended run found no network connection at all, only loopback. That happens in a container with networking off, or a sandbox. Nothing was changed |
 | No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes |
 | "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and tries again tomorrow |
+| "Claude Code (the `claude` command) is missing where rolecrawl runs" | rolecrawl looked for `claude` on the `PATH` and in nvm's newest Node, and found neither. Install Claude Code, or set `claude_backend = "api"`. For a scheduled run, install it where that run's `PATH` reaches |
+| "Claude Code here is an npm install (claude.cmd)" | On Windows, rolecrawl refuses to start `claude.cmd` or `claude.bat`, because Windows would read its arguments by shell rules. Install Claude Code with its Windows installer, which gives `claude.exe`: `irm https://claude.ai/install.ps1 \| iex`. If you have both, put the folder with `claude.exe` first on your `PATH` |
 | "Claude is signed out" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |
 | "Stopped before any role was added" | Claude was out of reach: not signed in, a usage limit, out of credit, or `monthly_budget` or `max_calls_per_day` reached. The message says which. The next run covers the same adverts |
 | "today's limit of 400 calls to Claude is reached" | The day's count of calls reached `max_calls_per_day`. Calls start again at midnight, local time. On an ordinary day, it points to a fault or a flood of cards. Look at the To add and To draft columns, and the logs. If your days are simply busier, raise `max_calls_per_day` in `config.toml`. The watcher starts drafting and adding again at its next look |
@@ -398,9 +484,12 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "number … comes only from the advert, so it is the employer's, not yours" | The draft claims one of the advert's figures as yours, and your evidence never gives it. When drafting, that document is written again with this line, up to twice. If it still fails, remove the number or use a figure from `Evidence.md`. A sentence that only quotes the employer can be reworded without "I", "me" or "my". If the figure really is yours, add it to `Evidence.md` with its proof |
 | "number … comes only from the advert: reread that this sentence quotes the employer" | A warning, and the draft still passes. Read the sentence: quoting the employer's own figure is fine. If it claims the number for you, rewrite it |
 | "Coverage check: the check didn't say whether it answers" | The separate reading of the letter twice gave no answer for one of the employer's top wants. The letter may be fine. Read it against that want. Then save its HTML, edited or not, to have it checked again without that reading |
-| A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](../README.md#prerequisites)), then move the card back to To draft |
+| A draft stopped with "no Chromium or Chrome found" or "no Chrome, Chromium or Edge found" | Install the browser the message names, with the command it gives. Or set `CHROME_PATH` to a browser you have ([Finding the browser](applications.md#finding-the-browser)). Then move the card back to To draft |
+| "CHROME_PATH is …, which is not a file" | `CHROME_PATH` names a file that is not there. Point it at the browser's program, or unset it to let rolecrawl search ([Using a browser it cannot find](applications.md#using-a-browser-it-cannot-find)) |
+| "cannot count the pages of the PDF: re-render it, or install poppler for pdfinfo" | rolecrawl could not read the PDF's page count. This happens with a PDF cut short, or one made by another program in a newer layout. A draft fails without being written again. Print it again from the HTML, or install poppler, whose `pdfinfo` counts what rolecrawl cannot |
+| "pdftotext (poppler) is missing or failed, so doc_bans, the letter's logistics questions and right_to_work were checked against the HTML" | A warning. The checks read the HTML, so text a style hides counts, and a failure from it ends with "(in the HTML)". Install poppler with the command the warning gives for the PDFs' own text ([Where the text comes from](application-rules.md#where-the-text-comes-from)) |
 | `./rolecrawl draft` or `./rolecrawl restore` stops with "changed while" | The role's `Index` note changed as the command started, perhaps from a sync or your own move. Check the card is where you want it, then run the command again |
-| `./rolecrawl check`, or a draft, stops saying it needs poppler or Node.js | Install the tool it names. For poppler, `sudo dnf install poppler-utils` or `sudo apt install poppler-utils`. For Node.js, which the cover letter's prose check uses, `sudo dnf install nodejs` or `sudo apt install nodejs`. A Node that nvm installed is found too. Then check again, or move the card back to To draft |
+| `./rolecrawl check`, or a draft, stops saying it needs Node.js | The cover letter's prose check uses Node.js. Install it with the command the message gives for your system. A Node that nvm installed is found too. Then check again, or move the card back to To draft |
 | "No saved advert or advert link for …" | The role's `Ad` note is missing or empty, and its `Index` has no `advert` link, so there is nothing to research. Paste the advert into `Ad`, or its link into `advert` |
 | "No role matches …", or "… matches 3 roles" | The name you gave matches no role folder, or more than one. Use more of the folder's name, or check the spelling |
 | "There's no folder at …: check vault, tracker_folder and documents_dir" | `./rolecrawl check` found no folder for documents. Check those three settings in `config.toml` |

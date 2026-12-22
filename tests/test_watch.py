@@ -224,6 +224,23 @@ class MovedCards(unittest.TestCase):
             self.cfg["run_days"] = ["Tue"]
             self.assertIsNone(w.due(datetime(2026, 12, 21, 10, 0)))  # a Monday
 
+    def test_the_run_schedule_show_names_next_is_the_one_the_watcher_starts(self) -> None:
+        from datetime import timedelta
+
+        from rolecrawl import schedule
+
+        w = self.watcher()
+        self.cfg["run_days"], self.cfg["run_times"] = ["Mon", "Wed"], ["07:00", "13:30"]
+        now = datetime(2026, 12, 20, 22, 0)  # a Sunday
+        with mock.patch.object(watch, "load_state", return_value={}):
+            for _ in range(5):
+                slot = schedule.next_slot(self.cfg, now)
+                assert slot is not None
+                with self.subTest(slot=slot):
+                    self.assertNotEqual(w.due(slot - timedelta(minutes=1)), f"{slot:%Y-%m-%d %H:%M}")
+                    self.assertEqual(w.due(slot), f"{slot:%Y-%m-%d %H:%M}")
+                now = slot
+
     def test_the_daily_run_it_starts_sends_both_streams_to_pipeline_log(self) -> None:
         import subprocess
 
@@ -912,9 +929,8 @@ class StubCards(StubBoard):
 
     def test_a_role_written_whose_link_cannot_be_a_property_fails_the_card_in_fixed_words(self) -> None:
         stub = self.stub()
+        # Never made on disk: Windows refuses a line break in a folder's name, and only the name is read.
         index = self.tracker / "Roles" / "Acme\nEngineer" / "Index.md"
-        index.parent.mkdir(parents=True)
-        index.write_text("---\nstatus: Shortlisted\n---\n", encoding="utf-8")
         self.add_advert(index=index)
         w = self.watcher()
         with self.assertLogs("watch", "ERROR"):

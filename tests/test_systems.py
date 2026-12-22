@@ -10,17 +10,23 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import plistlib
+import re
+import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
+import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from rolecrawl import files, settings, systems, ui
+from rolecrawl import files, llm, notify, render, schedule, settings, systems, ui, watch
 
-from .support import TEST_CONFIG, FakeClock, on_system
+from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, scheduling_on
 
 SYSTEMS = {"linux": "linux", "macos": "darwin", "windows": "win32"}
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,12 +54,13 @@ def folder(kind: str) -> Check:
         with tempfile.TemporaryDirectory() as tmp:
             given = {"APPDATA": str(Path(tmp) / "Roaming"), "LOCALAPPDATA": str(Path(tmp) / "Local")}
             with on_system(platform, **given):
-                path = str(files.app_dir(kind))
+                found = files.app_dir(kind)
             if platform == "win32":
+                path = str(found)
                 for name, value in given.items():
                     path = path.replace(value, f"%{name}%")
                 return f"`{path.replace('/', chr(92))}{chr(92)}`"
-            return f"`{path.replace(str(Path.home()), '~', 1)}/`"
+            return f"`~/{found.relative_to(Path.home()).as_posix()}/`"  # as / on whichever system runs this
 
     return where
 
@@ -62,6 +69,12 @@ def tracker_folder(platform: str) -> str:
     with mock.patch.object(sys, "platform", platform):
         roles = settings.load(files.read_toml(TEST_CONFIG) | {"tracker_folder": "Jobs\\Tracker"})["roles_folder"]
     return {"Jobs/Tracker/Roles": "Between folders, as `/` is", "Jobs\\Tracker/Roles": "Part of a folder's name"}[roles]
+
+
+def other_users_home(platform: str) -> str:
+    with mock.patch.object(sys, "platform", platform):
+        refused = settings.csv_file_problems("~root/roles.csv")
+    return "Refused, since Windows only guesses where it is" if refused else "That user's folder"
 
 
 def key_file(platform: str) -> str:
@@ -122,15 +135,247 @@ def cloud_notes(platform: str) -> str:
         return "Left unread by the watcher until it is downloaded" if files.placeholder(both) else "Read as any note"
 
 
+def desktop_alerts(platform: str) -> str:
+    env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_NO_ALERTS"}  # the tests mute alerts: faked here
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(notify, "_said", set()),
+        mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"),
+        mock.patch("subprocess.run") as shown,
+    ):
+        notify.desktop("rolecrawl: a draft needs you", "Acme")
+    if not shown.called:
+        return "None: alerts go to `notify_url`"
+    program = Path(shown.call_args.args[0][0]).name
+    return {"notify-send": "Through `notify-send`, where it is installed", "osascript": "Through `osascript`"}[program]
+
+
+def scheduled(platform: str, systemctl: bool) -> tuple[str, Any]:
+    """What `schedule` sets up on `platform`, with every program faked: its kind, and what it wrote."""
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        scheduling_on(platform, SystemTools({"launchctl print": 113}), Path(tmp), systemctl=systemctl),
+        contextlib.redirect_stdout(io.StringIO()),
+        contextlib.redirect_stderr(io.StringIO()),
+    ):
+        root = Path(tmp)
+        if not schedule.can_install():
+            return "cron", schedule.cron_line(CFG, "python3")
+        python = root / "Python" / "python.exe"  # with pythonw.exe beside it, as the task needs
+        python.parent.mkdir()
+        for name in ("python.exe", "pythonw.exe"):
+            (python.parent / name).write_bytes(b"")
+        with (
+            mock.patch.object(tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(tmp)),
+            mock.patch.object(schedule, "python_for", return_value=str(python)),
+        ):
+            schedule.install_for_system(CFG)
+        if (root / "units" / schedule.TIMER).exists():
+            return "systemd", {p.name: p.read_text(encoding="utf-8") for p in (root / "units").iterdir()}
+        if (root / "rolecrawl-watch.xml").exists():
+            xml = (root / "rolecrawl-watch.xml").read_bytes().decode("utf-16").split("?>", 1)[1]
+            return "task", ET.fromstring(xml)  # noqa: S314 - XML schedule.py wrote here, not from outside
+        return "launchd", plistlib.loads((root / "LaunchAgents" / "rolecrawl.watch.plist").read_bytes())
+
+
+def kinds(platform: str) -> list[tuple[str, Any]]:
+    """What `schedule` sets up with systemd and without, on Linux; elsewhere systemd is never there."""
+    return (
+        [scheduled(platform, True), scheduled(platform, False)] if platform == "linux" else [scheduled(platform, False)]
+    )
+
+
+def schedule_row(platform: str) -> str:
+    words = {
+        "systemd": "A systemd timer for the runs and a service for the watcher",
+        "launchd": "A LaunchAgent that starts the watcher at login, and the watcher starts the runs",
+        "cron": "Lines for `crontab -e`",
+        "task": "A Task Scheduler task that starts the watcher at logon, and the watcher starts the runs",
+    }
+    said = [words[kind] for kind, _ in kinds(platform)]
+    return said[0] if len(said) == 1 else f"{said[0]}, or {said[1][0].lower()}{said[1][1:]} without systemd"
+
+
+def caught_up_the_same_day_only() -> bool:
+    """Whether Watcher.due runs a slot missed earlier today, and leaves one missed yesterday."""
+    w = watch.Watcher(CFG | {"run_days": "daily", "run_times": ["07:00"], "draft_workers": 1})
+    w.pool.shutdown()
+    w.add_pool.shutdown()
+    with mock.patch.object(watch, "load_state", return_value={"last_run": "2026-12-20 07:00"}):
+        today = w.due(datetime(2026, 12, 21, 15, 0)) == "2026-12-21 07:00"
+        yesterday = w.due(datetime(2026, 12, 22, 6, 0)) is None  # the 21st's slot, missed, is not run on the 22nd
+    return today and yesterday
+
+
+def missed_run(platform: str) -> str:
+    said = [missed_run_with(kind, made) for kind, made in kinds(platform)]
+    if len(said) == 1:
+        return said[0]
+    return f"{said[0]}; skipped with cron" if said[1].startswith("Skipped") else "Not known"
+
+
+def missed_run_with(kind: str, made: Any) -> str:
+    if kind == "systemd" and "Persistent=true" in made[schedule.TIMER]:
+        return "Run at the next start or login"
+    if kind == "launchd" and "--runs" in made["ProgramArguments"] and caught_up_the_same_day_only():
+        return "Run on waking or at the next login, the same day only"
+    if kind == "task" and task_runs(made, "-m rolecrawl watch --runs") and caught_up_the_same_day_only():
+        return "Run on waking or at the next logon, the same day only"
+    return "Skipped: cron catches up nothing" if kind == "cron" else "Not known"
+
+
+def watcher_restart(platform: str) -> str:
+    said = [watcher_restart_with(kind, made) for kind, made in kinds(platform)]
+    if len(said) == 1:
+        return said[0]
+    return f"{said[0]}; with cron, left stopped" if said[1].startswith("Left stopped") else "Not known"
+
+
+def watcher_restart_with(kind: str, made: Any) -> str:
+    if kind == "systemd":
+        unit = made[schedule.WATCHER]
+        if "Restart=on-failure" in unit and "RestartSec=30" in unit:
+            return "Started again after 30 seconds, if it stopped with an error"
+    if kind == "launchd" and made["KeepAlive"] is True:
+        return f"Started again after {made['ThrottleInterval']} seconds, however it stopped"
+    if kind == "task":
+        ns = {"t": schedule.TASK_XMLNS}
+        interval = made.findtext("t:Settings/t:RestartOnFailure/t:Interval", namespaces=ns)
+        count = made.findtext("t:Settings/t:RestartOnFailure/t:Count", namespaces=ns)
+        if interval == "PT1M":
+            return f"Started again every minute, up to {count} times, if Task Scheduler counts it as failed"
+    return "Left stopped: run `rolecrawl watch` yourself" if kind == "cron" else "Not known"
+
+
+def task_runs(task: ET.Element, arguments: str) -> bool:
+    """Whether the task's one action runs pythonw.exe with `arguments`."""
+    ns = {"t": schedule.TASK_XMLNS}
+    command = task.findtext("t:Actions/t:Exec/t:Command", namespaces=ns) or ""
+    return "pythonw.exe" in command and task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=ns) == arguments
+
+
+def installed_words(home: Path, installed: list[Path]) -> str | None:
+    """How the row words the installers' folders the search tries, or None when there are none."""
+    kinds = [next(k for k in ("Edge", "Chromium", "Chrome") if k in p.parts[-3] + p.parts[-4]) for p in installed]
+    if list(dict.fromkeys(kinds)) != ["Chrome", "Chromium", "Edge"]:
+        return None
+    if all(p.is_relative_to(home / "Applications") for p in installed):  # where the tests put /Applications
+        return "Chrome, Chromium or Edge in `/Applications`"
+    return "Chrome, Chromium or Edge where their installers put them"
+
+
+def browser(platform: str) -> str:
+    """Each place the search looks, in order, each found by making a browser there and nowhere else."""
+    from .test_render import searching
+
+    stages = []
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        roots = {name: str(home / f"root-{n}") for n, name in enumerate(render.WINDOWS_ROOTS)}
+
+        def finds(present: Path, **variables: str) -> bool:
+            with searching(platform, home, present, **roots, **variables):
+                found = Path(render.browser()) == present
+            present.unlink()
+            return found
+
+        if finds(home / "given", CHROME_PATH=str(home / "given")):
+            stages.append("`CHROME_PATH`")
+        with (
+            searching(platform, home, **roots),
+            mock.patch("shutil.which", side_effect={"chromium": "/x"}.get),
+            contextlib.suppress(render.RenderError),
+        ):
+            if render.browser() == "/x":
+                stages.append("`PATH`")
+        with searching(platform, home, **roots):
+            installed, cache = render.installed(), render.playwright_caches()[-1]
+            pattern = render.PLAYWRIGHT[render.system()]
+        words = installed_words(home, installed)
+        if installed and words and all(finds(p) for p in installed):
+            stages.append(words)
+        if finds(cache / pattern.replace("*", "1")):
+            stages.append("Playwright's copy")
+    return ", then ".join(stages)
+
+
+def pdf_text(platform: str) -> str:
+    """pdftotext's text when it is found, and else none, which check answers by reading the HTML."""
+    from rolecrawl import check_docs, init
+
+    pdf = str(ROOT / "tests" / "pdfs" / "chromium-twelve-pages.pdf")
+    done = subprocess.CompletedProcess([], 0, "text", "")
+    with mock.patch.object(sys, "platform", platform), mock.patch("subprocess.run", return_value=done):
+        with mock.patch("shutil.which", return_value="/x/pdftotext"):
+            given = check_docs.pdf(pdf)[1]
+        with mock.patch("shutil.which", return_value=None):
+            missing = check_docs.pdf(pdf)[1]
+        hint = init.hint("poppler")
+    if (given, missing) != ("text", None):
+        return "something else"
+    if "poppler-utils" in hint:
+        source = "`poppler-utils`"
+    elif "brew install poppler" in hint:
+        source = "`brew install poppler`"
+    else:
+        source = "poppler from conda-forge or Scoop" if "conda-forge" in hint and "scoop" in hint else hint
+    return f"`pdftotext` ({source}), else the HTML"
+
+
+def claude_code(platform: str) -> str:
+    """Whether nvm's newest Node folder is searched, and whether an npm install's claude.cmd is refused."""
+    with tempfile.TemporaryDirectory() as nvm:
+        Path(nvm, "versions", "node", "v22.1.0", "bin").mkdir(parents=True)
+        with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, {"NVM_DIR": nvm}):
+            from_nvm = bool(llm.node_dirs())
+            with mock.patch("rolecrawl.llm.shutil.which", return_value=str(Path(nvm, "claude.cmd"))):
+                try:
+                    llm.claude_program()
+                    refused = False
+                except llm.SignInError:
+                    refused = True
+    return {
+        (True, False): "On `PATH`, and in the newest Node that nvm installed",
+        (False, True): "`claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe`",
+    }[from_nvm, refused]
+
+
+# The runner CI gives each system, by sys.platform's value.
+RUNNERS = {"linux": "ubuntu-latest", "darwin": "macos-latest", "win32": "windows-latest"}
+
+
+def tested(platform: str) -> str:
+    """In CI when a job of ci.yml that runs the tests runs on that system's runner. Daily use is Linux's alone."""
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    runners: set[str] = set()
+    for job in re.split(r"\n(?=  [\w-]+:\n)", ci.split("\njobs:\n", 1)[1]):
+        if "-m unittest" in job:
+            runners |= set(re.findall(r"runs-on: ([\w-]+)", job))
+            if listed := re.search(r"^\s+os: \[(.*)\]", job, re.MULTILINE):
+                runners |= {name.strip() for name in listed[1].split(",")}
+    words = "In CI on every change" if RUNNERS[platform] in runners else "Not tested"
+    return f"{words}, and in daily use" if platform == "linux" else words
+
+
 CHECKS: dict[str, Check] = {
     "supported": supported,
     **{kind: folder(kind) for kind in files.KINDS},
     "tracker_folder": tracker_folder,
+    "other_users_home": other_users_home,
     "key_file": key_file,
     "held_file": held_file,
     "long_paths": long_paths,
+    "schedule": schedule_row,
+    "missed_run": missed_run,
+    "watcher_restart": watcher_restart,
+    "tested": tested,
+    "claude_code": claude_code,
     "colour": colour,
     "cloud_notes": cloud_notes,
+    "desktop_alerts": desktop_alerts,
+    "browser": browser,
+    "pdf_text": pdf_text,
 }
 
 

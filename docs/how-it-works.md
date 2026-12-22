@@ -131,7 +131,7 @@ Left alone, `claude -p` adds your own Claude Code setup to every request. That w
 
 | Left out | How |
 |---|---|
-| The folder rolecrawl started in, and every folder above it | Each call starts in a new, empty folder in the system's temporary folder, readable by you alone. The folder is removed when the call ends |
+| The folder rolecrawl started in, and every folder above it | Each call starts in a new, empty folder in the system's temporary folder, readable by you alone. The folder is removed when the call ends. On Windows, and wherever `TMPDIR` is inside your home folder, your home folder is above it. The next row still keeps your instruction files there out |
 | Your CLAUDE.md, AGENTS.md and rule files, and Claude's memory of you | `CLAUDE_CODE_DISABLE_CLAUDE_MDS` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, and only managed instruction files allowed |
 | Your Claude Code settings, with their hooks, plugins, output style and synced skills | `--setting-sources project`, where the project is the empty folder |
 | A file named with `@` in the prompt, such as in an advert | `CLAUDE_CODE_DISABLE_ATTACHMENTS`: the `@` and the path stay plain text |
@@ -299,7 +299,7 @@ It polls rather than listening for file events. With a few dozen small notes tha
 
 Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. The gate treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
 
-On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. That's for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
+On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)). With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. That's for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
 ## Drafting
 
@@ -309,7 +309,7 @@ See [Drafting and checking an application](applications.md) for the steps, and [
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles. So every letter looks like your CV, and no draft can break the layout.
 - **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
 - **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check.
-- **PDFs** are printed by headless Chromium (`render.py`). Values in `secrets_file` are filled in on the way, in a private temporary copy.
+- **PDFs** are printed by headless Chrome, Chromium or Edge (`render.py`). Values in `secrets_file` are filled in on the way, in a private temporary copy. `check_docs.py` counts their pages itself, from the PDF's page tree, and reads their text with poppler's `pdftotext`, or the HTML without it.
 
 ### Why the letter answers the top three
 

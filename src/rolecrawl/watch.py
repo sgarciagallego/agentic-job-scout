@@ -53,7 +53,7 @@ from .collect import Outcome
 from .common import LOGS, Config, Plain, StateBusyError, config, load_state, save_state, setup_logging
 from .liveness import frontmatter
 from .publish import write_watcher_status
-from .schedule import day_list
+from .schedule import slots
 
 log = logging.getLogger("watch")
 POLL = 2.0  # seconds between looks at the board
@@ -525,13 +525,14 @@ class Watcher:
     def due(self, now: datetime) -> str | None:
         """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one.
 
-        A slot missed while this wasn't running is caught up once, the same day only.
+        A slot missed while this wasn't running is caught up once, the same day only. The slots are
+        schedule.slots, which schedule --show reads too, through schedule.next_slot.
         """
-        if now.strftime("%a") not in day_list(self.cfg):
+        passed = [f"{slot:%Y-%m-%d %H:%M}" for slot in slots(self.cfg, now.date()) if slot <= now]
+        if not passed:
             return None
         done = load_state("watch.json", {}).get("last_run", "")
-        slots = [f"{now:%Y-%m-%d} {t}" for t in sorted(self.cfg["run_times"]) if f"{now:%H:%M}" >= t]
-        return slots[-1] if slots and slots[-1] > done else None
+        return passed[-1] if passed[-1] > done else None
 
     def daily_run(self) -> None:
         """Start the daily run when one is due. The run reports its own failure (see run.py), so this only logs."""

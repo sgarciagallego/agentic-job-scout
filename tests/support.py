@@ -47,6 +47,39 @@ def posix_only(why: str) -> Callable[[Any], Any]:
     return unittest.skipIf(sys.platform == "win32", f"Linux and macOS only (decision 0012): {why}")
 
 
+def windows_only(why: str) -> Callable[[Any], Any]:
+    """Run a test on Windows alone, saying what only Windows does (decision 0012, section 11)."""
+    return unittest.skipUnless(sys.platform == "win32", f"Windows only (decision 0012): {why}")
+
+
+# The pull requests of decision 0012 that come after its CI (I), each making a system do what a test asks.
+LATER_PIECES = {
+    "K": "browsers and page counts on macOS and Windows",
+    "L": "scheduling on macOS",
+    "M": "scheduling on Windows",
+    "N": "desktop alerts on macOS",
+    "O": "notes only in the cloud",
+}
+
+
+def until_piece(piece: str, why: str, *platforms: str) -> Callable[[Any], Any]:
+    """Skip a test on `platforms` (sys.platform values) until pull request `piece` of decision 0012 is built.
+
+    For a test that fails there because the product code waits for that later piece, not because the test
+    assumes Linux. The piece removes the skip when it lands: search for until_piece("<letter>".
+    """
+    if piece not in LATER_PIECES or not platforms or not set(platforms) <= {"darwin", "win32"}:
+        raise ValueError(f"until_piece needs a piece of {sorted(LATER_PIECES)} and darwin or win32, not {piece!r}")
+    named = " and ".join({"darwin": "macOS", "win32": "Windows"}[p] for p in platforms)
+    reason = f"on {named}, waits for pull request {piece} of decision 0012 ({LATER_PIECES[piece]}): {why}"
+    return unittest.skipIf(sys.platform in platforms, reason)
+
+
+# The top of the file system this test runs on: / on Linux and macOS, the drive, such as C:, on Windows. A path under
+# it is absolute on every system, where "/srv/x" has no drive and so is not absolute on Windows.
+TOP = Path(Path.cwd().anchor)
+
+
 # Every variable that moves one of rolecrawl's folders, cleared for a test that sets its own.
 FOLDER_VARIABLES = (
     "ROLECRAWL_HOME",
@@ -434,3 +467,60 @@ def only_in_cloud(cloud: set[Path]) -> Iterator[list[Path]]:
         mock.patch.object(Path, "read_text", read_text),
     ):
         yield read
+
+
+class SystemTools:
+    """Stands in for subprocess.run for launchctl, schtasks, crontab and systemctl: records each command, runs nothing.
+
+    `codes` gives the exit code for a program and its first argument, such as "launchctl print"; 0 for the rest.
+    A list gives one code per call, its last kept for the calls after. Every command must come as a list, never
+    through a shell.
+    """
+
+    def __init__(self, codes: dict[str, int | list[int]] | None = None, crontab: str = "") -> None:
+        self.calls: list[list[str]] = []
+        self.codes = codes or {}
+        self.crontab = crontab
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert isinstance(cmd, list) and not kwargs.get("shell"), cmd
+        call = [Path(cmd[0]).stem, *cmd[1:]]  # the program's name, without its folder or .exe
+        self.calls.append(call)
+        code = self.codes.get(" ".join(call[:2]), 0)
+        if isinstance(code, list):
+            code = code.pop(0) if len(code) > 1 else code[0]
+        out = self.crontab if call[0] == "crontab" else ""
+        return subprocess.CompletedProcess(cmd, code, out, "it said no" if code else "")
+
+    def ran(self, *start: str) -> list[list[str]]:
+        """The commands that began with `start`, in order."""
+        return [c for c in self.calls if c[: len(start)] == list(start)]
+
+
+@contextlib.contextmanager
+def scheduling_on(
+    platform: str, tools: SystemTools, root: Path, home: Path | None = None, systemctl: bool = False
+) -> Iterator[Path]:
+    """schedule.py on `platform`, reaching nothing real: every program is `tools`, every folder under `root`.
+
+    Path.home() is `home`, root/"home" unless given, and is never created here, so a test can give one
+    no file system could hold. systemctl is found only when `systemctl` is true; the others always are.
+    """
+    from rolecrawl import schedule
+
+    def which(name: str, *_: Any, **__: Any) -> str | None:
+        return None if name == "systemctl" and not systemctl else f"/usr/bin/{name}"
+
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.object(os, "getuid", return_value=501, create=True),  # Windows has no getuid
+        mock.patch.object(schedule, "LAUNCH_AGENTS", root / "LaunchAgents"),
+        mock.patch.object(schedule, "USER_UNITS", root / "units"),
+        mock.patch.object(schedule, "LOGS", root / "logs"),
+        mock.patch("pathlib.Path.home", return_value=home or root / "home"),
+        mock.patch("shutil.which", side_effect=which),
+        mock.patch("subprocess.run", side_effect=tools),
+        mock.patch("time.sleep"),  # launchd_install waits for an agent to unload: never for real here
+        mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+    ):
+        yield home or root / "home"

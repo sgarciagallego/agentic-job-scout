@@ -6,7 +6,8 @@ Three ways, all optional:
   {"title": "...", "message": "...", "text": "title: message"}. Home Assistant webhooks read
   title and message, chat webhooks in the Slack style read text, and ntfy reads any of them
   through its template address (docs/deployment.md has the recipes).
-- A desktop notification through notify-send, on a machine that has it.
+- A desktop notification: through notify-send on Linux, where it is installed, and osascript on
+  macOS. Windows has none (decision 0012, owner's choice 5): notify_url is the way there.
 - `heartbeat_url`: an address fetched after every run that finishes, and with /fail added after
   one that stops. A monitoring service such as Healthchecks.io then tells you when the runs
   themselves have stopped, which nothing that runs here can.
@@ -22,6 +23,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 
 from .common import Config, get
 
@@ -42,10 +44,44 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
         if get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None:
             log.warning("the notification to notify_url could not be sent: %s", title)
-    if shutil.which("notify-send"):
-        level = ["-u", "critical"] if urgent else []
+    desktop(title, message, urgent)
+
+
+# The whole AppleScript, fixed. The title and message reach it only as the run handler's arguments, never as part of
+# the script, so no text of an advert's can be read as AppleScript (osascript(1): "Any arguments following the script
+# will be passed as a list of strings to the direct parameter of the run handler").
+APPLESCRIPT = ("on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run")
+DESKTOP_WAIT = 10  # seconds: a desktop alert that takes longer than this is forgotten, as a failed one is
+_said: set[str] = set()  # what this process has said once in the log: "windows", that it shows no desktop alerts
+
+
+def desktop(title: str, message: str, urgent: bool = True) -> None:
+    """Show one desktop notification: notify-send on Linux, osascript on macOS, nothing on Windows.
+
+    The title and message are passed as separate arguments, never through a shell. Every title starts with
+    "rolecrawl", never with "-", so neither program can take it for an option. On Windows it says
+    once in the log that notify_url is the way to be told there. A notification that fails is forgotten.
+    """
+    if muted():
+        return
+    if sys.platform == "win32":
+        if "windows" not in _said:
+            _said.add("windows")
+            log.info("Windows shows no desktop alerts from rolecrawl: set notify_url to be told (docs/alerts.md)")
+        return
+    if sys.platform == "darwin":
+        program = shutil.which("osascript")
+        args = [a for line in APPLESCRIPT for a in ("-e", line)] + [title, message]
+    else:
+        program = shutil.which("notify-send")
+        args = [*(["-u", "critical"] if urgent else []), "-a", "rolecrawl", title, message]
+    if not program:
+        return
+    try:
         # Its own complaints (no desktop session, no notification service) are not for the terminal or the log.
-        subprocess.run(["notify-send", *level, "-a", "rolecrawl", title, message], check=False, capture_output=True)
+        subprocess.run([program, *args], check=False, capture_output=True, timeout=DESKTOP_WAIT)
+    except (OSError, ValueError, subprocess.SubprocessError):  # ValueError: a null character, which no argument holds
+        log.warning("the desktop notification could not be shown: %s", title)
 
 
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:

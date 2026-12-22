@@ -13,7 +13,7 @@ The plugin's author publishes a command-line client built from the same code. It
 
 Leave the CouchDB documents themselves alone: the format is not a stable interface, and with encryption on it cannot be written by hand.
 
-**What is tested.** One vault has been synced this way, with version 1.0.57 of the client (the image tag `1.0.57-cli`). The commands on this page come from the README of that version. The move to the real database, in [the section below](#move-to-your-real-database), has not been tested as written. Your version, encryption settings and network can behave differently, so step 3 has you check each point yourself.
+**What is tested.** The steps were run with version 1.0.57 of the client (the image tag `1.0.57-cli`) and CouchDB 3.5.3, on 70 made-up notes. Encryption and path obfuscation were on. A second client stood in for Obsidian, and podman for Docker. Not tested: the plugin itself, a phone, the client's `resolve` command, and the last two steps of [the move](#move-to-your-real-database). Your setup can behave differently, so step 3 has you check each point yourself.
 
 A second writer on your vault can damage every device at once, because deletions sync too. People have reported faults in the client that [deleted files from the database at start-up](https://github.com/vrtmrz/obsidian-livesync/issues/1143). Before pointing it at your real database:
 
@@ -21,33 +21,33 @@ A second writer on your vault can damage every device at once, because deletions
 2. Point the client at the copied database, not the original, and at an empty folder. Know these first:
 
    - **A copy made by CouchDB replication cannot be decrypted** until you also copy the `_local/obsidian_livesync_sync_parameters` document, which replication leaves behind. It holds [the salt the encryption uses](https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/datastructure.md).
-   - **A container may not reach your public sync address.** Give the client CouchDB's own address on the Docker network instead, such as `http://couchdb:5984`. Its `remote-set` command changes the address of a remote you name by its ID.
-   - **A database can refuse a new device at first** ("The remote database is locked and this device is not yet accepted"). LiveSync does that for a device it does not know. Run `fetch --force --write-settings` with an empty folder, then start the daemon.
+   - **A container may not reach your public sync address.** Give the client CouchDB's own address on the Docker network instead, with `remote-set <id> "sls+http://<user>:<password>@couchdb:5984/?db=<database>"`. A plain `http://` address fails. `remote-ls` lists the IDs, and `remote-export <id>` prints the present address. That holds your CouchDB password, so never paste it anywhere public.
+   - **A database can refuse a new device at first.** `daemon` then says "The remote database has been rebuilt or corrupted since we have synchronized last time", and `sync` says "The remote database is locked and this device is not yet accepted". LiveSync does that for a device it does not know. Run `fetch --force --write-settings` with an empty folder, then start the daemon.
 
 3. Before you start rolecrawl on the test folder, stop it and copy its `data/` folder to `data-before-test/`. What it reviews in the test is remembered in `data/`, so a later run would skip those adverts. Then check each of these against the copy:
 
    | Check | Why |
    |---|---|
    | Your setup URI works with your encryption and path obfuscation | It shares the plugin's code, but confirm it |
-   | A note edited on your phone changes on the server, and how long it takes | This is the delay before a moved card is seen |
+   | A note edited on your phone changes on the server, and how long it takes | This is the delay before a moved card is seen. A setup URI can leave `liveSync` off, and an edit then took from 23 to over 90 seconds. With `"liveSync": true` in the client's `.livesync/settings.json`, it took under one. `daemon --interval 20` took 13 to 20 |
    | A new folder with several files written at once reaches Obsidian | rolecrawl creates a folder for each role. The client [can miss files written into a folder made a moment before](https://github.com/vrtmrz/obsidian-livesync/issues/1328) |
    | Files arrive with their contents, not empty | [Empty files have been reported](https://github.com/vrtmrz/obsidian-livesync/issues/835) |
    | Restarting the client several times deletes nothing | The client can take a file for deleted while it starts |
-   | A note edited on two sides at once | See which side wins and whether a conflict is reported. LiveSync [merges only when the history it has "supplies a safe shared base"](https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/settings.md) |
+   | A note edited on two sides at once | Changes to different lines merge. Changes to the same line, such as `status:`, do not ([A note that stops syncing](#a-note-that-stops-syncing)) |
 
 4. Name one version of the image, close to your plugin's, never `latest`.
-5. Limit how often it restarts by itself. Its start-up check stops when more than ten files look missing, or more than a tenth of them in a large vault. A restart runs the check again, and it passes as soon as fewer are missing. The files still missing are then recorded as deleted, on every device. So stop the client before you restore or move the vault ([Restore notes](#restore-notes-beside-livesync)). The check does not protect a vault of ten files or fewer.
-6. Keep the rest of your vault out of its reach, if you can. A `.livesync/ignore` file in the vault's root lists what the client leaves alone, in both directions. It has no way to say "only this folder", so list the other folders one by one. Restart the client after changing it.
+5. Limit how often it restarts by itself. Its start-up check stops when more than ten files look missing, or more than a tenth of them in a large vault. A restart runs the check again, and it passes as soon as fewer are missing. The files still missing are then recorded as deleted, on every device. So stop the client before you restore or move the vault ([Restore notes](#restore-notes-beside-livesync)). The check does not protect a vault of ten files or fewer. Nor does it cover files deleted while the client runs: those are deleted everywhere at once, however many.
+6. Keep the rest of your vault out of its reach, if you can. A `.livesync/ignore` file in the vault's root lists what the client leaves alone, in both directions. It has no way to say "only this folder", so list the other folders one by one, each as `Folder/` or `Folder/**`. A bare `Folder`, or `Folder/*`, does not cover the notes in its subfolders. Restart the client after changing it.
 7. When every check passes, [move to your real database](#move-to-your-real-database).
 
 ### Move to your real database
 
 Never point the client you tested with at the real database. Its own database remembers the files of the copy. A file it remembers and cannot find counts as deleted, and that deletion reaches every device. So the real database gets a new client folder and a new vault folder, both empty.
 
-These steps follow the client's README and have not been tested as written. Stop at the first one that fails. Until step 6 the client writes no note to your database.
+Stop at the first one that fails. Until step 6 the client writes no note to your database.
 
 1. Stop rolecrawl and the client, and leave both stopped. Check that neither is in the list `docker ps` prints.
-2. Back up again, as in step 1 above. Your notes have changed since the first copy. Check that the backup is whole before you go on:
+2. Back up again, as in step 1 above, into a database with a new name. Copying into the first copy would mix the two. Check that the backup is whole before you go on:
 
    - **The database:** CouchDB shows the same `doc_count` for the copy as for the original, at `http://<couchdb address>/<database>`. The copy holds the `_local/obsidian_livesync_sync_parameters` document too.
    - **The vault's folder:** the copy has as many notes as the device, and a few of them open with their text.
@@ -67,13 +67,15 @@ These steps follow the client's README and have not been tested as written. Stop
    ```
 
    If the first says `Settings file already exists`, an earlier try made it: go on to `setup`. The second asks for the setup URI's passphrase. The third lists the database the client will use, marked `active`. Go on only if it names the real one, at an address the container can reach. If you change the address with `remote-set`, run `remote-ls` again and check it.
+
+   Then set `"liveSync": true` in `<new client folder>/.livesync/settings.json`, so that a moved card arrives in about a second. That file holds your passwords: keep it private.
 5. Fetch the whole vault into the empty folder, and wait for the command to end:
 
    ```sh
    docker run --rm --network <network> -v <new client folder>:/data -v <new vault folder>:/vault --user <user>:<group> ghcr.io/vrtmrz/livesync-cli:<version>-cli --vault /vault fetch --force --write-settings
    ```
 
-   `--force` replaces the client's own database, not the one on your server. Keep `--write-settings`: without it, a version of the client [went on with an empty database and deleted notes](https://github.com/vrtmrz/obsidian-livesync/issues/1304). If the command fails, do not start the client's `daemon`. Correct the cause and run the same command again.
+   `--force` replaces the client's own database, not the one on your server. Keep `--write-settings`: without it, version 1.0.43 [has been reported](https://github.com/vrtmrz/obsidian-livesync/issues/1304) to go on with an empty database and delete notes. If the command fails, do not start the client's `daemon`. If the settings are right, correct the cause and run the same command again. If the address or another setting is wrong, empty both new folders and start again from step 3. `setup` and `remote-set` refuse to run after a failed fetch.
 
    Then check that every note is there. Compare the number of notes with a device's, leaving out what `.livesync/ignore` lists, and open a few. This counts them:
 
@@ -81,7 +83,9 @@ These steps follow the client's README and have not been tested as written. Stop
    find <new vault folder> -name '*.md' | wc -l
    ```
 
-   If any are missing, stop here. The notes in your database and on your devices are as they were.
+   Two kinds of note can be missing. The client never writes a note with `#` or `?` in its name: rename it on a device. A note with an unresolved conflict can be left out too: settle it on a device. Then empty both folders and start again from step 3.
+
+   If any other note is missing, stop here. The notes in your database and on your devices are as they were.
 6. Start the client's `daemon`, with the same two folders and the same user:
 
    ```sh
@@ -93,17 +97,27 @@ These steps follow the client's README and have not been tested as written. Stop
 7. Put back rolecrawl's `data/` folder from before the test: rename `data/` to `data-test/`, then `data-before-test/` to `data/`. Set `VAULT_DIR` in rolecrawl's `.env` to the new vault folder, then start rolecrawl with `docker compose up -d`.
 8. Move a card on your phone to **To draft**. The setup works when the watcher on the server picks it up and the card moves to **Drafting** on your phone.
 
+### A note that stops syncing
+
+When the same line of a note changes on two sides at once, neither wins. Each side keeps its own text, and later edits to that note stop crossing. The client's log says nothing by default. So if a card differs between the server and your phone, look for a conflict. Stop the client first, as only one may use its folder at a time:
+
+```sh
+docker run --rm -v <client folder>:/data -v <vault folder>:/vault --user <user>:<group> ghcr.io/vrtmrz/livesync-cli:<version>-cli --vault /vault info "<note>"
+```
+
+`<note>` is the note's path in the vault. A conflict shows under `conflictCandidates`, with each revision. Save a copy of both texts before you settle it. The README's way is `resolve "<note>" <revision>`, which keeps the revision you name and has not been tested here. Then start the client again.
+
 ### Restore notes beside LiveSync
 
-These steps come from reading the code of version 1.0.57 of the client, and have not been tested. Keep your backup until every note is back on every device.
+Keep your backup until every note is back on every device.
 
 First look for the note on another device. If it is still there, only the server has lost it. If it has gone there too, it was deleted everywhere.
 
 | What happened | What to do | Why |
 |---|---|---|
 | **Missing on the server alone** | Stop the client, and keep it stopped until every file is back. Then start it | When it starts, a file it knew and cannot find counts as deleted. Half a restored folder looks like many deletions |
-| **Deleted everywhere** | Put the notes back on a device, in its vault folder, with Obsidian open. Or put them back on the server with the client running. Never put them back on the server with the client stopped | The database has them as deleted. When the client starts, it leaves such a file unsynced, or deletes it again. A file that appears while it runs is saved as a new version |
-| **One note, back to an earlier version** | Restore it with the client running | A restored file can keep its old date. When the client starts, it keeps the newer side, so your restored text would be replaced. While it runs, it sees the file change |
+| **Deleted everywhere** | Put the notes back on a device, in its vault folder, with Obsidian open. Or put them back on the server with the client running. Never put them back on the server with the client stopped | The database has them as deleted. A file put back while the client is stopped stays on the server alone, until you `touch` it with the client running. A file that appears while it runs is saved as a new version |
+| **One note, back to an earlier version** | Restore it with the client running | The client sees the change at once and sends it. A note restored with the client stopped was kept as well, but it ended in a conflict when a device had changed the note too |
 
 For notes deleted everywhere, put back two or three first. Open them on another device, and restore the rest only when their text is there.
 

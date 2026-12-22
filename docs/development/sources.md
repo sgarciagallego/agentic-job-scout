@@ -93,6 +93,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | PyPI JSON API | <https://raw.githubusercontent.com/pypi/warehouse/main/docs/user/api/json.md> | <https://docs.pypi.org/api/json/> | 2026-12-21 |
 | Docker, build best practices (pin base images) | <https://docs.docker.com/build/building/best-practices.md> | <https://docs.docker.com/build/building/best-practices/> | 2026-12-21 |
 | Docker, test before push with GitHub Actions | <https://docs.docker.com/build/ci/github-actions/test-before-push.md> | <https://docs.docker.com/build/ci/github-actions/test-before-push/> | 2026-12-21 |
+| Docker Engine, security (capabilities) | <https://docs.docker.com/engine/security.md> | <https://docs.docker.com/engine/security/> | 2026-12-22 |
+| OCI image specification, annotations (`licenses`) | <https://raw.githubusercontent.com/opencontainers/image-spec/main/annotations.md> | <https://github.com/opencontainers/image-spec/blob/main/annotations.md> | 2026-12-22 |
+| SPDX, licence expressions (`LicenseRef-`) | <https://raw.githubusercontent.com/spdx/spdx-spec/development/v3.0.1/docs/annexes/spdx-license-expressions.md> | <https://spdx.github.io/spdx-spec/v3.0.1/annexes/spdx-license-expressions/> | 2026-12-22 |
 | RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-22 |
 | RFC 9110, HTTP semantics (Retry-After, section 10.2.3) | <https://www.rfc-editor.org/rfc/rfc9110.txt> | <https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3> | 2026-12-22 |
 | Himalayas, API terms | <https://himalayas.app/api> | <https://himalayas.app/api> | 2026-12-22 |
@@ -146,6 +149,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | setuptools, dynamic metadata | <https://setuptools.pypa.io/en/latest/_sources/userguide/pyproject_config.rst.txt> | <https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html> | 2026-12-22 |
 | readme_renderer 46.0, which PyPI renders descriptions with (`_prefix_relative_links`) | The installed package's `markdown.py` | <https://github.com/pypa/readme_renderer> | 2026-12-22 |
 | TorchMetrics' `setup.py`, which points README paths at the release | <https://raw.githubusercontent.com/Lightning-AI/torchmetrics/HEAD/setup.py> | <https://github.com/Lightning-AI/torchmetrics> | 2026-12-22 |
+| PyPA, core metadata (`License-Expression`) | <https://packaging.python.org/en/latest/_sources/specifications/core-metadata.rst.txt> | <https://packaging.python.org/en/latest/specifications/core-metadata/> | 2026-12-22 |
 | PyPA, src layout | <https://packaging.python.org/en/latest/_sources/discussions/src-layout-vs-flat-layout.rst.txt> | <https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/> | 2026-12-21 |
 | TOML 1.0 | <https://raw.githubusercontent.com/toml-lang/toml/main/toml.md> | <https://toml.io/en/v1.0.0> | 2026-12-21 |
 | XDG Base Directory specification | None found: the raw file on freedesktop's GitLab sits behind a bot check | <https://specifications.freedesktop.org/basedir/latest/> | 2026-12-21 |

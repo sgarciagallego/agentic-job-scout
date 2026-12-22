@@ -256,6 +256,24 @@ def save_verdicts(batch: list[Job]) -> None:
         files.write_text(out, json.dumps(kept + batch, ensure_ascii=False, indent=1))
 
 
+def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path]:
+    """Write each role to the tracker, and the Index notes written. A role Windows cannot hold is an error.
+
+    Its path is too long while long paths are off (files.PathTooLong). The rest are still written, and that
+    advert is not remembered, so the next run tries it again once the vault has moved.
+    """
+    added = []
+    for j in to_add:
+        try:
+            if index := publish(j, cfg):
+                added.append(index)
+        except files.PathTooLong as e:
+            log.error("%s", e.code)
+            j["verdict"]["decision"] = "error"
+            errors.append(j)
+    return added
+
+
 def decision(job: Job) -> str | None:
     """Claude's decision on a reviewed listing: include, exclude or error."""
     found = job["verdict"].get("decision")
@@ -375,7 +393,7 @@ def run() -> None:
         return
 
     to_add = research_new_roles(to_add, left_out, cfg)
-    added = [p for p in (publish(j, cfg) for j in to_add) if p]
+    added = publish_each(to_add, errors, cfg)
     remember_reviewed(batch, fingerprints)
     changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
     changes.save(fingerprints, loaded)

@@ -52,7 +52,7 @@ SRC = "src/rolecrawl/"
 # docs/development/decisions/ is not: it is how an Ask change starts. `*` never crosses a `/`, and
 # `/**` at the end stands for everything under a folder.
 #
-# Tests: the three that check the checks, and tests/__init__.py, which keeps every test away from
+# Tests: the ones that check the checks, and tests/__init__.py, which keeps every test away from
 # the user's folders, the network and alerts. Weakening one of those loosens a rule for every later
 # change. Other tests are changed alongside the code they test in almost every fix, so changing one
 # is not Ask, or every fix would be; deleting one takes a check away, so that is (see tier()).
@@ -80,6 +80,7 @@ ASK_PATHS = (
     "tests/test_documentation.py",
     "tests/test_agent_setup.py",
     "tests/test_code_health.py",
+    "tests/test_audit.py",  # the scheduled audits' rules (decision 0015)
 )
 # A feat touching one of these is Ask tier: it fetches from the network, or asks the user something.
 FETCHING = ("common.py", "collect.py", "direct.py", "discover.py", "liveness.py")

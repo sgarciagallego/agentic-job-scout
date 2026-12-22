@@ -22,7 +22,7 @@ A change is Ask tier when:
   - the agents' setup: `.claude/settings.json`, `.claude/hooks/*`, `.claude/agents/*`, `.claude/skills/*`, `.agents/skills/*/*`
   - releases and the image: `release-please-config.json`, `Dockerfile`, `requirements/*`
   - the rules: `AGENTS.md`, `CONTRIBUTING.md`, `docs/development/*.md`, `docs/development/checklists/*`, `scripts/*`
-  - the tests that check the checks: `tests/__init__.py`, `tests/test_check_change.py`, `tests/test_documentation.py`, `tests/test_agent_setup.py`, `tests/test_code_health.py`
+  - the tests that check the checks: `tests/__init__.py`, `tests/test_check_change.py`, `tests/test_documentation.py`, `tests/test_agent_setup.py`, `tests/test_code_health.py`, `tests/test_audit.py`
 
   A `*` stands for one file or folder name, and `/**` for everything under a folder. A design note in `docs/development/decisions/` is not Ask tier on its own: it is how an Ask change starts
 - it deletes a file in `tests/`
@@ -32,7 +32,7 @@ A change is Ask tier when:
 - it is a `feat` that touches more than one module in `src/rolecrawl/`, or `init.py`, which asks the user
 - it is a `feat` that touches a module that fetches from the network: `common.py`, `collect.py`, `direct.py`, `discover.py` or `liveness.py`
 
-Why those tests: `test_check_change.py`, `test_documentation.py`, `test_agent_setup.py` and `test_code_health.py` check the checks themselves. `tests/__init__.py` keeps every test away from your own folders, the network and alerts. So weakening one loosens a rule for every later change. Other tests change alongside the code they test in almost every fix. So changing one is not Ask tier, or every fix would be. Deleting one takes a check away, so that is.
+Why those tests: `test_check_change.py`, `test_documentation.py`, `test_agent_setup.py` and `test_code_health.py` check the checks themselves. `test_audit.py` checks the scheduled audits' rules. `tests/__init__.py` keeps every test away from your own folders, the network and alerts. So weakening one loosens a rule for every later change. Other tests change alongside the code they test in almost every fix. So changing one is not Ask tier, or every fix would be. Deleting one takes a check away, so that is.
 
 To see the tier of your own branch before opening a pull request:
 
@@ -119,3 +119,20 @@ Ask changes start with a design note, in [Nygard's format](https://www.cognitect
 - **A check is turned on only once the project passes it,** so nothing merges with a check switched off or a list of ignored failures.
 - **Every source is cited in the form an agent reads fastest,** listed in [Sources](sources.md) with the date it was read. When a source changes, the checklist items that cite it are read again.
 - **Ruff's limits on complexity only go down,** as the coverage floor only goes up. Lower one in `pyproject.toml` when a refactor brings the worst case under it.
+- **Drift with no commit is reported by an audit.** A scheduled audit opens an issue labelled `audit` and assigned to the owner ([Scheduled audits](releases-and-ci.md#scheduled-audits)). There is no ignore list: a finding is fixed, or its rule is changed in an Ask change that says why.
+
+### From a finding to a change
+
+A fix finds its tier as any change does. [Decision 0015](decisions/0015-scheduled-audits.md) is the design note for a pull request that only does one of these:
+
+- fixes what an audit found, so the project meets a rule it already has
+- moves a Scorecard floor or an expected setting in `scripts/audit.py` to match a decision the owner records in the pull request
+
+A fix that makes a design choice needs its own note. The audit issue's checkboxes serve as acceptance criteria:
+
+| The pull request fixes | Its body says |
+|---|---|
+| Every finding in the audit issue | `Closes #<n>`, with the audit issue's number |
+| Some of them | `Part of #<n>`. A Show or Ask one also closes a Planned change issue whose criteria name the finding keys it clears |
+
+If an audit issue is closed while a finding remains, the next run opens a new issue that links it. To confirm a fix without waiting, run the audit by hand from the Actions tab.

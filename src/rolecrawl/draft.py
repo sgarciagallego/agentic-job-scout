@@ -406,6 +406,18 @@ def draft(cfg: Config, folder: Path) -> Outcome:
 
     preflight(cfg)
     index = (folder / f"{roles.INDEX}.md").read_text(encoding="utf-8")
+    company = frontmatter(index, "company") or folder.name
+    name = cfg["applicant_name"]
+    docs = roles.documents_folder(cfg, folder.name)
+    # Both names are built from your name and the company's, so each is made safe: a "/" in a company
+    # would otherwise make a folder, and a ":" is refused on Windows.
+    employer = company[:COMPANY_IN_NAME]
+    letter_path = docs / files.safe_name(f"{name} - Cover letter ({employer})", 250, suffix=".html")
+    cv_path = docs / files.safe_name(f"{name} - {employer}", 250, suffix=".html")
+    # Windows with long paths off: stop before any research or drafting. An earlier draft set aside goes deeper.
+    aside = docs / ".earlier-drafts" / "0000-00-00-000000"
+    paths = [letter_path, cv_path, aside / letter_path.name, aside / cv_path.name]
+    files.stop_if_too_long(paths, "documents_dir" if cfg.get("apps_dir") else "the vault")
     application_path = folder / f"{roles.APPLICATION}.md"
     wants = top_wants(application_path.read_text(encoding="utf-8")) if application_path.is_file() else []
     if not wants:  # not researched in depth yet, or researched before the ranked list existed
@@ -413,9 +425,6 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         wants = top_wants(application_path.read_text(encoding="utf-8"))
     if not wants:
         raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at')
-    company = frontmatter(index, "company") or folder.name
-    name = cfg["applicant_name"]
-    docs = roles.documents_folder(cfg, folder.name)
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     docs.mkdir(parents=True, exist_ok=True)
@@ -427,11 +436,6 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     cv_rules = files.prompt("draft-cv", pages=str(cfg["cv_pages"]), **who)
     openings = other_openings(cfg, folder)
     avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
-    # Both names are built from your name and the company's, so each is made safe: a "/" in a company
-    # would otherwise make a folder, and a ":" is refused on Windows.
-    employer = company[:COMPANY_IN_NAME]
-    letter_path = docs / files.safe_name(f"{name} - Cover letter ({employer})", 250, suffix=".html")
-    cv_path = docs / files.safe_name(f"{name} - {employer}", 250, suffix=".html")
     out = Outcome()
     for _ in range(ATTEMPTS):
         failed_letter = [b for b in out.bad if b.startswith("Cover letter")]

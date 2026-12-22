@@ -95,7 +95,7 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 - **Style:** PEP 8 and PEP 257, and type hints on every function. Use `logging` for diagnostics, and `ui.py` for what a person reads ([Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists. They never read your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
 - **Checklists:** go through the [checklist](docs/development/workflow.md#checklists) for each area you touch. Each item gives its rule and its source.
-- **After adding or changing a setting** in `settings.py`, or a name in `names.py`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml`, `config.schema.json` and the Names section of `docs/reference.md` ([For contributors](docs/customising.md#for-contributors)).
+- **After adding or changing a setting** in `settings.py`, a name in `names.py` or a difference between systems in `systems.py`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml`, `config.schema.json`, and the Names section and the section "Linux, macOS and Windows" of `docs/reference.md` ([For contributors](docs/customising.md#for-contributors)).
 - **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit:
 
   ```sh
@@ -145,6 +145,14 @@ Write them as [Conventional Commits](https://www.conventionalcommits.org/), such
 3. **Open the pull request against `main`** from the template. Name the tier, the issue, the design note for Ask, the pages you changed and the checklists you went through.
 
 GitHub Actions runs the same checks on every pull request, on Python 3.12 to 3.15. It also installs the wheel to check it works outside a clone, and checks every commit message. Show and Ask changes also get an independent review against their acceptance criteria, and the maintainer reads every Ask change. Replies can take a few days.
+
+### Audit issues
+
+Some drift needs no commit, such as a setting changed in GitHub or a workflow GitHub turned off. A scheduled audit looks for it and keeps one issue per audit, labelled `audit` ([Scheduled audits](docs/development/releases-and-ci.md#scheduled-audits)).
+
+- **Each finding is a state.** It goes when the next run no longer sees it, and ticking its box changes nothing.
+- **To fix one,** follow [the workflow](docs/development/workflow.md#from-a-finding-to-a-change). A pull request that fixes every finding closes the issue with `Closes #<n>`. One that fixes some says `Part of #<n>`.
+- **There is no ignore list.** A finding is fixed, or its rule in `scripts/audit.py` is changed in an Ask change that says why.
 
 ### Releases
 

@@ -299,8 +299,13 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     sync tools such as Obsidian LiveSync. A role added by hand has `source` "by hand" in its
     Index; its Ad note keeps where the advert was read from.
     """
-    v, p = job["verdict"], job["pay_info"]
     name = note_name(job)
+    folder: Path = cfg["roles_dir"] / name
+    # Windows with long paths off: stop before any write, never with half a folder written
+    files.stop_if_too_long(
+        [folder / f"{note}.md" for note in (roles.AD, roles.COMPANY, roles.APPLICATION, roles.INDEX)]
+    )
+    v, p = job["verdict"], job["pay_info"]
     props = {
         "company": company_of(job),
         "role": job["title"],
@@ -331,7 +336,6 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     )
     heading = f"# {roles.inline(company_of(job))}: {roles.inline(job['title'])}"
     top = "\n".join([*frontmatter_block(props), heading, "", links, ""])
-    folder: Path = cfg["roles_dir"] / name
     index = folder / f"{roles.INDEX}.md"
     if index.exists():
         return None

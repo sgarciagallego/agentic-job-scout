@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+import sys
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -389,6 +390,70 @@ class TrackerFolder(unittest.TestCase):
                 settings.keep_old_tracker({"vault": vault, "tracker_folder": "Mine"})["tracker_folder"], "Mine"
             )
         self.assertEqual(settings.SETTINGS["tracker_folder"].default, "Job search")
+
+
+class PathsOnWindows(unittest.TestCase):
+    """Two settings read the Windows way on Windows only, so nothing changes on Linux or macOS (decision 0012, 7)."""
+
+    def test_on_windows_a_backslash_in_tracker_folder_is_a_folder_break(self) -> None:
+        good = files.read_toml(TEST_CONFIG)
+        with mock.patch.object(sys, "platform", "win32"):
+            c = settings.load(good | {"tracker_folder": "\\Jobs\\Tracker\\", "vault": "/v"})
+        self.assertEqual(c["roles_folder"], "Jobs/Tracker/Roles")
+        self.assertEqual(c["tracker_dir"], Path("/v/Jobs/Tracker"))
+
+    def test_on_linux_and_macos_a_backslash_in_tracker_folder_stays_part_of_the_name(self) -> None:
+        good = files.read_toml(TEST_CONFIG)
+        for platform in ("linux", "darwin"):
+            with self.subTest(platform), mock.patch.object(sys, "platform", platform):
+                c = settings.load(good | {"tracker_folder": "/Jobs\\Tracker/", "vault": "/v"})
+                self.assertEqual(c["roles_folder"], "Jobs\\Tracker/Roles")
+                self.assertEqual(c["tracker_dir"], Path("/v") / "Jobs\\Tracker")
+
+    def test_on_windows_an_old_roles_folder_with_backslashes_upgrades(self) -> None:
+        with mock.patch.object(sys, "platform", "win32"):
+            new, _ = settings.upgrade({"roles_folder": "Work\\Roles\\", "runs_folder": "Work\\Runs"})
+        self.assertEqual(new["tracker_folder"], "Work")
+
+    def test_on_linux_and_macos_an_old_roles_folder_with_backslashes_stops_as_before(self) -> None:
+        for platform in ("linux", "darwin"):
+            with (
+                self.subTest(platform),
+                mock.patch.object(sys, "platform", platform),
+                self.assertRaises(settings.ConfigError) as stop,
+            ):
+                settings.upgrade({"roles_folder": "Work\\Roles"})
+            self.assertIn("Your role notes are in 'Work\\Roles'", str(stop.exception))
+
+    def test_on_windows_an_old_master_cv_on_a_drive_or_share_is_kept(self) -> None:
+        old = {"career_dir": "C:\\Career", "applications_folder": "Apps"}
+        with mock.patch.object(sys, "platform", "win32"):
+            for mcv in (
+                "D:\\cv.html",
+                "D:/cv.html",
+                "\\\\server\\share\\cv.html",
+                "/cv.html",
+                "~/cv.html",
+                "\\cv.html",
+                "C:cv.html",
+            ):
+                with self.subTest(mcv):
+                    self.assertEqual(settings.upgrade(old | {"master_cv": mcv})[0]["master_cv"], mcv)
+            self.assertEqual(settings.upgrade(old | {"master_cv": "cv.html"})[0]["master_cv"], "C:\\Career/cv.html")
+
+    def test_on_linux_and_macos_an_old_master_cv_is_read_as_before(self) -> None:
+        old = {"career_dir": "/c/", "applications_folder": "Apps"}
+        for platform in ("linux", "darwin"):
+            with mock.patch.object(sys, "platform", platform):
+                for mcv, after in (
+                    ("/cv.html", "/cv.html"),
+                    ("~/cv.html", "~/cv.html"),
+                    ("~nobody-at-all/cv.html", "~nobody-at-all/cv.html"),  # a user who does not exist: no error
+                    ("cv.html", "/c/cv.html"),
+                    ("D:\\cv.html", "/c/D:\\cv.html"),  # only Windows has drives
+                ):
+                    with self.subTest(platform, mcv=mcv):
+                        self.assertEqual(settings.upgrade(old | {"master_cv": mcv})[0]["master_cv"], after)
 
 
 class CsvCopySetting(unittest.TestCase):

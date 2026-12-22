@@ -132,9 +132,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      # Every file in requirements/ downloads with --require-hashes for each Python and architecture it
-      # serves, image.txt's arm64 included, so a Dependabot bump that needs a new dependency fails here,
-      # not at the next release.
+      # Every file in requirements/ downloads with --require-hashes for each Python, system and
+      # architecture it serves, image.txt's arm64 and build.txt's Windows included, so a Dependabot bump
+      # that needs a new dependency fails here, not at the next release.
       - run: python scripts/lock_requirements.py --check
 
   commits:

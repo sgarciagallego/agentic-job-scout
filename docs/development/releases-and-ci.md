@@ -66,7 +66,7 @@ Every Python package a workflow or the image installs comes from a file in `requ
 | `requirements/build.txt` | Both Install the wheel jobs, and `publish-package.yml`: `build` and `setuptools`, for Linux and Windows. `colorama` is marked for Windows, the only system `build` needs it on |
 | `requirements/image.txt` | The `Dockerfile`: the `api` extra's packages and `setuptools`, for amd64 and arm64 |
 
-Nobody edits them by hand. `scripts/lock_requirements.py` writes them, using only pip and PyPI's JSON API, and checks each by downloading it with `--require-hashes` for every Python and architecture it serves:
+Nobody edits them by hand. `scripts/lock_requirements.py` writes them, using only pip and PyPI's JSON API. It checks each by downloading it with `--require-hashes` for every Python, system and architecture it serves:
 
 ```sh
 python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py

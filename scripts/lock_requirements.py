@@ -412,7 +412,9 @@ def write(name: str, lock: Lock) -> Path:
     for pkg in sorted(needed):
         versions = needed[pkg]
         if len(versions) > 1:
-            raise SystemExit(f"{pkg} resolves to different versions on different Pythons: {sorted(versions)}.")
+            raise SystemExit(
+                f"{pkg} resolves to different versions on different Pythons or systems: {sorted(versions)}."
+            )
         version, where = next(iter(versions.items()))
         lines.append(f"{pkg}=={version}{marker(pkg, where, lock)} \\")
         digests = hashes(pkg, version)

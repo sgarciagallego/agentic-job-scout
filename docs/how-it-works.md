@@ -193,7 +193,22 @@ Each move is one write, through the same rule as every other status change: only
 
 The card is never deleted or moved, so what you typed stays where you typed it. Added is no column, so the card leaves the board. Delete it whenever you like.
 
-When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. Each try can repeat Claude's review and research, so the third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts.
+When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. The third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
+
+A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
+
+A failed write can empty a note. So when the write was to a card you added, or changed the status in a role's `Index`, its text is put back at once. If the disk refuses that too, the watcher's log names the note. Take its text from your sync tool's history or a backup.
+
+#### When a card can be paid for twice
+
+The watcher can still repeat Claude's work on a card by itself when:
+
+- it stops while Claude is reviewing the card
+- it stops after the review, before `watch.json` could be saved
+- the shared files stay busy, or a check stops the add. Each try can repeat the review and research, up to three tries in a row
+- the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
+- it stops during a draft. A card left in Drafting goes back to To draft when the watcher starts, and is drafted again
+- Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 
 ## Role folders
 

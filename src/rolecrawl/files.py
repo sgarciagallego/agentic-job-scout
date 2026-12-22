@@ -256,6 +256,16 @@ def write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def put_back(path: Path, before: bytes) -> bool:
+    """Write a note's own bytes back after a failed write, unless they are still there. Whether it is whole again."""
+    try:
+        if path.read_bytes() != before:
+            path.write_bytes(before)
+        return path.read_bytes() == before
+    except OSError:
+        return False
+
+
 def make_dir(path: Path) -> Path:
     """Create a folder, and any missing above it, readable only by you (0700, as the XDG spec asks).
 

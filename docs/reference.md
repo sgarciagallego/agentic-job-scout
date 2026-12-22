@@ -121,7 +121,7 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Shortlisted | The run, or `./rolecrawl add` | A new role that fits, or one you added yourself |
 | To draft | You, or `./rolecrawl add --draft` | Draft the CV and cover letter for this one |
 | Drafting | The watcher | A draft is being written |
-| Draft failed | The watcher | The draft stopped; the reason is at the end of the role's `Application` note |
+| Draft failed | The watcher | The draft stopped; the reason is the last line of the Log in the role's `Application` note |
 | Ready to apply | The watcher | The drafts are written and checked |
 | Applied | You | You've applied |
 | Interviewing | You | You're in the interview process |
@@ -146,7 +146,9 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third time in a row, it sets Add failed instead, with one alert. Anything but another busy lock starts the count again. So does a restart of the watcher, or renaming the card |
 | Adding, when a check stops it three times in a row | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message |
 | Adding, when anything else stops it | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." |
-| Adding, when it starts, or once nothing is being added | Sets To add again: a stopped watcher, or a rename, left it there |
+| Adding, when the card's note cannot be written once the work ends | Keeps the result, and writes it at a later look, even after a restart or under the card's new name. It is reviewed again only in [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
+| Adding, when it starts, or once nothing is being added | A stopped watcher, or a rename, left it there. Sets the result it kept for the card. If it kept none, sets To add again |
+| Adding, when the watcher stopped after Claude's review | Sets Add failed when it starts again, with "The watcher stopped after Claude's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there |
@@ -394,7 +396,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |

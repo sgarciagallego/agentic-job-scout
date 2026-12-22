@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import os
 import tempfile
 import time
@@ -12,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, notify, roles, watch
+from rolecrawl import common, draft, files, notify, roles, watch
 
 from .support import CFG, held_files, only_in_cloud
 
@@ -317,7 +319,7 @@ class Visibility(MovedCards):
         self.role("Acme", "To draft")
         release = threading.Event()
 
-        def slow(*_: object) -> draft.Outcome:
+        def slow(*_: object, **__: object) -> draft.Outcome:
             release.wait(5)
             return draft.Outcome()
 
@@ -614,7 +616,12 @@ class StubCards(StubBoard):
         self.done(w)
         w.look()
         adding.assert_called_once_with(
-            self.cfg, "https://jobs.example.com/a/1", "Senior engineer\n\nWe build things.", "Acme", True
+            self.cfg,
+            "https://jobs.example.com/a/1",
+            "Senior engineer\n\nWe build things.",
+            "Acme",
+            True,
+            reviewed=mock.ANY,
         )
         self.assertEqual(
             self.status_calls(stub),
@@ -858,11 +865,11 @@ class StubCards(StubBoard):
         self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual(self.status_calls(stub), [("To add", "Adding", None)])
 
-    def test_a_stub_renamed_while_it_was_added_goes_back_to_to_add_once_nothing_is_added(self) -> None:
+    def test_a_stub_renamed_while_it_was_added_gets_its_status_under_its_new_name(self) -> None:
         stub = self.stub()
         index = self.role()
 
-        def renamed(*_: object) -> Any:
+        def renamed(*_: object, **__: object) -> Any:
             stub.rename(self.roles / "Acme Ltd.md")
             return self.add.Result(self.add.ADDED, index)
 
@@ -875,7 +882,8 @@ class StubCards(StubBoard):
         w.look()
         self.t += watch.SETTLE
         w.look()
-        self.assertIn('status: "To add"', moved.read_text(encoding="utf-8"))
+        self.assertIn('status: "Added"', moved.read_text(encoding="utf-8"))
+        self.assertIn('added: "[[', moved.read_text(encoding="utf-8"))
 
     # Your moves win
 
@@ -883,7 +891,7 @@ class StubCards(StubBoard):
         stub = self.stub()
         index = self.role()
 
-        def moved(*_: object) -> Any:
+        def moved(*_: object, **__: object) -> Any:
             stub.write_text(stub.read_text(encoding="utf-8").replace('"Adding"', '"Add failed"'), encoding="utf-8")
             return self.add.Result(self.add.ADDED, index)
 
@@ -934,7 +942,7 @@ class StubCards(StubBoard):
 
         stub = self.stub()
 
-        def out_of_reach(*_: object) -> Any:
+        def out_of_reach(*_: object, **__: object) -> Any:
             stub.rename(self.roles / "Acme Ltd.md")
             raise llm.UnavailableError("Claude is signed out.")
 
@@ -1054,6 +1062,224 @@ class StubCards(StubBoard):
         self.assertNotIn("\nadded:", stub.read_text(encoding="utf-8"))
 
 
+class UnwrittenCards(StubBoard):
+    """A card whose last status could not be written is given it later, and its advert is never paid for twice."""
+
+    def setUp(self) -> None:
+        self.real_set_status = draft.set_status  # before StubBoard wraps it
+        super().setUp()
+        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)
+
+    def refuse(self, *statuses: str, times: int = 1, error: Exception | None = None) -> None:
+        """Make the next `times` writes of any of these statuses fail."""
+        left = [times]
+
+        def write(index: Path, new: str, only_from: str, fields: Any = None) -> bool:
+            if new in statuses and left[0]:
+                left[0] -= 1
+                raise error or PermissionError("read-only")
+            return self.real_set_status(index, new, only_from, fields)
+
+        self.set_status.side_effect = write
+
+    def looks(self, w: watch.Watcher, n: int = 4) -> None:
+        for _ in range(n):
+            self.t += watch.STUB_SETTLE
+            w.look()
+            if w.adding is not None:
+                self.done(w)
+
+    def test_a_card_whose_failure_cannot_be_written_is_reviewed_once_and_fails_later(self) -> None:
+        for error in (PermissionError("read-only"), OSError("disk full"), UnicodeDecodeError("utf-8", b"x", 0, 1, "x")):
+            with self.subTest(type(error).__name__):
+                stub = self.stub()
+                self.refuse("Add failed", times=3, error=error)
+                w = self.watcher()
+                failed = self.add.Result(self.add.FAILED, problem=self.add.REVIEW_FAILED)
+                with (
+                    mock.patch.object(self.add, "add_advert", return_value=failed) as adding,
+                    self.assertLogs("watch", "ERROR"),
+                ):
+                    self.looks(w, 8)
+                adding.assert_called_once()
+                self.assertIn(f'why_failed: "{self.add.REVIEW_FAILED}"', stub.read_text(encoding="utf-8"))
+                self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
+                self.assertEqual(w.owed, {})
+                self.send.assert_called_once()  # told when it failed, not again when it was written
+                self.send.reset_mock()
+
+    def test_a_restart_before_the_status_is_written_adds_nothing_again(self) -> None:
+        stub = self.stub()
+        adding = self.add_advert(outcome=self.add.FAILED, problem=self.add.REVIEW_FAILED)
+        self.refuse("Add failed")
+        w = self.watcher()
+        with self.assertLogs("watch", "ERROR"):
+            self.settled(w)
+            self.done(w)
+        again = self.watcher()
+        again.recover()
+        self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
+        self.looks(again)
+        adding.assert_called_once()
+
+    def test_a_card_renamed_while_its_add_failed_is_not_added_again(self) -> None:
+        stub = self.stub()
+
+        def renamed(*_: object, **__: object) -> Any:
+            stub.rename(self.roles / "Acme Ltd.md")
+            return self.add.Result(self.add.FAILED, problem=self.add.REVIEW_FAILED)
+
+        with mock.patch.object(self.add, "add_advert", side_effect=renamed) as adding:
+            self.looks(self.watcher(), 6)
+        adding.assert_called_once()
+        self.assertIn('status: "Add failed"', (self.roles / "Acme Ltd.md").read_text(encoding="utf-8"))
+        self.send.assert_called_once()
+
+    def test_an_add_that_ends_without_a_result_fails_the_card(self) -> None:
+        stub = self.stub()
+        with (
+            mock.patch.object(self.add, "add_advert", side_effect=KeyboardInterrupt) as adding,
+            self.assertLogs("watch", "ERROR"),
+        ):
+            self.looks(self.watcher())
+        adding.assert_called_once()
+        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
+
+    def test_a_busy_lock_still_counts_when_the_card_cannot_be_put_back(self) -> None:
+        from rolecrawl.common import StateBusyError
+
+        self.stub()
+        self.refuse("To add", times=99)
+        w = self.watcher()
+        with (
+            mock.patch.object(self.add, "add_advert", side_effect=StateBusyError("busy")),
+            self.assertLogs("watch", "ERROR"),
+        ):
+            self.settled(w)
+            self.done(w)
+        self.assertEqual(list(w.busy.values()), [1])
+
+    def full_disk(self) -> mock.Mock:
+        """A disk that refuses a card's next write of Add failed after emptying the note, as an open for writing does."""
+        real = files.write_text
+        left = [1]
+
+        def write(path: Path, text: str) -> None:
+            if path.parent == self.roles and '"Add failed"' in text and left[0]:
+                left[0] -= 1
+                path.write_text("", encoding="utf-8")
+                raise OSError(28, "No space left on device")
+            real(path, text)
+
+        return self.enter(mock.patch.object(files, "write_text", side_effect=write))
+
+    def fail_to_add(self, w: watch.Watcher) -> mock.Mock:
+        adding = self.add_advert(outcome=self.add.FAILED, problem=self.add.REVIEW_FAILED)
+        with self.assertLogs("watch", "ERROR"):
+            self.settled(w)
+            self.done(w)
+        return adding
+
+    def test_a_write_that_empties_the_card_and_fails_has_its_text_put_back(self) -> None:
+        stub = self.stub(body="The advert I pasted.")
+        self.full_disk()
+        w = self.watcher()
+        adding = self.fail_to_add(w)
+        text = stub.read_text(encoding="utf-8")
+        self.assertIn("The advert I pasted.", text)
+        self.assertIn("https://jobs.example.com/a/1", text)
+        self.looks(w)
+        adding.assert_called_once()
+        self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
+
+    def test_a_status_that_cannot_be_saved_either_is_saved_at_a_later_look(self) -> None:
+        stub = self.stub()
+        self.refuse("Add failed", times=99)
+        w = self.watcher()
+        with mock.patch.object(watch, "save_state", side_effect=OSError(28, "No space left on device")):
+            adding = self.fail_to_add(w)
+            w.look()
+        w.look()  # there is room for the small file now, and not yet for the note
+        again = self.watcher()
+        self.refuse()
+        again.recover()
+        self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
+        adding.assert_called_once()
+
+    def test_a_second_card_with_the_same_link_leaves_what_is_owed_to_the_first(self) -> None:
+        a = self.stub("Acme")
+        self.refuse("Add failed", times=2)
+        w = self.watcher()
+        self.fail_to_add(w)
+        b = self.stub("Acme again")
+        with mock.patch.object(self.add, "add_advert") as adding:
+            adding.return_value = self.add.Result(self.add.ADDED, self.role())
+            with self.assertLogs("watch", "ERROR"):
+                self.looks(w, 6)
+        self.assertEqual([c.args[3] for c in adding.call_args_list], ["Acme again"])
+        self.assertIn('status: "Add failed"', a.read_text(encoding="utf-8"))
+        self.assertIn('status: "Added"', b.read_text(encoding="utf-8"))
+
+    def test_a_watcher_stopped_after_the_review_fails_the_card_and_one_stopped_before_adds_it_again(self) -> None:
+        for paid in (True, False):
+            with self.subTest(paid=paid):
+                stub = self.stub()
+
+                def killed(*_: object, paid: bool = paid, reviewed: Any, **__: object) -> Any:
+                    if paid:
+                        reviewed()
+                    raise KeyboardInterrupt
+
+                with mock.patch.object(self.add, "add_advert", side_effect=killed):
+                    w = self.watcher()
+                    self.settled(w)
+                    w.add_pool.run_next()  # type: ignore[attr-defined]
+                self.send.reset_mock()
+                self.watcher().recover()  # started again, with the end of that add never seen
+                text = stub.read_text(encoding="utf-8")
+                self.assertIn(f'why_failed: "{watch.INTERRUPTED}"' if paid else 'status: "To add"', text)
+                self.assertEqual(self.send.call_count, int(paid))
+
+    def test_a_damaged_watch_json_stops_neither_the_watcher_nor_an_alert(self) -> None:
+        good = {"advert": "x", "status": "Added", "fields": {"added": "[[y]]"}, "told": False}
+        bad = [
+            None,
+            "x",
+            {},
+            good | {"status": "Applied"},
+            good | {"fields": {"added": ["z"]}},
+            {k: v for k, v in good.items() if k != "told"},
+        ]
+        damaged = [json.dumps({"owed": {"good": good} | {str(n): b for n, b in enumerate(bad)}, "from_old": {"A": 1}})]
+        damaged += ["", "{", "[]", "null", '{"owed": [1], "from_old": 3, "last_run": null}', "\xff"]
+        path = common.saved("watch.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for text in damaged:
+            with self.subTest(text):
+                path.write_bytes(text.encode("latin-1"))
+                w = self.watcher()
+                self.assertEqual((w.owed, w.from_old), ({"good": good} if "good" in text else {}, {}))
+                self.stub()
+                self.refuse("Add failed")
+                self.fail_to_add(w)
+                self.send.assert_called_once()
+                self.send.reset_mock()
+                self.assertIsNotNone(w.due(datetime(2026, 12, 21, 23, 59)))
+
+    def test_moving_the_card_back_to_to_add_yourself_adds_it_again(self) -> None:
+        stub = self.stub()
+        adding = self.add_advert(outcome=self.add.FAILED, problem=self.add.REVIEW_FAILED)
+        self.refuse("Add failed")
+        w = self.watcher()
+        with self.assertLogs("watch", "ERROR"):
+            self.settled(w)
+            self.done(w)
+        stub.write_text(stub.read_text(encoding="utf-8").replace('"Adding"', "To add"), encoding="utf-8")
+        self.looks(w)
+        self.assertEqual(adding.call_count, 2)
+        self.assertEqual(w.owed, {})
+
+
 class BusyLocks(StubBoard):
     """A card that meets a busy lock three times in a row fails, as each try repeats the review and research."""
 
@@ -1162,7 +1388,6 @@ class BusyLocks(StubBoard):
 
 class Restore(unittest.TestCase):
     def test_restore_says_what_it_did_on_stderr_and_prints_nothing_on_stdout(self) -> None:
-        import contextlib
         import io
 
         from rolecrawl import roles

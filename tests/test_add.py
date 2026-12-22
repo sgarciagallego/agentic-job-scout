@@ -180,6 +180,18 @@ class Added(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
 
+class PaidFor(Added):
+    def test_the_caller_is_told_once_the_review_is_paid_for_and_before_the_next_step(self) -> None:
+        told: list[int] = []
+        with mock.patch.object(add, "pay", side_effect=RuntimeError("stopped")), self.assertRaises(RuntimeError):
+            self.add_advert(reviewed=lambda: told.append(len(self.reviewed)))
+        self.assertEqual(told, [1])
+        stopped = llm.UnavailableError("Claude is signed out")
+        with mock.patch.object(add, "review", side_effect=stopped), self.assertRaises(llm.UnavailableError):
+            self.add_advert(reviewed=lambda: told.append(0))
+        self.assertEqual(told, [1])
+
+
 class TheStages(Added):
     """`add.add_advert` runs section 4's stages in order, and none of the steps that belong to a run."""
 

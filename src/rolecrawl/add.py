@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -91,7 +92,13 @@ class Result:
 
 
 def add_advert(
-    cfg: Config, url: str, text: str = "", company: str = "", draft: bool = False, dry_run: bool = False
+    cfg: Config,
+    url: str,
+    text: str = "",
+    company: str = "",
+    draft: bool = False,
+    dry_run: bool = False,
+    reviewed: Callable[[], None] = lambda: None,
 ) -> Result:
     """Fetch one advert, run the stages for it and publish it as a role, whatever a run would have made of it.
 
@@ -100,6 +107,7 @@ def add_advert(
     under the state lock, the role's notes, the listings seen, the advert's fingerprint, the day's
     verdicts and the board. Raises llm.UnavailableError when Claude is out of reach, with nothing
     remembered, and StateBusyError when the lock stays busy. A stop before work raises SystemExit.
+    `reviewed` is called once Claude's review is paid for.
     """
     run.stop_for_flat_notes(cfg)
     if not dry_run:
@@ -115,6 +123,7 @@ def add_advert(
     if dry_run:
         return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]))
     review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
+    reviewed()
     if run.decision(j) not in ("include", "exclude"):
         return Result(FAILED, problem=REVIEW_FAILED, read=found.outcome)
     hold_to_thresholds(j, cfg)

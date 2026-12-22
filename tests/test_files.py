@@ -465,12 +465,17 @@ class LongPaths(unittest.TestCase):
         from rolecrawl import watch
 
         card = mock.Mock(advert="https://example.com/1", text="", company="", draft_when_added=False)
-        with (
-            mock.patch("rolecrawl.add.add_advert", side_effect=files.PathTooLong("too long")),
-            mock.patch.object(watch, "end", return_value="ended") as end,
-        ):
-            self.assertEqual(watch.add_card(CFG, Path("stub.md"), card), "ended")
-        end.assert_called_once_with(Path("stub.md"), watch.ADD_FAILED, "too long")
+        path = r"C:\Users\Sam\Vault\Roles\Acme, Engineer\Application.md"
+        stop = files.PathTooLong(f"{path} is 270 characters long")
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "Acme.md"
+            stub.write_text("---\nstatus: Adding\n---\n", encoding="utf-8")
+            with mock.patch("rolecrawl.add.add_advert", side_effect=stop), self.assertLogs("watch", "ERROR") as logs:
+                self.assertEqual(watch.add_card(CFG, stub, card).ended, watch.ADD_FAILED)
+            text = stub.read_text(encoding="utf-8")
+        self.assertIn(path, "\n".join(logs.output))
+        self.assertIn('status: "Add failed"', text)
+        self.assertIn(f'why_failed: "{watch.TOO_LONG}"', text)
 
 
 class EditableFiles(unittest.TestCase):

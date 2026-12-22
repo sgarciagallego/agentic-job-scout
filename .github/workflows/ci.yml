@@ -74,8 +74,8 @@ jobs:
     env:
       PYTHONWARNDEFAULTENCODING: "1"
       PYTHONWARNINGS: error::EncodingWarning
-      # A hung test prints every thread's stack after five minutes and stops the run (tests/__init__.py), so the
-      # log names it, well before the step's own limit cancels the job and keeps no output.
+      # A run still going after five minutes prints every thread's stack and stops (tests/__init__.py), so the
+      # log names the test that hangs, well before the step's own limit cancels the job and keeps no output.
       ROLECRAWL_TEST_WATCHDOG: "300"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

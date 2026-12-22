@@ -212,6 +212,20 @@ class Streams(unittest.TestCase):
         self.assertIn("broken", out)
         self.assertTrue(out.endswith("/a/path\n"))
 
+    def test_an_item_of_a_result_read_by_a_program_is_never_split_across_lines(self) -> None:
+        from rolecrawl import ui
+
+        path = "/" + "/".join(["a folder with spaces"] * 8) + "/Job search tracker.base"
+
+        def show() -> None:
+            with ui.result():
+                ui.item(f"{path}  replaced")
+            ui.item(f"{path}  replaced")  # a message, for a person: wrapped to the width
+
+        out, err = self.capture(show, NO_COLOR="1")
+        self.assertEqual(out, f"  - {path}  replaced\n")
+        self.assertGreater(len(err.splitlines()), 1)
+
     def test_quiet_keeps_warnings_errors_and_results_only(self) -> None:
         from rolecrawl import ui
 

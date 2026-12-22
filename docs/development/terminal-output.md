@@ -23,7 +23,7 @@ The scheduled run, the watcher's daily run and the container all capture both st
 | Something fine | `ui.ok("Python 3.15", "detail")` | Green ✓, with the detail dimmed |
 | Something to fix | `ui.fail(...)` | Red ✗ |
 | Something worth a look | `ui.warn(...)` | Yellow ! |
-| A list | `ui.item(...)` | A bullet, wrapped |
+| A list | `ui.item(...)` | A bullet, wrapped. In a result going to a file or a pipe, each item stays on one line, so a long path is never split |
 | Numbered steps | `ui.step(1, ...)` | Wrapped lines line up under the text |
 | Names and values | `ui.pairs([(name, value), ...])` | Two aligned columns, each value cut to one line |
 | A side note | `ui.hint(...)` | Dimmed and indented |

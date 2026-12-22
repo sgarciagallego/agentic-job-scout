@@ -240,7 +240,11 @@ class RemoteNotStatedRule(unittest.TestCase):
 
     def test_the_prompt_rules_out_hours_only_when_the_advert_names_nowhere_near_home(self) -> None:
         body = " ".join(files.prompt_file("review", shipped=True)[1].split())
-        self.assertIn("are No only when the advert names neither {{country}} nor a region that holds it", body)
+        self.assertIn(
+            "are No only when the advert names neither {{country}} nor a region that holds it "
+            "nor anywhere in the world",
+            body,
+        )
         self.assertNotIn("PST", body)
 
     def test_the_review_prompt_keeps_a_not_stated_role_eligible_on_location(self) -> None:

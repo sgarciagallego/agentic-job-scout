@@ -71,7 +71,7 @@ location names {{country}}, a place in it, {{region_terms}}, or anywhere in the 
 the role to somewhere that leaves {{country}} out: residence, right to work, citizenship, or a remote area that
 doesn't include {{country}} (for example "Remote (US)", "must be authorised to work in the EU" for someone outside
 the EU). Working hours in another time zone are No only when the advert names neither {{country}} nor a region
-that holds it; otherwise put them in eligibility_note. Not stated when nothing says either way, including when the only location is the word "Remote". The employer's place and any doubt listed
+that holds it nor anywhere in the world; otherwise put them in eligibility_note. Not stated when nothing says either way, including when the only location is the word "Remote". The employer's place and any doubt listed
 above the advert are signs, not rules: a company based abroad that says nothing about where it hires is Not
 stated, not No. A role that is No is not eligible. A role that is Not stated is still eligible on location: never
 exclude it for that alone, because it is kept and marked for them to check.

@@ -20,7 +20,7 @@ The drafting prompts also leave some points open, or answer them twice. The CV p
 **Working hours are a doubt, never a reason to drop an advert on their own.**
 
 - The gate passes an advert that names US hours. It notes the hours as a doubt when the location does not name your country, its region or anywhere.
-- In the review prompt, hours in another time zone are No only when the advert names neither your country nor its region. Otherwise Claude puts the hours in `eligibility_note`.
+- In the review prompt, hours elsewhere are No only when the advert names neither your country, nor its region, nor anywhere in the world. Otherwise Claude puts the hours in `eligibility_note`.
 
 **Each drafting prompt is told the language, from `locale`.**
 

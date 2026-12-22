@@ -2,10 +2,84 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
+import re
+import tempfile
 import unittest
+from pathlib import Path
 
 from rolecrawl import roles, tracker
 from rolecrawl.publish import PROPERTIES
+
+from .support import CFG
+
+
+def as_obsidian_saves(base: str) -> str:
+    """A base file as Obsidian 1.15.1 wrote it back from ours: unquoted, and with no `note.` on a lone property."""
+    out = []
+    for line in base.splitlines():
+        lead, quoted, rest = line.partition('"')
+        plain = lead + json.loads(quoted + rest) if quoted else line
+        out.append(re.sub(r"^(\s+- |\s+(?:- )?property: )note\.(\w+)$", r"\1\2", plain))
+    return "\n".join(out) + "\n"
+
+
+class OneBoard(unittest.TestCase):
+    """The board is Tracker.base, or its earlier name until you rename it, and never both (decision 0018)."""
+
+    def setUp(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder = root / "🧭 Projects (new)" / "Role Hunt"
+        folder.mkdir(parents=True)
+        self.cfg = CFG | {
+            "vault": str(root),
+            "tracker_dir": folder,
+            "roles_folder": "🧭 Projects (new)/Role Hunt/Roles",
+        }
+        self.new, self.old = folder / tracker.BASE, folder / tracker.EARLIER_BASE
+
+    def boards(self) -> list[str]:
+        return sorted(p.name for p in self.cfg["tracker_dir"].glob("*.base"))
+
+    def test_a_new_board_is_called_tracker(self) -> None:
+        tracker.write(self.cfg)
+        self.assertEqual(self.boards(), ["Tracker.base"])
+
+    def test_a_board_under_its_earlier_name_is_written_there_with_no_second(self) -> None:
+        self.old.write_text("old views\n", encoding="utf-8")
+        tracker.write(self.cfg)
+        self.assertEqual(self.boards(), ["Job search tracker.base"])
+        self.assertEqual(self.old.read_text(encoding="utf-8"), tracker.base_for(self.cfg))
+
+    def test_once_you_rename_it_the_new_name_is_used_with_no_second(self) -> None:
+        self.old.write_text("old views\n", encoding="utf-8")
+        self.old.rename(self.new)
+        tracker.write(self.cfg)
+        self.assertEqual(self.boards(), ["Tracker.base"])
+
+    def test_with_both_the_new_one_is_the_board_and_the_other_is_named_and_kept(self) -> None:
+        self.old.write_text("mine\n", encoding="utf-8")
+        self.new.write_text("", encoding="utf-8")
+        tracker.write(self.cfg)
+        self.assertEqual(self.old.read_text(encoding="utf-8"), "mine\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            tracker.say_unused(self.cfg)
+        self.assertIn("Job search tracker.base is not used", " ".join(err.getvalue().split()))
+
+    def test_views_obsidian_saved_again_are_the_same_and_a_changed_one_is_not(self) -> None:
+        ours = tracker.base_for(self.cfg)
+        saved = as_obsidian_saves(ours)
+        self.assertNotEqual(saved, ours)
+        self.assertIn("      property: status\n", saved)
+        self.assertIn('    - file.inFolder("🧭 Projects (new)/Role Hunt/Roles")\n', saved)
+        self.assertTrue(tracker.same_views(ours, self.cfg))
+        self.assertTrue(tracker.same_views(saved, self.cfg))
+        self.assertFalse(tracker.same_views(saved.replace("name: Pipeline", "name: My board"), self.cfg))
+        self.assertFalse(tracker.same_views(saved.replace("      - To add\n", ""), self.cfg))
+        self.assertFalse(tracker.same_views(saved + "    limit: 5\n", self.cfg))
 
 
 class Board(unittest.TestCase):
@@ -116,7 +190,16 @@ class StubCardsOnTheBoard(unittest.TestCase):
 class Command(unittest.TestCase):
     """./rolecrawl tracker names what it writes, and --dry-run lists it without writing."""
 
-    def run_main(self, *argv: str) -> tuple[str, str, list[str]]:
+    def test_it_says_when_the_board_showed_another_folder(self) -> None:
+        old = tracker.base_for(CFG | {"roles_folder": "Old/Roles"})
+        for argv in ((), ("--dry-run",)):
+            with self.subTest(argv):
+                self.assertIn(
+                    "The board shows the roles in Old/Roles", " ".join(self.run_main(*argv, base=old)[1].split())
+                )
+        self.assertNotIn("The board shows", self.run_main(base=tracker.base_for(CFG))[1])
+
+    def run_main(self, *argv: str, base: str = "") -> tuple[str, str, list[str]]:
         import contextlib
         import io
         import os
@@ -129,6 +212,9 @@ class Command(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
             cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp, "Job search")}
+            if base:
+                cfg["tracker_dir"].mkdir()
+                (cfg["tracker_dir"] / "Tracker.base").write_text(base, encoding="utf-8")
             with (
                 mock.patch.object(tracker, "config", return_value=cfg),
                 mock.patch("sys.argv", ["tracker", *argv]),
@@ -144,7 +230,7 @@ class Command(unittest.TestCase):
         out, err, written = self.run_main("--dry-run")
         self.assertEqual(written, [])
         self.assertEqual(len(out.splitlines()), 3)
-        for name in ("Job search tracker.base", "job-tracker.css", "types.json"):
+        for name in ("Tracker.base", "job-tracker.css", "types.json"):
             self.assertIn(name, out)
         self.assertIn("Nothing changed", err)
 
@@ -152,5 +238,5 @@ class Command(unittest.TestCase):
         out, err, written = self.run_main()
         self.assertEqual(out, "")
         self.assertEqual(len(written), 3)
-        for name in ("Job search tracker.base", "job-tracker.css", "types.json"):
+        for name in ("Tracker.base", "job-tracker.css", "types.json"):
             self.assertIn(name, err)

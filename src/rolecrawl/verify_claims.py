@@ -37,6 +37,7 @@ from typing import Any, NoReturn
 
 from . import files, roles, ui
 from .common import config, read_evidence
+from .publish import Role
 from .settings import rule_regex
 
 # Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
@@ -127,6 +128,10 @@ def sources(folder: Path) -> tuple[str, str]:
     # The advert is the role's Ad note in the vault; older application folders kept their own copy.
     candidates = [_cfg["roles_dir"] / folder.name / f"{roles.AD}.md", folder / "Job advert.md"]
     advert = next((p.read_text(encoding="utf-8") for p in candidates if p.exists()), "")
+    index = candidates[0].with_name(f"{roles.INDEX}.md")
+    if index.is_file():  # the company and the job title: the Ad note has had no title since 5.1.0
+        role = Role(index, False, index.read_text(encoding="utf-8"))
+        advert = f"{role.value('company')}: {role.value('role')}\n{advert}"
     return supported + "\n" + master, advert
 
 

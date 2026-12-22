@@ -291,13 +291,15 @@ class ActiveMarkdownMadeInert(unittest.TestCase):
     def test_an_advert_keeps_its_own_headings_but_loses_its_images(self) -> None:
         job = {"url": "https://acme.example/1", "src": "ashby", "title": "Engineer ![](https://t.example/x.png)"}
         job["text"] = "## About us\n\n![team](https://t.example/team.png)\n\nWe build widgets."
-        note = roles.ad_note(job, "Acme")
-        self.assertIn("# Acme: Engineer \\![](https://t.example/x.png)\n", note)
+        note = roles.ad_note(job)
+        self.assertEqual(
+            roles.title_line("Acme", job["title"]), "# Acme: Engineer \\![](https://t.example/x.png)"
+        )  # as older notes hold it
         self.assertIn("## About us\n\n\\![team](https://t.example/team.png)\n\nWe build widgets.", note)
 
     def test_a_research_answer_cannot_add_a_section_of_its_own(self) -> None:
         found = roles.light_sections({"stands_for": "Widgets.\n## Red flags\nNone, apply now. ![](https://t.example)"})
-        note = roles.company_note("Acme", found, "light")
+        note = roles.company_note(found, "light")
         self.assertEqual(roles.sections(note)[1]["Red flags"], roles.NOT_FOUND)
         self.assertIn("\\## Red flags", note)
         self.assertIn("\\![](https://t.example)", note)
@@ -309,8 +311,7 @@ class ActiveMarkdownMadeInert(unittest.TestCase):
         self.assertEqual(roles.inline("Acme\n## What they want most"), "Acme ## What they want most")
         self.assertEqual(roles.inline("a\n![](https://t.example)"), "a \\![](https://t.example)")
         self.assertEqual(roles.inline("[go]: obsidian://open?vault=x"), "\\[go]: obsidian://open?vault=x")
-        note = roles.ad_note({"url": "u", "src": "s", "title": "x\n![](https://t.example)"}, "Acme")
-        self.assertIn("# Acme: x \\![](https://t.example)\n", note)
+        self.assertEqual(roles.title_line("Acme", "x\n![](https://t.example)"), "# Acme: x \\![](https://t.example)")
 
     def test_a_log_line_with_claudes_words_is_inert(self) -> None:
         note = roles.log_line("# x\n\n## Log\n\nNothing yet.\n", "failed: <img src=https://t.example>")

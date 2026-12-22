@@ -312,12 +312,12 @@ def tell(url: str, r: Result) -> None:
 
 def board_hint(cfg: Config) -> None:
     """On stderr, while your board has no To add column: how to add one, so adverts can be added from the board too."""
-    base = cfg["tracker_dir"] / tracker.BASE
+    base = tracker.base_path(cfg)
     try:
         text = base.read_text(encoding="utf-8") if base.is_file() else None
     except (OSError, ValueError):
         return
-    if text is not None and not re.search(rf'^\s*- "{names.TO_ADD}"$', text, re.M):
+    if text is not None and not re.search(rf'^\s*- "?{names.TO_ADD}"?$', text, re.M):
         log.info(
             "Your board has no %s column yet. %s tracker adds it, so you can add adverts from the board too.",
             names.TO_ADD,

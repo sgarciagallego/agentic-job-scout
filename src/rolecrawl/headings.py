@@ -1,0 +1,164 @@
+"""Take out of existing notes the title headings rolecrawl wrote before 5.1.0 (decision 0018).
+
+Offered by `rolecrawl init`, once, and never needed: nothing reads a title, and no command waits for this.
+Obsidian shows a note's file name above it, so the heading said the same twice.
+
+A heading goes only when it is the first line after the properties, and is character for character the line
+rolecrawl gave that note, rebuilt from the role's own company, title and folder, or the run's date. That line
+and one blank line after it go. Every other byte stays, My notes and the Log included.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from . import files, names, roles
+from .common import BACKUPS, Config, StateBusyError, locked
+from .publish import Role
+from .watch import SETTLE
+
+RUN_NOTE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def notes(cfg: Config) -> list[Path]:
+    """Every note that may hold a title rolecrawl wrote: each role's four, archived ones too, and the run notes."""
+    found = [index.parent / f"{note}.md" for index in roles.index_notes(cfg, archived=True) for note in roles.NOTES]
+    runs = sorted(p for p in cfg["runs_dir"].glob("*.md") if RUN_NOTE.fullmatch(p.stem))
+    return [p for p in [*found, *runs] if p.is_file()]
+
+
+def title_of(cfg: Config, note: Path) -> str:
+    """The title line rolecrawl gave this note, or "" when its role's Index no longer says enough to tell."""
+    if note.parent == cfg["runs_dir"]:
+        return f"# Job search run, {note.stem}"
+    if note.stem == roles.APPLICATION:
+        return f"# {note.parent.name}: application"
+    index = note.parent / f"{roles.INDEX}.md"
+    role = Role(index, False, files.read_note(index))
+    company, title = role.value("company"), role.value("role")
+    if note.stem == roles.COMPANY:
+        return f"# {roles.inline(company)}" if company else ""
+    return roles.title_line(company, title) if company and title else ""
+
+
+def being_drafted(cfg: Config, note: Path) -> bool:
+    """Whether the note's role is in Drafting: the watcher tells a stopped draft by when its Index last changed."""
+    if note.parent == cfg["runs_dir"]:
+        return False
+    index = note.parent / f"{roles.INDEX}.md"
+    return Role(index, False, files.read_note(index)).get("status") == names.DRAFTING
+
+
+def find(cfg: Config) -> tuple[list[Path], list[Path], list[Path]]:
+    """The notes that open with rolecrawl's title, those that open with another, and those only in the cloud, unread."""
+    ours, others, cloud = [], [], []
+    for note in notes(cfg):
+        if files.in_cloud(note) or files.in_cloud(note.parent / f"{roles.INDEX}.md"):
+            cloud.append(note)
+            continue
+        try:
+            text = text_of(note.read_bytes())
+            title = title_of(cfg, note)
+        except (OSError, ValueError):  # gone since the folder was listed, or not text: nothing of ours to take out
+            continue
+        if title and roles.without_title(text, title) != text:
+            ours.append(note)
+        elif roles.first_title(text):
+            others.append(note)
+    return ours, others, cloud
+
+
+def text_of(raw: bytes) -> str:
+    """A note's text with its line endings as they are, so what is written back differs only by what was taken out."""
+    return raw.decode("utf-8")
+
+
+@dataclass
+class Done:
+    """What apply did: where the copies are, the notes changed, and those left for the next init."""
+
+    backup: Path
+    changed: list[Path] = field(default_factory=list)
+    left: list[Path] = field(default_factory=list)
+
+
+class DiskError(Exception):
+    """A copy or a note could not be written, so the clean-up stopped there and changed no further note."""
+
+    def __init__(self, note: Path | None, kept: Path | None, whole: bool, why: OSError) -> None:
+        super().__init__(f"{note or BACKUPS}: {why}")  # no note: the folder for the copies could not be made
+        self.note, self.kept, self.whole, self.why = note, kept, whole, why  # kept: its copy; whole: note as it was
+        self.changed = 0  # how many notes had their title taken out before it
+
+
+def apply(cfg: Config, todo: list[Path]) -> Done:
+    """Copy each note into backups/, then take its title out, one note at a time.
+
+    Each is changed under the state lock the watcher and the runs write notes under, from the text it has then.
+    One changed in the last few seconds, or while it was copied, or whose role is being drafted, is left.
+    A write that fails, as on a full disk, stops it all with DiskError: the next note would fail the same way.
+    """
+    stamp = f"remove-headings-{datetime.now():%Y-%m-%d-%H%M%S}"
+    backup, n = BACKUPS / stamp, 1
+    try:
+        while backup.exists():  # a second run in the same second keeps the first copies
+            n += 1
+            backup = BACKUPS / f"{stamp}-{n}"
+        done = Done(files.make_dir(backup))
+    except OSError as e:
+        raise DiskError(None, None, True, e) from e
+    for i, note in enumerate(todo):
+        try:
+            with locked():
+                changed = take_out(cfg, note, backup)
+        except StateBusyError:  # each of the rest would wait as long: all are for the next init
+            done.left += todo[i:]
+            break
+        except DiskError as e:
+            e.changed = len(done.changed)
+            raise
+        except (OSError, ValueError):  # moved or archived meanwhile: found at its new place by the next init
+            changed = False
+        (done.changed if changed else done.left).append(note)
+    return done
+
+
+def take_out(cfg: Config, note: Path, backup: Path) -> bool:
+    """Copy one note to `backup` and write it without its title. False, and nothing written, if it is in use."""
+    if time.time() - note.stat().st_mtime < SETTLE or being_drafted(cfg, note):
+        return False
+    before = note.read_bytes()
+    text = text_of(before)
+    title = title_of(cfg, note)
+    after = roles.without_title(text, title) if title else text
+    if after == text:
+        return False
+    kept = backup / note.relative_to(cfg["tracker_dir"])
+    try:
+        files.make_dir(kept.parent)
+        kept.write_bytes(before)
+    except OSError as e:
+        raise DiskError(note, None, True, e) from e
+    if note.read_bytes() != before:  # Obsidian or a sync tool wrote it while it was copied: theirs wins
+        return False
+    try:
+        note.write_bytes(after.encode("utf-8"))
+    except FileNotFoundError:  # its folder moved at that moment, so nothing was written
+        raise
+    except OSError as e:  # writing empties the note first, so it may be empty or cut short now
+        raise DiskError(note, kept, put_back(note, before), e) from e
+    return True
+
+
+def put_back(note: Path, before: bytes) -> bool:
+    """Write a note's own bytes back after a failed write, unless they are still there. Whether it is whole again."""
+    try:
+        if note.read_bytes() != before:
+            note.write_bytes(before)
+        return note.read_bytes() == before
+    except OSError:
+        return False

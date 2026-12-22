@@ -24,7 +24,7 @@ from typing import Any
 from urllib.parse import quote
 
 from . import files, names
-from .common import Config, Job, today
+from .common import Config, Job, note_lock, today
 
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
 NOTES = (INDEX, AD, COMPANY, APPLICATION)
@@ -150,6 +150,32 @@ def with_sections(top: str, body: dict[str, str]) -> str:
     for heading, text in body.items():
         out += [f"## {heading}", "", text.strip(), ""]
     return "\n".join(out)
+
+
+# A note's properties, when it has them, and the blank lines before its first line of text
+_BEFORE_TEXT = re.compile(r"\A(?:---[ \t]*\r?\n(?:[^\n]*\n)*?---[ \t]*(?:\r?\n|\Z))?(?:[ \t]*\r?\n)*")
+
+
+def title_line(company: str, title: str) -> str:
+    """The title heading Index and Ad notes had before 5.1.0. New notes have none: Obsidian shows the file name."""
+    return f"# {inline(company)}: {inline(title)}"
+
+
+def first_title(text: str) -> str:
+    """The level 1 heading a note opens with, after its properties, or "" when its first line is anything else."""
+    before = _BEFORE_TEXT.match(text)
+    line = text[before.end() if before else 0 :].partition("\n")[0].rstrip("\r")
+    return line if line.startswith("# ") else ""
+
+
+def without_title(text: str, title: str) -> str:
+    """A note without `title` and one blank line after it, or as it is unless it opens with exactly that line."""
+    if not title or first_title(text) != title:
+        return text
+    before = _BEFORE_TEXT.match(text)
+    start = before.end() if before else 0
+    rest = re.sub(r"\A\r?\n(?:[ \t]*\r?\n)?", "", text[start + len(title) :])
+    return text[:start] + rest
 
 
 def folder_name(company: str, title: str, where: str) -> str:
@@ -336,7 +362,7 @@ def file_url(p: Path) -> str:
     return f"<{p.absolute().as_uri()}>"
 
 
-def ad_note(job: Job, company: str) -> str:
+def ad_note(job: Job) -> str:
     """Ad.md: where the advert came from as properties, then the advert as the board gave it.
 
     An advert found on a job feed and then on the employer's own job board keeps the feed's link
@@ -355,13 +381,11 @@ def ad_note(job: Job, company: str) -> str:
         "  - job-advert",
         "---",
         "",
-        f"# {inline(company)}: {inline(job['title'])}",
-        "",
     ]
     return "\n".join([*head, body, ""])
 
 
-def company_note(company: str, found: dict[str, str] | None = None, depth: str = "", researched: str = "") -> str:
+def company_note(found: dict[str, str] | None = None, depth: str = "", researched: str = "") -> str:
     """Company.md: every section in COMPANY_SECTIONS, "Not found" where the research has nothing.
 
     `found` maps a section's heading to its text. `depth` is "light" from the daily run or
@@ -370,7 +394,7 @@ def company_note(company: str, found: dict[str, str] | None = None, depth: str =
     found = found or {}
     when = (researched or today()) if found else ""
     head = ["---", f"researched: {when}".rstrip(), f'depth: "{depth}"', "tags:", "  - job-company"]
-    top = "\n".join([*head, "---", "", f"# {inline(company)}", ""])
+    top = "\n".join([*head, "---", ""])
     if found:
         top += "\nResearched by Claude with web search. Check anything you'll rely on.\n"
     else:
@@ -423,11 +447,12 @@ def application_note(cfg: Config, name: str, prepared: dict[str, str] | None = N
     """Application.md: the prepared sections, then Documents and Log.
 
     `prepared` replaces the sections it names. Everything else in `existing` is kept, so a
-    refresh of the document list doesn't lose the preparation or the log.
+    refresh of the document list doesn't lose the preparation or the log. That includes what
+    stands above the first section: an older note keeps its title, and an update rewrites none.
     """
-    _, old = sections(existing)
+    top, old = sections(existing)
     new = old | (prepared or {})
-    top = "\n".join(["---", "tags:", "  - job-application", "---", "", f"# {name}: application", ""])
+    top = top if top.strip() else "\n".join(["---", "tags:", "  - job-application", "---", ""])
     body = {h: new.get(h) or NOT_PREPARED for h in PREPARED}
     body[DOCUMENTS] = documents_section(cfg, name)
     body[LOG] = new.get(LOG) or "Nothing yet."
@@ -442,6 +467,12 @@ def log_line(text: str, line: str) -> str:
     return with_sections(top, body)
 
 
+def _refreshed(cfg: Config, index: Path, note: Path) -> tuple[str, str]:
+    """An Application note as it is, and as it should be with its documents listed."""
+    old = note.read_text(encoding="utf-8") if note.exists() else ""
+    return old, application_note(cfg, name_of(index), existing=old)
+
+
 def refresh_documents(cfg: Config) -> int:
     """Rewrite each role's Application.md whose document list changed. Returns how many changed.
 
@@ -451,9 +482,12 @@ def refresh_documents(cfg: Config) -> int:
     changed = 0
     for index in index_notes(cfg):
         p = index.parent / f"{APPLICATION}.md"
-        old = p.read_text(encoding="utf-8") if p.exists() else ""
-        text = application_note(cfg, name_of(index), existing=old)
-        if old != text:
-            files.write_text(p, text)
-            changed += 1
+        old, text = _refreshed(cfg, index, p)
+        if old == text:  # nearly every note: no lock to wait for
+            continue
+        with note_lock():  # read again, and held until it is written, so nothing the watcher logs is lost
+            old, text = _refreshed(cfg, index, p)
+            if old != text:
+                files.write_text(p, text)
+                changed += 1
     return changed

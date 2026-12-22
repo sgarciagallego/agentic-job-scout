@@ -118,6 +118,26 @@ class Claims(unittest.TestCase):
         self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
         self.assertIn("evidence_file", str(stop.exception.code))
 
+    def test_the_advert_s_text_has_the_company_and_title_from_the_index(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import verify_claims
+
+        with tempfile.TemporaryDirectory() as tmp:
+            role = Path(tmp) / "Roles" / "Acme, Engineer"
+            role.mkdir(parents=True)
+            (role / "Ad.md").write_text("---\nsource: x\n---\n\nWe build widgets.\n", encoding="utf-8")
+            (role / "Index.md").write_text('---\ncompany: "Acme"\nrole: "Svelte Engineer"\n---\n', encoding="utf-8")
+            (Path(tmp) / "Evidence.md").write_text("React.", encoding="utf-8")
+            verify_claims._load()
+            with (
+                mock.patch.object(verify_claims, "EVIDENCE", Path(tmp) / "Evidence.md"),
+                mock.patch.object(verify_claims, "_cfg", verify_claims._cfg | {"roles_dir": Path(tmp) / "Roles"}),
+            ):
+                supported, advert = verify_claims.sources(Path(tmp) / role.name)
+        self.assertIn("Acme: Svelte Engineer", advert)
+        self.assertNotIn("Svelte", supported)
+
 
 class AdvertNumbers(unittest.TestCase):
     """A number only the advert holds is the employer's: it fails when claimed as yours, and is a warning otherwise."""

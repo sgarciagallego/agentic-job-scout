@@ -305,6 +305,15 @@ Read for [decision 0014](decisions/0014-tracker-interface-and-csv-export.md). OW
 | Obsidian help, Properties | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md> | <https://obsidian.md/help/properties> | 2026-12-22 |
 | Obsidian help, Tags | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Tags.md> | <https://obsidian.md/help/tags> | 2026-12-22 |
 | Obsidian help, Accepted file formats | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/Accepted%20file%20formats.md> | <https://obsidian.md/help/file-formats> | 2026-12-22 |
+| Obsidian help, Settings (inline title) | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/User%20interface/Settings.md> | <https://obsidian.md/help/settings> | 2026-12-22 |
+| Obsidian help, Manage notes (renaming updates links) | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/Manage%20notes.md> | <https://obsidian.md/help/manage-notes> | 2026-12-22 |
+| Obsidian help, Internal links | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Linking%20notes%20and%20files/Internal%20links.md> | <https://obsidian.md/help/links> | 2026-12-22 |
+| Obsidian help, Create a base | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Create%20a%20base.md> | <https://obsidian.md/help/bases/create-base> | 2026-12-22 |
+| Obsidian Web Clipper, default template | <https://raw.githubusercontent.com/obsidianmd/obsidian-clipper/main/src/managers/template-manager.ts> | <https://github.com/obsidianmd/obsidian-clipper> | 2026-12-22 |
+| Readwise, export to Obsidian | None found: HTML only | <https://docs.readwise.io/readwise/docs/exporting-highlights/obsidian> | 2026-12-22 |
+| markdownlint, MD041 | <https://raw.githubusercontent.com/DavidAnson/markdownlint/main/doc/md041.md> | <https://github.com/DavidAnson/markdownlint/blob/main/doc/md041.md> | 2026-12-22 |
+| WCAG 2.2, Understanding 2.4.6 Headings and Labels | None found: HTML only | <https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html> | 2026-12-22 |
+| WAI, page structure: headings | None found: HTML only | <https://www.w3.org/WAI/tutorials/page-structure/headings/> | 2026-12-22 |
 | PowerShell, Export-Csv (`-NoClobber`, `utf8NoBOM`) | <https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/7.5/Microsoft.PowerShell.Utility/Export-Csv.md> | <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/export-csv> | 2026-12-22 |
 | Docker, `docker container export` | <https://raw.githubusercontent.com/docker/cli/master/docs/reference/commandline/container_export.md> | <https://docs.docker.com/reference/cli/docker/container/export/> | 2026-12-22 |
 | SQLite, command line shell (Export to CSV) | Not looked for: the ordinary page was read | <https://sqlite.org/cli.html> | 2026-12-22 |

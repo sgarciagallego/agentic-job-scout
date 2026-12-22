@@ -15,6 +15,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -130,9 +131,20 @@ def scheduled(platform: str, systemctl: bool) -> tuple[str, Any]:
         root = Path(tmp)
         if not schedule.can_install():
             return "cron", schedule.cron_line(CFG, "python3")
-        schedule.install_for_system(CFG)
+        python = root / "Python" / "python.exe"  # with pythonw.exe beside it, as the task needs
+        python.parent.mkdir()
+        for name in ("python.exe", "pythonw.exe"):
+            (python.parent / name).write_bytes(b"")
+        with (
+            mock.patch.object(tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(tmp)),
+            mock.patch.object(schedule, "python_for", return_value=str(python)),
+        ):
+            schedule.install_for_system(CFG)
         if (root / "units" / schedule.TIMER).exists():
             return "systemd", {p.name: p.read_text(encoding="utf-8") for p in (root / "units").iterdir()}
+        if (root / "rolecrawl-watch.xml").exists():
+            xml = (root / "rolecrawl-watch.xml").read_bytes().decode("utf-16").split("?>", 1)[1]
+            return "task", ET.fromstring(xml)  # noqa: S314 - XML schedule.py wrote here, not from outside
         return "launchd", plistlib.loads((root / "LaunchAgents" / "rolecrawl.watch.plist").read_bytes())
 
 
@@ -148,6 +160,7 @@ def schedule_row(platform: str) -> str:
         "systemd": "A systemd timer for the runs and a service for the watcher",
         "launchd": "A LaunchAgent that starts the watcher at login, and the watcher starts the runs",
         "cron": "Lines for `crontab -e`",
+        "task": "A Task Scheduler task that starts the watcher at logon, and the watcher starts the runs",
     }
     said = [words[kind] for kind, _ in kinds(platform)]
     return said[0] if len(said) == 1 else f"{said[0]}, or {said[1][0].lower()}{said[1][1:]} without systemd"
@@ -176,6 +189,8 @@ def missed_run_with(kind: str, made: Any) -> str:
         return "Run at the next start or login"
     if kind == "launchd" and "--runs" in made["ProgramArguments"] and caught_up_the_same_day_only():
         return "Run on waking or at the next login, the same day only"
+    if kind == "task" and task_runs(made, "-m rolecrawl watch --runs") and caught_up_the_same_day_only():
+        return "Run on waking or at the next logon, the same day only"
     return "Skipped: cron catches up nothing" if kind == "cron" else "Not known"
 
 
@@ -193,7 +208,20 @@ def watcher_restart_with(kind: str, made: Any) -> str:
             return "Started again after 30 seconds, if it stopped with an error"
     if kind == "launchd" and made["KeepAlive"] is True:
         return f"Started again after {made['ThrottleInterval']} seconds, however it stopped"
+    if kind == "task":
+        ns = {"t": schedule.TASK_XMLNS}
+        interval = made.findtext("t:Settings/t:RestartOnFailure/t:Interval", namespaces=ns)
+        count = made.findtext("t:Settings/t:RestartOnFailure/t:Count", namespaces=ns)
+        if interval == "PT1M":
+            return f"Started again every minute, up to {count} times, if Task Scheduler counts it as failed"
     return "Left stopped: run `rolecrawl watch` yourself" if kind == "cron" else "Not known"
+
+
+def task_runs(task: ET.Element, arguments: str) -> bool:
+    """Whether the task's one action runs pythonw.exe with `arguments`."""
+    ns = {"t": schedule.TASK_XMLNS}
+    command = task.findtext("t:Actions/t:Exec/t:Command", namespaces=ns) or ""
+    return "pythonw.exe" in command and task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=ns) == arguments
 
 
 CHECKS: dict[str, Check] = {

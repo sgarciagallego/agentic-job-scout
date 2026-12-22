@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -380,3 +381,166 @@ class NextSlot(unittest.TestCase):
 
     def test_a_slot_is_said_in_words(self) -> None:
         self.assertEqual(schedule.in_words(datetime(2026, 12, 20, 7, 3)), "Sunday 20 December at 07:03")
+
+
+TASK_NS = {"t": schedule.TASK_XMLNS}
+
+
+class LogonTask(unittest.TestCase):
+    """On Windows, schedule registers one task that keeps watch --runs going (decision 0012, section 3)."""
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.python = self.root / "Python 3.13" / "python.exe"
+        self.python.parent.mkdir()
+        for name in ("python.exe", "pythonw.exe"):
+            (self.python.parent / name).write_bytes(b"")
+        self.tools = SystemTools({"schtasks /query": 1})  # not registered, unless a test says it is
+        self.out, self.err = io.StringIO(), io.StringIO()
+        self.registered: list[bytes] = []
+        real = self.tools.__call__
+
+        def keep_the_xml(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if cmd[1:3] == ["/create", "/xml"]:
+                self.registered.append(Path(cmd[3]).read_bytes())  # read before its temporary folder goes
+            return real(cmd, **kwargs)
+
+        self.fake_run = keep_the_xml
+
+    def schedule(self, *args: str, env: dict[str, str] | None = None) -> None:
+        with (
+            scheduling_on("win32", mock.Mock(side_effect=self.fake_run), self.root),
+            mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch.object(schedule, "python_for", return_value=str(self.python)),
+            mock.patch.dict(os.environ, env or {"USERDOMAIN": "DESK", "USERNAME": "zoe"}),
+            mock.patch.object(sys, "argv", ["schedule", *args]),
+            contextlib.redirect_stdout(self.out),
+            contextlib.redirect_stderr(self.err),
+        ):
+            schedule.main()
+
+    def task(self) -> ET.Element:
+        raw = self.registered[-1]
+        self.assertTrue(raw.startswith(("\ufeff").encode("utf-16")[:2]))  # UTF-16 with its byte order mark
+        text = raw.decode("utf-16")
+        self.assertTrue(text.startswith('<?xml version="1.0" encoding="UTF-16"?>'), text[:60])
+        return ET.fromstring(text.split("?>", 1)[1])  # noqa: S314 - XML schedule.py wrote here, not from outside
+
+    def find(self, task: ET.Element, path: str) -> str:
+        found = task.find(path.replace("/", "/t:").join(["t:", ""]), TASK_NS)
+        assert found is not None, path
+        return found.text or ""
+
+    def test_the_task_runs_watch_with_runs_under_pythonw_at_your_logon_for_ever(self) -> None:
+        self.schedule()
+        task = self.task()
+        for path, value in (
+            ("Triggers/LogonTrigger/UserId", "DESK\\zoe"),
+            ("Principals/Principal/UserId", "DESK\\zoe"),
+            ("Principals/Principal/LogonType", "InteractiveToken"),
+            ("Principals/Principal/RunLevel", "LeastPrivilege"),
+            ("Settings/ExecutionTimeLimit", "PT0S"),
+            ("Settings/MultipleInstancesPolicy", "IgnoreNew"),
+            ("Settings/DisallowStartIfOnBatteries", "false"),
+            ("Settings/StopIfGoingOnBatteries", "false"),
+            ("Settings/RestartOnFailure/Interval", "PT1M"),
+            ("Settings/RestartOnFailure/Count", "255"),
+            ("Actions/Exec/Command", f'"{self.python.parent / "pythonw.exe"}"'),  # quoted: the folder has a space
+            ("Actions/Exec/Arguments", "-m rolecrawl watch --runs"),
+            ("Actions/Exec/WorkingDirectory", str(common.ROOT / "src")),
+        ):
+            with self.subTest(path):
+                self.assertEqual(self.find(task, path), value)
+        self.assertIsNone(task.find("t:Principals/t:Principal/t:Password", TASK_NS))  # no password is stored
+        self.assertIsNone(task.find("t:Triggers/t:TimeTrigger", TASK_NS))  # the watcher starts the runs
+        self.assertTrue((self.root / "logs").is_dir())
+
+    def test_names_with_quotes_ampersands_angle_brackets_and_accents_are_escaped_not_pasted_in(self) -> None:
+        odd = 'Zoë & <Ann> "O\'Neil"'
+        self.schedule(env={"USERDOMAIN": "Café & Co", "USERNAME": odd})
+        raw = self.registered[-1].decode("utf-16")
+        self.assertIn("Café &amp; Co\\Zoë &amp; &lt;Ann&gt;", raw)
+        task = self.task()
+        self.assertEqual(self.find(task, "Principals/Principal/UserId"), f"Café & Co\\{odd}")
+        self.assertEqual(len(task.findall("t:Principals/t:Principal", TASK_NS)), 1)  # nothing added by a name
+
+    def test_installing_ends_the_watcher_started_before_registers_the_task_and_starts_it(self) -> None:
+        self.schedule()
+        calls = [c for c in self.tools.calls if c[0] == "schtasks"]
+        self.assertEqual([c[1] for c in calls], ["/create", "/end", "/run"])
+        self.assertEqual(calls[0][2], "/xml")
+        self.assertEqual(calls[0][4:], ["/tn", "rolecrawl\\watch", "/f"])
+        self.assertFalse(Path(calls[0][3]).exists())  # the XML was in a temporary folder, now removed
+        self.assertEqual(calls[1], ["schtasks", "/end", "/tn", "rolecrawl\\watch"])
+        self.assertEqual(calls[2], ["schtasks", "/run", "/tn", "rolecrawl\\watch"])
+        self.assertEqual(self.out.getvalue(), "")  # messages, all on stderr
+        self.assertIn("The board is being watched", self.err.getvalue())
+        self.assertIn("Next run:", self.err.getvalue())
+
+    def test_a_refused_registration_stops_and_starts_nothing(self) -> None:
+        self.tools.codes = {"schtasks /create": 1}
+        with self.assertRaises(SystemExit) as stop:
+            self.schedule()
+        self.assertIn("did not register", str(stop.exception.code))
+        self.assertEqual(self.tools.ran("schtasks", "/run"), [])
+        self.assertEqual(self.tools.ran("schtasks", "/end"), [])  # the watcher running before carries on
+
+    def test_without_pythonw_it_stops_before_registering_anything(self) -> None:
+        (self.python.parent / "pythonw.exe").unlink()
+        with self.assertRaises(SystemExit) as stop:
+            self.schedule()
+        self.assertIn("pythonw.exe is missing", str(stop.exception.code))
+        self.assertEqual(self.tools.calls, [])
+
+    def test_off_ends_the_watcher_and_deletes_only_the_task(self) -> None:
+        self.schedule("--off")
+        self.assertEqual(
+            self.tools.calls,
+            [["schtasks", "/end", "/tn", "rolecrawl\\watch"], ["schtasks", "/delete", "/tn", "rolecrawl\\watch", "/f"]],
+        )
+        self.assertIn("are off", self.err.getvalue())
+
+    def test_off_stops_with_the_command_to_run_when_the_task_could_not_be_deleted(self) -> None:
+        self.tools.codes = {"schtasks /delete": 1, "schtasks /query": 0}  # refused, and still there
+        with self.assertRaises(SystemExit) as stop:
+            self.schedule("--off")
+        self.assertIn("schtasks /delete /tn rolecrawl\\watch /f", str(stop.exception.code))
+        self.assertNotIn("are off", self.err.getvalue())
+
+    def test_off_with_no_task_registered_says_it_is_off(self) -> None:
+        self.tools.codes = {"schtasks /delete": 1, "schtasks /query": 1}  # nothing there to delete
+        self.schedule("--off")
+        self.assertIn("are off", self.err.getvalue())
+
+    def test_is_on_reads_only_the_exit_code_of_schtasks_query(self) -> None:
+        for code, on in ((0, True), (1, False)):
+            self.tools.codes = {"schtasks /query": code}
+            with self.subTest(code=code), scheduling_on("win32", self.tools, self.root):
+                self.assertIs(schedule.is_on(), on)
+        self.assertEqual(self.tools.calls[-1], ["schtasks", "/query", "/tn", "rolecrawl\\watch"])
+
+    def test_show_reports_on_stdout_and_registers_nothing(self) -> None:
+        self.schedule("--show")
+        self.assertIn("Not scheduled", self.out.getvalue())
+        self.tools.codes = {}
+        self.out = io.StringIO()
+        self.schedule("--show")
+        self.assertIn("Next run: ", self.out.getvalue())
+        self.assertIn("The watcher is not answering", self.out.getvalue())
+        self.assertEqual(self.err.getvalue(), "")
+        self.assertEqual([c[1] for c in self.tools.calls], ["/query", "/query"])
+
+    def test_no_crontab_is_read_on_windows(self) -> None:
+        self.schedule()
+        self.assertEqual(self.tools.ran("crontab"), [])
+
+    def test_a_virtual_environment_on_windows_keeps_python_in_scripts(self) -> None:
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(Path, "exists", return_value=True):
+            self.assertEqual(
+                Path(schedule.python_for({"claude_backend": "api"})), common.ROOT / ".venv" / "Scripts" / "python.exe"
+            )
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(Path, "exists", return_value=True):
+            self.assertEqual(
+                Path(schedule.python_for({"claude_backend": "api"})), common.ROOT / ".venv" / "bin" / "python"
+            )

@@ -8,7 +8,7 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 ## Running it
 
 - **On a server:** to run it on a machine that is always on, in a container, see [Running on a server](deployment.md).
-- **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS it works differently: see [Schedule it on macOS](#schedule-it-on-macos). Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
+- **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS and Windows it works differently: see [Schedule it on macOS](#schedule-it-on-macos) and [Schedule it on Windows](#schedule-it-on-windows). Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
 - **The watcher:** `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
 - **Node:** a scheduled run and the watcher start with a bare `PATH`. So for Claude Code's hooks and the cover letter's prose check, they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. Node installed another way is found on the `PATH` as usual.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network, and logs that it's waiting.
@@ -65,6 +65,46 @@ To stop it, run `./rolecrawl schedule --off`. It unloads the LaunchAgent and del
 ```sh
 launchctl bootout gui/$(id -u)/rolecrawl.watch
 rm ~/Library/LaunchAgents/rolecrawl.watch.plist
+```
+
+## Schedule it on Windows
+
+On Windows the watcher starts each run itself at `run_times`, as on macOS. `rolecrawl schedule` registers one task in Task Scheduler that starts the watcher when you log on. Windows is not supported yet ([decision 0012](development/decisions/0012-linux-macos-and-windows.md)). The project's automatic checks test the task it writes, but it has never been registered on a real Windows machine.
+
+1. Set `run_days` and `run_times` in `config.toml`.
+2. Run the schedule:
+
+   ```sh
+   rolecrawl schedule
+   ```
+
+   It registers the task `rolecrawl\watch` and starts it. It stores no password, and the task never runs with administrator rights. Whether a standard account can register it is yet to be tried.
+3. Check it:
+
+   ```sh
+   rolecrawl schedule --show
+   ```
+
+   It says when the next run is, and whether the watcher answered in the last two minutes.
+
+What to know:
+
+| | On Windows |
+|---|---|
+| When it runs | While you are logged on. The task starts at your logon, in your own session |
+| What it runs | `pythonw.exe -m rolecrawl watch --runs`, from the same Python folder as `rolecrawl`. The watcher opens no window. A program a run starts, such as Claude Code, may still show one briefly |
+| How long it runs | Until you log off. The task has no time limit: Task Scheduler's default would stop it after 72 hours |
+| If the watcher stops | Task Scheduler starts it again every minute, up to 255 times, when it counts the task as failed. Microsoft does not say whether an error exit counts, so check `rolecrawl schedule --show` |
+| On battery | It keeps running |
+| A run missed while the computer was asleep | Run on waking, the same day only. A computer asleep until the next day skips it |
+| Logs | `%LOCALAPPDATA%\rolecrawl\state\logs\watch.log` for the watcher, and `pipeline.log` for each run |
+| After changing `config.toml` or updating | Run `rolecrawl schedule` again. It ends the watcher, registers the task again and starts it |
+
+To stop it, run `rolecrawl schedule --off`. It ends the watcher and deletes the task, and nothing else. To remove it by hand instead:
+
+```sh
+schtasks /end /tn rolecrawl\watch
+schtasks /delete /tn rolecrawl\watch /f
 ```
 
 ## Use rolecrawl in a script
@@ -340,7 +380,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 
 ## Uninstall
 
-1. Stop the scheduled runs and the watcher. On macOS this also deletes the LaunchAgent:
+1. Stop the scheduled runs and the watcher. On macOS this also deletes the LaunchAgent, and on Windows the task:
 
    ```sh
    ./rolecrawl schedule --off
@@ -367,6 +407,9 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
 | `./rolecrawl schedule --show` says "The watcher is not answering" | The watcher has not read every card in the last two minutes. It may have stopped, or a card's note cannot be read. The end of `watch.log` says which |
 | "Your crontab runs rolecrawl too, so each run would happen twice" | On macOS, a cron line from before still runs rolecrawl. Remove its lines with `crontab -e`. The LaunchAgent's watcher starts the runs now |
+| "Task Scheduler did not register rolecrawl\watch" | Windows refused the task. The warning before it gives the reason from `schtasks`. Nothing was changed. Run `rolecrawl schedule` again from your own account, at a terminal you opened yourself |
+| "Task Scheduler did not delete rolecrawl\watch, so it still starts at logon" | `rolecrawl schedule --off` ended the watcher, and Windows refused to delete the task. Run the `schtasks /delete` command the message gives |
+| "… pythonw.exe is missing, and the task needs it to run without a window" | The Python that runs rolecrawl has no `pythonw.exe` beside it. Install Python from python.org, which includes it, then run `rolecrawl schedule` again |
 | "launchd did not load …" | macOS refused the LaunchAgent. The warning before it gives launchctl's reason. Run `./rolecrawl schedule` at the Mac you are logged in at, never over SSH. If rolecrawl is turned off under System Settings, General, Login Items, turn it on first. `./rolecrawl init` says the same and carries on |
 | "… can be read by other users: run chmod 600 …" | The key file or your `secrets_file` is readable by others on this machine. Run the `chmod` it gives. The command carries on meanwhile |
 | "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |

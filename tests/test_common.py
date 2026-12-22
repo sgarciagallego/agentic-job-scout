@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, names, notify
+from rolecrawl import calibrate, common, files, names, notify, run
 from rolecrawl.common import clean, key
 
 from .support import CFG, only_in_cloud, own_state_folder, posix_only
@@ -647,6 +647,48 @@ class LogFiles(unittest.TestCase):
                 with mock.patch("sys.argv", [name]), self.assertRaises(SystemExit):
                     (module.run if module is run else module.main)()
                 logs.assert_called_once_with(common.LOGS / name)
+
+
+class ReviewsFiles(unittest.TestCase):
+    """The day's verdicts: never half written, and a damaged file stops nothing."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="rolecrawl-reviews-"))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        for module in (calibrate, run):
+            self.enterContext(mock.patch.object(module, "REVIEWS", self.folder))
+        self.today = self.folder / f"{common.today()}_reviewed.json"
+
+    def save(self, *urls: str) -> None:
+        run.save_verdicts([{"url": u, "verdict": {"decision": "exclude", "gaps": "Go"}} for u in urls])
+
+    def test_a_damaged_file_is_set_aside_and_the_day_and_the_report_go_on(self) -> None:
+        for n, damaged in enumerate(('[{"url": "a", "ver', "", "{}", "[1]", "null")):
+            with self.subTest(damaged):
+                files.write_text(self.today, damaged)
+                with self.assertLogs("rolecrawl.common", "WARNING") as log:
+                    self.save("https://example.com/new")
+                self.assertIn(str(self.today), log.output[0])
+                self.assertEqual([j["url"] for j in common.read_reviews(self.today)], ["https://example.com/new"])
+                self.assertEqual(len(list(self.folder.glob("*.damaged*"))), n + 1)  # each kept, none written over
+                files.write_text(self.today, damaged)
+                with self.assertLogs("rolecrawl.common", "WARNING"):
+                    self.assertIn("What keeps ruling roles out?", calibrate.report(CFG | {"roles_dir": self.folder}))
+                self.assertFalse(self.today.exists())
+                next(self.folder.glob("*.damaged*")).unlink()
+
+    def test_a_write_that_fails_leaves_the_verdicts_that_were_there(self) -> None:
+        self.save("https://example.com/first")
+        before = self.today.read_bytes()
+
+        def write(path: Path, *_: object, **__: object) -> None:
+            path.write_bytes(b"[")
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        with mock.patch.object(files, "write_text", side_effect=write), self.assertRaises(OSError):
+            self.save("https://example.com/second")
+        self.assertEqual(self.today.read_bytes(), before)
 
 
 OLD = '---\nstatus: "Applied"\n---\n\n## Log\n\n- I rang them. Zoë, 日本\n'

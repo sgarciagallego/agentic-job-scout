@@ -432,6 +432,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 |---|---|
 | `companies.json` | The job boards your runs found, added to the shipped list |
 | `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it |
+| `reviews/<date>_reviewed.json.damaged` | A reviews file that could not be read, set aside as it was. The calibration report leaves its verdicts out. Delete it if you do not need them |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |

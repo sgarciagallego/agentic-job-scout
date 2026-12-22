@@ -226,7 +226,7 @@ A run and the watcher are separate processes. Several files are read, changed an
 
 | Mitigation | Where |
 |---|---|
-| A crash cannot leave a half-written state file | `common.save_state` writes a temporary file, then renames it |
+| A crash cannot leave a half-written state file or reviews file | `files.write_whole` writes a temporary file, then renames it. `common.save_state` and `run.save_verdicts` use it |
 | A crash or a full disk cannot leave a note empty. The repair writes only in the vault the settings name, and never over what a person typed | `common.write_note` saves the text first, readable by you alone; `common.finish_writes` |
 | One lock between processes, held only while files are read and written, and released by the system if a process ends | `common.locked`, on `state.lock` in the state folder |
 | Each shared state file is read, changed and written under that lock | `common.update_state`, for the files in `common.SHARED_STATE` |

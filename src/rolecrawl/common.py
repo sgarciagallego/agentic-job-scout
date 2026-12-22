@@ -883,11 +883,27 @@ def save_state(name: str, value: Any) -> None:
 
     A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
     """
-    p = saved(name)
-    files.make_dir(p.parent)
-    tmp = p.with_name(f".{name}.tmp")
-    files.write_text(tmp, json.dumps(value, ensure_ascii=False, indent=1))
-    files.replace(tmp, p)  # waits a moment if another program has the file open, as Windows refuses then
+    files.write_whole(saved(name), json.dumps(value, ensure_ascii=False, indent=1))
+
+
+def read_reviews(path: Path) -> list[Job]:
+    """The verdicts in one day's reviews file, or none when there is no file yet.
+
+    A damaged file is renamed to end in .damaged, with a warning, so that it stops nothing and its text is kept.
+    """
+    try:
+        verdicts = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    except ValueError:
+        verdicts = None
+    if isinstance(verdicts, list) and all(isinstance(j, dict) for j in verdicts):
+        return verdicts
+    aside, n = path.with_name(f"{path.name}.damaged"), 1
+    while aside.exists():
+        n += 1
+        aside = path.with_name(f"{path.name}.damaged-{n}")
+    files.replace(path, aside)
+    _log.warning("%s is damaged, so its verdicts are left out. It is kept as %s", path, aside.name)
+    return []
 
 
 # One lock for the files more than one process reads, changes and writes: a run, the watcher (and the run

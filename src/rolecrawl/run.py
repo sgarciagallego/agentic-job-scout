@@ -44,6 +44,7 @@ from .common import (
     load_state,
     locked,
     never_read,
+    read_reviews,
     save_state,
     setup_logging,
     slug_ok,
@@ -305,9 +306,8 @@ def save_verdicts(batch: list[Job]) -> None:
     out = REVIEWS / f"{today()}_reviewed.json"
     redone = {(j["url"], bool(j.get("by_hand"))) for j in batch}
     with locked():  # from reading the day's file to writing it, so verdicts another process added stay
-        earlier = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
-        kept = [j for j in earlier if (j["url"], bool(j.get("by_hand"))) not in redone]
-        files.write_text(out, json.dumps(kept + batch, ensure_ascii=False, indent=1))
+        kept = [j for j in read_reviews(out) if (j.get("url"), bool(j.get("by_hand"))) not in redone]
+        files.write_whole(out, json.dumps(kept + batch, ensure_ascii=False, indent=1))
 
 
 def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path]:

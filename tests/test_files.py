@@ -863,7 +863,18 @@ def _keyword(call: ast.Call, name: str) -> ast.expr | None:
     return next((k.value for k in call.keywords if k.arg == name), None)
 
 
-WRITES = {"write_text", "write_bytes", "write_private", "put_back", "copy", "copy2", "copyfile", "copytree", "fdopen"}
+WRITES = {
+    "write_text",
+    "write_bytes",
+    "write_private",
+    "write_whole",
+    "put_back",
+    "copy",
+    "copy2",
+    "copyfile",
+    "copytree",
+    "fdopen",
+}
 
 
 def file_writes(source: str) -> list[tuple[str, int]]:
@@ -1012,7 +1023,6 @@ class Encoding(unittest.TestCase):
             "cli.crash_report": "the logs",
             "cli.replace_missing": "nowhere: the null device",
             "common._lock_file": "the state folder",
-            "common.save_state": "the state, data and cache folders",
             "common.write_note": "the one way into the vault",
             "common._undone": "a note write_note could not write",
             "common._finish": "a note write_note left cut short",
@@ -1024,6 +1034,7 @@ class Encoding(unittest.TestCase):
             "render.to_pdf": "a temporary folder, then the PDF",
             "run.discover": "the logs",
             "run.collect_listings": "the cache folder",
+            "common.save_state": "the state, data and cache folders",
             "run.save_verdicts": "the data folder",
             "run.run": "the cache folder",
             "schedule": "the folders of systemd, launchd and Task Scheduler",
@@ -1051,7 +1062,13 @@ class Encoding(unittest.TestCase):
 
     def test_a_write_of_a_file_is_found_however_it_is_spelled(self) -> None:
         ways = [
-            *("files.write_text(p, t)", "p.write_text(t)", "p.write_bytes(b)", "files.put_back(p, b)"),
+            *(
+                "files.write_text(p, t)",
+                "p.write_text(t)",
+                "p.write_bytes(b)",
+                "files.put_back(p, b)",
+                "files.write_whole(p, t)",
+            ),
             *("files.write_private(p, t)", "p.open('w')", "p.open(mode='ab')", "open(p, 'r+')", "os.open(p, how)"),
             *("shutil.copy2(a, b)", "shutil.copyfile(a, b)", "os.fdopen(fd, 'wb')"),
         ]

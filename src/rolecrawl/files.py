@@ -373,6 +373,17 @@ def replace(src: Path, dst: Path) -> None:
         time.sleep(REPLACE_POLL)
 
 
+def write_whole(path: Path, text: str) -> None:
+    """Write a file of rolecrawl's own through a temporary file and a rename, so it is never left half written.
+
+    Never a file in the vault: decision 0002 says why.
+    """
+    make_dir(path.parent)
+    tmp = path.with_name(f".{path.name}.tmp")
+    write_text(tmp, text)
+    replace(tmp, path)  # waits a moment if another program has the file open, as Windows refuses then
+
+
 def held_here() -> bool:
     """Whether a PermissionError from a rename can mean another program holds the file: on Windows only."""
     return sys.platform == "win32"

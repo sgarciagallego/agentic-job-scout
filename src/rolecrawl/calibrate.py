@@ -23,14 +23,13 @@ changes a rule by itself; it tells you which rule to look at.
 from __future__ import annotations
 
 import collections
-import json
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
 from . import files, names, settings, ui
-from .common import REVIEWS, Config, config, config_path, today
+from .common import REVIEWS, Config, config, config_path, read_reviews, today
 from .publish import BY_HAND, tracked_roles
 from .verify_claims import TOOLS, as_written
 
@@ -118,7 +117,7 @@ def report(cfg: Config) -> str:
     lines += [""]
 
     # 4. blockers, and 5. your own picks, from the verdicts
-    verdicts = [j for f in sorted(REVIEWS.glob("*_reviewed.json")) for j in json.loads(f.read_text(encoding="utf-8"))]
+    verdicts = [j for f in sorted(REVIEWS.glob("*_reviewed.json")) for j in read_reviews(f)]
     lines += blockers([j for j in verdicts if not j.get("by_hand")], cfg["outside_field"])
     lines += added_by_hand(notes, [j for j in verdicts if j.get("by_hand")])
     lines += ["", *where_to_change_it(cfg)]

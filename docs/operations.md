@@ -508,7 +508,7 @@ You need the advert's link. rolecrawl reads only links to public `http` and `htt
 2. Read the line it prints. `added` gives the path of the role's `Index` note. `already tracked` means the tracker has the role already, and gives where.
 3. Open the role on the board. If a run would have left it out, "Before you apply" says why, with the setting behind each rule and threshold.
 
-If the page cannot be read, for example on LinkedIn, save the advert's text to a file, with its title on the first line. Then:
+If the page cannot be read, for example on LinkedIn, save the advert's text to a file, with its title on the first line. Leave out anything about yourself, as deep research sends the text to a step that can read the web. Then:
 
 ```sh
 ./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
@@ -528,7 +528,7 @@ You need the board's To add column. If your board has none, run `./rolecrawl tra
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
 3. Paste the advert's link into **Advert link** (`advert`). It is required, even when you paste the text.
 4. To have the CV and cover letter drafted once the advert is added, tick **Draft when added** (`draft_when_added`). It does what `--draft` does on the command line.
-5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line.
+5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line. Leave out anything about yourself, such as a message that greets you by name. Deep research sends the text to a step that can read the web.
 6. Close the card and leave it. The watcher waits until the card has been unchanged for 30 seconds, so you can finish typing.
 
 Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:
@@ -633,7 +633,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
 | "…/env: rolecrawl skipped line …, which is not NAME=value" | That line of the key file has no `=`, or starts with something other than a name, such as `export`. Write it as `ANTHROPIC_API_KEY=<your key>`. The message gives the line's number, never its text |
 | "…/env could not be read as UTF-8 text" | The key file is unreadable, or saved in another encoding. Save it again as UTF-8, readable by you (`chmod 600` on Linux and macOS) |
-| "… characters long, over Windows' limit of 260" | On Windows, a role's folder or a document would have a path too long for Windows. Move the vault, or `documents_dir`, to a shorter path. Or turn on long paths: choose Disable path length limit in the Python installer. A run still writes the other roles, and tries this one again next time. A card goes to Add failed with this message |
+| "… characters long, over Windows' limit of 260" | On Windows, a role's folder or a document would have a path too long for Windows. Move the vault, or `documents_dir`, to a shorter path. Or turn on long paths: choose Disable path length limit in the Python installer. A run still writes the other roles, and tries this one again next time. A card goes to Add failed with "The role's folder would have a path too long for Windows", and the watcher's log gives the path |
 | "rolecrawl cannot tell where to keep its files" | On Windows, `APPDATA` or `LOCALAPPDATA` is unset or relative, and so is your profile folder. Set the variable it names to a full path, such as `C:\Users\<you>\AppData\Local` ([Where your files live](reference.md#where-your-files-live)) |
 | "No …/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
 | "…: not a setting" for a setting you never misspelt | A newer version wrote your `config.toml`. Update rolecrawl, or see [Go back to an older version](#go-back-to-an-older-version) |
@@ -662,7 +662,9 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A card stays in To add | The watcher waits until a card has been unchanged for 30 seconds. Check it is running, as for a card in To draft below. If drafting or adding is waiting, an alert said why, and the card is tried again after 30 minutes. For the day's limit of calls, it is tried again after midnight |
 | A card is in Add failed with "Paste the advert's link into Advert link" | Paste the advert's link into **Advert link**, then drag the card back to To add |
 | A card is in Add failed, and `why_failed` asks for the advert's text | rolecrawl could not read the page. Paste the advert's text into the card's body, title first, then drag the card back to To add |
+| `./rolecrawl add`, or a card in Add failed, says "The tracker has a role with this company and title already" | You pasted text without giving the employer's name, so the advert is known by its link's host. If it is the role the message links to, there is nothing to do. If not, give the employer's name with `--company`, or as the card's title, and add it again |
 | A card is in Add failed with "Something unexpected stopped it" | The watcher's log has the details: the end of `watch.log`, or on Linux `journalctl --user -u rolecrawl-watch.service -n 50`. Drag the card back to To add to try again. If it fails again, report it as a bug |
+| A card is in Add failed with "The watcher stopped after Claude's review" | The watcher was stopped, or the computer turned off, while the card was being added. If the role is on your board, delete the card. If not, drag it back to To add: Claude reviews it again |
 | A card is in Add failed with another reason | `why_failed` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then drag the card back to To add |
 | "Adding is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in To add are added within 30 minutes |
 | A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl` on Linux and macOS, or `Get-Process python*` in PowerShell on Windows, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to To add |

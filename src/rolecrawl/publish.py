@@ -9,17 +9,21 @@ Existing notes are never overwritten, so statuses and notes you've edited stay a
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import files, names, roles
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import frontmatter
 from .notify import desktop
 from .settings import matcher
+
+log = logging.getLogger(__name__)
 
 # Every role note's properties, in this order. Notes from the older one-file layout are moved
 # into folders by ./rolecrawl migrate, which keeps their properties as they are.
@@ -167,9 +171,54 @@ def tracked_as(cfg: Config, job: Job, addresses: tuple[str, ...] = ()) -> Path |
     return same_name if same_name.exists() else None
 
 
+def advert_name(name: str, advert: str, url: str) -> str:
+    """An employer's name when the advert holds it word for word, or its link does, else "".
+
+    The review writes the names it gives, and it has read your evidence, which an advert could make it copy.
+    So a name of its own never names a role, as research sends that name to calls with web tools. Case and
+    spacing may differ. In a link, anything but letters and digits may stand between the words, or nothing.
+    """
+    words = name.split()
+    if not words:
+        return ""
+    text = re.search(rf"(?<!\w){r'\s+'.join(map(re.escape, words))}(?!\w)", advert, re.I)
+    link = re.search(rf"(?<![^\W_]){r'[\W_]*'.join(re.findall(r'[^\W_]+', name)) or '$^'}(?![^\W_])", url, re.I)
+    return name if text or link else ""
+
+
+# What a review writes when the advert names no employer. An advert can hold the same words about something else.
+NO_NAME = re.compile(
+    r"\W*(?:not (?:stated|given|named|known|specified|provided|disclosed)|none|unknown|n/?a|confidential)?\W*", re.I
+)
+SHORTEST_START = 4  # letters of a name that a board's ID may start with: "go" would match "goodco" by accident
+
+
+def host_of(url: str) -> str:
+    """A link's host without its "www.", or "" for a link that cannot be read."""
+    try:
+        return (urlsplit(url).hostname or "").removeprefix("www.")
+    except ValueError:
+        return ""
+
+
 def company_of(job: Job) -> str:
-    """The company's own name from Claude's review, or the job board's ID if it gave none."""
-    return str((job.get("verdict") or {}).get("company_name") or job["co"])
+    """The company's name from Claude's review when the advert has it too, or the name the advert was collected under.
+
+    The collected name counts with the link: a job board's ID, "rarecandy", lets the review's "Rare Candy" through,
+    and so does one that starts with it, "rarecandyhq". With no name at all, it is the link's host.
+    """
+    claimed, co = str((job.get("verdict") or {}).get("company_name") or ""), str(job["co"])
+    if NO_NAME.fullmatch(claimed):
+        claimed = ""
+    letters, board = ("".join(re.findall(r"[^\W_]+", x)).lower() for x in (claimed, co))
+    if len(letters) >= SHORTEST_START and board.startswith(letters):
+        return claimed
+    return (
+        advert_name(claimed, job.get("text") or "", f"{job['url']} {co}")
+        or co
+        or host_of(job["url"])
+        or str(job["src"])
+    )
 
 
 def note_name(job: Job) -> str:
@@ -350,14 +399,22 @@ def publish(job: Job, cfg: Config, status: str = names.SHORTLISTED, addresses: t
     """Write a new role's notes, unless the tracker has it already. Returns the Index.md path, or None.
 
     The check and the write are one step under the state lock, so a role another process added
-    since the gate ran, by its advert's address or its company and title, is never added twice.
+    since the gate ran, by its advert's address or its company and title, is never added twice. A role
+    that is refused is logged with the reason, as a wrong match would hide it.
     `addresses` are other addresses the role is known by, such as the one you gave `add`.
     """
     with locked():
         known = known_roles(cfg)
-        if job["url"] in known or key(job) in known or any(a in known for a in addresses if a):
-            return None
-        return write_note(job, cfg, status)
+        if job["url"] in known or any(a in known for a in addresses if a):
+            why = "its link"
+        elif key(job) in known:
+            why = "its company and title"
+        elif index := write_note(job, cfg, status):
+            return index
+        else:
+            why = "its folder's name"
+    log.info("not added: %s, %s: the tracker already has a role with %s", job["co"], job["title"], why)
+    return None
 
 
 def md_text(s: str) -> str:
@@ -435,6 +492,13 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
     return lines
 
 
+def role_link(cfg: Config, job: Job) -> str:
+    """A link to the role a listing is tracked as, in whichever folder it is, or its name when there is none."""
+    if index := tracked_as(cfg, job):
+        return roles.link(cfg, roles.name_of(index))
+    return f"{md_text(company_of(job))}, {md_text(job['title'])}"
+
+
 def write_run_note(
     cfg: Config, stats: dict[str, Any], added: list[Path], near: list[Job], borderline: list[Job] | tuple[Any, ...] = ()
 ) -> Path:
@@ -472,7 +536,7 @@ def write_run_note(
             "No posting found on these employers' own careers pages. Look for one before applying.",
             "",
         ]
-        lines += [f"- {roles.link(cfg, note_name(j))} ({j['src']})" for j in stats["board_only"]] + [""]
+        lines += [f"- {role_link(cfg, j)} ({j['src']})" for j in stats["board_only"]] + [""]
     lines += coverage_lines(cfg, stats)
     if stats.get("edited"):
         lines += ["## Reviewed again after an edit", ""]

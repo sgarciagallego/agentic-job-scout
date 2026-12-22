@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -64,12 +65,20 @@ RULE_REASONS = {
 EXCLUDED, BELOW_FIT, CLOSED = "excluded by the review", "skills fit under tracker_min_fit", "closed to where you live"
 
 
+# Text pasted without giving the employer's name is known by its link's host, which adverts from other employers there share.
+SAME_TITLE = (
+    "The tracker has a role with this company and title already. If this one is another employer's, give that "
+    f"employer's name ({names.COMPANY_OPTION}, or the card's title) and add it again."
+)
+
+
 @dataclass
 class Result:
     """How adding one advert ended.
 
     `outcome` is ADDED, TRACKED, WOULD_ADD or FAILED. `index` is the role's Index note when it was added
-    or was already tracked. `problem` says why it failed, in fixed words that quote nothing. `read` is how
+    or was already tracked. `problem` says why it failed, or SAME_TITLE for a tracked role that
+    may be another employer's, in fixed words that quote nothing. `read` is how
     reading the advert ended, so a caller can ask for its text. `would_drop` names the rules and thresholds
     a run would have left it out by.
     """
@@ -83,7 +92,13 @@ class Result:
 
 
 def add_advert(
-    cfg: Config, url: str, text: str = "", company: str = "", draft: bool = False, dry_run: bool = False
+    cfg: Config,
+    url: str,
+    text: str = "",
+    company: str = "",
+    draft: bool = False,
+    dry_run: bool = False,
+    reviewed: Callable[[], None] = lambda: None,
 ) -> Result:
     """Fetch one advert, run the stages for it and publish it as a role, whatever a run would have made of it.
 
@@ -92,6 +107,7 @@ def add_advert(
     under the state lock, the role's notes, the listings seen, the advert's fingerprint, the day's
     verdicts and the board. Raises llm.UnavailableError when Claude is out of reach, with nothing
     remembered, and StateBusyError when the lock stays busy. A stop before work raises SystemExit.
+    `reviewed` is called once Claude's review is paid for.
     """
     run.stop_for_flat_notes(cfg)
     if not dry_run:
@@ -102,11 +118,12 @@ def add_advert(
     j, given = found.job, url.strip()
     j["by_hand"] = True
     if index := already_tracked(cfg, j, given, dry_run):
-        return tracked(cfg, index, found.outcome)
+        return tracked(cfg, index, found, given, company)
     gate_it(j, cfg)
     if dry_run:
         return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]))
     review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
+    reviewed()
     if run.decision(j) not in ("include", "exclude"):
         return Result(FAILED, problem=REVIEW_FAILED, read=found.outcome)
     hold_to_thresholds(j, cfg)
@@ -116,15 +133,19 @@ def add_advert(
     with locked():
         index = publish.publish(j, cfg, names.TO_DRAFT if draft else names.SHORTLISTED, (given,))
         if index is None:  # another process added it since the check above
-            return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found.outcome)
+            return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found, given, company)
         remember(j, given, found)
     return Result(ADDED, index, read=found.outcome, would_drop=list(j["would_drop"]))
 
 
-def tracked(cfg: Config, index: Path | None, read: Outcome) -> Result:
+def tracked(cfg: Config, index: Path | None, found: collect.Advert, given: str, company: str) -> Result:
     """The result for a role the tracker has already, with where its Index note is and whether it is archived."""
+    # A role with this very link comes first: one that only shares its title may be another employer's
+    by_link = next((r.index for r in publish.tracked_roles(cfg) if r.get(names.ADVERT.key) == given), None)
+    index = by_link or index
     archived = index is not None and roles.archive_dir(cfg) in index.parents
-    return Result(TRACKED, index, read=read, archived=archived)
+    unsure = not by_link and found.route == Route.PASTED and not found.board and not company.strip()
+    return Result(TRACKED, index, SAME_TITLE if unsure else "", found.outcome, archived=archived)
 
 
 def already_tracked(cfg: Config, j: Job, given: str, dry_run: bool) -> Path | None:
@@ -303,6 +324,8 @@ def tell(url: str, r: Result) -> None:
             f' It is archived: {files.program()} restore "{r.index.parent.name}" brings it back.' if r.archived else ""
         )
         log.info("%s is already tracked, in %s.%s Nothing was written.", url, ui.short(r.index.parent), restore)
+        if r.problem:
+            log.warning("%s", r.problem)
     if r.would_drop and r.outcome in (ADDED, WOULD_ADD):
         where = "its Index note says why" if r.outcome == ADDED else "nothing was written"
         log.warning("a run would have left %s out (%s): %s", url, ", ".join(r.would_drop), where)

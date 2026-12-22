@@ -33,7 +33,7 @@ from . import files, llm, names, places, roles, ui
 from .common import Config, config, note_lock, read_evidence
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
 from .liveness import change_field, frontmatter
-from .publish import Role
+from .publish import Role, company_of
 
 LIGHT_SCHEMA = {
     "type": "object",
@@ -107,14 +107,14 @@ def ask(
     *instructions: str,
     schema: dict[str, Any] | None = None,
     timeout: float = 300,
-    who: dict[str, str] | None = None,
 ) -> dict[str, Any] | str:
     """Ask Claude with web search, following the named prompts/ files in order; JSON when a schema is given.
 
-    The prompts' {{name}} and {{candidate}} are you, unless `who` fills them instead.
+    The only way to a call with web tools. The prompts' {{name}} and {{candidate}} are always NOBODY,
+    so no caller can send who you are; of your settings they get only the language `locale` names.
     """
     cfg = config()
-    who = (who or {"name": cfg["first_name"], "candidate": cfg["candidate"]}) | {"language": places.language(cfg)}
+    who = NOBODY | {"language": places.language(cfg)}
     return llm.research(
         "\n".join(files.prompt(p, **who) for p in instructions),
         prompt,
@@ -125,11 +125,16 @@ def ask(
     )
 
 
+EXTRACT = 1000  # how much of an advert's own text light research is sent, in characters
+
+
 def light(company: str, title: str, url: str, about: str = "", country: str = "", values: str = "") -> dict[str, Any]:
-    """Light research on one company, as a dict matching LIGHT_SCHEMA."""
-    advert = (
-        f"Company: {company}\nRole they're hiring for: {title}\nAdvert: {url}\nWhat the advert says they do: {about}"
-    )
+    """Light research on one company, as a dict matching LIGHT_SCHEMA.
+
+    `about` is the start of the advert's own text. Of you, it is sent your country and `personal_values`,
+    which it rates the employer against, and nothing else.
+    """
+    advert = f"Company: {company}\nRole they're hiring for: {title}\nAdvert: {url}\nHow the advert begins: {about or 'not given'}"
     prompt = (
         f"{as_data('advert', advert)}\n\n"
         f"The candidate lives in: {country or 'not given'}\n"
@@ -155,11 +160,10 @@ def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> 
     values = ", ".join(cfg.get("personal_values") or [])
 
     def one(job: dict[str, Any]) -> str | None:
-        v = job["verdict"]
+        # Text you pasted can hold more than the advert, such as a message that names you: it is not sent
+        about = "" if job.get("src") == "pasted" else (job.get("text") or "").strip()[:EXTRACT]
         try:
-            job["research"] = light(
-                v.get("company_name") or job["co"], job["title"], job["url"], v.get("what_they_do", ""), country, values
-            )
+            job["research"] = light(company_of(job), job["title"], job["url"], about, country, values)
         except llm.UnavailableError as e:
             return f"research stopped: {e}"  # the reviews are already paid for, so the roles are still written
         except Exception as e:  # noqa: BLE001 - reported in the log; the note is written without research
@@ -222,8 +226,8 @@ WEB_PROMPT, WEB_SECTIONS = "research-web", (*roles.COMPANY_SECTIONS, roles.THEIR
 # The writing step has no tools. It reads your evidence, your own words and the web step's
 # findings, and writes the rest of the Application note.
 WRITING_PROMPT, WRITING_SECTIONS = "research-writing", tuple(h for h in roles.PREPARED if h != roles.THEIR_WORDS)
-# What the web step's prompts say in place of {{name}} and {{candidate}}, so a page it reads
-# never learns who you are: "You research an employer for a candidate, someone deciding ...".
+# What the prompts of every call with web tools say in place of {{name}} and {{candidate}}, so a page
+# it reads never learns who you are: "You research an employer for a candidate, someone deciding ...".
 NOBODY = {"name": "a candidate", "candidate": "someone"}
 # The single prompt deep research used before it ran in two steps. A copy of it is no longer read.
 OLD_DEEP_PROMPT = "prompts/research-deep.md"
@@ -261,13 +265,13 @@ def warn_old_prompt() -> None:
 def find_out(company: str, title: str, url: str, advert: str) -> dict[str, str]:
     """The web step: the employer's sections, by Claude with web search and fetch, from public text only.
 
-    It is sent the advert, its title and link and the employer's name, all from the advert. Never the role's folder name: its
+    It is sent the advert, its title and link and the employer's name from the role's Index. Never the role's folder name: its
     location comes from the review, which reads it against your own country. Its prompts'
     {{name}} and {{candidate}} are filled with NOBODY.
     """
     public = f"Company: {company}\nJob title: {title}\nURL: {url}\n\n{advert[:16000]}"
     prompt = f"{as_data('advert', public)}\n\n{DATA.format('advert')} Research this employer and write the sections."
-    md = ask(prompt, "research", WEB_PROMPT, timeout=900, who=NOBODY)
+    md = ask(prompt, "research", WEB_PROMPT, timeout=900)
     if not isinstance(md, str):
         raise TypeError("research came back as JSON instead of Markdown")
     return own_sections(md, WEB_SECTIONS, "web step")
@@ -304,11 +308,12 @@ def still_there(note: Path) -> None:
 
 
 def deep(name: str) -> Path:
-    """Research a role in depth: rewrite its Company note, fill its Application note, tick `research` on its Index.
+    """Research a role in depth: fill its Company and Application notes, tick `research` on its Index.
 
     It runs in two steps, `find_out` then `write_up`, and writes nothing until both have
     answered. Each answer is Markdown whose "## " headings are the notes' sections (see
-    roles.py), so each part is filed under the heading it belongs to.
+    roles.py), so each part is filed under the heading it belongs to. What it replaces is kept
+    under "Earlier research" in the same note, as you may have typed in it.
     """
     cfg = config()
     folder = find_role(cfg, name)
@@ -329,10 +334,10 @@ def deep(name: str) -> Path:
     found = findings | write_up(cfg, folder.name, url, advert, evidence, findings)
     still_there(note)
     with note_lock():  # never between `init` reading the note and writing it without its title
-        write_if_changed(
-            folder / f"{roles.COMPANY}.md",
-            roles.company_note({h: found[h] for h in roles.COMPANY_SECTIONS if h in found}, "deep"),
-        )
+        profile = folder / f"{roles.COMPANY}.md"
+        old = profile.read_text(encoding="utf-8") if profile.exists() else ""
+        researched = {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}
+        write_if_changed(profile, roles.company_note(researched, "deep", existing=old))
     application = folder / f"{roles.APPLICATION}.md"
     prepared = {h: found[h] for h in roles.PREPARED if h in found}
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost

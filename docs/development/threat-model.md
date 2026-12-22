@@ -156,7 +156,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Drafting and adding pause when Claude is out of reach, and until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
 | A body is read at most 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
-| A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it have only the limit on each read | `common.in_time` (`ANSWER_SECONDS`) |
+| A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it have only the limit on each read, and the 150 minutes a run started by the watcher may take | `common.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
 | One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `collect.read_each`, `run.publish_each` |
 | An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `common.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
 | A redirect's own body is closed unread | `common._WebRedirects` |

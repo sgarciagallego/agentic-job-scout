@@ -6,8 +6,9 @@ starts ./rolecrawl run at those times, and a service that watches the board. Eac
 companies first when discovery is due (`discover_every_days`), then collects and reviews straight
 after, so there's one timer, not two.
 
-On macOS the watcher is the scheduler (decision 0012, section 3): a LaunchAgent starts
-`watch --runs` at login and starts it again if it stops, and the watcher starts each run itself.
+On macOS and Windows the watcher is the scheduler (decision 0012, section 3): a LaunchAgent, or
+a Task Scheduler task, starts `watch --runs` at login and starts it again if it stops, and the
+watcher starts each run itself.
 
   ./rolecrawl schedule          install or update the schedule to match config.toml
   ./rolecrawl schedule --show   say when it would run, and change nothing
@@ -19,13 +20,16 @@ systemd it prints a crontab line to add with `crontab -e` instead.
 
 from __future__ import annotations
 
+import getpass
 import os
 import plistlib
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -62,6 +66,10 @@ WEEK = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # in date.weekday() or
 LABEL = "rolecrawl.watch"  # after the systemd unit's name: a reverse-domain label would name a domain not ours
 LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"  # "Per-user agents provided by the user", launchd.plist(5)
 THROTTLE = 30  # seconds launchd waits before starting the watcher again, as RestartSec=30 does on Linux
+# Windows: one Task Scheduler task, started at logon in your own session (decision 0012, section 3).
+TASK = "rolecrawl\\watch"
+TASK_XMLNS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
+RESTARTS = 255  # the most RestartOnFailure's Count takes (an unsignedByte), one a minute: never a tight loop
 ALIVE_WITHIN = 120  # seconds: watch.alive older than this means the watcher is not answering
 
 
@@ -301,9 +309,11 @@ def retired() -> list[str]:
 
 
 def is_on(timer: str = TIMER) -> bool:
-    """Whether the schedule is switched on: on Linux a timer (`timer`), on macOS the LaunchAgent."""
+    """Whether the schedule is switched on: on Linux a timer (`timer`), on macOS the LaunchAgent, on Windows the task."""
     if sys.platform == "darwin":
         return launchd_is_on()
+    if sys.platform == "win32":
+        return task_is_on()
     return systemctl("is-enabled", timer, quiet=True)
 
 
@@ -374,9 +384,10 @@ def off() -> None:
 def python_for(cfg: Config) -> str:
     """The Python for scheduled runs: the project's .venv on the API backend, otherwise the one running this.
 
-    Not a fixed /usr/bin/python3: on macOS that's Python 3.9, too old for the pipeline.
+    Not a fixed /usr/bin/python3: on macOS that's Python 3.9, too old for the pipeline. A virtual
+    environment on Windows keeps it in Scripts\\python.exe.
     """
-    venv = ROOT / ".venv" / "bin" / "python"
+    venv = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     return str(venv) if cfg["claude_backend"] == "api" and venv.exists() else sys.executable
 
 
@@ -439,7 +450,7 @@ def not_scheduled(cfg: Config) -> None:
 
 def watcher_is_scheduler() -> bool:
     """Whether the watcher starts the runs on this system, started at login, rather than a systemd timer or cron."""
-    return sys.platform == "darwin"
+    return sys.platform in ("darwin", "win32")
 
 
 def can_install() -> bool:
@@ -448,12 +459,14 @@ def can_install() -> bool:
 
 
 def install_for_system(cfg: Config) -> str:
-    """Install the schedule the way this system runs things: systemd on Linux, a LaunchAgent on macOS.
+    """Install the schedule the way this system runs things: systemd on Linux, a LaunchAgent on macOS, a task on Windows.
 
     Returns what stopped it, or "". schedule stops with it; init says it and carries on to its summary.
     """
     if sys.platform == "darwin":
         return launchd_install(cfg)
+    if sys.platform == "win32":
+        return task_install(cfg)
     install(cfg, python_for(cfg))
     return ""
 
@@ -462,6 +475,8 @@ def off_for_system() -> None:
     """Turn off what install_for_system set up, and only that."""
     if sys.platform == "darwin":
         launchd_off()
+    elif sys.platform == "win32":
+        task_off()
     else:
         off()
 
@@ -620,6 +635,106 @@ def cron_warning() -> None:
             "Your crontab runs rolecrawl too, so each run would happen twice",
             "remove its rolecrawl lines with crontab -e",
         )
+
+
+def schtasks(*args: str, quiet: bool = False) -> bool:
+    """Whether schtasks did it."""
+    return tool("schtasks", *args, quiet=quiet).returncode == 0
+
+
+def task_is_on() -> bool:
+    """Whether the task is registered: schtasks /query exits 0."""
+    return schtasks("/query", "/tn", TASK, quiet=True)
+
+
+def task_user() -> str:
+    """You, as Task Scheduler names an account: DOMAIN\\name, from the variables Windows sets at logon."""
+    name = os.environ.get("USERNAME") or getpass.getuser()
+    domain = os.environ.get("USERDOMAIN")
+    return f"{domain}\\{name}" if domain else name
+
+
+def task_xml(pythonw: Path, user: str) -> str:
+    """The task, as Task Scheduler's XML: `watch --runs` under pythonw.exe at your logon, in your own session.
+
+    Built with ElementTree, which escapes every value, so no path or name can change the XML around it.
+    InteractiveToken runs it only in your session, with no password stored; LeastPrivilege, never elevated.
+    ExecutionTimeLimit PT0S, or Task Scheduler stops it after 72 hours.
+    """
+
+    def add(parent: ET.Element, tag: str, text: str = "", **attributes: str) -> ET.Element:
+        element = ET.SubElement(parent, tag, attributes)
+        element.text = text or None
+        return element
+
+    task = ET.Element("Task", {"version": "1.2", "xmlns": TASK_XMLNS})
+    info = add(task, "RegistrationInfo")
+    add(info, "Description", "rolecrawl: act when you move a card on the board, and start the daily run at run_times")
+    add(info, "URI", "\\" + TASK)
+    trigger = add(add(task, "Triggers"), "LogonTrigger")
+    add(trigger, "Enabled", "true")
+    add(trigger, "UserId", user)  # your own logon, never anyone's
+    principal = add(add(task, "Principals"), "Principal", id="Author")
+    add(principal, "UserId", user)
+    add(principal, "LogonType", "InteractiveToken")
+    add(principal, "RunLevel", "LeastPrivilege")
+    settings = add(task, "Settings")
+    for tag, value in (
+        ("MultipleInstancesPolicy", "IgnoreNew"),
+        ("DisallowStartIfOnBatteries", "false"),
+        ("StopIfGoingOnBatteries", "false"),
+        ("AllowStartOnDemand", "true"),
+        ("Enabled", "true"),
+        ("ExecutionTimeLimit", "PT0S"),
+    ):
+        add(settings, tag, value)
+    restart = add(settings, "RestartOnFailure")
+    add(restart, "Interval", "PT1M")
+    add(restart, "Count", str(RESTARTS))
+    run = add(add(task, "Actions", Context="Author"), "Exec")
+    add(run, "Command", subprocess.list2cmdline([str(pythonw)]))  # quoted when it holds a space
+    add(run, "Arguments", subprocess.list2cmdline(["-m", "rolecrawl", "watch", "--runs"]))
+    add(run, "WorkingDirectory", str(files.SHIPPED.parent))  # so -m finds the package: a task sets no PYTHONPATH
+    return '<?xml version="1.0" encoding="UTF-16"?>\n' + ET.tostring(task, encoding="unicode") + "\n"
+
+
+def task_install(cfg: Config) -> str:
+    """Register the task from XML in a temporary folder, ending the watcher it started before, then start it now.
+
+    It runs pythonw.exe beside the Python python_for picks: the same Python, with no console window.
+    Returns what stopped it, or "".
+    """
+    pythonw = Path(python_for(cfg)).with_name("pythonw.exe")
+    if not pythonw.is_file():
+        return (
+            f"{pythonw} is missing, and the task needs it to run without a window. "
+            f"Install Python from python.org, which includes it, then run {files.program()} schedule again."
+        )
+    files.make_dir(LOGS)
+    with tempfile.TemporaryDirectory() as tmp:
+        xml = Path(tmp) / "rolecrawl-watch.xml"
+        xml.write_bytes(task_xml(pythonw, task_user()).encode("utf-16"))  # with its byte order mark, as declared
+        if not schtasks("/create", "/xml", str(xml), "/tn", TASK, "/f"):
+            return f"Task Scheduler did not register {TASK}: see the warning above. Nothing was changed."
+    schtasks("/end", "/tn", TASK, quiet=True)  # so the watcher starts again on this code; none may be running
+    ui.ok(f"Registered the task {TASK}", "it starts the watcher when you log on, and starts it again if it fails")
+    schtasks("/run", "/tn", TASK)
+    ui.ok(
+        "The board is being watched, and the watcher starts each run",
+        f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; "
+        f"{ui.short(LOGS / 'watch.log')} shows what it did",
+    )
+    return ""
+
+
+def task_off() -> None:
+    """End the watcher and delete the task: the one thing `schedule` registered on Windows."""
+    schtasks("/end", "/tn", TASK, quiet=True)  # it may not be running
+    if not schtasks("/delete", "/tn", TASK, "/f", quiet=True) and task_is_on():  # refused, rather than not there
+        sys.exit(
+            f"Task Scheduler did not delete {TASK}, so it still starts at logon. Run: schtasks /delete /tn {TASK} /f"
+        )
+    ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
 
 
 def next_run() -> str:

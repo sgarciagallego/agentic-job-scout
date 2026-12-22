@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Rebuild the files made from the code's tables: config.example.toml and config.schema.json from
-settings.py, and the Names section of docs/reference.md from names.py.
+settings.py, the Names section of docs/reference.md from names.py, and its section "Linux, macOS and
+Windows" from systems.py.
 
 Run it after adding or changing a setting or a name, from the project folder:
 
   python3 scripts/build_reference.py
 
 The example keeps its values; only its comments and layout follow settings.py. The reference
-page keeps everything outside its Names section. The tests fail while any of them is out of date.
+page keeps everything outside those two sections. The tests fail while any of them is out of date.
 """
 
 from __future__ import annotations
@@ -20,11 +21,19 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 PACKAGE = ROOT / "src" / "rolecrawl"
 
-from rolecrawl import files, names, settings  # noqa: E402 - after the path is set
+from rolecrawl import files, names, settings, systems  # noqa: E402 - after the path is set
 
 REFERENCE = ROOT / "docs" / "reference.md"
 NAMES_HEADING = "\n## Names\n"
 INTRO = "Each action has one name on the board and on the command line, so the words you learn on one route find you the other."
+SYSTEMS_HEADING = "\n## Linux, macOS and Windows\n"
+# Until pull request P of decision 0012, which says what runs where in the README too.
+SYSTEMS_INTRO = (
+    "rolecrawl runs on Linux. macOS and Windows are not supported yet: "
+    "[decision 0012](development/decisions/0012-linux-macos-and-windows.md) is the plan for them. "
+    "This table lists everything that already differs between the three systems. "
+    "Each change that makes a system behave differently adds its row."
+)
 
 
 def example_text() -> str:
@@ -56,19 +65,47 @@ def names_section() -> str:
     )
 
 
-def reference_text() -> str:
-    """docs/reference.md as it should be: as it is, with its Names section written from names.py."""
-    text = REFERENCE.read_text(encoding="utf-8")
-    before, rest = text.split(NAMES_HEADING, 1)
+def systems_section() -> str:
+    """The section "Linux, macOS and Windows", from its heading to the next: a row for each of systems.DIFFERENCES."""
+    rows = [f"| {d.what} | {d.linux} | {d.macos} | {d.windows} |" for d in systems.DIFFERENCES]
+    return "\n".join(
+        [
+            "",
+            "<!-- Written from src/rolecrawl/systems.py by scripts/build_reference.py: change it there, then run that. -->",
+            "",
+            SYSTEMS_INTRO,
+            "",
+            "| | Linux | macOS | Windows |",
+            "|---|---|---|---|",
+            *rows,
+            "",
+            "",
+        ]
+    )
+
+
+def with_section(text: str, heading: str, body: str) -> str:
+    """`text` with the section under `heading` replaced by `body`, up to the next section of the same level."""
+    before, rest = text.split(heading, 1)
     after = rest[rest.index("\n## ") :] if "\n## " in rest else ""
-    return before + NAMES_HEADING + names_section() + after.removeprefix("\n")
+    return before + heading + body + after.removeprefix("\n")
+
+
+def reference_text() -> str:
+    """docs/reference.md as it should be: as it is, with its Names section and its systems section written."""
+    text = REFERENCE.read_text(encoding="utf-8")
+    text = with_section(text, NAMES_HEADING, names_section())
+    return with_section(text, SYSTEMS_HEADING, systems_section())
 
 
 def main() -> None:
     (PACKAGE / "config.example.toml").write_text(example_text(), encoding="utf-8", newline="\n")
     (PACKAGE / "config.schema.json").write_text(schema_text(), encoding="utf-8", newline="\n")
     REFERENCE.write_text(reference_text(), encoding="utf-8", newline="\n")
-    print("Rebuilt config.example.toml, config.schema.json and the Names section of docs/reference.md")
+    print(
+        "Rebuilt config.example.toml, config.schema.json, and the Names section and the section "
+        '"Linux, macOS and Windows" of docs/reference.md'
+    )
 
 
 if __name__ == "__main__":

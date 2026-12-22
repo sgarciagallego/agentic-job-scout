@@ -10,7 +10,7 @@ Everything someone might want to change without touching the code is a plain fil
 
 Each one ships inside the package (src/rolecrawl/), so a clone and a pip install
 both have them, and is read through importlib.resources. To change one for yourself, copy it to the same path under
-~/.config/rolecrawl/ (or $XDG_CONFIG_HOME/rolecrawl/) and edit the copy: it's
+your settings folder (app_dir("config"): ~/.config/rolecrawl/ on Linux and macOS) and edit the copy: it's
 used instead of the shipped file, and updating the code never overwrites it. Your settings,
 config.toml, live in that folder too.
 
@@ -20,6 +20,7 @@ This module imports nothing else from the package, so any module can use it.
 from __future__ import annotations
 
 import glob
+import importlib
 import importlib.resources
 import json
 import os
@@ -76,6 +77,9 @@ XDG_BASES = (
     ("XDG_STATE_HOME", "~/.local/state"),
     ("XDG_CACHE_HOME", "~/.cache"),
 )
+# Each kind of folder app_dir gives, with its XDG base. On Windows, settings go in the roaming %APPDATA% and
+# the rest in the machine's own %LOCALAPPDATA% (Microsoft's known folders; decision 0012, section 2).
+KINDS = dict(zip(("config", "data", "state", "cache"), XDG_BASES, strict=True))
 # The cache folder's tag, from the Cache Directory Tagging Specification (bford.info/cachedir), so
 # backup tools such as Borg, restic and GNU tar can skip it.
 CACHEDIR_TAG = (
@@ -95,11 +99,55 @@ def xdg(variable: str, default: str) -> Path:
     return Path(value) if value and Path(value).is_absolute() else Path(default).expanduser()
 
 
+def on_windows() -> bool:
+    """Whether this is Windows: asked at each call, so a test can fake the system with sys.platform."""
+    return sys.platform == "win32"
+
+
+def app_dir(kind: str) -> Path:
+    """rolecrawl's own folder of a `kind` ("config", "data", "state" or "cache"), its rolecrawl part included.
+
+    The kind's XDG variable wins on every system when it holds an absolute path, so the tests' folders hold
+    on Windows too. Otherwise Linux and macOS use the XDG default, as they always have, and Windows uses
+    %APPDATA%\\rolecrawl for settings and %LOCALAPPDATA%\\rolecrawl\\<kind> for the rest (decision 0012, section 2).
+    """
+    variable, default = KINDS[kind]
+    value = os.environ.get(variable, "")
+    if not on_windows() or (value and Path(value).is_absolute()):
+        return xdg(variable, default) / APP
+    return windows_dir(kind, variable)
+
+
+def windows_dir(kind: str, xdg_variable: str) -> Path:
+    """A folder of `kind` in Windows' known folders, from %APPDATA% or %LOCALAPPDATA%.
+
+    When the variable is unset or relative, the profile's AppData\\Roaming or AppData\\Local stands in, as
+    Windows sets them. Without a profile either, it stops, so nothing lands under the current folder.
+    """
+    roaming = kind == "config"
+    variable = "APPDATA" if roaming else "LOCALAPPDATA"
+    value = os.environ.get(variable, "")
+    if value and Path(value).is_absolute():
+        base = Path(value)
+    else:
+        try:
+            home = Path.home()
+        except RuntimeError:
+            home = Path()
+        if not home.is_absolute():
+            raise SystemExit(
+                f"rolecrawl cannot tell where to keep its files: {variable} is unset or relative, and so is your profile "
+                f"folder (USERPROFILE). Set {variable}, or {xdg_variable}, to a full path."
+            )
+        base = home / "AppData" / ("Roaming" if roaming else "Local")
+    return base / APP if roaming else base / APP / kind
+
+
 def user_dir() -> Path:
     """Your own folder: config.toml, the API key file and any files you've changed."""
     if home := os.environ.get("ROLECRAWL_HOME"):
         return Path(home).expanduser()
-    return xdg("XDG_CONFIG_HOME", "~/.config") / APP
+    return app_dir("config")
 
 
 def env_file() -> Path:
@@ -212,7 +260,7 @@ def make_dir(path: Path) -> Path:
     for folder in [*reversed(path.parents), path]:
         if not folder.exists():
             folder.mkdir(mode=0o700)
-    cache = xdg("XDG_CACHE_HOME", "~/.cache") / APP
+    cache = app_dir("cache")
     if (path == cache or cache in path.parents) and not (cache / "CACHEDIR.TAG").exists():
         write_text(cache / "CACHEDIR.TAG", CACHEDIR_TAG)
     return path
@@ -247,6 +295,49 @@ def replace(src: Path, dst: Path) -> None:
 def held_here() -> bool:
     """Whether a PermissionError from a rename can mean another program holds the file: on Windows only."""
     return sys.platform == "win32"
+
+
+# Windows' MAX_PATH, "defined as 260 characters" with the string's end, so a path of 260 characters or more fails
+# while long paths are off. They are on when this registry value is 1 (Microsoft's "Maximum Path Length Limitation").
+MAX_PATH = 260
+LONG_PATHS_KEY = r"SYSTEM\CurrentControlSet\Control\FileSystem"
+
+
+class PathTooLong(SystemExit):
+    """A stop before writing a path Windows cannot hold, so a run or the watcher can tell it from other stops."""
+
+
+def too_long(path: Path, move: str = "the vault") -> str | None:
+    """The stop to give before writing `path`, when it is too long for Windows; None when it fits, as it does elsewhere.
+
+    Only Windows has the limit, and only while long paths are off. Windows counts UTF-16 units, so an emoji
+    counts as two. No name is shortened to fit: the message says to `move` (the vault, or documents_dir)
+    somewhere shorter, or to turn long paths on (decision 0012, section 7).
+    """
+    length = len(str(path).encode("utf-16-le")) // 2
+    if not on_windows() or length < MAX_PATH or long_paths():
+        return None
+    return (
+        f"{path} is {length} characters long, over Windows' limit of {MAX_PATH}. Move {move} to a shorter "
+        "path, or turn on long paths: in the Python installer, choose Disable path length limit."
+    )
+
+
+def stop_if_too_long(paths: list[Path], move: str = "the vault") -> None:
+    """Raise PathTooLong for the first of `paths` too_long refuses, before anything is written."""
+    if stop := next(filter(None, (too_long(p, move) for p in paths)), None):
+        raise PathTooLong(stop)
+
+
+def long_paths() -> bool:
+    """Whether Windows has long paths on (LongPathsEnabled is 1). A missing value means off."""
+    winreg = importlib.import_module("winreg")  # Windows only: imported by name, so this loads everywhere
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, LONG_PATHS_KEY) as key:
+            return bool(winreg.QueryValueEx(key, "LongPathsEnabled")[0] == 1)
+    except OSError:
+        return False
 
 
 # What a file or folder name built from outside text (a company, a title, your name) must never hold:

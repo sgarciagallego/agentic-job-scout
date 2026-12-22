@@ -448,7 +448,7 @@ class OneNameForEachAction(unittest.TestCase):
                 self.assertIn(verb, cli.COMMANDS)
                 self.assertTrue(any(s.lower().startswith(verb) for s in names.STATUSES), names.STATUSES)
 
-    def test_the_names_section_of_reference_is_written_from_the_names_table(self) -> None:
+    def test_the_names_and_systems_sections_of_reference_are_written_from_their_tables(self) -> None:
         build = build_reference()
         reference = (DOCS / "reference.md").read_text(encoding="utf-8")
         self.assertEqual(reference, build.reference_text(), "run python3 scripts/build_reference.py")

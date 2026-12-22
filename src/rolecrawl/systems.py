@@ -1,0 +1,96 @@
+"""What differs between Linux, macOS and Windows, typed once: the rows of docs/reference.md's section on them.
+
+Decision 0012 makes rolecrawl run on all three, one pull request at a time. Each one that makes a system
+behave differently adds or changes a row here in the same change, then runs scripts/build_reference.py,
+which writes the section "Linux, macOS and Windows" of docs/reference.md from DIFFERENCES.
+
+Each row has a `key`, and tests/test_systems.py holds a check for every key that compares the row with what
+the code does on each system, faked on Linux. A row with no check fails the tests, so a row is added with
+its check, and a row the code no longer matches fails too. This module imports nothing from the package.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Difference:
+    """One thing that differs between systems, as each system does it: a row of the reference's table."""
+
+    key: str  # the name tests/test_systems.py finds this row's check by
+    what: str
+    linux: str
+    macos: str
+    windows: str
+
+
+# Until pull request P of decision 0012, the section says macOS and Windows are not supported yet.
+NOT_YET = "Not yet"
+
+DIFFERENCES = (
+    Difference("supported", "Supported", "Yes", NOT_YET, NOT_YET),
+    Difference(
+        "config",
+        "Your settings, the key file and your own copies",
+        "`~/.config/rolecrawl/`",
+        "`~/.config/rolecrawl/`",
+        "`%APPDATA%\\rolecrawl\\`",
+    ),
+    Difference(
+        "data",
+        "Data worth backing up",
+        "`~/.local/share/rolecrawl/`",
+        "`~/.local/share/rolecrawl/`",
+        "`%LOCALAPPDATA%\\rolecrawl\\data\\`",
+    ),
+    Difference(
+        "state",
+        "History between runs, and the logs",
+        "`~/.local/state/rolecrawl/`",
+        "`~/.local/state/rolecrawl/`",
+        "`%LOCALAPPDATA%\\rolecrawl\\state\\`",
+    ),
+    Difference(
+        "cache",
+        "The cache",
+        "`~/.cache/rolecrawl/`",
+        "`~/.cache/rolecrawl/`",
+        "`%LOCALAPPDATA%\\rolecrawl\\cache\\`",
+    ),
+    Difference(
+        "tracker_folder",
+        "A `\\` in `tracker_folder`",
+        "Part of a folder's name",
+        "Part of a folder's name",
+        "Between folders, as `/` is",
+    ),
+    Difference(
+        "key_file",
+        "A warning when the key file can be read by other users",
+        "Yes",
+        "Yes",
+        "No: Windows keeps no such permission",
+    ),
+    Difference(
+        "held_file",
+        "Moving a file another program has open",
+        "Done at once",
+        "Done at once",
+        "Tried again for up to 2 seconds",
+    ),
+    Difference(
+        "long_paths",
+        "A path of 260 characters or more",
+        "Written",
+        "Written",
+        "Stops the command, unless long paths are on",
+    ),
+    Difference(
+        "colour",
+        "Colour and bold text",
+        "At a terminal",
+        "At a terminal",
+        "At a console that takes escape codes",
+    ),
+)

@@ -35,6 +35,14 @@ def _spelt(text: str, plain: frozenset[str]) -> str:
     return urllib.parse.quote(text, safe=SAFE + "%*$", errors="replace")
 
 
+def _sent(url: str) -> str:
+    """The path and query of an address as urllib sends them, an empty query too, with * and $ as plain characters."""
+    m = TARGET.match(url.strip())
+    sent = m[1] if m else ""
+    sent = sent.rpartition("#")[0] if "#" in sent else sent
+    return (sent if sent.startswith("/") else f"/{sent}").replace("*", "%2A").replace("$", "%24")
+
+
 def _loose(path: str) -> str:
     """A path in the form where "%2F" is "/", as is every escape but those of %, * and $."""
     return _spelt(path, UNRESERVED | frozenset(SAFE))
@@ -120,15 +128,16 @@ class Robots:
         """Whether an address may be read: the longest rule that covers it decides, and an allow wins a tie."""
         if not self.rules:
             return True
-        m = TARGET.match(url.strip())
-        sent = m[1] if m else ""
-        sent = sent.rpartition("#")[0] if "#" in sent else sent  # as urllib cuts it; an empty query is sent
-        sent = (sent if sent.startswith("/") else f"/{sent}").replace("*", "%2A").replace("$", "%24")
+        if self.too_long(url):
+            return False
+        sent = _sent(url)
         if _loose(sent) == "/robots.txt":
             return True
-        if len(sent) > LONGEST_ADDRESS:
-            return False
         return all(self._allows(path) for path in {sent, _tidy(sent)})
+
+    def too_long(self, url: str) -> bool:
+        """Whether an address is refused for its length alone: there are rules, and it is too long to match."""
+        return bool(self.rules) and len(_sent(url)) > LONGEST_ADDRESS
 
     def _allows(self, path: str) -> bool:
         loose, strict = _loose(path), _strict(path)

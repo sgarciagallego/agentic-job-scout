@@ -741,6 +741,7 @@ class Outcome(StrEnum):
     BAD_ADDRESS = "bad address"  # not an http or https address
     NEVER_READ = "never read"  # a site in common.NEVER_READ
     ROBOTS = "robots"  # the page's robots.txt turns rolecrawl away
+    TOO_LONG = "too long"  # the link is too long to compare with its site's robots.txt
     NOT_PUBLIC = "not public"  # the address resolves to a private or local address
     NO_ANSWER = "no answer"  # unreachable, an error status, or an answer over MAX_BODY
     NO_POSTING = "no posting"  # the page was read, and no posting on it matched the address
@@ -904,6 +905,7 @@ def keeps_link(url: str) -> bool:
 REFUSED = {
     common.Refusal.NOT_WEB: Outcome.BAD_ADDRESS,
     common.Refusal.ROBOTS: Outcome.ROBOTS,
+    common.Refusal.TOO_LONG: Outcome.TOO_LONG,
     common.Refusal.NOT_PUBLIC: Outcome.NOT_PUBLIC,
     common.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
     common.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome

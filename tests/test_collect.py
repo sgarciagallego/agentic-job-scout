@@ -1530,6 +1530,7 @@ class OneAdvertFromItsPage(unittest.TestCase):
 
         cases = {
             common.Refusal.ROBOTS: collect.Outcome.ROBOTS,
+            common.Refusal.TOO_LONG: collect.Outcome.TOO_LONG,
             common.Refusal.NOT_PUBLIC: collect.Outcome.NOT_PUBLIC,
             common.Refusal.NO_ANSWER: collect.Outcome.NO_ANSWER,
             common.Refusal.NOT_WEB: collect.Outcome.BAD_ADDRESS,

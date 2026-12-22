@@ -732,6 +732,7 @@ class Refusal(StrEnum):
     NONE = ""  # it answered
     NOT_WEB = "not http or https"
     ROBOTS = "robots.txt says no"  # to the address, or to one it redirects to
+    TOO_LONG = "too long to check"  # against the site's robots.txt (robots.LONGEST_ADDRESS)
     NOT_PUBLIC = "not a public address"
     NO_ANSWER = "no answer"  # unreachable, an error status, a refused redirect or a body over MAX_BODY
 
@@ -742,6 +743,17 @@ class Fetched:
 
     body: str | None
     refused: Refusal = Refusal.NONE
+
+
+def _why_not_allowed(url: str) -> Refusal:
+    """The reason for an address that `allowed` refuses."""
+    if private_site(url):
+        return Refusal.NOT_PUBLIC
+    parts = urllib.parse.urlsplit(url)
+    rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
+    if rules and not isinstance(rules, _ClosedSite) and rules.too_long(url):
+        return Refusal.TOO_LONG
+    return Refusal.ROBOTS
 
 
 def fetch(
@@ -764,7 +776,7 @@ def fetch(
         return Fetched(None, Refusal.NOT_WEB)
     if polite:
         if not allowed(url):
-            return Fetched(None, Refusal.NOT_PUBLIC if private_site(url) else Refusal.ROBOTS)
+            return Fetched(None, _why_not_allowed(url))
         if not wait_turn(url):
             return Fetched(None, Refusal.NO_ANSWER)
     kind = UncheckedRequest if polite and documented_api(url) else urllib.request.Request  # noqa: S310 - checked by is_web

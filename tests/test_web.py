@@ -101,6 +101,17 @@ class Robots(unittest.TestCase):
             self.assertEqual(common.get("https://himalayas.app/jobs/api/search?q=dev&page=1"), "page")
             self.assertEqual(common.get("https://own.example/api/1"), "page")
 
+    def test_a_link_too_long_to_check_is_refused_for_that_and_not_for_robots_txt(self) -> None:
+        tracking = "?utm=" + "x" * 2_000
+        with self.robots("User-agent: *\nDisallow: /private\n"):
+            self.assertEqual(common.fetch(f"https://rules.example/jobs{tracking}").refused, common.Refusal.TOO_LONG)
+            self.assertEqual(common.fetch("https://rules.example/jobs").body, "page")
+            self.assertEqual(common.fetch("https://rules.example/private").refused, common.Refusal.ROBOTS)
+        with self.robots(status=404):
+            self.assertEqual(common.fetch(f"https://norules.example/jobs{tracking}").body, "page")
+        with self.robots(status=503):
+            self.assertEqual(common.fetch(f"https://down.example/jobs{tracking}").refused, common.Refusal.ROBOTS)
+
     def test_a_server_error_on_robots_txt_is_not_kept_for_the_next_run(self) -> None:
         with self.robots(status=503):
             self.assertIsNone(common.get("https://down.example/jobs"))

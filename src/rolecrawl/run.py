@@ -322,7 +322,7 @@ def report_stop(why: str) -> None:
 
 def run() -> None:
     args = options()
-    setup_logging()
+    setup_logging(LOGS / "pipeline.log")
     cfg, t0 = config(), time.time()
     for folder in (LISTINGS, REVIEWS, LOGS):
         files.make_dir(folder)

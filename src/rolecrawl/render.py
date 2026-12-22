@@ -27,10 +27,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-from . import files
+from . import files, ui
 from .common import Config
 
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome")
@@ -57,6 +58,8 @@ def secrets(cfg: Config) -> dict[str, str]:
     path = cfg.get("secrets_file")
     if not path or not Path(path).is_file():
         return {}
+    if shared := files.shared_warning(Path(path)):  # once per process, on stderr, naming the file only
+        ui.warn(shared, stream=sys.stderr)
     return {k: str(v) for k, v in files.read_toml(Path(path)).items()}
 
 

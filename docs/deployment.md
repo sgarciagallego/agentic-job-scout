@@ -43,7 +43,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    docker compose up -d
    ```
 
-6. **Move one card to Generate** in Obsidian and watch it go through Drafting to Ready to apply. `docker compose logs -f` shows each thing the watcher does.
+6. **Move one card to Generate** in Obsidian and watch it go through Drafting to Ready to apply. `docker compose logs -f` shows each thing the watcher does. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
 
 ## Folders
 

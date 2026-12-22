@@ -5,7 +5,9 @@ from __future__ import annotations
 import ast
 import contextlib
 import errno
+import io
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -15,9 +17,10 @@ import time
 import types
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from rolecrawl import common
+from rolecrawl import common, files
 from rolecrawl.common import clean, key
 
 from .support import own_state_folder
@@ -511,3 +514,84 @@ class NeverRead(unittest.TestCase):
         ):
             with self.subTest(url):
                 self.assertFalse(common.never_read(url))
+
+
+# A rolecrawl process logging one line, as a run or the watcher would: argv[1] is its log file.
+LOGS_ONE_LINE = """
+import logging, sys
+from pathlib import Path
+from rolecrawl import common
+common.setup_logging(Path(sys.argv[1]))
+logging.getLogger("rolecrawl.test").info("one line")
+"""
+
+
+class LogFiles(unittest.TestCase):
+    """run and watch keep their own log files, never writing a line twice (decision 0012, section 4)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.log = Path(tmp.name) / "logs" / "pipeline.log"
+        self.env = os.environ | {"PYTHONPATH": str(SRC)}
+        # Each test sets logging up from nothing, and puts back what was there.
+        saved = logging.root.handlers[:]
+        logging.root.handlers.clear()
+
+        def restore() -> None:
+            for handler in logging.root.handlers:
+                handler.close()
+            logging.root.handlers[:] = saved
+
+        self.addCleanup(restore)
+
+    def child(self, stderr: Any) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            [sys.executable, "-c", LOGS_ONE_LINE, str(self.log)],
+            env=self.env,
+            stdout=subprocess.DEVNULL,
+            stderr=stderr,
+            timeout=60,
+            check=True,
+        )
+
+    def test_under_systemd_stderr_already_is_the_log_so_each_line_is_written_once(self) -> None:
+        # The shipped unit appends stderr to pipeline.log itself, as the cron line and the watcher's run do.
+        unit = (files.SHIPPED / "systemd" / "rolecrawl.service").read_text(encoding="utf-8")
+        self.assertIn("StandardError=append:%h/.local/state/rolecrawl/logs/pipeline.log", unit)
+        self.log.parent.mkdir()
+        for _ in range(2):  # the second run finds the file there, as every run after the first does
+            with self.log.open("ab") as appended:  # what systemd's append: and a shell's 2>> give the process
+                self.child(appended)
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertTrue(all(line.endswith("INFO rolecrawl.test: one line") for line in lines), lines)
+
+    def test_a_run_started_at_a_terminal_writes_its_log_file_too(self) -> None:
+        shown = self.child(subprocess.PIPE).stderr.decode()
+        self.assertIn("one line", shown)
+        self.assertRegex(
+            self.log.read_text(encoding="utf-8"), r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d INFO rolecrawl.test: one line\n$"
+        )
+
+    def test_with_no_stderr_at_all_the_log_file_is_still_written(self) -> None:
+        with mock.patch.object(sys, "stderr", None):
+            self.assertFalse(common.same_file(sys.stderr, self.log))
+        with Path(os.devnull).open("w", encoding="utf-8") as nowhere, mock.patch.object(sys, "stderr", nowhere):
+            common.setup_logging(self.log)
+            logging.getLogger("rolecrawl.test").info("one line")
+        self.assertIn("one line", self.log.read_text(encoding="utf-8"))
+
+    def test_without_a_log_file_only_stderr_is_written(self) -> None:
+        with mock.patch.object(sys, "stderr", io.StringIO()):
+            common.setup_logging()
+        self.assertEqual([type(h) for h in logging.root.handlers], [logging.StreamHandler])
+
+    def test_run_keeps_pipeline_log_and_the_watcher_watch_log(self) -> None:
+        from rolecrawl import run, watch
+
+        for module, name in ((run, "pipeline.log"), (watch, "watch.log")):
+            with self.subTest(name), mock.patch.object(module, "setup_logging", side_effect=SystemExit) as logs:
+                with mock.patch("sys.argv", [name]), self.assertRaises(SystemExit):
+                    (module.run if module is run else module.main)()
+                logs.assert_called_once_with(common.LOGS / name)

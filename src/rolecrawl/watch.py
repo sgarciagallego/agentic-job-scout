@@ -563,7 +563,7 @@ def main() -> None:
     ap.add_argument("--runs", action="store_true", help="also start the daily run at run_times")
     ap.add_argument("--once", action="store_true", help="look once, wait for the work that starts, then stop")
     args = ap.parse_args()
-    setup_logging()
+    setup_logging(LOGS / "watch.log")
     cfg = config()
     files.make_dir(LOGS)
     watcher = Watcher(cfg, runs=args.runs)

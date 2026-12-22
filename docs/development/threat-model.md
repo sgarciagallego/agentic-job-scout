@@ -25,7 +25,7 @@ It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decis
 | Your evidence and master CV | `evidence_file`, `master_cv` | Your work history, contact details and address |
 | Drafted CVs and cover letters | The role's folder, or `documents_dir` | The same, tailored to an employer |
 | Your settings | `config.toml` | Salary floor, places, values and the rules you set |
-| The API key or Claude token | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
+| The API key or Claude token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file, which every command loads | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
 | The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
@@ -54,6 +54,7 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 |---|---|
 | Light research sends your country and values, not your evidence | `research.light` |
 | Logs and alerts never quote your letter, CV, evidence or settings | `common.Plain`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
+| The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file, a line number or an ignored name, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
@@ -63,6 +64,7 @@ Gaps:
 
 - Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only the four never-read sites are blocked (`llm.BLOCKED`). On the API, web fetch reads only addresses already in the conversation, which narrows this; Claude Code's documentation states no such rule. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
 - `llm.ENV` passes rolecrawl's whole environment, API key included, to each `claude -p`. Claude has no shell or file tools there, so it cannot read them.
+- Every command now loads the `env` file (`files.load_env`, decision 0012). So the key reaches every command and, through `llm.ENV`, every `claude -p`, as it already did for the systemd services. Commands typed at a terminal pass it to every program they start too: Claude Code, the browser that prints PDFs, `git`, Node and `pdftotext`. On the `claude-code` backend, Claude Code bills an `ANTHROPIC_API_KEY` it is given instead of your plan. Only the three key names are taken, an exported value wins, and no message names a value.
 - On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research with web fetch included. Real calls on 2026-12-21 showed it, in a block tagged `userEmail`. No documented setting removes it without signing you out. The `api` backend sends only what `llm.create` is given.
 - Claude Code still adds its own system prompt, its tool descriptions, the working folder's path, and the platform and OS version. Managed and server-managed settings still apply. A credential in Claude Code's user settings is no longer read, so it stops working for rolecrawl.
 

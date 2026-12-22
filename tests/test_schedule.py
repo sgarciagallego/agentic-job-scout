@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from rolecrawl import schedule
+from rolecrawl import common, schedule
 
 from .support import CFG
 
@@ -41,3 +43,25 @@ class WithoutSystemd(unittest.TestCase):
 
     def test_showing_it_says_it_is_not_scheduled(self) -> None:
         self.assertIn("Not scheduled", self.run_schedule("--show"))
+
+
+class KeyFileInTheUnits(unittest.TestCase):
+    """The units load the same key file every command reads, wherever it is (decision 0012, section 4)."""
+
+    def test_the_units_load_the_key_file_from_your_own_folder(self) -> None:
+        moved = Path.home() / "elsewhere" / "rolecrawl"
+        with mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(moved)}):
+            for name in ("rolecrawl.service", "rolecrawl-watch.service"):
+                shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+                self.assertIn(f"EnvironmentFile=-{schedule.DEFAULT_ENV}\n", shipped)
+                out = schedule.render_unit(shipped, common.ROOT, "python3")
+                self.assertIn("EnvironmentFile=-%h/elsewhere/rolecrawl/env\n", out)
+                self.assertNotIn(schedule.DEFAULT_ENV, out)
+
+    def test_a_unit_written_with_the_old_fixed_key_file_is_not_taken_for_an_edit(self) -> None:
+        name = "rolecrawl.service"
+        shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+        before = schedule.render_unit(shipped, common.ROOT, sys.executable, env=Path.home() / ".config/rolecrawl/env")
+        self.assertIn(f"EnvironmentFile=-{schedule.DEFAULT_ENV}", before)
+        with mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(Path.home() / "elsewhere")}):
+            self.assertIn(before, schedule.generated(name))

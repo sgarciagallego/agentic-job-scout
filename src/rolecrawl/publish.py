@@ -84,6 +84,42 @@ class Role:
         """
         return frontmatter(self.text, key)
 
+    def value(self, key: str) -> str:
+        """One property as a person reads it in Obsidian, for the CSV export (decision 0014, section 3).
+
+        Text in double quotes is decoded as JSON, in single quotes with '' made ', and a list's items are
+        joined with "; ". A missing or empty property is "". No YAML parser: the pipeline reads lines too.
+        """
+        lines = self.text.split("\n---", 1)[0].split("\n")
+        for i, line in enumerate(lines):
+            if not (m := re.match(rf"{re.escape(key)}:(.*)$", line)):
+                continue
+            if rest := m.group(1).strip():
+                return self._scalar(rest, key)
+            items = []
+            for below in lines[i + 1 :]:
+                if not (item := re.match(r"\s+-\s?(.*)$", below)):
+                    break
+                items.append(self._scalar(item.group(1).strip()))
+            return "; ".join(items)
+        return ""
+
+    def _scalar(self, text: str, key: str = "") -> str:
+        """A YAML scalar's text: JSON's rules in double quotes, '' for ' in single quotes, otherwise as it is.
+
+        Double quotes JSON refuses (an escape only YAML has) fall back to what the pipeline reads: Role.get of the
+        property, or for a list's item the item with one quote dropped at each end, as liveness.frontmatter does.
+        """
+        if len(text) >= 2 and text[0] == text[-1] == '"':
+            try:
+                decoded = json.loads(text)
+            except json.JSONDecodeError:
+                return self.get(key) if key else text[1:-1]
+            return decoded if isinstance(decoded, str) else text[1:-1]
+        if len(text) >= 2 and text[0] == text[-1] == "'":
+            return text[1:-1].replace("''", "'")
+        return text
+
 
 def tracked_roles(
     cfg: Config, archived: bool = True, *, on_error: Callable[[Path, Exception], None] | None = None

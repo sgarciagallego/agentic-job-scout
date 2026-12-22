@@ -198,6 +198,7 @@ COMMAND_LINE_ONLY = {
     "discover": ("--dry-run",),
     "watch": ("--once", "--runs"),
     "migrate": ("--apply",),
+    "export": ("--output",),
 }
 
 # Deprecated aliases, such as `claims` for `check --claims`, stay in cli.DEPRECATED: one home and one use, read by

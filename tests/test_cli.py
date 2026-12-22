@@ -33,7 +33,7 @@ def without_keys() -> dict[str, str]:
 
 
 class KeyFileBeforeAnyCommand(unittest.TestCase):
-    """Every command reads the key file, not only the systemd services (decision 0012, section 4)."""
+    """Every command reads the key file, not only the systemd services (decision 0012)."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -170,7 +170,7 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
 
 
 class NoConsole(unittest.TestCase):
-    """Under pythonw.exe there is no console: stdout and stderr are None (decision 0012, section 3)."""
+    """Under pythonw.exe there is no console: stdout and stderr are None (decision 0012)."""
 
     def test_a_missing_stdout_and_stderr_are_replaced_so_nothing_raises(self) -> None:
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None):

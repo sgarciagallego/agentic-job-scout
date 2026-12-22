@@ -90,6 +90,7 @@ def registry() -> list[dict[str, str]]:
             subprocess.run([git, *args], cwd=tmp, check=True, capture_output=True, timeout=GIT_SECONDS)
 
         try:
+            # Never with submodules: git has had faults that a hostile one reaches (CVE-2026-111760).
             run("clone", "--depth", "1", "--filter=blob:none", "--sparse", REPO, ".")
             run("sparse-checkout", "set", *[f"employers/boards/{t}" for t in TYPES])
         except OSError:

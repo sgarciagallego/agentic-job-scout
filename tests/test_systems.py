@@ -30,7 +30,7 @@ from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, schedu
 
 SYSTEMS = {"linux": "linux", "macos": "darwin", "windows": "win32"}
 ROOT = Path(__file__).resolve().parent.parent
-# pyproject.toml's classifier for each system (decision 0012, section 11).
+# pyproject.toml's classifier for each system (decision 0012).
 CLASSIFIERS = {
     "linux": "Operating System :: POSIX :: Linux",
     "macos": "Operating System :: MacOS",
@@ -54,7 +54,7 @@ def supported(platform: str) -> str:
 
 def install(platform: str) -> str:
     """How you get it: pipx installs the `rolecrawl` command pyproject.toml declares, as `rolecrawl.exe` on Windows,
-    and a clone runs from its launcher. How a clone's command is typed is the `command` row's (decision 0012, 1)."""
+    and a clone runs from its launcher. How a clone's command is typed is the `command` row's (decision 0012)."""
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert meta["project"]["scripts"]["rolecrawl"] == "rolecrawl.cli:main", "pipx would give no rolecrawl command"
     assert (ROOT / "rolecrawl").is_file(), "a clone has no launcher"

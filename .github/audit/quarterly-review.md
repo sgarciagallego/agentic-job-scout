@@ -1,4 +1,4 @@
-The quarterly review, for what no check can judge ([decision 0015](https://github.com/sgarciagallego/rolecrawl/blob/main/docs/development/decisions/0015-scheduled-audits.md), section 7). The last review was opened on {last_review}. Tick each box, or answer it in a comment, then close this issue. It takes about an hour.
+The quarterly review, for what no check can judge ([decision 0015](https://github.com/sgarciagallego/rolecrawl/blob/main/docs/development/decisions/0015-scheduled-audits.md)). The last review was opened on {last_review}. Tick each box, or answer it in a comment, then close this issue. It takes about an hour.
 
 1. [ ] Run the golden cases on `main`'s tip with `ROLECRAWL_REVIEW=1 python3 -m unittest`, and paste the result here under `Golden run on <commit>:`.
 2. [ ] Run `GITHUB_TOKEN=$(gh auth token) python3 scripts/audit.py repository --admin`, for the settings only an admin can read.

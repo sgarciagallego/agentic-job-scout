@@ -85,7 +85,7 @@ def program() -> str:
     installed. Both are called rolecrawl, so the clone's launcher is told apart by where it is.
     Started as python -m rolecrawl (by the systemd timer, or a cron line), it's a clone when
     the launcher sits beside src/. Windows runs no shebang line, so there a clone's launcher is
-    started as python rolecrawl (decision 0012, owner's choice 7a). This is text for a person:
+    started as python rolecrawl (decision 0012). This is text for a person:
     command() is what starts another command.
     """
     if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see cli.run)
@@ -100,7 +100,8 @@ def program() -> str:
 
 APP = "rolecrawl"
 OLD_APP = "agentic-job-scout"  # the folders' name before version 3; ./rolecrawl init renames them
-# The XDG base folders this uses, each with its default: settings, data, state and cache.
+# The XDG base folders this uses, each with its default: settings, data, state and cache. What looks for files that
+# earlier versions left there (relocate.py, schedule.OLD_LOGS) reads these on purpose, on every system.
 XDG_BASES = (
     ("XDG_CONFIG_HOME", "~/.config"),
     ("XDG_DATA_HOME", "~/.local/share"),
@@ -108,7 +109,7 @@ XDG_BASES = (
     ("XDG_CACHE_HOME", "~/.cache"),
 )
 # Each kind of folder app_dir gives, with its XDG base. On Windows, settings go in the roaming %APPDATA% and
-# the rest in the machine's own %LOCALAPPDATA% (Microsoft's known folders; decision 0012, section 2).
+# the rest in the machine's own %LOCALAPPDATA% (Microsoft's known folders; decision 0012).
 KINDS = dict(zip(("config", "data", "state", "cache"), XDG_BASES, strict=True))
 # The cache folder's tag, from the Cache Directory Tagging Specification (bford.info/cachedir), so
 # backup tools such as Borg, restic and GNU tar can skip it.
@@ -139,7 +140,7 @@ def app_dir(kind: str) -> Path:
 
     The kind's XDG variable wins on every system when it holds an absolute path, so the tests' folders hold
     on Windows too. Otherwise Linux and macOS use the XDG default, as they always have, and Windows uses
-    %APPDATA%\\rolecrawl for settings and %LOCALAPPDATA%\\rolecrawl\\<kind> for the rest (decision 0012, section 2).
+    %APPDATA%\\rolecrawl for settings and %LOCALAPPDATA%\\rolecrawl\\<kind> for the rest (decision 0012).
     """
     variable, default = KINDS[kind]
     value = os.environ.get(variable, "")
@@ -152,7 +153,8 @@ def windows_dir(kind: str, xdg_variable: str) -> Path:
     """A folder of `kind` in Windows' known folders, from %APPDATA% or %LOCALAPPDATA%.
 
     When the variable is unset or relative, the profile's AppData\\Roaming or AppData\\Local stands in, as
-    Windows sets them. Without a profile either, it stops, so nothing lands under the current folder.
+    Windows sets them. Without a profile either, it stops, so nothing lands under the current folder. Each kind
+    has a folder of its own, because common.SAVED_IN sends files of different kinds to different places.
     """
     roaming = kind == "config"
     variable = "APPDATA" if roaming else "LOCALAPPDATA"
@@ -306,9 +308,10 @@ def make_dir(path: Path) -> Path:
     return path
 
 
-# How long a rename waits while another program holds the file, and how often it tries. On Windows a file
-# open elsewhere (a PDF viewer, a sync tool, antivirus) refuses a rename with PermissionError for a moment:
-# CPython issue 90161, and pip retries the same way (decision 0012, section 8). Elsewhere the first try works.
+# How long a rename waits while another program holds the file, and how often it tries. On Windows most programs,
+# Python among them, do not share the right to delete a file they have open. So one open elsewhere (a PDF viewer, a
+# sync tool, antivirus) refuses a rename with PermissionError for a moment: CPython issue 90161, and pip retries the
+# same way (decision 0012). Elsewhere the first try works.
 REPLACE_WAIT = 2.0
 REPLACE_POLL = 0.25
 
@@ -319,7 +322,8 @@ def replace(src: Path, dst: Path) -> None:
     Only on Windows, and only PermissionError, which it raises for a file another program holds, is tried
     again; it is raised as it came once the wait is over. Elsewhere a held file never refuses a rename, so a
     PermissionError there is a real one and is raised at once, as is any other error. A folder is renamed
-    whole or not at all, so a refused rename never leaves anything half moved.
+    whole or not at all, so a refused rename never leaves anything half moved. `src` must be on the file system of
+    `dst`, or the rename may fail, so a temporary file goes beside the file it replaces.
     """
     deadline = time.monotonic() + REPLACE_WAIT
     while True:
@@ -337,7 +341,7 @@ def held_here() -> bool:
     return sys.platform == "win32"
 
 
-# A file that is only in the cloud (decision 0012, section 9). On macOS, iCloud Drive leaves a dataless placeholder,
+# A file that is only in the cloud (decision 0012). On macOS, iCloud Drive leaves a dataless placeholder,
 # SF_DATALESS in st_flags ("The file is a dataless placeholder", chflags(2); 0x40000000 in sys/stat.h, a constant in
 # Python's stat module from 3.13 only). On Windows, OneDrive leaves FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS ("Reading the
 # file ... will cause at least some of the file/directory content to be fetched from a remote store") or
@@ -405,7 +409,8 @@ def too_long(path: Path, move: str = "the vault") -> str | None:
 
     Only Windows has the limit, and only while long paths are off. Windows counts UTF-16 units, so an emoji
     counts as two. No name is shortened to fit: the message says to `move` (the vault, or documents_dir)
-    somewhere shorter, or to turn long paths on (decision 0012, section 7).
+    somewhere shorter, or to turn long paths on. That takes the LongPathsEnabled registry value and a program marked
+    as aware of long paths, which python.exe is (operations.md, Fixing it).
     """
     length = len(str(path).encode("utf-16-le")) // 2
     if not on_windows() or length < MAX_PATH or long_paths():
@@ -435,7 +440,7 @@ def long_paths() -> bool:
 
 # What a file or folder name built from outside text (a company, a title, your name) must never hold:
 # control characters, the characters Windows reserves, and Obsidian's link characters # ^ [ ]. Microsoft's
-# "Naming Files, Paths, and Namespaces" lists the reserved characters and names; decision 0012, section 7.
+# "Naming Files, Paths, and Namespaces" lists the reserved characters and names.
 UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]]')
 # Windows' device names, which it refuses as a name in any case, even with an extension after them.
 RESERVED = frozenset(

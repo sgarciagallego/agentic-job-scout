@@ -1938,7 +1938,7 @@ class ForScripts(unittest.TestCase):
 
 
 class InstallHints(unittest.TestCase):
-    """Each system is told how to install a program its own way, from one table (decision 0012, section 6)."""
+    """Each system is told how to install a program its own way, from one table."""
 
     def test_every_system_has_a_hint_for_every_program(self) -> None:
         from rolecrawl import init

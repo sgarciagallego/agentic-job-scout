@@ -431,7 +431,7 @@ class RepositoryAudit(unittest.TestCase):
 
 
 class AdminSettings(unittest.TestCase):
-    """--admin reads the settings the job's token cannot, with the owner's login."""
+    """--admin reads the settings the job's token cannot, with an admin's login."""
 
     def admin_answers(self) -> dict[str, Any]:
         answers = clean()
@@ -471,7 +471,7 @@ def finding(name: str) -> Any:
 
 
 class RollingIssue(unittest.TestCase):
-    """Each row of section 6's table: one issue per audit, a comment only for what is new."""
+    """One issue per audit, a comment only for what is new."""
 
     def report(self, gh: FakeGitHub, found: list[Any]) -> list[str]:
         result: list[str] = audit.report(context(gh), SPEC, found)
@@ -1375,7 +1375,7 @@ def review(gh: FakeGitHub, day: datetime) -> list[str]:
 
 
 class QuarterlyReview(unittest.TestCase):
-    """The quarterly review issue in decision 0015, section 7: one per quarter, never edited by the job."""
+    """The quarterly review issue in decision 0015: one per quarter, never edited by the job."""
 
     def test_the_title_names_the_quarter_for_a_day_in_each(self) -> None:
         for month, expected in (
@@ -1420,7 +1420,7 @@ class QuarterlyReview(unittest.TestCase):
         for state in ("open", "closed"):
             with self.subTest(state):
                 gh.issues[0]["state"] = state
-                gh.issues[0]["title"] = "Renamed by the owner"
+                gh.issues[0]["title"] = "Renamed by hand"
                 self.assertIn("nothing to do", review(gh, datetime(2027, 2, 20, tzinfo=UTC))[0])
                 self.assertEqual(len(gh.issues), 1)
 
@@ -1483,7 +1483,7 @@ def job_block(name: str) -> str:
 
 
 class TheWorkflow(unittest.TestCase):
-    """audit.yml runs every audit the script has, on its schedule, with only the permissions the note lists."""
+    """audit.yml runs every audit the script has, on its schedule, with only the permissions it needs."""
 
     def test_nothing_is_granted_by_default(self) -> None:
         self.assertRegex(WORKFLOW, r"(?m)^permissions: \{\}")

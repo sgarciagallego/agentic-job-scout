@@ -25,7 +25,7 @@ class Difference:
     windows: str
 
 
-# Windows is run-only (decision 0012, section 1): the commit hooks call python3 and the agents' Stop hook is bash.
+# Windows is run-only (decision 0012): the commit hooks call python3 and the agents' Stop hook is bash.
 RUN_ONLY = "Yes, to run it. Developing rolecrawl needs Linux or macOS"
 
 DIFFERENCES = (

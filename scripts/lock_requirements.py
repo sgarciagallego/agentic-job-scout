@@ -19,7 +19,7 @@ from PyPI's JSON API, as pip-compile --generate-hashes does. It then checks the 
 downloading it with --require-hashes for each Python and platform.
 
 The image ships the packages in image.txt beside rolecrawl's MIT licence, so --check also reads each
-one's licence from PyPI and stops on one that cannot ship beside it (decision 0015, pull request G).
+one's licence from PyPI and stops on one that cannot ship beside it (decision 0015).
 The other files hold CI's own tools, which nobody receives.
 
 pip evaluates environment markers against the machine running it, even with --platform, so a
@@ -32,7 +32,7 @@ wheel tags. The script reads each such marker for the system it locks, asks pip 
 by name when that system needs it and this machine does not, and writes it with a sys_platform
 marker. It stops on the opposite case, a dependency this machine needs and the other system does
 not, which pip would have put in by mistake. --check reads every marker in a file for each Python
-and system, and gives pip only the lines that target needs (decision 0012, pull request I2).
+and system, and gives pip only the lines that target needs (releases-and-ci.md, Pinned and hashed packages).
 """
 
 from __future__ import annotations

@@ -207,7 +207,7 @@ print(json.dumps(out))
 
 
 class StandardFolders(unittest.TestCase):
-    """files.app_dir: the XDG layout on Linux and macOS, Windows' known folders there (decision 0012, section 2)."""
+    """files.app_dir: the XDG layout on Linux and macOS, Windows' known folders there (decision 0012)."""
 
     def test_on_linux_and_macos_every_folder_is_where_it_was_with_or_without_each_variable(self) -> None:
         for platform in ("linux", "darwin"):
@@ -334,7 +334,7 @@ class StandardFolders(unittest.TestCase):
 
 
 class LongPaths(unittest.TestCase):
-    """files.too_long: on Windows with long paths off, a path of 260 characters stops (decision 0012, section 7)."""
+    """files.too_long: on Windows with long paths off, a path of 260 characters stops."""
 
     @staticmethod
     def registry(value: object) -> mock.Mock:
@@ -670,7 +670,7 @@ class ReadingToml(unittest.TestCase):
 
 
 class HeldFiles(unittest.TestCase):
-    """A rename another program's open file refuses for a moment is tried again (decision 0012, section 8)."""
+    """A rename another program's open file refuses for a moment is tried again (decision 0012)."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -807,7 +807,7 @@ class SafeNames(unittest.TestCase):
                 self.assertEqual(files.safe_name(name), old_folder_name_rule(name))
 
     def test_every_safe_name_can_be_created_as_a_real_file(self) -> None:
-        # On Windows (CI from decision 0012's pull request I) this proves each name is one it accepts.
+        # On Windows (a job in ci.yml) this proves each name is one it accepts.
         names = [*sorted(files.RESERVED), *(f"{r.lower()}.txt" for r in sorted(files.RESERVED))]
         names += [f"Acme{chr(c)}Labs" for c in range(32)] + [f"Acme{c}Labs." for c in '<>:"/\\|?*#^[]']
         with tempfile.TemporaryDirectory() as tmp:
@@ -847,7 +847,7 @@ class NamedFiles(unittest.TestCase):
             self.assertEqual(files.named(folder, "/x", " - *.html"), [folder / "x - Acme.html"])
 
 
-# The folders whose Python must name an encoding on every text read and write (decision 0012, section 5).
+# The folders whose Python must name an encoding on every text read and write (decision 0012).
 CHECKED = ("src/rolecrawl", "scripts", "tests")
 RUNS = {"run", "Popen", "check_output", "call", "check_call"}
 # Other calls that open a text stream, each needing an encoding: (function name, position of its mode or None).
@@ -1191,7 +1191,7 @@ class KeyFile(unittest.TestCase):
 
 
 class PrivateFiles(unittest.TestCase):
-    """A file that holds a key or a password warns once when other users can read it (decision 0012)."""
+    """A file that holds a key or a password warns once when other users can read it."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -1223,7 +1223,7 @@ class PrivateFiles(unittest.TestCase):
 
 
 class CloudPlaceholders(unittest.TestCase):
-    """files.placeholder: a note only in the cloud, told from its stat alone (decision 0012, section 9)."""
+    """files.placeholder: a note only in the cloud, told from its stat alone (decision 0012)."""
 
     @staticmethod
     def stat(flags: int = 0, attributes: int = 0) -> Any:

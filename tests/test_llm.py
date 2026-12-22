@@ -795,7 +795,7 @@ class KeyLeftUnused(unittest.TestCase):
 
 
 class FindingClaudeCode(unittest.TestCase):
-    """Claude Code is started by the full path files.program_path finds, never by bare name (decision 0012)."""
+    """Claude Code is started by the full path files.program_path finds, never by bare name (standards.md, Starting a program)."""
 
     @posix_only("nvm's own layout, which rolecrawl searches on Linux and macOS only")
     def test_claude_code_only_in_an_nvm_folder_is_started_by_its_full_path(self) -> None:
@@ -954,7 +954,7 @@ class NodeForHooks(unittest.TestCase):
 
 
 class DailyCallLimit(unittest.TestCase):
-    """max_calls_per_day counts every call to Claude on both backends, before it is made (decision 0010, C2 and C4)."""
+    """max_calls_per_day counts every call to Claude on both backends, before it is made (decision 0010)."""
 
     DAY = (2026, 12, 21)
 

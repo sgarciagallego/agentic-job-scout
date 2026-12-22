@@ -202,7 +202,7 @@ def setup_logging(log: Path | None = None) -> None:
     On stderr in a terminal, short and in colour, with no time or level label; elsewhere in full
     (LOG_FORMAT), as is the file. Under --quiet, stderr shows only warnings and errors, while the file
     keeps every line. The file is left out when stderr already goes to it, as under the systemd unit,
-    the cron line and a run the watcher starts, so no line is written twice (decision 0012, section 4).
+    the cron line and a run the watcher starts, so no line is written twice (decision 0012).
     """
     if logging.root.handlers:  # set up already, when basicConfig would do nothing: open no file for it
         return
@@ -237,7 +237,7 @@ def is_web(url: str) -> bool:
 
 # Sites whose terms ban automated collection, never read by rolecrawl and blocked from Claude's research (llm.BLOCKED).
 # A project rule, not a preference, so it lives here: a user's copy of data/hosts.toml replaces the shipped one whole,
-# and a copy made to tune pacing would drop it (decision 0008, section 2). Each name covers its subdomains too.
+# and a copy made to tune pacing would drop it. Each name covers its subdomains too.
 NEVER_READ = (
     "linkedin.com",
     "lnkd.in",  # LinkedIn's own short links
@@ -283,7 +283,7 @@ def user_agent() -> str:
     return f"rolecrawl/{version()} (+{PROJECT_URL})"
 
 
-# Every read of another site connects only to public addresses, over http or https (decision 0008, section 3).
+# Every read of another site connects only to public addresses, over http or https (decision 0008).
 # Addresses reach a fetch from adverts, careers pages, feeds and redirects, and rolecrawl runs on your home
 # network, so one of them could otherwise point a fetch at a router or a server there (OWASP SSRF cheat sheet).
 _log = logging.getLogger(__name__)
@@ -739,7 +739,7 @@ def save_state(name: str, value: Any) -> None:
 
 
 # One lock for the files more than one process reads, changes and writes: a run, the watcher (and the run
-# it starts), and an add (docs/development/decisions/0008-add-an-advert-by-hand.md, section 5). It is held
+# it starts), and an add (docs/development/decisions/0008-add-an-advert-by-hand.md). It is held
 # only while those files are read and written, never while waiting for the network or Claude.
 LOCK_FILE = "state.lock"  # in STATE; never deleted, or two processes could lock two different files
 LOCK_WAIT = 60  # seconds a second process waits; what the lock guards takes milliseconds

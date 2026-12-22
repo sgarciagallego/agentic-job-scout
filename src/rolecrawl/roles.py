@@ -330,7 +330,7 @@ def is_role_note(text: str) -> bool:
     return bool(re.search(r"^company:", head, re.M) and re.search(r"^role:", head, re.M))
 
 
-# ---------- cards you add: an advert you add from the board (decision 0008, section 1) ----------
+# ---------- cards you add: an advert you add from the board (decision 0008) ----------
 
 STUB_STATUSES = (names.TO_ADD, names.ADDING, names.ADD_FAILED, names.ADDED)
 # What a stub holds besides its status: the link and the checkbox you fill in, and what the watcher writes.

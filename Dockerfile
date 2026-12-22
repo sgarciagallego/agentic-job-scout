@@ -31,7 +31,7 @@ COPY src ./src
 # Once rolecrawl is installed, pip and the packaging tools it carries are removed: nothing runs them,
 # and their own vendored copies of libraries would otherwise ship, and need patching, with the image.
 # pip removes setuptools by its own record of what it installed, so no file of it is left to break
-# Python's start. ensurepip is part of Python, not a package, so it is deleted by name.
+# Python's start, as distutils-precedence.pth would. ensurepip is part of Python, not a package, so it is deleted by name.
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements/image.txt \
     && pip install --no-cache-dir --no-deps --no-build-isolation . \
     && pip uninstall --yes setuptools pip \

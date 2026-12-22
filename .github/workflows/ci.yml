@@ -57,11 +57,11 @@ jobs:
       - run: coverage run -m unittest
       - run: coverage report
 
-  # The same suite on macOS and Windows, on the oldest and newest Python (decision 0012, section 11).
+  # The same suite on macOS and Windows, on the oldest and newest Python (decision 0012).
   # 3.12 is where Windows' ANSI code page and its 15.6 ms clock still show; 3.15 is the newest. Nothing
   # is installed, so coverage stays a Linux measure, and the first `python: [...]` above stays the
   # Linux job's, which tests/test_packaging.py reads. A text read or write that names no encoding fails
-  # here, as section 5 says: Python 3.15 defaults to UTF-8, so the 3.12 jobs carry that check.
+  # here: Python 3.15 defaults to UTF-8, so the 3.12 jobs carry that check.
   test-systems:
     name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
@@ -121,7 +121,7 @@ jobs:
           print("every shipped file is in the wheel")
           EOF
 
-  # The same on Windows, where the wheel's console script is rolecrawl.exe (decision 0012, section 11).
+  # The same on Windows, where the wheel's console script is rolecrawl.exe (decision 0012).
   # Every step runs in Git for Windows' bash, not PowerShell, so the script above runs here unchanged,
   # heredoc included; tests/test_packaging.py checks the two stay the same.
   package-windows:

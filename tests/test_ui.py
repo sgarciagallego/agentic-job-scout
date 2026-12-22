@@ -625,7 +625,7 @@ class CommandName(unittest.TestCase):
             self.assertEqual(files.program(), "rolecrawl")
 
     def test_a_clone_on_windows_is_named_as_python_runs_its_launcher(self) -> None:
-        # Windows runs no shebang line, so ./rolecrawl does nothing there (decision 0012, owner's choice 7a).
+        # Windows runs no shebang line, so ./rolecrawl does nothing there (decision 0012).
         clean = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"}
         for argv0 in (str(files.ROOT / "rolecrawl"), "-m"):  # python rolecrawl, or python -m rolecrawl
             with (
@@ -805,7 +805,8 @@ class OnEverySystem(unittest.TestCase):
         ):
             with mock.patch.object(ui, "readline", mock.Mock(backend="readline")):  # GNU readline, as on Linux
                 self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
-            libedit = mock.Mock(backend="editline")  # macOS's Python: section 13 of note 0012 leaves it unproven
+            # macOS's Python. No real one has been tried (operations.md, Tested on).
+            libedit = mock.Mock(backend="editline")
             with mock.patch.object(ui, "readline", libedit):
                 self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
             with mock.patch.object(ui, "readline", None):  # Windows has no readline
@@ -866,7 +867,7 @@ class OnEverySystem(unittest.TestCase):
 
 
 class RealWindowsConsole(unittest.TestCase):
-    """The console calls against the real kernel32, on the Windows runners (decision 0012, section 11)."""
+    """The console calls against the real kernel32, on the Windows runners (decision 0012)."""
 
     @windows_only("kernel32 is Windows' own")
     def test_the_real_console_is_switched_only_when_windows_says_it_is_a_console(self) -> None:

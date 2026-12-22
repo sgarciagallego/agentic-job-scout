@@ -155,7 +155,8 @@ def page_count(path: Path) -> int | None:
     """How many pages a PDF has, read from its page tree, or None when that cannot be read for certain.
 
     Follows the classic cross-reference table to the trailer's /Root, the catalogue's /Pages and that
-    node's /Count, the total (ISO 32000-1, 7.7.3.2). Chromium's printer writes PDFs this way. A PDF with
+    node's /Count, the total (ISO 32000-1, 7.7.3.2). Chromium's printer writes PDFs this way at present.
+    It puts at most 8 pages under each node, and outlines have a /Count too, so never search for one. A PDF with
     object streams or a cross-reference stream, one cut short or damaged, or one over MAX_PDF gives None,
     never a guess. Reads at most MAX_PDF bytes and never loops on a hostile file.
     """

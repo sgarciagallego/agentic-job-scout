@@ -107,7 +107,7 @@ def searching(platform: str, home: Path, *present: Path, **variables: str) -> It
 
 
 class FindingABrowser(unittest.TestCase):
-    """Each system's browser is looked for where it is installed (decision 0012, section 6)."""
+    """Each system's browser is looked for where it is installed (decision 0012)."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

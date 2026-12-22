@@ -59,7 +59,11 @@ class Csv:
     suffix = ".csv"
 
     def render(self, roles: Sequence[Role], to_file: bool) -> bytes:
-        """A header, then a row per role. A file starts with the UTF-8 byte order mark, so Excel reads it as UTF-8."""
+        """A header, then a row per role. A file starts with the UTF-8 byte order mark, so Excel reads it as UTF-8.
+
+        Built whole in memory and written as bytes, so it is the same on every system: text mode on Windows would
+        turn each CRLF into CR CR LF. Only what needs quotes gets them, or LibreOffice may take a number for text.
+        """
         out = io.StringIO(newline="")
         writer = csv.writer(out)
         writer.writerow([*PROPERTIES, *EXTRA])
@@ -71,6 +75,7 @@ class Csv:
         return codecs.BOM_UTF8 + data if to_file else data
 
 
+# The annotation is what makes mypy check each entry against Format.
 FORMATS: dict[str, Format] = {"csv": Csv()}
 
 
@@ -123,7 +128,10 @@ def target_of(output: Path) -> Path:
 
 
 def write(path: Path, data: bytes) -> bool:
-    """Replace `path` with `data` through a temporary file beside it, readable only by you. False when unchanged."""
+    """Replace `path` with `data` through a temporary file beside it, readable only by you. False when unchanged.
+
+    An unchanged file is left alone, so a sync tool has no new revision to send.
+    """
     shown = ui.short(path)
     try:
         if path.is_file() and path.read_bytes() == data:

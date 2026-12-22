@@ -360,7 +360,7 @@ class Visibility(MovedCards):
 
 
 class HeldForGood(RoleBoard):
-    """A role's folder Windows refuses to move for HELD_LIMIT gets one alert naming it (owner's decision, 2026-12-21)."""
+    """A role's folder Windows refuses to move for HELD_LIMIT gets one alert naming it."""
 
     def watcher(self) -> watch.Watcher:
         self.t = 1000.0  # the watcher's own clock, faked: no test waits for real time

@@ -9,7 +9,7 @@ Usage:
 
 A hand-added advert is always published, even where a run would have left it out: its Index note
 says which rule or threshold it would have failed, naming the setting behind it. `add_advert` does the
-work for one advert, for this command and for the watcher (decision 0008, section 4).
+work for one advert, for this command and for the watcher (decision 0008).
 
 stdout carries one result line per link, tab-separated: the outcome, then the Index note's path
 or the link. Everything else goes to stderr. An advert's link is what the board's card calls

@@ -16,6 +16,8 @@ from .common import Config, Job, load_state, note_lock, save_state
 
 # Every status before you apply: these are the roles worth knowing have closed.
 CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
+# Each job board's address. A change here reaches tracked_boards, check and board_of, and through them
+# direct.resolve and run.watchlist_boards.
 BOARD = [
     (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),
     (r"(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io/([^/?#]+)", "greenhouse"),

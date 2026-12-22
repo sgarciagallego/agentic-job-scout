@@ -115,7 +115,7 @@ def as_bullets(text: str, label: str = "") -> list[str]:
 
 
 def new_index(text: str, link_line: str) -> str:
-    """An older Index.md in the current layout."""
+    """An older Index.md in the current layout. A title already in the note is carried across as it is."""
     head, _, rest = text.partition("\n---\n")
     top, old = roles.sections(rest)
     skills = frontmatter(text, "skills_fit") or frontmatter(text, "skills")

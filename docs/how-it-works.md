@@ -333,7 +333,7 @@ See [Drafting and checking an application](applications.md) for the steps, and [
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles. So every letter looks like your CV, and no draft can break the layout.
 - **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
 - **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check.
-- **PDFs** are printed by headless Chrome, Chromium or Edge (`render.py`). Values in `secrets_file` are filled in on the way, in a private temporary copy. `check_docs.py` counts their pages itself, from the PDF's page tree, and reads their text with poppler's `pdftotext`, or the HTML without it.
+- **PDFs** are printed by headless Chrome, Chromium or Edge (`render.py`). What Claude wrote is first cleaned by a list of what a CV may hold (`safe_html.py`). Values in `secrets_file` are filled in on the way, as text only and when your own files ask for them, in a private temporary copy. The browser is started with no way to the network. `check_docs.py` counts their pages itself, from the PDF's page tree, and reads their text with poppler's `pdftotext`, or the HTML without it.
 
 ### Why the letter answers the top three
 

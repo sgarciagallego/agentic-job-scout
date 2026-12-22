@@ -252,8 +252,10 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
-    from . import files, relocate, rename, restructure  # here, not at the top, so --help never reads the settings
+    # Here, not at the top, so --help never reads the settings.
+    from . import files, relocate, rename, restructure, scratch
 
+    scratch.sweep()  # what a print or a check that was killed left behind, a page with your private values above all
     if name != "init" and relocate.pending():
         # A run now would start from empty folders: every advert reviewed again, your boards forgotten.
         where = (

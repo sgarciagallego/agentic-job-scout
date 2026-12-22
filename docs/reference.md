@@ -486,6 +486,8 @@ rolecrawl/                 a clone of the repository
     systems.py        what differs between Linux, macOS and Windows, for the table above
     watch.py          acts when you move a card on the board
     draft.py          stage 7: the CV and cover letter; render.py prints them to PDF
+    safe_html.py      what a draft's HTML may hold
+    scratch.py        temporary folders, and removing those a stopped print left
     check_docs.py     stage 8; verify_claims.py is its claim check
     notify.py         failure alerts
     migrate.py        one-file role notes into folders

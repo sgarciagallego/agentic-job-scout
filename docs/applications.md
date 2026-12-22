@@ -11,7 +11,7 @@ How to have a role's CV and cover letter drafted, read them, and change them. Fo
 | Chrome, Chromium or Edge | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing. To use one it cannot find, set `CHROME_PATH` ([Finding the browser](#finding-the-browser)) |
 | poppler | none | Optional. Its `pdftotext` gives the checks the PDFs' own text. Without it they read the HTML ([Where the text comes from](application-rules.md#where-the-text-comes-from)). Fedora: `sudo dnf install poppler-utils`. Debian: `sudo apt install poppler-utils`. macOS: `brew install poppler`. Windows: `conda install -c conda-forge poppler`, or `scoop install poppler` |
 | Your writing guides | `writing_guides` | A voice profile and samples of your own writing. Without them a letter is correct and sounds like nobody |
-| A file of private values | `secrets_file` | Optional. Keeps a value out of the HTML: write one lower-case word in square brackets, such as `[password]`. The PDF gets the value from the file's `password = "..."` line. A draft with a placeholder that has no value fails its checks, so it's never sent as written |
+| A file of private values | `secrets_file` | Optional. Keeps a value out of the HTML: write one lower-case word in square brackets, such as `[password]`. The PDF gets the value from the file's `password = "..."` line. The value is filled in as text only, never inside a link's address ([What a draft may hold](#what-a-draft-may-hold)). A draft with a placeholder that has no value fails its checks, so it's never sent as written |
 
 ### Finding the browser
 
@@ -77,6 +77,30 @@ Then, with the card in **Ready to apply**:
    A number that "comes only from the advert" is one of the employer's figures in the letter. Check its sentence claims nothing for you.
 2. Read "Used in the letter" at the top of "Reasons to want this job". The reasons are inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
 3. Read both documents and change anything you would never say yourself.
+
+### What a draft may hold
+
+An advert is written by a stranger, and could try to get something harmful into your CV. So a draft's HTML keeps only what a CV needs, both when it is saved and when it is printed:
+
+| Kept | Taken out |
+|---|---|
+| Headings, text, lists, tables, sections and simple drawn icons | Scripts, frames, forms, video, sound and `<meta>` tags |
+| Classes, inline styles, and the images your master CV names | Any style or image that loads from another site, and any `<style>` block your master CV does not have |
+| Links to web pages, email addresses and phone numbers | Links of any other kind, a relative one included |
+| Anything that stands in your own master CV, as you wrote it | Scripts, forms and page changes, even from your master CV |
+
+This applies to your own edits of a draft too. To use something the list leaves out, put it in your master CV first.
+
+A private value such as `[password]` is filled in only when a file that you alone write asks for it, by having `[password]` in it. These count:
+
+- your master CV, in its text or an attribute, not in a comment
+- a file in `writing_guides`, such as a rule that every letter gives `[password]`
+- `candidate`, `elevator_pitch`, `personal_values`, `personal_interests` and `right_to_work` in `config.toml`
+- a line you added to your own copy of `prompts/draft-letter.md` or `prompts/draft-cv.md`
+
+`Evidence.md` and a role's notes do not count, "My notes" included, as text from an advert can reach them. A draft that holds any other name in `secrets_file` fails its check, which names it.
+
+The value is filled in as text only. In a link's address or another attribute it stays `[password]`, and the draft fails its check. The exception is an attribute your master CV has, word for word. If you want `https://you.example/?key=[password]` as a link, write it in your master CV.
 
 ### Changing a draft
 

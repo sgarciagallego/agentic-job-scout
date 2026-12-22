@@ -40,7 +40,7 @@ READ_PROBLEMS = {
     Outcome.BAD_ADDRESS: "The link is not a web link. Give one that starts with https:// or http://.",
     Outcome.NEVER_READ: "The link is to a site rolecrawl never reads, as its terms ban automated reading.",
     Outcome.ROBOTS: "The site's robots.txt turns rolecrawl away, or could not be read, so the page was not read.",
-    Outcome.NOT_PUBLIC: "The link points at a private or local network address, and rolecrawl reads only public ones.",
+    Outcome.NOT_PUBLIC: "The link leads to a private or local network address, so it was not read: rolecrawl reads only public ones.",
     Outcome.NO_ANSWER: "The page gave no answer, or an error. Check the link.",
     Outcome.NO_POSTING: "The page was read, and no advert on it matched the link.",
     Outcome.EMPTY_TEXT: "The text given holds no words. Give the advert's text, with its title on the first line.",

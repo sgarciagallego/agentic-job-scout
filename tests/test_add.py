@@ -489,6 +489,12 @@ class TheCommand(Added):
                 self.assertEqual("--text FILE" in err, outcome != Outcome.BAD_ADDRESS)
         self.assertEqual(set(add.READ_PROBLEMS), set(Outcome) - {Outcome.FOUND})
 
+    def test_a_private_address_says_so_and_that_it_was_not_read(self) -> None:
+        problem = add.READ_PROBLEMS[Outcome.NOT_PUBLIC]
+        self.assertIn("private or local network address", problem)
+        self.assertIn("was not read", problem)
+        self.assertNotIn("robots.txt", problem)
+
     def test_several_addresses_with_one_failing_tries_every_one_then_exits_one(self) -> None:
         self.adverts["https://bad.example/1"] = Advert(Outcome.NO_POSTING)
         code, out, err = self.command("https://bad.example/1", BOARD_URL)

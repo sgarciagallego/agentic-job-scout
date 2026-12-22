@@ -511,6 +511,31 @@ class WhyAFetchFailed(unittest.TestCase):
         with FakeNet(names, pages):
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.NOT_PUBLIC)
 
+    def test_a_private_address_is_named_as_the_reason_when_robots_txt_is_asked_for_first(self) -> None:
+        # Nothing about the site is known yet, as on a first add: the refusal comes from the robots.txt request.
+        names = {"inside.example": ["192.168.1.1"], "mixed.example": [PUBLIC, "10.0.0.1"], "LOCALHOST": ["127.0.0.1"]}
+        for host in ("127.0.0.1", "192.168.1.10:8080", "[::1]", "LOCALHOST", "inside.example", "mixed.example"):
+            with self.subTest(host), FakeNet(names, {f"{host}/x": page("router")}) as net:
+                for _ in range(2):  # the second time from what the first remembered
+                    self.assertEqual(common.fetch(f"http://{host}/x"), common.Fetched(None, common.Refusal.NOT_PUBLIC))
+                    self.assertFalse(common.allowed(f"http://{host}/x"))
+                self.assertEqual(net.connected, [])
+
+    def test_a_public_site_whose_robots_txt_leads_to_a_private_address_is_still_a_robots_refusal(self) -> None:
+        names = {"other.example": [PUBLIC], "inside.example": ["10.0.0.1"]}
+        pages = {
+            "other.example/robots.txt": page("", 302, Location="http://inside.example/robots.txt"),
+            "other.example/x": page("advert"),
+        }
+        with FakeNet(names, pages) as net:
+            self.assertEqual(common.fetch("http://other.example/x").refused, common.Refusal.ROBOTS)
+        self.assertEqual(net.connected, [PUBLIC])  # robots.txt only: neither the page nor the private address
+
+    def test_a_site_whose_robots_txt_gives_no_answer_is_still_a_robots_refusal(self) -> None:
+        with FakeNet({"down.example": []}, {}) as net:
+            self.assertEqual(common.fetch("http://down.example/x").refused, common.Refusal.ROBOTS)
+        self.assertEqual(net.connected, [])
+
     def test_a_redirect_to_a_never_read_site_is_refused(self) -> None:
         names = {"jobs.example": [PUBLIC], "www.linkedin.com": [PUBLIC]}
         pages = {

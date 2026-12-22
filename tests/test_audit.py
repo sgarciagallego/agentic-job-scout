@@ -134,8 +134,11 @@ class FakeGitHub:
         self.comments: dict[int, list[str]] = {}
         self.labels = {"audit"}
 
-    def issue(self, number: int, body: str, state: str = "open", login: str = audit.BOT) -> dict[str, Any]:
-        made = {"number": number, "title": SPEC.title, "body": body, "state": state, "user": {"login": login}}
+    def issue(
+        self, number: int, body: str, state: str = "open", login: str = audit.BOT, title: str = SPEC.title
+    ) -> dict[str, Any]:
+        made = {"number": number, "title": title, "body": body, "state": state, "user": {"login": login}}
+        made["created_at"] = ago(0)
         self.issues.append(made)
         return made
 
@@ -143,7 +146,7 @@ class FakeGitHub:
         self.calls.append(("GET", path, params))
         if path == f"{R}/issues":
             assert params["labels"] == "audit"
-            found = [i for i in self.issues if i["state"] == params["state"]]
+            found = [i for i in self.issues if params["state"] in (i["state"], "all")]
             return copy.deepcopy(sorted(found, key=lambda i: -i["number"]))
         if path.startswith(f"{R}/labels/"):
             if path.rsplit("/", 1)[1] not in self.labels:
@@ -173,7 +176,7 @@ class FakeGitHub:
             return body
         if path == f"{R}/issues":
             number = max((i["number"] for i in self.issues), default=0) + 1
-            made = self.issue(number, body["body"])
+            made = self.issue(number, body["body"], title=body["title"])
             made.update(assignees=body["assignees"], labels=body["labels"])
             return made
         number = int(path.split("/")[-2])
@@ -1357,6 +1360,105 @@ class RatchetsAudit(unittest.TestCase):
         for option, (table, _) in audit.LIMITS.items():
             with self.subTest(option):
                 self.assertIn(option, limits[table])
+
+
+def review(gh: FakeGitHub, day: datetime) -> list[str]:
+    result: list[str] = audit.open_review(audit.Context(REPO, gh, day))
+    return result
+
+
+class QuarterlyReview(unittest.TestCase):
+    """The quarterly review issue in decision 0015, section 7: one per quarter, never edited by the job."""
+
+    def test_the_title_names_the_quarter_for_a_day_in_each(self) -> None:
+        for month, expected in (
+            (1, "2027 Q1"),
+            (3, "2027 Q1"),
+            (4, "2027 Q2"),
+            (7, "2027 Q3"),
+            (10, "2027 Q4"),
+            (12, "2027 Q4"),
+        ):
+            with self.subTest(month):
+                self.assertEqual(audit.quarter(datetime(2027, month, 3, tzinfo=UTC)), expected)
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, 7, 53, tzinfo=UTC))
+        self.assertEqual(gh.issues[0]["title"], "Quarterly review, 2027 Q1")
+        self.assertEqual((gh.issues[0]["labels"], gh.issues[0]["assignees"]), (["audit"], ["owner"]))
+
+    def test_the_first_review_names_no_last_date(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        body = gh.issues[0]["body"]
+        self.assertIn("The last review was opened on none.", body)
+        self.assertNotIn("{last_review}", body)
+        self.assertTrue(body.startswith(audit.marker("quarterly")))
+        self.assertEqual(len(re.findall(r"(?m)^\d+\. \[ \] ", body)), 12)
+
+    def test_a_later_review_names_the_day_the_last_one_opened_and_links_it_while_open(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        gh.issues[0]["created_at"] = "2027-01-03T07:53:10Z"
+        review(gh, datetime(2027, 4, 3, tzinfo=UTC))
+        body = gh.issues[1]["body"]
+        self.assertIn("The last review was opened on 2027-01-03.", body)
+        self.assertIn("The previous review, #1, is still open.", body)
+        gh.issues[1]["state"] = "closed"
+        review(gh, datetime(2027, 7, 3, tzinfo=UTC))
+        self.assertNotIn("is still open", gh.issues[2]["body"])
+
+    def test_no_second_issue_in_the_same_quarter_open_or_closed(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        for state in ("open", "closed"):
+            with self.subTest(state):
+                gh.issues[0]["state"] = state
+                gh.issues[0]["title"] = "Renamed by the owner"
+                self.assertIn("nothing to do", review(gh, datetime(2027, 2, 20, tzinfo=UTC))[0])
+                self.assertEqual(len(gh.issues), 1)
+
+    def test_the_job_never_edits_or_closes_a_review(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        review(gh, datetime(2027, 1, 4, tzinfo=UTC))
+        review(gh, datetime(2027, 4, 3, tzinfo=UTC))
+        self.assertEqual([c[0] for c in gh.writes()], ["POST", "POST"])
+
+    def test_another_audits_issue_or_someone_elses_is_not_a_review(self) -> None:
+        gh = FakeGitHub()
+        gh.issue(1, audit.marker("quarterly") + "\n<!-- quarter: 2027 Q1 -->\n", login="mallory")
+        gh.issue(2, audit.marker("links") + "\n<!-- quarter: 2027 Q1 -->\n")
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        self.assertEqual(len(gh.issues), 3)
+        self.assertIn("opened on none", gh.issues[2]["body"])
+
+    def test_by_hand_without_issue_it_says_what_it_would_open_and_writes_nothing(self) -> None:
+        gh, out = FakeGitHub(), io.StringIO()
+        code = audit.run(audit.parse(["quarterly"]), gh, REPO, NOW, lambda line: print(line, file=out))
+        self.assertEqual((code, gh.writes()), (0, []))
+        self.assertIn("Would POST", out.getvalue())
+        self.assertIn("Would open: Quarterly review, 2026 Q4.", out.getvalue())
+        self.assertNotIn("Opened", out.getvalue())
+
+    def test_the_checklist_is_the_one_in_the_note(self) -> None:
+        body = audit.REVIEW_BODY.read_text(encoding="utf-8")
+        self.assertIn("{last_review}", body)
+        for words in (
+            "golden cases",
+            "--admin",
+            "dnf info ruff",
+            "scripts/sandboxed.sh",
+            "threat model",
+            "Enforced by",
+            "AGENTS.md",
+            "Proposed",
+            "audit issue",
+            "Scorecard",
+            "community profile",
+            "60-day rule",
+        ):
+            with self.subTest(words):
+                self.assertIn(words, body)
 
 
 WORKFLOW = (files.ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")

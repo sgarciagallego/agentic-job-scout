@@ -148,8 +148,9 @@ Some drift needs no commit: a setting changed in GitHub's interface, a workflow 
 | `dependencies` | Mondays at 07:37 | No action a workflow uses is archived. The Claude Code pin is under 30 days behind, and CI tests every supported Python. The alias the review uses gives the model in `REVIEWED_MODELS`. The published images have no fixed critical or high vulnerability, and their provenance verifies |
 | `links` | The 2nd of each month at 07:41 | Every outside link in the written pages, apart from the decisions, answers and has not moved for good. A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. Some sites refuse the audit (401, 403 or 429), fail after three tries or disallow it in robots.txt. The run's log lists them, and they are not reported |
 | `ratchets` | The 2nd of each month at 07:47 | Each of Ruff's five complexity limits fails one lower, so it sits at the worst function. The coverage floor is less than 2 points under the total |
+| `quarterly` | The 3rd of January, April, July and October at 07:53 | Checks nothing itself. It opens "Quarterly review, `<year>` Q`<n>`", assigned to the owner, with the checklist in `.github/audit/quarterly-review.md`. It opens one issue a quarter, and never edits or closes it |
 
-Decision 0015 plans one more: a quarterly review. Each adds a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
+Each audit is a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
 
 ### Where findings go
 
@@ -191,13 +192,14 @@ GITHUB_TOKEN=$(gh auth token) python3 scripts/audit.py repository --admin   # th
 python3 scripts/audit.py dependencies                         # everything but Trivy's scan, which runs in the workflow
 python3 scripts/audit.py links                                # every outside link and quotation, a few minutes
 python3 scripts/audit.py ratchets                             # needs Ruff and coverage installed
+python3 scripts/audit.py quarterly                            # what the quarter's review issue would say
 ```
 
 It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. By hand, the dependencies audit skips the image scan, and the provenance when `gh` is missing. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting.
 
 ## The repository's settings
 
-The repository audit checks these. The job's token cannot read some of them, so the owner checks those by hand with `--admin`. Decision 0015 plans a quarterly review that does it.
+The repository audit checks these. The job's token cannot read some of them, so the owner checks those by hand with `--admin`, in each quarterly review.
 
 | Setting | Why | Checked |
 |---|---|---|

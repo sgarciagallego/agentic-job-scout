@@ -324,6 +324,7 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | A warning when the key file can be read by other users | Yes | Yes | No: Windows keeps no such permission |
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
+| How it is tested | In CI on every change, and in daily use | In CI on every change | In CI on every change |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 
 ## Files

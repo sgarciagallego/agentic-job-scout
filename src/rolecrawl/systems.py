@@ -87,6 +87,13 @@ DIFFERENCES = (
         "Stops the command, unless long paths are on",
     ),
     Difference(
+        "tested",
+        "How it is tested",
+        "In CI on every change, and in daily use",
+        "In CI on every change",
+        "In CI on every change",
+    ),
+    Difference(
         "colour",
         "Colour and bold text",
         "At a terminal",

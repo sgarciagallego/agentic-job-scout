@@ -130,6 +130,8 @@ Open an issue with the **Bug report** form. Give what you ran, what you expected
 
 Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
 
+CI runs the tests on macOS and Windows too ([decision 0012](docs/development/decisions/0012-linux-macos-and-windows.md)). So a test builds paths with `Path`, compares `Path` objects, and names `encoding="utf-8"` on every read and write. Mark a test that can only work on Linux and macOS with `posix_only("why")` from `tests/support.py`, and one for Windows alone with `windows_only("why")`. A test that waits for a later pull request of that decision gets `until_piece("K", "why", "win32")`. That pull request removes the mark.
+
 ### Docs
 
 Update the docs in the same change, as [What every change owes](docs/development/documentation.md#what-every-change-owes) says. Give a reference entry for every new command, option, setting, status, role property, file location and error message, and a how-to for every new task. Leave [CHANGELOG.md](CHANGELOG.md) alone: it's written from commit messages when a release is made.

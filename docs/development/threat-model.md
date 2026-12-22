@@ -222,7 +222,7 @@ A run and the watcher are separate processes. Several files are read, changed an
 
 ## Gaps in today's code
 
-Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-by-hand.md) fixes it, named by its letter there. Mitigated names the function that now does it. Proposed means [decision 0010](decisions/0010-remaining-threats.md) sets out the options for the owner.
+Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-by-hand.md) fixes it, named by its letter there. Mitigated names the function that now does it. Proposed means [decision 0010](decisions/0010-remaining-threats.md) sets out the options for the maintainer.
 
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|

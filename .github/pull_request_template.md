@@ -6,7 +6,7 @@ Tier: <!-- Ship, Show or Ask, from docs/development/workflow.md. CI works it out
 
 Closes #<!-- the Planned change issue, for Show and Ask. Keep the keyword (Closes, Fixes or Resolves) and the number: CI checks for them. -->
 
-Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its Status set to Accepted. Either add it in this pull request, or link one the owner already accepted on main. -->
+Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its Status set to Accepted. Either add it in this pull request, or link one the maintainer already accepted on main. -->
 
 ## Docs
 

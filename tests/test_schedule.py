@@ -21,7 +21,7 @@ from unittest import mock
 
 from rolecrawl import common, schedule
 
-from .support import CFG, SystemTools, scheduling_on
+from .support import CFG, SystemTools, posix_only, scheduling_on
 
 
 class WithoutSystemd(unittest.TestCase):
@@ -58,6 +58,7 @@ class WithoutSystemd(unittest.TestCase):
 class KeyFileInTheUnits(unittest.TestCase):
     """The units load the same key file every command reads, wherever it is (decision 0012, section 4)."""
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_the_units_load_the_key_file_from_your_own_folder(self) -> None:
         moved = Path.home() / "elsewhere" / "rolecrawl"
         with mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(moved)}):
@@ -68,6 +69,7 @@ class KeyFileInTheUnits(unittest.TestCase):
                 self.assertIn("EnvironmentFile=-%h/elsewhere/rolecrawl/env\n", out)
                 self.assertNotIn(schedule.DEFAULT_ENV, out)
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_a_unit_written_with_the_old_fixed_key_file_is_not_taken_for_an_edit(self) -> None:
         name = "rolecrawl.service"
         shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
@@ -130,6 +132,7 @@ class EveryLineIsKept(unittest.TestCase):
         self.assertNotIn("StandardOutput=", shipped)  # the default: both streams go to the journal
         self.assertNotIn("StandardError=", shipped)
 
+    @posix_only("cron lines are written with POSIX paths")
     def test_the_cron_line_sends_both_streams_to_pipeline_log(self) -> None:
         for line in schedule.cron_line(CFG, "python3"):
             if " run " in f"{line} ":

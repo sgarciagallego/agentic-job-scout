@@ -66,6 +66,13 @@ DIFFERENCES = (
         "Between folders, as `/` is",
     ),
     Difference(
+        "other_users_home",
+        "`~name` in `tracker_csv_file`, for another user's folder",
+        "That user's folder",
+        "That user's folder",
+        "Refused, since Windows only guesses where it is",
+    ),
+    Difference(
         "key_file",
         "A warning when the key file can be read by other users",
         "Yes",
@@ -106,6 +113,34 @@ DIFFERENCES = (
         "Started again after 30 seconds, if it stopped with an error; with cron, left stopped",
         "Started again after 30 seconds, however it stopped",
         "Started again every minute, up to 255 times, if Task Scheduler counts it as failed",
+    ),
+    Difference(
+        "browser",
+        "Where the browser that prints PDFs is looked for",
+        "`CHROME_PATH`, then `PATH`, then Playwright's copy",
+        "`CHROME_PATH`, then `PATH`, then Chrome, Chromium or Edge in `/Applications`, then Playwright's copy",
+        "`CHROME_PATH`, then Chrome, Chromium or Edge where their installers put them, then Playwright's copy",
+    ),
+    Difference(
+        "pdf_text",
+        "The text `check` reads from a PDF",
+        "`pdftotext` (`poppler-utils`), else the HTML",
+        "`pdftotext` (`brew install poppler`), else the HTML",
+        "`pdftotext` (poppler from conda-forge or Scoop), else the HTML",
+    ),
+    Difference(
+        "tested",
+        "How it is tested",
+        "In CI on every change, and in daily use",
+        "In CI on every change",
+        "In CI on every change",
+    ),
+    Difference(
+        "claude_code",
+        "How Claude Code (`claude`) is found",
+        "On `PATH`, and in the newest Node that nvm installed",
+        "On `PATH`, and in the newest Node that nvm installed",
+        "`claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe`",
     ),
     Difference(
         "colour",

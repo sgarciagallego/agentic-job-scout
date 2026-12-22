@@ -6,7 +6,9 @@ Each command is a module's main(), run with the rest of the arguments, so
 
 from __future__ import annotations
 
+import codecs
 import importlib
+import io
 import os
 import sys
 from pathlib import Path
@@ -80,6 +82,7 @@ def usage() -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
+    replace_unshowable()
     args = sys.argv[1:] if argv is None else argv
     if "--no-color" in args:  # anywhere on the line; as NO_COLOR, so argparse's own help honours it too
         args = [a for a in args if a != "--no-color"]
@@ -124,6 +127,20 @@ def main(argv: list[str] | None = None) -> None:
             f"The details are in {ui.short(report)}: please report it, with that file, at {ISSUES}"
         )
         raise SystemExit(1) from None
+
+
+def replace_unshowable() -> None:
+    """Show a ? for a character stdout or stderr cannot encode, such as "é" in a Windows code page, instead of stopping."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and not utf_8(stream.encoding):
+            stream.reconfigure(errors="replace")
+
+
+def utf_8(encoding: str) -> bool:
+    try:
+        return codecs.lookup(encoding).name == "utf-8"
+    except LookupError:
+        return False
 
 
 def asks_for_help(rest: list[str]) -> bool:

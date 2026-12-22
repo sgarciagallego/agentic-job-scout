@@ -12,6 +12,8 @@ from unittest import mock
 
 from rolecrawl import files
 
+from .support import windows_only
+
 
 class TerminalOutput(unittest.TestCase):
     """Styling follows clig.dev, NO_COLOR and FORCE_COLOR: plain text wherever a person isn't watching."""
@@ -89,7 +91,7 @@ class TerminalOutput(unittest.TestCase):
     def test_paths_under_home_are_shown_with_a_tilde(self) -> None:
         from rolecrawl import ui
 
-        self.assertEqual(ui.short(Path.home() / "Career" / "Evidence.md"), "~/Career/Evidence.md")
+        self.assertEqual(ui.short(Path.home() / "Career" / "Evidence.md"), str(Path("~", "Career", "Evidence.md")))
         self.assertEqual(ui.short("/etc/hosts"), "/etc/hosts")
 
     def test_commands_name_the_clone_launcher_and_the_installed_command_apart(self) -> None:
@@ -209,6 +211,20 @@ class Streams(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertIn("broken", out)
         self.assertTrue(out.endswith("/a/path\n"))
+
+    def test_an_item_of_a_result_read_by_a_program_is_never_split_across_lines(self) -> None:
+        from rolecrawl import ui
+
+        path = "/" + "/".join(["a folder with spaces"] * 8) + "/Job search tracker.base"
+
+        def show() -> None:
+            with ui.result():
+                ui.item(f"{path}  replaced")
+            ui.item(f"{path}  replaced")  # a message, for a person: wrapped to the width
+
+        out, err = self.capture(show, NO_COLOR="1")
+        self.assertEqual(out, f"  - {path}  replaced\n")
+        self.assertGreater(len(err.splitlines()), 1)
 
     def test_quiet_keeps_warnings_errors_and_results_only(self) -> None:
         from rolecrawl import ui
@@ -504,6 +520,8 @@ class HelpOnly(unittest.TestCase):
                     "XDG_STATE_HOME": str(Path(home) / "state"),
                     "XDG_CACHE_HOME": str(Path(home) / "cache"),
                 }
+                if sys.platform == "win32":  # Windows finds the home folder here, and a child needs SYSTEMROOT
+                    env |= {"USERPROFILE": home, "SYSTEMROOT": os.environ["SYSTEMROOT"]}
                 r = subprocess.run(
                     [sys.executable, str(files.ROOT / "rolecrawl"), name, "--help"],
                     capture_output=True,
@@ -729,7 +747,10 @@ class OnEverySystem(unittest.TestCase):
         from rolecrawl import ui
 
         marked = "\001\033[1m\002Go on?\001\033[0m\002"
-        with mock.patch("sys.stderr", self.Console()):  # where a message goes, and so what paint styles for
+        with (
+            mock.patch("sys.stderr", self.Console()),  # where a message goes, and so what paint styles for
+            mock.patch.object(ui, "_console_takes_codes", return_value=True),  # a Windows console that takes codes
+        ):
             with mock.patch.object(ui, "readline", mock.Mock(backend="readline")):  # GNU readline, as on Linux
                 self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
             libedit = mock.Mock(backend="editline")  # macOS's Python: section 13 of note 0012 leaves it unproven
@@ -743,8 +764,9 @@ class OnEverySystem(unittest.TestCase):
 
         from rolecrawl import cli
 
-        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
-        err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="backslashreplace")  # as Python opens stderr
+        # newline="\n": the line endings are another matter, and Windows' own would be \r\n
+        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+        err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="backslashreplace", newline="\n")
 
         def command(*_: object) -> None:
             print("Zoë → Łódź")
@@ -789,3 +811,20 @@ class OnEverySystem(unittest.TestCase):
         with mock.patch("sys.stdout", out), mock.patch.object(cli, "run"):
             cli.main(["run"])
         self.assertEqual(out.errors, "strict")
+
+
+class RealWindowsConsole(unittest.TestCase):
+    """The console calls against the real kernel32, on the Windows runners (decision 0012, section 11)."""
+
+    @windows_only("kernel32 is Windows' own")
+    def test_the_real_console_is_switched_only_when_windows_says_it_is_a_console(self) -> None:
+        import ctypes
+
+        from rolecrawl import ui
+
+        kernel32 = getattr(ctypes, "windll").kernel32  # noqa: B009, windll exists only on Windows (mypy on Linux)
+        for handle in (-11, -12):  # stdout and stderr: pipes in CI, which are no console, so False there
+            with self.subTest(handle=handle):
+                mode = ctypes.c_uint32()
+                console = bool(kernel32.GetConsoleMode(kernel32.GetStdHandle(handle), ctypes.byref(mode)))
+                self.assertIs(ui._virtual_terminal(handle), console)

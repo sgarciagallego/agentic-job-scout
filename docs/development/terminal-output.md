@@ -20,7 +20,7 @@ Read this before changing what a command prints or asks. Everything a person rea
 
 These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
 
-- **Colour only for a person.** Styling is on when the stream is a terminal, and off when it's piped or redirected, or `TERM=dumb`. Setting [`NO_COLOR`](https://no-color.org/) to any value, or `--no-color`, turns colour off but keeps bold and dim. Setting [`FORCE_COLOR`](https://force-color.org/) turns styling on when output is not a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
+- **Colour only for a person.** Styling is on when the stream is a terminal, and off when it's piped or redirected, or `TERM=dumb`. On Windows the console must also accept escape codes, which `ui` turns on first; one that refuses gets plain text unless `FORCE_COLOR` is set. Setting [`NO_COLOR`](https://no-color.org/) to any value, or `--no-color`, turns colour off but keeps bold and dim. Setting [`FORCE_COLOR`](https://force-color.org/) turns styling on when output is not a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
 - **Never colour alone.** Every status has its own symbol, and a terminal that cannot show a symbol gets a word (`ok`, `x`).
 - **Say what changed.** When a command writes a file, it says which one, by its short path.
 - **Brief on success.** One line per thing done; detail only when something needs fixing.

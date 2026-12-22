@@ -17,18 +17,21 @@ never overwrites an Evidence.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from . import (
+    answers,
     calibrate,
     common,
     files,
@@ -63,7 +66,8 @@ SEARCH_HINT = "What job feeds and search sites search for, in plain words. " + C
 # says how to install one reads it from here, through hint().
 HINTS: dict[str, dict[str, str]] = {
     "linux": {
-        "browser": "sudo dnf install chromium, or sudo apt install chromium",
+        "browser": "sudo dnf install chromium, or sudo apt install chromium; on Ubuntu, Google Chrome from "
+        "https://www.google.com/chrome/",
         "poppler": "sudo dnf install poppler-utils, or sudo apt install poppler-utils",
         "node": "sudo dnf install nodejs, or sudo apt install nodejs",
         "git": "sudo dnf install git, or sudo apt install git",
@@ -93,7 +97,76 @@ def ask(question: str, default: str, use_defaults: bool, note: str = "", hint: s
     and `hint` (examples, rules) on a dim line above the question, so the question itself stays short."""
     if use_defaults:
         return default
-    return ui.ask(question, default, note, hint)
+    if question in ASKED:  # asked again: the answer before was refused, so it is no default
+        KEPT.pop(question, None)
+    ASKED.add(question)
+    answer = ui.ask(question, KEPT.get(question, default), note, hint)
+    KEPT[question] = answer
+    return answer
+
+
+# The answers typed so far, by question, and the questions asked in this setup. Stopped halfway, setup saves the
+# answers in STOPPED_FILE, and offers each as its question's default the next time.
+KEPT: dict[str, str] = {}
+ASKED: set[str] = set()
+STOPPED_FILE = "init_answers.json"
+
+
+@contextlib.contextmanager
+def keeping_answers(d: bool) -> Iterator[None]:
+    """Keep the answers when the questions are stopped halfway, and offer them the next time.
+
+    config.toml is not written until every question is answered: a file with half the settings would be taken for a
+    finished one. Once it is written, the saved answers go.
+    """
+    KEPT.clear()
+    ASKED.clear()
+    if not d and (before := stopped_answers()):
+        KEPT.update(before)
+        ui.hint("Your answers from the setup you stopped are the defaults below: press Enter to keep each.")
+    try:
+        yield
+    except (KeyboardInterrupt, EOFError):
+        if ASKED:
+            keep_answers()
+        raise
+    common.saved(STOPPED_FILE).unlink(missing_ok=True)
+
+
+def stopped_answers() -> dict[str, str]:
+    """The answers a stopped setup saved, or none when there are none or the file is damaged."""
+    try:
+        saved = common.load_state(STOPPED_FILE, {})
+    except (OSError, ValueError):
+        return {}
+    return {str(q): str(a) for q, a in saved.items() if a} if isinstance(saved, dict) else {}
+
+
+def keep_answers() -> None:
+    """Save the answers so far, and say that nothing else was written."""
+    print(file=sys.stderr)
+    try:
+        common.save_state("init_answers.json", KEPT)  # STOPPED_FILE, as a literal for the test of shared files
+    except OSError as e:
+        ui.warn(f"Your answers could not be kept ({e.strerror}), and no settings were written")
+        return
+    ui.say(f"No settings were written. Your answers are kept: run {files.program()} init again to carry on.")
+
+
+def ask_until_read[T](
+    question: str, default: str, use_defaults: bool, read: Callable[[str], T], note: str = "", hint: str = ""
+) -> T:
+    """What `read` makes of your answer. One it refuses is asked again, after the reason it gives.
+
+    A default it refuses, taken with --defaults, stops setup: nobody is there to ask.
+    """
+    while True:
+        try:
+            return read(ask(question, default, use_defaults, note, hint))
+        except ValueError as e:
+            if use_defaults:
+                sys.exit(str(e))
+            ui.warn(str(e))
 
 
 def ask_until_answered(question: str, default: str, hint: str) -> str:
@@ -101,11 +174,6 @@ def ask_until_answered(question: str, default: str, hint: str) -> str:
     while not (answer := ask(question, default, False, hint=hint).strip(" ,")):
         ui.warn("This one needs an answer.")
     return answer
-
-
-def ask_list(question: str, default: str, use_defaults: bool, hint: str = "") -> list[str]:
-    """A comma-separated answer as a list: 'a, b ,c' gives ['a', 'b', 'c']."""
-    return [x.strip() for x in ask(question, default, use_defaults, hint=hint).split(",") if x.strip()]
 
 
 def yes(question: str, use_defaults: bool, default: bool = False) -> bool:
@@ -215,31 +283,29 @@ def days_answer(answer: str) -> str | list[str]:
     return [d.strip()[:3].title() for d in answer.split(",") if d.strip()]
 
 
-def build_config(example: dict[str, Any], answers: dict[str, str], own: dict[str, Any] | None = None) -> dict[str, Any]:
+def build_config(example: dict[str, Any], given: dict[str, str], own: dict[str, Any] | None = None) -> dict[str, Any]:
     """config.example.toml with the answers filled in, and the answers in your own words."""
     c = dict(example) | (own or {})
-    # Only "/": without its "\", C:\ would become C:, which Windows reads as a relative path.
-    career = answers["career_dir"].rstrip("/")
-    titles = [t.strip() for t in answers["titles"].split(",") if t.strip()]
+    titles = [t.strip() for t in given["titles"].split(",") if t.strip()]
     c.update(
-        applicant_name=answers["name"],
-        first_name=answers["name"].split()[0],
-        candidate=answers["candidate"],
-        field=answers["field"],
-        country=answers["country"],
-        currency=answers["currency"],
-        salary_floor=int(answers["floor"]),
+        applicant_name=given["name"],
+        first_name=given["name"].split()[0],
+        candidate=given["candidate"],
+        field=given["field"],
+        country=given["country"],
+        currency=given["currency"],
+        salary_floor=int(given["floor"]),
         job_titles=titles,
-        search_terms=titles,
-        strengths=[s.strip() for s in answers["strengths"].split(",") if s.strip()],
-        evidence_file=f"{career}/Evidence.md",
-        master_cv=answers["master_cv"],
-        documents_dir=answers["documents_dir"],
-        vault=answers["notes_dir"],
-        tracker_folder=answers["tracker_folder"],
-        run_days=days_answer(answers["days"]),
-        run_times=[t.strip() for t in answers["times"].split(",") if t.strip()],
-        claude_backend=answers["backend"],
+        search_terms=searches(titles) or titles,
+        strengths=[s.strip() for s in given["strengths"].split(",") if s.strip()],
+        evidence_file=given["evidence_file"],
+        master_cv=given["master_cv"],
+        documents_dir=given["documents_dir"],
+        vault=given["notes_dir"],
+        tracker_folder=given["tracker_folder"],
+        run_days=days_answer(given["days"]),
+        run_times=[t.strip() for t in given["times"].split(",") if t.strip()],
+        claude_backend=given["backend"],
     )
     return c
 
@@ -265,18 +331,16 @@ OWN_WORDS = [
 
 def calls_a_day(d: bool) -> int:
     """max_calls_per_day: the right number depends on your Claude plan and your other use of it, so it is asked."""
-    answer = ask(
+    return ask_until_read(
         "How many calls to Claude a day, at most?",
         str(settings.SETTINGS["max_calls_per_day"].default),
         d,
+        answers.calls,
         hint=(
             "A brake on a fault or a flood of cards, on either way of reaching Claude. A full run makes about "
             "110 calls and a draft up to 14. 0 means no limit."
         ),
-    ).replace(",", "")
-    if not answer.isdigit():
-        sys.exit("The number of calls a day must be a whole number, such as 400, or 0 for no limit.")
-    return int(answer)
+    )
 
 
 def in_your_own_words(d: bool, only: set[str] | None = None) -> dict[str, Any]:
@@ -296,6 +360,11 @@ def in_your_own_words(d: bool, only: set[str] | None = None) -> dict[str, Any]:
     return out
 
 
+NEAR = (
+    "Only adverts that name one of these pass, so add nearby towns, and every name a city goes by, such as Munich, "
+    f"München. {COMMAS}"
+)
+OFFICE_DAYS = "A number from 1 to 5. A hybrid advert that asks for more is dropped."
 WORK_SETUPS = ("remote", "hybrid", "on-site")
 KINDS = settings.SETTINGS["employment_types"].choices
 # Other words for an option, one word each, as an answer is read word by word.
@@ -315,7 +384,10 @@ def picked(answer: str, options: tuple[str, ...]) -> list[str]:
 def employment_types(d: bool) -> list[str]:
     """Ask which kinds of employment you'd take, until the answer names a kind of contract."""
     question = "Which kinds of employment would you take?"
-    hint = "1 permanent    2 fixed-term    3 contract    4 part-time    5 internship    Pick one or more, such as 1, 3."
+    hint = (
+        "1 permanent    2 fixed-term    3 contract    4 part-time    5 internship    Pick one or more, such as 1, 3. "
+    )
+    hint += "Contract is freelance or by the day. Fixed-term is an employee until an end date, whatever it is called."
     while (kinds := picked(ask(question, "1", d, hint=hint), KINDS)) in ([], ["part-time"]):
         if kinds:
             ui.warn("Part-time says the hours. Pick the kind of contract too, such as 1, 4.")
@@ -338,12 +410,10 @@ def where_you_work(d: bool, only: set[str] | None = None, setup: list[str] | Non
         out["work_setup"] = setup
     if {"hybrid", "on-site"} & set(setup) and (only is None or {"commutable", "work_setup"} & only):
         home = out.get("home", "")
-        while not (near := ask_list("Which places could you get to for office days?", home, d, COMMAS)):
-            ui.warn("Hybrid and on-site roles need at least one place.")
-        out["commutable"] = near
+        out["commutable"] = ask_until_read("Which places could you get to for office days?", home, d, _near, hint=NEAR)
     if "hybrid" in setup and (only is None or {"office_days_max", "work_setup"} & only):
         while (
-            days := ask("At most, how many office days a week for a hybrid role?", "2", d, hint="A number from 1 to 5.")
+            days := ask("At most, how many office days a week for a hybrid role?", "2", d, hint=OFFICE_DAYS)
         ) not in tuple("12345"):
             ui.warn("A number from 1 to 5.")
         out["office_days_max"] = int(days)
@@ -380,6 +450,20 @@ def offer_overlaps(raw: dict[str, Any], d: bool) -> dict[str, Any]:
 
 def _words(answer: str) -> list[str]:
     return [x.strip() for x in answer.split(",") if x.strip()]
+
+
+def _near(answer: str) -> list[str]:
+    """The places for office days; at least one, as hybrid and on-site roles need it."""
+    if not (near := _words(answer)):
+        raise ValueError("Hybrid and on-site roles need at least one place.")
+    checked: list[str] = answers.setting("commutable", near)
+    return checked
+
+
+def searches(titles: list[str]) -> list[str]:
+    """What job sites are asked for, from the job titles: without a *, which a site would search for, and "a or b" as two."""
+    plain = [part.replace("*", "") for title in titles for part in re.split(r"\s+or\s+", title, flags=re.I)]
+    return settings.plain_titles(plain)
 
 
 def _claims(answer: str) -> list[dict[str, Any]]:
@@ -446,7 +530,7 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "employment",
         "Roles to leave out",
         "Is there anything else about employment terms?",
-        "Optional, in words, such as at least 30 hours a week.",
+        "Optional, in words, such as at least 30 hours a week or a lowest day rate.",
         str.strip,
     ),
     (
@@ -469,14 +553,14 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "Your CV and letters",
         "Which language and spelling should your letters use?",
         "Such as en-GB or en-US.",
-        str.strip,
+        answers.locale,
     ),
     (
         "writing_guides",
         "Your CV and letters",
         "Which files say how you write?",
         "A voice profile, samples of your writing or your own rules, as paths. Every draft follows them.",
-        _words,
+        answers.existing_files,
     ),
     (
         "watchlist",
@@ -500,45 +584,76 @@ def your_rules(d: bool, start: dict[str, Any], only: set[str] | None = None) -> 
             heading = group
             ui.heading(group)
         current = start.get(setting, settings.SETTINGS[setting].default)
+
+        def checked(answer: str, name: str = setting, read: Callable[[str], Any] = read) -> Any:
+            return answers.setting(name, read(answer))
+
         if setting in ADDED:
-            out[setting] = list(current) + read(ask(question, "", d, "optional", f"{hint} {COMMAS}"))
+            out[setting] = list(current) + ask_until_read(question, "", d, checked, "optional", f"{hint} {COMMAS}")
         elif isinstance(current, list):
-            out[setting] = read(ask(question, ", ".join(current), d, hint=f"{hint} {COMMAS}"))
+            out[setting] = ask_until_read(question, ", ".join(current), d, checked, hint=f"{hint} {COMMAS}")
         else:
-            out[setting] = read(ask(question, str(current), d, hint=hint))
+            out[setting] = ask_until_read(question, str(current), d, checked, hint=hint)
     return out
+
+
+def article(words: str) -> str:
+    """The "a" or "an" that goes before these words, by their first letter: right for "iOS developer" and "UX designer"."""
+    return "an" if words[:1].lower() in "aeio" else "a"
+
+
+def _documents(answer: str) -> str:
+    """documents_dir from an answer: empty for none."""
+    return "" if answer.strip().lower() in ("", "none") else answers.folder(answer)
 
 
 def new_config(d: bool) -> dict[str, Any]:
     """Ask the setup questions and return the new config."""
     ui.heading("About you")
     name = ask("What's your full name?", "Alex Example", d, hint="As it appears on your CV.")
-    country = places.find_country(
-        ask("Which country do you live in?", "United Kingdom", d, hint=f"One of: {', '.join(places.COUNTRIES)}.")
+    country = ask_until_read(
+        "Which country do you live in?",
+        "United Kingdom",
+        d,
+        answers.country,
+        hint=f"One of: {', '.join(places.COUNTRIES)}.",
     )
-    if not country:
-        sys.exit("There's no entry for that country yet: add it to data/places.toml (see docs/customising.md).")
     home = places.COUNTRIES[country]
-    currency = ask(
-        "Which currency should pay be shown in?", home["currency"], d, hint=f"One of: {', '.join(places.CURRENCIES)}."
-    ).upper()
-    if currency not in places.CURRENCIES:
-        sys.exit(f"Use one of {', '.join(places.CURRENCIES)}.")
-    floor = ask(
-        f"What's the lowest yearly salary you'd take, in {currency}?", "0", d, hint="A whole number; 0 means no limit."
-    ).replace(",", "")
-    if not floor.isdigit():
-        sys.exit("The salary must be a whole number, such as 60000.")
+    currency = ask_until_read(
+        "Which currency should pay be shown in?",
+        home["currency"],
+        d,
+        answers.currency,
+        hint=f"One of: {', '.join(places.CURRENCIES)}.",
+    )
+    floor = ask_until_read(
+        f"What's the lowest yearly salary you'd take, in {currency}?",
+        "0",
+        d,
+        lambda answer: answers.salary(answer, currency),
+        hint=f"One figure, such as {'3.5 lakh' if currency == 'INR' else '60000 or 60k'}; 0 means no limit.",
+    )
+    if floor:
+        ui.say(f"{country}, and at least {floor:,} {currency} a year.", indent="  ")
 
     ui.heading("What you're looking for")
-    titles = ask("Which job titles are you looking for?", "software engineer, software developer", d, hint=COMMAS)
+    titles = ask_until_read(
+        "Which job titles are you looking for?",
+        "software engineer, software developer",
+        d,
+        answers.titles,
+        hint=(
+            "An advert's title must hold one of these, its words together and in this order. Short ones find more: "
+            f"mobile finds Mobile App Developer. {COMMAS}"
+        ),
+    )
     field = ask("What's your field?", "software engineering", d, hint="In a few words.")
     # No default to press Enter on: it would be saved as your strength. With --defaults, the titles stand in.
     strengths = titles if d else ask_until_answered("What are you best at?", "", STRENGTHS_HINT)
     first_title = titles.split(",")[0].strip()
     candidate = ask(
         "How would you sum yourself up in one line?",
-        f"a {first_title} in {country}",
+        f"{article(first_title)} {first_title} in {country}",
         d,
         hint="Claude reads this alongside every advert.",
     )
@@ -548,34 +663,57 @@ def new_config(d: bool) -> dict[str, Any]:
     own |= your_rules(d, example | {"locale": home["locale"]})
 
     ui.heading("Where things go")
-    notes = ask("Where should the tracker's notes go?", "~/Notes", d, hint="An Obsidian vault, or any folder.")
-    tracker = ask("Which folder inside it should the tracker use?", "Job search", d)
-    career = ask(
-        "Where should your Evidence.md go?",
-        "~/Career",
+    server = schedule.in_image()  # the image's own folders, which compose.yaml mounts
+    notes = ask_until_read(
+        "Where should the tracker's notes go?",
+        "/vault" if server else "~/Notes",
         d,
-        hint="Evidence.md lists your skills with proof; Claude judges every advert against it.",
+        answers.folder,
+        hint="An Obsidian vault, or any folder.",
     )
-    master = ask(
-        "Where's your master CV, as an HTML file?",
-        f"{career.rstrip('/')}/Master CV.html",
+    tracker = ask("Which folder inside it should the tracker use?", "Job search", d)
+    evidence = ask_until_read(
+        "Where should your Evidence.md go?",
+        "/profile" if server else "~/Career",
         d,
+        answers.evidence,
+        hint="A folder. Evidence.md lists your skills with proof; Claude judges every advert against it.",
+    )
+    master = ask_until_read(
+        "Where's your master CV, as an HTML file?",
+        f"{evidence[: max(evidence.rfind('/'), evidence.rfind(chr(92)))]}/Master CV.html",
+        d,
+        answers.master_cv,
         hint="Tailored CVs are chosen from it. If there's no file there, a template is put there for you to fill in.",
     )
-    documents = ask(
+    documents = ask_until_read(
         "Where should drafted CVs and cover letters go?",
         "none",
         d,
+        _documents,
         hint="none keeps them in each role's folder with its notes, so they sync with your vault. Or a folder.",
     )
 
     ui.heading("When it runs")
-    days = ask("Which days should it run?", "daily", d, hint="daily, weekdays, or days such as Mon, Thu.")
-    times = ask("At what times?", "07:00", d, hint="24-hour, such as 07:00. " + COMMAS)
-    backend = ask(
+    days = ask_until_read(
+        "Which days should it run?",
+        "daily",
+        d,
+        lambda answer: answers.setting("run_days", days_answer(answer)) and answer,
+        hint="daily, weekdays, or days such as Mon, Thu.",
+    )
+    times = ask_until_read(
+        "At what times?",
+        "07:00",
+        d,
+        lambda answer: answers.setting("run_times", _words(answer)) and answer,
+        hint="24-hour, such as 07:00. " + COMMAS,
+    )
+    backend = ask_until_read(
         "How should it reach Claude?",
         "claude-code",
         d,
+        answers.backend,
         hint="claude-code uses your Claude Code login; api uses an API key.",
     )
     own["max_calls_per_day"] = calls_a_day(d)
@@ -587,16 +725,16 @@ def new_config(d: bool) -> dict[str, Any]:
             "country": country,
             # Empty means "the country's own", so changing country later changes the currency with it.
             "currency": "" if currency == home["currency"] else currency,
-            "floor": floor,
+            "floor": str(floor),
             "titles": titles,
             "field": field,
             "strengths": strengths,
             "candidate": candidate,
             "notes_dir": notes,
             "tracker_folder": tracker,
-            "career_dir": career,
+            "evidence_file": evidence,
             "master_cv": master,
-            "documents_dir": "" if documents.lower() == "none" else documents,
+            "documents_dir": documents,
             "days": days,
             "times": times,
             "backend": backend,
@@ -615,7 +753,9 @@ def backup(path: Path) -> None:
 
 def save(path: Path, cfg: dict[str, Any]) -> None:
     """Write the whole config.toml, a comment above every setting."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    files.make_dir(path.parent)
+    if not path.exists():  # a new one is readable only by you; one that is there keeps the rights you gave it
+        path.touch(mode=0o600)
     files.write_text(path, settings.to_toml(cfg, SCHEMA))
 
 
@@ -704,7 +844,14 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
         if master:
             # Kept unless you type a new path: the file may only be missing for now (a drive not mounted, a sync).
             ui.warn(f"There's no master CV at {ui.short(master)} right now.")
-        answer = ask("Where's your master CV?", current, d, "optional", "The full CV that tailored ones start from.")
+        answer = ask_until_read(
+            "Where's your master CV?",
+            current,
+            d,
+            lambda given: given if given in ("", current) else answers.master_cv(given),
+            "optional",
+            "The full CV that tailored ones start from, as an HTML file.",
+        )
         if answer != current:
             changes["master_cv"] = answer
     missing = {"home", "work_setup", "employment_types"} - set(raw)
@@ -720,10 +867,13 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
     if "max_calls_per_day" not in raw:
         changes["max_calls_per_day"] = calls_a_day(d)
     if "documents_dir" not in raw:
-        answer = ask(
-            "Where should tailored CVs and cover letters go?", "none", d, hint="One folder per role. Type none to skip."
+        changes["documents_dir"] = ask_until_read(
+            "Where should tailored CVs and cover letters go?",
+            "none",
+            d,
+            _documents,
+            hint="One folder per role. Type none to skip.",
         )
-        changes["documents_dir"] = "" if answer.lower() == "none" else answer
     return raw | changes, changes, whole
 
 
@@ -768,7 +918,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         ui.heading("Your settings need fixing")
         for problem in problems:
             ui.fail(problem)
-        ui.hint("Every setting is described in docs/configuration.md.")
+        ui.hint(f"Every setting is described in {ui.page('configuration.md')}.")
         if (legacy or changes or whole) and yes("Save your answers so far anyway?", d, default=True):
             write(path, raw, changes, legacy or whole)
         sys.exit(1)
@@ -958,7 +1108,8 @@ def main() -> None:
     if not d:
         ui.hint("Press Enter to take the default in brackets, and Ctrl+C to stop at any time.")
     move_renamed_folders(d or args.force)  # first: your config.toml may be in one of them
-    raw, existed = settings_file(d)
+    with keeping_answers(d):
+        raw, existed = settings_file(d)
     cfg = settings.load(raw)
     move_saved_files(d or args.force)
     carried_on = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
@@ -1075,6 +1226,13 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
     """Copy the Evidence.md and master CV templates where your settings name them, never over a file there."""
     master = cfg.get("master_cv_path")
     problems = []
+    if master and Path(master).suffix.lower() not in answers.HTML:  # never a template under a name it does not have
+        ui.fail(ui.short(Path(master)), "is not an HTML file, which drafting needs: correct master_cv in config.toml")
+        problems.append("the master CV")
+        master = None
+    if (evidence := Path(cfg["evidence_file"])).is_dir():
+        ui.fail(ui.short(evidence), "is a folder, not Evidence.md itself: correct evidence_file in config.toml")
+        problems.append("Evidence.md")
     for template, target, when in (
         ("templates/Evidence.md", Path(cfg["evidence_file"]), "before the first run"),
         ("templates/master-cv.html", Path(master) if master else None, "before drafting an application"),
@@ -1283,6 +1441,9 @@ def offer_schedule(cfg: dict[str, Any], d: bool, carried_on: str | None) -> None
     --defaults nothing new is installed, and a schedule already on is kept.
     """
     when = schedule.describe(cfg)
+    if schedule.in_image():
+        ui.say(f"{when[0].upper()}{when[1:]}. {schedule.IN_IMAGE}")
+        return
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
     if carried_on:
@@ -1301,6 +1462,7 @@ def offer_schedule(cfg: dict[str, Any], d: bool, carried_on: str | None) -> None
             ui.say("No systemd here. Add these lines with crontab -e:")
             for cron in schedule.cron_line(cfg, schedule.python_for(cfg)):
                 ui.out(f"  {cron}")  # lines to copy: stdout, on their own
+            ui.say(schedule.watch_yourself())
 
 
 def install_schedule(cfg: dict[str, Any]) -> None:
@@ -1317,12 +1479,14 @@ def next_steps(cfg: dict[str, Any]) -> None:
     if master:
         steps.append(f"Fill in {ui.short(Path(master))}: each tailored CV is chosen from it.")
     steps += [
-        f"Read {ui.short(common.config_path())} once: each setting has a comment, and docs/configuration.md says more.",
+        f"Read {ui.short(common.config_path())} once: each setting has a comment, and {ui.page('configuration.md')} says more.",
         f"Try it with {files.program()} run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
         f"Open {tracker.base_path(cfg).name} in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
-        (
-            f"Drag a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
-            f"{files.program()} schedule starts the daily run and the watcher, or run {files.program()} watch yourself."
+        f"Drag a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
+        + (
+            "docker compose up -d starts the daily run and the watcher."
+            if schedule.in_image()
+            else f"{files.program()} schedule starts the daily run and the watcher, or run {files.program()} watch yourself."
         ),
     ]
     for n, step in enumerate(steps, 1):

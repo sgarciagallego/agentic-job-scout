@@ -38,7 +38,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `check`, `check --claims`, `draft` | The report for each role |
 | `collect` | How many adverts, and how many sources were down |
 | `run --no-review` | The table of adverts Claude would review. It cuts a company's name at 24 characters and a title at 52, and no option shows them in full |
-| `schedule --show` | When it runs, and whether the board is watched |
+| `schedule --show` | When it runs, and whether the board is watched. On Linux, also a timer that is installed but not started, and any line in your crontab that runs rolecrawl |
 | `schedule`, `init`, on Linux with no systemd | The cron lines to add |
 | `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
 | `migrate`, `tracker --dry-run` | What would change |
@@ -60,7 +60,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 
 | Command | What it does |
 |---|---|
-| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
+| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule). An answer it cannot read is asked again, with an example. Ctrl+C before your settings are written keeps your answers for the next time, and writes no settings |
 | `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. `strengths` has none, so your job titles stand in until you change it. So does a missing `search_terms`, or setup stops and names it. For a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
@@ -77,7 +77,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin, and at a terminal says what to paste and how to end it. It skips the network check a run starts with, and never looks for new companies |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and count them. Nothing is reviewed or saved. It does not read the job feeds: a feed allows only a few readings a day, and they are kept for the runs |
-| `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged |
+| `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged. It also passes over a card changed in the last three seconds |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now, whatever its status. If you move the card just as the draft starts, the command stops and asks you to run it again |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -372,7 +372,7 @@ The project folder holds only the code and the files that ship with it. Everythi
 
 The sections below name each folder by its Linux and macOS path. On Windows, read each one as the folder beside it in this table. [Linux, macOS and Windows](#linux-macos-and-windows) lists everything else that differs. If your Windows profile roams, `config.toml` follows you to another machine. Check there that the folder `vault` names exists.
 
-If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders are created readable only by you. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
+If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders, and a new `config.toml`, are created readable only by you. A settings folder or `config.toml` that is already there keeps the permissions it has. To close them to others, run `chmod 700` on the folder and `chmod 600` on the file. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
 On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends, even when it ran out of time. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
 
@@ -462,12 +462,13 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
+| `init_answers.json` | What you answered in a setup you stopped halfway, your name and lowest salary included. The next `./rolecrawl init` offers them as defaults, and removes the file once your settings are written |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `working/` | A small file for each role drafted on this computer, one for the watcher and one for the run. Each is locked while that work goes on, so a draft that was cut off is known from one still going. The names are codes, and the files hold no text of yours. Never delete one while rolecrawl runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |
 | `logs/discover.log` | What each discovery sweep did. When a run starts the sweep, everything it prints goes here, results and messages alike, whether or not the run has `-q` |
-| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it, and so does `./rolecrawl schedule --show` on macOS and Windows |
+| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it, and so does `./rolecrawl schedule --show` on macOS and Windows, in the container, and on Linux when cron starts the runs |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
@@ -548,6 +549,7 @@ rolecrawl/                 a clone of the repository
     cli.py            the commands, each mapped to a module's main()
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the schedule from run_days and run_times
+    answers.py        reads and checks each answer to init
     relocate.py, rename.py   init's moves of files and statuses from older versions
     run.py            stages 0 to 5 and the follow-up checks
     add.py            adds one advert you found, for the command and the board

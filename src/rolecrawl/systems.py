@@ -115,6 +115,13 @@ DIFFERENCES = (
         "In CI on every change",
     ),
     Difference(
+        "claude_code",
+        "How Claude Code (`claude`) is found",
+        "On `PATH`, and in the newest Node that nvm installed",
+        "On `PATH`, and in the newest Node that nvm installed",
+        "`claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe`",
+    ),
+    Difference(
         "colour",
         "Colour and bold text",
         "At a terminal",

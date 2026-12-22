@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import files, render, settings, systems, ui
+from rolecrawl import files, llm, render, settings, systems, ui
 
 from .support import TEST_CONFIG, FakeClock, on_system
 
@@ -193,6 +193,24 @@ def pdf_text(platform: str) -> str:
     return f"`pdftotext` ({source}), else the HTML"
 
 
+def claude_code(platform: str) -> str:
+    """Whether nvm's newest Node folder is searched, and whether an npm install's claude.cmd is refused."""
+    with tempfile.TemporaryDirectory() as nvm:
+        Path(nvm, "versions", "node", "v22.1.0", "bin").mkdir(parents=True)
+        with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, {"NVM_DIR": nvm}):
+            from_nvm = bool(llm.node_dirs())
+            with mock.patch("rolecrawl.llm.shutil.which", return_value=str(Path(nvm, "claude.cmd"))):
+                try:
+                    llm.claude_program()
+                    refused = False
+                except llm.SignInError:
+                    refused = True
+    return {
+        (True, False): "On `PATH`, and in the newest Node that nvm installed",
+        (False, True): "`claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe`",
+    }[from_nvm, refused]
+
+
 # The runner CI gives each system, by sys.platform's value.
 RUNNERS = {"linux": "ubuntu-latest", "darwin": "macos-latest", "win32": "windows-latest"}
 
@@ -219,6 +237,7 @@ CHECKS: dict[str, Check] = {
     "held_file": held_file,
     "long_paths": long_paths,
     "tested": tested,
+    "claude_code": claude_code,
     "colour": colour,
     "browser": browser,
     "pdf_text": pdf_text,

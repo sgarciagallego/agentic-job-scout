@@ -62,6 +62,7 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
 | The CSV export is written only when asked, by `export` or by `tracker_csv_file`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder`, `settings.problems` |
 | Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off, and so is `@` file expansion | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
+| `claude` is started by the full path `shutil.which` finds, never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `llm.claude_program` (decision 0012, section 6) |
 
 Gaps:
 
@@ -69,6 +70,7 @@ Gaps:
 - `llm.ENV` passes rolecrawl's whole environment, API key included, to each `claude -p`. Claude has no shell or file tools there, so it cannot read them.
 - Every command now loads the `env` file (`files.load_env`, decision 0012). So the key reaches every command and, through `llm.ENV`, every `claude -p`, as it already did for the systemd services. Commands typed at a terminal pass it to every program they start too: Claude Code, the browser that prints PDFs, `git`, Node and `pdftotext`. On the `claude-code` backend, Claude Code bills an `ANTHROPIC_API_KEY` it is given instead of your plan. Only the three key names are taken, an exported value wins, and no message names a value.
 - On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research with web fetch included. Real calls on 2026-12-21 showed it, in a block tagged `userEmail`. No documented setting removes it without signing you out. The `api` backend sends only what `llm.create` is given.
+- On Windows, the temporary folder each `claude -p` starts in is inside your profile, so your home folder is above it. It is the limit decision 0011 names for a `TMPDIR` inside your home folder. Its environment variables and the `managed-only` setting still keep your CLAUDE.md, AGENTS.md and rule files out. Python 3.12.4 and later make the folder readable by you alone. A folder outside the profile, such as under `C:\ProgramData`, would be readable by other users, and they could plant instruction files above it.
 - Claude Code still adds its own system prompt, its tool descriptions, the working folder's path, and the platform and OS version. Managed and server-managed settings still apply. A credential in Claude Code's user settings is no longer read, so it stops working for rolecrawl.
 
 ### Supply chain (LLM03)

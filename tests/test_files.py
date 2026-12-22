@@ -12,7 +12,6 @@ import sys
 import tempfile
 import tomllib
 import unittest
-from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -843,9 +842,6 @@ class NamedFiles(unittest.TestCase):
 
 # The folders whose Python must name an encoding on every text read and write (decision 0012, section 5).
 CHECKED = ("src/rolecrawl", "scripts", "tests")
-# Calls left without one on purpose, and how many: llm.py's call to Claude Code, which pull request J changes
-# with a golden run (decision 0012, section 15).
-LEFT_FOR_LATER = {("src/rolecrawl/llm.py", "subprocess"): 1}
 RUNS = {"run", "Popen", "check_output", "call", "check_call"}
 # Other calls that open a text stream, each needing an encoding: (function name, position of its mode or None).
 STREAMS = {"FileHandler": None, "TextIOWrapper": None, "NamedTemporaryFile": 0, "TemporaryFile": 0}
@@ -968,17 +964,14 @@ class Encoding(unittest.TestCase):
         self.assertEqual(found, [], "write these with files.write_text, which writes UTF-8 with LF everywhere")
 
     def test_every_text_read_and_write_names_utf8(self) -> None:
-        found, left = [], Counter[tuple[str, str]]()
+        found = []
         for top in CHECKED:
             for path in sorted((common.ROOT / top).rglob("*.py")):
                 where = path.relative_to(common.ROOT).as_posix()
-                for line, kind in unnamed_encodings(path.read_text(encoding="utf-8")):
-                    if left[where, kind] < LEFT_FOR_LATER.get((where, kind), 0):
-                        left[where, kind] += 1
-                    else:
-                        found.append(f"{where}:{line} ({kind})")
+                found += [
+                    f"{where}:{line} ({kind})" for line, kind in unnamed_encodings(path.read_text(encoding="utf-8"))
+                ]
         self.assertEqual(found, [], 'name encoding="utf-8" (and errors="replace" on subprocess calls)')
-        self.assertEqual(dict(left), LEFT_FOR_LATER, "a call left for later now names its encoding: drop it there")
 
     def test_a_call_without_an_encoding_is_found(self) -> None:
         bad = (

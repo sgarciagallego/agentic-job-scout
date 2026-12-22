@@ -747,6 +747,9 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
     if backup:
         ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     ui.ok(f"Converted {converted} role folders", f"links updated in {relinked} other notes")
+    if rename.pending_step(cfg):  # this version's views would mark the rename done before you agreed to it
+        ui.hint("Tracker views: left for the rename of the statuses below, which writes them")
+        return
     tracker, env = command("tracker")
     r = subprocess.run(
         tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
@@ -825,7 +828,7 @@ def main() -> None:
     problems += check_own_files()
     problems += make_folders(cfg)
     problems += copy_templates(cfg)
-    if not existed:  # the tracker views; on an existing setup, only when you say yes
+    if not existed and not rename.pending_step(cfg):  # the tracker views; on an existing setup, only when you say yes
         write_tracker_views()
     else:
         offer_tracker_views(cfg, d)
@@ -962,6 +965,8 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     never rewritten without asking. With --defaults they are left as they are.
     """
     base = cfg["tracker_dir"] / tracker.BASE
+    if rename.pending_step(cfg):  # the rename of the statuses writes them, once you agree to it
+        return
     try:
         if not base.is_file() or base.read_text(encoding="utf-8") == tracker.base_for(cfg):
             return

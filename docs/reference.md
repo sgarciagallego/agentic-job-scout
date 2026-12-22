@@ -149,7 +149,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there |
-| Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the draft ended at. So the role is never drafted twice. It remembers which in `watch.json` |
+| Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the card was last at instead. So an echo from that device does not draft it again. It remembers which in `watch.json`, as it does for the cards `init` renamed |
 | Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 
@@ -373,7 +373,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too |

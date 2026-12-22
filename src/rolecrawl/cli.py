@@ -270,8 +270,8 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     # migrate and tracker go ahead only when init starts them, as its steps; the watcher waits, as above.
     started_by_init = name in ("migrate", "tracker") and os.environ.get(rename.FROM_INIT)
     if name not in ("init", "watch") and not started_by_init and rename.pending_now():
-        # A card at a renamed status sits in a column the board no longer has, and is never drafted.
-        sys.exit(f"Some role notes have a status this version renamed.\n{rename.message()} Nothing was changed.")
+        # A vault not moved to 5.0.0 yet: its board and its cards still use a name this version has no column for.
+        sys.exit(f"Your vault still uses a status this version renamed.\n{rename.message()} Nothing was changed.")
     # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
     os.environ["ROLECRAWL_PROGRAM"] = program()
     shown = f"{program()} {name}"

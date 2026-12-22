@@ -68,9 +68,14 @@ class Vault(unittest.TestCase):
         }
         self.roles: Path = self.cfg["roles_dir"]
         self.backups = self.root / "backups"
-        patch = mock.patch.object(rename, "BACKUPS", self.backups)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.state: dict[str, Any] = {}  # watch.json, kept across a watcher's restart as the file would be
+        patches: list[Any] = [mock.patch.object(rename, "BACKUPS", self.backups)]
+        for module in (rename, watch):
+            patches.append(mock.patch.object(module, "load_state", self.load))
+            patches.append(mock.patch.object(module, "save_state", self.save))
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
         for status in [*names.STATUSES, names.ADDED]:
             self.role(f"At {status}", f'"{status}"')
         self.old = [self.role("Acme", OLD), self.role("Bolt", f'"{OLD}"')]  # typed in Obsidian, and as rolecrawl writes
@@ -84,6 +89,12 @@ class Vault(unittest.TestCase):
         css.parent.mkdir(parents=True)
         files.write_text(css, old_css())
         files.write_text(types, json.dumps({"types": {"mine": "text"}}, indent=2))
+
+    def load(self, name: str, default: dict[str, Any]) -> dict[str, Any]:
+        return dict(self.state.get(name) or default)
+
+    def save(self, name: str, data: dict[str, Any]) -> None:
+        self.state[name] = dict(data)
 
     def role(self, name: str, status: str) -> Path:
         index: Path = self.roles / name / "Index.md"
@@ -321,7 +332,7 @@ class OtherCommandsWait(Vault):
         started.assert_not_called()
         self.assertEqual(
             stop.exception.code,
-            "Some role notes have a status this version renamed.\n"
+            "Your vault still uses a status this version renamed.\n"
             "Run rolecrawl init to rename the Generate column to To draft (it backs up first and asks). "
             "Nothing was changed.",
         )
@@ -541,14 +552,11 @@ class StaleDevice(Vault):
         super().setUp()
         rename.apply(self.cfg)
         self.late = self.role("Late", OLD)
-        self.state: dict[str, Any] = {}  # watch.json, kept across a restart as the file would be
         self.t = 0.0
         self.drafted = mock.Mock(side_effect=self.ends_ready)
         for patch in (
             mock.patch.object(draft, "generate", self.drafted),
             mock.patch.object(watch, "calls_resume_at", return_value=0.0),
-            mock.patch.object(watch, "load_state", lambda name, default: dict(self.state.get(name) or default)),
-            mock.patch.object(watch, "save_state", lambda name, data: self.state.__setitem__(name, dict(data))),
             mock.patch.object(watch, "write_watcher_status"),
             mock.patch.object(notify, "send"),
         ):
@@ -685,3 +693,48 @@ class StaleDevice(Vault):
         done = rename.apply(self.cfg)
         self.assertEqual(done.renamed, [self.late])
         self.assertFalse(done.board)
+
+    def test_a_card_init_renamed_is_never_drafted_twice_when_its_old_name_comes_back(self) -> None:
+        acme = self.old[0]
+        w = self.watcher()
+        for _ in range(3):
+            self.look(w)
+        self.assertEqual(self.drafts_of("Acme"), 1)
+        files.write_text(acme, self.text(acme).replace(f'"{names.READY_TO_APPLY}"', OLD))  # the device that set it
+        self.settle(acme)
+        for _ in range(3):
+            self.look(w)
+        self.assertEqual(self.drafts_of("Acme"), 1)
+        self.assertIn(f'status: "{names.READY_TO_APPLY}"', self.text(acme))
+
+    def test_an_echo_brings_the_card_back_to_where_you_last_moved_it(self) -> None:
+        w = self.watcher()
+        for _ in range(3):
+            self.look(w)
+        draft.set_status(self.late, names.APPLIED, only_from=names.READY_TO_APPLY)  # you
+        self.settle(self.late)
+        self.look(w)
+        files.write_text(self.late, self.text(self.late).replace(f'"{names.APPLIED}"', OLD))  # the echo
+        self.settle(self.late)
+        for _ in range(2):
+            self.look(w)
+        self.assertIn(f'status: "{names.APPLIED}"', self.text(self.late))
+        self.assertEqual(self.drafts_of("Late"), 1)
+
+
+class InitKeepsTheViewsForTheRename(Vault):
+    """Before you agree to the rename, init writes no view of this version: that would mark the step done."""
+
+    def test_the_convert_step_leaves_the_views_while_the_rename_waits(self) -> None:
+        with (
+            mock.patch.object(restructure, "pending", return_value=[self.roles / "Acme"]),
+            mock.patch.object(restructure, "apply", return_value=(None, 1, 0)),
+            mock.patch.object(init, "yes", return_value=True),
+            mock.patch("subprocess.run") as started,
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            init.convert_role_notes(self.cfg, False)
+            init.offer_tracker_views(self.cfg, False)
+        started.assert_not_called()
+        self.assertTrue(rename.pending_step(self.cfg))

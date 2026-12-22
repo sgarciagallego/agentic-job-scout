@@ -229,6 +229,8 @@ class Watcher:
             log.warning("waiting, acting on no card: %s", why)
         elif self.for_init and not why:
             log.info("init has run, so the board is watched again")
+            # The cards init renamed, so an old name written again for one of them is never drafted twice.
+            self.from_old = dict(load_state("watch.json", {}).get("from_old", {})) | self.from_old
         self.for_init = why
         return bool(why)
 
@@ -238,6 +240,8 @@ class Watcher:
         if now - index.stat().st_mtime < SETTLE or name in self.drafting:
             return
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
+        if self.from_old.get(name) and status not in (*names.RENAMED, TO_DRAFT, DRAFTING, self.from_old[name]):
+            self.remember(name, status)  # you moved it on: an old name written again brings it back here
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
@@ -273,9 +277,13 @@ class Watcher:
             self.remember(name, "")
 
     def remember(self, name: str, ended: str) -> None:
-        """Keep where the draft of a card that came at an old name ended, in memory and in watch.json."""
-        self.from_old[name] = ended
-        save_state("watch.json", load_state("watch.json", {}) | {"from_old": self.from_old})
+        """Keep where the draft of a card that came at an old name ended, in memory and in watch.json.
+
+        Merged with what watch.json holds, which init adds to for each card it renames.
+        """
+        state = load_state("watch.json", {})
+        self.from_old = dict(state.get("from_old", {})) | self.from_old | {name: ended}
+        save_state("watch.json", state | {"from_old": self.from_old})
 
     def archive(self, folder: Path) -> None:
         """Move a role in Not applying to Archive/, or leave it for the next look while a file in it is held."""
@@ -316,7 +324,7 @@ class Watcher:
                 log.exception("the draft of %s ended without a result", name)
                 out = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
             if name in self.from_old and not out.paused and not out.moved:
-                self.remember(name, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED)
+                self.remember(name, ended_at(self.cfg, name, out))
             if out.paused:
                 self.wait_for_claude(out.paused, out.paused_for_day)
             elif out.moved:
@@ -501,6 +509,16 @@ class Watcher:
 
     def idle(self) -> bool:
         return not self.drafting and self.run is None and self.adding is None
+
+
+def ended_at(cfg: Config, name: str, out: draft.Outcome) -> str:
+    """Where a draft left its card: the status it set, or the one you moved it to meanwhile."""
+    meant = names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED
+    try:
+        now = frontmatter((cfg["roles_dir"] / name / f"{roles.INDEX}.md").read_text(encoding="utf-8"), "status")
+    except (OSError, ValueError):
+        return meant
+    return meant if now in (*names.RENAMED, DRAFTING, "") else now
 
 
 def init_first(cfg: Config) -> str:

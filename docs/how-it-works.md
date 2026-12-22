@@ -85,7 +85,8 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - Pay by the day or the hour never drops an advert here.
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
-   - That covers residence, right to work, citizenship, a "Remote (US)" label or US working hours.
+   - That covers residence, right to work, citizenship or a "Remote (US)" label.
+   - Working hours never drop an advert. US hours are passed on to the review as a doubt.
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
    - A sentence that also names a place you can work from ("based in the US or the UK") passes.
    - So does a company that is only based abroad.
@@ -93,7 +94,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
 10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, the office address the job board gives, or a US pension in the benefits.
+Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. US working hours and a US pension in the benefits are two more.
 
 It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any languages you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
@@ -209,7 +210,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
    - The link is the surest match. A job board often gives only a short ID for the company, while the note has the name Claude read in the advert. So the two names can differ for one role.
    - A role can still appear twice when its advert is at two links and the names differ too. One case is a job board and an advert that never give the employer's name, when another site does.
    - When you pasted text without giving the employer's name, the advert is known by its link's host. So a different employer's advert from that site, with the same title, is refused as already tracked. rolecrawl says so. Give the employer's name, with `--company` or as the card's title, and add it again.
-3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, US working hours included, as it reads the text.
+3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, as it reads the text.
 4. **Claude's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or Claude goes out of reach during it, the role is added without it.
 5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
 

@@ -29,7 +29,7 @@ TERMS = re.compile(
 )
 # "This is not a freelance, or contract role": the few words before a match, across commas.
 REFUSED = re.compile(r"(?:\b(?:not|no|never|without)|n['\u2019]t)\b[^.;:!?\n]{0,60}$", re.I)
-# Working hours on a US clock; dropped unless the candidate lives in the US.
+# Working hours on a US clock: a doubt for anyone outside the US, never a reason to drop.
 US_HOURS = re.compile(r"\b(est|pst|cst) (hours|time ?zone)", re.I)
 # Signs in an advert that the employer hires in the US, whatever the location field says.
 US_BENEFITS = re.compile(r"401\s?\(?k\)?", re.I)
@@ -256,6 +256,8 @@ def where_doubt(j: Job, r: Rules) -> str:
         signs.append(f"the job board gives the employer's place as {based}")
     if not r.us_based and US_BENEFITS.search(j["text"]):
         signs.append("the benefits include a 401(k), a US pension")
+    if not r.us_based and US_HOURS.search(j["text"]):
+        signs.append("the advert asks for working hours on a US clock")
     return "; ".join(signs)
 
 
@@ -374,7 +376,7 @@ def drop_reason(j: Job, r: Rules, check_location: bool = True) -> str | None:
         return drop
     if other_employment(j, r.employment):
         return "employment type"
-    if restricted_elsewhere(text, r) or (not r.us_based and US_HOURS.search(text)):
+    if restricted_elsewhere(text, r):
         return "restricted elsewhere"
     if r.must_mention and len(text) > MIN_TEXT_FOR_STACK_CHECK and not r.must_mention.search(text):
         return "missing a must-mention word"

@@ -98,6 +98,7 @@ A copy keeps working after an update, but can lack what the shipped prompt now h
 |---|---|---|---|
 | `review.md` and the research prompts | `{{language}}` | The copy keeps the language it names, whatever `locale` says | Put `{{language}}` where the copy names a language, and list it under `[placeholders]` |
 | `review.md` | The sentence that starts "A role that is Not stated is still eligible on location" | Claude can leave out a role whose advert only says "Remote" | Copy the sentence in, after "A role that is No is not eligible." |
+| `review.md` | The sentence that starts "Working hours in another time zone are No only when" | Claude can leave out a role open to your country because of its hours | Copy the sentence in, and take working hours and "PST hours" out of the sentence before it |
 | `review.md` | When to give each kind of employment, such as "Contract" or "Part-time" | Claude still gets the kinds you accept, but a note may say "Not stated" | Replace the paragraph that starts `employment:` with the shipped one |
 
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.

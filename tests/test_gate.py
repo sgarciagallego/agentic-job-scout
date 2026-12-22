@@ -301,10 +301,6 @@ class GateForOneAdvert(unittest.TestCase):
         self.assertIsNone(drop_reason(job, Rules(CFG), check_location=False))
         self.assertEqual((job["off_stack"], job["years"]), ([], None))
 
-    def test_us_working_hours_still_drop_an_advert_with_no_location(self) -> None:
-        job = listing(loc="", text="We keep PST hours. Remote. React.")
-        self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "restricted elsewhere")
-
     def test_the_first_rule_after_the_location_rules_still_wins_in_order(self) -> None:
         job = listing(loc="France (remote)", employment="Contract", pay="£40,000")
         self.assertEqual(drop_reason(dict(job), Rules(CFG)), "remote elsewhere")
@@ -323,13 +319,27 @@ class RestrictedElsewhere(unittest.TestCase):
             "US citizen/visa only.",
             "Applicants must be authorized to work in the United States.",
             "Work from anywhere in the Continental U.S.",
-            "We keep PST hours.",
             "This role is open to candidates based in the United States only.",
             "Remote if you are located in the USA and reside in one of these states.",
             "Remote (India)",
         ]:
             with self.subTest(text):
                 self.assertEqual(self.drops(text), {"restricted elsewhere": 1})
+
+    def test_us_working_hours_are_a_doubt_and_never_drop(self) -> None:
+        sign = "the advert asks for working hours on a US clock"
+        for country, loc, doubt in [
+            ("United Kingdom", "Remote", sign),
+            ("Canada", "Toronto (Remote)", ""),
+            ("India", "India (Remote)", ""),
+            ("United States", "Remote", ""),
+        ]:
+            with self.subTest(country=country, loc=loc):
+                cfg = CFG | {"country": country, "currency": "", "salary_floor": 0}
+                job = listing(loc=loc, text="We keep EST hours. Remote. React.")
+                passed, dropped = gate([job], cfg, set(), set())
+                self.assertEqual(dropped, {})
+                self.assertEqual(passed[0]["where_doubt"], doubt)
 
     def test_eu_residence_drops_only_when_home_is_outside_the_eu(self) -> None:
         text = "You must be able to live and work in the EU, we don't offer immigration support."

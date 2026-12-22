@@ -185,6 +185,22 @@ OWN_WORDS = [
 ]
 
 
+def calls_a_day(d: bool) -> int:
+    """max_calls_per_day: the right number depends on your Claude plan and your other use of it, so it is asked."""
+    answer = ask(
+        "How many calls to Claude a day, at most?",
+        str(settings.SETTINGS["max_calls_per_day"].default),
+        d,
+        hint=(
+            "A brake on a fault or a flood of cards, on either way of reaching Claude. A full run makes about "
+            "110 calls and a draft up to 14. 0 means no limit."
+        ),
+    ).replace(",", "")
+    if not answer.isdigit():
+        sys.exit("The number of calls a day must be a whole number, such as 400, or 0 for no limit.")
+    return int(answer)
+
+
 def in_your_own_words(d: bool, only: set[str] | None = None) -> dict[str, Any]:
     """Ask the questions only you can answer, as settings; `only` limits them to those settings."""
     ui.heading("In your own words")
@@ -435,6 +451,7 @@ def new_config(d: bool) -> dict[str, Any]:
         d,
         hint="claude-code uses your Claude Code login; api uses an API key.",
     )
+    own["max_calls_per_day"] = calls_a_day(d)
 
     return build_config(
         example,
@@ -559,6 +576,8 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
     if missing := {setting for setting, *_ in YOUR_RULES if setting not in raw}:
         home = places.COUNTRIES.get(raw.get("country") or "United Kingdom", {})
         changes |= your_rules(d, {"locale": home.get("locale", "en-GB")}, missing)
+    if "max_calls_per_day" not in raw:
+        changes["max_calls_per_day"] = calls_a_day(d)
     if "documents_dir" not in raw:
         answer = ask(
             "Where should tailored CVs and cover letters go?", "none", d, hint="One folder per role. Type none to skip."

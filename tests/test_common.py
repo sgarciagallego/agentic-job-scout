@@ -165,6 +165,21 @@ try:
 except common.StateBusyError:
     sys.exit(3)
 """
+# A second process started while this one holds the lock: it finds it busy at once (exit 4 if not), says
+# "busy", then waits up to 30 seconds for it, says "held" and exits 0. Decision 0012, section 8.
+WAITS_FOR_IT = """
+import sys
+from rolecrawl import common
+common.LOCK_WAIT = 0
+try:
+    with common.locked():
+        sys.exit(4)
+except common.StateBusyError:
+    print("busy", flush=True)
+common.LOCK_WAIT = 30
+with common.locked():
+    print("held", flush=True)
+"""
 # A process killed halfway through changing seen.json, with the lock held.
 KILLED_MIDWAY = """
 import time
@@ -227,6 +242,34 @@ class StateLock(unittest.TestCase):
         self.other_process(OTHER_PROCESS, "5", "0.5")
         with mock.patch.object(common, "LOCK_WAIT", 10), common.locked():
             self.assertTrue(common.holding_lock())
+
+    # These two run the real lock in two processes: fcntl here, msvcrt on Windows once CI runs there (decision 0012).
+    def test_a_second_process_waits_and_gives_up_while_the_lock_is_held(self) -> None:
+        with common.locked():
+            start = time.monotonic()
+            child = subprocess.run(
+                [sys.executable, "-c", OTHER_PROCESS, "1", "0"],
+                env=self.env,
+                capture_output=True,
+                timeout=30,
+                check=False,
+            )
+            waited = time.monotonic() - start
+        self.assertEqual(child.returncode, 3, child.stderr)  # StateBusyError, after waiting its second
+        self.assertGreaterEqual(waited, 1)
+
+    def test_a_second_process_gets_the_lock_once_this_one_lets_go(self) -> None:
+        with common.locked():
+            child = subprocess.Popen(
+                [sys.executable, "-c", WAITS_FOR_IT], env=self.env, stdout=subprocess.PIPE, text=True
+            )
+            assert child.stdout is not None
+            self.addCleanup(child.stdout.close)
+            self.addCleanup(child.wait)
+            self.addCleanup(child.kill)
+            self.assertEqual(child.stdout.readline().strip(), "busy")  # it tried while this process held it
+        self.assertEqual(child.stdout.readline().strip(), "held")
+        self.assertEqual(child.wait(timeout=30), 0)
 
     def test_a_process_killed_holding_the_lock_leaves_nothing_behind(self) -> None:
         common.update_state("seen.json", lambda now: [*now, "kept"], [])

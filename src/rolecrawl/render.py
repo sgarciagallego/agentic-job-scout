@@ -164,7 +164,9 @@ def to_pdf(source: Path, cfg: Config) -> Path:
             f"--print-to-pdf={out}",
         ]
         env = dict(os.environ)
-        if os.geteuid() == 0 or Path("/.dockerenv").exists() or Path("/run/.containerenv").exists():
+        # os.geteuid is Unix only: on Windows there is no root, so only the container files are asked.
+        root = hasattr(os, "geteuid") and os.geteuid() == 0
+        if root or Path("/.dockerenv").exists() or Path("/run/.containerenv").exists():
             # In a container the browser's own sandbox lacks the kernel features it needs, its home may be
             # missing or read-only, and /dev/shm is too small: the container is the boundary there, and the
             # page printed is one we wrote. On a desktop these same options make some builds hang, so they

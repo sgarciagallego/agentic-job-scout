@@ -29,6 +29,7 @@ It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decis
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
 | The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
+| The CSV export | Wherever `--output` puts it | Every tracked role, your progress and what you typed in `contact`, `referral` and `why_not` |
 
 ## Threats and mitigations
 
@@ -58,6 +59,7 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
+| The CSV export is written only when asked, by `export`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder` |
 | Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off, and so is `@` file expansion | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
 
 Gaps:
@@ -87,6 +89,7 @@ Gaps:
 | The documents server sends the same policy with every draft | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
+| Advert text and Claude's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first | `export.safe_cell` |
 | Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
 
 Gap: the claim check accepts a number found in the role's `Ad` note (`verify_claims.py`). So the advert decides some of what a draft may claim. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
@@ -140,7 +143,7 @@ Outside the rule, on purpose:
 
 - `notify_url` and `heartbeat_url` are your own addresses, often on your home network. `common.get(polite=False)` opens them with the system's opener.
 - `discover.registry` runs `git clone` on a fixed address in the code.
-- `run.network_up` opens a socket to a fixed address only to see whether the network is up, and sends nothing.
+- `run.reachable` opens a socket to a fixed address only to see whether the network is up, and sends nothing.
 
 ### Notes that start work
 
@@ -154,7 +157,7 @@ Moving a card to Generate starts a draft, and to Not applying moves a folder. A 
 | One card is added at a time, in its own thread, and adding pauses with drafting when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
 | A card's advert link goes through the public-address rule and robots.txt like any fetch. Its body reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
-| Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `roles.UNSAFE`, the check in `draft.set_status` |
+| Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
 | A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
 | Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
 | On the API, drafting stops at the month's budget | `llm.create` |

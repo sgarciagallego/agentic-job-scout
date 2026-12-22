@@ -38,6 +38,8 @@ A Windows console that refuses colour gets plain text. Output in an encoding oth
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
 | `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
 | `./rolecrawl calibrate` | The calibration report now |
+| `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
+| `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
 | `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
 
@@ -151,6 +153,29 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | | `tags` | `job-role` |
 
 `values` rates how well the employer matches your `personal_values`. The review rates it from the advert. The light research reads the company's own pages, and replaces that rating when it finds enough to say.
+
+## CSV export
+
+`./rolecrawl export` writes a copy of every role's properties as one CSV file. It is a copy at one moment, and rolecrawl never reads it back. Change a role on the board, then export again.
+
+| Part | What it holds |
+|---|---|
+| Header | One line: the [role properties](#role-properties) in their order, then `archived` and `folder` |
+| Rows | One a role: `Roles/` by folder name, then `Archive/` by folder name. Cards you add, and folders with no `Index` note, are left out |
+| `archived` | `true` for a role in `Archive/`, `false` otherwise |
+| `folder` | The role's folder name |
+| Values | As Obsidian shows them. Dates stay `YYYY-MM-DD`, numbers stay digits, checkboxes are `true` or `false`, and an empty property is an empty field |
+| Pay | `pay_min` and `pay_max` are a year, in the currency your settings give. There is no currency column |
+| Lists | The items in one field, joined with `; `. An item of your own that holds `; ` cannot be told apart from two items |
+| Text over several lines | Kept, with its line breaks, inside quotes |
+
+The file follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), in Python's `excel` dialect. Fields are separated by commas. A field holding a comma, a quote or a line break is put in double quotes, and a quote inside is doubled. Every record ends in CRLF, the last included, on every system. The text is UTF-8.
+
+A file written with `--output` starts with the UTF-8 byte order mark, so Excel reads its accents and symbols right. Stdout never has one, as another program may not expect it.
+
+Advert text and Claude's answers are in the file, and a spreadsheet runs a cell that starts like a formula. So a value that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` in front. So do the full-width `＝`, `＋`, `－` and `＠`. A plain number such as `-5` or `2.5` is left as it is. A title such as `@Home Engineer` is written `'@Home Engineer`: a spreadsheet shows it as text, and a script reading the file sees the `'`.
+
+The file is written through a temporary file beside it, so nothing ever reads half a file. On Linux and macOS it is readable only by you, even when it replaces one that others could read. On Windows it takes its folder's permissions. It is never written inside rolecrawl's own folder.
 
 ## Cards you add
 
@@ -364,6 +389,7 @@ rolecrawl/                 a clone of the repository
     files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check
     calibrate.py      Calibration.md
+    export.py         the CSV export of every role
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
     names.py          each name you meet in more than one place: statuses, card fields, result words, alerts
     watch.py          acts when you move a card on the board

@@ -13,6 +13,8 @@ import os
 import re
 import shutil
 import subprocess
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -62,16 +64,92 @@ def frontmatter_block(props: dict[str, Any]) -> list[str]:
     return [*lines, "---", ""]
 
 
+@dataclass(frozen=True)
+class Role:
+    """One tracked role, as its Index note held it when read: a snapshot, never written back."""
+
+    index: Path  # the role's Index.md
+    archived: bool  # whether its folder is in Archive/
+    text: str  # the Index note's text
+
+    @property
+    def name(self) -> str:
+        """The role's name: its folder's."""
+        return roles.name_of(self.index)
+
+    def get(self, key: str) -> str:
+        """One property as the pipeline reads it (liveness.frontmatter): the text after `key: `.
+
+        One optional double quote is dropped at each end. Single quotes and JSON escapes are kept as written.
+        """
+        return frontmatter(self.text, key)
+
+    def value(self, key: str) -> str:
+        """One property as a person reads it in Obsidian, for the CSV export (decision 0014, section 3).
+
+        Text in double quotes is decoded as JSON, in single quotes with '' made ', and a list's items are
+        joined with "; ". A missing or empty property is "". No YAML parser: the pipeline reads lines too.
+        """
+        lines = self.text.split("\n---", 1)[0].split("\n")
+        for i, line in enumerate(lines):
+            if not (m := re.match(rf"{re.escape(key)}:(.*)$", line)):
+                continue
+            if rest := m.group(1).strip():
+                return self._scalar(rest, key)
+            items = []
+            for below in lines[i + 1 :]:
+                if not (item := re.match(r"\s+-\s?(.*)$", below)):
+                    break
+                items.append(self._scalar(item.group(1).strip()))
+            return "; ".join(items)
+        return ""
+
+    def _scalar(self, text: str, key: str = "") -> str:
+        """A YAML scalar's text: JSON's rules in double quotes, '' for ' in single quotes, otherwise as it is.
+
+        Double quotes JSON refuses (an escape only YAML has) fall back to what the pipeline reads: Role.get of the
+        property, or for a list's item the item with one quote dropped at each end, as liveness.frontmatter does.
+        """
+        if len(text) >= 2 and text[0] == text[-1] == '"':
+            try:
+                decoded = json.loads(text)
+            except json.JSONDecodeError:
+                return self.get(key) if key else text[1:-1]
+            return decoded if isinstance(decoded, str) else text[1:-1]
+        if len(text) >= 2 and text[0] == text[-1] == "'":
+            return text[1:-1].replace("''", "'")
+        return text
+
+
+def tracked_roles(
+    cfg: Config, archived: bool = True, *, on_error: Callable[[Path, Exception], None] | None = None
+) -> Iterator[Role]:
+    """Every tracked role, in Roles/ by folder name, then with `archived` in Archive/ by folder name.
+
+    Each Index note is read only when it is reached, so a caller that stops early reads no further. A note
+    that cannot be read (OSError, UnicodeDecodeError) is raised, or with `on_error` passed to it and skipped.
+    """
+    archive = roles.archive_dir(cfg)
+    for p in roles.index_notes(cfg, archived):
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            if on_error is None:
+                raise
+            on_error(p, e)
+            continue
+        yield Role(p, archive in p.parents, text)
+
+
 def known_roles(cfg: Config) -> set[str]:
     """Company|title keys and advert URLs of every role already in the vault, archived ones included.
 
     A role you passed on stays known, so it isn't added again when its advert is edited.
     """
     known = set()
-    for p in roles.index_notes(cfg, archived=True):
-        text = p.read_text(encoding="utf-8")
-        known.add(key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}))
-        if advert := frontmatter(text, names.ADVERT.key):
+    for r in tracked_roles(cfg):
+        known.add(key({"co": r.get("company"), "title": r.get("role")}))
+        if advert := r.get(names.ADVERT.key):
             known.add(advert)
     return known
 
@@ -83,13 +161,9 @@ def tracked_as(cfg: Config, job: Job, addresses: tuple[str, ...] = ()) -> Path |
     typed), or its company and title. A folder of the same name counts too, as write_note would refuse it.
     """
     wanted = {job["url"], key(job), *(a for a in addresses if a)}
-    for p in roles.index_notes(cfg, archived=True):
-        text = p.read_text(encoding="utf-8")
-        if (
-            frontmatter(text, names.ADVERT.key) in wanted
-            or key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}) in wanted
-        ):
-            return p
+    for r in tracked_roles(cfg):
+        if r.get(names.ADVERT.key) in wanted or key({"co": r.get("company"), "title": r.get("role")}) in wanted:
+            return r.index
     same_name: Path = cfg["roles_dir"] / note_name(job) / f"{roles.INDEX}.md"
     return same_name if same_name.exists() else None
 

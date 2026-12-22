@@ -466,6 +466,21 @@ rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the
 
 To go back, set `claude_backend = "claude-code"`. Run `claude` once and sign in, then run `./rolecrawl schedule`. The key can stay where it is: on this backend rolecrawl never passes it to Claude Code. If `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` is set too, rolecrawl leaves those out as well. So remove the key if Claude Code should use that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses, and what this does not cover. `./rolecrawl init` reminds you that the key is set. [How Claude reviews](configuration.md#how-claude-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
 
+## Look for contract, part-time or internship work
+
+rolecrawl looks for permanent work until you say otherwise.
+
+1. In `config.toml`, list every kind you would take:
+
+   ```toml
+   employment_types = ["permanent", "contract"]
+   ```
+
+2. Run `./rolecrawl init`. It names each entry that still leaves out a kind you accept, such as `contract*` in `title_exclude`. It offers to take the entry out. Without a yes, the entry stays and still drops adverts.
+3. Run `./rolecrawl run`. Adverts a rule dropped before are read again if they are still open. One that Claude has already left out is reviewed again only if its text changes.
+
+A day rate is shown as advertised. The market estimate beside it is for permanent pay.
+
 ## Add a company or a careers page
 
 A company on Ashby, Greenhouse, Lever, Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob or Workday can be read as a job board. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Any other careers page can go on your watchlist.
@@ -712,6 +727,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to To draft for a new draft |
 | "number … comes only from the advert, so it is the employer's, not yours" | The draft claims one of the advert's figures as yours, and your evidence never gives it. When drafting, that document is written again with this line, up to twice. If it still fails, remove the number or use a figure from `Evidence.md`. A sentence that only quotes the employer can be reworded without "I", "me" or "my". If the figure really is yours, add it to `Evidence.md` with its proof |
 | "number … comes only from the advert: reread that this sentence quotes the employer" | A warning, and the draft still passes. Read the sentence: quoting the employer's own figure is fine. If it claims the number for you, rewrite it |
+| `title_exclude has "contract*", so contract work is still left out, though employment_types accepts it`. A log says `title_exclude still leaves out employment that employment_types accepts` | An entry in that setting goes against your `employment_types`, and still applies. Run `./rolecrawl init` to be asked about each one, or take it out of `config.toml` |
 | A draft is ready but warns `"Swift" is a tool your evidence never mentions, or an ordinary word here` | The sentence opens with a word that is also a tool's name. If you meant the word, there is nothing to do. If it claims the tool, rewrite it, or add the tool to `Evidence.md` with its proof |
 | "Coverage check: the check didn't say whether it answers" | The separate reading of the letter twice gave no answer for one of the employer's top wants. The letter may be fine. Read it against that want. Then save its HTML, edited or not, to have it checked again without that reading |
 | A draft stopped with "no Chromium or Chrome found" or "no Chrome, Chromium or Edge found" | Install the browser the message names, with the command it gives. Or set `CHROME_PATH` to a browser you have ([Finding the browser](applications.md#finding-the-browser)). Then move the card back to To draft |

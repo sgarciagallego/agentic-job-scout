@@ -296,15 +296,31 @@ def in_your_own_words(d: bool, only: set[str] | None = None) -> dict[str, Any]:
 
 
 WORK_SETUPS = ("remote", "hybrid", "on-site")
+KINDS = settings.SETTINGS["employment_types"].choices
+# Other words for an option, one word each, as an answer is read word by word.
+SAME_AS = {
+    "onsite": "on-site", "office": "on-site", "fixed": "fixed-term", "temporary": "fixed-term",
+    "freelance": "contract", "part": "part-time", "parttime": "part-time", "intern": "internship",
+}  # fmt: skip
 
 
-def work_setup_answer(answer: str) -> list[str]:
-    """'1, 2', 'remote hybrid' or 'on-site' as the work_setup list, in a fixed order; [] if none is recognised."""
-    picked = set()
-    for word in answer.lower().replace(",", " ").split():
-        way = WORK_SETUPS[int(word) - 1] if word in ("1", "2", "3") else word
-        picked.add({"onsite": "on-site", "office": "on-site"}.get(way, way))
-    return [w for w in WORK_SETUPS if w in picked]
+def picked(answer: str, options: tuple[str, ...]) -> list[str]:
+    """'1, 2', 'remote hybrid' or 'on-site' as options, in their own order; [] if none is recognised."""
+    words = answer.lower().replace(",", " ").split()
+    named = {options[int(w) - 1] if w.isdecimal() and 0 < int(w) <= len(options) else SAME_AS.get(w, w) for w in words}
+    return [o for o in options if o in named]
+
+
+def employment_types(d: bool) -> list[str]:
+    """Ask which kinds of employment you'd take, until the answer names a kind of contract."""
+    question = "Which kinds of employment would you take?"
+    hint = "1 permanent    2 fixed-term    3 contract    4 part-time    5 internship    Pick one or more, such as 1, 3."
+    while (kinds := picked(ask(question, "1", d, hint=hint), KINDS)) in ([], ["part-time"]):
+        if kinds:
+            ui.warn("Part-time says the hours. Pick the kind of contract too, such as 1, 4.")
+        else:
+            ui.warn("Pick at least one of 1 to 5.")
+    return kinds
 
 
 def where_you_work(d: bool, only: set[str] | None = None, setup: list[str] | None = None) -> dict[str, Any]:
@@ -316,7 +332,7 @@ def where_you_work(d: bool, only: set[str] | None = None, setup: list[str] | Non
     setup = setup or ["remote"]
     if only is None or "work_setup" in only:
         hint = "1 remote    2 hybrid    3 on-site    Pick one or more, such as 1, 2."
-        while not (setup := work_setup_answer(ask("Which ways of working would you take?", "1", d, hint=hint))):
+        while not (setup := picked(ask("Which ways of working would you take?", "1", d, hint=hint), WORK_SETUPS)):
             ui.warn("Pick at least one of 1, 2 and 3.")
         out["work_setup"] = setup
     if {"hybrid", "on-site"} & set(setup) and (only is None or {"commutable", "work_setup"} & only):
@@ -330,7 +346,34 @@ def where_you_work(d: bool, only: set[str] | None = None, setup: list[str] | Non
         ) not in tuple("12345"):
             ui.warn("A number from 1 to 5.")
         out["office_days_max"] = int(days)
+    if only is None or "employment_types" in only:
+        out["employment_types"] = employment_types(d)
     return out
+
+
+def offer_overlaps(raw: dict[str, Any], d: bool) -> dict[str, Any]:
+    """Name each entry that leaves out employment you accept, and offer to take it out. Without a yes it stays.
+
+    Returns the settings changed. Call it on settings with no mistakes in them.
+    """
+    changes: dict[str, Any] = {}
+    found = settings.overlaps(raw)
+    if found:
+        ui.heading("Employment you accept, still left out")
+    for o in found:
+        ui.warn(common.overlap_text(o))
+        if not o.removable:
+            ui.hint(f"It says more than that, so change it in config.toml yourself: it is in {o.setting}.")
+        elif d:
+            ui.hint(f"It stays. Run {files.program()} init without --defaults to be asked about it.")
+        elif yes(f"Take it out of {o.setting}?", d, default=True):
+            now = changes.get(o.setting, raw[o.setting])
+            changes[o.setting] = (
+                [e for e in now if e != o.entry]
+                if isinstance(now, list)
+                else type(settings.SETTINGS[o.setting].default)()
+            )
+    return changes
 
 
 def _words(answer: str) -> list[str]:
@@ -397,8 +440,8 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
     (
         "employment",
         "Roles to leave out",
-        "What employment would you take?",
-        "In words, such as permanent full-time only.",
+        "Is there anything else about employment terms?",
+        "Optional, in words, such as at least 30 hours a week.",
         str.strip,
     ),
     (
@@ -652,10 +695,11 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
         answer = ask("Where's your master CV?", current, d, "optional", "The full CV that tailored ones start from.")
         if answer != current:
             changes["master_cv"] = answer
-    if missing := {"home", "work_setup"} - set(raw):
-        changes |= where_you_work(d, missing)
-    elif {"hybrid", "on-site"} & set(raw["work_setup"]) and (missing := {"commutable", "office_days_max"} - set(raw)):
-        changes |= where_you_work(d, missing, raw["work_setup"])
+    missing = {"home", "work_setup", "employment_types"} - set(raw)
+    if {"hybrid", "on-site"} & set(raw.get("work_setup") or []):
+        missing |= {"commutable", "office_days_max"} - set(raw)
+    if missing:
+        changes |= where_you_work(d, missing, raw.get("work_setup"))
     if missing := {setting for setting, *_ in OWN_WORDS if setting not in raw}:
         changes |= in_your_own_words(d, missing)
     if missing := {setting for setting, *_ in YOUR_RULES if setting not in raw}:
@@ -687,6 +731,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         raw = new_config(d)
         if problems := settings.problems(raw):
             sys.exit("Those answers need changing first:\n" + "\n".join(f"  - {p}" for p in problems))
+        raw |= offer_overlaps(raw, d)
         save(path, raw)
         ui.say()
         ui.ok(f"Wrote {ui.short(path)}")
@@ -715,6 +760,8 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         if (legacy or changes or whole) and yes("Save your answers so far anyway?", d, default=True):
             write(path, raw, changes, legacy or whole)
         sys.exit(1)
+    settled = offer_overlaps(raw, d)
+    raw, changes = raw | settled, changes | settled
     if legacy or changes or whole:
         ui.say()
         write(path, raw, changes, legacy or whole)

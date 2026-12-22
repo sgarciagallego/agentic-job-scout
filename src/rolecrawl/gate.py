@@ -16,10 +16,29 @@ from . import places
 from .common import Config, Job, key
 from .settings import NEVER, each_regex, matcher, words_regex
 
-CONTRACT = re.compile(
-    r"(contract|freelance) (role|position|basis|engagement)|\b(fixed[- ]term|day rate|ir35|part[- ]time|hourly rate|per hour|/hr)\b",
-    re.I,
-)
+# How a job board's field or a title names each kind of employment, once plain() has read it.
+KINDS = {
+    "permanent": re.compile(r"\bpermanent\b"),
+    "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temp)\b"),
+    # Not a smart contract, a "permanent contract", or work on contracts themselves.
+    "contract": re.compile(
+        r"(?<!smart )(?<!permanent )(?<!fixed term )\b(?:contract(?:or|ing)?|freelancer?)\b(?! (?:lifecycle|manage))"
+    ),
+    "part-time": re.compile(r"\bpart ?time\b"),
+    "internship": re.compile(r"\bintern(?:s|ships?)?\b"),
+}
+FULL_TIME = re.compile(r"\bfull ?time\b")
+# How an advert's text names them, where a word alone says too little ("our interns", "a signed contract").
+KINDS_IN_TEXT = {
+    "permanent": re.compile(r"\bpermanent (?:role|position|contract|basis)\b", re.I),
+    "fixed-term": re.compile(r"\bfixed[- ]term\b", re.I),
+    "contract": re.compile(
+        r"(?<!smart )(?<!permanent )(?:contract|freelance) (?:role|position|basis|engagement)|\b(?:day rate|ir35)\b",
+        re.I,
+    ),
+}
+PART_TIME_IN_TEXT = re.compile(r"\bpart[- ]time\b", re.I)
+HOURLY = re.compile(r"\b(?:hourly rate|per hour|/hr)\b", re.I)  # contract or part-time work: it could be either
 # Working hours on a US clock; dropped unless the candidate lives in the US.
 US_HOURS = re.compile(r"\b(est|pst|cst) (hours|time ?zone)", re.I)
 # Signs in an advert that the employer hires in the US, whatever the location field says.
@@ -142,6 +161,7 @@ class Rules:
         self.currency, self.usd, self.floor = home["currency"], places.rates(c), places.floor(c)
         self.us_based = home["code"] == "US"
         self.work_setup = set(c["work_setup"])
+        self.employment = set(c["employment_types"])
         self.commutable = matcher(c["commutable"]) if c["commutable"] else NEVER
         self.office_days_max = c["office_days_max"]
         ok = c.get("locations_ok") or places.locations_ok(home)
@@ -289,6 +309,35 @@ def location_reason(j: Job, r: Rules) -> str | None:
     return remote_reason(j, r)
 
 
+def plain(field: str) -> str:
+    """A job board's field as plain words: "fulltime_permanent" and "['Part-Time']" lose their marks."""
+    parts = re.split(r"[,;/|]", field.lower())  # kept apart: "Permanent, Contract" is two kinds, not one
+    return " | ".join(" ".join(re.sub(r"[^\w]|_", " ", part).split()) for part in parts)
+
+
+def other_employment(j: Job, accepted: set[str]) -> bool:
+    """Whether the advert names a kind of employment, and none you accept (employment_types).
+
+    The board's field and the title come first. The text is read only when neither names a kind of contract.
+    An advert that names none passes: Claude reads it next.
+    """
+    field = f"{plain(j['title'])} | {plain(j['employment'])}"
+    named = {kind for kind, words in KINDS.items() if words.search(field)}
+    if "part-time" in named and "part-time" not in accepted and not FULL_TIME.search(field):
+        return True
+    if kinds := named - {"part-time"}:
+        return not kinds & accepted
+    text = j["text"]
+    if "permanent" in accepted and "permanent" in text.lower():
+        return False
+    kinds = {kind for kind, words in KINDS_IN_TEXT.items() if words.search(text)}
+    return (
+        bool(kinds and not kinds & accepted)
+        or ("part-time" not in accepted and PART_TIME_IN_TEXT.search(text) is not None)
+        or (not accepted & {"contract", "part-time"} and HOURLY.search(text) is not None)
+    )
+
+
 def requirements(j: Job, r: Rules) -> None:
     """Set off_stack and years on the listing, from the advert's requirement lines, whatever rule it breaks.
 
@@ -316,10 +365,8 @@ def drop_reason(j: Job, r: Rules, check_location: bool = True) -> str | None:
         return "title"
     if check_location and (drop := location_reason(j, r)):
         return drop
-    if re.search(r"contract|part|temporary|intern", j["employment"], re.I) or (
-        CONTRACT.search(text) and "permanent" not in text.lower()
-    ):
-        return "contract or part-time"
+    if other_employment(j, r.employment):
+        return "employment type"
     if restricted_elsewhere(text, r) or (not r.us_based and US_HOURS.search(text)):
         return "restricted elsewhere"
     if r.must_mention and len(text) > MIN_TEXT_FOR_STACK_CHECK and not r.must_mention.search(text):

@@ -142,7 +142,7 @@ ONE_RULE: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     ("location", {"loc": ""}, CFG),
     ("remote elsewhere", {"loc": "France (remote)"}, CFG),
     ("not remote", {"loc": "London Office (Hybrid)", "text": "Three days a week in our London office. React."}, CFG),
-    ("contract or part-time", {"employment": "Contract"}, CFG),
+    ("employment type", {"employment": "Contract"}, CFG),
     ("restricted elsewhere", {"text": "US citizen/visa only. Remote. React."}, CFG),
     ("missing a must-mention word", {"text": LONG_WITHOUT_REACT}, CFG),
     ("pay under floor", {"pay": "£40,000"}, CFG),
@@ -168,7 +168,7 @@ class GateCharacterisation(unittest.TestCase):
         for first, overrides in [
             ("title", {"title": "Backend Engineer", "loc": "", "pay": "£40,000"}),
             ("location", {"loc": "", "employment": "Contract", "pay": "£40,000"}),
-            ("contract or part-time", {"employment": "Contract", "text": "US citizen/visa only. Remote. React."}),
+            ("employment type", {"employment": "Contract", "text": "US citizen/visa only. Remote. React."}),
             ("restricted elsewhere", {"text": "US citizen/visa only. Remote. React.", "pay": "£40,000"}),
             ("missing a must-mention word", {"text": LONG_WITHOUT_REACT, "pay": "£40,000"}),
             ("pay under floor", {"pay": "£40,000", "text": "Fully remote. React. Must have Python and Ruby."}),
@@ -289,7 +289,7 @@ class GateForOneAdvert(unittest.TestCase):
     def test_the_first_rule_after_the_location_rules_still_wins_in_order(self) -> None:
         job = listing(loc="France (remote)", employment="Contract", pay="£40,000")
         self.assertEqual(drop_reason(dict(job), Rules(CFG)), "remote elsewhere")
-        self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "contract or part-time")
+        self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "employment type")
 
 
 class RestrictedElsewhere(unittest.TestCase):
@@ -365,3 +365,87 @@ class WhereDoubt(unittest.TestCase):
     def test_no_doubt_when_the_location_names_your_country(self) -> None:
         job = listing(text="React. Fully remote. 401(k) for US staff.", based="United States")
         self.assertEqual(where_doubt(job, Rules(CFG)), "")
+
+
+class EmploymentTypes(unittest.TestCase):
+    """An advert is dropped for its employment only when it names a kind, and none you accept."""
+
+    TEXT = "Fully remote. React and TypeScript. "
+
+    def dropped(self, accepted: list[str], **over: Any) -> bool:
+        job = listing(**({"employment": "", "text": self.TEXT} | over))
+        why = drop_reason(job, Rules(CFG | {"employment_types": accepted}))
+        self.assertIn(why, (None, "employment type"))
+        return why is not None
+
+    def test_each_kind_passes_when_you_accept_it_and_drops_when_you_do_not(self) -> None:
+        kinds = {
+            "permanent": ("Permanent", "fulltime_permanent", "Full-time, Permanent contract"),
+            "fixed-term": ("fulltime_fixed_term", "TEMPORARY", "Fixed-term contract"),
+            "contract": ("Contract", "CONTRACTOR", "freelance"),
+            "internship": ("INTERN", "Internship"),
+        }
+        for kind, fields in kinds.items():
+            for field in fields:
+                with self.subTest(field):
+                    self.assertFalse(self.dropped([kind], employment=field))
+                    self.assertTrue(self.dropped([k for k in kinds if k != kind], employment=field))
+        for field in ("Part time", "parttime_permanent", "PART_TIME", "['Part-Time']"):
+            with self.subTest(field):
+                self.assertFalse(self.dropped(["permanent", "part-time"], employment=field))
+                self.assertTrue(self.dropped(["permanent"], employment=field))
+
+    def test_what_the_field_does_not_name_never_drops(self) -> None:
+        for field in ("", "Full-time", "FullTime", "International", "working_student"):
+            for accepted in (["permanent"], ["contract"]):
+                with self.subTest(field, accepted=accepted):
+                    self.assertFalse(self.dropped(accepted, employment=field))
+
+    def test_a_choice_passes_when_you_accept_either(self) -> None:
+        for field in ("Contract or permanent", "Permanent, Contract", "Permanent/Contract"):
+            with self.subTest(field):
+                self.assertFalse(self.dropped(["permanent"], employment=field))
+                self.assertFalse(self.dropped(["contract"], employment=field))
+                self.assertTrue(self.dropped(["internship"], employment=field))
+        self.assertFalse(self.dropped(["permanent"], employment="Full-time / Part-time"))
+
+    def test_the_title_counts_as_the_field_does(self) -> None:
+        cfg_title = "Frontend Engineer ({})"
+        for word in ("Contract", "Freelance", "Fixed Term", "Part Time", "Internship"):
+            with self.subTest(word):
+                self.assertTrue(self.dropped_title(["permanent"], cfg_title.format(word)))
+        for title in ("Frontend Engineer, Smart Contract Tools", "Frontend Engineer, Contract Management"):
+            with self.subTest(title):
+                self.assertFalse(self.dropped_title(["permanent"], title))
+
+    def dropped_title(self, accepted: list[str], title: str) -> bool:
+        cfg = CFG | {"employment_types": accepted, "title_exclude": [], "core_title_exclude": []}
+        return drop_reason(listing(title=title, employment="", text=self.TEXT), Rules(cfg)) == "employment type"
+
+    def test_the_text_is_read_when_the_field_names_no_kind(self) -> None:
+        for said, kinds in (
+            ("A fixed-term role.", ["fixed-term"]),
+            ("A contract role.", ["contract"]),
+            ("Outside IR35.", ["contract"]),
+            ("A good day rate.", ["contract"]),
+            ("We pay $60/hr.", ["contract", "part-time"]),
+            ("A part-time role.", ["part-time"]),
+        ):
+            with self.subTest(said):
+                self.assertTrue(self.dropped(["permanent"], text=self.TEXT + said))
+                for kind in kinds:
+                    self.assertFalse(self.dropped(["permanent", kind], text=self.TEXT + said))
+        self.assertFalse(self.dropped(["permanent"], text=self.TEXT + "A smart contract role with Solidity."))
+        self.assertFalse(self.dropped(["permanent"], text=self.TEXT + "A permanent role, or fixed-term cover."))
+        self.assertFalse(self.dropped(["permanent"], employment="Permanent", text=self.TEXT + "Fixed-term cover too."))
+
+    def test_a_permanent_advert_is_dropped_for_someone_who_takes_contract_work_only(self) -> None:
+        self.assertTrue(self.dropped(["contract"], text=self.TEXT + "This is a permanent position."))
+        self.assertFalse(self.dropped(["contract"], text=self.TEXT + "Permanent residents may apply."))
+
+    def test_pay_by_the_day_or_hour_is_never_under_the_floor(self) -> None:
+        cfg = CFG | {"employment_types": ["contract"], "salary_floor": 50000}
+        for rate in ("£500 per day", "£450-£550 a day", "£60/hr", "£9,000 per month"):
+            with self.subTest(rate):
+                job = listing(employment="Contract", pay=rate, text=self.TEXT)
+                self.assertIsNone(drop_reason(job, Rules(cfg)))

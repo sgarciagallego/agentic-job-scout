@@ -13,9 +13,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, settings
+from rolecrawl import common, files, settings
 
-from .support import TEST_CONFIG, TOP
+from .support import CFG, TEST_CONFIG, TOP
+
+CFG_RAW = files.read_toml(TEST_CONFIG)
 
 
 def mistake(pattern: str) -> str:
@@ -372,6 +374,59 @@ class Settings(unittest.TestCase):
                 self.assertRaisesRegex(settings.ConfigError, f"{name} in your config must be text"),
             ):
                 settings.upgrade({name: 3})
+
+    def test_employment_types_names_the_choices_and_needs_a_kind_of_contract(self) -> None:
+        self.assertEqual(settings.SETTINGS["employment_types"].default, ["permanent"])
+        for value, said in (
+            (["temp"], "use any of: permanent, fixed-term, contract, part-time, internship"),
+            ([], "needs at least one entry"),
+            (["part-time"], "Add the kind of contract too"),
+        ):
+            with self.subTest(value):
+                self.assertIn(said, "".join(settings.problems(CFG_RAW | {"employment_types": value})))
+        self.assertEqual(settings.problems(CFG_RAW | {"employment_types": ["contract", "part-time"]}), [])
+
+    def test_an_entry_against_employment_you_accept_is_found_and_no_other(self) -> None:
+        def found(accepted: list[str], **mine: Any) -> list[tuple[str, str, bool]]:
+            return [(o.entry, o.kind, o.removable) for o in settings.overlaps({"employment_types": accepted} | mine)]
+
+        words = ["contract*", "Freelance", "part time", "intern", "contract manager", "lead", "re:contract|lead"]
+        self.assertEqual(found(["permanent"], title_exclude=words), [])
+        self.assertEqual(
+            found(["contract"], title_exclude=words),
+            [("contract*", "contract", True), ("Freelance", "contract", True), ("re:contract|lead", "contract", False)],
+        )
+        self.assertEqual(found(["internship"], core_title_exclude=words), [("intern", "internship", True)])
+        self.assertEqual(
+            found(
+                ["contract"], never=["contract, freelance or part-time work", "gambling or contract roles", "defence"]
+            ),
+            [
+                ("contract, freelance or part-time work", "contract", True),
+                ("gambling or contract roles", "contract", False),
+            ],
+        )
+        old = settings.OLD_EMPLOYMENT[1]
+        self.assertEqual(found(["permanent"], employment=old), [])
+        self.assertEqual(found(["contract"], employment=old), [(old, "contract", True)])
+        self.assertEqual(found(["contract"], employment="at least 6 months"), [])
+
+    def test_a_command_says_it_once_and_a_log_never_quotes_the_entry(self) -> None:
+        cfg = CFG | {"employment_types": ["contract"], "title_exclude": ["contract*"], "employment": ""}
+        cfg |= {"core_title_exclude": [], "never": []}
+        with mock.patch.object(common, "_said_overlaps", set()), self.assertLogs("rolecrawl.common") as logs:
+            common.say_overlaps(cfg)
+            common.say_overlaps(cfg)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("title_exclude still leaves out employment", logs.output[0])
+        self.assertNotIn("contract*", logs.output[0])
+        with (
+            mock.patch.object(common, "_said_overlaps", set()),
+            mock.patch("sys.stderr.isatty", return_value=True, create=True),
+            mock.patch("rolecrawl.ui.warn") as said,
+        ):
+            common.say_overlaps(cfg)
+        self.assertIn('title_exclude has "contract*"', said.call_args.args[0])
 
     def test_only_titles_in_plain_words_are_offered_as_searches(self) -> None:
         for titles, plain in (

@@ -101,7 +101,34 @@ def config() -> Config:
                 f"Your settings are still in {LEGACY_CONFIG}: run {files.program()} init to move them to {path}"
             )
         raise SystemExit(f"No {path}: run {files.program()} init to make one")
-    return settings.load(files.read_toml(path), str(path))
+    loaded = settings.load(files.read_toml(path), str(path))
+    say_overlaps(loaded)
+    return loaded
+
+
+_said_overlaps: set[settings.Overlap] = set()
+
+
+def say_overlaps(cfg: Config) -> None:
+    """Say, once in each process, which entries still leave out employment you accept.
+
+    At a terminal it quotes the entry. A log gets the setting's name alone, as a mistake in the settings does.
+    """
+    new = [o for o in settings.overlaps(cfg) if o not in _said_overlaps]
+    _said_overlaps.update(new)
+    if new and not sys.stderr.isatty():
+        logging.getLogger(__name__).warning(
+            "%s still leaves out employment that employment_types accepts. Run %s init to see each entry.",
+            " and ".join(sorted({o.setting for o in new})),
+            files.program(),
+        )
+        return
+    for o in new:
+        ui.warn(overlap_text(o), f"take it out of config.toml, or run {files.program()} init, which offers to")
+
+
+def overlap_text(o: settings.Overlap) -> str:
+    return f'{o.setting} has "{o.entry}", so {o.kind} work is still left out, though employment_types accepts it'
 
 
 def read_evidence(path: Path) -> str:

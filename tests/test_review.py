@@ -271,3 +271,21 @@ class PromptLanguage(unittest.TestCase):
             review_rules, research_rules = self.sent("en-US")
         self.assertIn("British English, no dashes.", review_rules)  # your copy's own words are kept
         self.assertIn("British English, no em dashes", research_rules)
+
+
+class EmploymentTerms(unittest.TestCase):
+    """What Claude is told you accept, from employment_types and your own words."""
+
+    def test_claude_is_told_the_kinds_then_your_own_words(self) -> None:
+        from rolecrawl.review import employment_terms
+
+        for kinds, own, sent in (
+            (["permanent"], "", "permanent full-time only"),
+            (["permanent"], "permanent, 30 hours or more", "permanent, 30 hours or more"),
+            (["permanent", "contract"], "", "permanent or contract, full-time only"),
+            (["contract", "part-time"], "", "contract, full-time or part-time"),
+            (["permanent", "part-time"], "", "permanent, full-time or part-time"),
+            (["contract"], "at least 6 months", "contract, full-time only; at least 6 months"),
+        ):
+            with self.subTest(kinds, own=own):
+                self.assertEqual(employment_terms({"employment_types": kinds, "employment": own}), sent)

@@ -79,6 +79,19 @@ def where_they_work(cfg: Config, country: str) -> str:
     return " or ".join(ways)
 
 
+def employment_terms(cfg: Config) -> str:
+    """The employment you accept, from employment_types and your own words: "permanent or contract, full-time only"."""
+    kinds = [k for k in cfg["employment_types"] if k != "part-time"]
+    part_time = "part-time" in cfg["employment_types"]
+    own: str = cfg["employment"].strip()
+    if own and kinds == ["permanent"] and not part_time:
+        return own  # your words say it all, as they did before employment_types
+    terms = f"{' or '.join(kinds)}, full-time {'or part-time' if part_time else 'only'}"
+    if kinds == ["permanent"] and not part_time:
+        terms = "permanent full-time only"
+    return f"{terms}; {own}" if own else terms
+
+
 def advert_block(job: Job) -> str:
     """The advert as Claude sees it: the board's fields, any doubt the gate raised about the place, then the text.
 
@@ -132,7 +145,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         strengths="; ".join(cfg["strengths"]),
         adjacent=", ".join(cfg["adjacent_stack"]) or "none listed",
         field=cfg["field"],
-        employment=cfg["employment"],
+        employment=employment_terms(cfg),
         where=where_they_work(cfg, home["name"]),
         mission_rule=cfg["mission_rule"],
         values=", ".join(cfg.get("personal_values") or []) or "none given",

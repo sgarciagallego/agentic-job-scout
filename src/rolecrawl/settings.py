@@ -80,7 +80,14 @@ SETTINGS: dict[str, Setting] = {
     "office_days_max": S("number", 5, "for hybrid roles, the most office days a week you'd do, 1 to 5"),
     "currency": S("text", "", "currency for pay; empty means your country's own"),
     "salary_floor": S("number", 0, "the lowest yearly pay you'd take, in your currency; 0 for no floor"),
-    "employment": S("text", "permanent full-time only", "what employment you accept, in words, for Claude"),
+    "employment_types": S(
+        "list",
+        ["permanent"],
+        "the kinds of employment you'd take: any of permanent, fixed-term, contract, part-time and internship",
+        ("permanent", "fixed-term", "contract", "part-time", "internship"),
+        not_empty=True,
+    ),
+    "employment": S("text", "", "anything else about employment terms, in words, for Claude; empty for nothing"),
     "locations_ok": S("list", [], "places that count as reachable; empty means worked out from your country"),
     "locations_blocked": S("list", [], "places that rule a listing out; empty means worked out from your country"),
     # What to search for
@@ -521,11 +528,68 @@ def problems(raw: dict[str, Any]) -> list[str]:
     for k in ("notify_url", "heartbeat_url", "documents_url"):
         if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
             out.append(f"{k}: {raw[k]!r} should be a web address starting with http:// or https://")
+    if raw.get("employment_types") == ["part-time"]:
+        out.append(
+            "employment_types: only part-time, which says the hours. Add the kind of contract too, such as permanent"
+        )
     out += csv_file_problems(raw.get("tracker_csv_file"))
     cur = raw.get("currency") or ""
     if cur and str(cur).upper() not in places.CURRENCIES:
         out.append(f"currency: {cur!r} is unknown: use one of {', '.join(places.CURRENCIES)}")
     return out
+
+
+# The words an entry in title_exclude, core_title_exclude or never uses for each kind in employment_types.
+KIND_WORDS = {
+    "permanent": ("permanent",),
+    "fixed-term": ("fixed term", "temporary"),
+    "contract": ("contract", "contractor", "freelance", "freelancer"),
+    "part-time": ("part time",),
+    "internship": ("intern", "internship"),
+}
+# What `employment` said before employment_types: the old default, and the old example's text.
+OLD_EMPLOYMENT = (
+    "permanent full-time only",
+    "permanent full-time only, no contract, freelance, part-time or fixed-term",
+)
+
+
+@dataclass(frozen=True)
+class Overlap:
+    """An entry that rules out a kind of employment `employment_types` accepts. It still applies."""
+
+    setting: str
+    entry: str
+    kind: str
+    removable: bool  # it says nothing else, so init can offer to take it out
+
+
+def overlaps(c: dict[str, Any]) -> list[Overlap]:
+    """The entries of a checked config that go against its employment_types, for a person to settle."""
+    accepted = c.get("employment_types", SETTINGS["employment_types"].default)
+    found = []
+    for setting in ("title_exclude", "core_title_exclude", "never"):
+        entries = c.get(setting) or []
+        for entry in [entries] if isinstance(entries, str) else entries:
+            parts = _kinds_in_entry(entry)
+            if kind := next((k for k in accepted if any(k in kinds for kinds in parts)), None):
+                removable = all(parts) and not entry.strip().lower().startswith("re:")
+                found.append(Overlap(setting, entry, kind, removable))
+    if c.get("employment") in OLD_EMPLOYMENT and (kind := next((k for k in accepted if k != "permanent"), None)):
+        found.append(Overlap("employment", c["employment"], kind, True))
+    return found
+
+
+def _kinds_in_entry(entry: str) -> list[set[str]]:
+    """The kinds of employment each part of an entry names: [{"contract"}, {"contract"}] for "contract or freelance work"."""
+    if entry.strip().lower().startswith("re:"):
+        parts = [entry]
+    else:
+        bare = re.sub(r"\b(?:work|roles?|jobs?|positions?)\b", " ", entry, flags=re.I)
+        parts = [p for p in re.split(r",|/|\bor\b|\band\b", bare, flags=re.I) if p.strip()]
+    return [
+        {kind for kind, words in KIND_WORDS.items() if any(re.search(phrase(p), w, re.I) for w in words)} for p in parts
+    ]
 
 
 def csv_file_problems(value: Any) -> list[str]:

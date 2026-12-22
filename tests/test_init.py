@@ -15,23 +15,33 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import changes, common, files, init, migrate, roles, settings, ui
+from rolecrawl import changes, common, files, gate, init, migrate, roles, settings, ui
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing, posix_only
 
 
 class WhereYouWork(unittest.TestCase):
     def test_work_setup_takes_numbers_or_names(self) -> None:
-        from rolecrawl.init import work_setup_answer
+        for answer, setup in (("2, 1", ["remote", "hybrid"]), ("onsite hybrid", ["hybrid", "on-site"]), ("4", [])):
+            self.assertEqual(init.picked(answer, init.WORK_SETUPS), setup)
+        self.assertEqual(init.picked("somewhere", init.WORK_SETUPS), [])
 
-        self.assertEqual(work_setup_answer("2, 1"), ["remote", "hybrid"])
-        self.assertEqual(work_setup_answer("onsite hybrid"), ["hybrid", "on-site"])
-        self.assertEqual(work_setup_answer("somewhere"), [])
+    def test_employment_takes_numbers_or_names_and_asks_again_for_the_kind_of_contract(self) -> None:
+        for answer, kinds in (
+            ("3, 1", ["permanent", "contract"]),
+            ("freelance, part time", ["contract", "part-time"]),
+            ("fixed-term", ["fixed-term"]),
+        ):
+            self.assertEqual(init.picked(answer, init.KINDS), kinds)
+        answers = iter(["6", "4", "1, 4"])
+        with mock.patch("rolecrawl.ui.ask", side_effect=lambda *_, **__: next(answers)), mock.patch("builtins.print"):
+            self.assertEqual(init.employment_types(False), ["permanent", "part-time"])
+        self.assertEqual(init.employment_types(True), ["permanent"])
 
     def test_hybrid_asks_for_office_days_and_places(self) -> None:
         from rolecrawl import init
 
-        answers = iter(["Leeds", "1 2", "", "3"])  # home, setup, places (Enter keeps Leeds), days
+        answers = iter(["Leeds", "1 2", "", "3", "1, 3"])  # home, setup, places (Enter keeps Leeds), days, employment
         with (
             mock.patch("builtins.input", lambda *_: next(answers)),
             mock.patch("rolecrawl.ui.interactive", return_value=True),
@@ -39,19 +49,28 @@ class WhereYouWork(unittest.TestCase):
         ):
             got = init.where_you_work(False)
         self.assertEqual(
-            got, {"home": "Leeds", "work_setup": ["remote", "hybrid"], "commutable": ["Leeds"], "office_days_max": 3}
+            got,
+            {
+                "home": "Leeds",
+                "work_setup": ["remote", "hybrid"],
+                "commutable": ["Leeds"],
+                "office_days_max": 3,
+                "employment_types": ["permanent", "contract"],
+            },
         )
 
     def test_remote_only_skips_office_questions(self) -> None:
         from rolecrawl import init
 
-        answers = iter(["", "1"])
+        answers = iter(["", "1", ""])
         with (
             mock.patch("builtins.input", lambda *_: next(answers)),
             mock.patch("rolecrawl.ui.interactive", return_value=True),
             mock.patch("builtins.print"),
         ):
-            self.assertEqual(init.where_you_work(False), {"home": "", "work_setup": ["remote"]})
+            self.assertEqual(
+                init.where_you_work(False), {"home": "", "work_setup": ["remote"], "employment_types": ["permanent"]}
+            )
 
     def test_office_roles_need_a_place(self) -> None:
         self.assertTrue(
@@ -123,22 +142,8 @@ class SetupRerun(unittest.TestCase):
         self.assertIn(f"{len(settings.SETTINGS) - 2} more are still unset, so they use their defaults", text)
 
 
-class AnOldSettingsFile(unittest.TestCase):
-    """A file from before version 1 ends with every required setting, or a stop that names what to add."""
-
-    OLD: ClassVar[dict[str, Any]] = {
-        "applicant_name": "Sam Lee",
-        "candidate": "a data engineer in Cork",
-        "title_include": "data engineer|analytics engineer",
-        "title_exclude": "junior|\\blead\\b",
-        "salary_floor_gbp": 50000,
-        "strengths": ["pipelines in Python"],
-        "roles_folder": "Jobs/Roles",
-        "runs_folder": "Jobs/Runs",
-        "career_dir": "~/Career",
-        "vault": "~/Notes",
-        "evidence_file": "~/Career/Evidence.md",
-    }
+class SettingsStep(unittest.TestCase):
+    """init's settings step, run on a file of its own."""
 
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -169,6 +174,72 @@ class AnOldSettingsFile(unittest.TestCase):
 
     def assert_original_kept(self) -> None:
         self.assertEqual([p.read_bytes() for p in self.root.glob("config.toml.*.bak")], [self.before])
+
+
+class EntriesAgainstYourEmployment(SettingsStep):
+    """An entry that leaves out employment you accept is named, and goes only when you say yes."""
+
+    MINE: ClassVar[dict[str, Any]] = {
+        "applicant_name": "Sam Lee",
+        "candidate": "a data engineer in Cork",
+        "job_titles": ["data engineer"],
+        "search_terms": ["data engineer"],
+        "strengths": ["pipelines in Python"],
+        "vault": "~/Notes",
+        "evidence_file": "~/Career/Evidence.md",
+        "employment_types": ["permanent", "contract"],
+        "title_exclude": ["lead", "contract*", "re:freelance|junior"],
+        "never": ["contract or freelance work", "gambling"],
+        "employment": "permanent full-time only",
+    }
+
+    def test_enter_takes_out_each_one_that_says_nothing_else(self) -> None:
+        said = self.run_setup(self.MINE, False)
+        for setting, entry in (("title_exclude", "contract*"), ("never", "contract or freelance work")):
+            self.assertIn(f'{setting} has "{entry}"', said)
+        self.assertIn('title_exclude has "re:freelance|junior"', said)
+        now = files.read_toml(self.path)
+        self.assertEqual(now["title_exclude"], ["lead", "re:freelance|junior"])
+        self.assertEqual((now["never"], now["employment"]), (["gambling"], ""))
+        self.assert_original_kept()
+
+    def test_without_a_yes_they_stay_and_still_drop_adverts(self) -> None:
+        with mock.patch.object(init, "yes", return_value=False):
+            self.run_setup(self.MINE, False)
+        self.assertEqual({k: files.read_toml(self.path)[k] for k in self.MINE}, self.MINE)
+        said = self.run_setup(self.MINE, True)  # --defaults never answers yes for you
+        self.assertIn('title_exclude has "contract*"', said)
+        self.assertEqual({k: files.read_toml(self.path)[k] for k in self.MINE}, self.MINE)
+        cfg = settings.load(self.MINE)
+        job = listing(title="Data Engineer (Contract)", employment="Contract")
+        self.assertEqual(gate.drop_reason(job, gate.Rules(cfg)), "title")
+
+    def test_only_employment_types_is_asked_of_a_file_that_lacks_it_and_the_rest_stays(self) -> None:
+        self.run_setup(self.MINE, True)
+        full = files.read_toml(self.path)
+        old = {k: v for k, v in full.items() if k != "employment_types"} | {"master_cv": __file__}
+        said = self.run_setup(old, False)
+        self.assertEqual([q for q, _ in self.asked], ["Which kinds of employment would you take?"])
+        self.assertNotIn("still left out", said)
+        self.assertEqual(files.read_toml(self.path), old | {"employment_types": ["permanent"]})
+
+
+class AnOldSettingsFile(SettingsStep):
+    """A file from before version 1 ends with every required setting, or a stop that names what to add."""
+
+    OLD: ClassVar[dict[str, Any]] = {
+        "applicant_name": "Sam Lee",
+        "candidate": "a data engineer in Cork",
+        "title_include": "data engineer|analytics engineer",
+        "title_exclude": "junior|\\blead\\b",
+        "salary_floor_gbp": 50000,
+        "strengths": ["pipelines in Python"],
+        "roles_folder": "Jobs/Roles",
+        "runs_folder": "Jobs/Runs",
+        "career_dir": "~/Career",
+        "vault": "~/Notes",
+        "evidence_file": "~/Career/Evidence.md",
+    }
 
     def test_the_searches_offered_are_your_own_titles_and_enter_takes_them(self) -> None:
         said = self.run_setup(self.OLD, False)

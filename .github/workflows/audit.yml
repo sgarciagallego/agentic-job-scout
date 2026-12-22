@@ -16,12 +16,13 @@ on:
     - cron: "23 7 * * 1" # repository, Mondays
     - cron: "37 7 * * 1" # dependencies, Mondays
     - cron: "41 7 2 * *" # links, the 2nd of each month
+    - cron: "47 7 2 * *" # ratchets, the 2nd of each month
   workflow_dispatch:
     inputs:
       audit:
         description: Which audit to run
         type: choice
-        options: [repository, dependencies, links, all]
+        options: [repository, dependencies, links, ratchets, all]
         default: all
 
 permissions: {} # none by default (zizmor: excessive-permissions)
@@ -161,3 +162,33 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/audit.py links --issue
+
+  ratchets:
+    name: Ratchets audit
+    if: >-
+      github.repository == 'sgarciagallego/rolecrawl' &&
+      (github.event.schedule == '47 7 2 * *' || inputs.audit == 'ratchets' || inputs.audit == 'all')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out the code Ruff and the tests measure
+      issues: write # to open, update and close the audit's issue, and create its label
+    concurrency:
+      group: audit-ratchets
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      # 3.15 is the one Python that both requirements/lint.txt and requirements/test.txt are locked for.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      # Ruff and coverage at CI's versions, every file checked against its hash.
+      - run: pip install --require-hashes --only-binary ':all:' -r requirements/lint.txt
+      - run: pip install --require-hashes --only-binary ':all:' -r requirements/test.txt
+      # Ruff and the tests run without the job's token, which the script keeps from them.
+      - name: Measure the limits and the coverage and report to its issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/audit.py ratchets --issue

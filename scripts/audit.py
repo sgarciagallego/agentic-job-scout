@@ -176,6 +176,20 @@ LINK = re.compile(
     r"\]\(<?(https?://[^\s)>]+(?:\([^\s)]*\)[^\s)>]*)*)|^\[[^\]]+\]:\s*<?(https?://\S+?)>?$|<(https?://[^\s>]+)>", re.M
 )
 
+# The ratchets audit's rules (section 3 of the note): each limit in pyproject.toml, by its table and rule.
+LIMITS = {
+    "max-complexity": ("mccabe", "C901"),
+    "max-branches": ("pylint", "PLR0912"),
+    "max-returns": ("pylint", "PLR0911"),
+    "max-args": ("pylint", "PLR0913"),
+    "max-statements": ("pylint", "PLR0915"),
+}
+RUFF_COUNT = re.compile(r"\((\d+) > \d+\)")
+COVERAGE_OVER = 2  # points over the floor that make a finding
+COVERAGE_MARGIN = 1  # the floor is set this far under the total, for small differences between Pythons
+TESTS_SECONDS = 900
+SECRETS = ("GITHUB_TOKEN", "GH_TOKEN")  # kept from Ruff and the tests, which need neither
+
 # The settings only an admin can read, checked with --admin. The rest are read on every run above.
 ADMIN_SETTINGS = (
     Setting("Squash merging only", "allow_squash_merge", True),
@@ -376,6 +390,7 @@ class Context:
     env: dict[str, str] = field(default_factory=lambda: dict(os.environ))
     command: Callable[[list[str]], int | None] = field(default_factory=lambda: run_tool)  # defined below
     links: Any = None  # the links audit's fetcher; tests give one with a fake opener
+    output: Callable[[list[str]], tuple[int, str]] = field(default_factory=lambda: tool_output)  # defined below
     unchecked: list[str] = field(default_factory=list)  # what could not be checked: listed, not a finding
 
     @property
@@ -1353,6 +1368,110 @@ def quote_findings(ctx: Context, quotes: list[Quotation], results: dict[str, Fet
 )
 def links(ctx: Context) -> list[Finding]:
     return check_links(ctx)
+
+
+# The ratchets audit
+
+
+def tool_output(argv: list[str]) -> tuple[int, str]:
+    """A Python tool's exit code and what it printed, run from the clone without the job's token."""
+    env = {k: v for k, v in os.environ.items() if k not in SECRETS}
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", *argv],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TESTS_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise AuditError(f"{argv[0]} ran over {TESTS_SECONDS} seconds") from e
+    return done.returncode, done.stdout
+
+
+def ruff_worst(ctx: Context, option: str, value: int) -> list[tuple[int, str]]:
+    """Each function over `value` for one limit, by Ruff, with how far over it is: (count, module.function)."""
+    table, rule = LIMITS[option]
+    argv = ["ruff", "check", "--no-cache", "--output-format", "json", "--select", rule]
+    code_, out = ctx.output([*argv, "--config", f"lint.{table}.{option} = {value}", "."])
+    if code_ not in (0, 1):
+        raise AuditError(f"Ruff stopped with {code_} for {option}")
+    worst = []
+    for item in json.loads(out or "[]"):
+        count = RUFF_COUNT.search(str(item.get("message")))
+        if count:
+            worst.append(
+                (int(count[1]), function_at(ctx.root, str(item.get("filename")), int(item["location"]["row"])))
+            )
+    if code_ == 1 and not worst:  # a missing Ruff exits 1 too, and names no function
+        raise AuditError(f"Ruff exited 1 for {option} and named no function")
+    return worst
+
+
+def function_at(root: Path, filename: str, row: int) -> str:
+    """module.function for the definition on a line Ruff names, by its path from the clone or in full."""
+    path = root / filename
+    lines = path.read_text(encoding="utf-8").splitlines()
+    name = re.search(r"def (\w+)", lines[row - 1] if 0 < row <= len(lines) else "")
+    return f"{path.stem}.{name[1] if name else '?'}"
+
+
+def check_limits(ctx: Context) -> list[Finding]:
+    """Each Ruff limit is the worst function's value: one lower fails."""
+    limits = tomllib.loads((ctx.root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+    found = []
+    for option, (table, _) in LIMITS.items():
+        limit = int(limits[table][option])
+        if ruff_worst(ctx, option, limit - 1):
+            continue
+        worst = ruff_worst(ctx, option, 0)
+        if not worst:
+            raise AuditError(f"Ruff found no function to measure {option} on")
+        lowest = max(count for count, _ in worst)
+        names = ", ".join(sorted({name for count, name in worst if count == lowest}))
+        found.append(
+            Finding(
+                key("ruff", option, lowest),
+                f"`{option}` is {limit}, but the worst function, {code(names)}, is at {lowest}. "
+                f"Lower it to {lowest} in pyproject.toml, and name that function in the comment above it.",
+            )
+        )
+    return found
+
+
+def check_coverage(ctx: Context) -> list[Finding]:
+    """The coverage floor is within COVERAGE_OVER points of the total."""
+    floor = tomllib.loads((ctx.root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["coverage"]["report"]
+    code_, _ = ctx.output(["coverage", "run", "-m", "unittest"])
+    if code_ != 0:
+        raise AuditError("the tests failed under coverage, so the total means nothing")
+    code_, out = ctx.output(["coverage", "report", "--format=total", "--fail-under=0"])  # the total, whatever it is
+    total = re.fullmatch(r"\s*(\d+)(?:\.\d+)?\s*", out)
+    if code_ != 0 or not total:
+        raise AuditError("coverage report gave no total")
+    if int(total[1]) - int(floor["fail_under"]) < COVERAGE_OVER:
+        return []
+    return [
+        Finding(
+            key("coverage", total[1]),
+            f"Coverage is {int(total[1])}%, over the floor of {int(floor['fail_under'])}%. "
+            f"Raise `fail_under` in pyproject.toml to {int(total[1]) - COVERAGE_MARGIN}.",
+        )
+    ]
+
+
+@audit(
+    "ratchets",
+    "Audit: ratchets",
+    "47 7 2 * *",
+    "Ruff's complexity limits that can come down, and a coverage floor that can go up.",
+)
+def ratchets(ctx: Context) -> list[Finding]:
+    return check_limits(ctx) + check_coverage(ctx)
 
 
 # The rolling issue

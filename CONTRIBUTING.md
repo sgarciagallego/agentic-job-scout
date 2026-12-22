@@ -11,37 +11,47 @@ You can help by:
 
 rolecrawl only reads public job boards and feeds, within their terms. A change that reads LinkedIn, Indeed, Glassdoor or Levels.fyi, or applies for a job on the user's behalf, will not be accepted.
 
-## rolecrawl overview
+<a id="rolecrawl-overview"></a>
+
+## 🔭 rolecrawl overview
 
 rolecrawl is a personal job search pipeline. It collects adverts, drops the ones that break the user's rules, has Claude review the rest, and tracks them in Obsidian. The [README](README.md) says what it does and how to use it.
 
 It's written in Python, standard library only, and almost all of it is written by AI coding agents. That's why every rule a change must follow is written down, and checked by a test where it can be.
 
-## Ground rules
+<a id="ground-rules"></a>
+
+## 🤝 Ground rules
 
 - **Be kind.** Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 - **Follow the project's rules.** They're in [AGENTS.md](AGENTS.md). It's written for coding agents, but its conventions and boundaries are the rules for everyone.
 - **Keep personal data out.** Leave your settings, CV and anything personal out of issues, commits and tests. A job title, a country and the advert's link are usually enough to reproduce a problem. `tests/config.toml`, `tests/evidence.md` and `tests/golden.json` hold a fictional user and public adverts only.
 - **Report a security problem privately,** as [SECURITY.md](SECURITY.md) describes, never in a public issue.
 
-## Share ideas
+<a id="share-ideas"></a>
+
+## 💬 Share ideas
 
 For anything bigger than a bug fix, open an issue first with the **Planned change** form. Say what changes for the user, and give acceptance criteria someone else could check.
 
 Changes are sorted into three tiers, Ship, Show and Ask, by the paths they touch ([the workflow](docs/development/workflow.md#which-tier)). An Ask change needs a design note first. Write it from [the template](docs/development/decisions/template.md), and wait for the maintainer to accept it before writing code. Ask changes include a new command or setting, a prompt, a new job source, a dependency, a workflow, a breaking change and a convention.
 
-## Before you start
+<a id="before-you-start"></a>
+
+## 📦 Before you start
 
 You need:
 
-- Linux or macOS. rolecrawl runs on Windows too. But its commit hooks call `python3`, the agents' hooks run through bash, and the capped test command uses systemd. So developing it is supported on Linux and macOS only. On Windows, WSL gives you a Linux system; it should work, but nobody has tried it.
+- Linux or macOS. rolecrawl runs on Windows too. But its commit hooks call `python3`, the agents' hooks run through bash, and the capped test command uses systemd. So developing it is supported on Linux and macOS only. On Windows, WSL gives you a Linux system; it is untested.
 - Python 3.12 or later, and Git
 - a GitHub account, to open issues and pull requests
 - for most code changes, nothing else: the tests mock Claude and need no network
 
 You only need Claude Code or an API key to run the golden review cases, after changing the review prompt or a model.
 
-## Environment setup
+<a id="environment-setup"></a>
+
+## 🔧 Environment setup
 
 1. Fork the repository on GitHub, then clone your fork:
 
@@ -50,13 +60,13 @@ You only need Claude Code or an API key to run the golden review cases, after ch
    cd rolecrawl
    ```
 
-2. Install the checking tools from your system's packages. On Fedora:
+2. Install the checking tools from your system's packages. On Fedora, for example:
 
    ```sh
    sudo dnf install ruff python3-mypy pre-commit
    ```
 
-   The project uses the versions Fedora ships. CI installs ruff and mypy at the versions pinned in `requirements/lint.txt`, so it agrees. On another distribution, install them from its packages. Only where one is missing, use `pipx install` for that tool, at the version CI pins. On macOS, install ruff and mypy with pipx (`brew install pipx` first), at the versions in `requirements/lint.txt`, so your results match CI's. Install pre-commit with pipx too.
+   What counts are the versions of ruff and mypy in `requirements/lint.txt`, which CI installs. They follow Fedora's packages. On another distribution, install all three from its packages. Where one is missing or differs, use `pipx install` for that tool, at the pinned version. On macOS, install all three with pipx (`brew install pipx` first).
 
 3. Set up the Git hooks once:
 
@@ -88,7 +98,9 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 | The commit message is refused | Write it as a Conventional Commit: `type(scope): summary`, a header of at most 100 characters, and body lines of at most 100 |
 | A Ruff or mypy result differs from CI | Compare your versions (`ruff --version`, `mypy --version`) with those pinned in `requirements/lint.txt` |
 
-## Best practices
+<a id="best-practices"></a>
+
+## 📐 Best practices
 
 - **Conventions:** [AGENTS.md](AGENTS.md) has the conventions and boundaries. [Standards](docs/development/standards.md) lists the standard each part follows and what enforces it.
 - **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
@@ -103,14 +115,18 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
   ROLECRAWL_REVIEW=1 python3 -m unittest # also Claude's verdicts on the golden cases (a minute, uses your login)
   ```
 
-- **When the pipeline gets a role wrong,** add the listing to `tests/golden.json`, with `expect_gate` and `expect_review`. Take it from `~/.cache/rolecrawl/listings/<date>_listings.json`.
+- **When the pipeline gets a role wrong,** add the advert to `tests/golden.json`, with `expect_gate` and `expect_review`. Take it from `~/.cache/rolecrawl/listings/<date>_listings.json`.
 - **To add a company** for everyone, add its job board to `data/companies.json` ([Company lists](docs/configuration.md#company-lists)). For yourself only, use your own `companies.json`.
 
-## Content style guide
+<a id="content-style-guide"></a>
+
+## 📝 Content style guide
 
 Docs, `--help` and messages follow [Documentation](docs/development/documentation.md): plain British English after GOV.UK, the four Diátaxis kinds of page, and the accessibility rules. Short sections and tables, no em dashes, no negative contractions, and sentences of 25 words or fewer. A test checks the parts a test can.
 
-## Contribution workflow
+<a id="contribution-workflow"></a>
+
+## 🔀 Contribution workflow
 
 Every change follows [the workflow](docs/development/workflow.md). In short:
 
@@ -130,7 +146,18 @@ Open an issue with the **Bug report** form. Give what you ran, what you expected
 
 Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
 
-CI runs the tests on macOS and Windows too ([decision 0012](docs/development/decisions/0012-linux-macos-and-windows.md)). So a test builds paths with `Path`, compares `Path` objects, and names `encoding="utf-8"` on every read and write. Mark a test that can only work on Linux and macOS with `posix_only("why")` from `tests/support.py`, and one for Windows alone with `windows_only("why")`. A test that waits for a later pull request of that decision gets `until_piece("K", "why", "win32")`. That pull request removes the mark.
+CI runs the tests on macOS and Windows too ([decision 0012](docs/development/decisions/0012-linux-macos-and-windows.md)). So a test builds paths with `Path`, compares `Path` objects, and names `encoding="utf-8"` on every read and write. Mark a test that can only work on Linux and macOS with `posix_only("why")` from `tests/support.py`, and one for Windows alone with `windows_only("why")`.
+
+What to know before you write one:
+
+- **Keep all three systems passing.** Someone on Linux cannot run the Windows tests, so a Windows failure shows only in CI.
+- **Test each system's branch on Linux too.** `on_system("win32")` from `tests/support.py` sets `sys.platform`. It also clears the variables that move rolecrawl's folders, such as `APPDATA`, and sets only those you pass.
+- **Mark only what a system lacks,** such as file modes, systemd and cron paths, or the contributor tools. Windows has no file modes.
+- **A test that changes the machine,** such as one that registers a real task, uses `github_windows_runner_only("why")`. It runs only on a Windows machine that GitHub hosts and throws away.
+- **Never time anything under 16 milliseconds.** On Windows, Python 3.12's clock moves in steps of about 15.6.
+- **Set a file's time with `os.utime`.** Some file systems keep times to the nearest second or two, so two writes can get the same one.
+- **Close every file before its temporary folder goes,** or Windows refuses with `PermissionError`. Windows also cannot open a `NamedTemporaryFile` again by name, unless it has `delete_on_close=False`.
+- **Fix a test that fails now and then.** Never skip it or put it on an ignore list.
 
 ### Docs
 
@@ -159,8 +186,10 @@ Some drift needs no commit, such as a setting changed in GitHub or a workflow Gi
 
 ### Releases
 
-[release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`. It works out the next version from the commits: `fix` for a patch, `feat` for a minor version, `!` for a major one. It bumps `pyproject.toml` and adds the changelog entry. The maintainer tidies the entry in that pull request if it needs it, then merges it. That tags the version and publishes the GitHub Release.
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`. It works out the next version from the commits: `fix` for a patch, `feat` for a minor version, `!` for a major one. It bumps `pyproject.toml` and adds the changelog entry. Nobody edits the entry by hand. The maintainer merges the pull request, which tags the version and publishes the GitHub Release.
 
-## Licence
+<a id="licence"></a>
+
+## 📄 Licence
 
 By contributing, you agree that your contribution is released under the [MIT licence](LICENCE).

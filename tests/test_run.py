@@ -762,6 +762,29 @@ class CsvCopyAfterARun(unittest.TestCase):
             self.assertEqual(vault_hashes(Path(tmp) / "vault"), before)
 
 
+class LostNetwork(unittest.TestCase):
+    """A run stops when nearly every source is down, never because one feed's many searches are."""
+
+    def listings(self, feeds_ok: bool, boards_ok: bool) -> list[Any]:
+        feeds = {f"himalayas:('term {n}', 1)": {"count": 0, "ok": feeds_ok} for n in range(60)}
+        boards = {f"greenhouse:acme{n}": {"count": 1, "ok": boards_ok} for n in range(5)}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(run, "LISTINGS", Path(tmp)),
+            mock.patch.object(run, "tracked_boards", return_value=[]),
+            mock.patch.object(run, "collect", return_value=([listing(url="https://example.com/1")], feeds | boards)),
+        ):
+            return run.collect_listings(CFG, None)[0]
+
+    def test_one_feed_down_in_every_search_does_not_stop_the_run(self) -> None:
+        self.assertEqual(len(self.listings(feeds_ok=False, boards_ok=True)), 1)
+
+    def test_every_source_down_stops_it(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.listings(feeds_ok=False, boards_ok=False)
+        self.assertIn("6 of 6 sources down", str(stop.exception.code))
+
+
 class SourceHealth(unittest.TestCase):
     """The run note says which sources gave nothing, and tells a failure from an empty answer."""
 

@@ -239,6 +239,20 @@ def discover() -> None:
             log.warning("discovery ran past %d minutes and was stopped; collecting anyway", DISCOVER_TIMEOUT // 60)
 
 
+def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
+    """How many sources gave no answer at all, and how many there are.
+
+    A job feed is one source however many searches it was asked: with a short company list, one feed's
+    searches outnumber the rest, and that feed being down would look like a lost network.
+    """
+    answered: dict[str, bool] = {}
+    for name, h in health.items():
+        kind = name.split(":")[0]
+        source = kind if kind in JOB_FEEDS else name
+        answered[source] = answered.get(source, False) or bool(h.get("ok"))
+    return sum(not ok for ok in answered.values()), len(answered)
+
+
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
     if source == "-":  # from stdin, as clig.dev asks of a file option
@@ -248,10 +262,10 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
         return json.loads(Path(source).read_text(encoding="utf-8")), {}
     log.info("reading today's job boards and feeds")  # before the slow part, so the run never looks stuck
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
-    down = sum(1 for h in health.values() if not h.get("ok"))
-    if not jobs or down > MAX_SOURCES_DOWN * max(len(health), 1):
+    down, asked = sources_down(health)
+    if not jobs or down > MAX_SOURCES_DOWN * max(asked, 1):
         sys.exit(
-            f"only {len(jobs)} listings, {down} of {len(health)} sources down: "
+            f"only {len(jobs)} listings, {down} of {asked} sources down: "
             "looks like a network problem, so nothing was changed"
         )
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))

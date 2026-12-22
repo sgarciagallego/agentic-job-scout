@@ -9,9 +9,10 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    however small: one with a % or "per cent", a multiplier ("3x"), money ("£50"), a size
    ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by" ("cut it by 12
    minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years, dates and
-   phone numbers are allowed. Numbers written as words ("seven sites") aren't checked. A number only the role's Ad note holds is the employer's, never yours: it fails
-   on the CV and in a letter's sentence that says "I", "me" or "my", and is a warning in any
-   other sentence of a letter ("your 300 staff").
+   phone numbers are allowed. Numbers written as words ("seven sites") aren't checked. A
+   number only the role's Ad note holds is the employer's, never yours: it fails on the CV
+   and in a letter's sentence that says "I", "me" or "my", and is a warning in any other
+   sentence of a letter ("your 300 staff").
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say

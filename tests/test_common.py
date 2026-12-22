@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, common, files, names, notify, run
+from rolecrawl import calibrate, common, draft, files, liveness, names, notify, publish, roles, run
 from rolecrawl.common import clean, key
 
 from .support import CFG, only_in_cloud, own_state_folder, posix_only
@@ -647,6 +647,45 @@ class LogFiles(unittest.TestCase):
                 with mock.patch("sys.argv", [name]), self.assertRaises(SystemExit):
                     (module.run if module is run else module.main)()
                 logs.assert_called_once_with(common.LOGS / name)
+
+
+class NotesInAnotherEncoding(unittest.TestCase):
+    """A note another program saved as something other than UTF-8 stops what reads it, by name, and is not changed."""
+
+    BYTES = b'---\ncompany: "Acme"\nstatus: "To draft"\n---\ncaf\xe9\n'
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-encoding-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.cfg = CFG | {"vault": tmp, "tracker_dir": tmp, "roles_dir": tmp / "Roles"}
+        self.folder = tmp / "Roles" / "Acme"
+        self.folder.mkdir(parents=True)
+        for name in ("Index", "Application"):
+            (self.folder / f"{name}.md").write_bytes(self.BYTES)
+
+    def test_each_reader_names_the_note_and_leaves_it_as_it_is(self) -> None:
+        index, application = self.folder / "Index.md", self.folder / "Application.md"
+        readers: dict[str, tuple[Path, Callable[[], object]]] = {
+            "a command that lists the roles": (index, lambda: list(publish.tracked_roles(self.cfg))),
+            "a new status": (index, lambda: draft.set_status(index, "Drafting", only_from="To draft")),
+            "a property": (index, lambda: liveness.change_field(index, "research", True)),
+            "a line in the Log": (application, lambda: draft.log(self.cfg, self.folder, "a line")),
+            "the list of documents": (application, lambda: roles.refresh_documents(self.cfg)),
+        }
+        for what, (note, read) in readers.items():
+            with self.subTest(what):
+                with self.assertRaises(files.NotTextError) as stop:
+                    read()
+                self.assertIn(f"{note} is not UTF-8 text", str(stop.exception.code))
+                self.assertIn("Acme/", stop.exception.summary)
+                self.assertNotIn(str(self.folder.parent), stop.exception.summary)  # an alert leaves your folders out
+                self.assertEqual(note.read_bytes(), self.BYTES)
+
+    def test_the_export_still_leaves_it_out_and_names_it(self) -> None:
+        skipped: list[Path] = []
+        self.assertEqual(list(publish.tracked_roles(self.cfg, on_error=lambda p, _: skipped.append(p))), [])
+        self.assertEqual(skipped, [self.folder / "Index.md"])
 
 
 class ReviewsFiles(unittest.TestCase):

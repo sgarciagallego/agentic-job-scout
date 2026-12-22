@@ -129,7 +129,7 @@ def tracked_roles(
     """Every tracked role, in Roles/ by folder name, then with `archived` in Archive/ by folder name.
 
     Each Index note is read only when it is reached, so a caller that stops early reads no further. A note
-    that cannot be read (OSError, UnicodeDecodeError, or files.InCloud for one only in the cloud) is raised, or with
+    that cannot be read (OSError, files.NotTextError, or files.InCloud for one only in the cloud) is raised, or with
     `on_error` passed to it and skipped. So a note never counts as empty, and a role is never tracked twice.
     Only the export passes `on_error`.
 
@@ -140,7 +140,7 @@ def tracked_roles(
     for p in roles.index_notes(cfg, archived):
         try:
             text = files.read_note(p)
-        except (OSError, UnicodeDecodeError, files.InCloud) as e:
+        except (OSError, files.NotTextError, files.InCloud) as e:
             if on_error is None:
                 raise
             on_error(p, e)
@@ -655,7 +655,7 @@ STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", 
 def status_lines(path: Path) -> dict[str, str]:
     """What Status.md says now, by label, so a run and the watcher each change their own lines only."""
     found = {}
-    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+    for line in files.note_text(path).splitlines() if path.exists() else []:
         m = re.match(r"- \*\*(.+?):\*\* (.*)$", line)
         if m and m.group(1) in STATUS_LINES:
             found[m.group(1)] = m.group(2)
@@ -678,7 +678,7 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
         "",
     ]
     text = "\n".join(out)
-    if not path.exists() or path.read_text(encoding="utf-8") != text:  # every write is a revision for a sync tool
+    if not path.exists() or files.note_text(path) != text:  # every write is a revision for a sync tool
         path.parent.mkdir(parents=True, exist_ok=True)
         common.write_note(path, text)
     return path

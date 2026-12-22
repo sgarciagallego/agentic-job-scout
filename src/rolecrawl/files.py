@@ -425,6 +425,32 @@ class InCloud(SystemExit):
     """A stop for a note that is only in the cloud and could not be read, which says how to download it."""
 
 
+class NotTextError(SystemExit, ValueError):
+    """A stop for a note that is not UTF-8 text, naming it. The watcher catches it as a ValueError, and goes on.
+
+    `summary` is the same without the path to the vault, for an alert or a log.
+    """
+
+    def __init__(self, path: Path) -> None:
+        says = (
+            "{} is not UTF-8 text, so it cannot be read. Save it again as UTF-8, or put back an earlier copy from "
+            "your sync tool's history or a backup."
+        )
+        super().__init__(says.format(path))
+        self.summary = says.format(f"{path.parent.name}/{path.name}")
+
+
+def note_text(path: Path) -> str:
+    """A note's text, or a stop that names the note when another program saved it in another encoding.
+
+    Never skipped: a role left out of what is tracked would be added a second time.
+    """
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise NotTextError(path) from e
+
+
 def read_note(path: Path) -> str:
     """A note's text. A note only in the cloud that the system did not download for the read stops, saying so.
 
@@ -432,7 +458,7 @@ def read_note(path: Path) -> str:
     that for a read. Where it refuses instead, the stop names the note, so it is never taken for an empty one.
     """
     try:
-        return path.read_text(encoding="utf-8")
+        return note_text(path)
     except OSError as e:
         if in_cloud(path):
             raise InCloud(

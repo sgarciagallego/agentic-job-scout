@@ -85,7 +85,7 @@ def set_field(text: str, field: str, value: str | bool) -> str:
 def change_field(note: Path, field: str, value: str | bool) -> None:
     """Set one property in a note as it is now, under the lock, so no other change to it is lost."""
     with note_lock():
-        before = note.read_text(encoding="utf-8")
+        before = files.note_text(note)
         after = set_field(before, field, value)
         if after != before:  # every write is a new revision for a sync tool
             write_note(note, after)

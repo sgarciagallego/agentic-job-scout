@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, common, discover, files, places, roles
+from rolecrawl import calibrate, common, discover, files, notify, places, roles
 
 from .support import (
     CFG,
@@ -1013,6 +1013,30 @@ class Encoding(unittest.TestCase):
             "tempfile.NamedTemporaryFile()\n"  # binary by default
         )
         self.assertEqual(unnamed_encodings(good), [])
+
+
+class PagesNamed(unittest.TestCase):
+    """A page in docs/ that the package names is there, and holds what it is named for."""
+
+    def test_every_page_the_package_names_exists_with_the_section_it_links(self) -> None:
+        shipped = [p for p in files.SHIPPED.rglob("*") if p.suffix in (".py", ".md", ".toml", ".json", ".service")]
+        gone = []
+        for path in shipped:
+            for page, anchor in re.findall(
+                r"(?<!com/)\bdocs/([\w/-]+\.md)(?:#([\w-]+))?", path.read_text(encoding="utf-8")
+            ):
+                doc = common.ROOT / "docs" / page
+                titles = re.findall(r"(?m)^#+ (.+)$", doc.read_text(encoding="utf-8")) if doc.is_file() else []
+                if not titles or (
+                    anchor and anchor not in [re.sub(r"[^\w-]", "", t.lower().replace(" ", "-")) for t in titles]
+                ):
+                    gone.append(f"{path.name}: docs/{page}#{anchor}")
+        self.assertEqual(gone, [])
+
+    def test_the_page_named_for_the_alert_recipes_has_them(self) -> None:
+        named = re.search(r"docs/([\w-]+\.md) has the recipes", notify.__doc__ or "")
+        assert named is not None
+        self.assertIn("https://ntfy.sh/", (common.ROOT / "docs" / named[1]).read_text(encoding="utf-8"))
 
 
 def bare_starts(source: str) -> list[int]:

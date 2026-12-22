@@ -5,7 +5,7 @@ Three ways, all optional:
 - `notify_url` in config.toml: a web address that is sent a small JSON message,
   {"title": "...", "message": "...", "text": "title: message"}. Home Assistant webhooks read
   title and message, chat webhooks in the Slack style read text, and ntfy reads any of them
-  through its template address (docs/deployment.md has the recipes).
+  through its template address (docs/alerts.md has the recipes).
 - A desktop notification: through notify-send on Linux, where it is installed, and osascript on
   macOS. Windows has none (decision 0012, owner's choice 5): notify_url is the way there.
 - `heartbeat_url`: an address fetched after every run that finishes, and with /fail added after

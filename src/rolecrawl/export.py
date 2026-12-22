@@ -3,7 +3,8 @@
   ./rolecrawl export                             the CSV on stdout
   ./rolecrawl export -o ~/Documents/roles.csv    the CSV in a file, with a byte order mark for Excel
 
-The vault is the record and is only read here (decision 0014). The columns are the role
+With tracker_csv_file set, run.py rewrites that file the same way after each run. The vault is the record and
+is only read here (decision 0014). The columns are the role
 properties in publish.PROPERTIES, then EXTRA. Every value is hostile text from an advert or
 from Claude, so safe_cell keeps a spreadsheet from running it as a formula (OWASP, CSV injection).
 """

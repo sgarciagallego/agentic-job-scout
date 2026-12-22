@@ -29,7 +29,7 @@ It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decis
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
 | The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
-| The CSV export | Wherever `--output` puts it | Every tracked role, your progress and what you typed in `contact`, `referral` and `why_not` |
+| The CSV export | Wherever `--output` or `tracker_csv_file` puts it | Every tracked role, your progress and what you typed in `contact`, `referral` and `why_not` |
 
 ## Threats and mitigations
 
@@ -59,7 +59,7 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
-| The CSV export is written only when asked, by `export`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder` |
+| The CSV export is written only when asked, by `export` or by `tracker_csv_file`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder`, `settings.problems` |
 | Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off, and so is `@` file expansion | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
 
 Gaps:

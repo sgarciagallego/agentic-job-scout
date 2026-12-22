@@ -215,6 +215,10 @@ documents_dir = "~/Career/Applications"
 # The web address documents_dir is served at, if it is; a role's Application note then links there.
 # documents_url = ""
 
+# A CSV copy of every role, for a spreadsheet, rewritten after each run, such as
+# ~/Documents/roles.csv; empty for none.
+# tracker_csv_file = ""
+
 
 # ---- When it runs ----
 

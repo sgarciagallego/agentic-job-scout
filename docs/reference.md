@@ -492,8 +492,9 @@ rolecrawl/                 a clone of the repository
 
 | Variable | What it does |
 |---|---|
-| `ANTHROPIC_API_KEY` | The key for the `api` backend. Needed when `claude_backend = "api"`. Export it, or put it in [the key file](#the-key-file) |
-| `ANTHROPIC_AUTH_TOKEN` | Accepted on the `api` backend in place of `ANTHROPIC_API_KEY`. The `anthropic` package sends it as a bearer token |
+| `ANTHROPIC_API_KEY` | The key for the `api` backend. Needed when `claude_backend = "api"`. Export it, or put it in [the key file](#the-key-file). On the `claude-code` backend, rolecrawl never passes it to Claude Code |
+| `ANTHROPIC_AUTH_TOKEN` | Accepted on the `api` backend in place of `ANTHROPIC_API_KEY`. The `anthropic` package sends it as a bearer token. On the `claude-code` backend, rolecrawl never passes it to Claude Code either |
+| `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS` | Read by Claude Code and the `anthropic` package, for a gateway. Never read from the key file. On the `claude-code` backend, rolecrawl leaves them out of Claude Code's environment while `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set ([The key file](#the-key-file)) |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, on the `claude-code` backend where nobody is signed in, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
 | `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Move the matching folder, on every system ([Where your files live](#where-your-files-live)). A relative path is ignored |
@@ -509,7 +510,6 @@ rolecrawl/                 a clone of the repository
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
 | `CHROME_PATH` | The browser that prints PDFs, by its full path. It is tried before any other, on every system ([Finding the browser](applications.md#finding-the-browser)). A path that is not a file stops the print |
 | `PLAYWRIGHT_BROWSERS_PATH` | Where Playwright keeps the browsers it downloads, read to find its Chromium, as Playwright reads it |
-| `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check, and looks for `claude` there too. Not read on Windows |
 
 `ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.
@@ -531,4 +531,23 @@ ANTHROPIC_API_KEY=<your key>
 | Read as data | No shell reads it, so `$(...)`, `$VAR` and `export` mean nothing there |
 | Kept private | On Linux and macOS, a file other users can read gives a warning: run `chmod 600` on it. Windows has no such mode: keep the file in your own settings folder, never in a shared or synced one |
 
-rolecrawl passes the key to every program it starts, Claude Code included. On the `claude-code` backend, Claude Code then bills `ANTHROPIC_API_KEY` instead of your plan: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). So keep an API key in the file only while `claude_backend` is `"api"`.
+Only `claude_backend` chooses how rolecrawl reaches Claude. A key never changes it.
+
+On the `claude-code` backend, rolecrawl never passes `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them. Claude Code would use either ahead of your plan, and bill that account: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). While either is set, rolecrawl also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Without the token, Claude Code would send your own sign-in to that gateway ([Claude Code](https://code.claude.com/docs/en/llm-gateway.md)). Every other program rolecrawl starts, and the `api` backend, get all of them as before.
+
+| What is set | What Claude Code gets |
+|---|---|
+| `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, from the key file, a systemd service, your shell, a container's `.env` or another rolecrawl command | Neither |
+| `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, while one of those two is set | Neither |
+| `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, with neither of those two set | Each, as set |
+| `CLAUDE_CODE_OAUTH_TOKEN` | It, always |
+
+This does not cover every way Claude Code can be billed:
+
+- A cloud provider set up in your environment, such as `CLAUDE_CODE_USE_BEDROCK` with its credentials, is passed on. Claude Code then bills that provider.
+- Settings your organisation manages still apply, an `apiKeyHelper` there included.
+- Your own Claude Code user settings are never read, with any `apiKeyHelper` or `env` block in them ([decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)).
+
+If you ran Claude Code on an API key through rolecrawl, with no Claude login, your calls now stop with "Claude is signed out". To keep using the key, [switch to the `api` backend](operations.md#switch-claude-backend), or run `claude` once and sign in to use your plan. The `api` backend is supported against Anthropic's own API. With a gateway token it is untested: the key file ignores `ANTHROPIC_BASE_URL`, and rolecrawl's requests use beta features a gateway may refuse. A gateway user can sign in to Claude Code instead, or try the `api` backend with `ANTHROPIC_BASE_URL` exported in their shell. A shell export reaches only the commands typed in that shell. The systemd services, the macOS LaunchAgent and the Windows task never see it.
+
+On the `claude-code` backend, `./rolecrawl init` says when either is set: "You have an API key or token set, which Claude Code is not given. To use it with the Anthropic API, set claude_backend = "api" in config.toml." The "Claude is signed out" stop adds the same line.

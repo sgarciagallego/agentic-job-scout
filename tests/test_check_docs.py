@@ -180,7 +180,9 @@ class MissingTools(unittest.TestCase):
             mock.patch("subprocess.run", return_value=done) as run,
         ):
             check_docs.prose_check(["Dear Acme,"])
-        self.assertEqual(run.call_args.kwargs.get("env"), llm.ENV)  # the watcher's bare PATH plus nvm's Node
+        self.assertTrue(
+            run.call_args.kwargs.get("env") == llm.ENV, "not llm.ENV"
+        )  # the watcher's bare PATH plus nvm's Node
 
 
 class ClaimsOption(unittest.TestCase):

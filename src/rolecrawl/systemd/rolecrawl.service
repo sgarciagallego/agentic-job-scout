@@ -6,8 +6,8 @@ OnFailure=rolecrawl-failed.service
 
 [Service]
 Type=oneshot
-# The key file every command reads too (chmod 600). Optional. Keep an API key in it only on claude_backend "api":
-# on "claude-code", Claude Code bills a key it is given instead of your plan.
+# The key file every command reads too (chmod 600). Optional. On claude_backend "claude-code", rolecrawl
+# never passes ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to Claude Code.
 EnvironmentFile=-%h/.config/rolecrawl/env
 # The folder holding the rolecrawl package: src/ in a clone, site-packages in an install.
 Environment=PYTHONPATH=%h/Projects/rolecrawl/src

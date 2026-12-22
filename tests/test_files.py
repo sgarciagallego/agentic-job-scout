@@ -1058,7 +1058,7 @@ class KeyFile(unittest.TestCase):
         before = os.environ.get("PATH")
         warnings = self.load(f"PATH={FAKE_KEY}\nhttps_proxy={FAKE_KEY}\nPATH={FAKE_KEY}\n")
         self.assertEqual(os.environ.get("PATH"), before)
-        self.assertNotIn("https_proxy", os.environ)
+        self.assertFalse("https_proxy" in os.environ)
         self.assertEqual(
             warnings,
             [
@@ -1073,7 +1073,7 @@ class KeyFile(unittest.TestCase):
         warnings = self.load(f"{PASTED}==\n")  # base64 with = padding reads as NAME= to the parser
         self.assertEqual(len(warnings), 1)
         self.assertNotIn(PASTED, warnings[0])
-        self.assertNotIn(PASTED, os.environ)
+        self.assertFalse(PASTED in os.environ)
 
     def test_a_file_saved_with_a_byte_order_mark_is_read(self) -> None:
         self.file.write_bytes(b"\xef\xbb\xbfANTHROPIC_API_KEY=" + FAKE_KEY.encode() + b"\r\n")
@@ -1085,7 +1085,7 @@ class KeyFile(unittest.TestCase):
         self.file.write_bytes(b"ANTHROPIC_API_KEY=" + FAKE_KEY.encode() + b"\xff\n")
         self.file.chmod(0o600)
         warnings = files.load_env(self.file)
-        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        self.assertFalse("ANTHROPIC_API_KEY" in os.environ)
         self.assertEqual(len(warnings), 1)
         self.assertIn(str(self.file), warnings[0])
         self.assertNotIn(FAKE_KEY, warnings[0])
@@ -1099,7 +1099,7 @@ class KeyFile(unittest.TestCase):
 
     def test_no_file_changes_nothing_and_says_nothing(self) -> None:
         self.assertEqual(files.load_env(self.file), [])
-        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        self.assertFalse("ANTHROPIC_API_KEY" in os.environ)
 
     def test_the_key_file_is_env_in_your_own_folder(self) -> None:
         with mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(self.file.parent)}):

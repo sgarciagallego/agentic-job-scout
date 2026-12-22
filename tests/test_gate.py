@@ -68,15 +68,34 @@ class GateRules(unittest.TestCase):
         for loc in [
             "France (remote)",
             "EU; Berlin Office (Remote)",
-            "Remote (Ontario)",
+            "Remote (Alberta)",
             "New York City, NY (Remote)",
-            "Bucharest, ro (Remote)",
+            "Bucharest, Romania (Remote)",
         ]:
             with self.subTest(loc):
                 passed, dropped = gate([listing(loc=loc)], CFG, set(), set())
                 self.assertEqual(passed, [])
                 # Named outside your region ("New York") or remote only somewhere else ("France (remote)").
                 self.assertIn(next(iter(dropped)), ("remote elsewhere", "location"))
+
+    def test_a_remote_place_rolecrawl_does_not_know_passes_with_a_doubt(self) -> None:
+        for loc in ["Bucharest, ro (Remote)", "Leeds (Remote)", "Remote (Ontario)", "Acme Payroll | Engineer | REMOTE"]:
+            with self.subTest(loc):
+                passed, _ = gate([listing(loc=loc)], CFG, set(), set())
+                self.assertIn("cannot tell which country", passed[0]["where_doubt"])
+
+    def test_your_own_town_raises_no_doubt(self) -> None:
+        self.assertEqual(where_doubt(listing(loc="Leeds (Remote)"), Rules(CFG | {"home": "Leeds"})), "")
+
+    def test_a_list_of_your_own_replaces_the_built_in_places(self) -> None:
+        cfg = CFG | {"locations_ok": ["Galway", "Remote"]}
+        for loc in ["Remote", "Galway (Remote)"]:
+            with self.subTest(loc):
+                passed, _ = gate([listing(loc=loc)], cfg, set(), set())
+                self.assertEqual(passed[0]["where_doubt"], "")
+        for loc in ["Remote, Ireland", "Leeds (Remote)", "United Kingdom (Remote)", "Acme | Engineer | REMOTE"]:
+            with self.subTest(loc):
+                self.assertEqual(gate([listing(loc=loc)], cfg, set(), set())[1], {"remote elsewhere": 1})
 
     def test_remote_anywhere_or_uk_passes(self) -> None:
         for loc in [

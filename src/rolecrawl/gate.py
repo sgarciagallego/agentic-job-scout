@@ -158,7 +158,11 @@ class Rules:
         blocked = c.get("locations_blocked") or places.locations_blocked(home)
         self.location_ok = places.place_pattern(ok)
         self.location_blocked = places.place_pattern(blocked)
+        # A list of your own says exactly what counts. The built-in one cannot name every town.
+        self.own_places = bool(c.get("locations_ok"))
         self.reachable = places.reachable(home)
+        self.elsewhere = places.place_pattern(places.elsewhere(home))
+        self.near = matcher([p for p in (c["home"], *c["commutable"]) if p.strip()])
         self.home = places.place_pattern(home["places"])
         # Places an advert can limit a role to that leave you out: everywhere blocked, and the EU from outside it.
         self.restricted = restriction_pattern([*blocked, *([] if home["eu"] else places.EU_TERMS)])
@@ -180,10 +184,19 @@ def remote_elsewhere(loc: str, r: Rules) -> bool:
 
     "Remote" counts as an accepted location, so without this, any country's remote role
     passes. A location passes if it also names an accepted place (your country, its region,
-    worldwide and so on) or says anywhere, and is dropped if it names any other place.
+    worldwide and so on) or says anywhere. Otherwise it is dropped only if it names a place
+    known to be elsewhere: an unknown one goes on with a doubt (see where_doubt). With
+    `locations_ok` set, any place outside that list is elsewhere.
     """
     if {m.group(0).lower() for m in r.location_ok.finditer(loc)} - {"remote"} or ANY_PLACE.search(loc):
         return False
+    if r.own_places:
+        return names_a_place(loc)
+    return bool(r.elsewhere.search(loc)) and not r.reachable.search(loc)
+
+
+def names_a_place(loc: str) -> bool:
+    """Whether a location holds any word that could be a place, known or not: "Remote (Remote)" does not."""
     return bool(NOT_A_PLACE.sub(" ", loc).strip())
 
 
@@ -227,12 +240,17 @@ def restricted_elsewhere(text: str, r: Rules) -> bool:
 def where_doubt(j: Job, r: Rules) -> str:
     """Why it's unsure the role is open to you though no rule drops it, or '' when the location names a place for you.
 
-    A location of plain "Remote" passes the gate, because missing information is never a
-    reason to drop. This carries the doubt forward for the review and the tracker.
+    A location of plain "Remote" passes the gate, and so does one with an unknown place, because
+    missing information is never a reason to drop. This carries the doubt forward for the review
+    and the tracker.
     """
-    if r.reachable.search(j["loc"]):
+    loc = j["loc"]
+    if r.reachable.search(loc):
         return ""
     signs = []
+    known = r.own_places or r.near.search(loc) or ANY_PLACE.search(loc)
+    if not known and names_a_place(loc):
+        signs.append("rolecrawl cannot tell which country the location is in")
     based = j.get("based", "")
     if based and not r.home.search(based):
         signs.append(f"the job board gives the employer's place as {based}")

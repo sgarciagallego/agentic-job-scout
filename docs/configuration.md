@@ -100,7 +100,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `fx_to_usd` | built in | Overrides for those rates, in US dollars per unit: `{ GBP = 1.27 }`. |
 | `employment_types` | `["permanent"]` | The kinds of employment you'd take: any of `"permanent"`, `"fixed-term"`, `"contract"`, `"part-time"` and `"internship"`. An advert whose job board field or text surely names a kind, and none of yours, is dropped. Its title is not read for this. A doubtful one passes, and so does one that names none: Claude decides. `"contract"` covers freelance work, and `"fixed-term"` covers temporary work. `"part-time"` says the hours, so it needs a kind of contract beside it. |
 | `employment` | empty | Anything else about employment terms, in words, for Claude, such as "at least 30 hours a week". Claude is given your `employment_types` first, then these words. A file with no `employment_types` sends these words alone. |
-| `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule an advert out when they're the only ones named. Leave them empty unless the defaults get something wrong. |
+| `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule an advert out when they're the only ones named. Each replaces the built-in list; it does not add to it. With `locations_ok = ["Galway", "Remote"]`, "Remote" still passes. "Remote, Ireland" and "Dublin (Remote)" are dropped, and so is every other place you leave out. Leave them empty unless you want exactly that. With no list of yours, a town rolecrawl does not know goes on to the review with a doubt. |
 
 <a id="what-to-search-for"></a>
 

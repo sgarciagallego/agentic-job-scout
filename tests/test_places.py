@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
+from unittest import mock
 
 from rolecrawl import places
 from rolecrawl.gate import gate
@@ -34,6 +36,83 @@ class Countries(unittest.TestCase):
         enum = review.schema(places.country({"country": "Germany"}))["properties"]["remote"]["enum"]
         self.assertEqual(enum, ["Germany", "Europe", "Worldwide", "Unclear"])
         self.assertIn("UK", review.SCHEMA["properties"]["remote"]["enum"])
+
+
+# For each country: a town its list leaves out, a state or province, another country, and a town listed for another.
+REMOTE_FROM: dict[str, tuple[str, str, str, str]] = {
+    "United Kingdom": ("Leeds", "Yorkshire", "Kenya", "Berlin"),
+    "Ireland": ("Galway", "Connacht", "Brazil", "Stockholm"),
+    "Germany": ("Leipzig", "Bavaria", "United States", "Lisbon"),
+    "France": ("Nantes", "Brittany", "Japan", "Amsterdam"),
+    "Spain": ("Seville", "Andalusia", "Mexico", "Paris"),
+    "Portugal": ("Braga", "Alentejo", "Nigeria", "Madrid"),
+    "Netherlands": ("Utrecht", "Gelderland", "India", "Warsaw"),
+    "Poland": ("Gdansk", "Silesia", "Ukraine", "Munich"),
+    "Sweden": ("Malmo", "Scania", "Norway", "Zurich"),
+    "Switzerland": ("Lausanne", "Ticino", "Austria", "Lyon"),
+    "United States": ("Denver", "Ohio", "Canada", "Toronto"),
+    "Canada": ("Halifax", "Alberta", "Philippines", "Seattle"),
+    "Australia": ("Adelaide", "Queensland", "New Zealand", "Auckland"),
+    "New Zealand": ("Dunedin", "Otago", "Australia", "Austin"),
+    "India": ("Mumbai", "Kerala", "Pakistan", "Dublin, Ireland"),
+    "Singapore": ("Jurong", "Tampines", "Malaysia", "Bengaluru"),
+}
+
+
+class RemotePlaces(unittest.TestCase):
+    """A remote advert is dropped only for a place known to be outside your country, wherever you live."""
+
+    def result(self, country: str, loc: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
+        cfg = CFG | {"country": country, "currency": "", "salary_floor": 0, "locations_ok": [], "locations_blocked": []}
+        return gate([listing(loc=loc, text="We use React. This role is fully remote.")], cfg, set(), set())
+
+    def test_every_country_is_covered(self) -> None:
+        self.assertEqual(set(REMOTE_FROM), set(places.COUNTRIES))
+
+    def test_a_home_town_or_state_passes(self) -> None:
+        for country, (town, state, *_) in REMOTE_FROM.items():
+            for loc in (f"{town} (Remote)", f"Remote - {state}"):
+                with self.subTest(country=country, loc=loc):
+                    passed, _ = self.result(country, loc)
+                    self.assertEqual(len(passed), 1)
+                    known = state in places.STATES.get(country, []) and state in loc
+                    self.assertEqual(passed[0]["where_doubt"] == "", known)
+
+    def test_the_home_country_passes_without_a_doubt(self) -> None:
+        for country in REMOTE_FROM:
+            with self.subTest(country):
+                self.assertEqual(self.result(country, f"Remote, {country}")[0][0]["where_doubt"], "")
+
+    def test_another_country_or_a_town_listed_for_one_drops(self) -> None:
+        for country, (*_, abroad, town) in REMOTE_FROM.items():
+            for loc in (f"Remote - {abroad}", f"{town} (Remote)"):
+                with self.subTest(country=country, loc=loc):
+                    passed, dropped = self.result(country, loc)
+                    self.assertEqual(passed, [])
+                    self.assertIn(next(iter(dropped)), ("remote elsewhere", "location"))
+
+    def test_a_hacker_news_header_with_no_place_passes(self) -> None:
+        for country in REMOTE_FROM:
+            with self.subTest(country):
+                self.assertEqual(len(self.result(country, "Acme Payroll | Frontend Engineer | REMOTE")[0]), 1)
+
+    def test_a_name_two_countries_have_never_drops(self) -> None:
+        for country in REMOTE_FROM:
+            for name in places.SHARED:
+                with self.subTest(country=country, name=name):
+                    self.assertEqual(len(self.result(country, f"{name} (Remote)")[0]), 1)
+        self.assertEqual(self.result("Canada", "London, Ontario (Remote)")[0][0]["where_doubt"], "")
+
+    def test_a_states_name_in_the_text_never_drops(self) -> None:
+        text = "We use React. Fully remote. If you are based in California, read our privacy notice."
+        self.assertEqual(len(gate([listing(loc="Remote", text=text)], CFG, set(), set())[0]), 1)
+
+    def test_your_copy_of_places_without_the_newer_lists_uses_the_shipped_ones(self) -> None:
+        with mock.patch.object(places, "_REF", {}):
+            self.assertIn("Kenya", places.names("elsewhere"))
+            self.assertIn("Ohio", places.names("states")["United States"])
+        with mock.patch.object(places, "_REF", {"elsewhere": ["Atlantis"]}):
+            self.assertEqual(places.names("elsewhere"), ["Atlantis"])
 
 
 class Languages(unittest.TestCase):

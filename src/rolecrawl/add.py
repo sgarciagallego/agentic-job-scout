@@ -54,7 +54,7 @@ RULE_REASONS = {
     "too many office days": "it asks for more office days than `office_days_max`",
     "not in reach": "it is outside the places in `commutable`, and `work_setup` leaves out remote work",
     "location": "its location is outside `locations_ok`, or in `locations_blocked`",
-    "remote elsewhere": "it is remote only from somewhere outside `locations_ok`",
+    "remote elsewhere": "it is remote only from another country or region, or from outside your own `locations_ok`",
     "not remote": "it does not read as remote, and `work_setup` needs it to",
     "employment type": "its employment type is outside `employment_types`",
     "restricted elsewhere": "it limits the role to places that leave out where you live, by `country`",

@@ -18,7 +18,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `prompts/draft-letter.md` | How a cover letter is written, and in what order | Markdown with front matter |
 | `prompts/draft-cv.md` | How your master CV is tailored to a role | Markdown with front matter |
 | `prompts/draft-check.md` | How a drafted letter is read against what the employer wants | Markdown with front matter |
-| `data/places.toml` | Countries, regions, currencies, exchange rates and the names of languages | TOML |
+| `data/places.toml` | Countries, states, regions, currencies, exchange rates and the names of languages | TOML |
 | `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
 | `data/gap-labels.toml` | What `./rolecrawl calibrate` counts as the gaps that keep ruling roles out | TOML |
 | `data/market-pay.toml` | Which published salary page fits which job titles, for market pay estimates | TOML |
@@ -135,6 +135,8 @@ To add a country:
 2. Make its `currency` a code under `[currencies]`, and its `region` a name under `[regions]`.
 3. Make its `locale` a code under `[languages]`, or add one there with the name of its language, such as `en-ZA = "South African English"`.
 4. Run `./rolecrawl init`, which lists the new country straight away.
+
+To have a town in your country pass without a doubt, add it to your country's `places` in the same copy.
 
 To make the claim check aware of a tool your field uses, add it to `tools` in `data/tools.toml`, spelt the way adverts spell it. If the name also opens ordinary sentences, as "Swift" does, add it to `also_words` in the same file. In a letter, the check then asks you to reread such a sentence, unless the advert names the tool or the sentence is about you.
 

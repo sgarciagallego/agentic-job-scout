@@ -69,7 +69,12 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**.
    - If you left remote out, every other role is dropped as **not in reach**.
 3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
-4. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it fails for the UK.
+4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.
+   - The location must name a country, a state or a town that `data/places.toml` lists, and nothing in your country, its region or anywhere.
+   - A place on no list is only unknown. "Galway (Remote)" goes on to the review with a doubt.
+   - A name that two countries have, such as London or Ontario, never drops an advert.
+   - "EU" counts only for countries in the EU, so it fails for the UK.
+   - If you set `locations_ok`, it replaces the list: a remote advert is then dropped when its location names any place outside yours.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
 6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
    - The job board's own field is read first. "Contract or permanent" passes if you accept either.
@@ -88,7 +93,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
 10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is the office address the job board gives, or a US pension in the benefits.
+Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, the office address the job board gives, or a US pension in the benefits.
 
 It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any languages you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 

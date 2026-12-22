@@ -40,6 +40,17 @@ LANGUAGES: dict[str, str] = languages(_REF)
 SYMBOL_PATTERNS: dict[str, str] = {code: c["pattern"] for code, c in CURRENCIES.items()}
 
 
+def names(key: str) -> Any:
+    """A list of names from your copy of places.toml, or the shipped one when your copy was made before the list."""
+    return _REF[key] if key in _REF else files.read_toml(files.SHIPPED / "data/places.toml")[key]
+
+
+# Names that are surely outside every listed country, names that two countries have, and states by country.
+ELSEWHERE: list[str] = names("elsewhere")
+SHARED: set[str] = set(names("shared_names"))
+STATES: dict[str, list[str]] = names("states")
+
+
 def find_country(answer: str) -> str | None:
     """A country's name from what someone typed: its name, short name or two-letter code, any case."""
     a = answer.strip().lower()
@@ -113,16 +124,29 @@ def locations_ok(c: dict[str, Any]) -> list[str]:
     return [*c["places"], *region_terms(c), *ANYWHERE, "Remote"]
 
 
-def locations_blocked(c: dict[str, Any]) -> list[str]:
-    """Places outside the region that drop a listing when they're the only ones named."""
-    out = [p for name, other in COUNTRIES.items() if other["region"] != c["region"] for p in other["places"]]
-    out += [t for region, terms in REGIONS.items() if region != c["region"] for t in terms]
+def other_regions(c: dict[str, Any]) -> list[str]:
+    """What adverts call the regions you don't live in."""
+    out = [t for region, terms in REGIONS.items() if region != c["region"] for t in terms]
     return [*out, "LATAM", "Latin America"]
 
 
+def locations_blocked(c: dict[str, Any]) -> list[str]:
+    """Places outside the region that drop a listing when they're the only ones named."""
+    out = [p for other in COUNTRIES.values() if other["region"] != c["region"] for p in other["places"]]
+    return [*(p for p in out if p not in SHARED), *other_regions(c)]
+
+
+def elsewhere(c: dict[str, Any]) -> list[str]:
+    """Names that are surely outside your country and region. A name in none of these lists is only unknown."""
+    out = [p for name, other in COUNTRIES.items() if name != c["name"] for p in other["places"]]
+    out += [s for name, states in STATES.items() if name != c["name"] for s in states]
+    out += [*ELSEWHERE, *other_regions(c), *([] if c["eu"] else EU_TERMS)]
+    return [p for p in out if p not in SHARED]
+
+
 def reachable(c: dict[str, Any]) -> re.Pattern[str]:
-    """Words that mean a location includes you: the country, its region or anywhere."""
-    words = [*c["places"], *region_terms(c), *ANYWHERE]
+    """Words that mean a location includes you: the country, its states, its region or anywhere."""
+    words = [*c["places"], *STATES.get(c["name"], []), *region_terms(c), *ANYWHERE]
     return place_pattern(words)
 
 

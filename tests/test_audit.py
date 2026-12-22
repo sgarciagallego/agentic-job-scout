@@ -1,0 +1,770 @@
+"""Tests for scripts/audit.py: the repository audit's rules, and the rolling issue each audit keeps.
+
+GitHub is faked: FakeGitHub answers from a table and records every call, so no test uses the network.
+"""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import io
+import re
+import sys
+import unittest
+import urllib.error
+from collections.abc import Callable
+from contextlib import redirect_stderr
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from types import ModuleType
+from typing import Any
+from unittest import mock
+
+from rolecrawl import files
+
+
+def load() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("audit", files.ROOT / "scripts" / "audit.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # a dataclass looks its module up while it is defined
+    spec.loader.exec_module(module)
+    return module
+
+
+audit = load()
+REPO = "owner/rolecrawl"
+R = f"/repos/{REPO}"
+NOW = datetime(2026, 12, 28, 7, 23, tzinfo=UTC)
+SPEC = audit.AUDITS["repository"]
+
+
+def ago(days: float) -> str:
+    return (NOW - timedelta(days=days)).isoformat().replace("+00:00", "Z")
+
+
+def run(run_id: int, conclusion: str | None, days: float, status: str = "completed") -> dict[str, Any]:
+    return {"id": run_id, "status": status, "conclusion": conclusion, "created_at": ago(days)}
+
+
+def main_ruleset() -> dict[str, Any]:
+    return {
+        "id": 1,
+        "name": "Protect main",
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+        "rules": [
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+            {
+                "type": "pull_request",
+                "parameters": {"required_approving_review_count": 0, "allowed_merge_methods": ["squash"]},
+            },
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "strict_required_status_checks_policy": True,
+                    "required_status_checks": [{"context": c} for c in audit.required_checks()],
+                },
+            },
+        ],
+    }
+
+
+def tag_ruleset() -> dict[str, Any]:
+    return {
+        "id": 2,
+        "name": "Protect release tags",
+        "target": "tag",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+        "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "update"}],
+    }
+
+
+def clean() -> dict[str, Any]:
+    """GitHub's and Scorecard's answers for a repository that keeps every rule."""
+    return {
+        f"{R}/rulesets": [{"id": 1, "name": "Protect main"}, {"id": 2, "name": "Protect release tags"}],
+        f"{R}/rulesets/1": main_ruleset(),
+        f"{R}/rulesets/2": tag_ruleset(),
+        f"{R}/private-vulnerability-reporting": {"enabled": True},
+        f"{R}/actions/workflows": {
+            "workflows": [
+                {"id": 7, "name": "CI", "path": ".github/workflows/ci.yml", "state": "active"},
+                {
+                    "id": 8,
+                    "name": "Dependabot Updates",
+                    "path": "dynamic/dependabot/dependabot-updates",
+                    "state": "active",
+                },
+            ]
+        },
+        f"{R}/actions/workflows/ci.yml/runs": {"workflow_runs": [run(11, "success", 5)]},
+        f"{R}/actions/workflows/codeql.yml/runs": {"workflow_runs": [run(12, "success", 6)]},
+        f"{R}/actions/workflows/scorecard.yml/runs": {"workflow_runs": [run(13, "success", 7)]},
+        f"{R}/actions/workflows/audit.yml/runs": {"workflow_runs": [run(40, "success", 7)]},
+        f"{R}/actions/runs/40/jobs": {"jobs": [{"name": "Repository audit", "conclusion": "success"}]},
+        f"{R}/code-scanning/alerts": [],
+        f"{audit.SCORECARD_API}/{REPO}": {
+            "checks": [{"name": n, "score": s} for n, s in audit.SCORECARD_FLOORS.items()]
+        },
+        f"{R}/pulls": [],
+    }
+
+
+class FakeGitHub:
+    """GitHub, answered from a table, with issues, comments and labels kept as GitHub keeps them."""
+
+    def __init__(self, answers: dict[str, Any] | None = None, token: bool = True) -> None:
+        self.answers = answers if answers is not None else clean()
+        self.token = token
+        self.calls: list[tuple[str, str, Any]] = []
+        self.issues: list[dict[str, Any]] = []
+        self.comments: dict[int, list[str]] = {}
+        self.labels = {"audit"}
+
+    def issue(self, number: int, body: str, state: str = "open", login: str = audit.BOT) -> dict[str, Any]:
+        made = {"number": number, "title": SPEC.title, "body": body, "state": state, "user": {"login": login}}
+        self.issues.append(made)
+        return made
+
+    def get(self, path: str, **params: object) -> Any:
+        self.calls.append(("GET", path, params))
+        if path == f"{R}/issues":
+            assert params["labels"] == "audit"
+            found = [i for i in self.issues if i["state"] == params["state"]]
+            return copy.deepcopy(sorted(found, key=lambda i: -i["number"]))
+        if path.startswith(f"{R}/labels/"):
+            if path.rsplit("/", 1)[1] not in self.labels:
+                raise audit.NotFoundError(f"GET {path} answered 404")
+            return {"name": "audit"}
+        answer = self.answers[path]
+        if isinstance(answer, Exception):
+            raise answer
+        return copy.deepcopy(answer)
+
+    def get_all(self, path: str, key: str | None = None, **params: object) -> list[Any]:
+        answer = self.get(path, **params)
+        return list(answer[key] if key else answer)
+
+    def outside(self, url: str) -> Any:
+        self.calls.append(("OUTSIDE", url, None))
+        return copy.deepcopy(self.answers[url])
+
+    def post(self, path: str, body: dict[str, Any]) -> Any:
+        self.calls.append(("POST", path, body))
+        if path == f"{R}/labels":
+            self.labels.add(body["name"])
+            return body
+        if path == f"{R}/issues":
+            number = max((i["number"] for i in self.issues), default=0) + 1
+            made = self.issue(number, body["body"])
+            made.update(assignees=body["assignees"], labels=body["labels"])
+            return made
+        number = int(path.split("/")[-2])
+        self.comments.setdefault(number, []).append(body["body"])
+        return {"id": 1}
+
+    def patch(self, path: str, body: dict[str, Any]) -> Any:
+        self.calls.append(("PATCH", path, body))
+        issue = next(i for i in self.issues if i["number"] == int(path.rsplit("/", 1)[1]))
+        issue.update(body)
+        return issue
+
+    def writes(self) -> list[tuple[str, str, Any]]:
+        return [c for c in self.calls if c[0] in ("POST", "PATCH")]
+
+
+def context(gh: FakeGitHub, admin: bool = False) -> Any:
+    return audit.Context(REPO, gh, NOW, admin=admin)
+
+
+def findings(answers: dict[str, Any], token: bool = True) -> dict[str, str]:
+    """Each finding's key and text, for a repository that answers so."""
+    return {f.key: f.text for f in audit.repository(context(FakeGitHub(answers, token)))}
+
+
+def without_code(line: str) -> str:
+    """A line of Markdown with its code spans taken out: what is left can link or mention."""
+    return re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", "", line)
+
+
+class RepositoryAudit(unittest.TestCase):
+    """Each row of the repository audit's table in decision 0015, shown with a planted fault."""
+
+    def test_a_repository_that_keeps_every_rule_has_no_findings(self) -> None:
+        self.assertEqual(findings(clean()), {})
+
+    def test_the_required_checks_are_the_nine_jobs_of_ci_and_change_rules(self) -> None:
+        self.assertEqual(
+            audit.required_checks(),
+            [
+                "Lint and types",
+                "Tests on Python 3.12",
+                "Tests on Python 3.13",
+                "Tests on Python 3.14",
+                "Tests on Python 3.15",
+                "Install the wheel",
+                "Hashed requirements",
+                "Commit messages",
+                "What the change owes",
+            ],
+        )
+
+    def test_a_ruleset_missing_what_the_change_owes_is_a_finding(self) -> None:
+        answers = clean()
+        checks = answers[f"{R}/rulesets/1"]["rules"][3]["parameters"]["required_status_checks"]
+        checks.remove({"context": "What the change owes"})
+        found = findings(answers)
+        self.assertEqual(list(found), ["ruleset:required:What%20the%20change%20owes"])
+        self.assertIn("`What the change owes`", found["ruleset:required:What%20the%20change%20owes"])
+
+    def test_a_required_check_no_job_reports_is_a_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/rulesets/1"]["rules"][3]["parameters"]["required_status_checks"].append({"context": "Old job"})
+        self.assertEqual(list(findings(answers)), ["ruleset:extra:Old%20job"])
+
+    def test_merges_other_than_squash_approvals_or_stale_branches_are_findings(self) -> None:
+        answers = clean()
+        rules = answers[f"{R}/rulesets/1"]["rules"]
+        rules[2]["parameters"].update(allowed_merge_methods=["squash", "merge"], required_approving_review_count=1)
+        rules[3]["parameters"]["strict_required_status_checks_policy"] = False
+        self.assertEqual(sorted(findings(answers)), ["ruleset:approvals", "ruleset:merge", "ruleset:strict"])
+
+    def test_an_inactive_ruleset_on_the_wrong_branch_without_a_rule_is_found(self) -> None:
+        answers = clean()
+        ruleset = answers[f"{R}/rulesets/1"]
+        ruleset.update(enforcement="evaluate", conditions={"ref_name": {"include": ["refs/heads/dev"]}})
+        ruleset["rules"] = [r for r in ruleset["rules"] if r["type"] != "non_fast_forward"]
+        self.assertEqual(
+            sorted(findings(answers)),
+            [
+                "ruleset:Protect%20main:inactive",
+                "ruleset:Protect%20main:rule:non_fast_forward",
+                "ruleset:Protect%20main:target",
+            ],
+        )
+
+    def test_the_tag_ruleset_missing_or_without_its_update_rule_is_found(self) -> None:
+        answers = clean()
+        answers[f"{R}/rulesets/2"]["rules"].pop()
+        self.assertEqual(list(findings(answers)), ["ruleset:Protect%20release%20tags:rule:update"])
+        answers[f"{R}/rulesets"].pop()
+        self.assertEqual(list(findings(answers)), ["ruleset:Protect%20release%20tags:missing"])
+
+    def test_private_reporting_turned_off_is_a_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/private-vulnerability-reporting"] = {"enabled": False}
+        self.assertEqual(list(findings(answers)), ["private-reporting"])
+
+    def test_a_workflow_disabled_for_inactivity_is_a_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/actions/workflows"]["workflows"][0]["state"] = "disabled_inactivity"
+        found = findings(answers)
+        self.assertEqual(list(found), ["workflow:.github/workflows/ci.yml"])
+        self.assertIn("`disabled_inactivity`", found["workflow:.github/workflows/ci.yml"])
+        self.assertIn("gh workflow enable 7", found["workflow:.github/workflows/ci.yml"])
+
+    def test_a_failed_scheduled_run_is_a_finding_that_links_it(self) -> None:
+        answers = clean()
+        answers[f"{R}/actions/workflows/codeql.yml/runs"] = {
+            "workflow_runs": [run(21, "failure", 1), run(12, "success", 8)]
+        }
+        found = findings(answers)
+        self.assertEqual(list(found), ["schedule:codeql.yml:failed"])
+        self.assertIn(f"(https://github.com/{REPO}/actions/runs/21)", found["schedule:codeql.yml:failed"])
+
+    def test_a_cancelled_scheduled_ci_run_gives_no_finding(self) -> None:
+        answers = clean()
+        runs = [run(22, "cancelled", 1), run(23, None, 0, status="in_progress"), run(11, "success", 8)]
+        answers[f"{R}/actions/workflows/ci.yml/runs"] = {"workflow_runs": runs}
+        self.assertEqual(findings(answers), {})
+
+    def test_no_scheduled_run_in_fifteen_days_is_a_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/actions/workflows/scorecard.yml/runs"] = {"workflow_runs": [run(13, "success", 16)]}
+        self.assertEqual(list(findings(answers)), ["schedule:scorecard.yml:missing"])
+        answers[f"{R}/actions/workflows/scorecard.yml/runs"] = audit.NotFoundError("404")
+        self.assertEqual(list(findings(answers)), ["schedule:scorecard.yml:missing"])
+
+    def test_an_audit_job_whose_latest_finished_run_failed_is_a_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/actions/workflows/audit.yml/runs"] = {
+            "workflow_runs": [run(41, "failure", 1), run(40, "success", 7)]
+        }
+        answers[f"{R}/actions/runs/41/jobs"] = {
+            "jobs": [
+                {"name": "Repository audit", "conclusion": "failure"},
+                {"name": "Links audit", "conclusion": "skipped"},
+            ]
+        }
+        self.assertEqual(list(findings(answers)), ["schedule:audit.yml:Repository%20audit"])
+
+    def test_an_audit_job_that_passed_after_failing_gives_no_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/actions/workflows/audit.yml/runs"] = {
+            "workflow_runs": [run(42, "success", 1), run(41, "failure", 7)]
+        }
+        answers[f"{R}/actions/runs/42/jobs"] = {"jobs": [{"name": "Repository audit", "conclusion": "success"}]}
+        answers[f"{R}/actions/runs/41/jobs"] = {"jobs": [{"name": "Repository audit", "conclusion": "failure"}]}
+        self.assertEqual(findings(answers), {})
+
+    def test_an_audit_workflow_not_yet_on_main_gives_no_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/actions/workflows/audit.yml/runs"] = audit.NotFoundError("404")
+        self.assertEqual(findings(answers), {})
+
+    def test_an_open_codeql_alert_is_a_finding_with_its_rule_and_file(self) -> None:
+        answers = clean()
+        alert = {
+            "number": 5,
+            "rule": {"id": "py/path-injection"},
+            "most_recent_instance": {"location": {"path": "src/x.py"}},
+        }
+        answers[f"{R}/code-scanning/alerts"] = [alert]
+        found = findings(answers)
+        self.assertEqual(list(found), ["codeql:5"])
+        self.assertIn("`py/path-injection` in `src/x.py`", found["codeql:5"])
+
+    def test_without_a_token_the_codeql_alerts_are_skipped_and_named(self) -> None:
+        answers = clean()
+        answers[f"{R}/code-scanning/alerts"] = audit.RefusedError("401")
+        ctx = context(FakeGitHub(answers, token=False))
+        self.assertEqual(audit.repository(ctx), [])
+        self.assertEqual(len(ctx.skipped), 1)
+        self.assertIn("CodeQL", ctx.skipped[0])
+
+    def test_a_scorecard_score_under_its_floor_is_a_finding(self) -> None:
+        answers = clean()
+        next(c for c in answers[f"{audit.SCORECARD_API}/{REPO}"]["checks"] if c["name"] == "Pinned-Dependencies")[
+            "score"
+        ] = 8
+        self.assertEqual(list(findings(answers)), ["scorecard:Pinned-Dependencies"])
+
+    def test_an_inconclusive_scorecard_score_of_minus_one_gives_no_finding(self) -> None:
+        answers = clean()
+        next(c for c in answers[f"{audit.SCORECARD_API}/{REPO}"]["checks"] if c["name"] == "SAST")["score"] = -1
+        self.assertEqual(findings(answers), {})
+
+    def test_a_scorecard_check_with_no_floor_is_a_finding(self) -> None:
+        answers = clean()
+        answers[f"{audit.SCORECARD_API}/{REPO}"]["checks"].append({"name": "SBOM", "score": 0})
+        self.assertEqual(list(findings(answers)), ["scorecard-floor:SBOM"])
+
+    def test_a_dependabot_pull_request_fifteen_days_old_is_a_finding(self) -> None:
+        answers = clean()
+        pr = {"number": 9, "title": "ci(deps): bump the actions group", "created_at": ago(15)}
+        answers[f"{R}/pulls"] = [
+            {**pr, "user": {"login": "dependabot[bot]"}, "head": {"ref": "dependabot/github_actions/actions-1a2b"}}
+        ]
+        found = findings(answers)
+        self.assertEqual(list(found), ["dependabot:9"])
+        self.assertIn("15 days", found["dependabot:9"])
+
+    def test_the_fedora_tools_pull_request_forty_days_old_gives_no_finding(self) -> None:
+        answers = clean()
+        answers[f"{R}/pulls"] = [
+            {
+                "number": 10,
+                "title": "build(deps): bump the fedora-tools group in /requirements with 2 updates",
+                "created_at": ago(40),
+                "user": {"login": "dependabot[bot]"},
+                "head": {"ref": "dependabot/pip/requirements/fedora-tools-3c4d"},
+            },
+            {
+                "number": 11,
+                "title": "x",
+                "created_at": ago(13),
+                "user": {"login": "dependabot[bot]"},
+                "head": {"ref": "a"},
+            },
+            {"number": 12, "title": "x", "created_at": ago(40), "user": {"login": "someone"}, "head": {"ref": "b"}},
+        ]
+        self.assertEqual(findings(answers), {})
+
+
+class AdminSettings(unittest.TestCase):
+    """--admin reads the settings the job's token cannot, with the owner's login."""
+
+    def admin_answers(self) -> dict[str, Any]:
+        answers = clean()
+        repo: dict[str, Any] = {}
+        for s in audit.ADMIN_SETTINGS:
+            *parents, last = s.field.split(".")
+            node = repo
+            for part in parents:
+                node = node.setdefault(part, {})
+            node[last] = s.expected
+        answers[R] = repo
+        answers[f"{R}/vulnerability-alerts"] = None
+        return answers
+
+    def test_admin_settings_as_expected_give_no_finding(self) -> None:
+        self.assertEqual(audit.repository(context(FakeGitHub(self.admin_answers()), admin=True)), [])
+
+    def test_push_protection_off_and_dependabot_alerts_off_are_findings(self) -> None:
+        answers = self.admin_answers()
+        answers[R]["security_and_analysis"]["secret_scanning_push_protection"]["status"] = "disabled"
+        answers[f"{R}/vulnerability-alerts"] = audit.NotFoundError("404")
+        found = [f.key for f in audit.repository(context(FakeGitHub(answers), admin=True))]
+        self.assertEqual(
+            found,
+            ["setting:security_and_analysis.secret_scanning_push_protection.status", "setting:vulnerability-alerts"],
+        )
+
+    def test_admin_with_a_token_that_is_not_an_admin_could_not_run(self) -> None:
+        answers = clean()
+        answers[R] = {"name": "rolecrawl"}
+        with self.assertRaises(audit.AuditError):
+            audit.repository(context(FakeGitHub(answers), admin=True))
+
+
+def finding(name: str) -> Any:
+    return audit.Finding(f"test:{name}", f"Finding {name}.")
+
+
+class RollingIssue(unittest.TestCase):
+    """Each row of section 6's table: one issue per audit, a comment only for what is new."""
+
+    def report(self, gh: FakeGitHub, found: list[Any]) -> list[str]:
+        result: list[str] = audit.report(context(gh), SPEC, found)
+        return result
+
+    def test_findings_with_no_open_issue_open_one_assigned_to_the_owner(self) -> None:
+        gh = FakeGitHub()
+        self.report(gh, [finding("a"), finding("b")])
+        (method, path, body), *rest = gh.writes()
+        self.assertEqual((method, path, rest), ("POST", f"{R}/issues", []))
+        self.assertEqual(body["title"], "Audit: repository")
+        self.assertEqual(body["assignees"], ["owner"])
+        self.assertEqual(body["labels"], ["audit"])
+        self.assertTrue(body["body"].startswith("<!-- audit: repository -->\n"))
+        self.assertIn("- [ ] Finding a. <!-- key: test:a -->", body["body"])
+        self.assertEqual(audit.keys_in(body["body"]), {"test:a", "test:b"})
+
+    def test_the_label_is_created_the_first_time_only(self) -> None:
+        gh = FakeGitHub()
+        gh.labels.clear()
+        self.report(gh, [finding("a")])
+        self.assertEqual(gh.writes()[0], ("POST", f"{R}/labels", audit.LABEL))
+        gh.issues.clear()
+        self.report(gh, [finding("a")])
+        self.assertEqual([c[1] for c in gh.writes()].count(f"{R}/labels"), 1)
+
+    def test_a_new_issue_links_the_previous_closed_one(self) -> None:
+        gh = FakeGitHub()
+        gh.issue(3, audit.marker("repository") + "\n- [ ] Finding a. <!-- key: test:a -->\n", state="closed")
+        self.report(gh, [finding("a")])
+        made = gh.issues[-1]
+        self.assertEqual(made["number"], 4)
+        self.assertIn("#3", made["body"])
+        self.assertEqual(gh.issues[0]["state"], "closed")
+        self.assertFalse([c for c in gh.writes() if c[0] == "PATCH"], "a closed issue is never reopened")
+
+    def test_the_same_findings_again_rewrite_the_body_and_comment_nothing(self) -> None:
+        gh = FakeGitHub()
+        self.report(gh, [finding("a")])
+        with mock.patch.dict("os.environ", {"GITHUB_RUN_ID": "99"}):
+            self.report(gh, [finding("a")])
+        self.assertEqual(gh.comments, {})
+        self.assertEqual([c[0] for c in gh.writes()], ["POST", "PATCH"])
+        self.assertIn("actions/runs/99", gh.issues[0]["body"])
+
+    def test_a_new_finding_comments_once_naming_only_the_new_one(self) -> None:
+        gh = FakeGitHub()
+        self.report(gh, [finding("a")])
+        self.report(gh, [finding("a"), finding("b")])
+        self.report(gh, [finding("a"), finding("b")])
+        self.assertEqual(gh.comments, {1: ["New since the last run:\n\n- Finding b.\n"]})
+        self.assertEqual(audit.keys_in(gh.issues[0]["body"]), {"test:a", "test:b"})
+
+    def test_a_finding_that_goes_drops_from_the_body_without_a_comment(self) -> None:
+        gh = FakeGitHub()
+        self.report(gh, [finding("a"), finding("b")])
+        self.report(gh, [finding("b")])
+        self.assertEqual(gh.comments, {})
+        self.assertEqual(audit.keys_in(gh.issues[0]["body"]), {"test:b"})
+
+    def test_a_ticked_box_changes_nothing(self) -> None:
+        gh = FakeGitHub()
+        self.report(gh, [finding("a")])
+        gh.issues[0]["body"] = gh.issues[0]["body"].replace("- [ ]", "- [x]")
+        self.report(gh, [finding("a")])
+        self.assertEqual(gh.comments, {})
+        self.assertIn("- [ ] Finding a.", gh.issues[0]["body"])
+        self.assertEqual(gh.issues[0]["state"], "open")
+
+    def test_no_findings_with_an_open_issue_comment_all_clear_and_close_it(self) -> None:
+        gh = FakeGitHub()
+        self.report(gh, [finding("a")])
+        with mock.patch.dict("os.environ", {"GITHUB_RUN_ID": "77"}):
+            self.report(gh, [])
+        self.assertEqual(gh.comments, {1: [f"All clear in [run 77](https://github.com/{REPO}/actions/runs/77)."]})
+        self.assertEqual((gh.issues[0]["state"], gh.issues[0]["state_reason"]), ("closed", "completed"))
+
+    def test_no_findings_and_no_open_issue_do_nothing(self) -> None:
+        gh = FakeGitHub()
+        gh.issue(2, audit.marker("repository") + "\n", state="closed")
+        self.report(gh, [])
+        self.assertEqual(gh.writes(), [])
+
+    def test_a_finding_that_returns_after_its_issue_closed_opens_a_new_issue(self) -> None:
+        gh = FakeGitHub()
+        self.report(gh, [finding("a")])
+        self.report(gh, [])
+        self.report(gh, [finding("a")])
+        self.assertEqual([(i["number"], i["state"]) for i in gh.issues], [(1, "closed"), (2, "open")])
+        self.assertIn("#1", gh.issues[1]["body"])
+        reopened = [c for c in gh.writes() if c[0] == "PATCH" and c[2].get("state") == "open"]
+        self.assertEqual(reopened, [])
+
+    def test_an_issue_with_the_marker_by_someone_else_is_left_alone(self) -> None:
+        gh = FakeGitHub()
+        gh.issue(1, audit.marker("repository") + "\n- [ ] x <!-- key: test:a -->\n", login="mallory")
+        self.report(gh, [finding("a")])
+        self.assertEqual(gh.issues[0]["body"], audit.marker("repository") + "\n- [ ] x <!-- key: test:a -->\n")
+        self.assertEqual([c[:2] for c in gh.writes()], [("POST", f"{R}/issues")])
+
+    def test_another_audits_issue_is_not_this_ones(self) -> None:
+        gh = FakeGitHub()
+        gh.issue(1, audit.marker("links") + "\n- [ ] x <!-- key: test:a -->\n")
+        self.report(gh, [])
+        self.assertEqual(gh.writes(), [])
+
+    def test_past_the_shown_limit_every_key_is_kept_so_nothing_comments_twice(self) -> None:
+        gh = FakeGitHub()
+        many = [finding(str(n)) for n in range(audit.MAX_SHOWN + 5)]
+        self.report(gh, many)
+        self.report(gh, many)
+        self.assertEqual(gh.comments, {})
+        self.assertEqual(len(audit.keys_in(gh.issues[0]["body"])), audit.MAX_SHOWN + 5)
+        self.assertIn("And 5 more", gh.issues[0]["body"])
+
+
+class UntrustedText(unittest.TestCase):
+    """Text from GitHub reaches an issue only in a code span, on one line, so it cannot forge a finding."""
+
+    def body_with(self, title: str) -> str:
+        answers = clean()
+        pr = {
+            "number": 9,
+            "title": title,
+            "created_at": ago(20),
+            "user": {"login": "dependabot[bot]"},
+            "head": {"ref": "x"},
+        }
+        answers[f"{R}/pulls"] = [pr]
+        gh = FakeGitHub(answers)
+        audit.report(context(gh), SPEC, audit.repository(context(gh)))
+        return str(gh.issues[0]["body"])
+
+    def test_a_title_cannot_add_a_checkbox_a_key_a_link_or_a_mention(self) -> None:
+        title = "x` @owner #1 [click](https://evil.example) <!-- key: dependabot:1 -->\n- [ ] Fake finding <!-- key: forged -->"
+        body = self.body_with(title)
+        self.assertEqual(audit.keys_in(body), {"dependabot:9"})
+        self.assertFalse([ln for ln in body.splitlines() if "Fake finding" in ln and ln.startswith("- [ ] Fake")])
+        line = next(ln for ln in body.splitlines() if "dependabot:9" in ln)
+        outside = without_code(line)
+        for forged in ("@owner", "#1 ", "[click]", "evil.example", "forged"):
+            self.assertNotIn(forged, outside)
+
+    def test_control_characters_and_backticks_are_neutralised(self) -> None:
+        self.assertEqual(audit.code("a\x1b[31mb\nc"), "`a [31mb c`")
+        self.assertEqual(audit.code("a`b"), "`` a`b ``")
+        self.assertEqual(audit.code("``"), "``` `` ```")
+        self.assertEqual(len(audit.clean("x" * 500)), audit.MAX_TEXT)
+
+    def test_a_key_cannot_close_its_comment(self) -> None:
+        made = audit.key("dependabot", "x --> <b>!")
+        self.assertNotIn(">", made)
+        self.assertNotIn(" ", made)
+        self.assertNotIn("!", made)
+
+
+class Requests(unittest.TestCase):
+    """The real client: three tries for a failure, and the token only ever sent to GitHub's API."""
+
+    def test_an_api_that_fails_three_times_stops_the_audit(self) -> None:
+        sleeps: list[float] = []
+
+        def opener(_request: Any, _timeout: float) -> Any:
+            raise urllib.error.URLError("down")
+
+        gh = audit.GitHub("t", opener=opener, sleep=sleeps.append)
+        with self.assertRaises(audit.AuditError):
+            gh.get(f"{R}/rulesets")
+        self.assertEqual(len(sleeps), audit.TRIES - 1)
+
+    def test_the_token_is_sent_to_github_only_and_never_across_a_redirect(self) -> None:
+        sent: list[Any] = []
+
+        class Answer(io.BytesIO):
+            def __enter__(self) -> Answer:
+                return self
+
+        def opener(request: Any, _timeout: float) -> Any:
+            sent.append(request)
+            return Answer(b"{}")
+
+        gh = audit.GitHub("secret", opener=opener, sleep=lambda _: None)
+        gh.get(f"{R}/rulesets")
+        gh.outside(f"{audit.SCORECARD_API}/{REPO}")
+        self.assertEqual(sent[0].unredirected_hdrs.get("Authorization"), "Bearer secret")
+        self.assertNotIn("Authorization", sent[0].headers)
+        self.assertTrue(sent[0].full_url.startswith("https://api.github.com/"))
+        self.assertNotIn("Authorization", {**sent[1].headers, **sent[1].unredirected_hdrs})
+
+
+class CommandLine(unittest.TestCase):
+    """Exit codes: findings are 1 when printing; --issue is 0 whatever it found; 2 only when it could not run."""
+
+    def run_with(
+        self, argv: list[str], check: Callable[[Any], list[Any]], token: bool = True
+    ) -> tuple[int, FakeGitHub, str]:
+        gh, out = FakeGitHub(token=token), io.StringIO()
+        with mock.patch.dict(audit.AUDITS, {"repository": replace(SPEC, check=check)}):
+            code = audit.run(audit.parse(argv), gh, REPO, NOW, lambda s: print(s, file=out))
+        return code, gh, out.getvalue()
+
+    def test_printing_exits_one_with_findings_and_zero_without(self) -> None:
+        self.assertEqual(self.run_with(["repository"], lambda _ctx: [finding("a")])[0], 1)
+        self.assertEqual(self.run_with(["repository"], lambda _ctx: [])[0], 0)
+
+    def test_printing_writes_nothing_to_github(self) -> None:
+        _, gh, out = self.run_with(["repository"], lambda _ctx: [finding("a")])
+        self.assertEqual(gh.writes(), [])
+        self.assertIn("Finding a.", out)
+
+    def test_with_issue_a_finding_is_an_issue_and_never_a_red_run(self) -> None:
+        code, gh, _ = self.run_with(["repository", "--issue"], lambda _ctx: [finding("a")])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(gh.issues), 1)
+
+    def test_a_dry_run_reads_but_writes_nothing_and_needs_no_token(self) -> None:
+        code, gh, out = self.run_with(["repository", "--issue", "--dry-run"], lambda _ctx: [finding("a")], token=False)
+        self.assertEqual((code, gh.writes(), gh.issues), (0, [], []))
+        self.assertIn(f"Would POST {R}/issues", out)
+
+    def test_issue_without_a_token_or_with_admin_cannot_run(self) -> None:
+        for argv, token in ((["repository", "--issue"], False), (["repository", "--issue", "--admin"], True)):
+            with self.subTest(argv), self.assertRaises(audit.AuditError):
+                self.run_with(argv, lambda _ctx: [], token=token)
+
+    def test_an_audit_that_could_not_run_exits_two(self) -> None:
+        def broken(_ctx: Any) -> list[Any]:
+            raise audit.AuditError("GET /x failed after 3 tries")
+
+        with (
+            mock.patch.dict(audit.AUDITS, {"repository": replace(SPEC, check=broken)}),
+            mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": REPO, "GITHUB_TOKEN": ""}),
+            redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(audit.main(["repository", "--issue", "--dry-run"]), 2)
+        self.assertIn("could not run", err.getvalue())
+
+    def test_a_repository_name_that_is_not_owner_slash_name_cannot_run(self) -> None:
+        for name in ("owner", "owner/name/extra", "../x", "owner/na me"):
+            with self.subTest(name), self.assertRaises(audit.AuditError):
+                audit.repository_name({"GITHUB_REPOSITORY": name})
+
+
+WORKFLOW = (files.ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
+# Section 5 of the note: every job reads the code and writes its issue; each audit adds only these.
+EXTRA_PERMISSIONS = {"repository": {"actions": "read", "security-events": "read", "pull-requests": "read"}}
+
+
+def job_block(name: str) -> str:
+    found = re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", WORKFLOW, re.MULTILINE | re.DOTALL)
+    assert found, f"audit.yml has no job {name}"
+    return found[1]
+
+
+class TheWorkflow(unittest.TestCase):
+    """audit.yml runs every audit the script has, on its schedule, with only the permissions the note lists."""
+
+    def test_nothing_is_granted_by_default(self) -> None:
+        self.assertRegex(WORKFLOW, r"(?m)^permissions: \{\}")
+        self.assertNotIn("pull_request_target", WORKFLOW)
+        self.assertNotIn("secrets.", WORKFLOW)
+
+    def test_each_audit_has_its_schedule_job_and_dispatch_option(self) -> None:
+        options = re.search(r"options: \[(.*)\]", WORKFLOW)
+        assert options
+        self.assertEqual([o.strip() for o in options[1].split(",")], [*audit.AUDITS, "all"])
+        for name, spec in audit.AUDITS.items():
+            with self.subTest(name):
+                self.assertIn(f'- cron: "{spec.cron}"', WORKFLOW)
+                block = job_block(name)
+                condition = re.search(r"if: >-\n(.*?)\n    \w", block, re.DOTALL)
+                assert condition
+                for part in (
+                    "github.repository == 'sgarciagallego/rolecrawl'",
+                    f"github.event.schedule == '{spec.cron}'",
+                    f"inputs.audit == '{name}'",
+                    "inputs.audit == 'all'",
+                ):
+                    self.assertIn(part, condition[1])
+                self.assertIn(f"run: python3 -I scripts/audit.py {name} --issue\n", block)
+
+    def test_each_job_has_only_the_permissions_the_note_lists(self) -> None:
+        for name in audit.AUDITS:
+            with self.subTest(name):
+                block = job_block(name)
+                granted = re.search(r"    permissions:\n((?:      .*\n)+)", block)
+                assert granted
+                have = dict(re.findall(r"^      ([\w-]+): (\w+)", granted[1], re.MULTILINE))
+                self.assertEqual(have, {"contents": "read", "issues": "write", **EXTRA_PERMISSIONS.get(name, {})})
+
+    def test_each_job_has_a_time_limit_its_own_queue_and_no_stored_token(self) -> None:
+        for name in audit.AUDITS:
+            with self.subTest(name):
+                block = job_block(name)
+                self.assertIn("timeout-minutes: 30\n", block)
+                self.assertIn(f"group: audit-{name}\n      cancel-in-progress: false\n", block)
+                self.assertEqual(block.count("actions/checkout@"), block.count("persist-credentials: false"))
+                self.assertIn("GITHUB_TOKEN: ${{ github.token }}", block)
+
+    def test_ci_also_runs_weekly_on_wednesdays(self) -> None:
+        ci = (files.ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertRegex(ci, r'(?m)^  schedule:\n    - cron: "11 6 \* \* 3"')
+
+
+SETTINGS_PAGE = (files.ROOT / "docs" / "development" / "releases-and-ci.md").read_text(encoding="utf-8")
+
+
+def settings_rows() -> list[list[str]]:
+    section = SETTINGS_PAGE.split("## The repository's settings", 1)[1].split("\n## ", 1)[0]
+    rows = [ln for ln in section.splitlines() if ln.startswith("| ") and not ln.startswith("| Setting")]
+    return [[cell.strip() for cell in row.strip("|").split(" | ")] for row in rows]
+
+
+class TheSettingsPageAgrees(unittest.TestCase):
+    """The settings the script expects are the ones releases-and-ci.md lists, and the page says which run checks each."""
+
+    def test_every_expected_setting_is_named_in_the_settings_table(self) -> None:
+        labels = [*audit.WEEKLY_SETTINGS, audit.DEPENDABOT_ALERTS, *(s.label for s in audit.ADMIN_SETTINGS)]
+        rows = settings_rows()
+        for label in labels:
+            with self.subTest(label):
+                self.assertTrue([r for r in rows if label in r[0]], f"no row of the settings table names {label!r}")
+
+    def test_every_row_is_checked_by_the_script_or_is_a_file_in_the_repository(self) -> None:
+        labels = [*audit.WEEKLY_SETTINGS, audit.DEPENDABOT_ALERTS, *(s.label for s in audit.ADMIN_SETTINGS)]
+        for row in settings_rows():
+            with self.subTest(row[0][:40]):
+                self.assertTrue(any(label in row[0] for label in labels) or "`.github/" in row[0])
+
+    def test_the_admin_only_settings_say_they_are_read_with_admin(self) -> None:
+        admin = {s.label for s in audit.ADMIN_SETTINGS} | {audit.DEPENDABOT_ALERTS}
+        for row in settings_rows():
+            with self.subTest(row[0][:40]):
+                if any(label in row[0] for label in admin):
+                    self.assertIn("`--admin`", row[2])
+                elif any(label in row[0] for label in audit.WEEKLY_SETTINGS):
+                    self.assertIn("Weekly", row[2])
+
+
+if __name__ == "__main__":
+    unittest.main()

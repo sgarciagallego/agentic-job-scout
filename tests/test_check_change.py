@@ -93,6 +93,7 @@ class Tiers(unittest.TestCase):
             "tests/test_check_change.py",
             "tests/test_documentation.py",
             "tests/test_agent_setup.py",
+            "tests/test_audit.py",
             "tests/__init__.py",
             "requirements/image.txt",
         ):

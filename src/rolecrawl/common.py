@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import copy
 import email.utils
@@ -824,25 +825,82 @@ def get_json(url: str, **kw: Any) -> Any:
         return None
 
 
-HIDDEN = re.compile(
-    r'(?is)<(\w+)[^>]*style="[^"]*(display:\s*none|visibility:\s*hidden|font-size:\s*0)[^"]*"[^>]*>.*?</\1>'
-)
+MAX_ADVERT = 200_000  # characters kept of one advert's text: Claude is shown the first 14,000, or 16,000 in research
+INVISIBLE = re.compile(r"(?i)display:\s*none|visibility:\s*hidden|font-size:\s*0")
 INVISIBLE_CHARS = re.compile("[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]")
 
 
 def clean(text: str | None) -> str:
-    """Turn advert HTML (sometimes double-escaped) into plain text.
+    """Turn advert HTML (sometimes double-escaped) into plain text, at most MAX_ADVERT characters of it.
 
     Text hidden from human readers is dropped, because it can carry instructions aimed at
-    AI screeners: elements styled invisible, and zero-width characters.
+    AI screeners: elements styled invisible, and zero-width characters. Each step goes over the text
+    once, so an advert written to be slow to read cannot hold up a run.
     """
     t = html.unescape(html.unescape(text or ""))
-    t = re.sub(r"(?s)<(script|style).*?</\1>", "", t)
-    t = HIDDEN.sub("", t)
+    t = _without_hidden(_without_code(t))
     t = INVISIBLE_CHARS.sub("", t)
-    t = re.sub(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t)
-    t = re.sub(r"<[^>]+>", "", t)
-    return re.sub(r"\n\s*\n+", "\n", t).strip()
+    t = _replace_tags(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t)
+    t = _replace_tags(r"<[^>]+>", "", t)
+    return re.sub(r"\n\s*\n+", "\n", t).strip()[:MAX_ADVERT].rstrip()
+
+
+def _replace_tags(pattern: str, by: str, t: str) -> str:
+    """`t` with each tag that matches replaced, looking no further than the last ">".
+
+    Past it every "<" would be followed to the end of the text and match nothing.
+    """
+    end = t.rfind(">") + 1
+    return re.sub(pattern, by, t[:end]) + t[end:]
+
+
+def _without_code(t: str) -> str:
+    """`t` without its scripts and style sheets. One that is never closed stays."""
+    kept, at = [], 0
+    unclosed = set()  # with no closing tag after one opening tag, there is none after a later one either
+    for tag in re.finditer(r"<(script|style)", t):
+        name = tag[1]
+        if tag.start() < at or name in unclosed:
+            continue
+        end = t.find(f"</{name}>", tag.end())
+        if end < 0:
+            unclosed.add(name)
+            continue
+        kept.append(t[at : tag.start()])
+        at = end + len(f"</{name}>")
+    return "".join([*kept, t[at:]])
+
+
+def _without_hidden(t: str) -> str:
+    """`t` without each element styled invisible, up to its first closing tag. One that is never closed stays."""
+    if not INVISIBLE.search(t):
+        return t
+    closing: dict[str, list[tuple[int, int]]] = {}
+    for tag in re.finditer(r"</(\w+)>", t):
+        closing.setdefault(tag[1].lower(), []).append(tag.span())
+    kept, at = [], 0
+    looked = 0  # no tag that opens before here is still to be tried
+    ends = 0
+    for style in re.finditer(r'(?i)style="', t):
+        if style.start() < at:
+            continue
+        quote = t.find('"', style.end())
+        if quote < 0:
+            break
+        if not INVISIBLE.search(t, style.end(), quote):
+            continue
+        # The tag that holds the style opens after the last ">" before it, and ends at the first one after its value.
+        opens = max(looked, t.rfind(">", looked, style.start()) + 1)
+        looked = style.start()
+        if ends < quote and (ends := t.find(">", quote)) < 0:
+            break
+        for tag in re.compile(r"<(\w+)").finditer(t, opens, looked):
+            closes = closing.get(tag[1].lower(), [])
+            if (n := bisect.bisect(closes, (ends, 0))) < len(closes):
+                kept.append(t[at : tag.start()])
+                at = looked = closes[n][1]
+                break
+    return "".join([*kept, t[at:]])
 
 
 def _place_words() -> re.Pattern[str]:

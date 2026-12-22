@@ -155,6 +155,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Drafting and adding pause when Claude is out of reach, and until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
 | A body is read 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
+| An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `common.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
 | A redirect's own body is closed unread | `common._WebRedirects` |
 
 OWASP asks for a limit on "the number of requests a single source entity can make", and to "Set timeouts and throttle processing" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)). There is one daily count for everything, and none for each source ([Known gaps](#known-gaps)).

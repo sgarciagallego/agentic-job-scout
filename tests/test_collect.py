@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from rolecrawl import changes, collect, common, gate
 from rolecrawl.common import Job
 
-from .support import CFG, own_state_folder
+from .support import CFG, own_state_folder, seconds
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -1443,6 +1443,30 @@ def ld_json(*postings: dict[str, Any]) -> str:
         f'<script type="application/ld+json">{json.dumps(p | {"@type": "JobPosting"})}</script>' for p in postings
     )
     return f"<html><head>{blocks}</head><body>Jobs</body></html>"
+
+
+class HostilePages(unittest.TestCase):
+    """A page written to be slow to read is read as fast as any other of its size."""
+
+    def test_job_markup_and_links_are_found_whatever_stands_around_them(self) -> None:
+        page = """<script>var a = 1;</script><SCRIPT id=x type='application/ld+json'>{"@type": "JobPosting", "title": "A"}</Script>
+        <script <script type="application/ld+json">[{"@type": "JobPosting", "title": "B"}]</script>
+        <a href="/jobs/1">A</a><a href='/about'>B</a><a href="/careers/">C</a><a href="/x/roles/2#apply">D</a>
+        <script type="application/ld+json">{"@type": "JobPosting", "title": "never closed"}"""
+        self.assertEqual([p["title"] for p in collect.job_postings(page)], ["A", "B"])
+        self.assertEqual(collect.job_links(page), ["/jobs/1"])
+
+    def test_a_page_written_to_be_slow_takes_under_a_second(self) -> None:
+        for unit in ('<script type="application/ld+json">', "<script ", "<script", '<a href="/jobs/', "/jobs/", "<a "):
+            for start in ("", 'href="'):
+                page = start + unit * (200_000 // len(unit))
+                with self.subTest(unit=unit, start=start):
+                    self.assertLess(seconds(lambda: (collect.job_postings(page), collect.job_links(page))), 1)  # noqa: B023 - called at once
+
+    def test_an_employers_page_full_of_greenhouse_addresses_takes_under_a_second(self) -> None:
+        page = "greenhouse.io/embed/job_board?" * 7_000
+        self.assertLess(seconds(lambda: collect.GREENHOUSE_EMBED.search(page)), 1)
+        self.assertEqual(collect.GREENHOUSE_EMBED.findall("greenhouse.io/embed/job_app?a=1&for=acme"), ["acme"])
 
 
 class OneAdvertFromItsPage(unittest.TestCase):

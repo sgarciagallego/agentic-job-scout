@@ -17,7 +17,7 @@ import threading
 import time
 import urllib.parse as up
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -625,10 +625,23 @@ def board(entry: dict[str, str]) -> list[Job]:
 
 # ---------- careers pages on no supported ATS: schema.org JobPosting ----------
 
-LD_JSON = re.compile(r'(?is)<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>')
-JOB_LINK = re.compile(
-    r'(?i)href=["\']([^"\'#]*/(?:jobs?|careers?|positions?|roles?|vacanc(?:y|ies)|openings?)/[^"\'#]+)["\']'
-)
+SCRIPT = re.compile(r"(?i)<script([^>]*)>")
+LD_JSON = re.compile(r'(?is).type=["\']application/ld\+json["\']')
+HREF = re.compile(r'(?i)href=["\']([^"\'#]*)["\']')
+JOB_PATH = re.compile(r"(?is)/(?:jobs?|careers?|positions?|roles?|vacanc(?:y|ies)|openings?)/.")
+
+
+def ld_json(html: str) -> Iterator[str]:
+    """What each JSON-LD script in a page holds, going over the page once, however many scripts it opens."""
+    for part in re.split(r"(?i)</script>", html)[:-1]:  # what follows the last closing tag closes no script
+        tags = part.rfind(">") + 1  # an opening tag past here never ends
+        if opened := next((m for m in SCRIPT.finditer(part, 0, tags) if LD_JSON.search(m[1])), None):
+            yield part[opened.end() :]
+
+
+def job_links(html: str) -> list[str]:
+    """The address of each link in a page whose path looks like a job's."""
+    return [href for href in HREF.findall(html) if JOB_PATH.search(href)]
 
 
 def job_postings(html: str) -> list[dict[str, Any]]:
@@ -647,7 +660,7 @@ def job_postings(html: str) -> list[dict[str, Any]]:
                 if isinstance(v, (list, dict)):
                     walk(v)
 
-    for block in LD_JSON.findall(html or ""):
+    for block in ld_json(html or ""):
         try:
             walk(json.loads(block.strip()))
         except ValueError:
@@ -707,7 +720,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         return jobs
     host = up.urlsplit(url).netloc
     links = []
-    for href in JOB_LINK.findall(html):
+    for href in job_links(html):
         link = up.urljoin(url, href)
         if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
             links.append(link)
@@ -729,7 +742,7 @@ TITLE_MAX = 120  # characters of pasted text's first line kept as the title
 # The board token in the address of Greenhouse's embed script, as an employer's page loads it. The page's own address
 # does not hold the token. Greenhouse does not
 # document this address, so reading a board from it is a best effort.
-GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s]*&)?for=([A-Za-z0-9_-]+)")
+GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s?]*&)?for=([A-Za-z0-9_-]+)")
 WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath
 SMARTRECRUITERS_ID = re.compile(r"^/[^/]+/(\d+)(?=[-/]|$)")  # /<company>/<posting id>-<title>
 

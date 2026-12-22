@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -470,6 +471,25 @@ def only_in_cloud(cloud: set[Path]) -> Iterator[list[Path]]:
         mock.patch.object(Path, "read_text", read_text),
     ):
         yield read
+
+
+def seconds(work: Callable[[], object]) -> float:
+    """The processor time `work` takes, stopped at once when it is far too long."""
+
+    def stop(*_: object) -> None:
+        raise AssertionError("still going after 5 seconds")
+
+    before = time.process_time()
+    if hasattr(signal, "SIGALRM"):  # Windows has none
+        old = signal.signal(signal.SIGALRM, stop)
+        signal.alarm(5)
+    try:
+        work()
+    finally:
+        if hasattr(signal, "SIGALRM"):
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old)
+    return time.process_time() - before
 
 
 class SystemTools:

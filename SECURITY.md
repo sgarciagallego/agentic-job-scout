@@ -10,7 +10,7 @@ Only the latest release gets security fixes.
 
 ## 🚨 Reporting a vulnerability
 
-Please report it privately, never in a public issue. Use the repository's **Security** tab, with **Report a vulnerability**. Include the steps to reproduce it and what an attacker could do.
+Please report it privately, never in a public issue. Use the repository's **Security** tab, with **Report a vulnerability**, or [open the form](https://github.com/sgarciagallego/rolecrawl/security/advisories/new). Include the steps to reproduce it and what an attacker could do.
 
 | What happens | When |
 |---|---|

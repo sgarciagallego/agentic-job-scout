@@ -41,6 +41,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | Claude Code, GitHub Actions | <https://code.claude.com/docs/en/github-actions.md> | <https://code.claude.com/docs/en/github-actions> | 2026-12-21 |
 | Claude Code, CLI reference (`--tools`, `--max-turns`, `--max-budget-usd`, `--bare`, `--setting-sources`, `--settings`, `--disable-slash-commands`, `--strict-mcp-config`) | <https://code.claude.com/docs/en/cli-reference.md> | <https://code.claude.com/docs/en/cli-reference> | 2026-12-21 |
 | Claude Code, permissions (`WebFetch(domain:…)`, `dontAsk`, workspace trust in print mode) | <https://code.claude.com/docs/en/permissions.md> | <https://code.claude.com/docs/en/permissions> | 2026-12-21 |
+| Claude Code, data usage (metrics, error reports, the web fetch check) | <https://code.claude.com/docs/en/data-usage.md> | <https://code.claude.com/docs/en/data-usage> | 2026-12-22 |
 | Claude Code, headless mode and bare mode (print mode loads what is in the working directory and `~/.claude`, as an interactive session does) | <https://code.claude.com/docs/en/headless.md> | <https://code.claude.com/docs/en/headless> | 2026-12-21 |
 | Claude Code, LLM gateways | <https://code.claude.com/docs/en/llm-gateway.md> | <https://code.claude.com/docs/en/llm-gateway> | 2026-12-22 |
 | Claude Code, environment variables | <https://code.claude.com/docs/en/env-vars.md> | <https://code.claude.com/docs/en/env-vars> | 2026-12-21 |
@@ -92,7 +93,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | PyPI JSON API | <https://raw.githubusercontent.com/pypi/warehouse/main/docs/user/api/json.md> | <https://docs.pypi.org/api/json/> | 2026-12-21 |
 | Docker, build best practices (pin base images) | <https://docs.docker.com/build/building/best-practices.md> | <https://docs.docker.com/build/building/best-practices/> | 2026-12-21 |
 | Docker, test before push with GitHub Actions | <https://docs.docker.com/build/ci/github-actions/test-before-push.md> | <https://docs.docker.com/build/ci/github-actions/test-before-push/> | 2026-12-21 |
-| RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-21 |
+| RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-22 |
+| RFC 9110, HTTP semantics (Retry-After, section 10.2.3) | <https://www.rfc-editor.org/rfc/rfc9110.txt> | <https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3> | 2026-12-22 |
+| Himalayas, API terms | <https://himalayas.app/api> | <https://himalayas.app/api> | 2026-12-22 |
 
 <a id="the-vault-and-sync-tools"></a>
 

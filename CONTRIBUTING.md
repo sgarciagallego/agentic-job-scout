@@ -108,6 +108,7 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists. They never read your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
 - **Checklists:** go through the [checklist](docs/development/workflow.md#checklists) for each area you touch. Each item gives its rule and its source.
 - **After adding or changing a setting** in `settings.py`, a name in `names.py` or a difference between systems in `systems.py`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml`, `config.schema.json`, and the Names section and the section "Linux, macOS and Windows" of `docs/reference.md` ([For contributors](docs/customising.md#for-contributors)).
+- **To build the wheel as a release does,** install `requirements/build.txt` in a virtual environment. Then run `python -m build --no-isolation` with its Python. The files go in `dist/`, which Git ignores.
 - **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit:
 
   ```sh

@@ -32,16 +32,51 @@ except ImportError:
 WIDTH = 88  # the longest line prose is wrapped to, however wide the terminal
 BOLD, DIM, RED, GREEN, YELLOW, CYAN = "1", "2", "31", "32", "33", "36"
 COLOURS = {RED, GREEN, YELLOW, CYAN}
+# Windows: whether the console behind stdout (1) or stderr (2) took escape codes, asked once each
+_CONSOLES: dict[int, bool] = {}
 
 
 def styled(stream: TextIO | None = None) -> bool:
     """Whether to style text written to `stream` (stdout by default) at all."""
+    s = stream or sys.stdout
+    console = hasattr(s, "isatty") and s.isatty() and (sys.platform != "win32" or _console_takes_codes(s))
     if os.environ.get("FORCE_COLOR") and not os.environ.get("NO_COLOR"):
         return True
     if os.environ.get("TERM") == "dumb":
         return False
-    s = stream or sys.stdout
-    return hasattr(s, "isatty") and s.isatty()
+    return console
+
+
+def _console_takes_codes(stream: TextIO) -> bool:
+    """On Windows, whether the console behind `stream` shows escape codes, turning them on first.
+
+    As CPython's own REPL does: ENABLE_VIRTUAL_TERMINAL_PROCESSING through SetConsoleMode, after
+    GetConsoleMode. A stream with no file behind it is not a console, so it is styled as before.
+    """
+    try:
+        fd = stream.fileno()
+    except (AttributeError, OSError, ValueError):
+        return True
+    if fd not in _CONSOLES:
+        _CONSOLES[fd] = fd in (1, 2) and _virtual_terminal(-11 if fd == 1 else -12)
+    return _CONSOLES[fd]
+
+
+def _virtual_terminal(std_handle: int) -> bool:
+    """Turn on escape codes for the standard handle (-11 stdout, -12 stderr); False if Windows refuses."""
+    try:
+        import ctypes
+
+        # getattr: windll exists only on Windows, so mypy on Linux would flag ctypes.windll
+        kernel32 = getattr(ctypes, "windll").kernel32  # noqa: B009
+        handle = kernel32.GetStdHandle(std_handle)
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        on = 0x0004  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        return bool(mode.value & on or kernel32.SetConsoleMode(handle, mode.value | on))
+    except Exception:  # noqa: BLE001, any failure means plain text: colour must never stop a command
+        return False
 
 
 def coloured(stream: TextIO | None = None) -> bool:
@@ -53,7 +88,7 @@ def paint(text: str, *codes: str, stream: TextIO | None = None, prompt: bool = F
     """`text` in the given styles, or plain when styling is off for `stream`.
 
     In a prompt, the escape codes are marked as zero-width for readline, so line editing
-    still knows where the cursor is.
+    still knows where the cursor is. Without readline, as on Windows, they are left unmarked.
     """
     if not styled(stream):
         return text
@@ -61,7 +96,7 @@ def paint(text: str, *codes: str, stream: TextIO | None = None, prompt: bool = F
     if not keep:
         return text
     start, end = f"\033[{';'.join(keep)}m", "\033[0m"
-    if prompt:
+    if prompt and readline is not None:  # only readline reads the markers; elsewhere they print
         start, end = f"\001{start}\002", f"\001{end}\002"
     return f"{start}{text}{end}"
 

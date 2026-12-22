@@ -30,7 +30,7 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 ## What comes back
 
 - [ ] **Everything a site returns is untrusted.** Check its format and size before use, never run it, and never use it as a file path without cleaning it.
-  Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "treat all external inputs as untrusted and validate them" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
+  Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "treat all external inputs as untrusted and to validate them" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A body is read a piece at a time, and one over `MAX_BODY` (50 MB) is no answer.** Read it with `common.read_capped()`, or with a size given to `read()`, never with an unbounded `read()`.
   Source: OWASP LLM10, "inputs do not exceed reasonable size limits" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)); [decision 0008](../decisions/0008-add-an-advert-by-hand.md), section 3.
 - [ ] **An address from outside is untrusted input too.** That covers an address from an advert, a page, a feed, a redirect, the registry or a note in the vault. It is fetched only through `common.get()`, `common.fetch()` or `direct.status()`, and never becomes a file path or part of a command.

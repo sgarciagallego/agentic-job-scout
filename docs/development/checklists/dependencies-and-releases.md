@@ -6,7 +6,7 @@ Use this for a new dependency, and for a change to anything in `pyproject.toml` 
 ## Dependencies
 
 - [ ] **The standard library first.** Ask the owner before adding any dependency, and say why the standard library cannot do it.
-  Source: project rule, AGENTS.md's Ask first list; OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "avoid adding obscure dependencies if a standard library or well-known package can do the same job. Do not add dependencies that may be malicious or hallucinated" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
+  Source: project rule, AGENTS.md's Ask first list; OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "avoid adding obscure dependencies if a standard library or well-known package can do the same job ... Do not add dependencies that may be malicious or hallucinated" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A proposed package is checked to exist on PyPI, under that exact name, with its maintainers and history read,** before a design note names it.
   Source: OpenSSF guide, Safe Dependency Selection: "one study found 19.7% proposed packages did not exist" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A Python package that CI or the image installs is in a file in `requirements/`, written by `scripts/lock_requirements.py`,** and installed with `--require-hashes`. No `pip install <name>` in a workflow or the `Dockerfile`.

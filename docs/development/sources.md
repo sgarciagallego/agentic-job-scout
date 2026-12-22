@@ -14,7 +14,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | Ship / Show / Ask, Rouan Wilsenach | None found: HTML only | <https://martinfowler.com/articles/ship-show-ask.html> | 2026-12-21 |
 | The Scrum Guide, Definition of Done | None found: HTML only | <https://scrumguides.org/scrum-guide.html> | 2026-12-21 |
 | Documenting architecture decisions, Michael Nygard | None found: HTML only | <https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions> | 2026-12-21 |
-| Nygard's template, as reproduced by Joel Parker Henderson | <https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/locales/en-001/templates/decision-record-template-by-michael-nygard/index.md> | <https://github.com/joelparkerhenderson/architecture-decision-record> | 2026-12-21 |
+| Nygard's template, as reproduced by Joel Parker Henderson | <https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/locales/en-001/templates/decision-record-template-by-michael-nygard/index.md> | <https://github.com/architecture-decision-record/architecture-decision-record> | 2026-12-21 |
 | OpenSSF, Security-Focused Guide for AI Code Assistant Instructions | <https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md> | <https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions> | 2026-12-21 |
 | OpenSSF Best Practices badge criteria | <https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md> | <https://www.bestpractices.dev/en/criteria/0> | 2026-12-21 |
 | OpenSSF Scorecard checks | <https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md> | <https://scorecard.dev/> | 2026-12-21 |
@@ -49,9 +49,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | Obsidian help, HTML content, embeds and external images | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/HTML%20content.md>, and `Embed web pages.md`, `Basic formatting syntax.md` in the same folder | <https://obsidian.md/help/Editing+and+formatting/HTML+content> | 2026-12-21 |
 | Dataview, default settings (JavaScript queries off) | <https://raw.githubusercontent.com/blacksmithgu/obsidian-dataview/master/src/settings.ts> | <https://blacksmithgu.github.io/obsidian-dataview/> | 2026-12-21 |
 | Agent Skills specification | <https://agentskills.io/specification.md> (index: <https://agentskills.io/llms.txt>) | <https://agentskills.io/specification> | 2026-12-21 |
-| Codex, skills | <https://developers.openai.com/codex/skills.md> | <https://developers.openai.com/codex/skills> | 2026-12-21 |
-| Codex, AGENTS.md | <https://developers.openai.com/codex/guides/agents-md.md> | <https://developers.openai.com/codex/guides/agents-md> | 2026-12-21 |
-| GitHub Copilot, agent skills | <https://docs.github.com/api/article/body?pathname=/en/copilot/concepts/agents/about-agent-skills> | <https://docs.github.com/en/copilot/concepts/agents/about-agent-skills> | 2026-12-21 |
+| Codex, skills | <https://learn.chatgpt.com/docs/build-skills.md> | <https://learn.chatgpt.com/docs/build-skills> | 2026-12-21 |
+| Codex, AGENTS.md | <https://learn.chatgpt.com/docs/agent-configuration/agents-md.md> | <https://learn.chatgpt.com/docs/agent-configuration/agents-md> | 2026-12-21 |
+| GitHub Copilot, agent skills | <https://docs.github.com/api/article/body?pathname=/en/copilot/concepts/agents/about-agent-skills> | <https://docs.github.com/en/copilot/concepts/customizations/agent-skills> | 2026-12-21 |
 
 ## Security
 
@@ -66,10 +66,10 @@ For a source not listed here, look for a readable form before falling back to HT
 | OWASP Top 10 for LLM applications, LLM09 misinformation | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM09_Misinformation.md> | <https://genai.owasp.org/llmrisk/llm092025-misinformation/> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM10 unbounded consumption | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md> | <https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/> | 2026-12-21 |
 | OWASP, Server-Side Request Forgery Prevention Cheat Sheet | <https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md> | <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html> | 2026-12-21 |
-| OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://owasp.org/www-community/attacks/CSV_Injection> | 2026-12-22 |
+| OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://community.owasp.org/attacks/CSV_Injection> | 2026-12-22 |
 | zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
-| GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | 2026-12-21 |
-| GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | 2026-12-21 |
+| GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference> | 2026-12-21 |
+| GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories> | 2026-12-21 |
 | pip, secure installs (hash-checking mode) | <https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md> | <https://pip.pypa.io/en/stable/topics/secure-installs/> | 2026-12-21 |
 | Dependabot's pip updater rewriting `--hash` lines (dependabot-core source; the docs say nothing) | <https://raw.githubusercontent.com/dependabot/dependabot-core/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | <https://github.com/dependabot/dependabot-core/blob/main/python/lib/dependabot/python/file_updater/requirement_replacer.rb> | 2026-12-21 |
 | PyPI JSON API | <https://raw.githubusercontent.com/pypi/warehouse/main/docs/user/api/json.md> | <https://docs.pypi.org/api/json/> | 2026-12-21 |
@@ -117,7 +117,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | PyPA, writing pyproject.toml | <https://packaging.python.org/en/latest/_sources/guides/writing-pyproject-toml.rst.txt> | <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/> | 2026-12-21 |
 | PyPA, src layout | <https://packaging.python.org/en/latest/_sources/discussions/src-layout-vs-flat-layout.rst.txt> | <https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/> | 2026-12-21 |
 | TOML 1.0 | <https://raw.githubusercontent.com/toml-lang/toml/main/toml.md> | <https://toml.io/en/v1.0.0> | 2026-12-21 |
-| XDG Base Directory specification | None found: the raw file on freedesktop's GitLab sits behind a bot check | <https://specifications.freedesktop.org/basedir-spec/latest/> | 2026-12-21 |
+| XDG Base Directory specification | None found: the raw file on freedesktop's GitLab sits behind a bot check | <https://specifications.freedesktop.org/basedir/latest/> | 2026-12-21 |
 | Conventional Commits 1.0 | <https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md> | <https://www.conventionalcommits.org/en/v1.0.0/> | 2026-12-21 |
 | Semantic Versioning 2.0 | <https://raw.githubusercontent.com/semver/semver/master/semver.md> | <https://semver.org/> | 2026-12-21 |
 | Keep a Changelog 1.1 | <https://raw.githubusercontent.com/olivierlacan/keep-a-changelog/main/source/en/1.1.0/index.html.haml> | <https://keepachangelog.com/en/1.1.0/> | 2026-12-21 |
@@ -129,7 +129,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | Linux man page, flock(2) | Not looked for: the ordinary page was read | <https://man7.org/linux/man-pages/man2/flock.2.html> | 2026-12-21 |
 | Microsoft, LockFileEx (locks released when a process ends) | Not looked for: the ordinary page was read | <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex> | 2026-12-21 |
 | Greenhouse, job board API | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/job-board.html> | 2026-12-21 |
-| Obsidian help, Bases syntax | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Bases%20syntax.md>, and the same repository for other pages | <https://help.obsidian.md/bases/syntax> | 2026-12-21 |
+| Obsidian help, Bases syntax | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Bases%20syntax.md>, and the same repository for other pages | <https://obsidian.md/help/bases/syntax> | 2026-12-21 |
 
 ## Naming
 
@@ -154,21 +154,21 @@ What other tools call an action or a thing, read for [decision 0009](decisions/0
 | Docker Compose, `up` and `watch` | <https://raw.githubusercontent.com/docker/compose/main/docs/reference/compose_watch.md> | <https://docs.docker.com/reference/cli/docker/compose/watch/> | 2026-12-21 |
 | Docker Desktop, containers | <https://raw.githubusercontent.com/docker/docs/main/content/manuals/desktop/use-desktop/container.md> | <https://docs.docker.com/desktop/use-desktop/container/> | 2026-12-21 |
 | kubectl reference (`get --watch`, `apply --dry-run`, `create cronjob`) | None found: HTML only | <https://kubernetes.io/docs/reference/kubectl/> | 2026-12-21 |
-| npm CLI commands (`init`, `run`, `doctor`, `dry-run`) | None found: HTML only | <https://docs.npmjs.com/cli/v10/commands> | 2026-12-21 |
+| npm CLI commands (`init`, `run`, `doctor`, `dry-run`) | None found: HTML only | <https://docs.npmjs.com/cli/v10/commands/> | 2026-12-21 |
 | Cargo commands (`add`, `check`, `run`, `init`) | None found: HTML only | <https://doc.rust-lang.org/cargo/commands/index.html> | 2026-12-21 |
-| Homebrew manpage | <https://raw.githubusercontent.com/Homebrew/brew/master/docs/Manpage.md> | <https://docs.brew.sh/Manpage> | 2026-12-21 |
+| Homebrew manpage | <https://raw.githubusercontent.com/Homebrew/brew/main/docs/Manpage.md> | <https://docs.brew.sh/Manpage> | 2026-12-21 |
 | systemctl | None found: HTML only | <https://www.freedesktop.org/software/systemd/man/latest/systemctl.html> | 2026-12-21 |
 | Terraform CLI commands | None found: HTML only | <https://developer.hashicorp.com/terraform/cli/commands> | 2026-12-21 |
 | apt-get | None found: HTML only | <https://manpages.debian.org/bookworm/apt/apt-get.8.en.html> | 2026-12-21 |
 | dnf5 | None found: HTML only | <https://dnf5.readthedocs.io/en/latest/dnf5.8.html> | 2026-12-21 |
 | Helm, `install` | None found: the raw file in helm-www answered 404 | <https://helm.sh/docs/helm/helm_install/> | 2026-12-21 |
-| Ansible, check mode | None found: HTML only | <https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_checkmode.html> | 2026-12-21 |
+| Ansible, check mode | None found: HTML only | <https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html> | 2026-12-21 |
 | Angular, `ng generate` | None found: the raw file in angular-cli answered 404 | <https://angular.dev/cli/generate> | 2026-12-21 |
 | Rails, migrations | <https://raw.githubusercontent.com/rails/rails/main/guides/source/active_record_migrations.md> | <https://guides.rubyonrails.org/active_record_migrations.html> | 2026-12-21 |
 | Django, `migrate` | <https://raw.githubusercontent.com/django/django/main/docs/ref/django-admin.txt> | <https://docs.djangoproject.com/en/stable/ref/django-admin/> | 2026-12-21 |
 | GitHub Docs, archiving a repository; creating and closing an issue; a pull request's stage | <https://docs.github.com/api/article/body?pathname=/en/repositories/archiving-a-github-repository/archiving-repositories>, and the same form for each page | <https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories> | 2026-12-21 |
 | AWS, launching an instance and `run-instances` | None found: the raw file in awsdocs answered 404 | <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-launch-instance-wizard.html>, <https://docs.aws.amazon.com/cli/latest/reference/ec2/run-instances.html> | 2026-12-21 |
-| Google Cloud, creating an instance and `gcloud compute instances create` | None found: HTML only | <https://cloud.google.com/compute/docs/instances/create-start-instance>, <https://cloud.google.com/sdk/gcloud/reference/compute/instances/create> | 2026-12-21 |
+| Google Cloud, creating an instance and `gcloud compute instances create` | None found: HTML only | <https://docs.cloud.google.com/compute/docs/instances/create-start-instance>, <https://docs.cloud.google.com/sdk/gcloud/reference/compute/instances/create> | 2026-12-21 |
 | GitHub Projects, built-in automations, layouts and archiving items | <https://docs.github.com/api/article/body?pathname=/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations>, and the same form for each page | <https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations> | 2026-12-21 |
 | Jira, workflows, statuses and transitions | None found: HTML only | <https://confluence.atlassian.com/adminjiraserver0819/working-with-workflows-1085206867.html>, <https://support.atlassian.com/jira-software-cloud/docs/transition-an-issue/> | 2026-12-21 |
 | Trello, automations | None found: HTML only | <https://support.atlassian.com/trello/docs/create-and-manage-automations> | 2026-12-21 |
@@ -179,16 +179,16 @@ What other tools call an action or a thing, read for [decision 0009](decisions/0
 | LinkedIn and Indeed, saved jobs | None found: HTML only | <https://www.linkedin.com/help/linkedin/answer/a513247>, <https://www.indeed.com/help/job-seekers/articles/14087165677837-my-jobs-saving-a-job> | 2026-12-21 |
 | Greenhouse, Harvest API (application statuses and actions) | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/harvest.html> | 2026-12-21 |
 | Lever, developer documentation (stages, archiving) | Not looked for: the ordinary page was read | <https://hire.lever.co/developer/documentation> | 2026-12-21 |
-| Workable, pipeline stages | None found: HTML only | <https://help.workable.com/hc/en-us/articles/115011967408> | 2026-12-21 |
+| Workable, pipeline stages | None found: HTML only | <https://help.workable.com/hc/en-us/articles/115011967408-Customizing-the-recruiting-pipeline> | 2026-12-21 |
 | schema.org, JobPosting | None found: HTML only | <https://schema.org/JobPosting> | 2026-12-21 |
 | Google Search, job posting structured data | None found: HTML only | <https://developers.google.com/search/docs/appearance/structured-data/job-posting> | 2026-12-21 |
 | GOV.UK, managing vacancies and applicants; advertise a job | None found: HTML only | <https://www.gov.uk/guidance/managing-vacancies-and-applicants>, <https://www.gov.uk/advertise-job> | 2026-12-21 |
-| Reed and Totaljobs, recruiter pages | None found: HTML only | <https://reed.co.uk/recruiter/why>, <https://www.totaljobs.com/recruiters> | 2026-12-21 |
+| Reed and Totaljobs, recruiter pages | None found: HTML only | <https://www.reed.co.uk/recruiter>, <https://www.totaljobs.com/recruiters/> | 2026-12-21 |
 | GOV.UK Design System, button, checkboxes, tag, task list, complete multiple tasks | <https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md>, and `components/button`, `components/checkboxes`, `components/task-list`, `patterns/complete-multiple-tasks` | <https://design-system.service.gov.uk/components/tag/> | 2026-12-21 |
 | Apple Human Interface Guidelines, buttons and toggles | <https://developer.apple.com/tutorials/data/design/human-interface-guidelines/buttons.json>, and `toggles.json` | <https://developer.apple.com/design/human-interface-guidelines/buttons> | 2026-12-21 |
 | Material 3 buttons, as Android publishes them (m3.material.io renders only in JavaScript) | None found: `m3.material.io/llms.txt` answered 404 | <https://developer.android.com/design/ui/tv/guides/components/buttons> | 2026-12-21 |
 | Microsoft Writing Style Guide (capitalisation, check box, add, restore) | <https://raw.githubusercontent.com/MicrosoftDocs/microsoft-style-guide/main/styleguide/capitalization.md>, and the same repository for the word list | <https://learn.microsoft.com/en-us/style-guide/capitalization> | 2026-12-21 |
-| Microsoft, Windows app buttons and check boxes | None found: HTML only | <https://learn.microsoft.com/en-us/windows/apps/design/controls/buttons>, <https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox> | 2026-12-21 |
+| Microsoft, Windows app buttons and check boxes | None found: HTML only | <https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/buttons>, <https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox> | 2026-12-21 |
 | Atlassian Design System, lozenge, button, language and grammar | None found: HTML only | <https://atlassian.design/components/lozenge/usage>, <https://atlassian.design/components/button/usage>, <https://atlassian.design/foundations/content/language-and-grammar> | 2026-12-21 |
 
 ## Linux, macOS and Windows
@@ -231,7 +231,7 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Syncthing, starting Syncthing automatically | <https://raw.githubusercontent.com/syncthing/docs/main/users/autostart.rst> | <https://docs.syncthing.net/users/autostart.html> | 2026-12-21 |
 | Homebrew, `brew services` and the formula cookbook | <https://raw.githubusercontent.com/Homebrew/brew/main/docs/Manpage.md>, and `Formula-Cookbook.md` beside it | <https://docs.brew.sh/Manpage> | 2026-12-21 |
 | pm2 and kardianos/service (native services from one definition) | <https://raw.githubusercontent.com/Unitech/pm2/master/README.md>, https://raw.githubusercontent.com/kardianos/service/master/README.md | <https://github.com/kardianos/service> | 2026-12-21 |
-| Chrome, headless mode and its flags | <https://developer.chrome.com/docs/chromium/headless.md.txt>, <https://developer.chrome.com/docs/automation-and-testing/headless-cli.md.txt> | <https://developer.chrome.com/docs/chromium/headless> | 2026-12-21 |
+| Chrome, headless mode and its flags | <https://developer.chrome.com/docs/chromium/headless.md.txt>, <https://developer.chrome.com/docs/automation-and-testing/headless-cli.md.txt> | <https://developer.chrome.com/docs/automation-and-testing/headless> | 2026-12-21 |
 | Chromium, headless switches and Windows installer | <https://raw.githubusercontent.com/chromium/chromium/main/components/headless/command_handler/headless_command_switches.cc> | <https://chromium.googlesource.com/chromium/src/+/main/chrome/installer/mini_installer/README.md> | 2026-12-21 |
 | chrome-launcher, finding Chrome (`CHROME_PATH`) | <https://raw.githubusercontent.com/GoogleChrome/chrome-launcher/main/src/chrome-finder.ts> | <https://github.com/GoogleChrome/chrome-launcher> | 2026-12-21 |
 | Playwright, browsers, their cache and install paths | <https://raw.githubusercontent.com/microsoft/playwright/main/docs/src/browsers.md>, and `packages/playwright-core/src/server/registry/index.ts` | <https://playwright.dev/docs/browsers> | 2026-12-21 |
@@ -257,7 +257,7 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Apple, `chflags(2)` and `getiopolicy_np(3)` (dataless files) | <https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/man/man2/chflags.2>, and `bsd/man/man3/getiopolicy_np.3` | <https://github.com/apple-oss-distributions/xnu> | 2026-12-21 |
 | Apple, iCloud Drive folders and files (Optimise Mac Storage) | None found: HTML only | <https://support.apple.com/en-au/guide/mac-help/mchl1a02d711/mac> | 2026-12-21 |
 | CodeMirror 6, `lineSeparator` | <https://raw.githubusercontent.com/codemirror/state/main/src/state.ts> | <https://codemirror.net/docs/ref/#state.EditorState^lineSeparator> | 2026-12-21 |
-| Obsidian forum, line endings re-saved as LF | <https://forum.obsidian.md/raw/37955> | <https://forum.obsidian.md/t/37955> | 2026-12-21 |
+| Obsidian forum, line endings re-saved as LF | <https://forum.obsidian.md/raw/37955> | <https://forum.obsidian.md/t/viewing-a-file-with-different-line-endings-causes-file-to-save-with-new-line-endings/37955> | 2026-12-21 |
 | git, `gitattributes` | <https://raw.githubusercontent.com/git/git/master/Documentation/gitattributes.adoc> | <https://git-scm.com/docs/gitattributes> | 2026-12-21 |
 | GitHub, configuring Git to handle line endings | <https://docs.github.com/api/article/body?pathname=/en/get-started/git-basics/configuring-git-to-handle-line-endings> | <https://docs.github.com/en/get-started/git-basics/configuring-git-to-handle-line-endings> | 2026-12-21 |
 | Git for Windows installer (`core.autocrlf` default) | <https://raw.githubusercontent.com/git-for-windows/build-extra/main/installer/install.iss> | <https://gitforwindows.org/> | 2026-12-21 |
@@ -273,18 +273,18 @@ Read for [decision 0014](decisions/0014-tracker-interface-and-csv-export.md). OW
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
-| Alistair Cockburn, Hexagonal architecture (ports and adapters) | Not looked for: the ordinary page was read | <https://alistair.cockburn.us/hexagonal-architecture/> | 2026-12-22 |
+| Alistair Cockburn, Hexagonal architecture (ports and adapters) | Not looked for: the ordinary page was read | <https://alistair.cockburn.us/hexagonal-architecture> | 2026-12-22 |
 | Martin Fowler, Yagni | Not looked for: the ordinary page was read | <https://martinfowler.com/bliki/Yagni.html> | 2026-12-22 |
 | Sandi Metz, The Wrong Abstraction | Not looked for: the ordinary page was read | <https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction> | 2026-12-22 |
 | PEP 544, Protocols: structural subtyping | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0544.rst> | <https://peps.python.org/pep-0544/> | 2026-12-22 |
 | PyPA, Creating and discovering plugins | <https://packaging.python.org/en/latest/_sources/guides/creating-and-discovering-plugins.rst.txt> | <https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/> | 2026-12-22 |
-| RFC 4180, Common Format and MIME Type for CSV Files | <https://www.rfc-editor.org/rfc/rfc4180.txt> | <https://www.rfc-editor.org/rfc/rfc4180> | 2026-12-22 |
+| RFC 4180, Common Format and MIME Type for CSV Files | <https://www.rfc-editor.org/rfc/rfc4180.txt> | <https://www.rfc-editor.org/info/rfc4180/> | 2026-12-22 |
 | Python, `csv` (the `excel` dialect, `lineterminator`, `newline=''`) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/csv.rst> | <https://docs.python.org/3/library/csv.html> | 2026-12-22 |
 | Python, `codecs` (`utf-8-sig` and the BOM) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/codecs.rst> | <https://docs.python.org/3/library/codecs.html> | 2026-12-22 |
 | Python, `tempfile.mkstemp` (readable only by its creator) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/tempfile.rst> | <https://docs.python.org/3/library/tempfile.html> | 2026-12-22 |
 | Python, `signal`, note on SIGPIPE | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/signal.rst> | <https://docs.python.org/3/library/signal.html#note-on-sigpipe> | 2026-12-22 |
 | Unicode FAQ, UTF-8, UTF-16, UTF-32 and BOM | Not looked for: the ordinary page was read | <https://www.unicode.org/faq/utf_bom.html> | 2026-12-22 |
-| Microsoft, Opening CSV UTF-8 files correctly in Excel | Not looked for: the ordinary page was read | <https://support.microsoft.com/en-us/office/opening-csv-utf-8-files-correctly-in-excel-8a935af5-3416-4edd-ba7e-3dfd2bc4a032> | 2026-12-22 |
+| Microsoft, Opening CSV UTF-8 files correctly in Excel | Not looked for: the ordinary page was read | <https://support.microsoft.com/en-us/excel/opening-csv-utf-8-files-correctly-in-excel> | 2026-12-22 |
 | LibreOffice help, Text Import | Not looked for: the ordinary page was read | <https://help.libreoffice.org/latest/en-US/text/shared/00/00000208.html> | 2026-12-22 |
 | Google, Import data sets and spreadsheets | Not looked for: the ordinary page was read. It says nothing about encoding | <https://support.google.com/docs/answer/40608?hl=en> | 2026-12-22 |
 | YAML 1.2.2 (double-quoted and single-quoted scalars) | <https://raw.githubusercontent.com/yaml/yaml-spec/main/spec/1.2.2/spec.md> | <https://yaml.org/spec/1.2.2/> | 2026-12-22 |

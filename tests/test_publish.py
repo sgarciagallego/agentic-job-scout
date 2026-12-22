@@ -456,3 +456,62 @@ class ReadersOfTheTracker(unittest.TestCase):
         }
         self.assertEqual(changed, CHANGED)
         self.assertTrue(all(set(seen[a]) <= set(seen[b]) for a, b in itertools.pairwise(steps)))
+
+
+class OneReaderForEveryRole(unittest.TestCase):
+    """publish.tracked_roles reads every role's Index once, and each reader of many properties goes through it."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cfg = fixture_vault(Path(tmp.name))
+
+    def test_roles_come_from_roles_then_archive_by_folder_name_each_saying_where_it_is(self) -> None:
+        found = [(r.name, r.archived) for r in publish.tracked_roles(self.cfg)]
+        self.assertEqual(
+            found,
+            [
+                ("Acme, Frontend Engineer - UK", False),
+                ("Quote Q Co, Engineer, Platform - Remote", False),
+                ("@Home Ltd, Designer - UK", True),
+            ],
+        )
+        self.assertEqual([r.name for r in publish.tracked_roles(self.cfg, archived=False)], [n for n, _ in found[:2]])
+
+    def test_get_reads_every_property_as_the_pipelines_own_reader_does(self) -> None:
+        for r in publish.tracked_roles(self.cfg):
+            self.assertEqual(r.text, r.index.read_text(encoding="utf-8"))
+            for k in PROPERTIES:
+                self.assertEqual(r.get(k), liveness.frontmatter(r.text, k), (r.name, k))
+
+    def test_an_unreadable_note_is_raised_unless_a_handler_is_given_which_hears_of_it_and_skips_it(self) -> None:
+        broken = roles.archive_dir(self.cfg) / "Aardvark, Broken" / "Index.md"
+        broken.parent.mkdir()
+        broken.write_bytes(b"---\ncompany: \xff\n---\n")
+        with self.assertRaises(UnicodeDecodeError):
+            list(publish.tracked_roles(self.cfg))
+        heard: list[tuple[Path, type]] = []
+        got = list(publish.tracked_roles(self.cfg, on_error=lambda p, e: heard.append((p, type(e)))))
+        self.assertEqual(heard, [(broken, UnicodeDecodeError)])
+        self.assertEqual(len(got), 3)
+
+    def test_known_roles_tracked_as_and_the_calibration_report_each_read_through_it(self) -> None:
+        from rolecrawl import calibrate
+
+        callers = []
+        real = publish.tracked_roles
+
+        def watched(*args: Any, **kwargs: Any) -> Any:
+            callers.append(kwargs.get("archived", args[1] if len(args) > 1 else True))
+            return real(*args, **kwargs)
+
+        with (
+            mock.patch.object(publish, "tracked_roles", side_effect=watched),
+            mock.patch.object(calibrate, "tracked_roles", side_effect=watched),
+            mock.patch.object(calibrate, "REVIEWS", self.cfg["tracker_dir"] / "none"),
+        ):
+            publish.known_roles(self.cfg)
+            publish.tracked_as(self.cfg, listing())
+            calibrate.report(self.cfg)
+        self.assertEqual(callers, [True, True, True])  # every one of them reads the archived roles too

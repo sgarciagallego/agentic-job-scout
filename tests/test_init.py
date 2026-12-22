@@ -135,13 +135,16 @@ class SetupRerun(unittest.TestCase):
 
         out = io.StringIO()
         with contextlib.redirect_stderr(out), mock.patch.dict(os.environ, {"NO_COLOR": "1"}):  # messages: stderr
-            init.show_settings({"applicant_name": "Alex Example", "salary_floor": 60000}, Path("config.toml"))
+            urls = dict.fromkeys(("notify_url", "heartbeat_url"), "https://hooks.example/s3cret")
+            init.show_settings({"applicant_name": "Alex Example", "salary_floor": 60000} | urls, Path("config.toml"))
         text = out.getvalue()
         self.assertIn("Already set", text)
         self.assertRegex(text, r"About you\n  applicant_name\s+Alex Example")
         self.assertIn("salary_floor", text)
         self.assertNotIn("candidate", text)  # not in the file, so not listed as set
-        self.assertIn(f"{len(settings.SETTINGS) - 2} more are still unset, so they use their defaults", text)
+        self.assertNotIn("s3cret", text)
+        self.assertRegex(text, r"notify_url\s+set, and hidden")
+        self.assertIn(f"{len(settings.SETTINGS) - 4} more are still unset, so they use their defaults", text)
 
 
 class SettingsStep(unittest.TestCase):

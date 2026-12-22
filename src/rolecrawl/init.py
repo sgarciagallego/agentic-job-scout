@@ -644,7 +644,8 @@ def show_settings(raw: dict[str, Any], path: Path) -> None:
         if name in settings.SECTIONS:
             groups.append((settings.SECTIONS[name][0], []))
         if name in raw and groups:
-            groups[-1][1].append((name, shown(raw[name])))
+            hidden = raw[name] and name in settings.PRIVATE_URLS
+            groups[-1][1].append((name, "set, and hidden as it can hold a secret" if hidden else shown(raw[name])))
     ui.heading("Already set")
     ui.hint(f"Kept as they are. To change one, edit {ui.short(path)}.")
     for title, rows in groups:

@@ -243,6 +243,25 @@ class MissingTools(unittest.TestCase):
         self.assertIsInstance(stop.exception.code, str)
         self.assertIn("Node.js", str(stop.exception.code))
 
+    def test_a_prose_check_that_never_ends_is_stopped_with_a_message(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        def hangs(cmd: list[str], **kwargs: object) -> None:
+            self.assertEqual(kwargs.get("timeout"), 60)
+            raise subprocess.TimeoutExpired(cmd, 60)
+
+        with (
+            mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+            mock.patch("shutil.which", return_value="/opt/node"),
+            mock.patch("subprocess.run", side_effect=hangs),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            check_docs.prose_check(["Dear Acme,"])
+        self.assertIn("no answer in 60 seconds", str(stop.exception.code))
+
     def test_the_prose_check_finds_the_node_nvm_installed_as_a_scheduled_run_does(self) -> None:
         from unittest import mock
 

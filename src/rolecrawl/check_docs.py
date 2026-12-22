@@ -309,6 +309,9 @@ def find(name: str) -> Path:
     raise ui.no_match(name, hits, APPS)
 
 
+PROSE_TIMEOUT = 60  # seconds: it reads one letter, so an answer later than this is never coming
+
+
 def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
     _load()
@@ -343,9 +346,15 @@ def prose_check(paras: list[str]) -> str:
                 check=False,  # the prose check's findings are read from its output, whatever its exit code
                 encoding="utf-8",
                 errors="replace",
+                timeout=PROSE_TIMEOUT,
             )
         except OSError:
             sys.exit(missing)
+        except subprocess.TimeoutExpired:
+            sys.exit(
+                f"The cover letter's prose check gave no answer in {PROSE_TIMEOUT} seconds, so it was stopped. "
+                f"Check again. If it happens each time, the script at {PROSE[-1]} is at fault."
+            )
     return r.stdout
 
 

@@ -17,12 +17,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import common, files, names, roles, settings
+from . import common, files, gate, names, roles, settings
 from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
 from .notify import desktop
-from .settings import matcher
+from .settings import matcher, title_matcher
 
 log = logging.getLogger(__name__)
 
@@ -626,26 +626,50 @@ def write_run_note(
             + [f"- {k}: {v}" for k, v in sorted(stats["dropped"].items(), key=lambda x: -x[1])]
             + [""]
         )
-    # Audit: drops that look like your kind of role, so a wrong rule shows up instead of losing jobs silently.
-    yours = matcher(cfg["core_titles"] or cfg["job_titles"])
-    risky = [
-        d
-        for d in stats.get("discards", [])
-        if yours.search(d["title"]) and d["rule"] not in ("location", "not remote", "not in reach")
-    ]
-    if risky:
-        lines += [
-            "## Check the rules",
-            "",
-            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.toml` needs changing.",
-            "",
-        ]
-        lines += [f"- {d['rule']}: [{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})" for d in risky[:25]]
-        lines += [""]
+    lines += rule_lines(cfg, stats.get("discards", []))
     p: Path = cfg["runs_dir"] / f"{today()}.md"
     with note_lock():  # never between `init` reading the note and writing it without its title
         common.write_note(p, "\n".join(lines))
     return p
+
+
+def rule_lines(cfg: Config, discards: list[dict[str, Any]]) -> list[str]:
+    """ "Check the rules": dropped roles that look like your kind, so a wrong rule shows instead of losing jobs silently.
+
+    A role dropped for its place is listed only when the place is on none of the lists: one line for each place, and
+    at most PLACES_SHOWN of them.
+    """
+    yours = matcher(cfg["core_titles"]) if cfg["core_titles"] else title_matcher(cfg["job_titles"])
+    drops = [d for d in discards if yours.search(d["title"]) and d["rule"] != gate.LISTED_TWICE]
+    risky = [d for d in drops if d["rule"] not in gate.PLACE_RULES][:25]
+    unknown: dict[str, list[dict[str, Any]]] = {}
+    for d in drops:
+        if d["rule"] in gate.PLACE_RULES and d.get("place") == "unknown":
+            unknown.setdefault(d["loc"], []).append(d)
+
+    def role(d: dict[str, Any]) -> str:
+        return f"[{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})"
+
+    lines = ["## Check the rules", ""] if risky or unknown else []
+    if risky:
+        lines += [
+            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.toml` needs changing.",
+            "",
+            *[f"- {d['rule']}: {role(d)}" for d in risky],
+            "",
+        ]
+    if unknown:
+        lines += [
+            "Roles dropped for a place rolecrawl does not know. If you could reach one, add it to `commutable`. Places it knows are left out.",
+            "",
+        ]
+        for place, there in list(unknown.items())[:PLACES_SHOWN]:
+            more = f", and {len(there) - 1} more there" if len(there) > 1 else ""
+            lines.append(f"- {md_text(place)}: {role(there[0])}{more}")
+        if len(unknown) > PLACES_SHOWN:
+            lines.append(f"- {len(unknown) - PLACES_SHOWN} more places, in the day's discards file")
+        lines.append("")
+    return lines
 
 
 def schedule_words(cfg: Config) -> str:
@@ -655,6 +679,7 @@ def schedule_words(cfg: Config) -> str:
     return f"{when} at {' and '.join(cfg['run_times'])}"
 
 
+PLACES_SHOWN = 10  # in "Check the rules": a list much longer than this is not read
 STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now", "Only in the cloud")
 
 

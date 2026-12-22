@@ -742,3 +742,35 @@ class CloudNotesInARun(unittest.TestCase):
             found = list(publish.tracked_roles(self.cfg, on_error=lambda p, _e: skipped.append(p)))
         self.assertEqual([r.get("company") for r in found], ["Acme"])
         self.assertEqual(skipped, [cloud])
+
+
+class CheckTheRules(unittest.TestCase):
+    """The run note's list of drops that may be mistakes."""
+
+    def lines(self, *drops: dict[str, str]) -> str:
+        base = {"co": "Acme", "title": "Frontend Engineer", "url": "https://example.com/1", "loc": "Gaillimh (Hybrid)"}
+        return "\n".join(publish.rule_lines(CFG, [base | d for d in drops]))
+
+    def test_a_place_on_no_list_is_shown_once_with_its_count(self) -> None:
+        drop = {"rule": "location", "place": "unknown"}
+        text = self.lines(drop, drop, {"rule": "employment type"})
+        self.assertIn(
+            r"- Gaillimh \(Hybrid\): [Acme, Frontend Engineer](<https://example.com/1>), and 1 more there", text
+        )
+        self.assertIn("- employment type: [Acme", text)
+
+    def test_a_place_known_to_be_out_of_reach_is_left_out(self) -> None:
+        self.assertEqual(self.lines({"rule": "location", "loc": "Berlin"}, {"rule": "listed twice"}), "")
+
+    def test_a_long_list_of_places_is_cut_and_counted(self) -> None:
+        text = self.lines(*({"rule": "location", "place": "unknown", "loc": f"Town {i}"} for i in range(13)))
+        self.assertEqual(text.count("[Acme"), publish.PLACES_SHOWN)
+        self.assertIn("- 3 more places, in the day's discards file", text)
+
+    def test_the_gate_marks_only_a_place_it_does_not_know(self) -> None:
+        cfg = CFG | {"country": "Ireland", "currency": "", "locations_ok": [], "locations_blocked": []}
+        for loc, marked in (("Gaillimh (Hybrid)", True), ("Berlin (Hybrid)", False), ("Dublin (Hybrid)", False)):
+            with self.subTest(loc):
+                log: list[dict[str, Any]] = []
+                gate.gate([listing(loc=loc, text="React. One day a week.")], cfg, set(), set(), log)
+                self.assertEqual(log[0].get("place") == "unknown", marked)

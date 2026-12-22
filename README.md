@@ -162,7 +162,7 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 - **Tracked adverts that changed,** and adverts **reviewed again after an edit**.
 - **Tracked roles:** which roles you're yet to apply for have closed.
 - **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is any job feed that gave no answer.
-- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
+- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`. Roles dropped for a place rolecrawl knows are left out, and up to ten places it does not know are shown.
 
 ### Following up
 

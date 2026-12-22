@@ -50,7 +50,7 @@ from .common import (
     slug_ok,
 )
 from .liveness import ID, board_of
-from .settings import matcher
+from .settings import matcher, title_matcher
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
@@ -75,7 +75,7 @@ def _load() -> None:
             return
         _cfg = config()
         _home = places.country(_cfg)
-        _inc, _exc = matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
+        _inc, _exc = title_matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
         _core, _core_exc = matcher(_cfg["core_titles"]), matcher(_cfg["core_title_exclude"])
         QUERIES = list(_cfg["search_terms"])
         _LOADED.set()

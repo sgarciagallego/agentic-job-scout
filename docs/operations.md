@@ -519,7 +519,7 @@ rolecrawl looks for permanent work until you say otherwise.
 2. Run `./rolecrawl init`. It names each entry that still leaves out a kind you accept, such as `contract*` in `title_exclude`. It offers to take the entry out when it says nothing else. Without a yes, the entry stays and still drops adverts.
 3. Run `./rolecrawl run`. Adverts a rule dropped before are read again if they are still open. One that Claude has already left out is reviewed again only if its text changes.
 
-A day rate is shown as advertised. The market estimate beside it is for permanent pay.
+A day rate is shown as advertised, on the board and in the role's note. The market estimate beside it is for permanent pay.
 
 <a id="add-a-company-or-a-careers-page"></a>
 
@@ -844,7 +844,7 @@ Search this page for a few words of the message you see. Where a message names a
 | "… of your role notes … only in the cloud, so init stops before it backs up and changes them" | `init` has notes to convert or rename, and some role notes are only in the cloud. Keep the vault downloaded, then run `init` again. Nothing was changed |
 | "… already exists, so … cannot be restored over it" | A role of the same name is on the board already. Rename or remove one of the two folders, then restore again |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |
-| A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it. Or search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped |
+| A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it. Or search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. A role dropped for its place is there only when rolecrawl does not know the place |
 | A role's `Application` note lists none of its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder. The role's documents folder must have the same name as its folder in the vault |
 | A role was rejected but should be reviewed again | See [Review a role again](#review-a-role-again) |
 | Pills show no colour in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings |

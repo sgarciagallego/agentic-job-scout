@@ -11,7 +11,7 @@ from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, common, gate
+from rolecrawl import changes, collect, common, figures, gate, places
 from rolecrawl.common import Job
 
 from .support import CFG, GOLDEN, own_state_folder, seconds
@@ -731,19 +731,19 @@ class LeverPay(unittest.TestCase):
         salary = {"min": 40000, "max": 60000, "currency": "USD", "interval": "per-year-salary"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
         self.assertEqual(job["pay"], "40000-60000 USD per year")
-        self.assertEqual(gate.pay_range(job, "USD"), (40000, 60000))
+        self.assertEqual(figures.read(job, "USD", places.rates({})).yearly, (40000, 60000))
 
     def test_an_hourly_wage_is_never_read_as_a_salary(self) -> None:
         salary = {"min": 30, "max": 45, "currency": "USD", "interval": "per-hour-wage"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
         self.assertEqual(job["pay"], "30-45 per hour (USD)")
-        self.assertEqual(gate.pay_range(job, "USD"), (None, None))
+        self.assertEqual(figures.read(job, "USD", places.rates({})).yearly, (None, None))
 
-    def test_a_monthly_salary_in_the_yearly_range_is_never_read_as_a_year(self) -> None:
+    def test_a_monthly_salary_is_read_as_twelve_months_never_as_a_year(self) -> None:
         salary = {"min": 15000, "max": 18000, "currency": "CHF", "interval": "per-month-salary"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
         self.assertEqual(job["pay"], "15000-18000 per month (CHF)")
-        self.assertEqual(gate.pay_range(job, "CHF"), (None, None))
+        self.assertEqual(figures.read(job, "CHF", places.rates({})).yearly, (180000, 216000))
 
     def test_a_range_with_missing_parts_leaves_them_out(self) -> None:
         job = read("lever", [self.posting(salaryRange={"max": 60000, "currency": "GBP", "min": None})])[0]

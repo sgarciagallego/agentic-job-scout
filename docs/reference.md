@@ -220,9 +220,9 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added yourself, on the board or with `./rolecrawl add`. The board does not show it |
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
 | | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
-| Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
+| Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min`. Pay by the day or the hour leaves both empty |
 | | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
-| | `pay_advertised` | The advert's own wording, or empty |
+| | `pay_advertised` | The advert's own wording, or empty. The board shows it when there is no figure for a year |
 | Fit | `skills`, `values`, `confidence` | High, Medium or Low |
 | | `years_asked`, `needs_check`, `research` | A number, and two checkboxes. `research` is ticked once the role has been researched in depth |
 | Progress | `status`, `listing` | The board's column, and Open or Closed |
@@ -332,7 +332,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Location | `location` | "Remote, UK" |
 | Advert | `listing` | Open or Closed |
 | Closes | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
-| Pay | `pay_min`, `pay_max` | "€60k to €85k", "(market)" after a market estimate, or "Pay unknown" |
+| Pay | `pay_min`, `pay_max`, `pay_advertised` | "€60k to €85k", "(market)" after a market estimate, the advert's words such as "€600 per day", or "Pay unknown" |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
@@ -553,6 +553,7 @@ rolecrawl/                 a clone of the repository
     add.py            adds one advert you found, for the command and the board
     discover.py       stage 0: company discovery, started by run.py when due
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
+    figures.py        how adverts write pay, read for the gate and for pay.py
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep

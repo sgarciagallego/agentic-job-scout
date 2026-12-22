@@ -667,12 +667,11 @@ def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], 
     for j in to_add:
         p = j["pay_info"]
         log.info(
-            "include %-6s %s, %s: %s to %s (%s)",
+            "include %-6s %s, %s: %s (%s)",
             j["verdict"]["skills_fit"],
             j["co"],
             j["title"],
-            p["pay_min"],
-            p["pay_max"],
+            f"{p['pay_min']} to {p['pay_max']}" if p["pay_max"] else p["pay_advertised"] or "no pay given",
             p["pay_basis"],
         )
     log_without_reasons(errors, closed=False)

@@ -1158,7 +1158,10 @@ def offer_labels(base: Path, d: bool) -> None:
     The file is read again after the answer, so what Obsidian or a sync wrote meanwhile is kept too.
     """
     ui.heading("Tracker views")
-    ui.say(f"{base.name} has labels from an earlier version, such as Due, which is now Closes.")
+    ui.say(
+        f"{base.name} has labels or a Pay column from an earlier version. Due is now Closes, and Pay now shows a day "
+        "rate as the advert gives it."
+    )
     if d or not yes("Change the labels?", d, default=True):
         ui.hint(f"Left as it is. {files.program()} tracker writes every view again with the new labels.")
         return

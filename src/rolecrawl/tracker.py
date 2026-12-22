@@ -83,12 +83,18 @@ FORMULAS = {
 
 
 def pay_formula(symbol: str) -> str:
-    """'£60k to £85k', 'Up to £75k' or 'Pay unknown', from the pay_min and pay_max numbers."""
+    """'£60k to £85k' or 'Up to £75k' from the pay_min and pay_max numbers, else the advert's words or 'Pay unknown'."""
     s = symbol.replace('"', "")
     return (
         f'if(note.pay_max, if(note.pay_min, "{s}" + (note.pay_min / 1000).toFixed(0) + "k to {s}", "Up to {s}") '
-        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), "Pay unknown")'
+        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), '
+        'if(note.pay_advertised, note.pay_advertised, "Pay unknown"))'
     )
+
+
+def earlier_pay_formula(symbol: str) -> str:
+    """The same as written before it showed the advert's own words, for a base file that still has it (relabelled)."""
+    return pay_formula(symbol).replace('if(note.pay_advertised, note.pay_advertised, "Pay unknown")', '"Pay unknown"')
 
 
 COLUMN_NAMES = {
@@ -330,9 +336,13 @@ def showing(text: str, cfg: Config) -> str:
 
 
 def relabelled(text: str) -> str:
-    """A base file with each earlier label changed to today's, and every other line as it was, your own labels too."""
+    """A base file with each earlier label and pay formula changed to today's, and every other line as it was."""
     column, lines = "", []
+    pay = {f"pay: {earlier_pay_formula(c['symbol'])}": pay_formula(c["symbol"]) for c in places.CURRENCIES.values()}
     for line in text.splitlines(keepends=True):
+        if now := pay.get(_plain(line.strip())):
+            lines.append(f"{line[: len(line) - len(line.lstrip())]}pay: {q(now)}{line[len(line.rstrip()) :]}")
+            continue
         if re.match(r" {0,2}\S", line):  # any key at this level, one of your own too, ends the column before it
             column = line.strip().removesuffix(":")
         earlier = EARLIER_LABELS.get(column)

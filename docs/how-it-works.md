@@ -66,41 +66,50 @@ A company, a title, the pay or the employment is cut at 500 characters, and a pl
 
 Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the first rule it breaks:
 
-1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" survives "platform".
+1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A job title of two or three words is found in any order, with up to one other word between them. So "iOS developer" finds "Software Developer, iOS" too. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" survives "platform".
 2. **Within reach:** this applies if you'd take hybrid or on-site work (`work_setup`).
-   - A location that names one of your `commutable` places skips the remote rules that follow.
+   - A location that names one of your `commutable` places skips the remote rules that follow. A town's other names count, such as Bangalore for Bengaluru, when `same_town` in `data/places.toml` lists them.
    - A location marked "Hybrid" or "On-site" must be a kind you picked.
    - A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**.
    - If you left remote out, every other role is dropped as **not in reach**.
 3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
+   - A state of your own country passes when the advert plainly says it is remote. So does its code, as in "Perth, WA".
+   - A town on no list passes too when the advert plainly says it is remote, with a doubt for the review. "Leipzig" with "up to 100% remote" is one.
+   - A town known to be abroad is dropped, and so is one with another country's state code, such as "Denver, CO".
 4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.
    - The location must name a country, a state or a town that `data/places.toml` lists, and nothing in your country, its region or anywhere.
    - A place on no list is only unknown. "Galway (Remote)" goes on to the review with a doubt.
    - A name that your country shares with another, such as London for someone in Canada, never drops an advert.
+   - A name inside a longer one does not count: "Northern Ireland" is not Ireland.
    - "EU" counts only for countries in the EU, so it fails for the UK.
    - If you set `locations_ok`, it replaces the list: a remote advert is then dropped when its location names any place outside yours.
-5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
+5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere. "Work from home", "WFH", "Homeoffice" and "Télétravail" in the location say the same.
 6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
    - The job board's own field is read first. "Contract or permanent" passes if you accept either.
    - "Perm", "unlimited", "indefinite" and "open-ended" in the field mean permanent. "Full-time, Contract" can be either, so the field alone never drops it. "Full-time contract" is a contract.
    - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35", the UK's tax terms for contract work.
+   - A role called only fixed-term or temporary passes when you accept contract work, as many employers mean the same by both.
+   - The French "temps plein" is full-time, and "temps partiel" part-time.
    - "This is not a contract role" is ignored. If you accept permanent work, a text that says "permanent" passes.
    - An advert that says "full-time" too is never dropped for "part-time" in its text.
    - Pay by the day or the hour never drops an advert here.
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship or a "Remote (US)" label.
-   - Working hours never drop an advert. US hours are passed on to the review as a doubt.
+   - Working hours never drop an advert. US hours are passed on to the review as a doubt, unless you live in North America.
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
+   - A country in your own region counts only when you must live there ("You must be based in Germany"). A right to work there does not, as you may have it. Neither does a country with one of your `commutable` places, or one followed by "or".
    - A sentence that also names a place you can work from ("based in the US or the UK") passes.
    - So does a company that is only based abroad.
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
+   - It is the same reading as [the note's](#4-pay).
+   - Pay by the day, hour or month counts only from the pay field, and only when a full year of it is under the floor. A full year is 260 days, 2,080 hours or 14 months.
 10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-The rules look for English words. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, US working hours and a US pension in the benefits are two more.
+The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
 <a id="3-review"></a>
 
@@ -183,17 +192,26 @@ Claude Code still adds its own instructions, its tool descriptions, the empty fo
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Only a yearly Lever range counts as pay, so its hourly or monthly rates are never read as a year's.
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Lever's hourly and monthly ranges are read as rates.
 2. The same company's other adverts that state pay.
 3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
+Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA".
+
+| The advert gives | The note says |
+|---|---|
+| Pay for a year | The range |
+| Pay for a month | Twelve months of it, and the advert's words |
+| Pay by the day or the hour | The advert's words, and the most it can come to in a year: 260 days, or 2,080 hours |
+| Pay that cannot be read, such as "€50 - €60" | The advert's words, and that it could not be read |
+
 Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
 
-When your own currency is another dollar, an advert's plain "$" may be either. If the role is in your country, the note reads it as yours. If not, it reads US dollars. Either way it says so and asks you to check. The gate never makes that guess: it reads US dollars, which are worth more, so it drops nothing by mistake.
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. The note says which, and asks you to check. The gate reads it the same way.
 
-The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures.
+The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
 
 <a id="5-publish"></a>
 

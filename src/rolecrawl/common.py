@@ -945,11 +945,16 @@ _PLACE_WORDS = _place_words()
 
 
 def key(job: Job) -> str:
-    """Company and title, normalised, to catch the same role posted on several boards."""
+    """Company and title, normalised, to catch the same role posted on several boards.
+
+    A name made only of place words, or of letters outside a to z, stays as it is: without one, every such employer
+    would share a key.
+    """
 
     def norm(s: str | None) -> str:
-        s = _PLACE_WORDS.sub(" ", re.sub(r"\(.*?\)", " ", (s or "").lower()))
-        return re.sub(r"[^a-z0-9]+", " ", s).strip()
+        whole = (s or "").lower()
+        bare = _PLACE_WORDS.sub(" ", re.sub(r"\(.*?\)", " ", whole))
+        return re.sub(r"[^a-z0-9]+", " ", bare).strip() or " ".join(whole.split())
 
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
 

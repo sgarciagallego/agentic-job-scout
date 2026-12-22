@@ -16,7 +16,7 @@ formulas:
   follow_up_due: "if(note.follow_up && note.follow_up <= today(), html(\"<span class='jt-pill jt-due'>Follow up</span>\"), \"\")"
   flags: "if(note.needs_check, html(\"<span class='jt-pill jt-check'>Needs a look</span>\"), \"\") + if(note.advert_changed, html(\"<span class='jt-pill jt-changed'>Advert changed</span>\"), \"\")"
   advert_link: "if(note.advert, link(note.advert, \"Open advert\"), \"\")"
-  pay: "if(note.pay_max, if(note.pay_min, \"$\" + (note.pay_min / 1000).toFixed(0) + \"k to $\", \"Up to $\") + (note.pay_max / 1000).toFixed(0) + \"k\" + if(note.pay_basis == \"Market rate\", \" (market)\", \"\"), \"Pay unknown\")"
+  pay: "if(note.pay_max, if(note.pay_min, \"$\" + (note.pay_min / 1000).toFixed(0) + \"k to $\", \"Up to $\") + (note.pay_max / 1000).toFixed(0) + \"k\" + if(note.pay_basis == \"Market rate\", \" (market)\", \"\"), if(note.pay_advertised, note.pay_advertised, \"Pay unknown\"))"
 properties:
   formula.role:
     displayName: "Role"

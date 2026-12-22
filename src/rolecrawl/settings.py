@@ -30,6 +30,7 @@ import sys
 import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import permutations
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -341,6 +342,21 @@ def matcher(entries: list[str]) -> re.Pattern[str]:
     return words_regex(entries) or NEVER
 
 
+def title_matcher(entries: list[str] | str) -> re.Pattern[str]:
+    """A list of job titles, each of two or three words in any order with at most one other word between them.
+
+    So "iOS developer" also finds "Software Developer, iOS" and "iOS Software Developer". An entry of one word, of
+    more than three, or that starts "re:", is read as anywhere else.
+    """
+    found = [phrase(e) for e in ([entries] if isinstance(entries, str) else entries) if e.strip()]
+    for entry in list([entries] if isinstance(entries, str) else entries):
+        for one in [] if entry.strip().lower().startswith("re:") else re.split(r"\s+or\s+", entry.strip(), flags=re.I):
+            words = [phrase(w) for w in re.split(r"[\s-]+", one) if w]
+            if 2 <= len(words) <= 3:
+                found += [r"\W+(?:\w+\W+)?".join(order) for order in permutations(words)]
+    return re.compile("|".join(found), re.I) if found else NEVER
+
+
 # ---------- checking ----------
 
 
@@ -605,12 +621,13 @@ def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
 # How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.
 KIND_WORDS = {
     "permanent": re.compile(r"\bperm(?:anent)?\b"),
-    "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temps?)\b"),
+    # Not the French "temps plein", which is full-time, or "temps partiel".
+    "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temps?(?! (?:plein|complet|partiel)\b))\b"),
     # Not a smart contract, a "permanent contract", or work on contracts themselves.
     "contract": re.compile(
         r"(?<!smart )(?<!permanent )(?<!fixed term )\b(?:(?:sub)?contract\w*|freelanc\w*)\b(?! (?:lifecycle|manage))"
     ),
-    "part-time": re.compile(r"\bpart ?time\b"),
+    "part-time": re.compile(r"\bpart ?time\b|\btemps partiel\b"),
     "internship": re.compile(r"\bintern(?:s|ships?)?\b"),
 }
 # What an entry can say beside a kind of employment and still be about nothing else: "no contract work of any kind".

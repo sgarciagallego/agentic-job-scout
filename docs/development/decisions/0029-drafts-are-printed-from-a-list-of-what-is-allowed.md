@@ -1,11 +1,11 @@
 <!-- Diátaxis: explanation -->
 # 0029. Drafts are printed from a list of what is allowed
 
-## Status
+## 🚦 Status
 
 Accepted, 2026-12-22
 
-## Context
+## 🧩 Context
 
 Claude writes the HTML of a tailored CV and the text of a cover letter. Both are written after reading an advert, which is a stranger's text. A browser on your computer then turns the page into a PDF.
 
@@ -17,7 +17,7 @@ Three things limit the choice:
 - rolecrawl uses the standard library only.
 - A draft is yours to edit by hand before you print it again.
 
-Guidance on this, all opened on 2026-12-22:
+Published guidance says ([Sources](../sources.md#security)):
 
 | Source | What it says |
 |---|---|
@@ -28,7 +28,7 @@ Guidance on this, all opened on 2026-12-22:
 | [Chromium, proxy support](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md) | This computer's own addresses skip a proxy, unless `<-loopback>` is in the bypass list |
 | [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761.txt) | Names ending in `.invalid` never exist |
 
-## Decision
+## 🎯 Decision
 
 **1. What Claude writes is rebuilt from a list of what is allowed.** We will read it with Python's `html.parser` and write it again. An element, attribute or address is kept when `safe_html.py` lists it, or when it stands in your master CV. Everything else is left out. The list has what a CV needs: text, lists, tables, simple icons, and web, mail and phone links. Images and fonts are put in the page only when your master CV names them.
 
@@ -54,7 +54,7 @@ Guidance on this, all opened on 2026-12-22:
 | Fill in every name in `secrets_file` | A stranger's text could then choose which of your values a PDF holds |
 | Let "My notes" ask for a value | The same note can hold text pasted from an advert, and nothing tells the two apart |
 
-## Consequences
+## 📈 Consequences
 
 **What becomes easier.** A new kind of HTML is left out until someone adds it to the list. Which values can reach an employer is read from a few files of your own.
 
@@ -67,5 +67,3 @@ Guidance on this, all opened on 2026-12-22:
 - A value you asked for can still stand in text that is hard to see. No check looks for that, so read a draft before you send it.
 
 **It is not a breaking change.** No setting or saved file changes its form, and the master CV prints as before.
-
-The docs gain "What a draft may hold" in [CVs and cover letters](../../applications.md#what-a-draft-may-hold), a row for each new message in [Operations](../../operations.md), and rows in the [threat model](../threat-model.md). It was checked against the checklists for CVs and cover letters, personal data, terminal output and documentation.

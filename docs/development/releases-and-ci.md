@@ -3,7 +3,9 @@
 
 Read this before writing a commit, changing a workflow or making a release.
 
-## Commit messages
+<a id="commit-messages"></a>
+
+## 💬 Commit messages
 
 Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/) with commitlint's [`config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional) rules. `scripts/check_commit_msg.py` checks them as a commit-msg hook, and CI checks every commit in a pull request.
 
@@ -17,12 +19,14 @@ gate dropped them. The workplace field is now read with the advert's wording.
 - **The type** is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, in lowercase.
 - **The scope** is the module or area, in lowercase: `gate`, `init`, `cli`, `release`.
 - **The summary** never starts like a sentence (`add …`, not `Add …`) and has no full stop. The whole header is at most 100 characters.
-- **The body** says why, after a blank line, with no line over 100 characters.
+- **The body** says why, after a blank line. None of its lines is over 100 characters.
 - **A breaking change** gets `!` after the type or scope, and a `BREAKING CHANGE:` footer saying what the user must run, such as `./rolecrawl init`.
 
 A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool.
 
-## Releases
+<a id="releases"></a>
+
+## 🚢 Releases
 
 [release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`.
 
@@ -38,46 +42,66 @@ Merging the release pull request bumps `pyproject.toml` and `.release-please-man
 
 The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI would never run on the release pull request.
 
-## CI in detail
+<a id="ci-in-detail"></a>
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request. It also runs every Wednesday at 06:11 UTC, as pip runs its CI, so `main` is tested when nothing has changed. A new runner image or a Python point release can break it with no commit here.
+## 🔬 CI in detail
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request. It also runs every Wednesday at 06:11 UTC, so `main` is tested when nothing has changed. A new runner image or a Python point release can break it with no commit here.
 
 | Job | Checks |
 |---|---|
-| Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree (`requirements/lint.txt`) |
-| Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
+| Lint and types | Ruff and mypy from `requirements/lint.txt`. They are at the versions in Fedora's packages, so CI and hooks that run those packages agree |
+| Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor. Coverage is measured on Linux only |
 | Tests on macOS and Windows | `python -m unittest -v` on `macos-latest` and `windows-latest`, on Python 3.12 and 3.15, with nothing installed ([decision 0012](decisions/0012-linux-macos-and-windows.md)). A text read or write that names no encoding is an error there. The first step prints the Python, the system and its encodings. A run still going after five minutes prints every thread's stack and stops (`ROLECRAWL_TEST_WATCHDOG`, read by `tests/__init__.py`) |
 | Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`. From outside the clone, it runs `rolecrawl --help`, fills in the review and research prompts and loads the places list. It checks the company list, two templates and the settings template and schema are present |
 | Install the wheel on Windows | The same on `windows-latest` and Python 3.12, through `rolecrawl.exe`, the console script pip makes there ([decision 0012](decisions/0012-linux-macos-and-windows.md)). Its steps run in Git for Windows' bash, not PowerShell, so its script is the Linux job's. A test keeps the two the same |
 | Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python, system and architecture it serves. Every package in `requirements/image.txt` has a licence that can ship beside MIT |
 | Commit messages | Every commit in a pull request |
 
-`.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited. It works out the change's tier, and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request cannot change the rules it is judged by. It checks the base branch out by name, so it judges against the base as it is when the check runs. The event's own base commit is the base at the last push, and a re-run keeps it. Only the pull request that adds the script, when the base branch has none, is judged by its own copy.
+`.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited. It works out the change's tier, and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request cannot change the rules it is judged by. It checks the base branch out by name, so it judges against the base as it is when the check runs. The event's own base commit is the base at the last push, and a re-run keeps it.
 
-When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. The test reads the first `python:` list in `ci.yml`, which is the Linux job's, so keep that job first. On macOS and Windows, move the newer of the two Pythons up to it. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script. When a Python reaches its end of life, take it out of all three, and raise `requires-python` past it. The weekly dependencies audit reports either, from [Python's release cycle](https://peps.python.org/api/release-cycle.json). A version joins once it reaches `bugfix`, and leaves at `end-of-life`.
+- **Two Pythons on macOS and Windows.** They are the oldest and the newest supported. The versions between them behave like their neighbours there, and Linux tests them.
+- **How an unnamed encoding becomes an error.** The macOS and Windows jobs set `PYTHONWARNDEFAULTENCODING=1` and `PYTHONWARNINGS=error::EncodingWarning`. From Python 3.15, UTF-8 is the default and the warning cannot fire. So the jobs on the oldest Python carry this check. Once that is 3.15 or later, the check proves nothing.
+- **A new system.** Add its runner to `ci.yml` and its `Operating System` classifier to `pyproject.toml` together. A test checks that they match.
+- **Only standard runners.** "The use of standard GitHub-hosted runners is free" in a public repository ([billing](https://docs.github.com/api/article/body?pathname=/en/billing/concepts/product-billing/github-actions)).
+
+When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. The test reads the first `python:` list in `ci.yml`, which is the Linux job's, so keep that job first. On macOS and Windows, move the newer of the two Pythons up to it. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script. When a Python reaches its end of life, take it out of all three, and raise `requires-python` past it. The weekly dependencies audit reports either, from [Python's release cycle](https://peps.python.org/api/release-cycle.json). A version joins once its status is `bugfix` or `security`, and leaves at `end-of-life`.
 
 ### Pinned and hashed packages
 
-Every Python package a workflow or the image installs comes from a file in `requirements/`, with every version pinned and every file of it hashed. It's installed with `pip install --require-hashes --only-binary ':all:'` ([pip's secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/)). The project itself is then installed with `--no-deps --no-build-isolation`: pip cannot hash a local folder, and an isolated build would fetch `setuptools` unchecked ([decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md)).
+Every Python package a workflow or the image installs comes from a file in `requirements/`, with every version pinned and every file of it hashed. It's installed with `pip install --require-hashes --only-binary ':all:'` ([pip's secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/)). So a file that was changed or replaced on PyPI stops the build. A source distribution where a wheel was expected stops it too.
+
+The project itself is then installed with `--no-deps --no-build-isolation`: pip cannot hash a local folder, and an isolated build would fetch `setuptools` unchecked. One package with no hash fails the whole install: "when at least one requirement has hashes, hashes become required for all requirements" ([pip](https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md)). [Decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) says why it is done this way.
+
+A tool's version is never put in a workflow, where Dependabot cannot read it. It goes in one of these files:
 
 | File | Installed by |
 |---|---|
-| `requirements/lint.txt` | Lint and types: Ruff and mypy at Fedora's versions |
-| `requirements/test.txt` | Tests: coverage, on every Python in the matrix |
+| `requirements/lint.txt` | Lint and types, and the ratchets audit: Ruff and mypy |
+| `requirements/test.txt` | Tests, and the ratchets audit: coverage, on every Python in the matrix |
 | `requirements/build.txt` | Both Install the wheel jobs, and `publish-package.yml`: `build` and `setuptools`, for Linux and Windows. `colorama` is marked for Windows, the only system `build` needs it on |
 | `requirements/image.txt` | The `Dockerfile`: the `api` extra's packages and `setuptools`, for amd64 and arm64 |
 
-Nobody edits them by hand. `scripts/lock_requirements.py` writes them, using only pip and PyPI's JSON API. It checks each by downloading it with `--require-hashes` for every Python, system and architecture it serves:
+Nobody edits them by hand. `scripts/lock_requirements.py` writes them, using only pip and PyPI's JSON API. It keeps each version that a file already pins, so one that Dependabot moved stays moved. It checks each file by downloading it with `--require-hashes` for every Python, system and architecture it serves:
 
 ```sh
 python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
 ```
 
-Dependabot moves a version and its hashes. When a new version needs a package missing from the file, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions, and Dependabot proposes them in a pull request of their own: merge it once Fedora ships them (`dnf info ruff`). The script cannot lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
+Dependabot moves a version and its hashes. When a new version needs a package missing from the file, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table.
+
+Ruff, mypy and coverage follow Fedora's versions. Dependabot proposes them in a pull request of their own, the `fedora-tools` group. Merge it only when Fedora ships those versions (`dnf info ruff`), or close it.
+
+The script cannot lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
 
 pip reads a marker on the machine running it, whatever `--platform` says. So for Windows the script reads each `os_name`, `sys_platform` or `platform_system` marker itself. It asks pip for a dependency that only Windows needs, and writes it with a `sys_platform == "win32"` marker. It stops on a dependency this machine needs and Windows does not. `--check` reads each line's marker for every Python and system, and gives pip only the lines that one needs.
 
-The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence. So the script also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it ([decision 0015](decisions/0015-scheduled-audits.md)). The other files hold CI's own tools, which nobody receives, so they are not checked.
+Two things are not pinned:
+
+- **pip itself.** `actions/setup-python` provides it, and that action is pinned by SHA. In the image, it comes with the base image, and is removed after the install.
+- **The image's Debian packages,** such as git and Chromium. The `Dockerfile` installs Debian's current version at each build, so a rebuild picks up security fixes.
+
+The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence. So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
 
 | Rule | What the script does |
 |---|---|
@@ -88,13 +112,15 @@ The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT 
 
 Anything else stops the check, naming the package, so read that package's licence by hand. The allowed licences are `ALLOWED` and `CLASSIFIERS` in the script, and changing the script is Ask tier.
 
-## What a release publishes
+<a id="what-a-release-publishes"></a>
+
+## 📦 What a release publishes
 
 Publishing a GitHub Release starts two workflows:
 
 | Workflow | Publishes |
 |---|---|
-| `publish-package.yml` | The sdist and wheel, attached to the release with a `SHA256SUMS` file. They're published to [PyPI](https://pypi.org/project/rolecrawl/) with Trusted Publishing, which needs no token and records the build's provenance ([PEP 740](https://peps.python.org/pep-0740/)) |
+| `publish-package.yml` | The sdist and wheel, attached to the release with a `SHA256SUMS` file. They are published to [PyPI](https://pypi.org/project/rolecrawl/) with Trusted Publishing, which needs no token and records the build's provenance ([PEP 740](https://peps.python.org/pep-0740/)) |
 | `publish-image.yml` | The container image, to GitHub's registry |
 
 The images:
@@ -104,23 +130,38 @@ The images:
 | `ghcr.io/sgarciagallego/rolecrawl:<version>` | The Anthropic API |
 | `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude subscription: the same image with the Claude Code CLI (`CLAUDE_CODE=1`), installed from its pinned npm package and checked against a pinned SHA-512 |
 
-The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile`, which Dependabot cannot see. So the weekly dependencies audit compares the pin with npm's `time` field. It reports a pin published over 30 days before the newest version that is at least 7 days old, on both architectures. To move it, follow the `Dockerfile`'s comment.
+The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile`, which Dependabot cannot see. So the weekly dependencies audit compares the pin with npm's `time` field. It reports a pin published over 30 days before the newest version that is at least 7 days old, on both architectures. The 7 days match [Dependabot's cooldown](#workflow-security). To move it, follow the `Dockerfile`'s comment.
 
-Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It fails if a program rolecrawl needs is missing, or if Python prints anything on stderr as it starts. The image is then scanned with [Trivy](https://github.com/aquasecurity/trivy-action), and a critical or high vulnerability with a fix available stops the release. What is pushed carries an SBOM and signed build provenance, which anyone can check:
+Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It runs as the image's own user, with no network and no Claude, and fails unless:
+
+- `git`, `chromium`, `pdfinfo`, `pdftotext`, `node` and `rolecrawl` are found
+- `rolecrawl --help` exits 0
+- Python prints nothing on stderr as it starts
+
+Add a program to the script's list when the image needs a new one. The script only looks for each program, so try two things by hand in the container:
+
+| After a change to | Try |
+|---|---|
+| git, or finding new companies | `rolecrawl discover --dry-run`: it downloads the registry |
+| Chromium, or printing | Print a CV to PDF |
+
+The image is then scanned with [Trivy](https://github.com/aquasecurity/trivy-action), and a critical or high vulnerability with a fix available stops the release. What is pushed carries an SBOM and signed build provenance, which anyone can check:
 
 ```sh
 gh attestation verify oci://ghcr.io/sgarciagallego/rolecrawl:<version> --owner sgarciagallego
 ```
 
-A fix that Debian or Python publishes after a release reaches the image only when it is rebuilt. The weekly dependencies audit scans both `latest` images on each architecture with Trivy, as before a push. It reports any critical or high vulnerability with a fix, and a provenance that fails to verify. A stale image has two routes:
+By default, the command accepts an attestation only when it is [SLSA provenance](https://cli.github.com/manual/gh_attestation_verify).
+
+A fix that Debian or Python publishes after a release reaches the image only when it is rebuilt. The weekly dependencies audit scans both `latest` images on each architecture with Trivy, as before a push. It reports any critical or high vulnerability with a fix, and a provenance that fails to verify. What to do with a stale image depends on Dependabot's pull request for the base image's digest:
 
 | When | Then |
 |---|---|
-| Dependabot's pull request for the base image's digest is open | Merge it with `Release-As: <next patch>` in its body. The body becomes the commit's, so release-please opens a release for it |
-| That pull request is merged, but no release has followed | Release a patch: merge a pull request with `Release-As: <next patch>` in its body. Rebuilding the old tag would keep the old base image |
-| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v5.0.1`. Tags before that cannot be rebuilt this way: they lack `scripts/check_image.sh`, so the run fails. It updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
+| It is open | Merge it with `Release-As: <next patch>` in its body. The body becomes the commit's, so release-please opens a release for it |
+| It is merged, but no release has followed | Release a patch: merge a pull request with `Release-As: <next patch>` in its body. Rebuilding the old tag would keep the old base image |
+| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v5.0.1`. An earlier tag has no `scripts/check_image.sh`, so its run fails. The run updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
 
-Done once, by the maintainer:
+Set up once for the repository:
 
 - **PyPI:** add a trusted publisher at pypi.org, under Account, Publishing, add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
 - **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
@@ -128,38 +169,105 @@ Done once, by the maintainer:
 
 ### Versions
 
-A major version means you have to do something, such as run `./rolecrawl init` to convert your notes. Keep them rare. Change a format behind a deprecation in a minor release where you can. Gather breaking changes into one major release rather than several in a row.
+A major version means the user has to do something, such as run `./rolecrawl init` to convert their notes. Keep them rare. Change a format behind a deprecation in a minor release where you can. Gather breaking changes into one major release rather than several in a row.
 
-## Checks on the code
+What a rename costs depends on where the name is stored:
+
+| Name | Stored in | Release |
+|---|---|---|
+| A status or a property key | Every role's note, in `Roles/` and `Archive/`, and any view the user made | Major. `init` rewrites the notes after a backup |
+| A command or an option | The user's scripts, timers and habits | The new name comes with the old one [deprecated](terminal-output.md#deprecating-a-command-or-option). A major release removes the old one |
+| A label, a view's name, help text or a message | The tracker file and the code | Any minor release |
+
+- **A status is an interface,** because [Reference](../reference.md#statuses) documents it. A view the user made that filters on the old name stops matching, even once `init` has rewritten the notes.
+- **A renamed status goes in `names.RENAMED`,** with its new name and, in a comment, the release that renamed it.
+- **A new label reaches a user only when they rewrite the tracker's views.** They run `./rolecrawl tracker`, or accept the offer in `init`. So the summary of such a change says to.
+- **An earlier name that rolecrawl still finds is supported until a major release drops it.** `tracker.EARLIER_BASE`, the tracker file's, is one.
+
+<a id="checks-on-the-code"></a>
+
+## ✅ Checks on the code
 
 | Workflow | When | Checks |
 |---|---|---|
-| `ci.yml` | Every pull request and push to `main`, and weekly | Lint and types, and the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`. The tests on macOS and Windows on Python 3.12 and 3.15. The wheel installed outside the clone, on Linux and Windows, the hashed requirements, and every commit message |
+| `ci.yml` | Every pull request and push to `main`, and weekly | The jobs under [CI in detail](#ci-in-detail) |
 | `change-rules.yml` | Every pull request, and each edit to one | The tier, and what it owes: tests, docs, an issue, an accepted design note, a golden run; no hand edits to generated files |
 | `image.yml` | A pull request that changes the `Dockerfile`, `.dockerignore`, `requirements/image.txt`, `deploy/install-claude-code.py`, `scripts/check_image.sh` or this workflow | Both images build for amd64 and pass `scripts/check_image.sh`. It is not a required check: one that a path filter skips would block every other pull request |
 | `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
 | `audit.yml` | Weekly, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
 
-The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
+The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15, the one version that both `requirements/lint.txt` and `requirements/test.txt` are locked for. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. It is this project's choice, not a published standard. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
 
-## Scheduled audits
+<a id="scheduled-audits"></a>
 
-Some drift needs no commit: a setting changed in GitHub's interface, a workflow GitHub turned off, a score that fell. A check on each change cannot see it. So `scripts/audit.py` looks on a schedule, and `.github/workflows/audit.yml` runs it ([decision 0015](decisions/0015-scheduled-audits.md)).
+## ⏰ Scheduled audits
+
+Some drift needs no commit: a setting changed in GitHub's interface, a workflow GitHub turned off, a score that fell. A check on each change cannot see it. So `scripts/audit.py` looks on a schedule, and `.github/workflows/audit.yml` runs it. [Decision 0015](decisions/0015-scheduled-audits.md) says why these audits and no others.
 
 | Audit | When (UTC) | Checks |
 |---|---|---|
 | `repository` | Mondays at 07:23 | The two rulesets against [the settings below](#the-repositorys-settings), and private vulnerability reporting. Every workflow is active, and the scheduled runs of `ci.yml`, `codeql.yml` and `scorecard.yml` passed in the last 15 days. Each audit job passed last time. No CodeQL alert is open, no Scorecard score is under its floor, and no Dependabot pull request has waited over 14 days. The `fedora-tools` group is left out, as it waits for Fedora |
 | `dependencies` | Mondays at 07:37 | No action a workflow uses is archived. The Claude Code pin is under 30 days behind, and CI tests every supported Python. The alias the review uses gives the model in `REVIEWED_MODELS`. The published images have no fixed critical or high vulnerability, and their provenance verifies |
-| `links` | The 2nd of each month at 07:41 | Every outside link in the written pages, apart from the decisions, answers and has not moved for good. A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. Some sites refuse the audit (401, 403 or 429), fail after three tries or disallow it in robots.txt. The run's log lists them, and they are not reported |
+| `links` | The 2nd of each month at 07:41 | Every outside link in the written pages, apart from the decisions, answers and has not moved for good. A decision's sources are listed in [Sources](sources.md), which is checked. A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. Some sites refuse the audit (401, 403 or 429), fail after three tries or disallow it in robots.txt. The run's log lists them, and they are not reported |
 | `ratchets` | The 2nd of each month at 07:47 | Each of Ruff's five complexity limits fails one lower, so it sits at the worst function. The coverage floor is less than 2 points under the total |
-| `quarterly` | The 3rd of January, April, July and October at 07:53 | Checks nothing itself. It opens "Quarterly review, `<year>` Q`<n>`", assigned to the maintainer, with the checklist in `.github/audit/quarterly-review.md`. It opens one issue a quarter, and never edits or closes it |
+| `quarterly` | The 3rd of January, April, July and October at 07:53 | Checks nothing itself. It opens "Quarterly review, `<year>` Q`<n>`", assigned to the maintainer, with the checklist in `.github/audit/quarterly-review.md`. It fills in the day the last review was opened, or "none", and links that review if it is still open. It opens one issue a quarter, and never edits or closes it |
 
 Each audit is a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
 
+### How the audits run
+
+| Part | Rule |
+|---|---|
+| The script | One file, `scripts/audit.py`, on the standard library. The links audit also uses rolecrawl's own guarded openers, in `common.py` |
+| Isolation | It runs with `python3 -I`, so neither the environment nor the working folder adds to the import path |
+| Forks | Every job has `if: github.repository == 'sgarciagallego/rolecrawl'`, so none runs in a fork |
+| Permissions | None at the top of the workflow. Each job has `contents: read` and `issues: write`, and any other read it needs, with the reason beside it |
+| Secrets | None but the job's own `GITHUB_TOKEN` |
+| Claude | Never called, and no agent runs from CI. The golden cases and the quarterly review's reading are done by hand |
+| Text from outside | A fetched page is only compared, never run |
+| Two runs at once | One concurrency group for each audit, with `cancel-in-progress: false`. A run that has started finishes |
+| Time | 30 minutes for each job |
+
+GitHub also turns off the schedules of a new fork: "When a public repository is forked, scheduled workflows are disabled by default" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)).
+
+### What counts as a finding
+
+The table of audits says what each one checks. These rules settle the less obvious cases.
+
+**Repository**
+
+- **A cancelled or skipped run counts as neither passed nor failed.** A push to `main` cancels CI's scheduled run, and tests the same code.
+- **An audit job is judged by its latest finished run,** among the last 20 runs of `audit.yml`.
+- **A floor in `SCORECARD_FLOORS` is a score the project has accepted.** A score under it is a finding. So is a check with no floor, and a floor whose check Scorecard no longer reports.
+- **A score of -1 is skipped,** because Scorecard gives it when a check is inconclusive.
+- **Scorecard's own code scanning alerts are not read.** The floors stand for them, and the quarterly review reads them once.
+
+**Dependencies**
+
+- **A page or an answer that has changed shape is not a pass.** When the script cannot read the alias in Claude Code's model table, that is a finding.
+- **Each image is scanned by its digest,** for `linux/amd64` and `linux/arm64`. A missing architecture is a finding.
+- **All the vulnerabilities of one image on one architecture are one finding.**
+
+**Links**
+
+- **Broken at the first try:** a 404 or 410, a name that does not resolve, a certificate that fails or a refused connection.
+- **Tried up to three times, 30 seconds apart:** a timeout, a reset or a 5xx. Each try has 20 seconds. A site that fails every try is listed, and its other links are not fetched.
+- **Listed, and not a finding:** a site that refuses automated readers. Nothing in this repository can fix that.
+- **One request at a time to each site,** at least a second apart, and up to eight sites at once. A longer `Crawl-delay` in robots.txt is kept, and a site that asks for over 30 seconds is listed instead.
+- **robots.txt is read first.** The audit never fetches an address it disallows, nor anything from a site whose robots.txt is out of reach.
+- **The user agent names the audit** and links to its script, so a site can see who is asking.
+- **It collects no adverts.** It is a tool for the pages, not part of rolecrawl, and it refuses the sites in `common.NEVER_READ`.
+
+**Ratchets**
+
+- **A finding on a complexity limit** gives the lowest value that passes, and the function that sets it.
+
 ### Where findings go
 
-Each audit keeps one issue, such as "Audit: repository", labelled `audit` and assigned to the maintainer. The script creates the label if it is missing.
+Each audit but the quarterly one keeps one issue, labelled `audit` and assigned to the maintainer. They are "Audit: repository", "Audit: dependencies", "Audit: links and sources" and "Audit: ratchets". The script creates the label if it is missing.
+
+It finds its issue by a hidden marker at the start of the body, such as `<!-- audit: links -->`, so a new title does no harm. It counts only an issue opened by the workflow or the repository owner's account. Each finding also has a key that stays the same from run to run. It is in a comment at the end of the finding's line, such as `<!-- key: ruleset:strict -->`. To read the keys, open the issue's body as if to edit it.
 
 | Situation | What the script does |
 |---|---|
@@ -171,15 +279,17 @@ Each audit keeps one issue, such as "Audit: repository", labelled `audit` and as
 
 A finding is a state. It goes when a run no longer sees it, and ticking its box changes nothing. Each finding says how to fix it. [Keeping the standard](workflow.md#keeping-the-standard) says how a finding becomes a change.
 
-Text from GitHub, such as a pull request's title, reaches an issue only inside a code span on one line. So it cannot add a checkbox, link or mention anyone.
+Text from outside reaches an issue only inside a code span on one line. That covers a pull request's title, a redirect's address and an answer from npm, Trivy or Scorecard. So it cannot add a checkbox, link or mention anyone.
 
 ### What red means
 
-A finding never turns a run red: it goes to the issue. A run is red only when the audit could not run. That means an API failed after three tries, an answer could not be read, or the token was missing. GitHub emails a failed scheduled run to whoever last changed its schedule. The next repository audit also lists it in its issue.
+A finding never turns a run red: it goes to the issue. A run is red only when the audit could not run. That means an API failed after three tries, an answer could not be read, or the token was missing. GitHub emails a failed scheduled run to whoever created the workflow, last changed its schedule or turned it back on. The next repository audit also lists it in its issue.
 
 ### The 60-day rule
 
-GitHub turns off every scheduled workflow in a public repository after 60 days with no activity, this one too. The repository audit reports any other workflow turned off, but it cannot report itself. After a quiet spell, turn each one back on:
+GitHub turns off every scheduled workflow in a public repository after 60 days with no activity, this one too. It does not say what counts as activity. The repository audit reports any other workflow turned off, but it cannot report itself.
+
+GitHub can also drop a run when it is busy, so a schedule with no completed run in 15 days is a finding. After a quiet spell, turn each one back on:
 
 ```sh
 gh workflow enable audit.yml
@@ -200,16 +310,18 @@ python3 scripts/audit.py ratchets                             # needs Ruff and c
 python3 scripts/audit.py quarterly                            # what the quarter's review issue would say
 ```
 
-It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. By hand, the dependencies audit skips the image scan, and the provenance when `gh` is missing. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting.
+It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. By hand, the dependencies audit skips the image scan, and the provenance when `gh` is missing. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting. Its `audit` input picks one audit, or all of them.
 
-## The repository's settings
+<a id="the-repositorys-settings"></a>
 
-The repository audit checks these. The job's token cannot read some of them, so the maintainer checks those by hand with `--admin`, in each quarterly review.
+## 🔧 The repository's settings
+
+The repository audit checks these. GitHub shows some of them only to an admin, which the job's token is not. So the maintainer checks those by hand with `--admin`, in each quarterly review. A test compares this table with the settings the script expects, so change both together.
 
 | Setting | Why | Checked |
 |---|---|---|
-| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, "What the change owes" included | So nothing reaches `main` untested, including from the maintainer | Weekly |
-| "Protect main" also requires a branch to be up to date with `main` before it merges. Turned on 2026-12-21 | Two pull requests that each passed broke `main` together. Each is now tested with the other's changes before it merges | Weekly |
+| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, "What the change owes" included | So nothing reaches `main` untested, including from the maintainer. A required check that no job reports is a finding too, because it blocks every merge | Weekly |
+| "Protect main" also requires a branch to be up to date with `main` before it merges | Two pull requests can each pass and still break `main` together. Each is now tested with the other's changes before it merges | Weekly |
 | Ruleset "Protect release tags" on `v*` tags: no deletion, no force-push, no update | A published version can never be moved or deleted | Weekly |
 | Squash merging only, with the pull request's title and body as the commit | One Conventional Commit per change, which is what release-please reads | `--admin` |
 | Merged branches deleted | No stale branches | `--admin` |
@@ -218,16 +330,22 @@ The repository audit checks these. The job's token cannot read some of them, so 
 | Private vulnerability reporting | Reports reach the maintainer privately ([SECURITY.md](../../SECURITY.md)) | Weekly |
 | Issue forms in `.github/ISSUE_TEMPLATE/`, blank issues off | Reports ask people to leave out their settings and anything personal | A file in the repository |
 
+A ruleset that is missing, inactive or aimed at another branch or tag is a finding, as is one that lacks a rule.
+
 The project has one maintainer, so pull requests need no approving review, and Scorecard's Code-Review check stays low until there are two.
 
-## Workflow security
+<a id="workflow-security"></a>
+
+## 🔒 Workflow security
 
 Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/actions/reference/security/secure-use), and the audits of [zizmor](https://docs.zizmor.sh/audits/):
 
-- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA cannot.
+- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA cannot. GitHub also offers a lockfile for a workflow's dependencies, which it calls "the strongest protection available" ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)). rolecrawl does not use it.
+- **Pin every image to a digest.** Docker: "By pinning your images to a digest, you're guaranteed to always use the same image version" ([build best practices](https://docs.docker.com/build/building/best-practices.md)). To take a digest by hand, download the image's index from its registry and hash it with SHA-256. The result must be the digest that the registry names.
 - **Grant the least the job needs.** `permissions` is read-only, or empty at the top of a workflow, with any writes granted to the one job that needs them.
 - **Leave no token behind.** Every checkout sets `persist-credentials: false` unless the job pushes.
 - **Keep actions current** with [Dependabot](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/auto-update-actions): `.github/dependabot.yml` opens one grouped pull request a week, titled `ci(deps): bump …`, and updates both the SHA and the version comment. It also watches `requirements/` (`build(deps)`), the `Dockerfile` and `deploy/compose.yaml`, whose images are pinned to digests.
 - **Wait a week for a new release.** Every Dependabot entry has `cooldown: default-days: 7`, as zizmor's `dependabot-cooldown` audit recommends, so a compromised release has time to be caught and pulled. Security updates are never delayed.
-- **Pass values through `env:`.** No `${{ }}` expression goes inside a `run:` script, even one GitHub sets, such as a commit SHA (zizmor: `template-injection`).
+- **Pass values through `env:`.** No `${{ }}` expression goes inside a `run:` script, even one GitHub sets, such as a commit SHA (zizmor: `template-injection`). Quote the variable in the script: `"$BASE_SHA"`.
+- **Schedule off the hour.** GitHub: "High load times include the start of every hour. If the load is sufficiently high enough, some queued jobs may be dropped" ([schedule](https://docs.github.com/api/article/body?pathname=/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)).
 - **Run and scan what is pushed.** `publish-image.yml` builds, runs and scans amd64 and arm64 separately before the multi-architecture push, which reuses those builds.

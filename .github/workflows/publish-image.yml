@@ -36,8 +36,10 @@ jobs:
         include:
           - suffix: ""
             claude_code: "0"
+            licences: MIT AND LicenseRef-bundled-software
           - suffix: -claude-code
             claude_code: "1"
+            licences: MIT AND LicenseRef-bundled-software AND LicenseRef-Claude-Code
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -100,6 +102,9 @@ jobs:
             type=semver,pattern={{version}},value=${{ env.TAG }}
             type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
             type=semver,pattern={{major}},value=${{ env.TAG }}
+          # In place of the repository's licence, which covers rolecrawl's own code alone.
+          labels: |
+            org.opencontainers.image.licenses=${{ matrix.licences }}
       - id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

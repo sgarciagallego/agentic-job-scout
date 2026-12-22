@@ -241,9 +241,9 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate. It is used only when you live in the UK and your pay is in pounds.
 - **Tool names:** the list the claim check uses, `data/tools.toml`, includes names from the [O*NET 31.1 Database](https://www.onetcenter.org/database.html), CC BY 4.0, some of them shortened. The file gives the full credit. Others come from the [Stack Overflow Developer Survey](https://survey.stackoverflow.co/2025/technology).
 - **Company lists:** the shipped `data/companies.json`, and the job boards discovery adds to your own `companies.json`, come from the sources below. Each job board's `from` field names its source. Some shipped ones say "source not recorded", because the project does not know where they came from. Only job board addresses are used.
-  - The career-ops employer registry, CC BY 4.0. It credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT.
-  - datakit457/ats-company-slugs, CC0.
-  - 7bshiup/ats-career-boards, CC BY 4.0.
+  - The [career-ops](https://github.com/career-ops-hq/career-ops/tree/main/employers) employer registry, CC BY 4.0. It credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT.
+  - [datakit457/ats-company-slugs](https://github.com/datakit457/ats-company-slugs), CC0.
+  - [`Company career boards by ATS (ats-career-boards)`](https://github.com/7bshiup/ats-career-boards), from the makers of the [career-site-jobs Apify actor](https://apify.com/improved_gravity_qb7/greenhouse-lever-ashby-personio-jobs-scraper), licensed CC BY 4.0.
 
 <a id="disclaimer"></a>
 
@@ -264,4 +264,4 @@ Your application PDFs may hold something private, such as your home address or a
 
 ## 📄 Licence
 
-The code is under the [MIT licence](LICENCE). The company lists in `data/` keep their own licences, given in [Data sources and terms](#data-sources-and-terms).
+rolecrawl's code is under the [MIT licence](LICENCE). The lists in `data/` that come from others keep their own licences, given in [Data sources and terms](#data-sources-and-terms). The container images also hold other software under its own licences. The one whose tag ends in `-claude-code` holds Claude Code, which is Anthropic's, under [its own terms](https://code.claude.com/docs/en/legal-and-compliance) ([Licences in the image](docs/deployment.md#licences-in-the-image)).

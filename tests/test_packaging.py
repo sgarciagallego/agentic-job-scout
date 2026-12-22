@@ -318,6 +318,15 @@ class ImageRuns(unittest.TestCase):
             for deleted in re.findall(r"rm -rf ([^&]*)", ln):
                 self.assertNotIn("site-packages", deleted)
 
+    def test_each_published_image_is_labelled_with_the_licences_of_what_it_holds(self) -> None:
+        text = (WORKFLOWS / "publish-image.yml").read_text(encoding="utf-8")
+        own = re.search(r'image\.licenses="([^"]+)"', self.dockerfile)
+        assert own, "the Dockerfile has no licence label"
+        self.assertIn("LicenseRef-", own[1])  # never rolecrawl's licence alone
+        images = dict(re.findall(r'claude_code: "([01])"\n\s+licences: (.+)\n', text))
+        self.assertEqual(images, {"0": own[1], "1": f"{own[1]} AND LicenseRef-Claude-Code"})
+        self.assertIn("org.opencontainers.image.licenses=${{ matrix.licences }}\n", text)
+
     def test_each_image_is_run_between_its_build_and_its_scan(self) -> None:
         text = (WORKFLOWS / "publish-image.yml").read_text(encoding="utf-8")
         built = re.findall(r"tags: (rolecrawl:scan-\S+)", text)

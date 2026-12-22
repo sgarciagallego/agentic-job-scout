@@ -118,6 +118,10 @@ Claude can be out of reach: a token that has expired, a usage limit, a spent bud
 
 On a subscription, rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
 
+<a id="licences-in-the-image"></a>
+
+**Licences in the image.** rolecrawl's own code is under the [MIT licence](../LICENCE), and its data lists keep the licences given in the [README](../README.md#data-sources-and-terms). Python, the Python packages, Chromium, Node.js, git, Poppler and the other Debian packages each keep their own. The image whose tag ends in `-claude-code` also holds Claude Code, unmodified. Claude Code is Anthropic's, not part of rolecrawl and not under the MIT licence: "© Anthropic PBC. All rights reserved." Your use of it is under [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). rolecrawl is not made or endorsed by Anthropic.
+
 Keep the token in `.env`, as the table says. On the subscription, rolecrawl never passes an `ANTHROPIC_API_KEY` left in `.env` to Claude Code. If `.env` also sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, rolecrawl leaves those out too. Claude Code then stops going through that gateway, so remove the key if it should use it. If Claude is signed out, that stop also says a key is set. So does `./rolecrawl init`, if you run it in the container. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
 
 <a id="moving-from-your-own-computer"></a>

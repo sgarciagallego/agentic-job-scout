@@ -101,7 +101,7 @@ Two things are not pinned:
 - **pip itself.** `actions/setup-python` provides it, and that action is pinned by SHA. In the image, it comes with the base image, and is removed after the install.
 - **The image's Debian packages,** such as git and Chromium. The `Dockerfile` installs Debian's current version at each build, so a rebuild picks up security fixes.
 
-The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence. So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
+The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence, and other software under its own ([Licences in the image](../deployment.md#licences-in-the-image)). So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
 
 | Rule | What the script does |
 |---|---|

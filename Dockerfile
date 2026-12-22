@@ -4,10 +4,12 @@
 # tag's index, which lists every architecture. One architecture's own digest would put its programs in every image.
 FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 
+# The licences are SPDX's: rolecrawl's own, then a LicenseRef- for the rest, as each program here keeps its own
+# licence. publish-image.yml gives each published image its label (docs/deployment.md, Licences in the image).
 LABEL org.opencontainers.image.title="rolecrawl" \
       org.opencontainers.image.description="Finds job adverts that fit you, tracks them in Obsidian and drafts the applications you choose" \
       org.opencontainers.image.source="https://github.com/sgarciagallego/rolecrawl" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT AND LicenseRef-bundled-software"
 
 # chromium prints CVs and letters to PDF, poppler-utils counts their pages, nodejs runs the optional
 # prose check, and git downloads the employer registry that `discover` reads. Versions follow

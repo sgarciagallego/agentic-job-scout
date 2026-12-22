@@ -354,6 +354,7 @@ class HelpBeforeSetup(unittest.TestCase):
                 check=False,
                 encoding="utf-8",
                 errors="replace",
+                timeout=60,
             )
         self.assertEqual((done.returncode, done.stderr), (0, ""))
 

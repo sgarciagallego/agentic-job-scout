@@ -56,11 +56,13 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 | Light research sends your country and values, not your evidence | `research.light` |
 | Logs and alerts never quote your letter, CV, evidence or settings | `common.Plain`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
 | The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file, a line number or an ignored name, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
+| Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
 | The CSV export is written only when asked, by `export` or by `tracker_csv_file`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder`, `settings.problems` |
 | Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off, and so is `@` file expansion | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
+| `claude` is started by the full path `shutil.which` finds, never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `llm.claude_program` (decision 0012, section 6) |
 
 Gaps:
 
@@ -68,6 +70,7 @@ Gaps:
 - `llm.ENV` passes rolecrawl's whole environment, API key included, to each `claude -p`. Claude has no shell or file tools there, so it cannot read them.
 - Every command now loads the `env` file (`files.load_env`, decision 0012). So the key reaches every command and, through `llm.ENV`, every `claude -p`, as it already did for the systemd services. Commands typed at a terminal pass it to every program they start too: Claude Code, the browser that prints PDFs, `git`, Node and `pdftotext`. On the `claude-code` backend, Claude Code bills an `ANTHROPIC_API_KEY` it is given instead of your plan. Only the three key names are taken, an exported value wins, and no message names a value.
 - On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research with web fetch included. Real calls on 2026-12-21 showed it, in a block tagged `userEmail`. No documented setting removes it without signing you out. The `api` backend sends only what `llm.create` is given.
+- On Windows, the temporary folder each `claude -p` starts in is inside your profile, so your home folder is above it. It is the limit decision 0011 names for a `TMPDIR` inside your home folder. Its environment variables and the `managed-only` setting still keep your CLAUDE.md, AGENTS.md and rule files out. Python 3.12.4 and later make the folder readable by you alone. A folder outside the profile, such as under `C:\ProgramData`, would be readable by other users, and they could plant instruction files above it.
 - Claude Code still adds its own system prompt, its tool descriptions, the working folder's path, and the platform and OS version. Managed and server-managed settings still apply. A credential in Claude Code's user settings is no longer read, so it stops working for rolecrawl.
 
 ### Supply chain (LLM03)
@@ -87,6 +90,8 @@ Gaps:
 | A draft's HTML loses scripts, forms, frames, event attributes and unsafe links | `render.cleaned` |
 | A company or a title in an alert reaches a desktop notification as an argument only, never inside a script or a shell command. On macOS the AppleScript is fixed and reads the title and message from its arguments | `notify.desktop` (`APPLESCRIPT`) |
 | A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
+| The browser is started by its full path, with a list of arguments and no shell, with the same options on every system | `render.browser`, `render.to_pdf` |
+| A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |
 | The documents server sends the same policy with every draft | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |

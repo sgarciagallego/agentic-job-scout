@@ -226,6 +226,11 @@ MESSAGES_EXEMPT = (
     ("files.py", "./rolecrawl", "program() itself: the name it gives a clone"),
     ("verify_claims.py", "haven't|", "NEGATED, a pattern matched against what a CV says, not a message"),
     ("review.py", "anything that isn't their field", "filled into the review prompt, which is for Claude"),
+    (
+        "schedule.py",
+        "ExecStart=/usr/bin/python3 -m rolecrawl watch\n# Started again",
+        "a unit file as an earlier version shipped it, kept to recognise it",
+    ),
 )
 
 
@@ -547,6 +552,8 @@ JOB_SITE_BOARD = re.compile(
 BOARD_EXEMPT = (
     # Filled into the review prompt as well as the note, so a change needs a golden run (decision 0009 follow-up).
     ("gate.py", "the board gives the employer's place as "),
+    # A unit file as an earlier version shipped it, kept so an installed copy is still recognised as rolecrawl's.
+    ("schedule.py", "[Unit]\nDescription=rolecrawl: act when you move a card on the job search board"),
 )
 
 

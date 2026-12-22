@@ -534,8 +534,11 @@ def csv_file_problems(value: Any) -> list[str]:
 
     if not value or not isinstance(value, str):
         return []
+    # Windows guesses ~name's folder from your own folder's parent, whether or not that user exists, so ~name is
+    # never taken for a full path there. Elsewhere ~name is that user's folder, when the user exists.
+    named = re.match(r"~[^/\\]", value) is not None
     try:
-        path = Path(value).expanduser()
+        path = Path(value) if named and sys.platform == "win32" else Path(value).expanduser()
     except RuntimeError:  # ~name for a user this system has not got: no full path
         path = Path(value)
     if not path.is_absolute():

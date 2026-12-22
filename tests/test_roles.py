@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ from unittest import mock
 
 from rolecrawl import common, draft, roles
 
-from .support import CFG, held_files
+from .support import CFG, TOP, held_files
 
 
 class Restore(unittest.TestCase):
@@ -314,3 +315,16 @@ class ActiveMarkdownMadeInert(unittest.TestCase):
     def test_a_log_line_with_claudes_words_is_inert(self) -> None:
         note = roles.log_line("# x\n\n## Log\n\nNothing yet.\n", "failed: <img src=https://t.example>")
         self.assertIn("failed: \\<img src=https://t.example>", note)
+
+
+class DocumentLinks(unittest.TestCase):
+    """A link to a document on this computer is a file URL that system opens (decision 0012, section 7)."""
+
+    def test_a_document_is_linked_by_its_file_url_with_every_unsafe_character_quoted(self) -> None:
+        document = TOP / "home" / "a b" / "Acme, Eng (UK)" / "CV – Zoë #1.pdf"
+        self.assertEqual(roles.file_url(document), f"<{document.as_uri()}>")
+        if sys.platform != "win32":  # the same text as before as_uri, so no note changes on Linux or macOS
+            self.assertEqual(
+                roles.file_url(document),
+                "<file:///home/a%20b/Acme%2C%20Eng%20%28UK%29/CV%20%E2%80%93%20Zo%C3%AB%20%231.pdf>",
+            )

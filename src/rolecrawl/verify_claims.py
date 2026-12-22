@@ -128,11 +128,35 @@ def text_of(path: Path) -> list[str]:
     return out
 
 
+def without_gaps(evidence: str) -> str:
+    """Your evidence without its "Known gaps" section: that heading, and all below it up to one of its level or higher.
+
+    A deeper heading belongs to the gaps. A # line in a code block never ends them, though it can start them, in case
+    the block was left open.
+    """
+    kept: list[str] = []
+    gaps = 0  # the level of the Known gaps heading being left out, or 0 outside one
+    fence = ""
+    for line in evidence.splitlines():
+        if mark := re.match(r" {0,3}(`{3,}|~{3,})", line):
+            if not fence:
+                fence = mark[1]
+            elif mark[1].startswith(fence) and not line.strip(" \t`~"):
+                fence = ""
+        elif heading := re.match(r" {0,3}(#{1,6})[ \t]+(.*)", line):
+            level = len(heading[1])
+            named = re.match(r"known gaps\b", heading[2], re.I) is not None
+            if (named and not gaps) or (not fence and level <= gaps):
+                gaps = level if named else 0
+        if not gaps:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
     _load()
-    ev = read_evidence(EVIDENCE)
-    supported = ev.split("## Known gaps")[0]
+    supported = without_gaps(read_evidence(EVIDENCE))
     master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
     # Your own words in config.toml count as evidence too: an interest or value may name a tool or a number.
     own = [_cfg.get("elevator_pitch", ""), *_cfg.get("personal_values", []), *_cfg.get("personal_interests", [])]

@@ -395,6 +395,48 @@ class Claims(unittest.TestCase):
         self.assertNotIn("Svelte", supported)
 
 
+class KnownGaps(unittest.TestCase):
+    """Only the Known gaps section of Evidence.md is gaps: what stands before and after it is evidence."""
+
+    def supported(self, evidence: str) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "Evidence.md").write_text(evidence, encoding="utf-8")
+            with mock.patch.object(verify_claims, "EVIDENCE", Path(tmp) / "Evidence.md"):
+                return verify_claims.sources(Path(tmp))[0]
+
+    def test_a_section_after_the_gaps_is_evidence(self) -> None:
+        for after in ("## Certifications", "# Certifications"):
+            with self.subTest(after):
+                found = self.supported(f"React.\n\n## Known gaps\n\n- Svelte.\n\n{after}\n\nTerraform.\n")
+                self.assertIn("React", found)
+                self.assertIn("Terraform", found)
+                self.assertNotIn("Svelte", found)
+
+    def test_a_deeper_heading_or_a_comment_in_code_stays_in_the_gaps(self) -> None:
+        for inside in (
+            "### Tools",
+            "###### Tools",
+            "```sh\n# install\n```",
+            "~~~\n## Tools\n```\n## More\n~~~",
+            "#tools",
+        ):
+            with self.subTest(inside):
+                found = self.supported(f"React.\n## Known gaps\n{inside}\n- Svelte.\n## Work\nTerraform.\n")
+                self.assertNotIn("Svelte", found)
+                self.assertIn("Terraform", found)
+
+    def test_a_code_block_left_open_above_the_gaps_hides_none_of_them(self) -> None:
+        self.assertNotIn("Svelte", self.supported("```\nReact.\n## Known gaps\n- Svelte.\n"))
+
+    def test_every_gaps_section_is_left_out_at_any_level(self) -> None:
+        found = self.supported(
+            "## Work\n### Known gaps\n- Svelte.\n### Site\nReact.\n## Known Gaps (tools)\n- Kotlin.\n"
+        )
+        self.assertIn("React", found)
+        self.assertNotIn("Svelte", found)
+        self.assertNotIn("Kotlin", found)
+
+
 class AdvertNumbers(unittest.TestCase):
     """A number only the advert holds is the employer's: it fails when claimed as yours, and is a warning otherwise."""
 

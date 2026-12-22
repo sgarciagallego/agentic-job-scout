@@ -82,6 +82,6 @@ The soft skills adverts ask for, each backed by something that happened.
 
 ## Known gaps
 
-Everything below this heading is a gap, never proof: the claim check treats a tool named only here as missing. Saying you're new to one ("new to X") is fine.
+Everything in this section, up to the next heading of its level, is a gap, never proof: the claim check treats a tool named only here as missing. Saying you're new to one ("new to X") is fine.
 
 - [A tool, skill or kind of experience adverts ask for that you've never used professionally.]

@@ -53,7 +53,7 @@ These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURIT
 
 After [WCAG 2.2](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json):
 
-- **Link text says where it goes:** "see [Configuration](../configuration.md)", never "click here". WCAG 2.4.4 Link Purpose; GOV.UK, [add links](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/): "make it descriptive and avoid generic text like 'click here' or 'more'".
+- **Link text says where it goes:** 'see [Configuration](../configuration.md)', never 'click here'. WCAG 2.4.4 Link Purpose; GOV.UK, [add links](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/): "make it descriptive and avoid generic text like 'click here' or 'more'".
 - **Every image has alt text** that says what the image shows. WCAG 1.1.1 Non-text Content.
 - **Headings go in order,** one `#` per page, then `##`, then `###`, with no level skipped, and each heading says what its section is about. WCAG 1.3.1 Info and Relationships, 2.4.6 Headings and Labels.
 - **No meaning is carried by colour or an emoji alone.** WCAG 1.4.1 "Use of Color". An emoji in a heading is decoration; the words must make sense without it.
@@ -74,6 +74,8 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Rule | Checked by |
 |---|---|
 | Every link reaches a file and a heading that exist | `tests/test_documentation.py`, `Links` |
+| Every outside link still answers, and has not moved for good | The monthly links audit ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
+| A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line | The monthly links audit |
 | British spelling, no em dashes, no negative contractions, and no sentence over 25 words, outside code and quotations | `tests/test_documentation.py`, `Writing` |
 | No negative contractions in the package's messages and templates, and no message that types out `./rolecrawl` | `tests/test_documentation.py`, `Messages` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |

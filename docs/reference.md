@@ -212,7 +212,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | Lists | The items in one field, joined with `; `. An item of your own that holds `; ` cannot be told apart from two items |
 | Text over several lines | Kept, with its line breaks, inside quotes |
 
-The file follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), in Python's `excel` dialect. Fields are separated by commas. A field holding a comma, a quote or a line break is put in double quotes, and a quote inside is doubled. Every record ends in CRLF, the last included, on every system. The text is UTF-8.
+The file follows [RFC 4180](https://www.rfc-editor.org/info/rfc4180/), in Python's `excel` dialect. Fields are separated by commas. A field holding a comma, a quote or a line break is put in double quotes, and a quote inside is doubled. Every record ends in CRLF, the last included, on every system. The text is UTF-8.
 
 A file written with `--output` or by `tracker_csv_file` starts with the UTF-8 byte order mark, so Excel reads its accents and symbols right. Stdout never has one, as another program may not expect it.
 
@@ -294,7 +294,7 @@ Alerts go to `notify_url`, and to a desktop notification where `notify-send` exi
 
 ## Where your files live
 
-The project folder holds only the code and the files that ship with it. Everything that's yours lives in four folders. On Linux and macOS they are the ones the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) sets out. On Windows they are in Microsoft's [known folders](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid): your settings in the roaming `%APPDATA%`, and the rest in `%LOCALAPPDATA%`, which stays on the machine. So updating, cloning again or deleting the project never touches them.
+The project folder holds only the code and the files that ship with it. Everything that's yours lives in four folders. On Linux and macOS they are the ones the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir/latest/) sets out. On Windows they are in Microsoft's [known folders](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid): your settings in the roaming `%APPDATA%`, and the rest in `%LOCALAPPDATA%`, which stays on the machine. So updating, cloning again or deleting the project never touches them.
 
 | Folder on Linux and macOS | On Windows | What's in it | Back it up? |
 |---|---|---|---|

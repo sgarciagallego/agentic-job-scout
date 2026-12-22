@@ -11,7 +11,7 @@ For setup and daily use, see the [README](../README.md). To change prompts and r
 
 ## The file format
 
-`config.toml` is [TOML](https://toml.io), the format of Python's own `pyproject.toml`:
+`config.toml` is [TOML](https://toml.io/en/), the format of Python's own `pyproject.toml`:
 
 ```toml
 # A line starting with # is a comment.

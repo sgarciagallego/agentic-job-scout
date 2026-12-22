@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import email.utils
 import errno
@@ -280,9 +281,14 @@ _COUNTRY_SITE = re.compile(rf"(?:^|\.)(?:{'|'.join(NEVER_READ_NAMES)})\.(?:com?\
 def never_read(url: str) -> bool:
     """Whether an address is on a site in NEVER_READ, on its site for a country, or on a subdomain of either."""
     try:
-        host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
+        # As urllib connects: escapes in the host are undone first, so %6c is l and %3A443 is a port.
+        netloc = urllib.parse.unquote(urllib.parse.urlsplit(url.strip()).netloc)
+        host = urllib.parse.urlsplit(f"//{netloc}").hostname or ""
     except ValueError:  # no address at all, such as http://[: nothing can fetch it
         return False
+    with contextlib.suppress(UnicodeError):  # as the name is looked up: wide letters and other full stops are plain
+        host = host.encode("idna").decode("ascii").lower()
+    host = host.rstrip(".")
     return any(host == site or host.endswith("." + site) for site in NEVER_READ) or bool(_COUNTRY_SITE.search(host))
 
 

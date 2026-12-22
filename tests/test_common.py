@@ -513,6 +513,16 @@ class NeverRead(unittest.TestCase):
             "HTTPS://WWW.Indeed.Co.UK/x",
             "https://www.indeed.fr/",
             "https://www.linkedin.cn/",
+            "https://%6cinkedin.com/",
+            "https://www%2Elinkedin.com/",
+            "https://linkedin.com%3A443/",
+            "https://linkedin.com./",
+            "https://linkedin%E3%80%82com/",
+            "https://linkedin\u3002com/",
+            "https://\uff4c\uff49nkedin.com/",
+            "https://linked\u00adin.com/",
+            "https://me@LinkedIn.com:443/",
+            "https://%69ndeed.fr/",
         ):
             with self.subTest(url):
                 self.assertTrue(common.never_read(url))

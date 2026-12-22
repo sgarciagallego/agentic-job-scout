@@ -26,7 +26,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from . import files, roles
+from . import files, roles, ui
 from .common import BACKUPS, Config, config, note_lock, write_note
 from .liveness import frontmatter
 
@@ -255,6 +255,15 @@ def convert(folder: Path, cfg: Config) -> None:
         old.unlink(missing_ok=True)
 
 
+def text_to_relink(note: Path) -> str | None:
+    """The text of any note of yours, with its own line endings, or None with a warning when it is not UTF-8."""
+    try:
+        return note.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        ui.warn(f"{ui.short(note)} is not UTF-8 text, so links in it were left as they are")
+        return None
+
+
 def relink(cfg: Config) -> int:
     """Point links to a role's Research or Application Documents note at Company or Application. Returns notes changed."""
     pattern = re.compile(
@@ -271,7 +280,8 @@ def relink(cfg: Config) -> int:
         if ".obsidian" in note.parts or ".trash" in note.parts:
             continue
         with note_lock():
-            text = note.read_bytes().decode("utf-8")  # with its own line endings: it can be any note of yours
+            if (text := text_to_relink(note)) is None:
+                continue
             new = pattern.sub(
                 lambda m: m.group(1) + (roles.COMPANY if m.group(2) == OLD_RESEARCH else roles.APPLICATION), text
             )
@@ -292,6 +302,7 @@ def apply(cfg: Config) -> tuple[Path | None, int, int]:
     files.make_dir(BACKUPS)
     backup = BACKUPS / f"restructure-roles-{datetime.now():%Y-%m-%d-%H%M%S}"
     shutil.copytree(cfg["roles_dir"], backup / "Roles")
+    relinked = relink(cfg)  # first: once no folder is left to convert, a later init would not come back for the links
     for folder in todo:
         convert(folder, cfg)
-    return backup, len(todo), relink(cfg)
+    return backup, len(todo), relinked

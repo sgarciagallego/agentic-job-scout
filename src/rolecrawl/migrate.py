@@ -135,7 +135,8 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
         if ".obsidian" in note.parts or ".trash" in note.parts:
             continue
         with note_lock():
-            t = note.read_bytes().decode("utf-8")  # with its own line endings: it can be any note of yours
+            if (t := restructure.text_to_relink(note)) is None:
+                continue
             new = pattern.sub(
                 lambda m: (
                     f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
@@ -174,6 +175,9 @@ def main() -> None:
     ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     fps = load_state("fingerprints.json", {})
     loaded = copy.deepcopy(fps)
+    # Before any note moves: one that has moved is planned no more, so a later run would not come back for its links.
+    renames = {m["old"].stem: m["name"] for m in moves if not m["skip"]}
+    ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, renames, apply=True)} notes")
     done: dict[str, str] = {}  # old note name: new folder name, for each note moved so far
     try:
         for m in moves:
@@ -181,9 +185,8 @@ def main() -> None:
                 move(cfg, m, backup, fps, done)
     finally:
         # Even if a note fails partway, the ones already moved (their old files deleted) get their
-        # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
+        # fingerprints updated, or a re-run, which no longer sees them, could never fix them.
         changes.save(fps, loaded)  # only the renamed entries, merged with what a run stored meanwhile
-        ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
     ui.say(f"Done. Run {files.program()} init to bring the notes up to the current layout.")
 
 

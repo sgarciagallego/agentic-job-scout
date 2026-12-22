@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import common, files, names, roles, settings
+from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
 from .notify import desktop
@@ -705,6 +706,19 @@ def write_status(
             budget = float(cfg.get("monthly_budget") or 0)
             lines["Claude API this month"] = f"${spent:.2f}" + (f" of ${budget:.2f}" if budget else "")
         return save_status(cfg, lines)
+
+
+def tell_hung_run(cfg: Config, when: str) -> bool:
+    """Say in Status.md, and once in an alert, that a run has gone on for too long. Whether one has."""
+    why, first = common.hung_run()
+    if first:
+        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, why)
+        alerts.heartbeat(cfg, ok=False, detail=why)
+        try:
+            write_status(cfg, when, problem=why)
+        except (OSError, ValueError, common.StateBusyError):
+            log.exception("could not write in the status note that a run goes on for too long")
+    return bool(why)
 
 
 def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0) -> Path:

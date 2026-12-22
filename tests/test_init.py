@@ -1487,10 +1487,10 @@ class MovingRoleNotes(unittest.TestCase):
                 "out ",
                 "out 3 roles to move; links to them in 1 notes to update.",
                 f"print   ok Backed up the Roles folder to {ui.short(v.root / backup)}",
+                "print   ok Updated links in 1 notes",
                 "print   ok Moved Acme, Engineer - UK",
                 "print   ok Moved Bolt, Engineer - UK",
                 "print   ok Moved Core, Engineer - UK",
-                "print   ok Updated links in 1 notes",
                 "print Done. Run rolecrawl init to bring the notes up to the current layout.",
             ],
         )

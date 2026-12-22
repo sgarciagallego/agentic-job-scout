@@ -888,7 +888,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
     backup, converted, relinked = restructure.apply(cfg)
     if backup:
         ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
-    ui.ok(f"Converted {converted} role folders", f"links updated in {relinked} other notes")
+    ui.ok(f"Converted {converted} role folders", f"links updated in {relinked} notes")
     if rename.pending_step(cfg):  # this version's views would mark the rename done before you agreed to it
         ui.hint("Tracker views: left for the rename of the statuses below, which writes them")
         return

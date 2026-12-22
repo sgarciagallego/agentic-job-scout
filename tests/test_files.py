@@ -1038,6 +1038,7 @@ class Encoding(unittest.TestCase):
             "run.save_verdicts": "the data folder",
             "common.start_work": "the state folder",
             "common.work_on": "the state folder",
+            "common.hung_run": "the state folder",
             "run.whole_run": "the cache folder",
             "schedule": "the folders of systemd, launchd and Task Scheduler",
             "watch.beat": "the logs",

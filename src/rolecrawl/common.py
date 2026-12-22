@@ -1029,8 +1029,8 @@ def note_lock() -> Iterator[None]:
 # ---------- work that takes minutes ----------
 
 # In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
-# system lets go of it however the program ends. Its one byte says that the work began and has not ended. So a card in
-# Drafting that another computer is working on, which leaves no byte here, is never taken for one left behind.
+# system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the work began and has not ended. So a card in
+# Drafting that another computer is working on, which leaves nothing here, is never taken for one left behind.
 WORKING = "working"
 
 
@@ -1044,7 +1044,7 @@ def start_work(name: str) -> int | None:
     fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
     try:
         _take_os_lock(fd)
-        os.write(fd, b"1")
+        os.write(fd, b"1%d" % os.getpid())
     except OSError as e:
         os.close(fd)
         if e.errno in _BUSY:
@@ -1079,6 +1079,34 @@ def work_on(name: str) -> str:
     finally:
         os.close(fd)
     return "cut" if cut else ""
+
+
+HUNG_AFTER = 150 * 60  # seconds: the same limit as watch.RUN_LIMIT and the systemd timer's
+
+
+def hung_run() -> tuple[str, bool]:
+    """What to say of a run still going after HUNG_AFTER, or "", and whether it is said for the first time.
+
+    A file beside its lock remembers which run was told of, as each later run is a program of its own.
+    """
+    path = _work_file("run")
+    try:
+        began = path.stat().st_mtime
+        if time.time() - began < HUNG_AFTER or work_on("run") != "going":
+            return "", False
+        with path.open("rb", buffering=0) as f:
+            f.seek(1)  # Windows locks the first byte
+            number = f.read(20).decode("ascii", "replace")
+        told, run = path.with_suffix(".told"), f"{number} {began}"
+        first = not told.exists() or told.read_text(encoding="utf-8") != run
+        if first:
+            files.write_whole(told, run)
+    except OSError:
+        return "", False
+    return (
+        f"A run started at {datetime.fromtimestamp(began):%Y-%m-%d %H:%M} is still going, so no other run can start. "
+        f"If it hangs, end process {number}, or restart the computer. The next run then starts as usual."
+    ), first
 
 
 def forget_work(name: str) -> None:

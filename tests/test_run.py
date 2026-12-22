@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -551,14 +552,58 @@ class PipelineSteps(unittest.TestCase):
 
 
 class OneRunAtATime(unittest.TestCase):
-    def test_a_second_run_stops_with_a_message_and_no_alert(self) -> None:
-        own_state_folder(self)
+    def setUp(self) -> None:
+        self.state = own_state_folder(self)
+        self.cfg = CFG | {"tracker_dir": self.state}
+        self.enterContext(mock.patch.object(run, "setup_logging"))
+        self.enterContext(mock.patch.object(run, "attended", return_value=False))
+        self.enterContext(mock.patch.object(run, "config", return_value=self.cfg))
+        self.alert = self.enterContext(mock.patch.object(notify, "send"))
+        self.enterContext(mock.patch.object(notify, "heartbeat"))
+
+    def stopped(self) -> str:
+        """What Status.md says after a run that nobody watches stopped for the one going on."""
+        with (
+            mock.patch("sys.argv", ["run"]),
+            self.assertLogs("rolecrawl.run", "WARNING"),
+            self.assertRaises(SystemExit),
+        ):
+            run.main()
+        return (self.state / "Status.md").read_text(encoding="utf-8")
+
+    def test_an_unattended_run_that_stops_for_another_says_so_without_an_alert(self) -> None:
+        work = common.start_work("run")
+        assert work is not None
+        self.addCleanup(common.end_work, work)
+        self.assertIn("A run is already going", self.stopped())
+        self.alert.assert_not_called()
+
+    def test_a_run_that_hangs_is_told_of_once_with_what_to_do(self) -> None:
+        for told in (1, 2):  # a second run that hangs is told of too
+            work = common.start_work("run")
+            assert work is not None
+            began = time.time() - common.HUNG_AFTER - told
+            os.utime(common._work_file("run"), (began, began))
+            for _ in range(3):
+                self.assertIn(f"end process {os.getpid()}", self.stopped())
+            self.assertEqual(self.alert.call_count, told)
+            common.end_work(work)
+
+    def test_a_preview_without_reviews_holds_up_no_run(self) -> None:
+        def another(_: object) -> None:
+            self.assertEqual(common.work_on("run"), "")
+
+        with mock.patch("sys.argv", ["run", "--no-review"]), mock.patch.object(run, "whole_run", side_effect=another):
+            run.main()
+
+    def test_a_second_run_stops_with_a_message(self) -> None:
         work = common.start_work("run")
         assert work is not None
         with (
             mock.patch("sys.argv", ["run"]),
             mock.patch.object(run, "whole_run") as whole,
             mock.patch.object(run, "report_stop") as report,
+            mock.patch.object(run, "attended", return_value=True),
         ):
             with self.assertRaisesRegex(SystemExit, "A run is already going"):
                 run.main()

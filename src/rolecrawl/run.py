@@ -57,7 +57,7 @@ from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards
 from .pay import pay
-from .publish import known_roles, note_name, notify, publish, write_run_note, write_status
+from .publish import known_roles, note_name, notify, publish, tell_hung_run, write_run_note, write_status
 from .review import review
 from .settings import ConfigError
 
@@ -361,7 +361,7 @@ def unfilled_evidence(cfg: Config) -> list[str]:
 
 
 class AlreadyRunning(SystemExit):
-    """A stop because another run is going on: that one reports for the day, so this one sends no alert."""
+    """A stop because another run is going on. It sends an alert only when that one has gone on for too long."""
 
 
 def main() -> None:
@@ -374,7 +374,9 @@ def main() -> None:
     preview = {"--dry-run", "--no-review", "-h", "--help"} & set(sys.argv[1:])
     try:
         run()
-    except AlreadyRunning:
+    except AlreadyRunning as e:
+        if not preview:
+            report_other_run(str(e))
         raise
     except SystemExit as e:
         if isinstance(e.code, str) and not preview:
@@ -388,6 +390,19 @@ def main() -> None:
         if not preview:
             report_stop(f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}")
         raise
+
+
+def report_other_run(why: str) -> None:
+    """Say in the log and Status.md that an unattended run stopped for another one, which reports for the day."""
+    if attended():
+        return
+    log.warning("%s", why)
+    try:
+        cfg, when = config(), datetime.now().strftime("%Y-%m-%d %H:%M")
+        if not tell_hung_run(cfg, when):
+            write_status(cfg, when, problem=why)
+    except (Exception, SystemExit):
+        log.exception("could not write in the status note that the run stopped")
 
 
 def report_stop(why: str) -> None:
@@ -412,6 +427,10 @@ def report_stop(why: str) -> None:
 
 def run() -> None:
     args = options()
+    setup_logging(LOGS / "pipeline.log")
+    if args.no_review:  # it pays for nothing, so it holds up no run
+        whole_run(args)
+        return
     if (work := start_work("run")) is None:  # both would review the same adverts, and pay for them
         raise AlreadyRunning(
             "A run is already going on this computer, so this one stopped. Try again when it has ended."
@@ -424,7 +443,6 @@ def run() -> None:
 
 def whole_run(args: argparse.Namespace) -> None:
     """Every step of a run, in order."""
-    setup_logging(LOGS / "pipeline.log")
     cfg, t0 = config(), time.time()
     for folder in (LISTINGS, REVIEWS, LOGS):
         files.make_dir(folder)

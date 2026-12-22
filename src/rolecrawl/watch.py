@@ -54,6 +54,7 @@ from typing import Any
 from . import add, draft, files, llm, names, notify, rename, restructure, roles, run, ui
 from .collect import Outcome
 from .common import (
+    HUNG_AFTER,
     LOGS,
     Config,
     Plain,
@@ -70,7 +71,7 @@ from .common import (
     work_on,
 )
 from .liveness import frontmatter
-from .publish import write_status, write_watcher_status
+from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import slots
 
 log = logging.getLogger("watch")
@@ -113,7 +114,7 @@ BUSY_LIMIT = 3
 HELD_LIMIT = 2 * 60 * 60
 # A run the watcher started is stopped after this long, or one that never ends would hold up every later one. The
 # same limit as TimeoutStartSec in systemd/rolecrawl.service.
-RUN_LIMIT = 150 * 60
+RUN_LIMIT = HUNG_AFTER
 AHEAD = 60.0  # a file's time further ahead of the clock than this was set by a clock that was wrong
 BUSY_TOO_LONG = (
     "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
@@ -754,10 +755,11 @@ class Watcher:
             if not self.other_run:
                 log.info("a run this watcher did not start is going on, so none is started until it ends")
             self.other_run = True
+            tell_hung_run(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"))
             return
-        if self.other_run and work_on("run") != "cut":
-            self.cut_run = ""  # it outlived its watcher and ended by itself, so there is nothing to start again
         self.other_run = False
+        if self.cut_run and work_on("run") != "cut":
+            self.cut_run = ""  # it outlived its watcher and ended by itself, so there is nothing to start again
         # Not while init has work: the run would stop at once, and the day's slot would count as run.
         now = datetime.now()
         if (slot := self.due(now)) and not init_first(self.cfg):

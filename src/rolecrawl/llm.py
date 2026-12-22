@@ -516,7 +516,7 @@ def claude_program() -> str:
         raise SignInError(MISSING)
     if sys.platform == "win32" and Path(found).suffix.lower() in (".cmd", ".bat"):
         raise SignInError(
-            f"Claude Code here is an npm install ({Path(found).name}), which rolecrawl cannot start safely on Windows. "
+            f"Claude Code here is an npm install ({Path(found).name.lower()}), which rolecrawl cannot start safely on Windows. "
             "Install Claude Code with its Windows installer, which gives claude.exe: irm https://claude.ai/install.ps1 | iex"
         )
     return found

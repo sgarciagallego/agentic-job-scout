@@ -654,7 +654,7 @@ class FindingClaudeCode(unittest.TestCase):
                 FIND_CLAUDE()
             self.assertEqual(
                 str(stop.exception),
-                f"Claude Code here is an npm install ({name}), which rolecrawl cannot start safely on Windows. "
+                f"Claude Code here is an npm install ({name.lower()}), which rolecrawl cannot start safely on Windows. "
                 "Install Claude Code with its Windows installer, which gives claude.exe: "
                 "irm https://claude.ai/install.ps1 | iex",
             )

@@ -53,7 +53,6 @@ def windows_only(why: str) -> Callable[[Any], Any]:
 
 # The pull requests of decision 0012 that come after its CI (I), each making a system do what a test asks.
 LATER_PIECES = {
-    "J": "Claude Code on Windows",
     "K": "browsers and page counts on macOS and Windows",
     "L": "scheduling on macOS",
     "M": "scheduling on Windows",

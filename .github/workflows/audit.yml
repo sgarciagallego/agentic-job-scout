@@ -1,0 +1,56 @@
+# Scheduled audits: what drifts from the project's standards with no commit, reported to one rolling
+# issue per audit, labelled audit and assigned to the owner (docs/development/decisions/0015).
+# A finding is an issue, never a red run: a run is red only when its audit could not run.
+#
+# Each audit is a job here, a subcommand of scripts/audit.py and a line of the schedule, which its
+# job's `if:` names. A later audit adds all three, and its option in the dispatch input. The times
+# are off the hour, as GitHub advises, in UTC.
+#
+# It never runs on a fork (`if: github.repository == ...`), uses no secret beyond the job's own
+# token, calls no Claude and checks out only this repository. Nothing from an event
+# reaches a run: script; the script reads GITHUB_REPOSITORY and GITHUB_TOKEN from the environment.
+name: audit
+
+on:
+  schedule:
+    - cron: "23 7 * * 1" # repository, Mondays
+  workflow_dispatch:
+    inputs:
+      audit:
+        description: Which audit to run
+        type: choice
+        options: [repository, all]
+        default: all
+
+permissions: {} # none by default (zizmor: excessive-permissions)
+
+jobs:
+  repository:
+    name: Repository audit
+    if: >-
+      github.repository == 'sgarciagallego/rolecrawl' &&
+      (github.event.schedule == '23 7 * * 1' || inputs.audit == 'repository' || inputs.audit == 'all')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out the workflows whose jobs are the required checks
+      issues: write # to open, update and close the audit's issue, and create its label
+      actions: read # to read the workflows' states and their scheduled runs
+      security-events: read # to read the open CodeQL alerts
+      pull-requests: read # to read Dependabot's open pull requests
+    concurrency:
+      group: audit-repository
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Standard library only, so nothing is installed. -I keeps the environment and the working
+      # folder off the import path.
+      - name: Audit the repository's settings and report to its issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/audit.py repository --issue

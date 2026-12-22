@@ -1,12 +1,17 @@
 # The same checks as the pre-commit hooks, for every push to main and every pull request, plus
 # what the hooks can't cover: each supported Python, a wheel installed outside the clone, and every
-# commit message in a pull request.
+# commit message in a pull request. Also weekly, as pip runs its CI, so main is tested when nothing
+# has changed: a new runner image or a Python point release can break it with no commit
+# (docs/development/decisions/0015). A push to main cancels a scheduled run through the concurrency
+# group, and tests the same code. The repository audit reports a scheduled run that failed.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "11 6 * * 3" # Wednesdays, off the hour
 
 permissions:
   contents: read # every job only reads the code

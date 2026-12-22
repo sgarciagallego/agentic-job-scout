@@ -146,6 +146,14 @@ Write them as [Conventional Commits](https://www.conventionalcommits.org/), such
 
 GitHub Actions runs the same checks on every pull request, on Python 3.12 to 3.15. It also installs the wheel to check it works outside a clone, and checks every commit message. Show and Ask changes also get an independent review against their acceptance criteria, and the maintainer reads every Ask change. Replies can take a few days.
 
+### Audit issues
+
+Some drift needs no commit, such as a setting changed in GitHub or a workflow GitHub turned off. A scheduled audit looks for it and keeps one issue per audit, labelled `audit` ([Scheduled audits](docs/development/releases-and-ci.md#scheduled-audits)).
+
+- **Each finding is a state.** It goes when the next run no longer sees it, and ticking its box changes nothing.
+- **To fix one,** follow [the workflow](docs/development/workflow.md#from-a-finding-to-a-change). A pull request that fixes every finding closes the issue with `Closes #<n>`. One that fixes some says `Part of #<n>`.
+- **There is no ignore list.** A finding is fixed, or its rule in `scripts/audit.py` is changed in an Ask change that says why.
+
 ### Releases
 
 [release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`. It works out the next version from the commits: `fix` for a patch, `feat` for a minor version, `!` for a major one. It bumps `pyproject.toml` and adds the changelog entry. The maintainer tidies the entry in that pull request if it needs it, then merges it. That tags the version and publishes the GitHub Release.

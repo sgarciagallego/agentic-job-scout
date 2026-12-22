@@ -40,14 +40,14 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 ## CI in detail
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request. It also runs every Wednesday at 06:11 UTC, as pip runs its CI, so `main` is tested when nothing has changed. A new runner image or a Python point release can break it with no commit here.
 
 | Job | Checks |
 |---|---|
 | Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree (`requirements/lint.txt`) |
 | Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
 | Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`. From outside the clone, it runs `rolecrawl --help`, fills in the review and research prompts and loads the places list. It checks the company list, two templates and the settings template and schema are present |
-| Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python and architecture it serves |
+| Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python and architecture it serves. Every package in `requirements/image.txt` has a licence that can ship beside MIT |
 | Commit messages | Every commit in a pull request |
 
 `.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited. It works out the change's tier, and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request cannot change the rules it is judged by. It checks the base branch out by name, so it judges against the base as it is when the check runs. The event's own base commit is the base at the last push, and a re-run keeps it. Only the pull request that adds the script, when the base branch has none, is judged by its own copy.
@@ -72,6 +72,17 @@ python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
 ```
 
 Dependabot moves a version and its hashes. When a new version needs a package missing from the file, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions, and Dependabot proposes them in a pull request of their own: merge it once Fedora ships them (`dnf info ruff`). The script cannot lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
+
+The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence. So the script also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it ([decision 0015](decisions/0015-scheduled-audits.md)). The other files hold CI's own tools, which nobody receives, so they are not checked.
+
+| Rule | What the script does |
+|---|---|
+| Allowed | MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PSF-2.0, MPL-2.0 |
+| Read from | `license_expression` ([PEP 639](https://peps.python.org/pep-0639/)). If that is empty, `license` when it is an expression of the allowed identifiers. Otherwise the licence classifiers |
+| `OR` and `AND` | `OR` passes when one side is allowed, and `AND` when both are |
+| More than one classifier | A choice: one allowed classifier passes |
+
+Anything else stops the check, naming the package, so read that package's licence by hand. The allowed licences are `ALLOWED` and `CLASSIFIERS` in the script, and changing the script is Ask tier.
 
 ## What a release publishes
 
@@ -109,26 +120,80 @@ A major version means you have to do something, such as run `./rolecrawl init` t
 
 | Workflow | When | Checks |
 |---|---|---|
-| `ci.yml` | Every pull request and push to `main` | Lint and types, and the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`. The wheel installed outside the clone, the hashed requirements, and every commit message |
+| `ci.yml` | Every pull request and push to `main`, and weekly | Lint and types, and the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`. The wheel installed outside the clone, the hashed requirements, and every commit message |
 | `change-rules.yml` | Every pull request, and each edit to one | The tier, and what it owes: tests, docs, an issue, an accepted design note, a golden run; no hand edits to generated files |
 | `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
+| `audit.yml` | Weekly, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
 
 The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
 
+## Scheduled audits
+
+Some drift needs no commit: a setting changed in GitHub's interface, a workflow GitHub turned off, a score that fell. A check on each change cannot see it. So `scripts/audit.py` looks on a schedule, and `.github/workflows/audit.yml` runs it ([decision 0015](decisions/0015-scheduled-audits.md)).
+
+| Audit | When (UTC) | Checks |
+|---|---|---|
+| `repository` | Mondays at 07:23 | The two rulesets against [the settings below](#the-repositorys-settings), and private vulnerability reporting. Every workflow is active, and the scheduled runs of `ci.yml`, `codeql.yml` and `scorecard.yml` passed in the last 15 days. Each audit job passed last time. No CodeQL alert is open, no Scorecard score is under its floor, and no Dependabot pull request has waited over 14 days. The `fedora-tools` group is left out, as it waits for Fedora |
+
+Decision 0015 plans four more: `dependencies`, `links`, `ratchets` and a quarterly review. Each adds a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
+
+### Where findings go
+
+Each audit keeps one issue, such as "Audit: repository", labelled `audit` and assigned to the owner. The script creates the label if it is missing.
+
+| Situation | What the script does |
+|---|---|
+| Findings, and no open issue | Opens one, with each finding as a checkbox, linking the audit's last closed issue |
+| Findings, and an open issue | Rewrites the body, and comments only on findings the body did not list, so nobody is notified twice |
+| No findings, and an open issue | Comments "All clear" with the run's link, and closes it |
+| No findings, and no open issue | Nothing |
+| A finding returns after its issue closed | Opens a new issue that links the old one. A closed issue is never reopened |
+
+A finding is a state. It goes when a run no longer sees it, and ticking its box changes nothing. Each finding says how to fix it. [Keeping the standard](workflow.md#keeping-the-standard) says how a finding becomes a change.
+
+Text from GitHub, such as a pull request's title, reaches an issue only inside a code span on one line. So it cannot add a checkbox, link or mention anyone.
+
+### What red means
+
+A finding never turns a run red: it goes to the issue. A run is red only when the audit could not run. That means an API failed after three tries, an answer could not be read, or the token was missing. GitHub emails a failed scheduled run to whoever last changed its schedule. The next repository audit also lists it in its issue.
+
+### The 60-day rule
+
+GitHub turns off every scheduled workflow in a public repository after 60 days with no activity, this one too. The repository audit reports any other workflow turned off, but it cannot report itself. After a quiet spell, turn each one back on:
+
+```sh
+gh workflow enable audit.yml
+gh workflow list --all   # every other workflow marked disabled_inactivity
+```
+
+Every audit compares the state as it is, so the first run afterwards catches up.
+
+### Run one by hand
+
+```sh
+python3 scripts/audit.py repository                           # print the findings, change nothing
+python3 scripts/audit.py repository --issue --dry-run         # also say what it would do to the issue
+GITHUB_TOKEN=$(gh auth token) python3 scripts/audit.py repository --admin   # the settings only an admin reads
+```
+
+It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting.
+
 ## The repository's settings
 
-| Setting | Why |
-|---|---|
-| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request, and CI's checks must pass. "What the change owes" is to be added to the required checks once it has run on one pull request | So nothing reaches `main` untested, including from the maintainer |
-| "Protect main" also requires a branch to be up to date with `main` before it merges. Turned on 2026-12-21 | Two pull requests that each passed broke `main` together. Each is now tested with the other's changes before it merges |
-| Ruleset "Protect release tags" | A published version can never be moved or deleted |
-| Squash merging only, with the pull request's title as the commit | One Conventional Commit per change, which is what release-please reads |
-| Merged branches deleted | No stale branches |
-| Secret scanning and push protection | A key pushed by mistake is caught before it's public |
-| Dependabot alerts and security updates | A vulnerable dependency is reported and patched |
-| Private vulnerability reporting | Reports reach the maintainer privately ([SECURITY.md](../../SECURITY.md)) |
-| Issue forms in `.github/ISSUE_TEMPLATE/`, blank issues off | Reports ask people to leave out their settings and anything personal |
+The repository audit checks these. The job's token cannot read some of them, so the owner checks those by hand with `--admin`. Decision 0015 plans a quarterly review that does it.
+
+| Setting | Why | Checked |
+|---|---|---|
+| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, "What the change owes" included | So nothing reaches `main` untested, including from the maintainer | Weekly |
+| "Protect main" also requires a branch to be up to date with `main` before it merges. Turned on 2026-12-21 | Two pull requests that each passed broke `main` together. Each is now tested with the other's changes before it merges | Weekly |
+| Ruleset "Protect release tags" on `v*` tags: no deletion, no force-push, no update | A published version can never be moved or deleted | Weekly |
+| Squash merging only, with the pull request's title and body as the commit | One Conventional Commit per change, which is what release-please reads | `--admin` |
+| Merged branches deleted | No stale branches | `--admin` |
+| Secret scanning and push protection | A key pushed by mistake is caught before it's public | `--admin` |
+| Dependabot alerts and security updates | A vulnerable dependency is reported and patched | `--admin` |
+| Private vulnerability reporting | Reports reach the maintainer privately ([SECURITY.md](../../SECURITY.md)) | Weekly |
+| Issue forms in `.github/ISSUE_TEMPLATE/`, blank issues off | Reports ask people to leave out their settings and anything personal | A file in the repository |
 
 The project has one maintainer, so pull requests need no approving review, and Scorecard's Code-Review check stays low until there are two.
 

@@ -18,6 +18,10 @@ the file serves, and writes each version with the SHA-256 of every one of its fi
 from PyPI's JSON API, as pip-compile --generate-hashes does. It then checks the file by
 downloading it with --require-hashes for each Python and platform.
 
+The image ships the packages in image.txt beside rolecrawl's MIT licence, so --check also reads each
+one's licence from PyPI and stops on one that cannot ship beside it (decision 0015, pull request G).
+The other files hold CI's own tools, which nobody receives.
+
 pip evaluates environment markers against the machine running it, even with --platform, so a
 dependency that only one architecture needs (a platform_machine marker) would be resolved wrongly
 for the other. The script stops when it meets one, rather than write a file that's wrong for arm64.
@@ -33,6 +37,7 @@ import tempfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "requirements"
@@ -64,6 +69,20 @@ LOCKS = {
     ),
     "image": Lock(("anthropic>=2", "setuptools>=77"), ("3.13",), ("amd64", "arm64"), "the Dockerfile"),
 }
+
+# The licences a package in the image may have: permissive ones that can ship beside MIT, by SPDX identifier.
+ALLOWED = ("MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "PSF-2.0", "MPL-2.0")
+# The licence classifiers read when a package gives no SPDX expression, each with the identifiers it stands for.
+CLASSIFIERS = {
+    "MIT License": ("MIT",),
+    "Apache Software License": ("Apache-2.0",),
+    "BSD License": ("BSD-2-Clause", "BSD-3-Clause"),
+    "ISC License (ISCL)": ("ISC",),
+    "Python Software Foundation License": ("PSF-2.0",),
+    "Mozilla Public License 2.0 (MPL 2.0)": ("MPL-2.0",),
+}
+# The files whose packages ship, and so have their licences checked.
+SHIPPED = ("image",)
 
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;\\]+)", re.MULTILINE)
 
@@ -114,14 +133,84 @@ def resolve(reqs: list[str], python: str, arch: str) -> dict[str, str]:
     return {canonical(i["metadata"]["name"]): i["metadata"]["version"] for i in items}
 
 
-def hashes(name: str, version: str) -> list[str]:
-    """The SHA-256 of every file PyPI has for that version, sorted."""
+def pypi(name: str, version: str) -> dict[str, Any]:
+    """What PyPI's JSON API says about that version of a project."""
     url = f"https://pypi.org/pypi/{name}/{version}/json"
     with urllib.request.urlopen(url, timeout=30) as answer:
-        found = json.load(answer)["urls"]
+        found: dict[str, Any] = json.load(answer)
+    return found
+
+
+def hashes(name: str, version: str) -> list[str]:
+    """The SHA-256 of every file PyPI has for that version, sorted."""
+    found = pypi(name, version)["urls"]
     if not found:
         raise SystemExit(f"PyPI lists no files for {name} {version}.")
     return sorted({f["digests"]["sha256"] for f in found})
+
+
+def spdx(expression: str, known: bool = False) -> bool | None:
+    """Whether an SPDX licence expression allows the package to ship beside MIT, or None if it cannot be read.
+
+    OR passes when one side is allowed, and AND when both are; AND binds tighter, as SPDX says. With
+    `known`, an identifier outside ALLOWED makes the expression unreadable rather than refused.
+    """
+    tokens = re.findall(r"\(|\)|[^\s()]+", expression)
+    allowed = {a.lower() for a in ALLOWED}
+
+    def term(at: int) -> tuple[bool | None, int]:
+        if at < len(tokens) and tokens[at] == "(":
+            value, at = either(at + 1)
+            return (value, at + 1) if at < len(tokens) and tokens[at] == ")" else (None, at)
+        if at >= len(tokens) or tokens[at] in ("AND", "OR", "WITH", ")"):
+            return None, at
+        if not re.fullmatch(r"[A-Za-z0-9.-]+", tokens[at]) or (known and tokens[at].lower() not in allowed):
+            return None, at + 1
+        return tokens[at].lower() in allowed, at + 1
+
+    def joined(at: int, operator: str, part: Any, combine: Any) -> tuple[bool | None, int]:
+        value, at = part(at)
+        while value is not None and at < len(tokens) and tokens[at] == operator:
+            other, at = part(at + 1)
+            value = None if other is None else combine(value, other)
+        return value, at
+
+    def both(at: int) -> tuple[bool | None, int]:
+        return joined(at, "AND", term, lambda a, b: a and b)
+
+    def either(at: int) -> tuple[bool | None, int]:
+        return joined(at, "OR", both, lambda a, b: a or b)
+
+    value, end = either(0)
+    return value if tokens and end == len(tokens) else None
+
+
+def licence_problem(name: str, info: dict[str, Any]) -> str | None:
+    """Why a package's licence, from PyPI's info for it, cannot ship beside MIT, or None when it can.
+
+    It reads license_expression, then license when that is an SPDX expression of known identifiers,
+    then the licence classifiers, where more than one is a choice.
+    """
+    if expression := (info.get("license_expression") or "").strip():
+        found = spdx(expression)
+        return None if found else f"{name} is {expression}"
+    if (text := (info.get("license") or "").strip()) and spdx(text, known=True):
+        return None
+    classifiers = [c.rsplit(" :: ", 1)[-1] for c in info.get("classifiers") or [] if c.startswith("License ::")]
+    if any(c in CLASSIFIERS for c in classifiers):
+        return None
+    return f"{name} gives no licence this script can read as allowed ({'; '.join(classifiers) or 'none'})"
+
+
+def licences(path: Path) -> None:
+    """Stop if a package the file pins has a licence that cannot ship beside MIT."""
+    problems = [p for n, v in sorted(pinned(path).items()) if (p := licence_problem(n, pypi(n, v)["info"]))]
+    if problems:
+        raise SystemExit(
+            f"{path.name} has packages whose licence may not ship beside MIT: {'. '.join(problems)}. "
+            f"The allowed licences are {', '.join(ALLOWED)}. Check each package by hand before it goes in the image."
+        )
+    print(f"  {path.name}: every package's licence can ship beside MIT")
 
 
 def write(name: str, lock: Lock) -> Path:
@@ -178,6 +267,8 @@ def main() -> None:
             write(name, LOCKS[name])
             print(f"Wrote {path.relative_to(ROOT)}")
         check(path, LOCKS[name])
+        if name in SHIPPED:
+            licences(path)
 
 
 if __name__ == "__main__":

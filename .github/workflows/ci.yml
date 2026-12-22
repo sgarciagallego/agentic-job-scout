@@ -65,7 +65,7 @@ jobs:
   test-systems:
     name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30 # a lock or a held file that never lets go fails here, not after six hours
+    timeout-minutes: 12 # the suite takes one to two minutes there; a hang fails here, not after six hours
     strategy:
       fail-fast: false # one system's failure never hides another's
       matrix:
@@ -74,6 +74,9 @@ jobs:
     env:
       PYTHONWARNDEFAULTENCODING: "1"
       PYTHONWARNINGS: error::EncodingWarning
+      # A hung test prints every thread's stack after five minutes and stops the run (tests/__init__.py), so the
+      # log names it, well before the step's own limit cancels the job and keeps no output.
+      ROLECRAWL_TEST_WATCHDOG: "300"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,6 +89,7 @@ jobs:
         run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
       # Every test's name, and the slowest twenty, so a failure reads from the log without a re-run.
       - run: python -m unittest -v --durations 20
+        timeout-minutes: 8
 
   package:
     name: Install the wheel

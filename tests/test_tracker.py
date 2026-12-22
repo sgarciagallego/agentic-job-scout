@@ -132,7 +132,9 @@ class Command(unittest.TestCase):
             with (
                 mock.patch.object(tracker, "config", return_value=cfg),
                 mock.patch("sys.argv", ["tracker", *argv]),
-                mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+                mock.patch.dict(
+                    os.environ, {"NO_COLOR": "1", "COLUMNS": "500"}
+                ),  # a long temporary path stays on one line
                 contextlib.redirect_stdout(out),
                 contextlib.redirect_stderr(err),
             ):

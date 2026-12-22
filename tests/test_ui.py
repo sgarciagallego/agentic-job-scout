@@ -733,7 +733,10 @@ class OnEverySystem(unittest.TestCase):
         from rolecrawl import ui
 
         marked = "\001\033[1m\002Go on?\001\033[0m\002"
-        with mock.patch("sys.stderr", self.Console()):  # where a message goes, and so what paint styles for
+        with (
+            mock.patch("sys.stderr", self.Console()),  # where a message goes, and so what paint styles for
+            mock.patch.object(ui, "_console_takes_codes", return_value=True),  # a Windows console that takes codes
+        ):
             with mock.patch.object(ui, "readline", mock.Mock(backend="readline")):  # GNU readline, as on Linux
                 self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
             libedit = mock.Mock(backend="editline")  # macOS's Python: section 13 of note 0012 leaves it unproven
@@ -747,8 +750,9 @@ class OnEverySystem(unittest.TestCase):
 
         from rolecrawl import cli
 
-        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
-        err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="backslashreplace")  # as Python opens stderr
+        # newline="\n": the line endings are another matter, and Windows' own would be \r\n
+        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+        err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="backslashreplace", newline="\n")
 
         def command(*_: object) -> None:
             print("Zoë → Łódź")

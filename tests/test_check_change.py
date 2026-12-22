@@ -338,7 +338,14 @@ def git_in(tmp: str) -> Callable[..., str]:
     def git(*args: str) -> str:
         command = ["git", "-C", tmp, "-c", "commit.gpgsign=false", *args]
         return subprocess.run(
-            command, capture_output=True, text=True, check=True, env=clean, encoding="utf-8", errors="replace"
+            command,
+            capture_output=True,
+            text=True,
+            check=True,
+            env=clean,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
         ).stdout.strip()
 
     git("init", "-q", "-b", "main")
@@ -359,6 +366,7 @@ def run_script(tmp: str, base: str, head: str, title: str, body: str) -> subproc
         check=False,
         encoding="utf-8",
         errors="replace",
+        timeout=60,
     )
 
 
@@ -469,10 +477,12 @@ class FromGit(unittest.TestCase):
             git("commit", "-qam", "docs: x")
             head = git("rev-parse", "HEAD")
             git("checkout", "-q", "main")
-            subprocess.run(["git", "clone", "-q", str(origin), str(pr)], check=True, env=clean)
+            subprocess.run(["git", "clone", "-q", str(origin), str(pr)], check=True, env=clean, timeout=60)
             (origin / NOTE).write_text(ACCEPTED, encoding="utf-8")
             git("commit", "-qam", "docs: accept the note")
-            subprocess.run(["git", "clone", "-q", "-b", "main", str(origin), str(judge)], check=True, env=clean)
+            subprocess.run(
+                ["git", "clone", "-q", "-b", "main", str(origin), str(judge)], check=True, env=clean, timeout=60
+            )
 
             step = Path(tmp) / "step.sh"
             step.write_text(workflow_step("Check the tier and what it owes"), encoding="utf-8")
@@ -492,6 +502,7 @@ class FromGit(unittest.TestCase):
                 check=False,
                 encoding="utf-8",
                 errors="replace",
+                timeout=60,
             )
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("Tier: Ask", out.stdout)

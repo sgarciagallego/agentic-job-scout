@@ -100,6 +100,7 @@ class OnlyTheSandbox(unittest.TestCase):
             check=True,
             encoding="utf-8",
             errors="replace",
+            timeout=60,
         )
         return bool(done.stdout) and json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
@@ -136,7 +137,7 @@ class OnlyTheSandbox(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    shutil.which("unshare") and subprocess.run(["unshare", "-rn", "true"], check=False).returncode == 0,
+    shutil.which("unshare") and subprocess.run(["unshare", "-rn", "true"], check=False, timeout=60).returncode == 0,
     "unshare -rn isn't available here",
 )
 class Sandbox(unittest.TestCase):
@@ -146,7 +147,7 @@ class Sandbox(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-            subprocess.run(["git", "init", "-q"], cwd=project, check=True, env=clean)
+            subprocess.run(["git", "init", "-q"], cwd=project, check=True, env=clean, timeout=60)
             (project / "scripts").mkdir()
             (project / "tests").mkdir()
             shutil.copy(ROOT / "scripts" / "sandboxed.sh", project / "scripts" / "sandboxed.sh")
@@ -206,6 +207,7 @@ class Hooks(unittest.TestCase):
             check=True,
             encoding="utf-8",
             errors="replace",
+            timeout=60,
         )
         return done.stdout
 
@@ -280,7 +282,7 @@ class StopHook(unittest.TestCase):
             for folder in (project, stubs, tools):
                 folder.mkdir()
             clean = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "ROLECRAWL_HEADLESS"))}
-            subprocess.run(["git", "init", "-q"], cwd=project, check=True, env=clean)
+            subprocess.run(["git", "init", "-q"], cwd=project, check=True, env=clean, timeout=60)
             (project / "changed.txt").write_text("uncommitted\n", encoding="utf-8")
             names = [
                 "systemctl",
@@ -335,7 +337,10 @@ class StopHook(unittest.TestCase):
     def test_without_gnu_timeout_python_limits_their_time(self) -> None:
         log = self.run_hook(systemd_run=None, timeout=False)
         self.assertIn("pre-commit, started by:", log)
-        self.assertRegex(log, r"(?s)started by: python3 -c .* 280 pre-commit run --all-files")
+        if sys.platform == "linux":
+            self.assertRegex(log, r"(?s)started by: python3 -c .* 280 pre-commit run --all-files")
+        else:  # ps names the interpreter's own file, as macOS's framework build has it, and shows newlines as \012
+            self.assertRegex(log, r"(?s)started by: \S*[Pp]ython\S* -c .* 280 pre-commit run --all-files")
 
 
 class TestsLeaveTheRepositoryAlone(unittest.TestCase):
@@ -353,5 +358,6 @@ class TestsLeaveTheRepositoryAlone(unittest.TestCase):
             check=True,
             encoding="utf-8",
             errors="replace",
+            timeout=60,
         )
         self.assertEqual(done.stdout.strip(), "[]")

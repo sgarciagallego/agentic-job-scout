@@ -337,6 +337,7 @@ class Setup(unittest.TestCase):
             check=True,
             encoding="utf-8",
             errors="replace",
+            timeout=60,
         )
         self.assertIn("usage: ./rolecrawl", out.stdout)
 
@@ -1146,7 +1147,7 @@ class MovingRoleNotes(unittest.TestCase):
                 "out   - Core, Engineer  ->  Roles/Core, Engineer - UK/",
                 "out ",
                 "out 3 roles to move; links to them in 1 notes to update.",
-                f"print   ok Backed up the Roles folder to {v.root / backup}",
+                f"print   ok Backed up the Roles folder to {ui.short(v.root / backup)}",
                 "print   ok Moved Acme, Engineer - UK",
                 "print   ok Moved Bolt, Engineer - UK",
                 "print   ok Moved Core, Engineer - UK",
@@ -1169,7 +1170,8 @@ class MovingRoleNotes(unittest.TestCase):
         self.assertEqual(
             v.trace.events[-3:-1],
             [
-                "print   ok Backed up the Roles folder to " + str(v.root / "backups/migrate-roles-2026-12-21-093000"),
+                "print   ok Backed up the Roles folder to "
+                + ui.short(v.root / "backups/migrate-roles-2026-12-21-093000"),
                 "print   ok Updated links in 0 notes",
             ],
         )

@@ -32,3 +32,9 @@ for _kind in ("DATA", "STATE", "CACHE"):
 # then re-initialise this repository instead and set core.bare, which stops git working in the checkout.
 for _name in [n for n in os.environ if n.startswith("GIT_")]:
     del os.environ[_name]
+# A test that hangs names itself: with ROLECRAWL_TEST_WATCHDOG set to some seconds, as CI sets it, every thread's
+# stack is printed when they run out, and the run stops there, so the log shows where it waited.
+if _watchdog := os.environ.get("ROLECRAWL_TEST_WATCHDOG"):
+    import faulthandler
+
+    faulthandler.dump_traceback_later(float(_watchdog), exit=True)

@@ -78,7 +78,7 @@ class ClaudeBackends(unittest.TestCase):
             # Without git's own variables: a commit hook sets GIT_DIR and the like for the real repository, and
             # git init would then reinitialise that one (in a worktree, setting core.bare = true in its config).
             clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-            subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean, timeout=60)
             (repo / "dirty.txt").write_text("x", encoding="utf-8")
             fake = bin_dir / "pre-commit"
             fake.write_text(f"#!/bin/sh\ntouch {Path(tmp, 'ran')}\n", encoding="utf-8")

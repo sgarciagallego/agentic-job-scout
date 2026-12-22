@@ -290,7 +290,7 @@ class StateLock(unittest.TestCase):
         common.update_state("seen.json", lambda now: [*now, "kept"], [])
         child = self.other_process(KILLED_MIDWAY)
         child.kill()
-        child.wait()
+        child.wait(timeout=60)
         # Free at once. Windows frees a killed process's locked region only when "system resources" allow
         # (Microsoft's LockFileEx), so there it may take a moment.
         with mock.patch.object(common, "LOCK_WAIT", 5 if sys.platform == "win32" else 0), common.locked():

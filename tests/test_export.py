@@ -107,7 +107,7 @@ class Exporting(ExportCase):
         self.assertEqual(code, 0)
         self.assertEqual(target.read_bytes(), b"\xef\xbb\xbf" + FIXTURE_CSV)
         self.assertEqual(out.decode(), f"{target}\n")  # the result: the file's path (decision 0003)
-        self.assertEqual(err, f"  ok Wrote 3 roles to {target}\n")  # what it did: a message
+        self.assertEqual(err, f"  ok Wrote 3 roles to {ui.short(target)}\n")  # what it did: a message
         self.assert_no_temporary_file()
         self.assert_vault_untouched()
 
@@ -173,7 +173,7 @@ class Exporting(ExportCase):
         self.assertEqual(code, 0)
         self.assertEqual(target.stat().st_mtime_ns, 1_000_000_000)
         self.assertEqual(out.decode(), f"{target}\n")
-        self.assertEqual(err, f"  ok {target} is already up to date\n")
+        self.assertEqual(err, f"  ok {ui.short(target)} is already up to date\n")
 
     @posix_only("Windows has no file modes")
     def test_the_file_is_readable_only_by_you_new_replacing_one_or_left_alone(self) -> None:
@@ -204,7 +204,7 @@ class Exporting(ExportCase):
         (self.out / "roles.csv").symlink_to(real)
         code, _, err = self.command("-o", str(self.out / "roles.csv"))
         self.assertEqual((code, real.read_bytes()), (1, b"keep"))
-        self.assertIn(f"{real} is not a .csv file name.", err)
+        self.assertIn(f"{ui.short(real)} is not a .csv file name.", err)
 
     def test_an_unreadable_note_is_left_out_with_one_warning_naming_its_folder(self) -> None:
         broken = self.cfg["roles_dir"] / "Broken Co, Engineer" / "Index.md"
@@ -270,7 +270,8 @@ class RefusedOrFailed(ExportCase):
     def test_a_name_that_does_not_end_in_csv_is_refused(self) -> None:
         target = self.out / "roles.txt"
         self.refused(
-            target, f"{target} is not a .csv file name. Give a name that ends in .csv, such as ~/Documents/roles.csv."
+            target,
+            f"{ui.short(target)} is not a .csv file name. Give a name that ends in .csv, such as ~/Documents/roles.csv.",
         )
         self.assertFalse(target.exists())
 
@@ -299,14 +300,15 @@ class RefusedOrFailed(ExportCase):
         target = self.out / "missing" / "roles.csv"
         self.refused(
             target,
-            f"The folder {target.parent} does not exist. Create it, or give a path in a folder that does.",
+            f"The folder {ui.short(target.parent)} does not exist. Create it, or give a path in a folder that does.",
         )
         self.assertFalse(target.parent.exists())
 
     def test_a_folder_as_the_path_is_refused(self) -> None:
         (self.out / "roles.csv").mkdir()
         self.refused(
-            self.out / "roles.csv", f"{self.out / 'roles.csv'} is a folder. Give a file name that ends in .csv."
+            self.out / "roles.csv",
+            f"{ui.short(self.out / 'roles.csv')} is a folder. Give a file name that ends in .csv.",
         )
 
     def test_a_file_windows_still_holds_is_refused_saying_to_close_it(self) -> None:
@@ -315,7 +317,7 @@ class RefusedOrFailed(ExportCase):
         with held_files(None):
             self.refused(
                 target,
-                f"{target} is open in another program, such as a spreadsheet. Close it and run rolecrawl export again.",
+                f"{ui.short(target)} is open in another program, such as a spreadsheet. Close it and run rolecrawl export again.",
             )
         self.assertEqual(target.read_bytes(), b"old")
 
@@ -326,14 +328,15 @@ class RefusedOrFailed(ExportCase):
 
         with mock.patch.object(os, "fdopen", side_effect=full):
             self.refused(
-                self.out / "roles.csv", f"{self.out / 'roles.csv'} could not be written: No space left on device."
+                self.out / "roles.csv",
+                f"{ui.short(self.out / 'roles.csv')} could not be written: No space left on device.",
             )
 
     def test_a_refused_rename_off_windows_is_a_write_error(self) -> None:
         with held_files(None, windows=False):
             self.refused(
                 self.out / "roles.csv",
-                f"{self.out / 'roles.csv'} could not be written: The process cannot access the file.",
+                f"{ui.short(self.out / 'roles.csv')} could not be written: The process cannot access the file.",
             )
 
     def test_a_path_that_cannot_be_resolved_is_a_write_error(self) -> None:
@@ -346,7 +349,7 @@ class RefusedOrFailed(ExportCase):
         self.cfg = self.cfg | {"roles_dir": self.root / "nowhere" / "Roles"}
         self.refused(
             self.out / "roles.csv",
-            f"No roles folder at {self.root / 'nowhere' / 'Roles'}. Check vault and tracker_folder in config.toml.",
+            f"No roles folder at {ui.short(self.root / 'nowhere' / 'Roles')}. Check vault and tracker_folder in config.toml.",
         )
 
 

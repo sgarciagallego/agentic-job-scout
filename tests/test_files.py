@@ -249,6 +249,7 @@ class StandardFolders(unittest.TestCase):
                     errors="replace",
                     env=os.environ | {"PYTHONPATH": str(files.SHIPPED.parent)},
                     check=True,
+                    timeout=60,
                 )
                 for env, (config, data, state, cache, logs) in zip(envs, json.loads(done.stdout), strict=True):
                     old = {

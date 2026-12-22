@@ -102,7 +102,9 @@ The deep research runs in two steps ([How it works](how-it-works.md#deep-researc
 | `research.md`, then `research-web.md` | The advert, its link, the job title and the employer's name | Yes | `{{name}}` and `{{candidate}}` with "a candidate" and "someone", never from your settings. `{{language}}` from `locale` |
 | `research-writing.md` | Your evidence, your own words and the web step's findings | None | `{{name}}`, `{{candidate}}` and `{{language}}` from your settings |
 
-The web step's prompts are sent where Claude can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.
+Light research sends `research.md` alone, filled in the same way. With it go the advert's link, title, employer and first 1,000 characters, and your `country` and `personal_values`.
+
+These two prompts are sent where Claude can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.
 
 Before the two steps, one prompt did both: `prompts/research-deep.md`. Your own copy of it is no longer read. Every deep research and `./rolecrawl init` say so until you delete it. To keep your changes:
 

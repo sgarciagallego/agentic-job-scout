@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, common, draft, liveness, llm, names, publish, roles, run
+from rolecrawl import changes, common, draft, gate, liveness, llm, names, publish, roles, run
 from rolecrawl.pay import pay
 from rolecrawl.publish import PROPERTIES, frontmatter_block, write_note
 
@@ -255,6 +255,100 @@ class Publishing(unittest.TestCase):
         self.assertIsNone(publish.publish(again, self.cfg))
         self.assertEqual(len(list(self.cfg["roles_dir"].iterdir())), 1)
 
+    def test_a_role_has_one_name_everywhere_and_it_is_the_review_s_only_when_the_advert_has_it(self) -> None:
+        stats = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}}
+        for co, claimed, text, name in [
+            ("acme", "Acme Labs", "Acme Labs makes widgets.", "Acme Labs"),
+            ("zenith", "Plumtree 37%", "We make widgets.", "zenith"),
+        ]:
+            job = reviewed(co=co, url=f"https://example.com/{len(text)}", text=text)
+            job["verdict"]["company_name"] = claimed
+            with self.subTest(claimed):
+                path = publish.publish(job, self.cfg)
+                assert path is not None
+                self.assertEqual(path.parent.name, f"{name}, Frontend Engineer - UK")
+                self.assertEqual(liveness.frontmatter(path.read_text(encoding="utf-8"), "company"), name)
+                self.assertEqual(publish.tracked_as(self.cfg, job), path)
+                note = publish.write_run_note(self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], [job])
+                self.assertNotIn("Plumtree", note.read_text(encoding="utf-8"))
+
+    def test_an_employer_named_after_its_domain_is_recognised_in_a_run(self) -> None:
+        job = reviewed(co="acme.example", url="https://acme.example/jobs/1")
+        job["verdict"]["company_name"] = "acme.example"
+        publish.publish(job, self.cfg)
+        copy = listing(co="Acme.example", url="https://feed.example/9")
+        self.assertEqual(gate.gate([copy], self.cfg, set(), publish.known_roles(self.cfg)), ([], {"already seen": 1}))
+
+    def test_two_boards_whose_reviews_give_the_same_placeholder_are_both_added(self) -> None:
+        """Beside a role an earlier version named after that placeholder too."""
+        old = self.cfg["roles_dir"] / "Not specified, Frontend Engineer - UK" / "Index.md"
+        old.parent.mkdir(parents=True)
+        old.write_text(
+            '---\ncompany: "Not specified"\nrole: "Frontend Engineer"\nadvert: "https://a.example"\n---\n',
+            encoding="utf-8",
+        )
+        for co in ("north", "south"):
+            job = reviewed(co=co, url=f"https://jobs.example/{co}", text="We make widgets. Salary: not specified.")
+            job["verdict"]["company_name"] = "Not specified"
+            with self.subTest(co):
+                self.assertIsNotNone(publish.publish(job, self.cfg))
+
+    def test_a_role_that_is_refused_is_logged_with_the_reason(self) -> None:
+        publish.publish(reviewed(), self.cfg)
+        hq = reviewed(co="acmehq", url="https://example.com/3")  # the review's "Acme" gives it the same folder
+        for job, why in [
+            (reviewed(), "its link"),
+            (reviewed(url="https://example.com/2"), "its company and title"),
+            (hq, "its folder's name"),
+        ]:
+            with self.subTest(why), self.assertLogs("rolecrawl.publish", "INFO") as logged:
+                self.assertIsNone(publish.publish(job, self.cfg))
+            self.assertIn(f"already has a role with {why}", logged.output[0])
+
+    def test_the_review_s_name_is_taken_when_the_board_s_id_starts_with_it(self) -> None:
+        for co, claimed, name in [
+            ("acmehq", "Acme", "Acme"),
+            ("rare-candy-games", "Rare Candy", "Rare Candy"),
+            ("goodco", "Go", "goodco"),
+            ("acme", "Acme Plumtree", "acme"),
+        ]:
+            job = reviewed(co=co, url="https://jobs.example/1", text="We make widgets.")
+            job["verdict"]["company_name"] = claimed
+            with self.subTest(co):
+                self.assertEqual(publish.company_of(job), name)
+
+    def test_a_role_whose_page_names_no_employer_takes_the_link_s_host(self) -> None:
+        job = reviewed(co="", url="https://www.jobs.example/1", text="We make widgets.")
+        job["verdict"]["company_name"] = "Plumtree"
+        self.assertEqual(publish.company_of(job), "jobs.example")
+        self.assertEqual(publish.company_of(job | {"url": "https://[jobs.example/1"}), "ashby")  # no link to read
+
+    def test_the_run_note_links_the_folder_a_role_is_in_and_only_one_that_exists(self) -> None:
+        publish.publish(reviewed(url="https://feed.example/9"), self.cfg)
+        lost = reviewed(co="Nowhere", url="https://feed.example/lost", title="Tester")
+        lost["verdict"]["company_name"] = ""
+        stats = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}, "board_only": [reviewed(co="acmehq"), lost]}
+        note = publish.write_run_note(self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], []).read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("/Acme, Frontend Engineer - UK/", note)
+        self.assertIn("- Nowhere, Tester (ashby)", note)
+        self.assertNotIn("acmehq", note)
+
+    def test_a_role_tracked_under_the_review_s_name_is_neither_added_again_nor_renamed(self) -> None:
+        """Earlier versions named a role as the review did, whether or not the advert had that name."""
+        folder = self.cfg["roles_dir"] / "Acme Labs, Frontend Engineer - UK"
+        folder.mkdir(parents=True)
+        index = folder / "Index.md"
+        was = '---\ncompany: "Acme Labs"\nrole: "Frontend Engineer"\nadvert: "https://example.com/1"\n---\n'
+        index.write_text(was, encoding="utf-8")
+        job = reviewed(co="acme", text="We make widgets.")
+        job["verdict"]["company_name"] = "Acme Labs"
+        self.assertIsNone(publish.publish(job, self.cfg))
+        self.assertEqual(publish.tracked_as(self.cfg, job), index)
+        self.assertEqual([p.name for p in self.cfg["roles_dir"].iterdir()], [folder.name])
+        self.assertEqual(index.read_text(encoding="utf-8"), was)
+
 
 class StatusNoteWriters(unittest.TestCase):
     """A run and the watcher each change their own lines of Status.md, and neither loses the other's."""
@@ -441,7 +535,7 @@ class ReadersOfTheTracker(unittest.TestCase):
             return vault_hashes(self.tracker)
 
         seen = {"before": hashes()}
-        publish.publish(reviewed(url="https://example.com/new-role", co="Newco", title="Web Developer"), self.cfg)
+        publish.publish(reviewed(url="https://example.com/new-role", co="Acme", title="Web Developer"), self.cfg)
         seen["publish"] = hashes()
         draft.set_status(self.index("Roles/Acme, Frontend Engineer - UK"), names.TO_DRAFT, names.SHORTLISTED)
         seen["set_status"] = hashes()

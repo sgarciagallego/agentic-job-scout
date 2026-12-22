@@ -150,15 +150,5 @@ def take_out(cfg: Config, note: Path, backup: Path) -> bool:
     except FileNotFoundError:  # its folder moved at that moment, so nothing was written
         raise
     except OSError as e:  # writing empties the note first, so it may be empty or cut short now
-        raise DiskError(note, kept, put_back(note, before), e) from e
+        raise DiskError(note, kept, files.put_back(note, before), e) from e
     return True
-
-
-def put_back(note: Path, before: bytes) -> bool:
-    """Write a note's own bytes back after a failed write, unless they are still there. Whether it is whole again."""
-    try:
-        if note.read_bytes() != before:
-            note.write_bytes(before)
-        return note.read_bytes() == before
-    except OSError:
-        return False

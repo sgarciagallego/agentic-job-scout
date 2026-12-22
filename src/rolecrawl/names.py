@@ -186,7 +186,8 @@ NAMES = (
     ),
     Name(
         "The tracker has the role already",
-        f"The card goes to {ADDED}, with a link to that role",
+        f"The card goes to {ADDED}, with a link to that role. It goes to {ADD_FAILED} instead when you pasted text "
+        "without giving the employer's name, as it may be another employer's role",
         f"`{RESULT_TRACKED}`",
         "add",
     ),

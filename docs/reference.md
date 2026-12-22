@@ -121,7 +121,7 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Shortlisted | The run, or `./rolecrawl add` | A new role that fits, or one you added yourself |
 | To draft | You, or `./rolecrawl add --draft` | Draft the CV and cover letter for this one |
 | Drafting | The watcher | A draft is being written |
-| Draft failed | The watcher | The draft stopped; the reason is at the end of the role's `Application` note |
+| Draft failed | The watcher | The draft stopped; the reason is the last line of the Log in the role's `Application` note |
 | Ready to apply | The watcher | The drafts are written and checked |
 | Applied | You | You've applied |
 | Interviewing | You | You're in the interview process |
@@ -146,7 +146,9 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third time in a row, it sets Add failed instead, with one alert. Anything but another busy lock starts the count again. So does a restart of the watcher, or renaming the card |
 | Adding, when a check stops it three times in a row | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message |
 | Adding, when anything else stops it | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." |
-| Adding, when it starts, or once nothing is being added | Sets To add again: a stopped watcher, or a rename, left it there |
+| Adding, when the card's note cannot be written once the work ends | Keeps the result, and writes it at a later look, even after a restart or under the card's new name. It is reviewed again only in [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
+| Adding, when it starts, or once nothing is being added | A stopped watcher, or a rename, left it there. Sets the result it kept for the card. If it kept none, sets To add again |
+| Adding, when the watcher stopped after Claude's review | Sets Add failed when it starts again, with "The watcher stopped after Claude's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there |
@@ -172,7 +174,7 @@ Each action has one name on the board and on the command line, so the words you 
 | The advert's text, when the page cannot be read | The card's body, below the properties | `--text` |
 | Apply the rules only, writing nothing | Not on the board | `--dry-run` |
 | The role was written | The card goes to Added, with a link in `added` | `added` |
-| The tracker has the role already | The card goes to Added, with a link to that role | `already tracked` |
+| The tracker has the role already | The card goes to Added, with a link to that role. It goes to Add failed instead when you pasted text without giving the employer's name, as it may be another employer's role | `already tracked` |
 | It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
 | Draft the CV and cover letter | Drag the card to To draft | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
@@ -184,7 +186,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 
 | Group | Property | Values |
 |---|---|---|
-| The role | `company`, `role`, `advert`, `source` | The company's own name (from Claude's review), the advert's title and link, and the job board. `source` is `by hand` for a role you added with `./rolecrawl add` |
+| The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added with `./rolecrawl add` |
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
 | | `employment` | Permanent full-time or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
@@ -230,7 +232,7 @@ The plus on the To add column makes a card: a note in `Roles/`, beside the role 
 |---|---|---|
 | `advert` | You | The advert's link, shown as "Advert link". Required |
 | `draft_when_added` | You | A checkbox, shown as "Draft when added": tick it to have the role drafted once added. A new role is added at To draft instead of Shortlisted. A role the tracker has already keeps its status |
-| `why_failed` | The watcher | Why it failed, in fixed words. It is emptied when the card is added again |
+| `why_failed` | The watcher | Why it failed, in fixed words. It and `added` are emptied when the card is added again |
 | `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
 
 The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card set to Added can be deleted at any time. A card you add that you drag to any other column is left alone, and leaves the board.
@@ -250,6 +252,8 @@ None of them has a title. Obsidian shows the file name above the note, and the f
 
 Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing.
 
+What you type into `Company` or `Application` is kept. A section of your own stays, below the ones above. So does text above the first section, in Log or under Documents. When research or a new draft replaces a section, the old text moves to **Earlier research**, the note's last section. It is dated, and named after the section it came from. rolecrawl cannot tell your edits from older research there, so it keeps both. Delete what you do not need: drafting never reads it.
+
 The deep research (`./rolecrawl research`, or the first step of a draft) fills these sections of the `Application` note:
 
 | Section | What it gives you |
@@ -263,7 +267,7 @@ The deep research (`./rolecrawl research`, or the first step of a draft) fills t
 | How the letter could open | Two drafts of the first paragraph |
 | Questions to ask them | For the interview |
 
-Documents lists every file in the role's documents folder that is neither one of its notes nor hidden. That includes the tailored CV and cover letter, and any file you add yourself, such as `Form answers.md`. Log is a dated line for each research, draft and check.
+Documents lists every file in the role's documents folder that is neither one of its notes nor hidden. That includes the tailored CV and cover letter, and any file you add yourself, such as `Form answers.md`. If you rename the role's folder outside Obsidian, links to its old name stay there as if you had typed them. Delete those by hand. Log is a dated line for each research, draft and check.
 
 ## The board
 
@@ -392,7 +396,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |

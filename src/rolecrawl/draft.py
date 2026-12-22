@@ -522,7 +522,8 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
                     "Keep only the ones true for you, then edit the letter.",
                 ]
             )
-            body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
+            reasons = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
+            body = roles.in_order(body, roles.replaced(body, {roles.REASONS: reasons})) | {roles.REASONS: reasons}
         text = roles.with_sections(top, body)
         if out.ok:
             line = "drafted the CV and cover letter; every check passed" + (
@@ -582,6 +583,10 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
     return out
 
 
+class UnsafeTextError(ValueError):
+    """Text that would break a note's properties, refused before anything is written."""
+
+
 def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str | bool] | None = None) -> bool:
     """Set a role's status only if it still has the status `only_from`, reading the note again first.
 
@@ -593,15 +598,24 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
     """
     for name, value in (fields or {}).items():
         if isinstance(value, str) and any(c in value for c in '"\\\n'):
-            raise ValueError(f"{name} would break the note's properties: it holds a quotation mark or a line break")
+            raise UnsafeTextError(
+                f"{name} would break the note's properties: it holds a quotation mark or a line break"
+            )
     with note_lock():  # from reading the note to writing it, so no other change rolecrawl makes to it is lost
-        text = index.read_text(encoding="utf-8")
+        before, text = index.read_bytes(), index.read_text(encoding="utf-8")
         if frontmatter(text, "status") != only_from:
             return False
         out = set_field(text, "status", new)
         for name, value in (fields or {}).items():
             out = set_field(out, name, value)
-        files.write_text(index, out)
+        try:
+            files.write_text(index, out)
+        except FileNotFoundError:  # its folder moved at that moment, so nothing was written
+            raise
+        except OSError:  # writing empties the note first, so on a full disk its text could be gone
+            if not files.put_back(index, before):
+                logging.getLogger(__name__).error("%s may be cut short: the disk refused its text back", index)
+            raise
     return True
 
 

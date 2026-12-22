@@ -21,7 +21,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from . import files, names
 from .common import Config, Job, note_lock, today
@@ -56,6 +56,12 @@ WANT, MUST_HAVES, LETTER_GAPS, THEIR_WORDS, ADDRESS, REASONS, OPENINGS, QUESTION
 )
 PREPARED = (WANT, MUST_HAVES, LETTER_GAPS, THEIR_WORDS, ADDRESS, REASONS, OPENINGS, QUESTIONS)
 DOCUMENTS, LOG = "Documents", "Log"
+# The last section of a Company or Application note, once research or a new draft has replaced text there. Nothing
+# tells text you typed into a section from the research it was in, so what is replaced is kept, never dropped.
+EARLIER = "Earlier research"
+EARLIER_INTRO = (
+    "What later research or a new draft replaced, kept in case you had typed in it. Delete what you do not need."
+)
 NOT_PREPARED = "Not prepared yet."
 NOT_RESEARCHED = "Not researched yet."
 # What a new Index has under "My notes" until you write there, now and in earlier versions.
@@ -64,6 +70,13 @@ YOUR_NOTES = (
 )
 EARLIER_YOUR_NOTES = ("Yours: the pipeline never writes below this heading.",)
 NOT_FOUND = "Not found"
+NOTHING_LOGGED = "Nothing yet."
+RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
+# What documents_section writes. Any other line under Documents is yours. The status was Generate before 5.0.0
+_NO_DOCUMENTS = re.compile(
+    rf"^None yet\. Moving the role to (?:{names.TO_DRAFT}|Generate) drafts the CV and cover letter\.\s*"
+)
+_DOCUMENT_LINK = re.compile(r"- (?:\[(?P<file>.+)\]\(<(?P<url>.+)>\)|\[\[(?P<path>.+)\|(?P<note>.+)\]\])\s*")
 # What inert() makes harmless in text an advert or Claude wrote, before it goes into a note. Each matches only when
 # an even number of backslashes comes before it, so "\\![](...)" is still caught: there the backslash is escaped.
 _UNESCAPED = r"(?<!\\)((?:\\\\)*)"
@@ -139,9 +152,39 @@ def where_label(remote: str | None) -> str:
 
 
 def sections(text: str) -> tuple[str, dict[str, str]]:
-    """A note split into what comes before its first "## " heading, and each section's body by heading."""
+    """A note split into what comes before its first "## " heading, and each section's body by heading.
+
+    Two sections with one heading are read as one, the second below the first, so neither is lost.
+    """
     parts = re.split(r"(?m)^## +(.+?) *$", text)
-    return parts[0], {h.strip(): b.strip() for h, b in zip(parts[1::2], parts[2::2], strict=True)}
+    out: dict[str, str] = {}
+    for heading, raw in zip(parts[1::2], parts[2::2], strict=True):
+        h, body = heading.strip(), raw.strip()
+        out[h] = f"{out[h]}\n\n{body}".strip() if h in out else body
+    return parts[0], out
+
+
+def replaced(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
+    """A note's sections with `new` put in, and what that replaces kept under EARLIER, dated.
+
+    A section is kept whole when any line of it is not in its new text. Placeholders are not kept, nor
+    is text EARLIER holds already.
+    """
+    out = old | new
+    kept = old.get(EARLIER, "")
+    for heading, text in new.items():
+        was = old.get(heading, "").strip()
+        if was in ("", NOT_FOUND, NOT_PREPARED, NOT_RESEARCHED) or was in kept:
+            continue
+        if not {line.strip() for line in was.splitlines()} <= {line.strip() for line in text.splitlines()} | {""}:
+            kept = f"{kept or EARLIER_INTRO}\n\n### {heading}, until {today()}\n\n{was}"
+    return out | ({EARLIER: kept} if kept else {})
+
+
+def in_order(known: dict[str, str], every: dict[str, str]) -> dict[str, str]:
+    """`known` first, then every other section of the note: those you added, with EARLIER last."""
+    yours = {h: text for h, text in every.items() if h not in known and h != EARLIER}
+    return known | yours | ({EARLIER: every[EARLIER]} if every.get(EARLIER) else {})
 
 
 def with_sections(top: str, body: dict[str, str]) -> str:
@@ -385,22 +428,43 @@ def ad_note(job: Job) -> str:
     return "\n".join([*head, body, ""])
 
 
-def company_note(found: dict[str, str] | None = None, depth: str = "", researched: str = "") -> str:
+def company_note(found: dict[str, str] | None = None, depth: str = "", researched: str = "", existing: str = "") -> str:
     """Company.md: every section in COMPANY_SECTIONS, "Not found" where the research has nothing.
 
     `found` maps a section's heading to its text. `depth` is "light" from the daily run or
-    "deep" from the research before an application, which replaces the light one.
+    "deep" from the research before an application, which replaces the light one. What `existing`
+    holds besides is kept: your own sections, properties and text above the first section, a section
+    the research has nothing for, and, under EARLIER, the text it replaces.
     """
     found = found or {}
+    above, old = sections(existing)
     when = (researched or today()) if found else ""
     head = ["---", f"researched: {when}".rstrip(), f'depth: "{depth}"', "tags:", "  - job-company"]
     top = "\n".join([*head, "---", ""])
     if found:
-        top += "\nResearched by Claude with web search. Check anything you'll rely on.\n"
+        top += f"\n{RESEARCHED}\n"
     else:
         top += f"\nNot researched yet. Moving the role to {names.TO_DRAFT} researches the company first.\n"
+    if above.strip():
+        top = _researched_top(above, when, depth) or f"{top}\n{above.strip()}\n"
     empty = NOT_FOUND if found else NOT_RESEARCHED
-    return with_sections(top, {h: found.get(h) or empty for h in COMPANY_SECTIONS})
+    new = replaced(old, found)
+    body = {h: new[h] if new.get(h) not in (None, "", NOT_RESEARCHED) else empty for h in COMPANY_SECTIONS}
+    return with_sections(top, in_order(body, new))
+
+
+def _researched_top(above: str, when: str, depth: str) -> str:
+    """What stands above a Company note's sections, with its two research properties set, or "" if it has none."""
+    m = re.match(r"---\n(.*?\n)---[ \t]*(?:\n|\Z)", above, re.S)
+    if not m:
+        return ""
+    head = m[1]
+    for line in (f"researched: {when}".rstrip(), f'depth: "{depth}"'):
+        key = line.partition(":")[0]
+        head = re.sub(rf"(?m)^{key}:.*$", line, head) if re.search(rf"(?m)^{key}:", head) else f"{head}{line}\n"
+    return f"---\n{head}---\n" + re.sub(
+        r"(?m)^Not researched yet\. Moving the role to .*$", RESEARCHED, above[m.end() :]
+    )
 
 
 def light_sections(research: dict[str, Any]) -> dict[str, str]:
@@ -429,8 +493,27 @@ def document_files(cfg: Config, name: str) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".") and p.name not in notes)
 
 
-def documents_section(cfg: Config, name: str) -> str:
-    """Application.md's Documents section: a link to each file, as a vault link or a file:// link outside it."""
+def documents_section(cfg: Config, name: str, existing: str = "") -> str:
+    """Application.md's Documents section: a link to each file, then any line of `existing` that is yours."""
+    yours = [_NO_DOCUMENTS.sub("", x) for x in existing.splitlines() if not _is_document_link(x, name)]
+    return "\n\n".join(filter(None, (_document_links(cfg, name), "\n".join(yours).strip())))
+
+
+def _is_document_link(line: str, name: str) -> bool:
+    """Whether a line is a link we wrote to one of this role's documents, wherever its folder was then.
+
+    Such a link is labelled with the file's name, and ends in the role's folder and that name. What comes
+    before is not compared, or old links would stay as yours once `documents_dir` or `documents_url` changed.
+    A link to one of the role's own notes is yours: those are never listed as documents.
+    """
+    if not (m := _DOCUMENT_LINK.fullmatch(line)):
+        return False
+    target, label = unquote(m["url"]) if m["url"] else m["path"], m["file"] or m["note"]
+    return label.removesuffix(".md") not in NOTES and target.endswith(f"/{name}/{label}")
+
+
+def _document_links(cfg: Config, name: str) -> str:
+    """A link to each of the role's files, as a vault link or a file:// link outside it, or that there are none."""
     files = document_files(cfg, name)
     if not files:
         return f"None yet. Moving the role to {names.TO_DRAFT} drafts the CV and cover letter."
@@ -446,24 +529,25 @@ def documents_section(cfg: Config, name: str) -> str:
 def application_note(cfg: Config, name: str, prepared: dict[str, str] | None = None, existing: str = "") -> str:
     """Application.md: the prepared sections, then Documents and Log.
 
-    `prepared` replaces the sections it names. Everything else in `existing` is kept, so a
-    refresh of the document list doesn't lose the preparation or the log. That includes what
-    stands above the first section: an older note keeps its title, and an update rewrites none.
+    `prepared` replaces the sections it names, and what it replaces is kept under EARLIER. Everything
+    else in `existing` is kept, so a refresh of the document list doesn't lose the preparation or the
+    log. That includes your own sections, below Log, and what stands above the first section: an
+    older note keeps its title, and an update rewrites none.
     """
     top, old = sections(existing)
-    new = old | (prepared or {})
+    new = replaced(old, prepared or {})
     top = top if top.strip() else "\n".join(["---", "tags:", "  - job-application", "---", ""])
     body = {h: new.get(h) or NOT_PREPARED for h in PREPARED}
-    body[DOCUMENTS] = documents_section(cfg, name)
-    body[LOG] = new.get(LOG) or "Nothing yet."
-    return with_sections(top, body)
+    body[DOCUMENTS] = documents_section(cfg, name, new.get(DOCUMENTS, ""))
+    body[LOG] = new.get(LOG) or NOTHING_LOGGED
+    return with_sections(top, in_order(body, new))
 
 
 def log_line(text: str, line: str) -> str:
-    """An Application note with one dated line added to the end of its Log."""
+    """An Application note with one dated line added to the end of its Log, below anything you typed there."""
     top, body = sections(text)
-    entries = [e for e in body.get(LOG, "").splitlines() if e.startswith("- ")]
-    body[LOG] = "\n".join([*entries, f"- {today()}: {inline(line)}"])
+    entries = body.get(LOG, "").removeprefix(NOTHING_LOGGED).strip()
+    body[LOG] = f"{entries}\n- {today()}: {inline(line)}".strip()
     return with_sections(top, body)
 
 

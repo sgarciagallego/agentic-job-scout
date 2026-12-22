@@ -33,7 +33,6 @@ from .liveness import frontmatter
 OLD_RESEARCH, OLD_DOCUMENTS = "Research", "Application Documents"
 DEEP_START = "<!-- deep research -->"
 OLD_PROPERTIES = re.compile(r"^(skills_fit|remote|mission):", re.M)
-EARLIER = "Earlier research"
 # Where each part of the older deep research goes in Application.md.
 DEEP_TO_APPLICATION = {
     "Their words": roles.THEIR_WORDS,
@@ -216,7 +215,7 @@ def split_research(text: str) -> tuple[dict[str, str], dict[str, str], str, str]
     if sources:
         company["Sources"] = "\n".join(dict.fromkeys(sources))
     if earlier:
-        company[EARLIER] = "\n\n".join(earlier)
+        company[roles.EARLIER] = "\n\n".join(earlier)
     depth = "deep" if deep_md.strip() else ("light" if company else "")
     return company, application, depth, stamp.group(1) if stamp else ""
 
@@ -236,10 +235,10 @@ def convert(folder: Path, cfg: Config) -> None:
     )
     company_path = folder / f"{roles.COMPANY}.md"
     if not company_path.exists():
-        earlier = company.pop(EARLIER, "")
+        earlier = company.pop(roles.EARLIER, "")
         note = roles.company_note(company, depth, when)
         if earlier:
-            note += f"\n## {EARLIER}\n\nFrom before the company notes had fixed sections. The next research replaces it.\n\n{earlier}\n"
+            note += f"\n## {roles.EARLIER}\n\nFrom before the company notes had fixed sections.\n\n{earlier}\n"
         files.write_text(company_path, note)
     application_path = folder / f"{roles.APPLICATION}.md"
     if not application_path.exists():

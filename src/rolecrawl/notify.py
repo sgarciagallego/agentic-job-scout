@@ -26,6 +26,7 @@ import subprocess
 import sys
 
 from .common import Config, get
+from .settings import address_fault
 
 log = logging.getLogger("notify")
 
@@ -42,7 +43,11 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     url = str(cfg.get("notify_url") or "")
     if url:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
-        if get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None:
+        # A malformed address was named when the settings were read (settings.corrections): here it is only not opened.
+        if (
+            address_fault(url)
+            or get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None
+        ):
             log.warning("the notification to notify_url could not be sent: %s", title)
     desktop(title, message, urgent)
 
@@ -87,5 +92,7 @@ def desktop(title: str, message: str, urgent: bool = True) -> None:
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:
     """Tell a monitoring service that a run finished, or that it stopped and why."""
     url = str(cfg.get("heartbeat_url") or "").rstrip("/")
-    if url and not muted() and get(url if ok else f"{url}/fail", data=detail.encode() or None, polite=False) is None:
+    if not url or muted():
+        return
+    if address_fault(url) or get(url if ok else f"{url}/fail", data=detail.encode() or None, polite=False) is None:
         log.warning("the heartbeat to heartbeat_url could not be sent")

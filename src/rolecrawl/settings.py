@@ -32,6 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from . import files, names, places
 
@@ -525,9 +526,10 @@ def problems(raw: dict[str, Any]) -> list[str]:
         out.append(
             f"commutable: needed for {' and '.join(sorted(office))} roles (places you could reach for office days)"
         )
-    for k in ("notify_url", "heartbeat_url", "documents_url"):
+    for k in (*PRIVATE_URLS, "documents_url"):
         if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
-            out.append(f"{k}: {raw[k]!r} should be a web address starting with http:// or https://")
+            shown = "" if k in PRIVATE_URLS else f"{raw[k]!r} "
+            out.append(f"{k}: {shown}should be a web address starting with http:// or https://")
     if raw.get("employment_types") == ["part-time"]:
         out.append(
             "employment_types: only part-time, which says the hours. Add the kind of contract too, such as permanent"
@@ -539,11 +541,29 @@ def problems(raw: dict[str, Any]) -> list[str]:
     return out
 
 
+PRIVATE_URLS = ("notify_url", "heartbeat_url")  # each can hold a secret, so no message ever shows its value
+
+
+def address_fault(url: str) -> str:
+    """What stops a web address from being opened, without quoting any of it, or "" when nothing does."""
+    if re.search(r"[\x00-\x20\x7f]", url):
+        return "it has a space or a control character in it"
+    try:
+        parts = urlsplit(url)
+        return "" if parts.hostname and (parts.port is None or parts.port) else "its host or port is missing or wrong"
+    except ValueError:  # brackets left open, or a port that is no number
+        return "its host or port is missing or wrong"
+
+
 def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
     """What to correct in the settings that stops nothing, as sentences. Without `quote`, for a log, no name of yours."""
     from .common import never_read  # here: common imports this module
 
     return [
+        f"{k}: nothing is sent to it, as {fault}. Correct the web address"
+        for k in PRIVATE_URLS
+        if c.get(k) and (fault := address_fault(str(c[k])))
+    ] + [
         f"watchlist: entry {i}{f' ({p["name"]})' if quote else ''} is skipped, as its careers_url is on a site whose "
         "terms ban automated reading. Give the company's own careers page, or move the entry to manual_check"
         for i, p in enumerate(c.get("watchlist") or [], 1)

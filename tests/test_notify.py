@@ -80,9 +80,38 @@ class Alerts(unittest.TestCase):
 
         raw = files.read_toml(TEST_CONFIG) | {"notify_url": "ntfy.sh/mytopic"}
         self.assertIn(
-            "notify_url: 'ntfy.sh/mytopic' should be a web address starting with http:// or https://",
+            "notify_url: should be a web address starting with http:// or https://",
             settings.problems(raw),
         )
+
+    def test_a_malformed_address_is_named_without_its_value_and_never_stops_a_run(self) -> None:
+        from rolecrawl import files, settings
+
+        from .support import TEST_CONFIG
+
+        for url in (
+            "http://[::1:8123/s3cret",
+            "https://hc.example:s3cret/x",
+            "https://hc.example/s3 cret",
+            "https:///s3cret",
+        ):
+            raw = files.read_toml(TEST_CONFIG) | {"notify_url": url, "heartbeat_url": url}
+            with (
+                self.subTest(url),
+                mock.patch("urllib.request.urlopen") as opened,
+                mock.patch("shutil.which", return_value=None),
+                self.assertLogs("notify", "WARNING") as logs,
+            ):
+                notify.send(CFG | raw, "t", "m")
+                notify.heartbeat(CFG | raw, ok=True)
+                notify.heartbeat(CFG | raw, ok=False, detail="no network")
+                said = settings.corrections(raw)
+            opened.assert_not_called()
+            self.assertEqual(settings.problems(raw), [])
+            self.assertEqual([s.split(":")[0] for s in said], ["notify_url", "heartbeat_url"])
+            self.assertNotIn("cret", " ".join(said + logs.output))
+        for url in ("http://[::1]:8123/x", "https://user:pw@ntfy.example/topic?a=b"):
+            self.assertEqual(settings.address_fault(url), "")
 
 
 # Text an alert can carry, from an advert's company or title: quotes, backslashes, new lines and AppleScript itself.

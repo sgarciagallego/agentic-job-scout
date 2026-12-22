@@ -74,7 +74,8 @@ hours in another country or region, or a remote area that doesn't include {{coun
 "must be authorised to work in the EU" for someone outside the EU, "PST hours"). Not stated when nothing says
 either way, including when the only location is the word "Remote". The employer's place and any doubt listed
 above the advert are signs, not rules: a company based abroad that says nothing about where it hires is Not
-stated, not No. A role that is No is not eligible.
+stated, not No. A role that is No is not eligible. A role that is Not stated is still eligible on location: never
+exclude it for that alone, because it is kept and marked for them to check.
 location_evidence: the advert's own words that decided open_to_home, quoted, at most 25 words. Empty when Not
 stated.
 employment: "Permanent full-time" only when the advert says so (or plainly implies it, such as an employee

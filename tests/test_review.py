@@ -199,6 +199,26 @@ class SchemaInPrompt(unittest.TestCase):
         self.assertEqual(set(SCHEMA["required"]), set(SCHEMA["properties"]))  # every field is asked for
 
 
+class RemoteNotStatedRule(unittest.TestCase):
+    """A role whose advert never says where it hires stays eligible, kept and marked to check (decision 0013)."""
+
+    def test_the_review_prompt_keeps_a_not_stated_role_eligible_on_location(self) -> None:
+        body = " ".join(files.prompt_file("review", shipped=True)[1].split())
+        rule = (
+            "A role that is No is not eligible. A role that is Not stated is still eligible on location: never exclude "
+            "it for that alone, because it is kept and marked for them to check."
+        )
+        self.assertIn(rule, body)
+        self.assertIn('including when the only location is the word "Remote"', body)
+
+    def test_the_code_keeps_a_not_stated_role_the_way_the_prompt_says(self) -> None:
+        from rolecrawl.review import settle_location
+
+        v = settle_location({"decision": "include", "open_to_home": "Not stated", "would_change": ""}, "Utopia")
+        self.assertEqual(v["decision"], "include")
+        self.assertTrue(v["needs_check"])
+
+
 class PromptLanguage(unittest.TestCase):
     """The review and research prompts ask for the language your `locale` setting names."""
 

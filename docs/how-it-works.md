@@ -537,7 +537,7 @@ You hear once about each thing that needs you, such as a run that stopped or a d
 Two things tell you when no alert can:
 
 - `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted or why drafting and adding are waiting. It is rewritten only when one of those changes.
-- `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. Nothing running here can report that.
+- `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. A stop is reported there and by an alert before `Status.md` is written, and one that fails never stops the others. So a full disk is still reported. Nothing running here can report that.
 
 <a id="calibration"></a>
 

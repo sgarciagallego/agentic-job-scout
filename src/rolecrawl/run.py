@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -419,20 +420,30 @@ def report_stop(why: str) -> None:
     """Say that a run stopped and why, every way that's set up. Never raises: the stop itself is what matters.
 
     A run you started at a terminal has already told you on screen, so only an unattended one
-    (the timer, the watcher, cron) writes Status.md and sends alerts.
+    (the timer, the watcher, cron) writes Status.md and sends alerts. Each is tried whatever became of the others,
+    and Status.md comes last: on a full disk it cannot be written, and the alerts can still be sent.
     """
     if attended():
         return
     try:
         cfg = config()
-        when = datetime.now().strftime("%Y-%m-%d %H:%M")
-        write_status(cfg, when, problem=why.splitlines()[0])
-        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, why.splitlines()[0])
-        alerts.heartbeat(cfg, ok=False, detail=why)
     except ConfigError as e:  # the settings themselves are wrong: name them, never the values they quote
         log.error("could not report that the run stopped: %s", e.summary)
+        return
     except (Exception, SystemExit):
         log.exception("could not report that the run stopped")
+        return
+    when, first = datetime.now().strftime("%Y-%m-%d %H:%M"), why.splitlines()[0]
+    ways: dict[str, Callable[[], object]] = {
+        "an alert": lambda: alerts.send(cfg, names.ALERT + names.RUN_STOPPED, first),
+        "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=why),
+        "Status.md": lambda: write_status(cfg, when, problem=first),
+    }
+    for way, tell in ways.items():
+        try:
+            tell()
+        except (Exception, SystemExit):
+            log.exception("could not report through %s that the run stopped", way)
 
 
 def run() -> None:

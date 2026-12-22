@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -769,6 +770,23 @@ class Output(unittest.TestCase):
         ):
             run.collect_listings(CFG, None)
         self.assertIn("reading today's job boards", said.output[0])
+
+    def test_a_stop_is_reported_every_way_that_still_works(self) -> None:
+        full = OSError(errno.ENOSPC, "No space left on device")
+        for broken in ("write_status", "send", "heartbeat"):
+            with (
+                self.subTest(broken),
+                mock.patch.object(run, "attended", return_value=False),
+                mock.patch.object(run, "config", return_value=CFG),
+                mock.patch.object(run, "write_status") as status,
+                mock.patch.object(notify, "send") as send,
+                mock.patch.object(notify, "heartbeat") as heartbeat,
+                self.assertLogs("rolecrawl.run", "ERROR"),
+            ):
+                {"write_status": status, "send": send, "heartbeat": heartbeat}[broken].side_effect = full
+                run.report_stop("the disk is full")
+                for told in (status, send, heartbeat):
+                    told.assert_called_once()
 
     def test_a_stop_at_a_terminal_is_not_reported_as_unattended_when_stdin_is_a_file(self) -> None:
         with (

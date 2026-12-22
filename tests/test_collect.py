@@ -1073,26 +1073,23 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
         self.assertEqual([n for n, h in health.items() if not h["ok"]], ["arbeitnow:None"])
         self.assertEqual(health["arbeitnow:None"]["count"], 1)
 
-    def test_the_collect_command_leaves_the_feeds_for_the_next_run(self) -> None:
+    def test_the_collect_command_leaves_the_feeds_for_the_runs_and_says_so(self) -> None:
         own_state_folder(self)
         with contextlib.ExitStack() as stack:
-            for name in collect.JOB_FEEDS:
-                fake = mock.Mock(return_value=[], __name__=name)
+            fakes = [mock.Mock(return_value=[], __name__=name) for name in collect.JOB_FEEDS]
+            for name, fake in zip(collect.JOB_FEEDS, fakes, strict=True):
                 stack.enter_context(mock.patch.object(collect, name, fake))
             stack.enter_context(mock.patch.object(collect, "load_companies", return_value=[]))
             stack.enter_context(mock.patch.object(collect, "setup_logging"))
             stack.enter_context(mock.patch("sys.argv", ["collect"]))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
-            collect.main()
-            fake.assert_called()  # the command read them
-            fake.reset_mock()
-            with contextlib.redirect_stderr(io.StringIO()) as again:
+            said = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+            for _ in range(5):
                 collect.main()
-            fake.assert_not_called()  # not twice in six hours
-            self.assertIn("The job feeds are not in this count", again.getvalue())
-            self.assertTrue(collect.feeds_due())  # and a run reads them too
-            self.assertFalse(collect.feeds_due())
+            self.assertIn("The job feeds are not read", " ".join(said.getvalue().split()))
+            self.assertEqual([f.call_count for f in fakes], [0] * len(fakes))
+            collect.collect()  # a run
+            self.assertTrue(all(f.called for f in fakes))
 
 
 # ---------- one advert from its address (collect.advert) ----------

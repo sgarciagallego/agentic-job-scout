@@ -1185,36 +1185,29 @@ Task = tuple[Callable[[Any], list[Job]], Any]
 JOB_FEEDS = ("himalayas", "jobicy", "remotive", "wwr", "remoteok", "arbeitnow", "hn_hiring", "workable_search")
 
 
-def feeds_due(record: bool = True) -> bool:
+def feeds_due() -> bool:
     """Whether the job feeds may be read again: not within data/hosts.toml's min_hours of the last time.
 
-    Saying yes records the time. A run counts from the last run that read them ("read"), so it still reads them
-    after the `collect` command, which turns `record` off. That command counts from the last reading by either
-    ("reads"). Together they read no more often in a day than min_hours allows: four times, for six hours.
+    Saying yes records the time, so a run that reads them counts as reading them.
     """
-    hours, now = files.reference("hosts")["feeds"]["min_hours"], time.time()
-    if not hours:
-        return True
-    state = load_state("feeds.json", {})
-    run = float(state.get("read", 0))
-    reads = [t for t in state.get("reads", [run]) if now - t < 86400]
-    if len(reads) >= max(1, 24 / hours) or now - (run if record else max(reads, default=0)) < hours * 3600:
+    last = float(load_state("feeds.json", {}).get("read", 0))
+    if time.time() - last < files.reference("hosts")["feeds"]["min_hours"] * 3600:
         return False
-    save_state("feeds.json", {"read": now if record else run, "reads": [*reads, now]})
+    save_state("feeds.json", {"read": time.time()})
     return True
 
 
-def collect(extra: Iterable[dict[str, str]] = (), record: bool = True) -> tuple[list[Job], dict[str, dict[str, Any]]]:
+def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Every listing from the company boards, feeds and search sites, and each source's health.
 
-    `record` is feeds_due's: whether this counts as reading the feeds.
+    `feeds` is off for the `collect` command: a feed allows only a few readings a day, and they are kept for the runs.
     """
     _load()
     companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
     tasks: list[Task] = [(board, c) for c in companies]
-    if feeds_due(record):
+    if feeds and feeds_due():
         # Job feeds publish how often they may be read (data/hosts.toml), so a second run the same day leaves them out.
         tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
         tasks += [(jobicy, t) for t in ("", *QUERIES[:5])]
@@ -1252,21 +1245,21 @@ def collect(extra: Iterable[dict[str, str]] = (), record: bool = True) -> tuple[
 
 def main() -> None:
     ui.parser(
-        "Download today's adverts from every job board and feed, and count them. Nothing is reviewed or saved.",
+        "Download today's adverts from every job board, and count them. Nothing is reviewed or saved. "
+        "The job feeds are left for the runs, as a feed allows only a few readings a day.",
         [f"{files.program()} collect"],
     ).parse_args()
     _load()  # a mistake in config.toml stops it before anything is printed
     setup_logging()
-    ui.say("Reading every job board and feed. This takes a few minutes.")
-    jobs, health = collect(record=False)
+    ui.say("Reading every job board. This takes a few minutes.")
+    ui.say("The job feeds are not read: a feed allows only a few readings a day, and they are kept for the runs.")
+    jobs, health = collect(feeds=False)
     down = sum(not h["ok"] for h in health.values())
     with ui.result():  # the count is what was asked for: stdout
         ui.ok(
             f"{len(jobs):,} adverts",
             f"{down} source{'s' if down != 1 else ''} down" if down else "every source answered",
         )
-    if "remotive:None" not in health:
-        ui.say("The job feeds are not in this count. They were read not long ago, and their terms limit how often.")
 
 
 if __name__ == "__main__":

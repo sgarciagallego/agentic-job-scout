@@ -227,7 +227,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - the same goes for its robots.txt, and nothing on the site is read until that has answered
   - it is left alone for the rest of the run if it answers so again, asks for over a minute, or names no time
   - runs read the job feeds at most every six hours, inside what each publishes (Remotive: four calls a day)
-  - `./rolecrawl collect` reads them only when nothing has in the last six hours, and the two together stay within four readings a day
+  - `./rolecrawl collect` does not read them, so that each reading is kept for a run
   - only public addresses are read, over `http` or `https`: a link or a redirect cannot reach a private or local address, such as your router's
   - a proxy set in `http_proxy` or `https_proxy` is not used for these reads
   - an answer over 50 MB is cut off and treated as no answer

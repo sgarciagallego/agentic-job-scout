@@ -224,6 +224,23 @@ class MovedCards(unittest.TestCase):
             self.cfg["run_days"] = ["Tue"]
             self.assertIsNone(w.due(datetime(2026, 12, 21, 10, 0)))  # a Monday
 
+    def test_the_run_schedule_show_names_next_is_the_one_the_watcher_starts(self) -> None:
+        from datetime import timedelta
+
+        from rolecrawl import schedule
+
+        w = self.watcher()
+        self.cfg["run_days"], self.cfg["run_times"] = ["Mon", "Wed"], ["07:00", "13:30"]
+        now = datetime(2026, 12, 20, 22, 0)  # a Sunday
+        with mock.patch.object(watch, "load_state", return_value={}):
+            for _ in range(5):
+                slot = schedule.next_slot(self.cfg, now)
+                assert slot is not None
+                with self.subTest(slot=slot):
+                    self.assertNotEqual(w.due(slot - timedelta(minutes=1)), f"{slot:%Y-%m-%d %H:%M}")
+                    self.assertEqual(w.due(slot), f"{slot:%Y-%m-%d %H:%M}")
+                now = slot
+
     def test_the_daily_run_it_starts_sends_both_streams_to_pipeline_log(self) -> None:
         import subprocess
 

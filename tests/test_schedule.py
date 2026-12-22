@@ -5,14 +5,22 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import plistlib
+import shutil
+import stat
+import subprocess
 import sys
+import tempfile
+import time
 import unittest
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from rolecrawl import common, schedule
 
-from .support import CFG, posix_only
+from .support import CFG, SystemTools, posix_only, scheduling_on
 
 
 class WithoutSystemd(unittest.TestCase):
@@ -22,6 +30,7 @@ class WithoutSystemd(unittest.TestCase):
         out = io.StringIO()
         gone = FileNotFoundError(2, "No such file or directory", "systemctl")
         with (
+            mock.patch.object(sys, "platform", "linux"),  # Linux's behaviour, on every runner
             mock.patch.object(sys, "argv", ["schedule", *args]),
             mock.patch.object(schedule, "config", return_value=CFG),
             mock.patch("shutil.which", return_value=None),
@@ -75,6 +84,7 @@ class Streams(unittest.TestCase):
 
         out, err = io.StringIO(), io.StringIO()
         with (
+            mock.patch.object(sys, "platform", "linux"),  # Linux's behaviour, on every runner
             mock.patch.object(schedule, "config", return_value=CFG),
             mock.patch("shutil.which", return_value=None),  # no systemd: not scheduled
             mock.patch("sys.argv", ["schedule", "--show"]),
@@ -91,6 +101,7 @@ class Streams(unittest.TestCase):
 
         out, err = io.StringIO(), io.StringIO()
         with (
+            mock.patch.object(sys, "platform", "linux"),  # Linux's behaviour, on every runner
             mock.patch.object(schedule, "config", return_value=CFG),
             mock.patch("shutil.which", return_value=None),
             mock.patch("sys.argv", ["schedule"]),
@@ -132,3 +143,243 @@ class EveryLineIsKept(unittest.TestCase):
             with self.subTest(name=name):  # docker logs shows stdout and stderr as long as neither is redirected
                 self.assertNotIn("2>", text)
                 self.assertNotIn("/dev/null", text)
+
+
+class KeyFileComment(unittest.TestCase):
+    """The units' comment on the key file says what is true now (decision 0012, section 4)."""
+
+    def test_the_units_no_longer_say_the_key_file_is_only_for_the_api_backend(self) -> None:
+        for name in ("rolecrawl.service", "rolecrawl-watch.service"):
+            shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+            with self.subTest(name):
+                self.assertNotIn("Only for", shipped)
+                self.assertIn("every command reads", shipped)
+                self.assertIn("bills a key it is given instead of your plan", shipped)
+
+    def test_a_unit_installed_with_the_old_comment_is_still_rolecrawls_own(self) -> None:
+        for name, old in (
+            ("rolecrawl.service", schedule.SERVICE_KEY_FOR_API_ONLY),
+            ("rolecrawl-watch.service", schedule.WATCH_KEY_FOR_API_ONLY),
+        ):
+            installed = schedule.render_unit(old, common.ROOT, sys.executable)
+            with self.subTest(name):
+                self.assertIn('Only for claude_backend "api"', installed)
+                self.assertIn(installed, schedule.generated(name))
+
+    def test_installing_over_a_unit_with_the_old_comment_keeps_no_backup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with scheduling_on("linux", SystemTools(), root, systemctl=True), contextlib.redirect_stderr(io.StringIO()):
+                units = root / "units"
+                units.mkdir()
+                for name, old in (
+                    ("rolecrawl.service", schedule.SERVICE_KEY_FOR_API_ONLY),
+                    ("rolecrawl-watch.service", schedule.WATCH_KEY_FOR_API_ONLY),
+                ):
+                    (units / name).write_text(
+                        schedule.render_unit(old, common.ROOT, "/usr/bin/python3"), encoding="utf-8"
+                    )
+                schedule.install(CFG, "/usr/bin/python3")
+                self.assertEqual([p.name for p in units.glob("*.bak")], [])
+                self.assertNotIn("Only for", (units / "rolecrawl.service").read_text(encoding="utf-8"))
+
+
+class LaunchAgent(unittest.TestCase):
+    """On macOS, schedule writes one LaunchAgent that keeps watch --runs going (decision 0012, section 3)."""
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.tools = SystemTools({"launchctl print": 113})  # not loaded, unless a test says it is
+        self.out, self.err = io.StringIO(), io.StringIO()
+
+    def schedule(self, *args: str, home: Path | None = None) -> None:
+        with (
+            scheduling_on("darwin", self.tools, self.root, home),
+            mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch.object(sys, "argv", ["schedule", *args]),
+            contextlib.redirect_stdout(self.out),
+            contextlib.redirect_stderr(self.err),
+        ):
+            schedule.main()
+
+    def agent(self) -> dict[str, Any]:
+        return dict(plistlib.loads((self.root / "LaunchAgents" / "rolecrawl.watch.plist").read_bytes()))
+
+    def test_the_agent_starts_watch_with_runs_at_login_and_starts_it_again_at_most_every_30_seconds(self) -> None:
+        self.schedule()
+        home = self.root / "home"
+        log = str(self.root / "logs" / "watch.log")
+        self.assertEqual(
+            self.agent(),
+            {
+                "Label": "rolecrawl.watch",
+                "ProgramArguments": [sys.executable, "-m", "rolecrawl", "watch", "--runs"],
+                "EnvironmentVariables": {
+                    "PYTHONPATH": str(common.ROOT / "src"),
+                    "PATH": f"/opt/homebrew/bin:/usr/local/bin:{home / '.local' / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin",
+                },
+                "WorkingDirectory": str(home),
+                "RunAtLoad": True,
+                "KeepAlive": True,
+                "ThrottleInterval": 30,
+                "AbandonProcessGroup": True,  # a run the watcher started outlives a reload of the watcher
+                "StandardOutPath": log,
+                "StandardErrorPath": log,
+            },
+        )
+        self.assertTrue((self.root / "logs").is_dir())  # launchd opens watch.log, but makes no folder for it
+        if sys.platform != "win32":  # a mode means nothing on Windows
+            mode = stat.S_IMODE((self.root / "LaunchAgents" / "rolecrawl.watch.plist").stat().st_mode)
+            self.assertEqual(mode, 0o644)
+
+    def test_paths_with_spaces_quotes_ampersands_angle_brackets_and_accents_reach_launchd_unchanged(self) -> None:
+        odd = "Zoë & \"Ann\" <work> 'it'"
+        home, python = Path("/Users") / odd, f"/Applications/{odd}/bin/python3"
+        with mock.patch.object(schedule, "python_for", return_value=python):
+            self.schedule(home=home)
+        written = (self.root / "LaunchAgents" / "rolecrawl.watch.plist").read_text(encoding="utf-8")
+        self.assertIn('Zoë &amp; "Ann" &lt;work&gt;', written)  # escaped as XML, never pasted in
+        agent = self.agent()
+        self.assertEqual(agent["ProgramArguments"], [python, "-m", "rolecrawl", "watch", "--runs"])
+        self.assertEqual(agent["WorkingDirectory"], str(home))
+        self.assertEqual(agent["EnvironmentVariables"]["PATH"].split(":")[2], str(home / ".local" / "bin"))
+
+    def test_installing_unloads_the_agent_loaded_before_then_loads_the_new_one(self) -> None:
+        self.tools.codes = {"launchctl print": [0, 113]}  # loaded, and gone at the second look
+        self.schedule()
+        plist = str(self.root / "LaunchAgents" / "rolecrawl.watch.plist")
+        self.assertEqual(
+            self.tools.ran("launchctl"),
+            [
+                ["launchctl", "bootout", "gui/501/rolecrawl.watch"],
+                ["launchctl", "print", "gui/501/rolecrawl.watch"],
+                ["launchctl", "print", "gui/501/rolecrawl.watch"],
+                ["launchctl", "bootstrap", "gui/501", plist],
+            ],
+        )
+
+    def test_a_first_install_loads_the_agent_without_waiting(self) -> None:
+        self.tools.codes = {"launchctl bootout": 3}  # nothing loaded to unload
+        self.schedule()
+        self.assertEqual(self.tools.ran("launchctl", "print"), [])
+        self.assertEqual(len(self.tools.ran("launchctl", "bootstrap")), 1)
+        self.assertIn("The board is being watched", self.err.getvalue())
+
+    def test_a_refused_load_stops_with_what_to_do(self) -> None:
+        self.tools.codes = {"launchctl bootout": 3, "launchctl bootstrap": 5}
+        with self.assertRaises(SystemExit) as stop:
+            self.schedule()
+        self.assertIn("Login Items", str(stop.exception.code))
+        self.assertIn("over SSH", str(stop.exception.code))
+        self.assertIn("launchctl bootstrap", self.err.getvalue())  # launchctl's own words, as a warning
+
+    def test_off_unloads_the_agent_and_deletes_only_its_plist(self) -> None:
+        self.schedule()
+        mine = self.root / "LaunchAgents" / "someone.else.plist"
+        mine.write_text("<plist/>", encoding="utf-8")
+        self.tools.calls.clear()
+        self.schedule("--off")
+        self.assertEqual(self.tools.calls, [["launchctl", "bootout", "gui/501/rolecrawl.watch"]])
+        self.assertEqual([p.name for p in (self.root / "LaunchAgents").iterdir()], ["someone.else.plist"])
+        self.assertIn("are off", self.err.getvalue())
+        self.assertEqual(self.out.getvalue(), "")
+
+    def test_is_on_reads_only_launchctls_exit_code_and_needs_the_plist(self) -> None:
+        with scheduling_on("darwin", self.tools, self.root):
+            self.assertFalse(schedule.is_on())
+            self.assertEqual(self.tools.calls, [])  # no plist: launchctl is not asked
+            agents = self.root / "LaunchAgents"
+            agents.mkdir()
+            (agents / "rolecrawl.watch.plist").write_text("<plist/>", encoding="utf-8")
+            self.assertFalse(schedule.is_on())
+            self.tools.codes = {}
+            self.assertTrue(schedule.is_on())
+        self.assertEqual(self.tools.ran("launchctl", "print")[-1], ["launchctl", "print", "gui/501/rolecrawl.watch"])
+
+    def test_a_crontab_line_that_runs_rolecrawl_is_warned_about_and_left_alone(self) -> None:
+        self.tools.crontab = "# 0 6 * * * rolecrawl old\n0 7 * * * cd && python3 -m rolecrawl run >> log 2>&1\n"
+        self.schedule()
+        self.assertIn("Your crontab runs rolecrawl too", self.err.getvalue())
+        self.assertIn("crontab -e", self.err.getvalue())
+        self.assertEqual(self.tools.ran("crontab"), [["crontab", "-l"]])  # read, never written
+
+    def test_a_crontab_without_rolecrawl_or_no_crontab_gives_no_warning(self) -> None:
+        for crontab, code in (("# 0 7 * * * rolecrawl run\n0 1 * * * backup\n", 0), ("", 1)):
+            self.tools.crontab, self.tools.codes = crontab, {"launchctl print": 113, "crontab -l": code}
+            with self.subTest(crontab=crontab):
+                self.schedule()
+                self.assertNotIn("crontab", self.err.getvalue())
+
+    def test_install_messages_go_to_stderr_and_nothing_to_stdout(self) -> None:
+        self.schedule()
+        self.assertEqual(self.out.getvalue(), "")
+        self.assertIn("Next run:", self.err.getvalue())
+
+    def test_show_reports_on_stdout_when_it_runs_next_and_whether_the_watcher_answers(self) -> None:
+        self.schedule()
+        self.tools.codes = {}  # loaded
+        for alive, said in ((None, "The watcher is not answering: see"), (0, "The board is being watched")):
+            self.out, self.err = io.StringIO(), io.StringIO()
+            if alive is not None:
+                (self.root / "logs" / "watch.alive").write_text("now", encoding="utf-8")
+            with self.subTest(said):
+                self.schedule("--show")
+                self.assertIn("Runs ", self.out.getvalue())
+                self.assertIn("Next run: ", self.out.getvalue())
+                self.assertIn(said, self.out.getvalue())
+                self.assertEqual(self.err.getvalue(), "")
+
+    def test_a_watcher_that_last_answered_over_two_minutes_ago_is_not_answering(self) -> None:
+        alive = self.root / "logs" / "watch.alive"
+        alive.parent.mkdir()
+        alive.write_text("then", encoding="utf-8")
+        with scheduling_on("darwin", self.tools, self.root):
+            self.assertTrue(schedule.watcher_alive())
+            os.utime(alive, (time.time() - 121, time.time() - 121))
+            self.assertFalse(schedule.watcher_alive())
+
+    def test_show_without_the_agent_says_it_is_not_scheduled_and_changes_nothing(self) -> None:
+        self.schedule("--show")
+        self.assertIn("Not scheduled", self.out.getvalue())
+        self.assertFalse((self.root / "LaunchAgents").exists())
+        self.assertEqual(self.tools.ran("launchctl", "bootstrap"), [])
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS only (decision 0012): plutil is Apple's")
+    def test_plutil_accepts_the_plist(self) -> None:
+        with scheduling_on("darwin", self.tools, self.root):
+            text = plistlib.dumps(schedule.launch_agent(CFG)).decode("utf-8")
+        plist = self.root / "rolecrawl.watch.plist"
+        plist.write_text(text, encoding="utf-8")
+        lint = subprocess.run(
+            ["plutil", "-lint", str(plist)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
+
+
+class NextSlot(unittest.TestCase):
+    """schedule.next_slot: when the watcher starts the next run, which --show says on macOS."""
+
+    def test_the_next_slot_is_the_first_run_time_after_now_on_a_run_day(self) -> None:
+        cfg = {"run_days": ["Mon", "Thu"], "run_times": ["13:00", "07:00"]}
+        monday = datetime(2026, 12, 21, 6, 59)
+        for now, expected in (
+            (monday, datetime(2026, 12, 21, 7, 0)),
+            (monday.replace(hour=7), datetime(2026, 12, 21, 13, 0)),  # 07:00 is due now, so not next
+            (monday.replace(hour=13, minute=1), datetime(2026, 12, 24, 7, 0)),
+            (datetime(2026, 12, 24, 23, 0), datetime(2026, 12, 28, 7, 0)),
+        ):
+            with self.subTest(now=now):
+                self.assertEqual(schedule.next_slot(cfg, now), expected)
+
+    def test_with_no_run_times_there_is_no_next_slot(self) -> None:
+        self.assertIsNone(schedule.next_slot({"run_days": "daily", "run_times": []}, datetime(2026, 12, 21)))
+
+    def test_a_slot_is_said_in_words(self) -> None:
+        self.assertEqual(schedule.in_words(datetime(2026, 12, 20, 7, 3)), "Sunday 20 December at 07:03")

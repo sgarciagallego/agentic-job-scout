@@ -644,7 +644,8 @@ class SetupHarness:
             "master_cv_path": home / "Career" / "Master CV.html",
             "claude_backend": "claude-code",
         }
-        self.existed, self.interactive, self.systemctl = False, True, True
+        self.existed, self.interactive, self.systemctl, self.platform = False, True, True, "linux"
+        self.refused = ""  # what launchd_install says stopped it
         self.retired, self.was_on, self.is_on = list[str](), False, False
         self.flat, self.problems, self.answers = list[Path](), list[str](), dict[str, bool]()
         self.migrated, self.tracker = 0, mock.Mock(returncode=0, stderr="")
@@ -683,6 +684,8 @@ class SetupHarness:
             "install": (schedule, t.fake("schedule.install")),
             "retire": (schedule, t.fake("schedule.retire")),
             "off": (schedule, t.fake("schedule.off")),
+            "launchd_install": (schedule, t.fake("schedule.launchd_install", self.refused)),
+            "launchd_off": (schedule, t.fake("schedule.launchd_off")),
             "python_for": (schedule, t.fake("schedule.python_for", "/usr/bin/python3")),
             "describe": (schedule, t.fake("schedule.describe", "runs every day at 07:00")),
             "cron_line": (schedule, t.fake("schedule.cron_line", ["0 7 * * * run", "* * * * * watch"])),
@@ -704,6 +707,8 @@ class SetupHarness:
                 stack.enter_context(mock.patch.object(common, name, folder))
             stack.enter_context(mock.patch("subprocess.run", side_effect=run_command))
             stack.enter_context(mock.patch("shutil.which", return_value="/bin/x" if self.systemctl else None))
+            # Linux's steps, on every runner: on a real Mac, install_for_system would reach launchctl.
+            stack.enter_context(mock.patch.object(sys, "platform", self.platform))
             stack.enter_context(mock.patch("pathlib.Path.home", return_value=self.home))
             stack.enter_context(mock.patch.dict(os.environ, {"ROLECRAWL_PROGRAM": "rolecrawl"}))
             stack.enter_context(mock.patch("sys.argv", ["rolecrawl init", *options]))
@@ -878,6 +883,59 @@ class SetupSteps(unittest.TestCase):
                 "call schedule.install",
             ],
         )
+
+    def test_on_macos_a_new_schedule_is_the_launch_agent_when_asked(self) -> None:
+        s = self.setup(
+            existed=True,
+            systemctl=False,
+            platform="darwin",
+            answers={"Run it on a schedule, and watch the board for cards you move?": True},
+        )
+        self.assertNotIn("call schedule.retired", s.trace.events)  # the old systemd timers are Linux's alone
+        self.assertEqual(
+            s.trace.events[-len(NEXT) - 6 : -len(NEXT)],
+            [
+                *WHEN,
+                "call schedule.is_on",
+                "ask Run it on a schedule, and watch the board for cards you move?",
+                "call schedule.launchd_install",
+            ],
+        )
+
+    def test_on_macos_a_running_launch_agent_is_kept_or_turned_off_as_you_answer(self) -> None:
+        for keep, step in ((True, "call schedule.launchd_install"), (False, "call schedule.launchd_off")):
+            with self.subTest(keep=keep):
+                s = self.setup(
+                    existed=True,
+                    systemctl=False,
+                    platform="darwin",
+                    is_on=True,
+                    answers={"Keep running it on a schedule?": keep},
+                )
+                self.assertEqual(
+                    s.trace.events[-len(NEXT) - 6 : -len(NEXT)],
+                    [*WHEN, "call schedule.is_on", "ask Keep running it on a schedule?", step],
+                )
+
+    def test_on_macos_a_refused_launch_agent_is_said_and_setup_still_ends_with_its_summary(self) -> None:
+        s = self.setup(
+            existed=True,
+            systemctl=False,
+            platform="darwin",
+            refused="launchd did not load it.",
+            answers={"Run it on a schedule, and watch the board for cards you move?": True},
+        )
+        self.assertIsNone(s.stop)
+        self.assertIn("print   x The schedule is not on  launchd did not load it.", s.trace.events)
+        self.assertEqual(s.trace.events[-len(NEXT) :], NEXT)
+
+    def test_on_macos_setup_with_every_default_installs_nothing(self) -> None:
+        for options in (("--defaults",), ("--defaults", "--force")):
+            with self.subTest(options=options):
+                s = self.setup(*options, systemctl=False, platform="darwin")
+                self.assertIn("ask Run it on a schedule, and watch the board for cards you move?", s.trace.events)
+                self.assertNotIn("call schedule.launchd_install", s.trace.events)
+                self.assertFalse(any(e.startswith("out ") for e in s.trace.events))  # and no cron lines
 
     def test_without_systemd_setup_prints_the_lines_to_add_with_crontab(self) -> None:
         s = self.setup(

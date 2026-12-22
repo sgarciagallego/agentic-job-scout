@@ -94,6 +94,27 @@ DIFFERENCES = (
         "Stops the command, unless long paths are on",
     ),
     Difference(
+        "schedule",
+        "What `rolecrawl schedule` sets up",
+        "A systemd timer for the runs and a service for the watcher, or lines for `crontab -e` without systemd",
+        "A LaunchAgent that starts the watcher at login, and the watcher starts the runs",
+        "Lines for `crontab -e`",
+    ),
+    Difference(
+        "missed_run",
+        "A run missed while the computer was off or asleep",
+        "Run at the next start or login; skipped with cron",
+        "Run on waking or at the next login, the same day only",
+        "Skipped: cron catches up nothing",
+    ),
+    Difference(
+        "watcher_restart",
+        "The watcher, when it stops",
+        "Started again after 30 seconds, if it stopped with an error; with cron, left stopped",
+        "Started again after 30 seconds, however it stopped",
+        "Left stopped: run `rolecrawl watch` yourself",
+    ),
+    Difference(
         "browser",
         "Where the browser that prints PDFs is looked for",
         "`CHROME_PATH`, then `PATH`, then Playwright's copy",

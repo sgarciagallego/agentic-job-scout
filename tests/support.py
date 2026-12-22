@@ -427,3 +427,60 @@ def held_files(failures: int | None, windows: bool = True) -> Iterator[FakeClock
         mock.patch.object(files, "held_here", return_value=windows),
     ):
         yield clock
+
+
+class SystemTools:
+    """Stands in for subprocess.run for launchctl, schtasks, crontab and systemctl: records each command, runs nothing.
+
+    `codes` gives the exit code for a program and its first argument, such as "launchctl print"; 0 for the rest.
+    A list gives one code per call, its last kept for the calls after. Every command must come as a list, never
+    through a shell.
+    """
+
+    def __init__(self, codes: dict[str, int | list[int]] | None = None, crontab: str = "") -> None:
+        self.calls: list[list[str]] = []
+        self.codes = codes or {}
+        self.crontab = crontab
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert isinstance(cmd, list) and not kwargs.get("shell"), cmd
+        call = [Path(cmd[0]).stem, *cmd[1:]]  # the program's name, without its folder or .exe
+        self.calls.append(call)
+        code = self.codes.get(" ".join(call[:2]), 0)
+        if isinstance(code, list):
+            code = code.pop(0) if len(code) > 1 else code[0]
+        out = self.crontab if call[0] == "crontab" else ""
+        return subprocess.CompletedProcess(cmd, code, out, "it said no" if code else "")
+
+    def ran(self, *start: str) -> list[list[str]]:
+        """The commands that began with `start`, in order."""
+        return [c for c in self.calls if c[: len(start)] == list(start)]
+
+
+@contextlib.contextmanager
+def scheduling_on(
+    platform: str, tools: SystemTools, root: Path, home: Path | None = None, systemctl: bool = False
+) -> Iterator[Path]:
+    """schedule.py on `platform`, reaching nothing real: every program is `tools`, every folder under `root`.
+
+    Path.home() is `home`, root/"home" unless given, and is never created here, so a test can give one
+    no file system could hold. systemctl is found only when `systemctl` is true; the others always are.
+    """
+    from rolecrawl import schedule
+
+    def which(name: str, *_: Any, **__: Any) -> str | None:
+        return None if name == "systemctl" and not systemctl else f"/usr/bin/{name}"
+
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.object(os, "getuid", return_value=501, create=True),  # Windows has no getuid
+        mock.patch.object(schedule, "LAUNCH_AGENTS", root / "LaunchAgents"),
+        mock.patch.object(schedule, "USER_UNITS", root / "units"),
+        mock.patch.object(schedule, "LOGS", root / "logs"),
+        mock.patch("pathlib.Path.home", return_value=home or root / "home"),
+        mock.patch("shutil.which", side_effect=which),
+        mock.patch("subprocess.run", side_effect=tools),
+        mock.patch("time.sleep"),  # launchd_install waits for an agent to unload: never for real here
+        mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+    ):
+        yield home or root / "home"

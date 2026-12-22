@@ -1026,24 +1026,34 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
 
 
 def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
-    """Say when runs happen, then keep, start or stop the schedule, or give the cron lines without systemd."""
+    """Say when runs happen, then keep, start or stop the schedule, or give the cron lines without systemd.
+
+    The same questions on every system; schedule.install_for_system picks systemd or launchd. With
+    --defaults nothing new is installed, and a schedule already on is kept.
+    """
     when = schedule.describe(cfg)
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
     if scheduled:
         ui.ok("Runs on a schedule", f"{files.program()} schedule --off stops it")
-    elif shutil.which("systemctl") and schedule.is_on():
+    elif schedule.can_install() and schedule.is_on():
         if yes("Keep running it on a schedule?", d, default=True):
-            schedule.install(cfg, schedule.python_for(cfg))
+            install_schedule(cfg)
         else:
-            schedule.off()
+            schedule.off_for_system()
     elif yes("Run it on a schedule, and watch the board for cards you move?", d):
-        if shutil.which("systemctl"):
-            schedule.install(cfg, schedule.python_for(cfg))
+        if schedule.can_install():
+            install_schedule(cfg)
         else:
             ui.say("No systemd here. Add these lines with crontab -e:")
             for cron in schedule.cron_line(cfg, schedule.python_for(cfg)):
                 ui.out(f"  {cron}")  # lines to copy: stdout, on their own
+
+
+def install_schedule(cfg: dict[str, Any]) -> None:
+    """Install the schedule, saying what stopped it, so setup still ends with its summary."""
+    if problem := schedule.install_for_system(cfg):
+        ui.fail("The schedule is not on", problem)
 
 
 def next_steps(cfg: dict[str, Any]) -> None:

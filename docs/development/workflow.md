@@ -117,15 +117,16 @@ Ask changes start with a design note, in [Nygard's format](https://www.cognitect
 
 - **A rule that must never be broken is a check,** not only a line in AGENTS.md. Claude Code's guidance: "For a rule you don't want left to Claude's judgment, use a hook, a deny rule, or a managed setting" ([Claude Code](https://code.claude.com/docs/en/best-practices.md)). [Standards](standards.md) names the check behind each standard.
 - **A check is turned on only once the project passes it,** so nothing merges with a check switched off or a list of ignored failures.
-- **Every source is cited in the form an agent reads fastest,** listed in [Sources](sources.md) with the date it was read. When a source changes, the checklist items that cite it are read again.
-- **Ruff's limits on complexity only go down,** as the coverage floor only goes up. Lower one in `pyproject.toml` when a refactor brings the worst case under it.
+- **Every source is cited in the form an agent reads fastest,** listed in [Sources](sources.md) with the date it was read. When a source changes, the checklist items that cite it are read again. The monthly links audit reports a link that broke or moved, and a quotation no longer in its source's words. Fix the quotation to the source's words, or the rule when the source no longer supports it.
+- **Ruff's limits on complexity only go down,** as the coverage floor only goes up. Lower one in `pyproject.toml` when a refactor brings the worst case under it. The monthly ratchets audit reports a limit above the worst function, and a floor 2 points or more under the total.
+- **What needs a reader is a quarterly review.** On the 3rd of January, April, July and October, an issue opens with a checklist for the owner. It covers the golden cases, the admin settings, Fedora's tool versions and a newcomer's reading. It also covers the threat model, the checklists, AGENTS.md, the design notes and old audit issues. The owner may hand the reading items to a fresh agent session, and read what it reports. The golden cases, the admin settings and the newcomer's reading stay with the owner.
 - **Drift with no commit is reported by an audit.** A scheduled audit opens an issue labelled `audit` and assigned to the owner ([Scheduled audits](releases-and-ci.md#scheduled-audits)). There is no ignore list: a finding is fixed, or its rule is changed in an Ask change that says why.
 
 ### From a finding to a change
 
 A fix finds its tier as any change does. [Decision 0015](decisions/0015-scheduled-audits.md) is the design note for a pull request that only does one of these:
 
-- fixes what an audit found, so the project meets a rule it already has
+- fixes what an audit or a quarterly review found, so the project meets a rule it already has
 - moves a Scorecard floor or an expected setting in `scripts/audit.py` to match a decision the owner records in the pull request
 
 A fix that makes a design choice needs its own note. The audit issue's checkboxes serve as acceptance criteria:

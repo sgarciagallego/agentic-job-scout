@@ -25,7 +25,7 @@ Use this for a new or changed setting, or a change to what `./rolecrawl init` as
 - [ ] **TOML is for files people edit and JSON for files the program writes.**
   Source: project convention, AGENTS.md; TOML "aims to be a minimal configuration file format that's easy to read" ([TOML](https://raw.githubusercontent.com/toml-lang/toml/main/toml.md)).
 - [ ] **Nothing is written into the project folder at runtime.** State goes through `common.load_state` and `common.save_state`, folders through `files.make_dir`, into the XDG folders described in [Where your files live](../../reference.md#where-your-files-live).
-  Source: project rule, AGENTS.md; the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) defines a separate base folder for configuration, data, state and cache.
+  Source: project rule, AGENTS.md; the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir/latest/) defines a separate base folder for configuration, data, state and cache.
 - [ ] **Shipped prompts, lists and templates are read through `files.find()`, `files.prompt()` or `files.reference()`,** so a user's own copy in `~/.config/rolecrawl/` wins.
   Source: project rule, AGENTS.md's Always list.
 

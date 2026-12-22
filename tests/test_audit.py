@@ -6,13 +6,18 @@ GitHub is faked: FakeGitHub answers from a table and records every call, so no t
 from __future__ import annotations
 
 import copy
+import email.message
 import importlib.util
 import io
+import itertools
 import json
 import re
 import shutil
+import socket
+import ssl
 import sys
 import tempfile
+import tomllib
 import unittest
 import urllib.error
 from collections.abc import Callable
@@ -129,8 +134,11 @@ class FakeGitHub:
         self.comments: dict[int, list[str]] = {}
         self.labels = {"audit"}
 
-    def issue(self, number: int, body: str, state: str = "open", login: str = audit.BOT) -> dict[str, Any]:
-        made = {"number": number, "title": SPEC.title, "body": body, "state": state, "user": {"login": login}}
+    def issue(
+        self, number: int, body: str, state: str = "open", login: str = audit.BOT, title: str = SPEC.title
+    ) -> dict[str, Any]:
+        made = {"number": number, "title": title, "body": body, "state": state, "user": {"login": login}}
+        made["created_at"] = ago(0)
         self.issues.append(made)
         return made
 
@@ -138,7 +146,7 @@ class FakeGitHub:
         self.calls.append(("GET", path, params))
         if path == f"{R}/issues":
             assert params["labels"] == "audit"
-            found = [i for i in self.issues if i["state"] == params["state"]]
+            found = [i for i in self.issues if params["state"] in (i["state"], "all")]
             return copy.deepcopy(sorted(found, key=lambda i: -i["number"]))
         if path.startswith(f"{R}/labels/"):
             if path.rsplit("/", 1)[1] not in self.labels:
@@ -168,7 +176,7 @@ class FakeGitHub:
             return body
         if path == f"{R}/issues":
             number = max((i["number"] for i in self.issues), default=0) + 1
-            made = self.issue(number, body["body"])
+            made = self.issue(number, body["body"], title=body["title"])
             made.update(assignees=body["assignees"], labels=body["labels"])
             return made
         number = int(path.split("/")[-2])
@@ -985,6 +993,476 @@ class OutsideRequests(unittest.TestCase):
 class Answer(io.BytesIO):
     def __enter__(self) -> Answer:
         return self
+
+
+class Page(io.BytesIO):
+    """A page as urllib answers it: a status, headers and a body read up to a size."""
+
+    def __init__(self, body: str, status: int = 200) -> None:
+        super().__init__(body.encode("utf-8"))
+        self.status = status
+        self.headers = email.message.Message()
+        self.headers["Content-Type"] = "text/html; charset=utf-8"
+
+    def __enter__(self) -> Page:
+        return self
+
+
+def http_error(url: str, status: int, location: str = "") -> urllib.error.HTTPError:
+    headers = email.message.Message()
+    if location:
+        headers["Location"] = location
+    return urllib.error.HTTPError(url, status, "x", headers, None)
+
+
+SOURCE = "https://example.org/guide"
+QUOTED = f'- Rule. Source: the guide, "treat **all** external inputs as untrusted ... validate them" ([guide]({SOURCE}#part)).\n'
+GUIDE = "<html><p>Always <em>treat all external inputs</em> as untrusted and validate them.</p></html>"
+
+
+class FakeWeb:
+    """Sites answered from a table: an address gives a page, or raises what it raises."""
+
+    def __init__(self, answers: dict[str, Any]) -> None:
+        self.answers = answers
+        self.asked: list[tuple[str, float, str]] = []
+        self.now = 0.0
+        self.slept: list[float] = []
+
+    def open(self, request: Any, _timeout: float) -> Any:
+        self.asked.append((request.full_url, self.now, request.get_header("User-agent")))
+        answer = self.answers.get(request.full_url, "ok")
+        if isinstance(answer, list):
+            answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        if isinstance(answer, BaseException):
+            raise answer
+        self.now += 0.1
+        return answer if isinstance(answer, Page) else Page(answer)
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+    def links(self) -> Any:
+        return audit.Links(opener=self.open, robots_opener=self.open, sleep=self.sleep, clock=lambda: self.now)
+
+
+def tree(pages: dict[str, str]) -> Path:
+    root = Path(tempfile.mkdtemp())
+    for name, text in pages.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    return root
+
+
+class LinksAudit(unittest.TestCase):
+    """The links audit's rules in decision 0015, each shown with a planted fault, on a tree of pages."""
+
+    def found(self, answers: dict[str, Any], page: str = QUOTED) -> tuple[dict[str, str], Any]:
+        readme = "See <https://example.com/a> and [b](https://example.com/b).\n"
+        root = tree({"README.md": readme, "docs/development/rules.md": page})
+        self.addCleanup(shutil.rmtree, root)
+        web = FakeWeb(answers)
+        ctx = audit.Context(REPO, FakeGitHub(), NOW, root=root, links=web.links())
+        found = {f.key: f.text for f in audit.links(ctx)}
+        self.web = web
+        return found, ctx
+
+    def test_links_that_resolve_and_quotations_in_their_sources_words_give_no_findings(self) -> None:
+        found, ctx = self.found({SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual(ctx.unchecked, [])
+
+    def test_a_404_and_a_410_are_findings(self) -> None:
+        for status in (404, 410):
+            with self.subTest(status):
+                a = "https://example.com/a"
+                found, _ = self.found({a: http_error(a, status), SOURCE: GUIDE})
+                self.assertEqual(list(found), [f"link:{a}"])
+                self.assertIn(f"answered {status}", found[f"link:{a}"])
+                self.assertIn("`README.md:1`", found[f"link:{a}"])
+
+    def test_a_permanent_redirect_is_a_finding_that_names_the_new_address(self) -> None:
+        b = "https://example.com/b"
+        for status in (301, 308):
+            with self.subTest(status):
+                found, _ = self.found({b: http_error(b, status, "/new-b"), SOURCE: GUIDE})
+                self.assertEqual(list(found), [f"link-moved:{b}"])
+                self.assertIn("`https://example.com/new-b`", found[f"link-moved:{b}"])
+
+    def test_a_temporary_redirect_is_followed_with_no_finding(self) -> None:
+        b = "https://example.com/b"
+        found, _ = self.found({b: http_error(b, 302, "/elsewhere"), SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertIn("https://example.com/elsewhere", [url for url, *_ in self.web.asked])
+
+    def test_a_name_that_does_not_resolve_a_bad_certificate_or_a_refusal_is_a_finding(self) -> None:
+        reasons = (socket.gaierror(-2, "unknown"), ssl.SSLCertVerificationError("bad"), ConnectionRefusedError())
+        for reason in reasons:
+            with self.subTest(type(reason).__name__):
+                found, _ = self.found({"https://example.com/a": urllib.error.URLError(reason), SOURCE: GUIDE})
+                self.assertEqual(list(found), ["link:https://example.com/a"])
+
+    def test_a_403_is_listed_as_unchecked_and_is_not_a_finding(self) -> None:
+        a = "https://example.com/a"
+        for status in (401, 403, 429):
+            with self.subTest(status):
+                found, ctx = self.found({a: http_error(a, status), SOURCE: GUIDE})
+                self.assertEqual(found, {})
+                self.assertEqual(ctx.unchecked, [f"{a}: answered {status}"])
+
+    def test_a_path_robots_txt_disallows_is_never_fetched_and_is_listed(self) -> None:
+        found, ctx = self.found({"https://example.com/robots.txt": "User-agent: *\nDisallow: /a\n", SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual(ctx.unchecked, ["https://example.com/a: its robots.txt disallows it"])
+        self.assertNotIn("https://example.com/a", [url for url, *_ in self.web.asked])
+
+    def test_robots_txt_out_of_reach_keeps_the_whole_site_unread(self) -> None:
+        found, ctx = self.found({"https://example.com/robots.txt": http_error("x", 503), SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual(len(ctx.unchecked), 2)
+        read = [url for url, *_ in self.web.asked if url.startswith("https://example.com/") and "robots" not in url]
+        self.assertEqual(read, [])
+
+    def test_a_missing_robots_txt_lets_the_site_be_read(self) -> None:
+        found, ctx = self.found({"https://example.com/robots.txt": http_error("x", 404), SOURCE: GUIDE})
+        self.assertEqual((found, ctx.unchecked), ({}, []))
+
+    def test_a_5xx_is_tried_three_times_thirty_seconds_apart_then_listed(self) -> None:
+        a = "https://example.com/a"
+        found, ctx = self.found({a: http_error(a, 503), SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual(ctx.unchecked[0], f"{a}: answered 503")
+        self.assertEqual([u for u, *_ in self.web.asked].count(a), 3)
+        self.assertEqual(self.web.slept.count(audit.LINK_RETRY_SECONDS), 2)
+
+    def test_a_timeout_that_clears_on_the_second_try_gives_no_finding(self) -> None:
+        answers = {"https://example.com/a": [urllib.error.URLError(TimeoutError()), "ok"], SOURCE: GUIDE}
+        self.assertEqual(self.found(answers)[0], {})
+
+    def test_requests_to_one_host_are_a_second_apart_and_name_the_audit(self) -> None:
+        self.found({SOURCE: GUIDE})
+        times = [t for url, t, _ in self.web.asked if url.startswith("https://example.com/")]
+        self.assertEqual(len(times), 3)  # robots.txt, a and b
+        self.assertTrue(all(b - a >= audit.LINK_GAP_SECONDS for a, b in itertools.pairwise(times)))
+        self.assertEqual({agent for *_, agent in self.web.asked}, {audit.USER_AGENT})
+        self.assertTrue(audit.USER_AGENT.startswith(audit.ROBOTS_NAME))
+
+    def test_a_quotation_missing_from_its_source_is_a_finding(self) -> None:
+        found, _ = self.found({SOURCE: GUIDE.replace("untrusted and validate", "untrusted, then check")})
+        self.assertEqual(len(found), 1)
+        ((k, text),) = found.items()
+        self.assertTrue(k.startswith("quote:docs/development/rules.md:https://example.org/guide:"))
+        self.assertIn("`validate them`", text)
+        self.assertIn("line 1", text)
+
+    def test_a_quotation_that_differs_only_in_markup_or_across_an_ellipsis_is_not_a_finding(self) -> None:
+        markdown = "Always *treat all external inputs* as [untrusted](https://x.example) ... and\n  validate them."
+        for source in (GUIDE, markdown, GUIDE.replace("external", "&#101;xternal")):
+            with self.subTest(source[:20]):
+                self.assertEqual(self.found({SOURCE: source})[0], {})
+
+    def test_a_redirect_that_only_adds_a_query_is_not_a_move(self) -> None:
+        b = "https://example.com/b"
+        found, _ = self.found({b: http_error(b, 301, "/b?view=7.6"), SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertTrue(audit.same_address("https://x.example/a", "https://x.example/a?view=1"))
+        self.assertFalse(audit.same_address("https://x.example/a?v=1", "https://x.example/a?v=2"))
+        self.assertFalse(audit.same_address("https://x.example/a", "http://x.example/a"))
+
+    def test_a_quotation_with_code_in_it_is_compared_with_the_code_in_its_words(self) -> None:
+        page = f'- "only use prompts if `stdin` is an interactive terminal" ([guide]({SOURCE})).\n'
+        source = "<p><strong>Only use prompts if <code>stdin</code> is an interactive terminal</strong>, 3 < 4.</p>"
+        self.assertEqual(self.found({SOURCE: source}, page)[0], {})
+        found, _ = self.found({SOURCE: source.replace("stdin", "stdout")}, page)
+        self.assertEqual(len(found), 1)
+
+    def test_tags_go_without_a_space_and_a_bare_angle_bracket_hides_no_text(self) -> None:
+        self.assertEqual(
+            audit.normalise("Changelogs are <em>for humans</em>, not machines."),
+            "changelogs are for humans, not machines.",
+        )
+        self.assertIn("keep this", audit.normalise("a < b, keep this, c > d"))
+
+    def test_a_charset_python_does_not_know_is_read_as_utf8(self) -> None:
+        self.assertEqual(audit.known_charset("binary"), "utf-8")
+        self.assertEqual(audit.known_charset("latin-1"), "iso8859-1")
+        web = FakeWeb({})
+        page = Page("User-agent: *\nDisallow: /a\n")
+        page.headers.replace_header("Content-Type", "text/plain; charset=binary")
+        web.answers["https://example.com/robots.txt"] = page
+        self.assertFalse(web.links().allowed("https://example.com/a"))
+
+    def test_a_redirect_to_an_address_that_is_not_valid_is_listed_not_a_crash(self) -> None:
+        b = "https://example.com/b"
+        found, ctx = self.found({b: http_error(b, 302, "https://[x"), SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual(ctx.unchecked, [f"{b}: redirected to an address that is not valid"])
+
+    def test_a_crawl_delay_longer_than_the_gap_is_kept(self) -> None:
+        self.found({"https://example.com/robots.txt": "User-agent: *\nCrawl-delay: 5\n", SOURCE: GUIDE})
+        times = [t for url, t, _ in self.web.asked if url.startswith("https://example.com/")]
+        self.assertTrue(all(b - a >= 5 for a, b in itertools.pairwise(times)))
+
+    def test_a_crawl_delay_over_the_most_the_audit_waits_is_listed(self) -> None:
+        found, ctx = self.found({"https://example.com/robots.txt": "User-agent: *\nCrawl-delay: 600\n", SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual(len(ctx.unchecked), 2)
+        self.assertNotIn("https://example.com/a", [url for url, *_ in self.web.asked])
+
+    def test_a_busy_name_server_is_tried_again_and_then_listed(self) -> None:
+        busy = urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN, "busy"))
+        found, ctx = self.found({"https://example.com/a": busy, SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual([u for u, *_ in self.web.asked].count("https://example.com/a"), 3)
+        self.assertIn("https://example.com/a: failed 3 times: gaierror", ctx.unchecked)
+
+    def test_a_site_that_failed_every_try_is_not_asked_again_for_its_other_links(self) -> None:
+        down = urllib.error.URLError(TimeoutError())
+        found, ctx = self.found({"https://example.com/a": down, "https://example.com/b": down, SOURCE: GUIDE})
+        self.assertEqual(found, {})
+        self.assertEqual([u for u, *_ in self.web.asked].count("https://example.com/b"), 0)
+        self.assertIn("https://example.com/b: its site failed every try on an earlier link", ctx.unchecked)
+
+    def test_a_quotation_whose_source_gave_no_page_is_listed(self) -> None:
+        found, ctx = self.found({SOURCE: http_error(SOURCE, 403)})
+        self.assertEqual(found, {})
+        self.assertIn("the quotation on docs/development/rules.md:1", " ".join(ctx.unchecked))
+
+    def test_short_quotations_code_and_quotations_with_no_link_after_are_not_read(self) -> None:
+        page = (
+            '"too short" ([a](https://example.org/x)). `"in code, not read"` [b](https://example.org/y)\n'
+            '[c](https://example.org/z) "no link after this one"\n'
+            '```\n"fenced, never read" <https://example.org/f>\n```\n'
+        )
+        root = tree({"docs/development/p.md": page})
+        self.addCleanup(shutil.rmtree, root)
+        self.assertEqual(audit.quotations_in(root / "docs/development/p.md", root), [])
+        self.assertEqual(
+            [u for _, u in audit.links_in(root / "docs/development/p.md")],
+            ["https://example.org/x", "https://example.org/y", "https://example.org/z"],
+        )
+
+    def test_the_links_audit_reads_the_written_pages_without_the_decisions(self) -> None:
+        from tests.test_documentation import written_pages
+
+        decisions = files.ROOT / "docs" / "development" / "decisions"
+        self.assertEqual(audit.pages(), [p for p in written_pages() if decisions not in p.parents])
+        self.assertFalse([p for p in audit.quoted_pages() if "docs/development" not in p.as_posix()])
+
+    def test_an_address_from_a_redirect_cannot_forge_a_finding(self) -> None:
+        b = "https://example.com/b"
+        moved = http_error(b, 301, "https://x.example/`@owner [y](https://evil.example) - [ ] forged")
+        found, _ = self.found({b: moved, SOURCE: GUIDE})
+        gh = FakeGitHub()
+        audit.report(context(gh), audit.AUDITS["links"], [audit.Finding(k, t) for k, t in found.items()])
+        line = next(ln for ln in gh.issues[0]["body"].splitlines() if "link-moved" in ln)
+        for forged in ("@owner", "evil.example", "forged"):
+            self.assertNotIn(forged, without_code(line))
+
+
+PYPROJECT = """[tool.ruff.lint.mccabe]
+max-complexity = 14
+
+[tool.ruff.lint.pylint]
+max-branches = 13
+max-returns = 10
+max-args = 10
+max-statements = 53
+
+[tool.coverage.report]
+fail_under = 86
+"""
+
+
+class FakeTools:
+    """Ruff and coverage, answered by rule: each limit's worst function, and a coverage total."""
+
+    def __init__(self, root: Path, worst: dict[str, int], total: str = "87", tests: int = 0) -> None:
+        self.root, self.worst, self.total, self.tests = root, worst, total, tests
+        self.ran: list[list[str]] = []
+
+    def __call__(self, argv: list[str]) -> tuple[int, str]:
+        self.ran.append(argv)
+        if argv[0] == "coverage":
+            if argv[1] == "run":
+                return self.tests, ""
+            return (0 if "--fail-under=0" in argv else 2), f"{self.total}\n"
+        option, value = re.fullmatch(r"lint\.\w+\.([\w-]+) = (\d+)", argv[argv.index("--config") + 1]).groups()  # type: ignore[union-attr]
+        over = [
+            {"message": f"Too many ({count} > {value})", "filename": "src/m.py", "location": {"row": row}}
+            for row, count in ((1, self.worst[option]), (2, self.worst[option] - 1))
+            if count > int(value)
+        ]
+        return (1 if over else 0), json.dumps(over)
+
+
+AT_LIMIT = {"max-complexity": 14, "max-branches": 13, "max-returns": 10, "max-args": 10, "max-statements": 53}
+
+
+class RatchetsAudit(unittest.TestCase):
+    """The ratchets audit's rules in decision 0015, each shown with a planted fault."""
+
+    def setUp(self) -> None:
+        self.root = tree({"pyproject.toml": PYPROJECT, "src/m.py": "def worst():\n\ndef next_one():\n"})
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def found(self, tools: FakeTools) -> dict[str, str]:
+        ctx = audit.Context(REPO, FakeGitHub(), NOW, root=self.root, output=tools)
+        return {f.key: f.text for f in audit.ratchets(ctx)}
+
+    def test_limits_at_the_worst_function_and_a_floor_one_under_the_total_give_no_findings(self) -> None:
+        self.assertEqual(self.found(FakeTools(self.root, AT_LIMIT)), {})
+
+    def test_a_ruff_that_passes_one_below_a_limit_is_a_finding_naming_the_value_and_function(self) -> None:
+        found = self.found(FakeTools(self.root, {**AT_LIMIT, "max-branches": 11}))
+        self.assertEqual(list(found), ["ruff:max-branches:11"])
+        self.assertIn("Lower it to 11", found["ruff:max-branches:11"])
+        self.assertIn("`m.worst`", found["ruff:max-branches:11"])
+
+    def test_a_limit_one_above_the_worst_function_is_a_finding(self) -> None:
+        found = self.found(FakeTools(self.root, {**AT_LIMIT, "max-statements": 52}))
+        self.assertEqual(list(found), ["ruff:max-statements:52"])
+
+    def test_a_ruff_that_is_missing_or_names_nothing_could_not_run(self) -> None:
+        for answer in ((1, ""), (1, "[]")):
+            with self.subTest(answer), self.assertRaises(audit.AuditError):
+                audit.ratchets(audit.Context(REPO, FakeGitHub(), NOW, root=self.root, output=lambda _argv, a=answer: a))
+
+    def test_a_tool_that_runs_too_long_could_not_run(self) -> None:
+        with (
+            mock.patch.object(audit.subprocess, "run", side_effect=audit.subprocess.TimeoutExpired("x", 1)),
+            self.assertRaises(audit.AuditError),
+        ):
+            audit.tool_output(["coverage", "run", "-m", "unittest"])
+
+    def test_coverage_two_points_over_the_floor_is_a_finding_and_one_point_is_not(self) -> None:
+        found = self.found(FakeTools(self.root, AT_LIMIT, total="88"))
+        self.assertEqual(list(found), ["coverage:88"])
+        self.assertIn("to 87", found["coverage:88"])
+        self.assertEqual(self.found(FakeTools(self.root, AT_LIMIT, total="87")), {})
+
+    def test_tests_that_fail_under_coverage_or_a_ruff_that_stops_could_not_run(self) -> None:
+        with self.assertRaises(audit.AuditError):
+            self.found(FakeTools(self.root, AT_LIMIT, tests=1))
+        with self.assertRaises(audit.AuditError):
+            audit.ratchets(audit.Context(REPO, FakeGitHub(), NOW, root=self.root, output=lambda _argv: (2, "")))
+
+    def test_the_tools_run_without_the_jobs_token(self) -> None:
+        with (
+            mock.patch.dict("os.environ", {"GITHUB_TOKEN": "secret", "GH_TOKEN": "secret"}),
+            mock.patch.object(audit.subprocess, "run") as run_,
+        ):
+            run_.return_value.returncode, run_.return_value.stdout = 0, "88"
+            self.assertEqual(audit.tool_output(["coverage", "report"]), (0, "88"))
+        env = run_.call_args.kwargs["env"]
+        self.assertNotIn("GITHUB_TOKEN", env)
+        self.assertNotIn("GH_TOKEN", env)
+
+    def test_every_limit_the_audit_reads_is_set_in_pyproject(self) -> None:
+        limits = tomllib.loads((files.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+        for option, (table, _) in audit.LIMITS.items():
+            with self.subTest(option):
+                self.assertIn(option, limits[table])
+
+
+def review(gh: FakeGitHub, day: datetime) -> list[str]:
+    result: list[str] = audit.open_review(audit.Context(REPO, gh, day))
+    return result
+
+
+class QuarterlyReview(unittest.TestCase):
+    """The quarterly review issue in decision 0015, section 7: one per quarter, never edited by the job."""
+
+    def test_the_title_names_the_quarter_for_a_day_in_each(self) -> None:
+        for month, expected in (
+            (1, "2027 Q1"),
+            (3, "2027 Q1"),
+            (4, "2027 Q2"),
+            (7, "2027 Q3"),
+            (10, "2027 Q4"),
+            (12, "2027 Q4"),
+        ):
+            with self.subTest(month):
+                self.assertEqual(audit.quarter(datetime(2027, month, 3, tzinfo=UTC)), expected)
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, 7, 53, tzinfo=UTC))
+        self.assertEqual(gh.issues[0]["title"], "Quarterly review, 2027 Q1")
+        self.assertEqual((gh.issues[0]["labels"], gh.issues[0]["assignees"]), (["audit"], ["owner"]))
+
+    def test_the_first_review_names_no_last_date(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        body = gh.issues[0]["body"]
+        self.assertIn("The last review was opened on none.", body)
+        self.assertNotIn("{last_review}", body)
+        self.assertTrue(body.startswith(audit.marker("quarterly")))
+        self.assertEqual(len(re.findall(r"(?m)^\d+\. \[ \] ", body)), 12)
+
+    def test_a_later_review_names_the_day_the_last_one_opened_and_links_it_while_open(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        gh.issues[0]["created_at"] = "2027-01-03T07:53:10Z"
+        review(gh, datetime(2027, 4, 3, tzinfo=UTC))
+        body = gh.issues[1]["body"]
+        self.assertIn("The last review was opened on 2027-01-03.", body)
+        self.assertIn("The previous review, #1, is still open.", body)
+        gh.issues[1]["state"] = "closed"
+        review(gh, datetime(2027, 7, 3, tzinfo=UTC))
+        self.assertNotIn("is still open", gh.issues[2]["body"])
+
+    def test_no_second_issue_in_the_same_quarter_open_or_closed(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        for state in ("open", "closed"):
+            with self.subTest(state):
+                gh.issues[0]["state"] = state
+                gh.issues[0]["title"] = "Renamed by the owner"
+                self.assertIn("nothing to do", review(gh, datetime(2027, 2, 20, tzinfo=UTC))[0])
+                self.assertEqual(len(gh.issues), 1)
+
+    def test_the_job_never_edits_or_closes_a_review(self) -> None:
+        gh = FakeGitHub()
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        review(gh, datetime(2027, 1, 4, tzinfo=UTC))
+        review(gh, datetime(2027, 4, 3, tzinfo=UTC))
+        self.assertEqual([c[0] for c in gh.writes()], ["POST", "POST"])
+
+    def test_another_audits_issue_or_someone_elses_is_not_a_review(self) -> None:
+        gh = FakeGitHub()
+        gh.issue(1, audit.marker("quarterly") + "\n<!-- quarter: 2027 Q1 -->\n", login="mallory")
+        gh.issue(2, audit.marker("links") + "\n<!-- quarter: 2027 Q1 -->\n")
+        review(gh, datetime(2027, 1, 3, tzinfo=UTC))
+        self.assertEqual(len(gh.issues), 3)
+        self.assertIn("opened on none", gh.issues[2]["body"])
+
+    def test_by_hand_without_issue_it_says_what_it_would_open_and_writes_nothing(self) -> None:
+        gh, out = FakeGitHub(), io.StringIO()
+        code = audit.run(audit.parse(["quarterly"]), gh, REPO, NOW, lambda line: print(line, file=out))
+        self.assertEqual((code, gh.writes()), (0, []))
+        self.assertIn("Would POST", out.getvalue())
+        self.assertIn("Would open: Quarterly review, 2026 Q4.", out.getvalue())
+        self.assertNotIn("Opened", out.getvalue())
+
+    def test_the_checklist_is_the_one_in_the_note(self) -> None:
+        body = audit.REVIEW_BODY.read_text(encoding="utf-8")
+        self.assertIn("{last_review}", body)
+        for words in (
+            "golden cases",
+            "--admin",
+            "dnf info ruff",
+            "scripts/sandboxed.sh",
+            "threat model",
+            "Enforced by",
+            "AGENTS.md",
+            "Proposed",
+            "audit issue",
+            "Scorecard",
+            "community profile",
+            "60-day rule",
+        ):
+            with self.subTest(words):
+                self.assertIn(words, body)
 
 
 WORKFLOW = (files.ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")

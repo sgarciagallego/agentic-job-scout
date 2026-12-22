@@ -32,19 +32,26 @@ the issue handling and the command line stay as they are.
 from __future__ import annotations
 
 import argparse
+import codecs
+import html
 import http.client
 import itertools
 import json
 import os
 import re
+import socket
+import ssl
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+import urllib.robotparser
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -149,6 +156,45 @@ STALE_IMAGE = (
     "release a patch with `Release-As: <next patch>` in a pull request's body. Otherwise run `publish image` "
     "by hand with the latest release's tag, such as `v4.1.0`, which updates the packages the Dockerfile installs."
 )
+
+# The links audit's rules (section 3 of the note).
+LINK_HOSTS_AT_ONCE = 8
+LINK_GAP_SECONDS = 1.0  # between two requests to one host
+LINK_RETRY_SECONDS = 30
+LINK_BYTES = 5 * 1024 * 1024  # the most of one page read, to compare quotations with
+ROBOTS_BYTES = 512 * 1024  # RFC 9309 asks a crawler to parse at least 500 KiB
+REDIRECTS = 5
+MAX_CRAWL_DELAY = 30  # seconds; a site that asks for more is listed, so the job ends in its time
+ROBOTS_NAME = "rolecrawl-audit"  # the product token robots.txt rules name, the start of USER_AGENT
+BROKEN = (404, 410)
+MOVED = (301, 308)
+QUOTE_MIN = 12
+QUOTATION = re.compile(rf'"([^"\n]{{{QUOTE_MIN},}}?)"|\u201c([^\u201d\n]{{{QUOTE_MIN},}}?)\u201d')
+ELLIPSIS = re.compile(r"\.\.\.|\u2026")
+# A Markdown link's target, a reference definition's, or an autolink, to an outside address.
+LINK = re.compile(
+    r"\]\(<?(https?://[^\s)>]+(?:\([^\s)]*\)[^\s)>]*)*)|^\[[^\]]+\]:\s*<?(https?://\S+?)>?$|<(https?://[^\s>]+)>", re.M
+)
+
+# The ratchets audit's rules (section 3 of the note): each limit in pyproject.toml, by its table and rule.
+LIMITS = {
+    "max-complexity": ("mccabe", "C901"),
+    "max-branches": ("pylint", "PLR0912"),
+    "max-returns": ("pylint", "PLR0911"),
+    "max-args": ("pylint", "PLR0913"),
+    "max-statements": ("pylint", "PLR0915"),
+}
+RUFF_COUNT = re.compile(r"\((\d+) > \d+\)")
+COVERAGE_OVER = 2  # points over the floor that make a finding
+COVERAGE_MARGIN = 1  # the floor is set this far under the total, for small differences between Pythons
+TESTS_SECONDS = 900
+SECRETS = ("GITHUB_TOKEN", "GH_TOKEN")  # kept from Ruff and the tests, which need neither
+
+# The quarterly review (section 7 of the note).
+REVIEW_BODY = ROOT / ".github" / "audit" / "quarterly-review.md"
+LAST_REVIEW = "{last_review}"  # where the body names the day the previous review was opened
+QUARTER_LINE = re.compile(r"^<!-- quarter: (\d{4} Q[1-4]) -->\r?$", re.MULTILINE)
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 # The settings only an admin can read, checked with --admin. The rest are read on every run above.
 ADMIN_SETTINGS = (
@@ -349,6 +395,9 @@ class Context:
     skipped: list[str] = field(default_factory=list)  # checks that needed a token or a tool this run lacks
     env: dict[str, str] = field(default_factory=lambda: dict(os.environ))
     command: Callable[[list[str]], int | None] = field(default_factory=lambda: run_tool)  # defined below
+    links: Any = None  # the links audit's fetcher; tests give one with a fake opener
+    output: Callable[[list[str]], tuple[int, str]] = field(default_factory=lambda: tool_output)  # defined below
+    unchecked: list[str] = field(default_factory=list)  # what could not be checked: listed, not a finding
 
     @property
     def owner(self) -> str:
@@ -364,18 +413,25 @@ class Audit:
     check: Callable[[Context], list[Finding]]
     admin_option: bool = False
     image_refs_option: bool = False
+    review: bool = False  # opens a review issue each quarter, not a rolling issue of findings
 
 
 AUDITS: dict[str, Audit] = {}
 
 
 def audit(
-    name: str, title: str, cron: str, about: str, admin_option: bool = False, image_refs_option: bool = False
+    name: str,
+    title: str,
+    cron: str,
+    about: str,
+    admin_option: bool = False,
+    image_refs_option: bool = False,
+    review: bool = False,
 ) -> Callable[[Callable[[Context], list[Finding]]], Callable[[Context], list[Finding]]]:
     """Register an audit: its subcommand, issue title and schedule."""
 
     def register(check: Callable[[Context], list[Finding]]) -> Callable[[Context], list[Finding]]:
-        AUDITS[name] = Audit(name, title, cron, about, check, admin_option, image_refs_option)
+        AUDITS[name] = Audit(name, title, cron, about, check, admin_option, image_refs_option, review)
         return check
 
     return register
@@ -986,6 +1042,505 @@ def dependencies(ctx: Context) -> list[Finding]:
     return found + missing + check_vulnerabilities(ctx, refs) + check_provenance(ctx)
 
 
+# The links audit
+
+
+def pages(root: Path = ROOT) -> list[Path]:
+    """The written pages whose links are checked: those of written_pages() in tests/test_documentation.py,
+    without the decisions. An accepted note is a record kept as it was accepted; a test keeps the two lists equal.
+    """
+    found = [p for p in root.glob("*.md") if p.name not in ("CHANGELOG.md", "CODE_OF_CONDUCT.md")]
+    found += [
+        *(root / "docs").rglob("*.md"),
+        *(root / ".agents").rglob("*.md"),
+        *(root / ".claude" / "agents").glob("*.md"),
+    ]
+    found += [*(root / ".github").rglob("*.md"), *(root / ".github" / "ISSUE_TEMPLATE").glob("*.yml")]
+    decisions = root / "docs" / "development" / "decisions"
+    return sorted(p for p in found if decisions not in p.parents)
+
+
+def quoted_pages(root: Path = ROOT) -> list[Path]:
+    """The pages whose quotations are checked: the development pages and the checklists, without the decisions."""
+    return [p for p in pages(root) if (root / "docs" / "development") in p.parents]
+
+
+def outside_code(text: str) -> list[tuple[str, str]]:
+    """Each line of a page, and the same line with fenced blocks and code spans blanked to spaces.
+
+    The blanked line keeps every position, so a quotation found on it can be read from the line itself,
+    with any code span inside it, while a quotation or a link inside code is never found."""
+    lines, fence = [], ""
+    for line in text.splitlines():
+        opening = re.match(r"\s*(```|~~~)", line)
+        if fence:
+            fence = "" if opening and opening[1] == fence else fence
+            lines.append(("", ""))
+        elif opening:
+            fence = opening[1]
+            lines.append(("", ""))
+        else:
+            lines.append((line, re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", lambda m: " " * len(m[0]), line)))
+    return lines
+
+
+def links_in(path: Path) -> list[tuple[int, str]]:
+    """Each outside address a page links to, with its line, without its fragment."""
+    found = []
+    for number, (_, line) in enumerate(outside_code(path.read_text(encoding="utf-8")), 1):
+        for match in LINK.finditer(line):
+            url = next(group for group in match.groups() if group)
+            found.append((number, url.split("#", 1)[0]))
+    return found
+
+
+@dataclass(frozen=True)
+class Quotation:
+    page: str
+    line: int
+    words: str  # as the page quotes it
+    source: str  # the first outside link after it on the same line
+
+
+def quotations_in(path: Path, root: Path = ROOT) -> list[Quotation]:
+    """Each quotation of QUOTE_MIN characters or more that has an outside link after it on its line."""
+    found = []
+    for number, (raw, line) in enumerate(outside_code(path.read_text(encoding="utf-8")), 1):
+        for match in QUOTATION.finditer(line):
+            after = LINK.search(line, match.end())
+            if after:
+                url = next(group for group in after.groups() if group).split("#", 1)[0]
+                words = raw[match.start() + 1 : match.end() - 1]
+                found.append(Quotation(path.relative_to(root).as_posix(), number, words, url))
+    return found
+
+
+def normalise(text: str) -> str:
+    """Text as a quotation is compared: no tags, emphasis, link targets or MyST roles; straight quotes;
+    whitespace collapsed; case folded."""
+    text = re.sub(r"<[A-Za-z/!?][^<>]*>", "", text)  # a tag, not a bare < in prose
+    text = html.unescape(text)
+    text = re.sub(r"\]\([^)]*\)", "]", text)
+    text = re.sub(r"\{[\w:.-]+\}`", "`", text)
+    text = re.sub(r"[*_`\[\]\\]", "", text)
+    text = re.sub(r"[\u2018\u2019]", "'", re.sub(r"[\u201c\u201d]", '"', text))
+    return re.sub(r"\s+", " ", text).strip().casefold()
+
+
+@dataclass
+class Fetched:
+    """What one address gave: a page, a finding, or a reason it could not be checked."""
+
+    broken: str = ""  # why the link is broken: a finding
+    unchecked: str = ""  # why it could not be checked: listed, not a finding
+    moved_to: str = ""  # where a permanent redirect at the first hop leads
+    text: str | None = None
+
+
+def location(error: urllib.error.HTTPError, url: str) -> str:
+    return urllib.parse.urljoin(url, error.headers.get("Location", "")) if error.headers else ""
+
+
+class Links:
+    """Fetches outside pages politely: robots.txt, one request at a time to each host with a gap, a
+    plain user agent, a timeout and a cap on size, through rolecrawl's guarded openers, which connect
+    only to public addresses and take no proxy from the environment. It never sends a token."""
+
+    def __init__(
+        self,
+        opener: Opener | None = None,
+        robots_opener: Opener | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if opener is None or robots_opener is None:
+            sys.path.insert(0, str(ROOT / "src"))
+            # The project's own guarded openers (fetching checklist): public addresses only, no proxy.
+            from rolecrawl.common import NO_REDIRECT_OPENER, OPENER, never_read
+
+            opener = opener or (lambda r, t: NO_REDIRECT_OPENER.open(r, timeout=t))
+            robots_opener = robots_opener or (lambda r, t: OPENER.open(r, timeout=t))
+            self.never_read: Callable[[str], bool] = never_read
+        else:
+            self.never_read = lambda _url: False
+        self._open, self._open_robots, self._sleep, self._clock = opener, robots_opener, sleep, clock
+        self._lock = threading.Lock()
+        self._hosts: dict[str, threading.Lock] = {}
+        self._last: dict[str, float] = {}
+        self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+        self._gap: dict[str, float] = {}  # a host's Crawl-delay, when longer than LINK_GAP_SECONDS
+        self._down: set[str] = set()  # hosts that failed every try: their other links are not fetched
+
+    def _turn(self, host: str, request: urllib.request.Request, opener: Opener, size: int) -> tuple[int, bytes, str]:
+        """One request, after the host's gap, while no other request to that host is open."""
+        with self._lock:
+            host_lock = self._hosts.setdefault(host, threading.Lock())
+        with host_lock:
+            gap = self._gap.get(host, LINK_GAP_SECONDS)
+            wait = self._last.get(host, -gap) + gap - self._clock()
+            if wait > 0:
+                self._sleep(wait)
+            try:
+                with opener(request, TIMEOUT_SECONDS) as answer:
+                    charset = answer.headers.get_content_charset() if answer.headers else None
+                    return answer.status, answer.read(size + 1), known_charset(charset)
+            finally:
+                self._last[host] = self._clock()
+
+    def allowed(self, url: str) -> bool | None:
+        """Whether robots.txt lets the audit read the address; None when robots.txt was out of reach."""
+        parts = urllib.parse.urlsplit(url)
+        host = parts.netloc.lower()
+        if host not in self._robots:
+            robots = f"{parts.scheme}://{parts.netloc}/robots.txt"
+            parser: urllib.robotparser.RobotFileParser | None = urllib.robotparser.RobotFileParser()
+            try:
+                _, body, charset = self._turn(host, self.request(robots), self._open_robots, ROBOTS_BYTES)
+                parser.parse(body[:ROBOTS_BYTES].decode(charset, errors="replace").splitlines())  # type: ignore[union-attr]
+            except urllib.error.HTTPError as e:
+                if e.code >= 500:  # RFC 9309 2.3.1.4: unreachable, so assume complete disallow
+                    parser = None
+                else:  # 2.3.1.3: unavailable, so anything may be read
+                    parser.parse([])  # type: ignore[union-attr]
+            except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
+                parser = None
+            delay = parser.crawl_delay(ROBOTS_NAME) if parser else None
+            if delay and float(delay) > LINK_GAP_SECONDS:
+                self._gap[host] = float(delay)
+            self._robots[host] = parser
+        found = self._robots[host]
+        return None if found is None else found.can_fetch(ROBOTS_NAME, url)
+
+    @staticmethod
+    def request(url: str) -> urllib.request.Request:
+        return urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 - http or https only
+
+    def fetch(self, url: str, want_text: bool = False) -> Fetched:
+        """What one address gives, following temporary redirects and noting a permanent one."""
+        result = Fetched()
+        for hop in range(REDIRECTS + 1):
+            try:
+                outcome = self._one(url, want_text)
+            except ValueError:  # a redirect to an address that cannot be read, such as https://[x
+                return Fetched(unchecked="redirected to an address that is not valid", moved_to=result.moved_to)
+            if isinstance(outcome, Fetched):
+                outcome.moved_to = result.moved_to
+                return outcome
+            code_, new = outcome
+            if hop == 0 and code_ in MOVED and not same_address(url, new):
+                result.moved_to = new
+            url = new
+        result.unchecked = f"more than {REDIRECTS} redirects"
+        return result
+
+    def _refused(self, url: str) -> Fetched | None:
+        """Why the audit may not read the address, or None when it may."""
+        if not re.match(r"https?://", url) or self.never_read(url):
+            return Fetched(unchecked="a site rolecrawl never reads, or not http or https")
+        if urllib.parse.urlsplit(url).netloc.lower() in self._down:
+            return Fetched(unchecked="its site failed every try on an earlier link")
+        allowed = self.allowed(url)
+        if allowed is None:
+            return Fetched(unchecked="its robots.txt was out of reach")
+        if self._gap.get(urllib.parse.urlsplit(url).netloc.lower(), 0) > MAX_CRAWL_DELAY:
+            return Fetched(unchecked=f"its robots.txt asks for more than {MAX_CRAWL_DELAY} seconds between requests")
+        return None if allowed else Fetched(unchecked="its robots.txt disallows it")
+
+    def _one(self, url: str, want_text: bool) -> Fetched | tuple[int, str]:
+        """One address after robots.txt and the tries: a result, or a redirect's status and target."""
+        refused = self._refused(url)
+        if refused:
+            return refused
+        host = urllib.parse.urlsplit(url).netloc.lower()
+        for attempt in range(1, TRIES + 1):
+            try:
+                _, body, charset = self._turn(host, self.request(url), self._open, LINK_BYTES)
+            except urllib.error.HTTPError as e:
+                if 300 <= e.code < 400 and location(e, url):
+                    return e.code, location(e, url)
+                if e.code in BROKEN:
+                    return Fetched(broken=f"answered {e.code}")
+                if e.code < 500:
+                    return Fetched(unchecked=f"answered {e.code}")
+                if attempt == TRIES:
+                    self._down.add(host)
+                    return Fetched(unchecked=f"answered {e.code}")
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+                failed = connection_failure(e, attempt)
+                if failed and failed.unchecked:
+                    self._down.add(host)
+                if failed:
+                    return failed
+            else:
+                if not want_text:
+                    return Fetched()
+                if len(body) > LINK_BYTES:
+                    return Fetched(unchecked=f"is over {LINK_BYTES} bytes, so its quotations were not compared")
+                return Fetched(text=body.decode(charset, errors="replace"))
+            self._sleep(LINK_RETRY_SECONDS)
+        return Fetched(unchecked="failed")  # never reached: the last try returns
+
+
+def same_address(url: str, new: str) -> bool:
+    """Whether a redirect leads to the same page: the same address, or one with only a query added,
+    as Microsoft's documentation adds `?view=` for the current version. A link to it would move again."""
+    before, after = urllib.parse.urlsplit(url), urllib.parse.urlsplit(new)
+    same = (before.scheme, before.netloc, before.path) == (after.scheme, after.netloc, after.path)
+    return same and (before.query == after.query or not before.query)
+
+
+def connection_failure(error: Exception, attempt: int) -> Fetched | None:
+    """What a failure to connect means, or None to try again.
+
+    A name that does not resolve, a certificate that fails and a refused connection are findings. Anything
+    else, such as a timeout, a reset or a name server that is busy (EAI_AGAIN), is tried again, then listed."""
+    reason = getattr(error, "reason", error)
+    if isinstance(reason, socket.gaierror) and reason.errno != socket.EAI_AGAIN:
+        return Fetched(broken="has a name that does not resolve")
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return Fetched(broken="has a certificate that failed to verify")
+    if isinstance(reason, ConnectionRefusedError):
+        return Fetched(broken="refused the connection")
+    return Fetched(unchecked=f"failed {TRIES} times: {type(reason).__name__}") if attempt == TRIES else None
+
+
+def known_charset(name: str | None) -> str:
+    """A charset a page names, if Python knows it, else UTF-8: a site can name anything."""
+    try:
+        return codecs.lookup(name).name if name else "utf-8"
+    except LookupError:
+        return "utf-8"
+
+
+def check_links(ctx: Context) -> list[Finding]:
+    """Every outside link resolves, and every quotation is in its source's words."""
+    where: dict[str, list[str]] = {}
+    for path in pages(ctx.root):
+        for number, url in links_in(path):
+            where.setdefault(url, []).append(f"{path.relative_to(ctx.root)}:{number}")
+    quotes = [q for path in quoted_pages(ctx.root) for q in quotations_in(path, ctx.root)]
+    sources = {q.source for q in quotes}
+    by_host: dict[str, list[str]] = {}
+    for url in sorted(where.keys() | sources):
+        by_host.setdefault(urllib.parse.urlsplit(url).netloc.lower(), []).append(url)
+    web = ctx.links or Links()
+    results: dict[str, Fetched] = {}
+
+    def host_links(urls: list[str]) -> None:
+        for url in urls:
+            results[url] = web.fetch(url, want_text=url in sources)
+
+    with ThreadPoolExecutor(max_workers=LINK_HOSTS_AT_ONCE) as pool:
+        list(pool.map(host_links, by_host.values()))
+    return link_findings(ctx, where, results) + quote_findings(ctx, quotes, results)
+
+
+def link_findings(ctx: Context, where: dict[str, list[str]], results: dict[str, Fetched]) -> list[Finding]:
+    found = []
+    for url in sorted(where):
+        result, seen = results[url], code(", ".join(where[url][:3]) + (" and more" if len(where[url]) > 3 else ""))
+        if result.broken:
+            found.append(Finding(key("link", url), f"{code(url)} {result.broken}, in {seen}. Fix or replace the link."))
+        if result.moved_to:
+            found.append(
+                Finding(
+                    key("link-moved", url),
+                    f"{code(url)} has moved for good to {code(result.moved_to)}, in {seen}. Link the new address.",
+                )
+            )
+        if result.unchecked:
+            ctx.unchecked.append(f"{url}: {result.unchecked}")
+    return found
+
+
+def quote_findings(ctx: Context, quotes: list[Quotation], results: dict[str, Fetched]) -> list[Finding]:
+    found = []
+    for q in quotes:
+        text = results[q.source].text
+        if text is None:
+            ctx.unchecked.append(f"the quotation on {q.page}:{q.line}: {q.source} gave no page to compare")
+            continue
+        source = normalise(text)
+        for part in (normalise(p) for p in ELLIPSIS.split(q.words)):
+            if part and part not in source:
+                found.append(
+                    Finding(
+                        key("quote", q.page, q.source, part[:60]),
+                        f"In {code(q.page)}, line {q.line}, the quotation {code(part)} is not in {code(q.source)}. "
+                        "Fix the quotation to the source's words, or report a source that no longer says it.",
+                    )
+                )
+    return found
+
+
+@audit(
+    "links",
+    "Audit: links and sources",
+    "41 7 2 * *",
+    "Every outside link in the written pages, and every quotation in the development pages against its source.",
+)
+def links(ctx: Context) -> list[Finding]:
+    return check_links(ctx)
+
+
+# The ratchets audit
+
+
+def tool_output(argv: list[str]) -> tuple[int, str]:
+    """A Python tool's exit code and what it printed, run from the clone without the job's token."""
+    env = {k: v for k, v in os.environ.items() if k not in SECRETS}
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", *argv],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TESTS_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise AuditError(f"{argv[0]} ran over {TESTS_SECONDS} seconds") from e
+    return done.returncode, done.stdout
+
+
+def ruff_worst(ctx: Context, option: str, value: int) -> list[tuple[int, str]]:
+    """Each function over `value` for one limit, by Ruff, with how far over it is: (count, module.function)."""
+    table, rule = LIMITS[option]
+    argv = ["ruff", "check", "--no-cache", "--output-format", "json", "--select", rule]
+    code_, out = ctx.output([*argv, "--config", f"lint.{table}.{option} = {value}", "."])
+    if code_ not in (0, 1):
+        raise AuditError(f"Ruff stopped with {code_} for {option}")
+    worst = []
+    for item in json.loads(out or "[]"):
+        count = RUFF_COUNT.search(str(item.get("message")))
+        if count:
+            worst.append(
+                (int(count[1]), function_at(ctx.root, str(item.get("filename")), int(item["location"]["row"])))
+            )
+    if code_ == 1 and not worst:  # a missing Ruff exits 1 too, and names no function
+        raise AuditError(f"Ruff exited 1 for {option} and named no function")
+    return worst
+
+
+def function_at(root: Path, filename: str, row: int) -> str:
+    """module.function for the definition on a line Ruff names, by its path from the clone or in full."""
+    path = root / filename
+    lines = path.read_text(encoding="utf-8").splitlines()
+    name = re.search(r"def (\w+)", lines[row - 1] if 0 < row <= len(lines) else "")
+    return f"{path.stem}.{name[1] if name else '?'}"
+
+
+def check_limits(ctx: Context) -> list[Finding]:
+    """Each Ruff limit is the worst function's value: one lower fails."""
+    limits = tomllib.loads((ctx.root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+    found = []
+    for option, (table, _) in LIMITS.items():
+        limit = int(limits[table][option])
+        if ruff_worst(ctx, option, limit - 1):
+            continue
+        worst = ruff_worst(ctx, option, 0)
+        if not worst:
+            raise AuditError(f"Ruff found no function to measure {option} on")
+        lowest = max(count for count, _ in worst)
+        names = ", ".join(sorted({name for count, name in worst if count == lowest}))
+        found.append(
+            Finding(
+                key("ruff", option, lowest),
+                f"`{option}` is {limit}, but the worst function, {code(names)}, is at {lowest}. "
+                f"Lower it to {lowest} in pyproject.toml, and name that function in the comment above it.",
+            )
+        )
+    return found
+
+
+def check_coverage(ctx: Context) -> list[Finding]:
+    """The coverage floor is within COVERAGE_OVER points of the total."""
+    floor = tomllib.loads((ctx.root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["coverage"]["report"]
+    code_, _ = ctx.output(["coverage", "run", "-m", "unittest"])
+    if code_ != 0:
+        raise AuditError("the tests failed under coverage, so the total means nothing")
+    code_, out = ctx.output(["coverage", "report", "--format=total", "--fail-under=0"])  # the total, whatever it is
+    total = re.fullmatch(r"\s*(\d+)(?:\.\d+)?\s*", out)
+    if code_ != 0 or not total:
+        raise AuditError("coverage report gave no total")
+    if int(total[1]) - int(floor["fail_under"]) < COVERAGE_OVER:
+        return []
+    return [
+        Finding(
+            key("coverage", total[1]),
+            f"Coverage is {int(total[1])}%, over the floor of {int(floor['fail_under'])}%. "
+            f"Raise `fail_under` in pyproject.toml to {int(total[1]) - COVERAGE_MARGIN}.",
+        )
+    ]
+
+
+@audit(
+    "ratchets",
+    "Audit: ratchets",
+    "47 7 2 * *",
+    "Ruff's complexity limits that can come down, and a coverage floor that can go up.",
+)
+def ratchets(ctx: Context) -> list[Finding]:
+    return check_limits(ctx) + check_coverage(ctx)
+
+
+# The quarterly review
+
+
+def quarter(now: datetime) -> str:
+    """The quarter a day is in, as the review's title names it: 2027 Q1."""
+    return f"{now.year} Q{(now.month - 1) // 3 + 1}"
+
+
+def open_review(ctx: Context) -> list[str]:
+    """Open this quarter's review issue, unless one exists, open or closed. It never edits or closes one."""
+    path = f"/repos/{ctx.repo}/issues"
+    reviews = [i for i in ctx.gh.get_all(path, labels=LABEL["name"], state="all") if ours(i, "quarterly", ctx.owner)]
+    this = quarter(ctx.now)
+    same = [i for i in reviews if this in QUARTER_LINE.findall(i.get("body") or "")]
+    if same:
+        return [f"The review for {this} is #{int(same[0]['number'])}: nothing to do."]
+    previous = max(reviews, key=lambda i: int(i["number"]), default=None)
+    opened = DAY.match(str(previous.get("created_at", ""))) if previous else None
+    template = (ctx.root / REVIEW_BODY.relative_to(ROOT)).read_text(encoding="utf-8")
+    if LAST_REVIEW not in template:
+        raise AuditError(f"{REVIEW_BODY.name} has no {LAST_REVIEW} to fill in")
+    lines = [
+        marker("quarterly"),
+        f"<!-- quarter: {this} -->",
+        template.replace(LAST_REVIEW, opened[0] if opened else "none"),
+    ]
+    if previous and previous.get("state") == "open":
+        lines.append(f"The previous review, #{int(previous['number'])}, is still open.\n")
+    ensure_label(ctx)
+    made = ctx.gh.post(
+        path,
+        {
+            "title": f"Quarterly review, {this}",
+            "body": "\n".join(lines),
+            "labels": [LABEL["name"]],
+            "assignees": [ctx.owner],
+        },
+    )
+    if isinstance(ctx.gh, DryRun):
+        return [f"Would open: Quarterly review, {this}."]
+    return [f"Opened #{int(made['number'])}: Quarterly review, {this}."]
+
+
+@audit(
+    "quarterly",
+    "Quarterly review",
+    "53 7 3 1,4,7,10 *",
+    "Open this quarter's review issue, for what needs a reader, unless one is open or closed already.",
+    review=True,
+)
+def quarterly(_ctx: Context) -> list[Finding]:
+    return []  # it opens a review issue (open_review), and finds nothing itself
+
+
 # The rolling issue
 
 
@@ -1136,6 +1691,12 @@ def run(args: argparse.Namespace, gh: Client, repo: str, now: datetime, out: Cal
     if args.issue and not args.dry_run and not gh.token:
         raise AuditError("--issue needs GITHUB_TOKEN; add --dry-run to see what it would do")
     ctx = Context(repo, DryRun(gh, out) if args.dry_run else gh, now, admin=admin)
+    if spec.review:
+        # By hand without --issue, it says what it would open and writes nothing.
+        reviewing = ctx if args.issue else Context(repo, DryRun(gh, out), now)
+        for line in open_review(reviewing):
+            out(line)
+        return 0
     if getattr(args, "image_refs", False):
         # Lines of name=ghcr.io/<repository>@sha256:<hex> for $GITHUB_OUTPUT; each digest was checked.
         for name, ref in image_refs(ctx)[0].items():
@@ -1144,6 +1705,8 @@ def run(args: argparse.Namespace, gh: Client, repo: str, now: datetime, out: Cal
     findings = spec.check(ctx)
     for skipped in ctx.skipped:
         out(f"Skipped: {skipped}.")
+    for unchecked in ctx.unchecked:
+        out(f"Could not check {unchecked}.")
     if not args.issue:
         out(f"The {spec.name} audit found {len(findings) or 'nothing'}{':' if findings else '.'}")
         if findings:

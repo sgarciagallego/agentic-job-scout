@@ -668,6 +668,7 @@ class SetupHarness:
             "settings_file": (init, t.fake("settings_file", ({"raw": True}, self.existed))),
             "move_saved_files": (init, t.fake("move_saved_files")),
             "convert_role_notes": (init, t.fake("convert_role_notes")),
+            "rename_statuses": (init, t.fake("rename_statuses")),
             "check_tools": (init, t.fake("check_tools", list(self.problems))),
             "check_own_files": (init, t.fake("check_own_files", [])),
             "yes": (init, mock.Mock(side_effect=yes)),
@@ -756,6 +757,7 @@ class SetupSteps(unittest.TestCase):
                 "call schedule.retired",
                 "call flat_notes",
                 "call convert_role_notes",
+                "call rename_statuses",
                 *TOOLS,
                 *FOLDERS,
                 *CREATED,
@@ -780,6 +782,7 @@ class SetupSteps(unittest.TestCase):
         fakes["settings_file"].assert_called_once_with(True)
         fakes["move_saved_files"].assert_called_once_with(True)
         fakes["convert_role_notes"].assert_called_once_with(s.cfg, True, False)  # --defaults, without --force
+        fakes["rename_statuses"].assert_called_once_with(s.cfg, True, False)
         self.assertEqual(
             [c.args[0] for c in fakes["make_dir"].call_args_list],
             [
@@ -820,6 +823,7 @@ class SetupSteps(unittest.TestCase):
                 "call subprocess.run rolecrawl migrate --apply",
                 "print   x The move stopped  see the messages above; preview it with rolecrawl migrate",
                 "call convert_role_notes",
+                "call rename_statuses",
                 *TOOLS,
                 *FOLDERS,
                 *CREATED,
@@ -833,7 +837,7 @@ class SetupSteps(unittest.TestCase):
     def test_an_old_schedule_that_was_off_is_retired_and_a_running_one_kept_when_asked(self) -> None:
         s = self.setup(existed=True, retired=["old.timer"], is_on=True)
         self.assertEqual(
-            s.trace.events[8:14],
+            s.trace.events[8:15],
             [
                 "print ",
                 "print Schedule",
@@ -841,6 +845,7 @@ class SetupSteps(unittest.TestCase):
                 "call schedule.retire",
                 "call flat_notes",
                 "call convert_role_notes",
+                "call rename_statuses",
             ],
         )
         self.assertEqual(
@@ -914,7 +919,7 @@ class SetupSteps(unittest.TestCase):
             "Fix these first: Claude Code, the folder ~/afile/Applications, the template at ~/bfile/Master CV.html.",
         )
         self.assertEqual(
-            s.trace.events[6:13],
+            s.trace.events[6:14],
             [
                 "call flat_notes",
                 "print ",
@@ -923,6 +928,7 @@ class SetupSteps(unittest.TestCase):
                 "print into one folder per role (backed up first). Until then, runs stop.",
                 "print   Preview it with rolecrawl migrate, then add --apply, or run rolecrawl init --force.",
                 "call convert_role_notes",
+                "call rename_statuses",
             ],
         )
         at = s.trace.events.index("print   ok ~/Notes/Runs")
@@ -1010,7 +1016,7 @@ NEXT = [
     "print      writes their notes.",
     "print   5. Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under",
     "print      Settings, Appearance.",
-    "print   6. Drag a card to Generate to have its CV and cover letter drafted. That needs the",
+    "print   6. Drag a card to To draft to have its CV and cover letter drafted. That needs the",
     "print      board watched: rolecrawl schedule starts the daily run and the watcher, or run",
     "print      rolecrawl watch yourself.",
 ]

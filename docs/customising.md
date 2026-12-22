@@ -85,6 +85,8 @@ The review and research prompts have a `{{language}}` placeholder. It is filled 
 
 The review prompt also gained a sentence on location, after "A role that is No is not eligible.". It reads: "A role that is Not stated is still eligible on location: never exclude it for that alone, because it is kept and marked for them to check." Without it, Claude can leave out a role whose advert only says "Remote". A copy of `review.md` made before this lacks the sentence. Add it to your copy in the same place.
 
+In 5.0.0, the `used_by` line of `draft-cv.md` and `draft-letter.md` says To draft where it said Generate. That line only describes the prompt, and Claude never sees it. A copy made before keeps working, and you can change the word in your copy.
+
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
 
 To change how your letters sound, start with `writing_guides` in `config.toml` rather than the drafting prompts. The guides are your voice, and the prompts are the shape of a letter.

@@ -54,7 +54,7 @@ Use this for every change a user or contributor can see. The reasons and sources
 ## Agent instructions
 
 - [ ] **`AGENTS.md` stays under 200 lines and holds only what every session needs;** detail for one area goes in its page under `docs/development/`. A test checks the length and that every command and file it names exists.
-  Source: Claude Code, memory: "target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence" ([Claude Code](https://code.claude.com/docs/en/memory.md)); Codex reads at most 32 KiB of instructions by default ([Codex](https://developers.openai.com/codex/guides/agents-md.md)).
+  Source: Claude Code, memory: "target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence" ([Claude Code](https://code.claude.com/docs/en/memory.md)); Codex reads at most 32 KiB of instructions by default ([Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md)).
 - [ ] **Checklists, skills and subagent files state rules and steps, never a persona** ("You are a senior …").
   Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions: "we are not currently recommending in the general case that the AI be told to respond from a particular viewpoint (e.g., a role or persona)" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A rule that must never be broken is a check (a test, a Ruff rule, a hook or CI), not only an instruction.**

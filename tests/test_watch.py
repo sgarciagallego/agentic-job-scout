@@ -38,8 +38,8 @@ class MovedCards(unittest.TestCase):
         self.addCleanup(w.pool.shutdown)
         return w
 
-    def test_generate_becomes_drafting_and_each_card_is_drafted_once(self) -> None:
-        a, b = self.role("Acme", "Generate"), self.role("Bolt", "Generate")
+    def test_to_draft_becomes_drafting_and_each_card_is_drafted_once(self) -> None:
+        a, b = self.role("Acme", "To draft"), self.role("Bolt", "To draft")
         with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
             w = self.watcher()
             w.look()
@@ -85,14 +85,14 @@ class MovedCards(unittest.TestCase):
         self.assertEqual(w.held, set())
 
     def test_a_note_still_being_written_is_left_for_the_next_look(self) -> None:
-        index = self.role("Acme", "Generate", settled=False)
+        index = self.role("Acme", "To draft", settled=False)
         with mock.patch.object(draft, "generate") as generate:
             self.watcher().look()
         generate.assert_not_called()
-        self.assertIn("status: Generate", index.read_text(encoding="utf-8"))
+        self.assertIn("status: To draft", index.read_text(encoding="utf-8"))
 
     def test_a_failed_draft_is_reported_without_quoting_your_letter(self) -> None:
-        self.role("Acme", "Generate")
+        self.role("Acme", "To draft")
         quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
         failed = draft.Outcome(bad=[quote, "Cover letter: 2 pages, expected 1"])
         with (
@@ -116,7 +116,7 @@ class MovedCards(unittest.TestCase):
     def test_a_failed_draft_alert_names_a_first_failure_built_only_from_fixed_text_and_numbers(self) -> None:
         from rolecrawl.common import plain
 
-        self.role("Acme", "Generate")
+        self.role("Acme", "To draft")
         quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
         failed = draft.Outcome(bad=[plain("CV", "{} pages, expected {}", 3, 2), quote])
         with (
@@ -135,7 +135,7 @@ class MovedCards(unittest.TestCase):
 
     def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
         for name in ("Acme", "Bolt", "Core"):
-            self.role(name, "Generate")
+            self.role(name, "To draft")
         waiting = draft.Outcome(paused="Claude is signed out.")
         with (
             mock.patch.object(draft, "generate", return_value=waiting) as generate,
@@ -152,7 +152,7 @@ class MovedCards(unittest.TestCase):
         self.assertEqual(send.call_args.args[1], "rolecrawl: drafting and adding are waiting")
 
     def test_one_unreadable_note_is_reported_once_and_the_other_cards_still_move(self) -> None:
-        bad = self.role("Acme", "Generate")
+        bad = self.role("Acme", "To draft")
         bad.write_bytes(b"---\nstatus: \xff\xfe\n---\n")
         long_ago = time.time() - 60
         os.utime(bad, (long_ago, long_ago))
@@ -166,7 +166,7 @@ class MovedCards(unittest.TestCase):
         self.assertIn("cannot read the properties of Acme/Index.md", send.call_args.args[2])
 
     def test_a_role_archived_while_it_was_drafted_is_logged_without_an_alert(self) -> None:
-        self.role("Acme", "Generate")
+        self.role("Acme", "To draft")
         moved = draft.Outcome(moved="Acme was moved or archived while it was drafted, so nothing was saved.")
         with (
             mock.patch.object(draft, "generate", return_value=moved),
@@ -181,7 +181,7 @@ class MovedCards(unittest.TestCase):
         self.assertIn("Acme was moved or archived", "\n".join(logs.output))
 
     def test_a_draft_that_dies_without_a_result_does_not_take_the_watcher_with_it(self) -> None:
-        self.role("Acme", "Generate")
+        self.role("Acme", "To draft")
         with (
             mock.patch.object(draft, "generate", side_effect=SystemExit("stop")),
             mock.patch.object(notify, "send") as send,
@@ -209,7 +209,7 @@ class MovedCards(unittest.TestCase):
     def test_a_role_left_in_drafting_by_a_stopped_watcher_is_queued_again(self) -> None:
         index = self.role("Acme", "Drafting")
         self.watcher().recover()
-        self.assertIn('status: "Generate"', index.read_text(encoding="utf-8"))
+        self.assertIn('status: "To draft"', index.read_text(encoding="utf-8"))
 
     def test_a_run_is_due_once_for_each_slot_and_caught_up_the_same_day(self) -> None:
         w = self.watcher()
@@ -293,7 +293,7 @@ class Visibility(MovedCards):
     def test_the_status_note_says_what_is_being_drafted_and_clears_when_it_ends(self) -> None:
         import threading
 
-        self.role("Acme", "Generate")
+        self.role("Acme", "To draft")
         release = threading.Event()
 
         def slow(*_: object) -> draft.Outcome:
@@ -311,7 +311,7 @@ class Visibility(MovedCards):
         self.assertIn("- **Watcher:** last checked the board at", self.status())
 
     def test_the_status_note_says_why_drafting_is_waiting(self) -> None:
-        self.role("Acme", "Generate")
+        self.role("Acme", "To draft")
         waiting = draft.Outcome(paused="Claude is signed out.")
         with mock.patch.object(draft, "generate", return_value=waiting), mock.patch.object(notify, "send"):
             w = self.watcher()
@@ -563,7 +563,7 @@ class StubCards(StubBoard):
     def test_adding_never_holds_up_a_draft(self) -> None:
         self.stub()
         generate = self.role("Bolt, Engineer")
-        generate.write_text(generate.read_text(encoding="utf-8").replace('"Shortlisted"', "Generate"), encoding="utf-8")
+        generate.write_text(generate.read_text(encoding="utf-8").replace('"Shortlisted"', "To draft"), encoding="utf-8")
         os.utime(generate, (time.time() - 60, time.time() - 60))
 
         failed = self.add.Result(self.add.FAILED, problem=self.add.REVIEW_FAILED)
@@ -776,7 +776,7 @@ class StubCards(StubBoard):
         self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
 
     def test_a_stub_you_drag_to_another_column_is_left_alone(self) -> None:
-        stub = self.stub(status="Generate")
+        stub = self.stub(status="To draft")
         before = stub.read_text(encoding="utf-8")
         adding = self.add_advert()
         with mock.patch.object(draft, "generate") as generate:
@@ -890,7 +890,7 @@ class StubCards(StubBoard):
         stub = self.stub()
         index = self.role()
         index.write_text(
-            index.read_text(encoding="utf-8").replace('"Shortlisted"', f'"{watch.GENERATE}"'), encoding="utf-8"
+            index.read_text(encoding="utf-8").replace('"Shortlisted"', f'"{watch.TO_DRAFT}"'), encoding="utf-8"
         )
         long_ago = time.time() - 60
         os.utime(index, (long_ago, long_ago))

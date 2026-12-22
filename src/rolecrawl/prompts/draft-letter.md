@@ -1,6 +1,6 @@
 +++
 description = "The rules for drafting a cover letter. Claude returns the fields in draft.py's LETTER_SCHEMA, so keep those field names. Your writing guides (writing_guides in config.toml) are added after this."
-used_by = "draft.py, for ./rolecrawl draft and for a role moved to Generate"
+used_by = "draft.py, for ./rolecrawl draft and for a role moved to To draft"
 
 [placeholders]
 name = "your first name (first_name)"

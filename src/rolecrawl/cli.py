@@ -26,7 +26,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "collect": ("collect", "main", "download today's listings and count them, nothing else"),
     "research": ("research", "main", 'deep company research before drafting: {program} research "Acme"'),
     "draft": ("draft", "main", 'draft and check a role\'s CV and cover letter: {program} draft "Acme"'),
-    "watch": ("watch", "main", "act on the board: add for To add, draft for Generate, archive for Not applying"),
+    "watch": ("watch", "main", "act on the board: add for To add, draft for To draft, archive for Not applying"),
     "restore": ("watch", "restore", 'bring an archived role back to the board: {program} restore "Acme"'),
     "check": ("check_docs", "main", 'check an application\'s CV and cover letter: {program} check "Acme"'),
     "calibrate": ("calibrate", "main", "how Claude's ratings compare with your decisions"),
@@ -252,7 +252,7 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
-    from . import files, relocate, restructure  # here, not at the top, so ./rolecrawl --help never reads the settings
+    from . import files, relocate, rename, restructure  # here, not at the top, so --help never reads the settings
 
     if name != "init" and relocate.pending():
         # A run now would start from empty folders: every advert reviewed again, your boards forgotten.
@@ -265,12 +265,18 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
             f"Your settings or data are still in the {where}, from an older version.\n"
             f"Run {program()} init to move them (it shows where first). Nothing was changed."
         )
-    if name not in ("init", "migrate") and restructure.pending_now():
+    # The watcher waits for init instead, saying so in its log and Status.md: a service would restart it in a loop.
+    if name not in ("init", "migrate", "watch") and restructure.pending_now():
         # A run now would write new roles beside older ones the tracker no longer reads.
         sys.exit(
             "Your role notes use an older layout, from before each role had Company and Application notes.\n"
             f"Run {program()} init to convert them (it backs them up and asks first). Nothing was changed."
         )
+    # migrate and tracker go ahead only when init starts them, as its steps; the watcher waits, as above.
+    started_by_init = name in ("migrate", "tracker") and os.environ.get(rename.FROM_INIT)
+    if name not in ("init", "watch") and not started_by_init and rename.pending_now():
+        # A vault not moved to 5.0.0 yet: its board and its cards still use a name this version has no column for.
+        sys.exit(f"Your vault still uses a status this version renamed.\n{rename.message()} Nothing was changed.")
     # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
     os.environ["ROLECRAWL_PROGRAM"] = program()
     shown = f"{program()} {name}"

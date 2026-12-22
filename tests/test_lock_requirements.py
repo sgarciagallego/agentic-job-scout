@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,8 @@ def load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("lock_requirements", files.ROOT / "scripts" / "lock_requirements.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    # Before Python 3.15 a dataclass looks its module up in sys.modules while the class is being made.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 

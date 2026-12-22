@@ -1164,9 +1164,11 @@ def main() -> None:
     ui.say("Reading every job board and feed. This takes a few minutes.")
     jobs, health = collect()
     down = sum(not h["ok"] for h in health.values())
-    ui.ok(
-        f"{len(jobs):,} listings", f"{down} source{'s' if down != 1 else ''} down" if down else "every source answered"
-    )
+    with ui.result():  # the count is what was asked for: stdout
+        ui.ok(
+            f"{len(jobs):,} listings",
+            f"{down} source{'s' if down != 1 else ''} down" if down else "every source answered",
+        )
 
 
 if __name__ == "__main__":

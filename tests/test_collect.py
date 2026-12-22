@@ -1409,3 +1409,25 @@ class OneAdvertNeverFetched(unittest.TestCase):
                 found, asked, fetch = read_advert(url, {}, text="Frontend Engineer")
                 self.assertEqual((found.outcome, asked), (collect.Outcome.BAD_ADDRESS, []))
                 fetch.assert_not_called()
+
+
+class Command(unittest.TestCase):
+    def test_the_count_is_on_stdout_and_the_progress_on_stderr(self) -> None:
+        import contextlib
+        import io
+        import os
+
+        out, err = io.StringIO(), io.StringIO()
+        health = {"ashby:acme": {"count": 2, "ok": True}, "lever:gone": {"count": 0, "ok": False}}
+        with (
+            mock.patch.object(collect, "collect", return_value=([{}, {}], health)),
+            mock.patch.object(collect, "setup_logging"),
+            mock.patch("sys.argv", ["collect"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            collect.main()
+        self.assertEqual(out.getvalue(), "  ok 2 listings  1 source down\n")
+        self.assertIn("Reading every job board", err.getvalue())
+        self.assertNotIn("listings", err.getvalue())

@@ -16,6 +16,7 @@ never overwrites an Evidence.md.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -549,11 +550,11 @@ def show_settings(raw: dict[str, Any], path: Path) -> None:
     ui.hint(f"Kept as they are. To change one, edit {ui.short(path)}.")
     for title, rows in groups:
         if rows:
-            print()
-            print(f"  {ui.paint(title, ui.BOLD)}")
+            ui.say()
+            ui.say(f"  {ui.paint(title, ui.BOLD)}")
             ui.pairs(rows)
     if missing := [name for name in settings.SETTINGS if name not in raw]:
-        print()
+        ui.say()
         ui.say(
             f"{len(missing)} more are still unset, so they use their defaults. Any that only you can answer are asked next."
         )
@@ -623,11 +624,11 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         if problems := settings.problems(raw):
             sys.exit("Those answers need changing first:\n" + "\n".join(f"  - {p}" for p in problems))
         save(path, raw)
-        print()
+        ui.say()
         ui.ok(f"Wrote {ui.short(path)}")
         return raw, False
     if legacy:
-        print()
+        ui.say()
         ui.say(
             f"Your settings are in {ui.short(LEGACY_CONFIG)}, from an older version. They move to "
             f"{ui.short(path)}, with a comment on every setting; config.json is kept as a backup."
@@ -651,7 +652,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
             write(path, raw, changes, legacy or whole)
         sys.exit(1)
     if legacy or changes or whole:
-        print()
+        ui.say()
         write(path, raw, changes, legacy or whole)
         ui.ok(f"Updated {ui.short(path)}")
     else:
@@ -719,7 +720,7 @@ def move_saved_files(d: bool) -> None:
         sys.exit(f"Runs stop until those are sorted out. Then run {files.program()} init again.")
 
 
-def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
+def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     """Offer to bring role folders in an older layout up to date, and rewrite the tracker to match."""
     todo = restructure.pending(cfg)
     if not todo:
@@ -735,8 +736,11 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
         "is kept, under My notes. Until this is done, other commands stop. To undo it afterwards, replace the "
         "Roles folder with the copy."
     )
-    if d or not yes("Convert the role notes now?", d, default=True):
-        ui.hint(f"Nothing changed. Run {files.program()} init again when you're ready.")
+    if not force and (d or not yes("Convert the role notes now?", d, default=True)):
+        ui.hint(
+            f"Nothing changed. Run {files.program()} init again when you are ready, "
+            f"or {files.program()} init --force from a script."
+        )
         return
     backup, converted, relinked = restructure.apply(cfg)
     if backup:
@@ -749,21 +753,27 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
     if r.returncode == 0:
         ui.ok("Tracker views", "rewritten for the new properties")
     else:
-        ui.fail("Tracker views", r.stderr.strip()[-200:] or f"run {files.program()} tracker")
+        ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
+
+
+def last_line(text: str) -> str:
+    """The last line another command wrote to stderr: its error, after any messages it showed on the way."""
+    return (text.strip().splitlines() or [""])[-1]
 
 
 def main() -> None:
-    d = use_defaults()
-    print(ui.paint("rolecrawl setup", ui.BOLD))
+    args = options()
+    d = args.defaults
+    ui.say(ui.paint("rolecrawl setup", ui.BOLD))
     if not d:
         ui.hint("Press Enter to take the default in brackets, and Ctrl+C to stop at any time.")
-    move_renamed_folders(d)  # first: your config.toml may be in one of them
+    move_renamed_folders(d or args.force)  # first: your config.toml may be in one of them
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
-    move_saved_files(d)
+    move_saved_files(d or args.force)
     scheduled = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
-    move_flat_notes(cfg, d)
-    convert_role_notes(cfg, d)
+    move_flat_notes(cfg, d, args.force)
+    convert_role_notes(cfg, d, args.force)
 
     ui.heading("Tools")
     problems = check_tools(cfg["claude_backend"])
@@ -775,27 +785,37 @@ def main() -> None:
     else:
         offer_tracker_views(cfg, d)
 
-    print()
+    ui.say()
     offer_schedule(cfg, d, scheduled)
     next_steps(cfg)
     if problems:
         sys.exit("Fix these first: " + ", ".join(problems) + ".")
 
 
-def use_defaults() -> bool:
-    """Whether --defaults was given, or a stop when there's no terminal to ask questions on and it wasn't."""
+def options() -> argparse.Namespace:
+    """The command line: --defaults, and --force for the moves and conversions a script cannot confirm.
+
+    A stop when there is no terminal to ask questions on and neither --defaults nor --no-input was given.
+    """
     ap = ui.parser(
         __doc__.splitlines()[0],
-        [f"{files.program()} init", f"{files.program()} init --defaults    # take every default without asking"],
+        [
+            f"{files.program()} init",
+            f"{files.program()} init --defaults    # take every default without asking",
+            f"{files.program()} init --defaults --force    # and move or convert older notes, from a script",
+        ],
     )
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
+    ap.add_argument(
+        "--force", action="store_true", help="move and convert older data and notes without asking, for scripts"
+    )
     args = ap.parse_args()
-    d: bool = args.defaults
-    if not d and not ui.interactive():
+    args.defaults = args.defaults or bool(os.environ.get("ROLECRAWL_NO_INPUT"))  # --no-input: never ask
+    if not args.defaults and not ui.interactive():
         sys.exit(
             f"There's no terminal to answer questions on. Run {files.program()} init --defaults to take every default."
         )
-    return d
+    return args
 
 
 def carry_on_old_schedule(cfg: dict[str, Any]) -> bool:
@@ -812,7 +832,7 @@ def carry_on_old_schedule(cfg: dict[str, Any]) -> bool:
     return False
 
 
-def move_flat_notes(cfg: dict[str, Any], d: bool) -> None:
+def move_flat_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     """Offer to move role notes in the older one-file layout into a folder each, with ./rolecrawl migrate."""
     flat = roles.flat_notes(cfg)
     if not flat:
@@ -823,12 +843,13 @@ def move_flat_notes(cfg: dict[str, Any], d: bool) -> None:
         "one folder per role (backed up first). Until then, runs stop."
     )
     migrate, env = files.command("migrate", "--apply")
-    if not d and yes("Move the role notes now?", d, default=True):
+    if force or (not d and yes("Move the role notes now?", d, default=True)):
         # check=False: a failed move is reported here, and setup carries on to the tool checks.
-        if subprocess.run(migrate, env=env, check=False).returncode:
+        # stdout=stderr: migrate's plan is its result, but here it is a message of init's (decision 0003)
+        if subprocess.run(migrate, env=env, check=False, stdout=sys.stderr).returncode:
             ui.fail("The move stopped", f"see the messages above; preview it with {files.program()} migrate")
     else:
-        ui.hint(f"Preview it with {files.program()} migrate, then add --apply.")
+        ui.hint(f"Preview it with {files.program()} migrate, then add --apply, or run {files.program()} init --force.")
 
 
 def make_folders(cfg: dict[str, Any]) -> list[str]:
@@ -886,7 +907,7 @@ def write_tracker_views() -> None:
     if r.returncode == 0:
         ui.ok("Tracker views")
     else:
-        ui.fail("Tracker views", r.stderr.strip()[-200:])
+        ui.fail("Tracker views", last_line(r.stderr))
 
 
 def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
@@ -941,7 +962,7 @@ def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
         else:
             ui.say("No systemd here. Add these lines with crontab -e:")
             for cron in schedule.cron_line(cfg, schedule.python_for(cfg)):
-                print(f"  {cron}")
+                ui.out(f"  {cron}")  # lines to copy: stdout, on their own
 
 
 def next_steps(cfg: dict[str, Any]) -> None:

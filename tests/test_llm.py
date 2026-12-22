@@ -646,6 +646,22 @@ class DailyCallLimit(unittest.TestCase):
             self.addCleanup(patch.stop)
         return fake.beta.messages.create
 
+    def test_a_call_the_day_limit_stops_leaves_no_folder_behind(self) -> None:
+        import tempfile
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        self.claude_code()
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        llm.research("rules", "Acme", model="sonnet")
+        with (
+            mock.patch("rolecrawl.llm.tempfile.mkdtemp", wraps=tempfile.mkdtemp) as made,
+            self.assertRaises(llm.CallLimitError),
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        made.assert_not_called()
+
     def test_a_call_past_the_day_limit_is_refused_before_claude_is_reached(self) -> None:
         from rolecrawl import llm
 

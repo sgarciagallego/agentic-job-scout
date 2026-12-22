@@ -497,11 +497,12 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
     cmd = ["claude", "-p", "--output-format", "json", *args, *CC_COMMON]
     if schema:
         cmd += ["--json-schema", json.dumps(schema)]
-    # A new, empty folder readable by you alone, in the system's temporary folder: no CLAUDE.md, AGENTS.md,
-    # hooks or memory of the folder rolecrawl started in, or of any folder above it, reaches Claude.
-    cwd = tempfile.mkdtemp(prefix="rolecrawl-claude-")
     # The answer is read inside the count too: a refusal found there gives the count back (counted_request).
     with counted_request():
+        # A new, empty folder readable by you alone, in the system's temporary folder: no CLAUDE.md, AGENTS.md,
+        # hooks or memory of the folder rolecrawl started in, or of any folder above it, reaches Claude. Made
+        # only once the call is counted, so a call the day's limit stops leaves no folder behind.
+        cwd = tempfile.mkdtemp(prefix="rolecrawl-claude-")
         # check=False: a failure is read from the JSON on stdout, which has the useful message.
         try:
             r = subprocess.run(

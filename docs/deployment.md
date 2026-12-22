@@ -1,19 +1,26 @@
 <!-- Diátaxis: how-to -->
 # Running on a server
 
-For setup on your own computer, see the [README](../README.md). This page is for a machine that is always on, so the daily run and the board keep going while your computer sleeps.
+For setup on your own computer, see the [README](../README.md). This page is for a machine that is always on, so the daily run and the board keep going while your computer sleeps. It can be a rented server, a home server or an old laptop, with a terminal you can open on it. You need no knowledge of rolecrawl first, and only a little of Docker, which runs a program and all it needs as one container.
 
 One container does both jobs: `rolecrawl watch --runs` starts the daily run at `run_times` and acts when you move a card.
 
-## What you need
+**What is tested.** Before a release is published, its images are built and started on Linux, for Intel and AMD (`amd64`) and for ARM (`arm64`). No automatic check uses Podman.
+
+<a id="what-you-need"></a>
+
+## 📦 What you need
 
 | What | Why |
 |---|---|
 | Docker with Compose, or Podman with `podman compose` | The image carries Python, Chromium (for PDFs), poppler, Node and git (to find new companies). With Podman, use `podman` and `podman compose` wherever this page says `docker` and `docker compose` |
+| Room on the disk | The image takes about 1.1 GB, or about 1.4 GB with Claude Code in it, on `amd64` |
 | Claude | An Anthropic API key, or a token for your Claude subscription. See [Claude on a server](#claude-on-a-server) |
 | Your vault as real files on the server | rolecrawl reads and writes Markdown files. See [The vault](#the-vault) |
 
-## Quick start
+<a id="quick-start"></a>
+
+## 🚀 Quick start
 
 1. **Make a folder for it and get the code.** Your settings and data live in this folder, beside the clone, not in it.
 
@@ -25,9 +32,9 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    mkdir -p config profile data documents
    ```
 
-2. **Edit `.env`:** your vault's folder, your time zone, and how to reach Claude. Each line has a comment.
+2. **Edit `.env`:** your vault's folder, your time zone, and how to reach Claude. Each line has a comment. For the time zone, use a name such as `America/New_York`, from [the list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
-3. **Get the image and run the setup.** To pull a published image instead of building, set `ROLECRAWL_IMAGE` in `.env` and replace `docker compose build` with `docker compose pull`. It asks the same questions as on a desktop. Answer with paths as the container sees them (the table below): `/vault` for the notes, `/profile` for your evidence and master CV.
+3. **Get the image and run the setup.** To pull a published image instead of building, set `ROLECRAWL_IMAGE` in `.env` and replace `docker compose build` with `docker compose pull`. The setup asks the same questions as on a desktop. Answer with paths as the container sees them ([Folders](#folders)): `/vault` for the notes, `/profile` for your evidence and master CV.
 
    ```sh
    docker compose build
@@ -43,9 +50,13 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    docker compose up -d
    ```
 
-6. **Move one card to To draft** in Obsidian and watch it go through Drafting to Ready to apply. `docker compose logs -f` shows each thing the watcher does, from both stdout and stderr. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
+6. **Check that it works.** `docker compose ps` says `healthy` once the watcher has looked at the board. Then move one card to To draft in Obsidian, and watch it go through Drafting to Ready to apply.
 
-## Folders
+To see what the watcher does, run `docker compose logs -f`. It shows everything the container prints, results and messages alike, as `docker logs rolecrawl` does. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
+
+<a id="folders"></a>
+
+## 📁 Folders
 
 | Folder beside `compose.yaml` | In the container | Holds |
 |---|---|---|
@@ -56,11 +67,13 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 | `documents/` | `/documents/` | Drafted documents, if you set `documents_dir = "/documents"`. See [Documents](#documents) |
 | `.env` | environment | Your key or token, time zone and vault path. Private: `chmod 600` |
 
-The container runs as user 1000. If the owner of the vault's folder has another ID (`id` shows yours), set `PUID` and `PGID` in `.env` before building. Otherwise the notes it writes belong to someone else.
+The container runs as user 1000. If the vault's folder belongs to a user with another ID (`id` shows yours), set `PUID` and `PGID` in `.env` before building. Otherwise the notes it writes belong to someone else.
 
 Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`. Point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
-## Settings on a server
+<a id="settings-on-a-server"></a>
+
+## 🔧 Settings on a server
 
 | Setting | Value |
 |---|---|
@@ -75,7 +88,9 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 
 `run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` has no part in a container. After changing `config.toml`, run `docker compose restart rolecrawl`.
 
-## Claude on a server
+<a id="claude-on-a-server"></a>
+
+## 🤖 Claude on a server
 
 | | Anthropic API | Claude subscription |
 |---|---|---|
@@ -85,13 +100,17 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 | Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
 | Lasts | Until you revoke the key | A year ([Claude Code authentication](https://code.claude.com/docs/en/authentication)): renew it with `claude setup-token` |
 
-`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. Claude can be out of reach: a token that has expired, a usage limit, a spent budget. Then the run stops with the reason, cards wait in To draft, and you get one alert.
+`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it.
+
+Claude can be out of reach: a token that has expired, a usage limit, a spent budget. Then the run stops with the reason, cards wait in To draft, and you get one alert.
 
 On a subscription, rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
 
 Keep the token in `.env`, as the table says. On the subscription, rolecrawl never passes an `ANTHROPIC_API_KEY` left in `.env` to Claude Code. If `.env` also sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, rolecrawl leaves those out too. Claude Code then stops going through that gateway, so remove the key if it should use it. If Claude is signed out, that stop also says a key is set. So does `./rolecrawl init`, if you run it in the container. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
 
-## Moving from your own computer
+<a id="moving-from-your-own-computer"></a>
+
+## 🚚 Moving from your own computer
 
 Do these in order, so no advert is reviewed twice and two machines never write to the vault at once:
 
@@ -99,11 +118,13 @@ Do these in order, so no advert is reviewed twice and two machines never write t
 2. Follow the [quick start](#quick-start) on the server as far as building the image. Instead of running the setup, copy your `config.toml` to `config/rolecrawl/`. Change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
 3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen.
 4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
-5. Start the container and check the next scheduled run in `Status.md`, beside the tracker.
+5. Start the container with `docker compose up -d`. After the next time in `run_times`, `Status.md`, beside the tracker, shows that run.
 
 Keep the old schedule off. To go back, stop the container before turning it on again.
 
-## The vault
+<a id="the-vault"></a>
+
+## 📓 The vault
 
 rolecrawl needs the vault as a folder of Markdown files on the server. How it gets there depends on how you sync:
 
@@ -115,7 +136,9 @@ rolecrawl needs the vault as a folder of Markdown files on the server. How it ge
 
 For Self-hosted LiveSync, [Syncing a LiveSync vault to a server](vault-sync.md) has the steps. It also has the checks to make against a copy of your database before a second writer goes near the real one.
 
-## Documents
+<a id="documents"></a>
+
+## 📄 Documents
 
 There are two places a drafted CV and cover letter can live on a server:
 
@@ -130,13 +153,30 @@ For the second, set `documents_dir = "/documents"` in `config.toml`, and start t
 docker compose --profile documents up -d
 ```
 
-It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only. Set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. Each draft's HTML is sent with a Content Security Policy. So a draft shaped by a hostile advert cannot run a script, send a form or load anything from another site in your browser. It's a plain listing with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
+It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only. Set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. Each draft's HTML is sent with a Content Security Policy. So a draft shaped by a hostile advert cannot run a script, send a form or load anything from another site in your browser. It's a plain page of files with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
-A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it; put it behind your reverse proxy with an access list if that matters.
+A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it. If that matters, put it behind a reverse proxy that asks who they are.
 
 To edit a draft, open the folder from your computer over SFTP or an SSH remote editor. Most file managers and editors can. Change the HTML and save. The watcher prints the PDF again and checks it.
 
-## Spend
+<a id="adding-an-advert-by-hand"></a>
+
+## ➕ Adding an advert by hand
+
+You find an advert yourself and want it on the board. There are two ways:
+
+- **From the board,** on any device that has your vault. [Add an advert from the board](operations.md#add-an-advert-from-the-board) has the steps, and you need no access to the server.
+- **From a terminal on the server,** in the container that is already running:
+
+  ```sh
+  docker compose exec rolecrawl rolecrawl add <link>
+  ```
+
+It worked when a new card is on the board. [Adverts you add by hand](how-it-works.md#adverts-you-add-by-hand) says what happens in between.
+
+<a id="spend"></a>
+
+## 💰 Spend
 
 | Layer | What it does |
 |---|---|
@@ -145,15 +185,21 @@ To edit a draft, open the folder from your computer over SFTP or an SSH remote e
 | `monthly_budget` in `config.toml` | rolecrawl adds up its own calls and stops at this figure |
 | `max_calls_per_day` in `config.toml` | rolecrawl counts its calls each day and stops at this number until midnight, on either backend |
 
-Use all of them. `Status.md` shows the month's total after each run. A typical month of one daily run and thirty drafts on a mid-priced model costs tens of dollars. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) allow several times that, so the limits matter.
+The first three are for the API. Use all of them, as each stops what the others miss. `Status.md` shows the month's total after each run. What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. So set `monthly_budget` before the first full run, and look at the total after a few days. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
 
 If your Claude plan includes monthly API credit, claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
 
-## Alerts
+<a id="alerts"></a>
+
+## 🔔 Alerts
 
 Set `notify_url` to be told when something needs you, and `heartbeat_url` to be told when the runs themselves stop. [Alerts](alerts.md) has what each is sent and a recipe for ntfy, Home Assistant, chat webhooks and Healthchecks.io.
 
-## Updating
+<a id="updating"></a>
+
+## 🔄 Updating
+
+Read the [release notes](../CHANGELOG.md) first. Then, in the folder that holds `compose.yaml`:
 
 ```sh
 git -C src pull
@@ -161,7 +207,16 @@ docker compose build # or: docker compose pull, with ROLECRAWL_IMAGE set
 docker compose up -d
 ```
 
-Read the [release notes](../CHANGELOG.md) first. When an update changes the board, such as the To add column for adding an advert from the board, rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker`. Without a shell, the board is the way to add an advert by hand, so it needs those views. To rename the board of a tracker made before 5.1.0, or take the titles out of older notes, see [Rename the board](operations.md#rename-the-board). Neither is needed. After a breaking change (a new major version), run `docker compose run --rm rolecrawl init` before `up`: it shows what it will convert, backs it up and asks. Stop the old container first with `docker compose stop`. In 5.0.0 `init` renames the Generate column to To draft. Until it has run, the watcher waits and says why in `Status.md`.
+Two kinds of update need one more step:
+
+| The update | What to do |
+|---|---|
+| Changes the board, such as the To add column | Rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker` |
+| Is a new major version, such as 5.0.0, which can hold a breaking change | Before `up`, stop the old container with `docker compose stop`. Then run `docker compose run --rm rolecrawl init`. It shows what it will convert, backs it up and asks |
+
+In 5.0.0, `init` renames the Generate column to To draft. Until it has run, the watcher waits and says why in `Status.md`.
+
+You can also rename the board of a tracker made before 5.1.0, or take the titles out of older notes. Neither is needed: see [Rename the board](operations.md#rename-the-board).
 
 ### Update from a script
 

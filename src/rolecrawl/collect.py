@@ -33,8 +33,11 @@ from . import common, files, places, ui
 from .common import (
     Config,
     Job,
+    Refusal,
+    allowed,
     clean,
     config,
+    fetch,
     get,
     get_json,
     is_web,
@@ -691,7 +694,8 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     """Listings from a careers page that marks its jobs up with schema.org JobPosting.
 
     Reads the page itself, then up to `max_pages` job links on the same site, since many
-    careers pages only put the markup on each job's own page.
+    careers pages only put the markup on each job's own page. When robots.txt closes the site a job link
+    redirects to, SourceDownError carries the jobs that were read: the source answered only in part.
     """
     if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
         log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
@@ -706,8 +710,15 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         link = up.urljoin(url, href)
         if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
             links.append(link)
+    closed = False
     for link in links[:max_pages]:
-        jobs += [posting_job(p, link, company) for p in job_postings(get(link) or "")]
+        if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
+            continue
+        found = fetch(link)
+        closed |= found.refused == Refusal.ROBOTS
+        jobs += [posting_job(p, link, company) for p in job_postings(found.body or "")]
+    if closed:
+        raise SourceDownError(url, jobs)
     return jobs
 
 

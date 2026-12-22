@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, llm, research, roles
+from rolecrawl import draft, files, llm, research, roles
 
 from .support import CFG
 
@@ -154,7 +154,7 @@ class DeepResearch(unittest.TestCase):
         writing_step.assert_not_called()
         self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
         self.assertIn("evidence_file", str(stop.exception.code))
-        self.assertIn("./rolecrawl init", str(stop.exception.code))
+        self.assertIn(f"{files.program()} init", str(stop.exception.code))
 
 
 # Settings that describe you, each set to a value no advert or prompt would hold by chance.

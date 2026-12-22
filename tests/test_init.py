@@ -339,7 +339,7 @@ class Setup(unittest.TestCase):
             errors="replace",
             timeout=60,
         )
-        self.assertIn("usage: ./rolecrawl", out.stdout)
+        self.assertIn(f"usage: {files.program()}", out.stdout)
 
     def test_rerunning_setup_keeps_a_master_cv_that_is_missing_for_now(self) -> None:
         from rolecrawl import init
@@ -413,7 +413,7 @@ class Setup(unittest.TestCase):
                 self.assertRaises(SystemExit) as stop,
             ):
                 run.main()
-        self.assertIn("./rolecrawl migrate", str(stop.exception))
+        self.assertIn(f"{files.program()} migrate", str(stop.exception))
         collect_listings.assert_not_called()
 
     def test_only_role_notes_count_as_old_notes(self) -> None:

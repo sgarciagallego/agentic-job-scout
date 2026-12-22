@@ -97,13 +97,18 @@ class TerminalOutput(unittest.TestCase):
     def test_commands_name_the_clone_launcher_and_the_installed_command_apart(self) -> None:
         from rolecrawl import cli
 
-        for argv0, said in [
-            (str(files.ROOT / "rolecrawl"), "./rolecrawl"),
-            ("/home/me/.local/bin/rolecrawl", "rolecrawl"),
-            ("-m", "./rolecrawl"),  # python3 -m rolecrawl, from a clone
-        ]:
-            with self.subTest(argv0), mock.patch("sys.argv", [argv0]):
-                self.assertEqual(cli.program(), said)
+        for platform in ("linux", "darwin"):  # Windows names a clone as python rolecrawl (CommandName)
+            for argv0, said in [
+                (str(files.ROOT / "rolecrawl"), "./rolecrawl"),
+                ("/home/me/.local/bin/rolecrawl", "rolecrawl"),
+                ("-m", "./rolecrawl"),  # python3 -m rolecrawl, from a clone
+            ]:
+                with (
+                    self.subTest(platform=platform, argv0=argv0),
+                    mock.patch("sys.platform", platform),
+                    mock.patch("sys.argv", [argv0]),
+                ):
+                    self.assertEqual(cli.program(), said)
 
     def test_version_prints_the_name_and_the_version_in_pyproject(self) -> None:
         from rolecrawl import cli
@@ -603,10 +608,41 @@ class CommandName(unittest.TestCase):
         ):
             self.assertEqual(files.program(), "rolecrawl")
 
+    def test_a_clone_on_windows_is_named_as_python_runs_its_launcher(self) -> None:
+        # Windows runs no shebang line, so ./rolecrawl does nothing there (decision 0012, owner's choice 7a).
+        clean = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"}
+        for argv0 in (str(files.ROOT / "rolecrawl"), "-m"):  # python rolecrawl, or python -m rolecrawl
+            with (
+                self.subTest(argv0),
+                mock.patch("sys.platform", "win32"),
+                mock.patch("sys.argv", [argv0]),
+                mock.patch.dict(os.environ, clean, clear=True),
+            ):
+                self.assertEqual(files.program(), "python rolecrawl")
+
+    def test_an_installed_copy_on_windows_is_still_named_rolecrawl(self) -> None:
+        import tempfile
+
+        clean = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"}
+        with tempfile.TemporaryDirectory() as site:
+            for argv0, root in [
+                # pipx's rolecrawl.exe: pip's launcher takes .exe off sys.argv[0]
+                ("C:/Users/me/.local/bin/rolecrawl", files.ROOT),
+                (f"{site}/rolecrawl/__main__.py", Path(site)),  # python -m rolecrawl, with no launcher beside it
+            ]:
+                with (
+                    self.subTest(argv0),
+                    mock.patch("sys.platform", "win32"),
+                    mock.patch.object(files, "ROOT", root),
+                    mock.patch("sys.argv", [argv0]),
+                    mock.patch.dict(os.environ, clean, clear=True),
+                ):
+                    self.assertEqual(files.program(), "rolecrawl")
+
     def test_the_command_list_and_a_command_help_show_examples_as_you_type_them(self) -> None:
         from rolecrawl import cli, relocate, restructure
 
-        for typed in ("rolecrawl", "./rolecrawl"):
+        for typed in ("rolecrawl", "./rolecrawl", "python rolecrawl"):
             listing, helped = io.StringIO(), io.StringIO()
             with (
                 self.subTest(typed),

@@ -26,7 +26,7 @@ To see what it does before setting it up, [try it on sample adverts](docs/tutori
 
 | # | Stage | Who | What happens |
 |---|---|---|---|
-| 0 | Discover | `discover.py`, when due | Sweeps more than 35,000 company job boards and adds the ones with a matching role to your list, `companies.json` in your data folder. |
+| 0 | Discover | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list, `companies.json` in your data folder. |
 | 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (1,313 to start, more as discovery finds them) and eight job feeds. |
 | 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
@@ -54,12 +54,14 @@ What you need depends on how far you take it:
 | Have CVs and cover letters drafted | A browser that prints them to PDF: Chromium or Chrome, and on macOS and Windows Edge too. Optionally poppler, which gives the checks the PDFs' text. Your master CV as an HTML file: setup gives you a template | `sudo dnf install chromium poppler-utils` | `sudo apt install chromium poppler-utils` | `brew install --cask google-chrome` and `brew install poppler` | `winget install Google.Chrome`. Poppler is optional: `scoop install poppler` |
 | Run every day and act on the board | systemd on Linux, a login item on macOS, Task Scheduler on Windows; `./rolecrawl schedule` sets it up. On Linux without systemd, it prints a cron line, and you run `./rolecrawl watch` yourself | included | included | included | included |
 
+Python must be 3.12 or later: check with `python3 --version`. Debian 12 and Ubuntu 22.04 install an older one, so you need a later release of either.
+
 Claude, one of two ways:
 
-- **Claude Code, logged in** (the default). Reviews, research and drafts run on your Claude plan (Pro, Max or Team), with no API key and no extra bill. On Windows, install it with its Windows installer, which gives `claude.exe`. rolecrawl cannot start an npm install's `claude.cmd` there.
+- **Claude Code, logged in** (the default). Reviews, research and drafts run on your Claude plan (Pro, Max or Team), with no API key and no extra bill. Install it as [its setup page](https://code.claude.com/docs/en/setup) says. Then run `claude` once and sign in on the page it opens in your browser. The free claude.ai plan does not include it. On Windows, install it with its Windows installer, which gives `claude.exe`. rolecrawl cannot start an npm install's `claude.cmd` there.
 - **An Anthropic API key**, billed per token through the Claude Console, separately from any claude.ai plan.
 
-Optional: desktop alerts, through `libnotify` (`notify-send`) on Linux, and built into macOS. Windows has none: set `notify_url` instead ([Alerts](docs/alerts.md)). Also optional: Node.js with a prose-check script, for one extra check on cover letters (`prose_check` in [Configuration](docs/configuration.md)).
+Optional: desktop alerts, through `libnotify` (`notify-send`) on Linux, and built into macOS. Windows has none: set `notify_url` instead ([Alerts](docs/alerts.md)). Also optional: Node.js and the [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller) plugin, for one extra check on cover letters. Without them, that check is skipped (`prose_check` in [Configuration](docs/configuration.md#checks-on-your-cv-and-cover-letter)).
 
 The [Linux, macOS and Windows](docs/reference.md#linux-macos-and-windows) table lists everything else that differs between the three.
 
@@ -111,7 +113,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Open the tracker.** In Obsidian, open `Tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
+6. **Open the tracker.** In Obsidian, [open your notes folder as a vault](https://obsidian.md/help/manage-vaults), if it is not one yet: `~/Notes`, unless you chose another in setup. Then open `Tracker.base`, which is in the tracker folder inside it, `Job search` by default. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
 
 7. **Start the daily run and the watcher,** if setup did not:
 

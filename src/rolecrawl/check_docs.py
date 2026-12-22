@@ -170,10 +170,10 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
     _load()
     bad: list[str] = []
     early_warn: list[str] = []
-    letters = sorted(folder.glob(f"{NAME} - Cover letter (*).html"))
-    cvs = [p for p in folder.glob(f"{NAME} - *.html") if "Cover letter" not in p.name]
+    letters = files.named(folder, NAME, " - Cover letter (*).html")
+    cvs = [p for p in files.named(folder, NAME, " - *.html") if "Cover letter" not in p.name]
     if not cvs:
-        return [f"no CV HTML ({NAME} - <Company>.html)"], []
+        return [f"no CV HTML ({files.name_part(NAME)} - <Company>.html)"], []
     cv = cvs[0].with_suffix(".pdf")
     letter = letters[0].with_suffix(".pdf") if letters else folder / "no cover letter.pdf"
     documents: list[tuple[Path, int, Literal["CV", "Cover letter"]]] = [

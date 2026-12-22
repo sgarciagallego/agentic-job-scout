@@ -311,6 +311,10 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 
 With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder.
 
+The CV is saved as `<Your name> - <Company>.html` and the letter as `<Your name> - Cover letter (<Company>).html`, each with its PDF beside it.
+
+These folder and file names are made from the company, the role, the location and your name. Any character a file name cannot hold on Linux, macOS or Windows is left out. So are Obsidian's `#`, `^`, `[` and `]`, and control characters, apart from a tab or line break, which becomes a space. Runs of spaces are closed up. A name Windows keeps for a device, such as `CON` or `NUL`, gets a `_` after it. So a company called `Acme / Labs` gives `<Your name> - Acme Labs.html`. A role's folder name is cut at 120 characters, and only the first 100 characters of a company go into a document's name. Otherwise a name that held none of these characters, and starts with no device name, keeps the name it had. Documents saved under your name as you typed it are still found.
+
 ### Outside these folders
 
 | File | What it is |

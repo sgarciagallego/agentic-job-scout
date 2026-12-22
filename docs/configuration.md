@@ -196,7 +196,7 @@ After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the sche
 |---|---|---|
 | `cv_pages`, `letter_pages` | `2`, `1` | Pages each document must have. |
 | `locale` | `en-GB` | Your spelling, such as `en-GB` or `en-US`. The cover letter prose check uses it. The review and company research write in the language it names, such as British English. The names are under `[languages]` in `data/places.toml`. A code missing there is sent as its language and the code, such as "English (en-ZA)". |
-| `prose_check` | none | Optional: the path to `prose-check.mjs`, a script that looks for signs of AI writing and wrong spelling in the cover letter. It comes with technical-storyteller, a Claude Code plugin, and needs Node.js. Left empty, the copy Claude Code has installed is used. With no copy, the check is skipped. |
+| `prose_check` | none | Optional: the path to `prose-check.mjs`, a script that looks for signs of AI writing and wrong spelling in the cover letter. It comes with [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller), a plugin whose page says how to install it, and needs Node.js. Left empty, the copy Claude Code has installed is used. With no copy, the check is skipped. |
 | `signature_phrases` | none | Phrases you use on purpose, so the prose check leaves them alone. |
 | `doc_bans` | none | Things a CV or letter must never contain. The file `./rolecrawl init` writes for you starts with one: a `[TODO` left in. |
 | `claim_rules` | none | Claims a CV or letter must never make. |

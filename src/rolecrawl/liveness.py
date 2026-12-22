@@ -82,7 +82,7 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
     for p in roles.index_notes(cfg):
-        if entry := board_of(frontmatter(p.read_text(encoding="utf-8"), names.ADVERT.key)):
+        if entry := board_of(frontmatter(files.read_note(p), names.ADVERT.key)):
             out.append(entry)
     return out
 
@@ -94,7 +94,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
     misses = load_state("missing.json", {})
     closed, checked = [], 0
     for p in roles.index_notes(cfg):
-        text = p.read_text(encoding="utf-8")
+        text = files.read_note(p)
         if names.current(frontmatter(text, "status")) not in CHECKED:
             continue
         url = frontmatter(text, names.ADVERT.key)

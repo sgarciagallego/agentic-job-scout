@@ -93,7 +93,7 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
                 by_id.setdefault(i, []).append(j)
     changed = []
     for p in roles.index_notes(cfg):
-        text = p.read_text(encoding="utf-8")
+        text = files.read_note(p)
         if frontmatter(text, "status") in SKIP_STATUS:
             continue
         url = frontmatter(text, names.ADVERT.key)

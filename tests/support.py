@@ -8,6 +8,7 @@ and set expect_gate ("pass" or "drop") and expect_review ("include", "exclude" o
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -394,3 +395,42 @@ def held_files(failures: int | None, windows: bool = True) -> Iterator[FakeClock
         mock.patch.object(files, "held_here", return_value=windows),
     ):
         yield clock
+
+
+class _CloudStat:
+    """A stat result as macOS gives it for an iCloud placeholder: the real one, with SF_DATALESS in st_flags."""
+
+    def __init__(self, real: os.stat_result) -> None:
+        self._real = real
+        self.st_flags = files.DATALESS
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+
+@contextlib.contextmanager
+def only_in_cloud(cloud: set[Path]) -> Iterator[list[Path]]:
+    """macOS, with each path in `cloud` an iCloud placeholder until a test takes it out of the set.
+
+    Faked on any system: such a path's stat has the dataless flag, and reading it fails, as macOS does when it will
+    not download it. So a test sees that it is never read, not only that it is skipped. Yields the paths read.
+    """
+    real_stat, real_read = Path.stat, Path.read_text
+    read: list[Path] = []
+
+    def stat(self: Path, *args: Any, **kwargs: Any) -> Any:
+        st = real_stat(self, *args, **kwargs)
+        return _CloudStat(st) if self in cloud else st
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        read.append(self)
+        if self in cloud:
+            raise OSError(errno.EDEADLK, os.strerror(errno.EDEADLK), str(self))  # as a refused materialisation gives
+        return real_read(self, *args, **kwargs)
+
+    with (
+        mock.patch.object(sys, "platform", "darwin"),
+        mock.patch.object(Path, "stat", stat),
+        mock.patch.object(Path, "read_text", read_text),
+    ):
+        yield read

@@ -122,18 +122,19 @@ class Role:
 
 
 def tracked_roles(
-    cfg: Config, archived: bool = True, *, on_error: Callable[[Path, Exception], None] | None = None
+    cfg: Config, archived: bool = True, *, on_error: Callable[[Path, BaseException], None] | None = None
 ) -> Iterator[Role]:
     """Every tracked role, in Roles/ by folder name, then with `archived` in Archive/ by folder name.
 
     Each Index note is read only when it is reached, so a caller that stops early reads no further. A note
-    that cannot be read (OSError, UnicodeDecodeError) is raised, or with `on_error` passed to it and skipped.
+    that cannot be read (OSError, UnicodeDecodeError, or files.InCloud for one only in the cloud) is raised, or with
+    `on_error` passed to it and skipped. So a note never counts as empty, and a role is never tracked twice.
     """
     archive = roles.archive_dir(cfg)
     for p in roles.index_notes(cfg, archived):
         try:
-            text = p.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as e:
+            text = files.read_note(p)
+        except (OSError, UnicodeDecodeError, files.InCloud) as e:
             if on_error is None:
                 raise
             on_error(p, e)
@@ -560,7 +561,7 @@ def schedule_words(cfg: Config) -> str:
     return f"{when} at {' and '.join(cfg['run_times'])}"
 
 
-STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now")
+STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now", "Only in the cloud")
 
 
 def status_lines(path: Path) -> dict[str, str]:
@@ -618,8 +619,11 @@ def write_status(
         return save_status(cfg, lines)
 
 
-def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "") -> Path:
-    """Record in Status.md that the board is being watched, and what is being drafted or why drafting and adding are waiting."""
+def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0) -> Path:
+    """Record in Status.md that the board is being watched, and what is being drafted or why drafting and adding are waiting.
+
+    `cloud` is how many notes the watcher left unread because they are only in the cloud (decision 0012, section 9).
+    """
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         lines["Watcher"] = f"last checked the board at {when}" + (
@@ -629,7 +633,20 @@ def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: s
             lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."
         else:
             lines.pop("Drafting now", None)
+        if cloud:
+            lines["Only in the cloud"] = cloud_line(cloud)
+        else:
+            lines.pop("Only in the cloud", None)
         return save_status(cfg, lines)
+
+
+def cloud_line(n: int) -> str:
+    """Status.md's line for the notes the watcher skips because they are only in the cloud, and how to fix it."""
+    notes = "1 note is" if n == 1 else f"{n} notes are"
+    return (
+        f"{notes} only in the cloud, so the watcher skips {'it' if n == 1 else 'them'}. "
+        f"Keep the vault downloaded: {files.IN_THE_CLOUD}."
+    )
 
 
 def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:

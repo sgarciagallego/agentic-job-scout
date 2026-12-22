@@ -116,6 +116,12 @@ def colour(platform: str) -> str:
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
 
 
+def cloud_notes(platform: str) -> str:
+    both = mock.Mock(st_flags=files.DATALESS, st_file_attributes=files.RECALL_ON_DATA_ACCESS | files.OFFLINE)
+    with mock.patch.object(sys, "platform", platform):
+        return "Left unread by the watcher until it is downloaded" if files.placeholder(both) else "Read as any note"
+
+
 CHECKS: dict[str, Check] = {
     "supported": supported,
     **{kind: folder(kind) for kind in files.KINDS},
@@ -124,6 +130,7 @@ CHECKS: dict[str, Check] = {
     "held_file": held_file,
     "long_paths": long_paths,
     "colour": colour,
+    "cloud_notes": cloud_notes,
 }
 
 

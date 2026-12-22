@@ -152,6 +152,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the card was last at instead. So an echo from that device does not draft it again. It remembers which in `watch.json`, as it does for the cards `init` renamed |
 | Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
+| Any status, on a note only in the cloud (macOS and Windows) | Leaves the note unread, so it downloads nothing, and logs one line naming it. `Status.md` says how many notes it skips. Once the note is downloaded, it is acted on at the next look but one, as any other note |
 
 <a id="the-board-and-the-command-line"></a>
 
@@ -329,6 +330,7 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
+| A note only in the cloud, such as an iCloud Drive or OneDrive placeholder | Read as any note | Left unread by the watcher until it is downloaded | Left unread by the watcher until it is downloaded |
 
 ## Files
 
@@ -398,7 +400,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 |---|---|
 | `<tracker_folder>/Job search tracker.base` | The tracker: Pipeline, Open roles, Applied, Follow up and All roles |
 | `<tracker_folder>/Calibration.md` | How Claude's ratings compare with your decisions |
-| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, and the month's API spend |
+| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, the month's API spend, and any notes only in the cloud |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
 | `.../.earlier-drafts/<date>-<time>/` | Inside a role's folder: an earlier draft, set aside when the role was drafted again. Never read |

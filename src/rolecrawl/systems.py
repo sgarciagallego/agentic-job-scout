@@ -93,4 +93,11 @@ DIFFERENCES = (
         "At a terminal",
         "At a console that takes escape codes",
     ),
+    Difference(
+        "cloud_notes",
+        "A note only in the cloud, such as an iCloud Drive or OneDrive placeholder",
+        "Read as any note",
+        "Left unread by the watcher until it is downloaded",
+        "Left unread by the watcher until it is downloaded",
+    ),
 )

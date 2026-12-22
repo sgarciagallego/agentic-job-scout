@@ -721,11 +721,28 @@ def move_saved_files(d: bool) -> None:
         sys.exit(f"Runs stop until those are sorted out. Then run {files.program()} init again.")
 
 
+def stop_for_cloud_notes(cfg: dict[str, Any]) -> None:
+    """Stop before a step that backs up and changes role notes while any of them is only in the cloud.
+
+    Such a note is left unread by the checks that find the work (decision 0012, section 9), so it would be
+    missing from the backup and left unchanged. Once it is downloaded, the step finds it.
+    """
+    roles_dir = Path(cfg["roles_dir"])
+    cloud = [p for p in [*roles.index_notes(cfg), *sorted(roles_dir.glob("*.md"))] if files.in_cloud(p)]
+    if cloud:
+        sys.exit(
+            f"{len(cloud)} of your role notes in {ui.short(roles_dir)} {'is' if len(cloud) == 1 else 'are'} only in "
+            f"the cloud, so init stops before it backs up and changes them. Keep the vault downloaded "
+            f"({files.IN_THE_CLOUD}), then run {files.program()} init again."
+        )
+
+
 def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     """Offer to bring role folders in an older layout up to date, and rewrite the tracker to match."""
     todo = restructure.pending(cfg)
     if not todo:
         return
+    stop_for_cloud_notes(cfg)
     ui.heading("Role notes")
     ui.say(
         f"{len(todo)} role folders use an older layout. Each will get a Company note and an Application note in "
@@ -765,6 +782,7 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     todo, board = rename.pending(cfg), rename.old_board(cfg)
     if not (todo or board):
         return
+    stop_for_cloud_notes(cfg)
     renames = ", ".join(f"{old} becomes {new}" for old, new in names.RENAMED.items())
     ui.heading("Statuses")
     ui.say(f"This version renames a column of the board: {renames}. These change:")
@@ -885,6 +903,7 @@ def move_flat_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     flat = roles.flat_notes(cfg)
     if not flat:
         return
+    stop_for_cloud_notes(cfg)
     ui.heading("Role notes")
     ui.say(
         f"{len(flat)} role notes use the older one-file layout, which runs no longer read. They need moving into "

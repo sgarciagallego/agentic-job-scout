@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import common, draft, roles
+from rolecrawl import common, draft, files, roles
 
-from .support import CFG, held_files
+from .support import CFG, held_files, only_in_cloud
 
 
 class Restore(unittest.TestCase):
@@ -314,3 +314,26 @@ class ActiveMarkdownMadeInert(unittest.TestCase):
     def test_a_log_line_with_claudes_words_is_inert(self) -> None:
         note = roles.log_line("# x\n\n## Log\n\nNothing yet.\n", "failed: <img src=https://t.example>")
         self.assertIn("failed: \\<img src=https://t.example>", note)
+
+
+class CloudNotes(unittest.TestCase):
+    """Notes directly in Roles/ only in the cloud: the watcher's look leaves them unread, a run's check stops."""
+
+    def test_a_card_you_add_only_in_the_cloud_is_left_unread_and_a_run_s_check_stops_for_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"roles_dir": Path(tmp)}
+            card = Path(tmp) / "Acme.md"
+            card.write_text("---\nstatus: To add\nadvert: https://jobs.example.com/1\n---\n", encoding="utf-8")
+            old = Path(tmp) / "Bolt.md"
+            old.write_text('---\ncompany: "Bolt"\nrole: "Engineer"\n---\n', encoding="utf-8")
+            cloud: list[Path] = []
+            with only_in_cloud({card, old}) as read:
+                self.assertEqual(roles.stubs(cfg, cloud), [])
+            self.assertEqual(read, [])
+            self.assertEqual(cloud, [card, old])
+            # The check every run makes reads them, so one the system will not download stops, naming it.
+            with only_in_cloud({old}), self.assertRaises(files.InCloud) as stop:
+                roles.flat_notes(cfg)
+            self.assertIn("Bolt.md", str(stop.exception.code))
+            self.assertEqual(roles.stubs(cfg), [card])  # once downloaded
+            self.assertEqual(roles.flat_notes(cfg), [old])

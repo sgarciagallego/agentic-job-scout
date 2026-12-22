@@ -297,6 +297,59 @@ def held_here() -> bool:
     return sys.platform == "win32"
 
 
+# A file that is only in the cloud (decision 0012, section 9). On macOS, iCloud Drive leaves a dataless placeholder,
+# SF_DATALESS in st_flags ("The file is a dataless placeholder", chflags(2); 0x40000000 in sys/stat.h, a constant in
+# Python's stat module from 3.13 only). On Windows, OneDrive leaves FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS ("Reading the
+# file ... will cause at least some of the file/directory content to be fetched from a remote store") or
+# FILE_ATTRIBUTE_OFFLINE in st_file_attributes. Reading one may download it, so this is asked of a stat result first.
+DATALESS = 0x40000000
+RECALL_ON_DATA_ACCESS, OFFLINE = 0x00400000, 0x00001000
+IN_THE_CLOUD = "Keep Downloaded in Finder, or Always keep on this device in OneDrive"
+
+
+def placeholder(st: os.stat_result) -> bool:
+    """Whether a stat result is a file that is only in the cloud: iCloud's on macOS, OneDrive's on Windows.
+
+    Never on Linux. A stat reads only the file's attributes, never its contents, so it downloads nothing: in
+    macOS's kernel a dataless file is materialised for a read, a write, a rename, a delete or a truncation, and
+    on Windows a placeholder's data is fetched for a read.
+    """
+    if sys.platform == "darwin":
+        return bool(getattr(st, "st_flags", 0) & DATALESS)
+    if sys.platform == "win32":
+        return bool(getattr(st, "st_file_attributes", 0) & (RECALL_ON_DATA_ACCESS | OFFLINE))
+    return False
+
+
+def in_cloud(path: Path) -> bool:
+    """Whether `path` is only in the cloud, by its stat alone. False for a file that has gone, or whose attributes cannot be read."""
+    try:
+        return placeholder(path.stat())
+    except OSError:
+        return False
+
+
+class InCloud(SystemExit):
+    """A stop for a note that is only in the cloud and could not be read, which says how to download it."""
+
+
+def read_note(path: Path) -> str:
+    """A note's text. A note only in the cloud that the system did not download for the read stops, saying so.
+
+    Read by a command you run, which is your own action, so a placeholder is downloaded where the system does
+    that for a read. Where it refuses instead, the stop names the note, so it is never taken for an empty one.
+    """
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as e:
+        if in_cloud(path):
+            raise InCloud(
+                f"{path} is only in the cloud and could not be downloaded. Keep the vault downloaded "
+                f"({IN_THE_CLOUD}), then run this again."
+            ) from e
+        raise
+
+
 # Windows' MAX_PATH, "defined as 260 characters" with the string's end, so a path of 260 characters or more fails
 # while long paths are off. They are on when this registry value is 1 (Microsoft's "Maximum Path Length Limitation").
 MAX_PATH = 260

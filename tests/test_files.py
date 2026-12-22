@@ -13,6 +13,7 @@ import tomllib
 import unittest
 from collections import Counter
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from rolecrawl import calibrate, common, files, places, roles
@@ -1121,3 +1122,51 @@ class PrivateFiles(unittest.TestCase):
         self.file.chmod(0o644)
         with mock.patch.object(sys, "platform", "win32"):
             self.assertIsNone(files.shared_warning(self.file))
+
+
+class CloudPlaceholders(unittest.TestCase):
+    """files.placeholder: a note only in the cloud, told from its stat alone (decision 0012, section 9)."""
+
+    @staticmethod
+    def stat(flags: int = 0, attributes: int = 0) -> Any:
+        return mock.Mock(st_flags=flags, st_file_attributes=attributes)
+
+    def test_a_dataless_file_on_macos_is_a_placeholder_and_no_other_flag_makes_one(self) -> None:
+        with mock.patch.object(sys, "platform", "darwin"):
+            self.assertTrue(files.placeholder(self.stat(flags=files.DATALESS | 0x20)))
+            self.assertFalse(files.placeholder(self.stat(flags=0x20, attributes=files.OFFLINE)))
+
+    def test_on_windows_a_file_to_recall_or_offline_is_a_placeholder(self) -> None:
+        with mock.patch.object(sys, "platform", "win32"):
+            for attributes in (files.RECALL_ON_DATA_ACCESS, files.OFFLINE, files.RECALL_ON_DATA_ACCESS | 0x20):
+                self.assertTrue(files.placeholder(self.stat(attributes=attributes)), attributes)
+            self.assertFalse(files.placeholder(self.stat(flags=files.DATALESS, attributes=0x20)))
+
+    def test_on_linux_nothing_is_a_placeholder(self) -> None:
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertFalse(files.placeholder(self.stat(files.DATALESS, files.RECALL_ON_DATA_ACCESS | files.OFFLINE)))
+
+    def test_a_real_stat_without_either_field_is_never_a_placeholder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Index.md"
+            files.write_text(note, "---\nstatus: To draft\n---\n")
+            for platform in ("linux", "darwin", "win32"):
+                with mock.patch.object(sys, "platform", platform):
+                    self.assertFalse(files.in_cloud(note), platform)
+            self.assertFalse(files.in_cloud(Path(tmp) / "gone.md"))
+
+    def test_a_note_the_system_will_not_download_stops_naming_it_and_how_to_keep_it(self) -> None:
+        from .support import only_in_cloud
+
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Index.md"
+            files.write_text(note, "---\nstatus: To draft\n---\n")
+            with only_in_cloud({note}), self.assertRaises(files.InCloud) as stop:
+                files.read_note(note)
+            self.assertIn(str(note), str(stop.exception.code))
+            self.assertIn(files.IN_THE_CLOUD, str(stop.exception.code))
+            self.assertEqual(files.read_note(note), "---\nstatus: To draft\n---\n")  # once it is downloaded
+
+    def test_any_other_read_error_is_raised_as_it_came(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(FileNotFoundError):
+            files.read_note(Path(tmp) / "gone.md")

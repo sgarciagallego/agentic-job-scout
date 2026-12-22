@@ -106,7 +106,7 @@ What to know:
 
 ## 🧪 Tested on
 
-Linux is tested in CI and by hand. macOS and Windows are tested in CI only. CI is the set of automatic checks that runs on every change. This is what it proves, and what is still to be tried on a real machine. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
+Linux is tested in CI on every change, and by hand. macOS and Windows are tested in CI only. CI is the project's set of automatic checks. This is what it proves, and what is still to be tried on a real machine. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
 
 What CI runs for real on macOS and Windows:
 
@@ -354,7 +354,7 @@ You can rename it, and only you can: rolecrawl never renames this file. Do it in
 1. In Obsidian's file explorer, right-click `Job search tracker`, choose **Rename**, and type `Tracker`. Obsidian may ask whether to update links, depending on [a setting of its own](https://obsidian.md/help/links). Say yes.
 2. If the vault syncs, wait until the server or your other devices have the change.
 
-It worked when `./rolecrawl init` no longer prints a line about the earlier name.
+While the board has its earlier name, `./rolecrawl init` prints one line saying so. It worked when that line is gone.
 
 `Calibration.md` is no longer written. Delete yours once you have kept anything you added to it. `./rolecrawl calibrate` prints the same report.
 

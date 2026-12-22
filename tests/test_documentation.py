@@ -550,8 +550,6 @@ JOB_SITE_BOARD = re.compile(
 
 # Messages left to a follow-up, each with why.
 BOARD_EXEMPT = (
-    # Filled into the review prompt as well as the note, so a change needs a golden run (decision 0009 follow-up).
-    ("gate.py", "the board gives the employer's place as "),
     # A unit file as an earlier version shipped it, kept so an installed copy is still recognised as rolecrawl's.
     ("schedule.py", "[Unit]\nDescription=rolecrawl: act when you move a card on the job search board"),
 )

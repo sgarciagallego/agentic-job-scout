@@ -179,6 +179,82 @@ What other tools call an action or a thing, read for [decision 0009](decisions/0
 | Microsoft, Windows app buttons and check boxes | None found: HTML only | <https://learn.microsoft.com/en-us/windows/apps/design/controls/buttons>, <https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox> | 2026-12-21 |
 | Atlassian Design System, lozenge, button, language and grammar | None found: HTML only | <https://atlassian.design/components/lozenge/usage>, <https://atlassian.design/components/button/usage>, <https://atlassian.design/foundations/content/language-and-grammar> | 2026-12-21 |
 
+## Linux, macOS and Windows
+
+Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files live, scheduling, printing, encoding and the other differences between systems.
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| Apple, File System Programming Guide (Application Support, Caches, Logs, Preferences) | None found: HTML only | <https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html> | 2026-12-21 |
+| Microsoft, known folder IDs (`%APPDATA%`, `%LOCALAPPDATA%`) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/shell/knownfolderid.md> | <https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid> | 2026-12-21 |
+| Microsoft, CSIDL (roaming and local application data) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/shell/csidl.md> | <https://learn.microsoft.com/en-us/windows/win32/shell/csidl> | 2026-12-21 |
+| Microsoft, store and retrieve app data (packaged apps) | None found: the raw path answered 404, so HTML | <https://learn.microsoft.com/en-us/windows/apps/develop/data/store-and-retrieve-app-data> | 2026-12-21 |
+| platformdirs, macOS, Windows, Unix and XDG code | <https://raw.githubusercontent.com/tox-dev/platformdirs/main/src/platformdirs/macos.py>, and `windows.py`, `unix.py`, `_xdg.py` beside it | <https://github.com/tox-dev/platformdirs> | 2026-12-21 |
+| platformdirs, changelog (XDG variables on macOS, 4.6.0) | <https://raw.githubusercontent.com/tox-dev/platformdirs/main/docs/changelog.rst> | <https://platformdirs.readthedocs.io/en/latest/changelog.html> | 2026-12-21 |
+| Ruff 0.5.0 changelog and pull request 11115 (user settings moved to `~/.config` on macOS) | <https://raw.githubusercontent.com/astral-sh/ruff/main/changelogs/0.5.x.md> | <https://github.com/astral-sh/ruff/pull/11115> | 2026-12-21 |
+| jj changelog, pull request 6300 and issue 3434 (settings moved to `~/.config` on macOS) | <https://raw.githubusercontent.com/jj-vcs/jj/main/CHANGELOG.md> | <https://github.com/jj-vcs/jj/pull/6300> | 2026-12-21 |
+| uv, configuration files | <https://raw.githubusercontent.com/astral-sh/uv/main/docs/concepts/configuration-files.md> | <https://docs.astral.sh/uv/concepts/configuration-files/> | 2026-12-21 |
+| GitHub CLI, config directory (`ConfigDir`) | <https://raw.githubusercontent.com/cli/go-gh/trunk/pkg/config/config.go> | <https://github.com/cli/go-gh> | 2026-12-21 |
+| Neovim, `stdpath` table | <https://raw.githubusercontent.com/neovim/neovim/master/runtime/doc/starting.txt> | <https://neovim.io/doc/user/starting.html> | 2026-12-21 |
+| Helix, configuration | <https://raw.githubusercontent.com/helix-editor/helix/master/book/src/configuration.md> | <https://docs.helix-editor.com/configuration.html> | 2026-12-21 |
+| fish, configuration files | <https://raw.githubusercontent.com/fish-shell/fish-shell/master/doc_src/language.rst> | <https://fishshell.com/docs/current/language.html> | 2026-12-21 |
+| Alacritty, configuration (alacritty(5)) | <https://raw.githubusercontent.com/alacritty/alacritty/master/extra/man/alacritty.5.scd> | <https://alacritty.org/config-alacritty.html> | 2026-12-21 |
+| Starship, configuration | <https://raw.githubusercontent.com/starship/starship/master/docs/config/README.md> | <https://starship.rs/config/> | 2026-12-21 |
+| git, `git config` files | <https://raw.githubusercontent.com/git/git/master/Documentation/git-config.adoc> | <https://git-scm.com/docs/git-config> | 2026-12-21 |
+| Go, `os.UserConfigDir` | <https://raw.githubusercontent.com/golang/go/master/src/os/file.go> | <https://pkg.go.dev/os#UserConfigDir> | 2026-12-21 |
+| Rust `dirs` crate, and pull request 40 (XDG on macOS refused) | <https://raw.githubusercontent.com/dirs-dev/dirs-rs/main/README.md> | <https://github.com/dirs-dev/dirs-rs/pull/40> | 2026-12-21 |
+| Rust `etcetera` crate (base and native strategies) | <https://raw.githubusercontent.com/lunacookies/etcetera/master/README.md> | <https://github.com/lunacookies/etcetera> | 2026-12-21 |
+| lazygit, config location | <https://raw.githubusercontent.com/jesseduffield/lazygit/master/docs/Config.md> | <https://github.com/jesseduffield/lazygit/blob/master/docs/Config.md> | 2026-12-21 |
+| k9s, config location | <https://raw.githubusercontent.com/derailed/k9s/master/README.md> | <https://k9scli.io/> | 2026-12-21 |
+| Nushell, configuration | <https://raw.githubusercontent.com/nushell/nushell.github.io/main/book/configuration.md> | <https://www.nushell.sh/book/configuration.html> | 2026-12-21 |
+| pip, configuration file locations | <https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/configuration.md> | <https://pip.pypa.io/en/stable/topics/configuration/> | 2026-12-21 |
+| pip, `replace` with retries | <https://raw.githubusercontent.com/pypa/pip/main/src/pip/_internal/utils/filesystem.py> | <https://github.com/pypa/pip/blob/main/src/pip/_internal/utils/filesystem.py> | 2026-12-21 |
+| systemd, timer, service, unit and loginctl man pages | <https://raw.githubusercontent.com/systemd/systemd/main/man/systemd.timer.xml>, and `systemd.service.xml`, `systemd.unit.xml`, `loginctl.xml` beside it | <https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html> | 2026-12-21 |
+| launchd.plist(5) and launchctl(1) | A text copy: <https://keith.github.io/xcode-man-pages/launchd.plist.5.html>, <https://keith.github.io/xcode-man-pages/launchctl.1.html> | Run `man launchd.plist` on a Mac | 2026-12-21 |
+| Apple, creating launch daemons and agents | None found: HTML only | <https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html> | 2026-12-21 |
+| Apple, manage login items and background tasks | None found: HTML only | <https://support.apple.com/guide/deployment/manage-login-items-background-tasks-mac-depdca572563/web> | 2026-12-21 |
+| Microsoft, `schtasks /create` | <https://raw.githubusercontent.com/MicrosoftDocs/windowsserverdocs/main/WindowsServerDocs/administration/windows-commands/schtasks-create.md> | <https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/schtasks-create> | 2026-12-21 |
+| Microsoft, Task Scheduler settings and schema (ExecutionTimeLimit, StartWhenAvailable, RestartOnFailure, LogonTrigger, LogonType) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/TaskSchd/tasksettings-executiontimelimit.md>, and the other `TaskSchd/` pages | <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-start-page> | 2026-12-21 |
+| Microsoft, `New-ScheduledTaskSettingsSet` and `New-ScheduledTaskTrigger` | None found: the repository answered 404, so HTML | <https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/new-scheduledtasksettingsset> | 2026-12-21 |
+| Syncthing, starting Syncthing automatically | <https://raw.githubusercontent.com/syncthing/docs/main/users/autostart.rst> | <https://docs.syncthing.net/users/autostart.html> | 2026-12-21 |
+| Homebrew, `brew services` and the formula cookbook | <https://raw.githubusercontent.com/Homebrew/brew/main/docs/Manpage.md>, and `Formula-Cookbook.md` beside it | <https://docs.brew.sh/Manpage> | 2026-12-21 |
+| pm2 and kardianos/service (native services from one definition) | <https://raw.githubusercontent.com/Unitech/pm2/master/README.md>, https://raw.githubusercontent.com/kardianos/service/master/README.md | <https://github.com/kardianos/service> | 2026-12-21 |
+| Chrome, headless mode and its flags | <https://developer.chrome.com/docs/chromium/headless.md.txt>, <https://developer.chrome.com/docs/automation-and-testing/headless-cli.md.txt> | <https://developer.chrome.com/docs/chromium/headless> | 2026-12-21 |
+| Chromium, headless switches and Windows installer | <https://raw.githubusercontent.com/chromium/chromium/main/components/headless/command_handler/headless_command_switches.cc> | <https://chromium.googlesource.com/chromium/src/+/main/chrome/installer/mini_installer/README.md> | 2026-12-21 |
+| chrome-launcher, finding Chrome (`CHROME_PATH`) | <https://raw.githubusercontent.com/GoogleChrome/chrome-launcher/main/src/chrome-finder.ts> | <https://github.com/GoogleChrome/chrome-launcher> | 2026-12-21 |
+| Playwright, browsers, their cache and install paths | <https://raw.githubusercontent.com/microsoft/playwright/main/docs/src/browsers.md>, and `packages/playwright-core/src/server/registry/index.ts` | <https://playwright.dev/docs/browsers> | 2026-12-21 |
+| ISO 32000-1:2008, PDF (page tree, object streams, ToUnicode) | None found: a PDF only | <https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf> | 2026-12-21 |
+| Skia, PDF writer (`SkPDFDocument.cpp`, `SkPDFFont.cpp`, `SkPDFTypes.cpp`) | <https://raw.githubusercontent.com/google/skia/main/src/pdf/SkPDFDocument.cpp> | <https://skia.org/docs/user/sample/pdf/> | 2026-12-21 |
+| poppler and its builds (Homebrew, conda-forge, poppler-windows, Scoop, MSYS2) | <https://formulae.brew.sh/api/formula/poppler.json>, https://raw.githubusercontent.com/oschwartz10612/poppler-windows/master/README.md, https://raw.githubusercontent.com/ScoopInstaller/Main/master/bucket/poppler.json | <https://poppler.freedesktop.org/> | 2026-12-21 |
+| pypdf, pdfminer.six and PyMuPDF licences | <https://pypi.org/pypi/pypdf/json>, and the same for the others | <https://pypi.org/project/pypdf/> | 2026-12-21 |
+| libnotify, `notify-send` | <https://raw.githubusercontent.com/GNOME/libnotify/master/docs/notify-send.xml> | <https://github.com/GNOME/libnotify> | 2026-12-21 |
+| Apple, Mac Automation Scripting Guide, displaying notifications | None found: HTML only | <https://developer.apple.com/library/archive/documentation/LanguagesUtilities/Conceptual/MacAutomationScriptingGuide/DisplayNotifications.html> | 2026-12-21 |
+| Microsoft, toast notifications from desktop apps (`CreateToastNotifier`) | <https://raw.githubusercontent.com/MicrosoftDocs/winrt-api/docs/windows.ui.notifications/toastnotificationmanager_createtoastnotifier_163337301.md> | <https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastnotificationmanager.createtoastnotifier> | 2026-12-21 |
+| PEP 686 and PEP 597 (UTF-8 by default, `EncodingWarning`) | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0686.rst>, and `pep-0597.rst` | <https://peps.python.org/pep-0686/> | 2026-12-21 |
+| PEP 528 (Windows console in UTF-8) | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0528.rst> | <https://peps.python.org/pep-0528/> | 2026-12-21 |
+| Python, `io`, `subprocess`, `os`, `os.path`, `shutil`, `stat`, `sys`, `tempfile`, `readline`, `time` and What's New 3.13 and 3.15 | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/io.rst>, and the same folder for the others | <https://docs.python.org/3/library/> | 2026-12-21 |
+| Python, using Python on Windows (long paths, the install manager, `pythonw`) | <https://raw.githubusercontent.com/python/cpython/main/Doc/using/windows.rst> | <https://docs.python.org/3/using/windows.html> | 2026-12-21 |
+| CPython issues 90161 (`os.replace` on Windows) and 114539 (batch files) | `gh issue view 90161 -R python/cpython` | <https://github.com/python/cpython/issues/90161> | 2026-12-21 |
+| Ruff, `PLW1514` unspecified-encoding | <https://raw.githubusercontent.com/astral-sh/ruff/main/crates/ruff_linter/src/rules/pylint/rules/unspecified_encoding.rs> | <https://docs.astral.sh/ruff/rules/unspecified-encoding/> | 2026-12-21 |
+| Microsoft, naming files, paths and namespaces | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/FileIO/naming-a-file.md> | <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> | 2026-12-21 |
+| Microsoft, maximum path length | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/FileIO/maximum-file-path-limitation.md> | <https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation> | 2026-12-21 |
+| Microsoft, `CreateFileW` (sharing modes) and `CreateProcessW` | <https://raw.githubusercontent.com/MicrosoftDocs/sdk-api/docs/sdk-api-src/content/fileapi/nf-fileapi-createfilew.md>, and `processthreadsapi/nf-processthreadsapi-createprocessw.md` | <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew> | 2026-12-21 |
+| Microsoft, console virtual terminal sequences and console modes | <https://raw.githubusercontent.com/MicrosoftDocs/Console-Docs/main/docs/console-virtual-terminal-sequences.md> | <https://learn.microsoft.com/en-us/windows/console/console-virtual-terminal-sequences> | 2026-12-21 |
+| Microsoft, file attribute constants (RECALL_ON_DATA_ACCESS) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/FileIO/file-attribute-constants.md> | <https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants> | 2026-12-21 |
+| Microsoft, building a cloud file sync engine (placeholders) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/cfApi/build-a-cloud-file-sync-engine.md> | <https://learn.microsoft.com/en-us/windows/win32/cfapi/build-a-cloud-file-sync-engine> | 2026-12-21 |
+| Apple, `chflags(2)` and `getiopolicy_np(3)` (dataless files) | <https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/man/man2/chflags.2>, and `bsd/man/man3/getiopolicy_np.3` | <https://github.com/apple-oss-distributions/xnu> | 2026-12-21 |
+| Apple, iCloud Drive folders and files (Optimise Mac Storage) | None found: HTML only | <https://support.apple.com/en-au/guide/mac-help/mchl1a02d711/mac> | 2026-12-21 |
+| CodeMirror 6, `lineSeparator` | <https://raw.githubusercontent.com/codemirror/state/main/src/state.ts> | <https://codemirror.net/docs/ref/#state.EditorState^lineSeparator> | 2026-12-21 |
+| Obsidian forum, line endings re-saved as LF | <https://forum.obsidian.md/raw/37955> | <https://forum.obsidian.md/t/37955> | 2026-12-21 |
+| git, `gitattributes` | <https://raw.githubusercontent.com/git/git/master/Documentation/gitattributes.adoc> | <https://git-scm.com/docs/gitattributes> | 2026-12-21 |
+| GitHub, configuring Git to handle line endings | <https://docs.github.com/api/article/body?pathname=/en/get-started/git-basics/configuring-git-to-handle-line-endings> | <https://docs.github.com/en/get-started/git-basics/configuring-git-to-handle-line-endings> | 2026-12-21 |
+| Git for Windows installer (`core.autocrlf` default) | <https://raw.githubusercontent.com/git-for-windows/build-extra/main/installer/install.iss> | <https://gitforwindows.org/> | 2026-12-21 |
+| GitHub Actions runner images | <https://raw.githubusercontent.com/actions/runner-images/main/README.md> | <https://github.com/actions/runner-images> | 2026-12-21 |
+| GitHub, GitHub-hosted runners and Actions billing | <https://docs.github.com/api/article/body?pathname=/en/actions/reference/runners/github-hosted-runners> | <https://docs.github.com/en/actions/reference/runners/github-hosted-runners> | 2026-12-21 |
+| actions/setup-python | <https://raw.githubusercontent.com/actions/setup-python/main/README.md> | <https://github.com/actions/setup-python> | 2026-12-21 |
+| Claude Code, setup (native Windows installer) | <https://code.claude.com/docs/en/setup.md> | <https://code.claude.com/docs/en/setup> | 2026-12-21 |
+| python-dotenv (existing variables win) | <https://raw.githubusercontent.com/theskumar/python-dotenv/main/README.md> | <https://github.com/theskumar/python-dotenv> | 2026-12-21 |
+
 ## Not yet found in a readable form
 
 | Source | Where it was looked for |
@@ -186,3 +262,7 @@ What other tools call an action or a thing, read for [decision 0009](decisions/0
 | SLSA | `slsa.dev/llms.txt` and the raw spec in `slsa-framework/slsa` both answered 404. No checklist cites it yet |
 | Teal, job tracker | Every page answered 403 or 404, so its stage names in decision 0009 are from search snippets and unverified |
 | Material Design 3 (m3.material.io) | Renders only in JavaScript, and `llms.txt` answered 404. Android's pages stand in |
+| Microsoft, which app data belongs in `%APPDATA%` and which in `%LOCALAPPDATA%` for an unpackaged program | Microsoft Learn and the MicrosoftDocs repositories: only the packaged-app page was found. Decision 0012 relies on the known-folder descriptions |
+| Apple, notifications from `osascript` and any permission they need | Apple's scripting guide mentions only scripts and Script Editor |
+| Microsoft, Edge's `--print-to-pdf` and `--no-pdf-header-footer` | Microsoft Learn, MicrosoftDocs/edge-developer and Edge-Enterprise: no page documents them |
+| Microsoft, Windows Terminal turning on virtual-terminal processing by itself | Only a user's post in microsoft/terminal discussion 14802 |

@@ -3,7 +3,7 @@
 
 ## Status
 
-Proposed
+Accepted, 2026-12-21
 
 ## Context
 
@@ -97,3 +97,5 @@ What it does not show:
 
 - Whether a project's CLAUDE.md or AGENTS.md loaded the old way. The model may have declined to quote them, or a folder under `/tmp` may not load them. Project-level loading is not shown either way.
 - Whether the server's token route adds the email address too. The skills page describes "a session with only `CLAUDE_CODE_OAUTH_TOKEN` and no account in `~/.claude.json`", so it may differ. Nobody has checked.
+
+**Decided by the owner on 2026-12-21.** The account's email address still being sent on a claude.ai sign-in is accepted for now as a documented limit. One small call on the server will show whether the token route sends it too, once the server runs this change.

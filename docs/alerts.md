@@ -1,7 +1,7 @@
 <!-- Diátaxis: how-to -->
 # Alerts
 
-rolecrawl tells you once when something needs you, and never once for each advert it reads. [Alerts](reference.md#alerts) in Reference lists what triggers one. This page is how to receive them.
+rolecrawl tells you once about each thing that needs you, such as a run that stopped or a draft that failed. Reading an advert never sends an alert by itself. [Alerts](reference.md#alerts) in Reference lists what triggers one. This page is how to receive them.
 
 <a id="being-told-when-something-needs-you"></a>
 
@@ -20,12 +20,12 @@ Work that stays stuck ends in an alert too, never only in a line of a log. One e
 To see that it works, send the same message yourself, from a terminal on Linux or macOS. Put your own address in the last line:
 
 ```sh
-curl -H "Content-Type: application/json" \
+curl -g -H "Content-Type: application/json" \
   -d '{"title": "rolecrawl test", "message": "It works", "text": "rolecrawl test: It works"}' \
   "<your notify_url>"
 ```
 
-The message should reach your phone or chat within a few seconds. An alert that cannot be sent is logged, and never stops a run.
+`-g` lets the address hold braces, as the ntfy one does. The message should reach your phone or chat within a few seconds. An alert that cannot be sent is logged, and never stops a run.
 
 For Home Assistant, use an automation with a webhook trigger and a notify action. Put your own webhook ID and your phone's action in it:
 

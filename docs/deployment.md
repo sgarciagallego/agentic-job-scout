@@ -62,12 +62,24 @@ To see what the watcher does, run `docker compose logs -f`. It shows everything 
 |---|---|---|
 | `config/rolecrawl/` | `/config/rolecrawl/` | `config.toml`, and `secrets.toml` if you use one |
 | `profile/` | `/profile/` | Your master CV and its `fonts/`, and anything else your settings point at, such as writing guides |
-| `data/` | `/data/` | Everything rolecrawl saves: job boards, verdicts, seen adverts, spend, logs. Back this up |
+| `data/` | `/data/` | Everything rolecrawl saves: job boards, verdicts, seen adverts, spend, logs |
 | `VAULT_DIR` in `.env` | `/vault/` | The notes |
 | `documents/` | `/documents/` | Drafted documents, if you set `documents_dir = "/documents"`. See [Documents](#documents) |
 | `.env` | environment | Your key or token, time zone and vault path. Private: `chmod 600` |
 
-The container runs as user 1000. If the vault's folder belongs to a user with another ID (`id` shows yours), set `PUID` and `PGID` in `.env` before building. Otherwise the notes it writes belong to someone else.
+**Back up** `config/`, `profile/`, `data/`, `documents/`, `.env` and `compose.yaml`, and the vault's folder too. Sync is no backup, as a deletion syncs as well. `.env` holds a secret, your key or token, and so does `secrets.toml`. Keep the copy where only you can read it.
+
+**Who owns the folders.** The container runs as user and group 1000, and all five folders must belong to the user it runs as. If one does not, rolecrawl cannot save there. `id` shows your own IDs.
+
+- **Your IDs are 1000:** there is nothing to set.
+- **You have another ID:** build the image yourself. Leave `ROLECRAWL_IMAGE` unset in `.env`, set `PUID` and `PGID` to your IDs, then run `docker compose build` and `docker compose up -d`.
+- **You use a published image:** it always runs as user 1000, whatever `PUID` says. The folders must belong to user 1000.
+
+`ls -ln` lists the owner of each folder as a number. This gives the four beside `compose.yaml` to another owner. Do the same for the vault's folder if it needs it:
+
+```sh
+sudo chown -R <user ID>:<group ID> config profile data documents
+```
 
 Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`. Point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
@@ -86,7 +98,7 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 | `documents_dir`, `documents_url` | See [Documents](#documents) |
 | `notify_url`, `heartbeat_url` | See [Alerts](#alerts) |
 
-`run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` has no part in a container. After changing `config.toml`, run `docker compose restart rolecrawl`.
+`run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` has no part in a container. After changing `config.toml`, run `docker compose restart rolecrawl`. After changing `.env`, run `docker compose up -d` instead: a restart [does not read changed environment variables](https://docs.docker.com/reference/cli/docker/compose/restart/).
 
 <a id="claude-on-a-server"></a>
 
@@ -100,7 +112,7 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 | Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
 | Lasts | Until you revoke the key | A year ([Claude Code authentication](https://code.claude.com/docs/en/authentication)): renew it with `claude setup-token` |
 
-`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it.
+`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it, with `docker compose build`. The published image whose tag ends in `-claude-code` already has it. After any change to `.env`, a new token included, run `docker compose up -d`.
 
 Claude can be out of reach: a token that has expired, a usage limit, a spent budget. Then the run stops with the reason, cards wait in To draft, and you get one alert.
 
@@ -185,7 +197,22 @@ It worked when a new card is on the board. [Adverts you add by hand](how-it-work
 | `monthly_budget` in `config.toml` | rolecrawl adds up its own calls and stops at this figure |
 | `max_calls_per_day` in `config.toml` | rolecrawl counts its calls each day and stops at this number until midnight, on either backend |
 
-The first three are for the API. Use all of them, as each stops what the others miss. `Status.md` shows the month's total after each run. What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. So set `monthly_budget` before the first full run, and look at the total after a few days. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
+The first three are for the API. Use all of them, as each stops what the others miss. `Status.md` shows the month's total after each run. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
+
+What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. To estimate it with your own settings:
+
+1. Set `monthly_budget`, so that a wrong guess has a limit.
+2. Note the month's total in `Status.md`, then review ten adverts:
+
+   ```sh
+   docker compose run --rm rolecrawl run --no-discover --limit 10
+   ```
+
+3. Take the first total from the new one, and divide by the adverts reviewed. That is your cost for one advert, with the research for those that reached the board.
+4. Multiply it by the adverts that pass your rules in a day, which the run note gives, and by your runs in a month. The first runs cost more, as every open advert is new to them.
+5. Draft one role, and look at the total after the next run. The difference, less that run's reviews, is about what one draft costs.
+
+Anthropic's prices are on [its pricing page](https://platform.claude.com/docs/en/about-claude/pricing). rolecrawl counts with its own copy of them, in `data/models.toml`, which says when it was read.
 
 If your Claude plan includes monthly API credit, claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
 

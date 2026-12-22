@@ -344,7 +344,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 
 | What happened | Alert | What the pipeline does |
 |---|---|---|
-| A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
+| A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before Claude went out of reach are added first |
 | `./rolecrawl watch --runs` stopped a run that was still going after 150 minutes | "The run stopped", with that reason | The next run reads the adverts it did not finish |
 | A run that the watcher did not start is still going after 150 minutes, and a later run or the watcher finds it | "The run stopped", with when that run started and its process number. Once for each such run | No other run starts until it ends. End that process, or restart the computer |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |

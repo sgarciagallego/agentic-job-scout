@@ -131,6 +131,7 @@ class Pipeline:
         self.health = {"ashby:acme": {"count": 5, "ok": True}}
         self.due, self.network, self.flat, self.placeholders = False, "", list[Path](), list[str]()
         self.review_error: Exception | None = None
+        self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
         self.discards = ""
         self.stop: SystemExit | None = None
 
@@ -148,8 +149,10 @@ class Pipeline:
         def review(batch: list[Any], _cfg: Any) -> None:
             if self.review_error:
                 raise self.review_error
-            for j in batch:
+            for j in batch[: self.reviews]:
                 j["verdict"] = dict(VERDICTS[j["co"]])
+            if self.reviews is not None:
+                raise llm.LimitError("your plan's usage limit is reached.")
 
         def load_state(name: str, _default: Any) -> Any:
             return {"seen.json": ["https://example.com/old"], "board_only.json": {"Acme": 1}}[name]
@@ -498,6 +501,44 @@ class PipelineSteps(unittest.TestCase):
         p, why = self.stopped("--no-discover", setup=setup)
         self.assertEqual(why, "Stopped before any role was added: out of credit")
         self.assertEqual(p.trace.events[-1], "call review")
+
+    def test_a_run_that_loses_claude_partway_adds_and_remembers_what_was_reviewed_then_stops(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.reviews = 3
+
+        p, fakes = self.run_pipeline("--no-discover", setup=setup)
+        assert p.stop is not None, "the run went on"
+        self.assertEqual(
+            p.stop.code,
+            "Stopped partway: 3 of 5 adverts were reviewed, and 1 role added. The next run reviews the rest. "
+            "Your plan's usage limit is reached.",
+        )
+        acme, bolt, core, dyno, echo = p.passed
+        self.assertEqual([c.args[0] for c in fakes["publish"].call_args_list], [acme])
+        self.assertEqual(fakes["save_verdicts"].call_args.args[0], [acme, bolt, core])
+        self.assertEqual(fakes["changes.remember"].call_args.args[0], [acme, bolt, core])
+        seen = fakes["update_state"].call_args.args[1]([])
+        self.assertIn(core["url"], seen)
+        self.assertFalse({dyno["url"], echo["url"]} & set(seen))
+        stats = fakes["write_run_note"].call_args.args[1]
+        self.assertEqual((stats["reviewed"], stats["left_for_next"]), (3, 2))
+        fakes["alerts.heartbeat"].assert_not_called()  # report_stop sends it, as a stop
+
+    def test_a_run_whose_only_reviews_failed_before_claude_was_lost_adds_nothing(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.passed, p.reviews = [p.passed[3], p.passed[0]], 1
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        self.assertEqual(why, "Stopped before any role was added: your plan's usage limit is reached.")
+        self.assertEqual(p.trace.events[-1], "call review")
+
+    def test_a_dry_run_that_loses_claude_partway_says_so(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.reviews = 1
+
+        p, why = self.stopped("--dry-run", setup=setup)
+        self.assertTrue(why.startswith("Stopped partway: 1 of 5 adverts was reviewed, and 0 roles added."), why)
+        self.assertEqual(p.trace.events[-1], "info dry run: nothing written")
 
     def test_a_run_past_the_day_limit_of_calls_stops_and_names_the_setting(self) -> None:
         def setup(p: Pipeline) -> None:

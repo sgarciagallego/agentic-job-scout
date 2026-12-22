@@ -507,7 +507,7 @@ A day is the local calendar day. Once the day's count reaches the limit, every f
 
 There is one count for everything. So a flood of cards can use up the day, and then your own drafts and the next run stop until midnight too.
 
-- A run that reaches it while reviewing stops with the message, as below.
+- A run that reaches it while reviewing keeps what was reviewed, then stops with the message, as below.
 - A run that reaches it during company research has already reviewed every advert. It finishes, and writes the new roles without research. Its log says the research stopped. Each role is researched in depth when you draft it.
 - The watcher puts the card back and pauses drafting and adding until midnight, with one alert. A watcher started at the limit waits until midnight too, with no alert. Raise the limit, and it starts again at its next look.
 - `rolecrawl add` lists the remaining links as `skipped`.
@@ -524,7 +524,9 @@ On the `api` backend, every answer's token counts are also priced from `data/mod
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
 - Anthropic answers that the account is out of credit or over its own spend limit.
 
-A run stopped this way before any role is added remembers nothing as seen. So the next run reviews the same adverts. `Status.md` shows the month's total after each run.
+A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed while reviewing keeps none of that run's reviews, so they are paid for again.
+
+A review that comes back with a part missing counts as failed. That advert is not remembered either. `Status.md` shows the month's total after each run.
 
 The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([Customising](customising.md)).
 

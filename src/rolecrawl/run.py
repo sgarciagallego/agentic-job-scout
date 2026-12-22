@@ -500,10 +500,13 @@ def whole_run(args: argparse.Namespace) -> None:
         show_would_review(batch)
         return
 
-    review_and_pay(batch, jobs, cfg)
+    asked = len(batch)
+    batch, stopped = review_and_pay(batch, jobs, cfg)
     to_add, borderline, left_out, errors = sort_verdicts(batch, cfg)
     if args.dry_run:
         log.info("dry run: nothing written")
+        if stopped:
+            sys.exit(stopped_partway(batch, asked, 0, stopped))
         return
 
     to_add = research_new_roles(to_add, left_out, cfg)
@@ -527,7 +530,11 @@ def whole_run(args: argparse.Namespace) -> None:
         "coverage": direct.coverage(batch) if not args.source else None,
         "board_only_history": load_state("board_only.json", {}) if not args.source else {},
     }
+    if stopped:
+        stats["left_for_next"] = asked - len(batch)
     report_run(cfg, stats, added, left_out, borderline, t0)
+    if stopped:
+        sys.exit(stopped_partway(batch, asked, len(added), stopped))
 
 
 def at_least_one(typed: str) -> int:
@@ -604,16 +611,33 @@ def show_would_review(batch: list[Job]) -> None:
     ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
 
 
-def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> None:
-    """Have Claude review the batch, then find the pay for each listing it includes."""
+def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> tuple[list[Job], str]:
+    """Have Claude review the batch, then find the pay for each listing it includes.
+
+    Returns the listings reviewed, and why Claude went out of reach partway, or "". Those left are not remembered as
+    seen, so the next run reviews them. The run stops here when Claude reviewed none.
+    """
+    stopped = ""
     try:
         review(batch, cfg)
     except llm.UnavailableError as e:
-        # Nothing is remembered as seen, so the next run with credit reviews these adverts.
-        sys.exit(f"Stopped before any role was added: {e}")
+        batch = [j for j in batch if j.get("verdict")]
+        if not any(decision(j) != "error" for j in batch):
+            sys.exit(f"Stopped before any role was added: {e}")
+        stopped = str(e)
     for j in batch:
         if decision(j) == "include":
             j["pay_info"] = pay(j, jobs, cfg)
+    return batch, stopped
+
+
+def stopped_partway(batch: list[Job], asked: int, added: int, why: str) -> str:
+    """What a run says when Claude went out of reach after some of its adverts were reviewed."""
+    done = sum(decision(j) != "error" for j in batch)
+    return (
+        f"Stopped partway: {done} of {asked} adverts {'was' if done == 1 else 'were'} reviewed, and {added} "
+        f"role{'s' if added != 1 else ''} added. The next run reviews the rest. {why[:1].upper()}{why[1:]}"
+    )
 
 
 def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], list[Job], list[Job]]:
@@ -692,7 +716,8 @@ def report_run(
     notify(added, stats)
     spent = llm.spent() if cfg["claude_backend"] == "api" else None
     write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), len(added), spent)
-    alerts.heartbeat(cfg, ok=True)
+    if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
+        alerts.heartbeat(cfg, ok=True)
     log.info("added %d roles in %.0fs", len(added), time.time() - t0)
 
 

@@ -556,6 +556,11 @@ def write_run_note(
         f"- Passed the rules: {stats['gated']}",
         f"- Reviewed by Claude: {stats['reviewed']}",
         f"- Added to the tracker: {len(added)}",
+        *(
+            [f"- Left for the next run, as Claude was out of reach: {left}"]
+            if (left := stats.get("left_for_next"))
+            else []
+        ),
         "",
     ]
     if added:

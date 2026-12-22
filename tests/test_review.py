@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import os
+import threading
+import time
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
-from rolecrawl import files
+from rolecrawl import files, llm, review
 
-from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, listing
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -106,6 +109,58 @@ class LocationAnswer(unittest.TestCase):
         self.assertEqual(closed_job["verdict"]["decision"], "exclude")
         self.assertIn("US only", closed_job["verdict"]["reason"])
         self.assertEqual(open_job["verdict"]["decision"], "include")
+
+
+class ReviewsPaidFor(unittest.TestCase):
+    """Claude going out of reach partway loses no verdict it already gave, and starts no other call."""
+
+    def test_the_verdicts_given_before_claude_was_lost_are_kept(self) -> None:
+        good = {"decision": "include"}
+        answers = [good, good, llm.LimitError("limit reached"), good, good]
+        jobs = [listing(url=f"https://example.com/{n}") for n in range(5)]
+        jobs[4]["verdict"] = {"decision": "exclude"}  # from an earlier run, read with --from
+        with mock.patch.object(review, "review_one", side_effect=answers) as asked, self.assertRaises(llm.LimitError):
+            review.review(jobs, CFG | {"evidence_file": str(EVIDENCE)}, workers=1)
+        self.assertEqual([j.get("verdict") for j in jobs], [good, good, None, None, None])
+        self.assertEqual(asked.call_count, 3)
+
+    def test_a_call_under_way_when_claude_is_lost_is_waited_for_and_kept(self) -> None:
+        lost = threading.Event()
+
+        def one(j: dict[str, Any], *_: Any) -> dict[str, Any]:
+            if j["url"].endswith("0"):
+                lost.wait(5)
+                time.sleep(0.05)
+                return {"decision": "include"}
+            lost.set()
+            raise llm.LimitError("limit reached")
+
+        jobs = [listing(url=f"https://example.com/{n}") for n in range(2)]
+        with mock.patch.object(review, "review_one", side_effect=one), self.assertRaises(llm.LimitError):
+            review.review(jobs, CFG | {"evidence_file": str(EVIDENCE)}, workers=2)
+        self.assertEqual([j.get("verdict") for j in jobs], [{"decision": "include"}, None])
+
+
+class WholeVerdicts(unittest.TestCase):
+    """A verdict without every field the schema requires is an error, so the advert is reviewed again."""
+
+    def given(self, answer: dict[str, Any]) -> dict[str, Any]:
+        with mock.patch.object(llm, "verdict", return_value=answer):
+            return review.review_one(listing(), CFG, "evidence")
+
+    def test_a_missing_field_or_one_of_another_type_is_an_error_that_names_it(self) -> None:
+        kinds = {"string": "x", "boolean": False}
+        whole = {k: kinds[v["type"]] for k, v in review.SCHEMA["properties"].items()} | {"decision": "include"}
+        self.assertEqual(self.given(dict(whole))["decision"], "include")
+        self.assertEqual(self.given(whole | {"gaps": ""})["decision"], "include")  # empty is an answer
+        for field in review.SCHEMA["required"]:
+            if field == "decision":
+                continue
+            for odd in ({k: v for k, v in whole.items() if k != field}, whole | {field: ["x"]}, whole | {field: None}):
+                with self.subTest(field, odd=odd.get(field)):
+                    v = self.given(odd)
+                    self.assertEqual(v["decision"], "error")
+                    self.assertIn(field, v["reason"])
 
 
 class UntrustedAdverts(unittest.TestCase):

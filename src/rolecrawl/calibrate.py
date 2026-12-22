@@ -28,10 +28,9 @@ import re
 import sys
 from typing import Any
 
-from . import files, names, roles, settings, ui
+from . import files, names, settings, ui
 from .common import REVIEWS, Config, config, today
-from .liveness import frontmatter
-from .publish import BY_HAND
+from .publish import BY_HAND, tracked_roles
 from .verify_claims import TOOLS
 
 # data/gap-labels.toml: what else counts as a gap, as word lists, and tools counted as one.
@@ -50,12 +49,8 @@ def rate(part: int, whole: int) -> str:
 
 def report(cfg: Config) -> str:
     notes = []
-    for p in roles.index_notes(cfg, archived=True):  # the roles you passed on are half of what this measures
-        t = p.read_text(encoding="utf-8")
-        notes.append(
-            {k: frontmatter(t, k) for k in ("status", "skills", "confidence", "source", "why_not")}
-            | {"name": roles.name_of(p)}
-        )
+    for r in tracked_roles(cfg):  # archived ones too: the roles you passed on are half of what this measures
+        notes.append({k: r.get(k) for k in ("status", "skills", "confidence", "source", "why_not")} | {"name": r.name})
     piped = [n for n in notes if n["source"] and n["source"] != BY_HAND]  # added by the pipeline, not by hand
     lines = [
         f"# Pipeline calibration, {today()}",

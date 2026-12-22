@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import socket
 import tempfile
 import unittest
@@ -11,9 +12,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, changes, direct, files, llm, notify, research, roles, run, ui
+from rolecrawl import calibrate, changes, direct, export, files, llm, notify, research, roles, run, ui
 
-from .support import CFG, Trace, listing, own_state_folder, second_writer_after
+from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
 
 
 def offline() -> mock._patch[mock.MagicMock]:
@@ -592,3 +593,91 @@ class WatchlistBoards(unittest.TestCase):
             run.watchlist_boards(CFG | {"watchlist": [{"name": "Edge", "careers_url": url}]}),
             [{"ats": "careers", "slug": url, "name": "Edge"}],
         )
+
+
+class CsvCopyAfterARun(unittest.TestCase):
+    """With tracker_csv_file set, each run that reaches report_run rewrites the CSV copy; a failure only warns."""
+
+    maxDiff = None
+
+    def pipeline(self, *options: str, effect: Any = None, **cfg: object) -> tuple[Pipeline, mock.Mock]:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp, **cfg)
+            fake = p.trace.fake("export", export.Written(Path("/out/roles.csv"), 3, True), effect=effect)
+            with mock.patch.object(export, "export", fake):
+                p.run(*options)
+        return p, fake
+
+    def finish(self, p: Pipeline) -> list[str]:
+        return p.trace.events[p.trace.events.index("call write_run_note") :]
+
+    def test_unset_a_run_writes_no_csv(self) -> None:
+        p, fake = self.pipeline("--no-discover")
+        fake.assert_not_called()
+        self.assertEqual(self.finish(p), FINISH)
+
+    def test_set_a_run_writes_it_after_the_documents_are_listed_and_prints_nothing_about_it(self) -> None:
+        p, fake = self.pipeline("--no-discover", tracker_csv_file="/out/roles.csv")
+        fake.assert_called_once_with(p.cfg, Path("/out/roles.csv"))
+        steps = FINISH.copy()
+        steps.insert(steps.index("call refresh_documents") + 1, "call export")
+        self.assertEqual(self.finish(p), steps)
+
+    def test_a_run_that_adds_no_role_writes_it_too(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp, tracker_csv_file="/out/roles.csv")
+            fake = p.trace.fake("export", export.Written(Path("/out/roles.csv"), 0, False))
+            p.passed = [j for j in p.passed if j["co"] != "Acme"]  # the one role the fake publish adds
+            with mock.patch.object(export, "export", fake):
+                p.run("--no-discover")
+        fake.assert_called_once()
+        self.assertIn("info added 0 roles in 0s", p.trace.events)
+
+    def test_a_dry_run_and_a_no_review_run_never_write_it(self) -> None:
+        for option in ("--dry-run", "--no-review"):
+            with self.subTest(option=option):
+                _, fake = self.pipeline(option, tracker_csv_file="/out/roles.csv")
+                fake.assert_not_called()
+
+    def test_a_refused_or_failed_write_logs_one_warning_and_the_run_finishes_as_usual(self) -> None:
+        for error in (
+            export.ExportError("refused for a reason"),
+            PermissionError(13, "Permission denied"),
+            RuntimeError("Symlink loop"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                p, _ = self.pipeline(
+                    "--no-discover", effect=mock.Mock(side_effect=error), tracker_csv_file="/out/r.csv"
+                )
+                self.assertIsNone(p.stop)
+                steps = FINISH.copy()
+                steps[steps.index("call refresh_documents") + 1 : steps.index("call refresh_documents") + 1] = [
+                    "call export",
+                    f"warning could not write the CSV copy to /out/r.csv: {error}",
+                ]
+                self.assertEqual(self.finish(p), steps)
+
+    def test_a_note_left_out_is_logged_once_each(self) -> None:
+        done = export.Written(Path("/out/r.csv"), 1, True, ["Broken Co, Engineer"])
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp, tracker_csv_file="/out/r.csv")
+            with mock.patch.object(export, "export", p.trace.fake("export", done)):
+                p.run("--no-discover")
+        self.assertEqual(
+            [e for e in p.trace.events if "CSV" in e],
+            ["warning left Broken Co, Engineer out of the CSV copy at /out/r.csv: its Index note could not be read"],
+        )
+
+    def test_a_run_whose_roles_did_not_change_leaves_the_file_untouched(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = fixture_vault(Path(tmp) / "vault") | {"tracker_csv_file": str(Path(tmp) / "roles.csv")}
+            before = vault_hashes(Path(tmp) / "vault")
+            target = Path(tmp) / "roles.csv"
+            run.keep_csv_copy(cfg)
+            first = target.read_bytes()
+            os.utime(target, ns=(1_000_000_000, 1_000_000_000))
+            run.keep_csv_copy(cfg)
+            self.assertEqual(target.stat().st_mtime_ns, 1_000_000_000)
+            self.assertEqual(target.read_bytes(), first)
+            self.assertTrue(first.startswith(b"\xef\xbb\xbfcompany,role,"))
+            self.assertEqual(vault_hashes(Path(tmp) / "vault"), before)

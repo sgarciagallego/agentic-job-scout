@@ -30,6 +30,11 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "check": ("check_docs", "main", 'check an application\'s CV and cover letter: {program} check "Acme"'),
     "claims": ("verify_claims", "main", 'only the claim check: {program} claims "Acme"'),
     "calibrate": ("calibrate", "main", "how Claude's ratings compare with your decisions"),
+    "export": (
+        "export",
+        "main",
+        "write every role as a CSV file, for a spreadsheet: {program} export -o ~/Documents/roles.csv",
+    ),
     "tracker": ("tracker", "main", "rewrite the Obsidian tracker views, CSS snippet and property types"),
     "migrate": ("migrate", "main", "move one-file role notes into folders (--apply to do it)"),
 }

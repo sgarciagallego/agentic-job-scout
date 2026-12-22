@@ -682,6 +682,14 @@ def package_names() -> set[str]:
     return names
 
 
+# Codex stops reading project instructions at 32 KiB, its default project_doc_max_bytes (OpenAI's AGENTS.md guide).
+CODEX_LIMIT = 32 * 1024
+
+
+def under_codex_limit(text: str) -> bool:
+    return len(text.encode("utf-8")) < CODEX_LIMIT
+
+
 class AgentInstructions(unittest.TestCase):
     """AGENTS.md stays short, and everything it names exists (it is read on every task, so a wrong name misleads)."""
 
@@ -690,6 +698,14 @@ class AgentInstructions(unittest.TestCase):
 
     def test_it_is_under_200_lines(self) -> None:
         self.assertLess(len(self.agents.splitlines()), 200)
+
+    def test_it_is_under_32_kib(self) -> None:
+        self.assertTrue(under_codex_limit(self.agents), f"{len(self.agents.encode('utf-8'))} bytes")
+
+    def test_the_size_check_fails_a_file_of_32_kib(self) -> None:
+        self.assertFalse(under_codex_limit("x" * CODEX_LIMIT))
+        self.assertFalse(under_codex_limit("é" * (CODEX_LIMIT // 2)))  # bytes, not characters
+        self.assertTrue(under_codex_limit("x" * (CODEX_LIMIT - 1)))
 
     def test_every_file_and_folder_it_names_exists(self) -> None:
         historical = {"state/", "runs/"}  # the folders older versions used, named so init's move is explained
@@ -768,3 +784,177 @@ class TestNames(unittest.TestCase):
             and len(node.name.removeprefix("test_").split("_")) < 4
         ]
         self.assertEqual(short, [], "name these after what they check, as a sentence")
+
+
+# The pages whose rules name the function or table that enforces them (decision 0015).
+RULE_PAGES = (
+    DOCS / "development" / "threat-model.md",
+    DOCS / "development" / "standards.md",
+    ROOT / "SECURITY.md",
+    *sorted((DOCS / "development" / "checklists").glob("*.md")),
+)
+
+# A span is a name in the package when it reads module.name or module.Class.name, with brackets after it or none.
+PACKAGE_NAME = re.compile(r"(\w+)\.(\w+)(?:\.(\w+))?(?:\(.*\))?")
+# The suffixes a file in the docs ends in. A span such as `watch.log` names a file, so it is skipped, even
+# though draft.log is also a function: a missed name is better than a false finding (decision 0015).
+EXTENSIONS = {"py", "md", "toml", "json", "sh", "txt", "yml", "yaml", "html", "css", "cfg", "ini", "lock", "log", "pdf"}
+
+
+def top_level_names(source: str) -> dict[str, set[str] | None]:
+    """What a module defines at its top level, read from its syntax tree: each class with its members, else None.
+
+    A name it only imports is left out. A class's members are its methods, its class attributes and the
+    attributes its methods assign to self.
+    """
+    out: dict[str, set[str] | None] = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out[node.name] = None
+        elif isinstance(node, ast.ClassDef):
+            members = {t.id for n in node.body for t in assigned(n) if isinstance(t, ast.Name)}
+            members |= {n.name for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            members |= {
+                t.attr
+                for n in ast.walk(node)
+                for t in assigned(n)
+                if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == "self"
+            }
+            out[node.name] = members
+        else:
+            out |= {t.id: None for t in assigned(node) if isinstance(t, ast.Name)}
+    return out
+
+
+def assigned(node: ast.AST) -> list[ast.expr]:
+    """The targets a statement assigns to, with tuples unpacked."""
+    if isinstance(node, ast.Assign):
+        targets = list(node.targets)
+    elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+        targets = [node.target]
+    else:
+        return []
+    out: list[ast.expr] = []
+    while targets:
+        t = targets.pop()
+        if isinstance(t, (ast.Tuple, ast.List)):
+            targets += t.elts
+        elif isinstance(t, ast.Starred):
+            targets.append(t.value)
+        else:
+            out.append(t)
+    return out
+
+
+def stale_names(text: str, modules: dict[str, str]) -> list[str]:
+    """Each span in code font naming module.name or module.Class.name that the module's source does not define.
+
+    `modules` maps each module's name to its source. A span whose first part is no module there, or
+    whose name is a file extension, is not a name in the package, so it is skipped.
+    """
+    stale = []
+    for span in sorted(set(re.findall(r"`([^`\n]+)`", text))):
+        m = PACKAGE_NAME.fullmatch(span)
+        if not m or m.group(1) not in modules or m.group(2) in EXTENSIONS:
+            continue
+        module, name, member = m.groups()
+        defined = top_level_names(modules[module])
+        if name not in defined or (member is not None and member not in (defined[name] or set())):
+            stale.append(span)
+    return stale
+
+
+def package_sources() -> dict[str, str]:
+    """Each module in src/rolecrawl/, by name, with its source."""
+    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(files.SHIPPED.glob("*.py"))}
+
+
+class NamesInTheRules(unittest.TestCase):
+    """Every function, table or class a rule names as its enforcer exists, so a mitigation cannot go stale."""
+
+    def test_every_name_in_the_rule_pages_is_defined_in_its_module(self) -> None:
+        modules = package_sources()
+        for page in RULE_PAGES:
+            with self.subTest(page=str(page.relative_to(ROOT))):
+                self.assertEqual(stale_names(page.read_text(encoding="utf-8"), modules), [], "no such name")
+
+    def test_the_name_check_catches_a_gone_name_and_spares_the_rest(self) -> None:
+        modules = {
+            "run": "def reachable(): ...\n",
+            "roles": "from .files import UNSAFE\n",
+            "files": "UNSAFE = 1\nA, (B, *C) = 1, (2, 3)\n",
+            "watch": (
+                "class Watcher:\n    POOL = 1\n    def add_pool(self):\n        self.queue = []\n"
+                "    def other(self): self.cards, self.n = [], 0\n"
+            ),
+            "gate": "x: int = 1\n",
+        }
+        bad = "`run.network_up` and `roles.UNSAFE()` and `watch.Watcher.gone` and `files.UNSAFE.x`"
+        self.assertEqual(
+            stale_names(bad, modules), ["files.UNSAFE.x", "roles.UNSAFE()", "run.network_up", "watch.Watcher.gone"]
+        )
+        good = (
+            "`run.reachable` `files.UNSAFE` `files.C` `watch.Watcher.add_pool(card)` `watch.Watcher.POOL` "
+            "`watch.Watcher.queue` `watch.Watcher.n` `gate.x` `gate.py` `watch.log` `packages.find` `urllib.request.urlopen`"
+        )
+        self.assertEqual(stale_names(good, modules), [])
+
+
+def example_command_problems(markdown: str, options: dict[str, set[str]]) -> list[str]:
+    """Each line of a sh block that runs rolecrawl with a command or an option it does not have.
+
+    `options` maps each command to its long options, as command_options() gives them. Only blocks marked sh
+    are read. Each line is read on its own, after its indent and a `$ ` prompt, and only up to the first
+    #, |, && or ;. A short option such as -n is not checked, as command_options() gives only long ones.
+    """
+    problems = []
+    for block in re.findall(r"(?ms)^\s*```sh[ \t]*\n(.*?)^\s*```", markdown):
+        for raw in block.splitlines():
+            line = raw.strip().removeprefix("$ ")
+            if not re.match(r"(?:\./)?rolecrawl ", line):
+                continue
+            words = re.split(r"#|\||&&|;", line, maxsplit=1)[0].split()[1:]
+            if not words or words in (["--help"], ["--version"]):
+                continue
+            command, given = words[0], {w.split("=", 1)[0] for w in words[1:] if w.startswith("--")}
+            if command not in options:
+                problems.append(f"{line}: no command {command}")
+            elif unknown := sorted(given - options[command] - {"--help"}):
+                problems.append(f"{line}: {command} has no {', '.join(unknown)}")
+    return problems
+
+
+def example_pages() -> list[Path]:
+    """The README and every page in docs/ but the design notes, which are kept as they were accepted."""
+    return [ROOT / "README.md", *sorted(p for p in DOCS.rglob("*.md") if "decisions" not in p.parts)]
+
+
+class ExampleCommands(unittest.TestCase):
+    """Every rolecrawl command in a sh block of the docs names a command and options that exist."""
+
+    def test_every_example_command_names_a_command_and_options_it_has(self) -> None:
+        options = command_options()
+        for page in example_pages():
+            with self.subTest(page=str(page.relative_to(ROOT))):
+                self.assertEqual(example_command_problems(page.read_text(encoding="utf-8"), options), [])
+
+    def test_the_example_check_catches_a_gone_option_and_reads_only_sh_blocks(self) -> None:
+        options = {"run": {"--dry-run"}, "add": {"--draft"}}
+        sample = (
+            "Run `./rolecrawl run --gone` here.\n\n"
+            "```sh\n"
+            "./rolecrawl run --dry-run --gone\n"
+            "  $ rolecrawl nothing\n"
+            "./rolecrawl add --draft=yes <link>  # --gone is only a comment\n"
+            "./rolecrawl run --help | less --gone && ./rolecrawl add\n"
+            "./rolecrawl\n"
+            "rolecrawl --version\n"
+            "pipx install rolecrawl --gone\n"
+            "```\n\n"
+            "```\n./rolecrawl run --gone\n```\n\n"
+            "```toml\nrolecrawl = '--gone'\n```\n"
+        )
+        self.assertEqual(
+            example_command_problems(sample, options),
+            ["./rolecrawl run --dry-run --gone: run has no --gone", "rolecrawl nothing: no command nothing"],
+        )

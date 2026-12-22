@@ -230,6 +230,38 @@ The gate skips an advert Claude has already reviewed. To have one reviewed again
 
 A role already in the tracker is never reviewed again, whatever `seen.json` says. A role in `Archive/` comes back with `./rolecrawl restore "<Company>"` instead.
 
+## Export your roles to a spreadsheet
+
+`./rolecrawl export` writes every role, archived ones included, as a CSV file. It only reads the vault, so nothing on the board changes. The file is a copy: a card you move afterwards is not in it until you export again.
+
+1. Write the file somewhere outside the vault and outside rolecrawl's own folder:
+
+   ```sh
+   ./rolecrawl export -o ~/Documents/roles.csv
+   ```
+
+   Export again whenever you like. A file whose roles have not changed is left as it is.
+2. Open it:
+   - **Excel:** open the file. It starts with a byte order mark, so Excel reads it as UTF-8. Where your regional settings separate lists with `;`, use Data, From Text/CSV instead, and choose Comma.
+   - **LibreOffice Calc:** open the file. In the Text Import window, choose "Unicode (UTF-8)" as the character set and the comma as the separator.
+   - **Google Sheets:** choose File, Import, Upload, then pick the file. Leave the separator to be detected automatically.
+
+To keep a copy up to date without typing it, set `tracker_csv_file` in `config.toml` to a full path:
+
+```toml
+tracker_csv_file = "~/Documents/roles.csv"
+```
+
+Each run then rewrites the file once it has written the run note, even a run that adds no role. It is as fresh as the last run. A card you move, or a role that `add` or the watcher adds, shows after the next run. A preview with `--dry-run` or `--no-review` leaves it alone. If the file cannot be written, the run carries on, and its log says why. That is the screen for a run you start, and `pipeline.log` for a timed run.
+
+To send it to another program instead, leave out `-o`. The CSV goes to stdout, with no byte order mark:
+
+```sh
+./rolecrawl export | head
+```
+
+The file holds every role's company, title, link, pay, ratings, status, dates, and what you typed in `contact`, `referral` and `why_not`. On Linux and macOS it is readable only by you. On Windows it takes its folder's permissions. Keep it out of a folder others can read. A value that starts like a formula has a `'` in front, so a spreadsheet never runs it. [CSV export](reference.md#csv-export) gives every column.
+
 ## Read a crash report
 
 When a command stops with "That's a bug, not something you did", it has written a crash report. The message names the file, `~/.local/state/rolecrawl/logs/crash-<date>-<time>.log`.
@@ -356,4 +388,17 @@ To see the traceback on screen instead of in a file, run the command again with 
 | Setup says "Those answers need changing first" | One of your answers breaks a setting's rules. The list says which; run `./rolecrawl init` again |
 | Setup stops with "Left where it is", "Left where they are" or "Left as it is" | You said no to a move or a rename. Runs stop until it's done, so run `./rolecrawl init` again when you're ready |
 | "… uses …, which are missing from [placeholders]", or "lists …, which the code never fills in" | A mistake in your copy of a prompt. See [Prompts](customising.md#prompts) |
+| `./rolecrawl export` says "… is not a .csv file name" | Give `-o` a file name that ends in `.csv`, such as `~/Documents/roles.csv`. A link named `.csv` to another kind of file is refused too |
+| `./rolecrawl export` says "… is inside rolecrawl's own folder, which holds only its code" | Give a path outside the clone or the installed package, such as `~/Documents/roles.csv`. A name typed with no folder, run in the clone, lands in the clone |
+| `./rolecrawl export` says "The folder … does not exist" | Create the folder, or give a path in one that exists. The export never creates folders |
+| `./rolecrawl export` says "… is a folder" | The path names a folder. Add a file name that ends in `.csv` |
+| `./rolecrawl export` says "… is open in another program, such as a spreadsheet" | On Windows, a program such as Excel still had the file open after two seconds. Close it, then export again. The old file is left as it was |
+| `./rolecrawl export` says "… could not be written: …" | The reason is the system's own, such as a full disk or a folder you cannot write to. Fix that, then export again. The old file is left as it was |
+| `./rolecrawl export` says "No roles folder at …" | Check `vault` and `tracker_folder` in `config.toml`. A first run makes the roles folder |
+| `./rolecrawl export` warns "Left out …: its Index note could not be read" | That role's `Index` note is not UTF-8 text, or could not be opened. The other roles were exported. Open the note in Obsidian and save it again |
+| "tracker_csv_file: give a full path" | A timed run starts in a folder you do not choose, so give the whole path, such as `~/Documents/roles.csv` |
+| "tracker_csv_file: give a file name that ends in .csv" | Change the name in `config.toml` so it ends in `.csv` |
+| "tracker_csv_file: this is inside rolecrawl's own folder" | Choose a path outside the clone or the installed package, such as `~/Documents/roles.csv` |
+| A run's log, or `pipeline.log`, says "could not write the CSV copy to …" | The run finished, and only the copy was left as it was. The reason after the path is one of the `./rolecrawl export` messages above, or the system's own. Fix that, and the next run writes it |
+| A run's log, or `pipeline.log`, says "left … out of the CSV copy" | That role's `Index` note is not UTF-8 text, or could not be opened. The other roles are in the copy. Open the note in Obsidian and save it again |
 | "That's a bug, not something you did" | See [Read a crash report](#read-a-crash-report) |

@@ -121,6 +121,41 @@ jobs:
           print("every shipped file is in the wheel")
           EOF
 
+  # The same on Windows, where the wheel's console script is rolecrawl.exe (decision 0012, section 11).
+  # Every step runs in Git for Windows' bash, not PowerShell, so the script above runs here unchanged,
+  # heredoc included; tests/test_packaging.py checks the two stay the same.
+  package-windows:
+    name: Install the wheel on Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # build.txt marks colorama, which build needs on Windows only, so pip installs it here alone.
+      - run: pip install --require-hashes --only-binary ':all:' -r requirements/build.txt
+      - run: pip install --no-deps --no-build-isolation .
+      # From outside the clone, through the rolecrawl.exe that pip made, so only the installed package can answer.
+      - name: Run it and read every shipped file
+        working-directory: ${{ runner.temp }}
+        run: |
+          rolecrawl.exe --help
+          python - <<'EOF'
+          from rolecrawl import common, files, places
+          for name in ("review", "research", "research-web", "research-writing"):
+              meta, _ = files.prompt_file(name)
+              files.prompt(name, **{key: "x" for key in meta["placeholders"]})
+          assert places.COUNTRIES and common.COMPANIES.is_file()
+          for path in ("templates/Evidence.md", "templates/job-tracker.css", "config.example.toml", "config.schema.json"):
+              assert files.find(path).is_file(), path
+          print("every shipped file is in the wheel")
+          EOF
+
   locks:
     name: Hashed requirements
     runs-on: ubuntu-latest
@@ -131,9 +166,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      # Every file in requirements/ downloads with --require-hashes for each Python and architecture it
-      # serves, image.txt's arm64 included, so a Dependabot bump that needs a new dependency fails here,
-      # not at the next release.
+      # Every file in requirements/ downloads with --require-hashes for each Python, system and
+      # architecture it serves, image.txt's arm64 and build.txt's Windows included, so a Dependabot bump
+      # that needs a new dependency fails here, not at the next release.
       - run: python scripts/lock_requirements.py --check
 
   commits:

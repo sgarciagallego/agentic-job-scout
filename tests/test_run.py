@@ -636,6 +636,18 @@ class Output(unittest.TestCase):
         self.assertTrue(all("Acme" in line for line in lines[1:]))
         self.assertIn("Claude would review", err)
 
+    def test_from_stdin_says_what_to_paste_at_a_terminal_and_nothing_to_a_pipe(self) -> None:
+        for typed in (True, False):
+            stdin, err = io.StringIO("[]"), io.StringIO()
+            with (
+                self.subTest(typed=typed),
+                mock.patch("sys.stdin", stdin),
+                mock.patch.object(stdin, "isatty", return_value=typed),
+                contextlib.redirect_stderr(err),
+            ):
+                self.assertEqual(run.collect_listings(CFG, "-"), ([], {}))
+            self.assertEqual("Paste" in err.getvalue(), typed)
+
     def test_it_says_it_is_reading_the_boards_before_it_does(self) -> None:
         def collect(_boards: object) -> tuple[list[object], dict[str, object]]:
             self.assertTrue(said.output)  # already said

@@ -321,6 +321,13 @@ def interactive() -> bool:
     return sys.stdin.isatty() and not os.environ.get("ROLECRAWL_NO_INPUT")
 
 
+def say_paste(what: str) -> None:
+    """Before reading stdin: at a terminal, say what to paste and how to end it, even under --quiet, as a question is."""
+    if sys.stdin.isatty():
+        end = "Ctrl+Z, then Enter," if sys.platform == "win32" else "Ctrl+D"
+        _emit(textwrap.fill(f"Paste {what}. To end, press {end} on a new line.", width()), essential=True)
+
+
 def suggest(word: str, choices: Sequence[str]) -> str:
     """Did you mean …?' for the closest of `choices` to a mistyped `word`, or nothing."""
     close = difflib.get_close_matches(word, list(choices), n=1, cutoff=0.6)

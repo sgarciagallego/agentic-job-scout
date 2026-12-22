@@ -529,7 +529,7 @@ If the page cannot be read, for example on LinkedIn, save the advert's text to a
 ./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
 ```
 
-`--text -` reads the text from stdin instead. To see what a run's rules make of an advert first, without asking Claude, add `--dry-run`. To add several, list their links, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
+`--text -` reads the text from stdin instead. At a terminal, it says what to paste and how to end it. To see what a run's rules make of an advert first, without asking Claude, add `--dry-run`. To add several, list their links, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
 
 Each advert you add costs one review and one light research by Claude. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. `max_calls_per_day` still applies, and on the `api` backend `monthly_budget` too. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [How it works](how-it-works.md#adverts-you-add-by-hand).
 

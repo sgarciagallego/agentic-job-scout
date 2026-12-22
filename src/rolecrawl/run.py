@@ -236,8 +236,7 @@ def discover() -> None:
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
     if source == "-":  # from stdin, as clig.dev asks of a file option
-        if sys.stdin.isatty():
-            log.info("reading listings from stdin; end with Ctrl+D")
+        ui.say_paste("the listings, as JSON")
         return json.load(sys.stdin), {}
     if source:
         return json.loads(Path(source).read_text(encoding="utf-8")), {}

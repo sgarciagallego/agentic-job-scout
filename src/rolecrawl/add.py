@@ -287,6 +287,8 @@ def addresses(given: list[str]) -> list[str]:
     """The links given, with - replaced by stdin's lines, skipping blank lines and lines starting with #."""
     out: list[str] = []
     for u in given:
+        if u == "-":
+            ui.say_paste("the links, one a line")
         lines = sys.stdin.read().splitlines() if u == "-" else [u]
         out += [line.strip() for line in lines if line.strip() and not line.strip().startswith("#")]
     return out
@@ -295,6 +297,7 @@ def addresses(given: list[str]) -> list[str]:
 def pasted(source: str) -> str | None:
     """The text from `source` (a file, or - for stdin), read up to just past MAX_BODY, or None if unreadable."""
     if source == "-":
+        ui.say_paste("the advert's text, with its title on the first line")
         return sys.stdin.read(MAX_BODY + 1)
     try:
         with Path(source).expanduser().open(encoding="utf-8", errors="replace") as f:

@@ -1414,7 +1414,7 @@ def mock_month(month: str) -> Any:
 # Where a "claude" program name or the anthropic SDK may appear, by file and enclosing function, and why.
 CLAUDE_ALLOWED = {
     ("llm.py", "_claude_code", "program"),  # builds and runs claude -p, inside counted_request
-    ("llm.py", "claude_program", "program"),  # only finds the command with shutil.which, for _claude_code
+    ("llm.py", "claude_program", "program"),  # only finds the command with files.program_path, for _claude_code
     ("init.py", "check_tools", "program"),  # only looks for the command with shutil.which, never runs it
     ("llm.py", "client", "sdk"),  # makes the one client, which only create uses
     ("llm.py", "create", "sdk"),  # sends each API request, inside counted_request

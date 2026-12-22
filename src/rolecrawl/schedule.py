@@ -42,6 +42,7 @@ RETIRED = {
 DEFAULT_REPO = "%h/Projects/rolecrawl"  # the clone the unit files are written for
 DEFAULT_CODE = f"{DEFAULT_REPO}/src"  # and the folder holding the package in it
 DEFAULT_LOGS = "%h/.local/state/rolecrawl/logs"  # and where they log, XDG_STATE_HOME's default
+DEFAULT_ENV = "%h/.config/rolecrawl/env"  # and the key file they load, in XDG_CONFIG_HOME's default
 # The same three in the unit files from before the rename, and where those logged.
 OLD_REPO = "%h/Projects/agentic-job-scout"
 OLD_CODE = f"{OLD_REPO}/src"
@@ -102,20 +103,24 @@ def timer_text(cfg: Config) -> str:
     return "\n".join(lines)
 
 
-def render_unit(text: str, repo: Path, python: str, logs: Path = LOGS, code: Path = files.SHIPPED.parent) -> str:
-    """A unit file pointed at this copy of the code, the right Python and your log folder.
+def render_unit(
+    text: str, repo: Path, python: str, logs: Path = LOGS, code: Path = files.SHIPPED.parent, env: Path | None = None
+) -> str:
+    """A unit file pointed at this copy of the code, the right Python, your log folder and your key file.
 
     `code` is the folder holding the package; `repo` only matters to unit files from older
-    versions, which ran the ./scout launcher in a clone.
+    versions, which ran the ./scout launcher in a clone. `env` is the key file, files.env_file() unless
+    given, so the unit loads the same file every command reads, wherever ROLECRAWL_HOME puts it.
     """
-    home = str(Path.home())
+    home, env = str(Path.home()), env or files.env_file()
 
     def short(path: Path) -> str:
         return str(path).replace(home, "%h", 1) if str(path).startswith(home + "/") else str(path)
 
     # Each code folder before the repo it starts with; the old names for unit files from before the rename.
     out = text
-    for placeholders, path in (((DEFAULT_LOGS, OLD_LOGS_DEFAULT), logs), ((DEFAULT_CODE, OLD_CODE), code)):
+    swaps = (((DEFAULT_LOGS, OLD_LOGS_DEFAULT), logs), ((DEFAULT_CODE, OLD_CODE), code), ((DEFAULT_ENV,), env))
+    for placeholders, path in swaps:
         for placeholder in placeholders:
             out = out.replace(placeholder, short(path))
     for placeholder in (DEFAULT_REPO, OLD_REPO):
@@ -214,7 +219,15 @@ def generated(name: str, logs: Path = LOGS) -> set[str]:
     templates = {*([shipped.read_text(encoding="utf-8")] if shipped.exists() else []), *PREVIOUS.get(name, ())}
     # This clone, and where it was before the rename: a unit written there is still one of ours.
     clones = {(ROOT, files.SHIPPED.parent), (OLD_CLONE, OLD_CLONE / "src")}
-    return {render_unit(t, repo, p, logs, code) for t in templates for p in pythons for repo, code in clones}
+    # The key file as it is now, and the fixed one units named before they followed ROLECRAWL_HOME.
+    envs = {files.env_file(), Path.home() / ".config" / files.APP / "env"}
+    return {
+        render_unit(t, repo, p, logs, code, env)
+        for t in templates
+        for p in pythons
+        for repo, code in clones
+        for env in envs
+    }
 
 
 def retired() -> list[str]:

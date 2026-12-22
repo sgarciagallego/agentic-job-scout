@@ -82,7 +82,9 @@ def usage() -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
+    replace_missing()
     replace_unshowable()
+    load_env()
     args = sys.argv[1:] if argv is None else argv
     if "--no-color" in args:  # anywhere on the line; as NO_COLOR, so argparse's own help honours it too
         args = [a for a in args if a != "--no-color"]
@@ -127,6 +129,26 @@ def main(argv: list[str] | None = None) -> None:
             f"The details are in {ui.short(report)}: please report it, with that file, at {ISSUES}"
         )
         raise SystemExit(1) from None
+
+
+def replace_missing() -> None:
+    """Give a missing stdout or stderr a place to go, so print, ui and logging never meet None.
+
+    Under pythonw.exe, as a Windows task runs the watcher, there is no console and both are None
+    (decision 0012, section 3). What would have gone there is lost; the log file keeps the log lines.
+    """
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            # Left open for the life of the process, as the stream it stands in for would be.
+            setattr(sys, name, Path(os.devnull).open("w", encoding="utf-8"))  # noqa: SIM115
+
+
+def load_env() -> None:
+    """Read the API key file before any command, saying on stderr what was wrong with it, never a value."""
+    from . import files
+
+    for warning in files.load_env():
+        ui.warn(warning, stream=sys.stderr)
 
 
 def replace_unshowable() -> None:

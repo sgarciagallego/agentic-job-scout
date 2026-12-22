@@ -317,7 +317,7 @@ def command_options() -> dict[str, set[str]]:
         mod = importlib.import_module(f"rolecrawl.{module}")
         with (
             mock.patch.object(ui, "parser", capturing),
-            mock.patch.object(mod, "setup_logging", lambda: None, create=True),
+            mock.patch.object(mod, "setup_logging", lambda *_: None, create=True),
             mock.patch("sys.argv", [name, "--help"]),
         ):
             try:

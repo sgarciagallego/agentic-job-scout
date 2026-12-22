@@ -17,7 +17,7 @@ from unittest import mock
 
 from rolecrawl import calibrate, common, files, places, roles
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, held_files, listing, own_state_folder
+from .support import CFG, EXAMPLE, TEST_CONFIG, held_files, listing, own_state_folder, posix_only
 
 # What the writing step of deep research answers, as far as these tests need: every section it may write.
 DEEP_ANSWER = "\n\n".join(f"## {h}\n\nSomething." for h in roles.PREPARED)
@@ -701,3 +701,119 @@ class Encoding(unittest.TestCase):
             "tempfile.NamedTemporaryFile()\n"  # binary by default
         )
         self.assertEqual(unnamed_encodings(good), [])
+
+
+# A fake key and token: no test may hold real ones. They must never appear in a warning.
+FAKE_KEY = "fake-key-1111-never-shown"
+FAKE_SIGN_IN = "fake-sign-in-2222-never-shown"
+
+
+class KeyFile(unittest.TestCase):
+    """files.load_env: the env file's format, its three names, and the environment winning (decision 0012)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "env"
+        clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}  # your own key plays no part
+        patch = mock.patch.dict(os.environ, clean, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def load(self, text: str, mode: int = 0o600) -> list[str]:
+        files.write_text(self.file, text)
+        self.file.chmod(mode)
+        return files.load_env(self.file)
+
+    def test_the_three_names_are_taken_with_comments_blank_lines_and_one_pair_of_quotes_left_out(self) -> None:
+        warnings = self.load(
+            "# for the api backend\n"
+            "\n"
+            f"  ANTHROPIC_API_KEY = '{FAKE_KEY}'  \n"
+            "ANTHROPIC_AUTH_TOKEN=\"a 'b' c\"\n"
+            f"CLAUDE_CODE_OAUTH_TOKEN={FAKE_SIGN_IN}\n"
+        )
+        self.assertEqual(warnings, [])
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)
+        self.assertEqual(os.environ["ANTHROPIC_AUTH_TOKEN"], "a 'b' c")
+        self.assertEqual(os.environ["CLAUDE_CODE_OAUTH_TOKEN"], FAKE_SIGN_IN)
+
+    def test_a_variable_already_set_wins_over_the_file(self) -> None:
+        os.environ["ANTHROPIC_API_KEY"] = "exported"
+        self.load(f"ANTHROPIC_API_KEY={FAKE_KEY}\n")
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "exported")
+
+    def test_a_later_line_wins_over_an_earlier_one(self) -> None:
+        self.load(f"ANTHROPIC_API_KEY=first\nANTHROPIC_API_KEY={FAKE_KEY}\n")
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)
+
+    def test_any_other_name_is_ignored_and_named_once_without_its_value(self) -> None:
+        before = os.environ.get("PATH")
+        warnings = self.load(f"PATH={FAKE_KEY}\nhttps_proxy={FAKE_KEY}\nPATH={FAKE_KEY}\n")
+        self.assertEqual(os.environ.get("PATH"), before)
+        self.assertNotIn("https_proxy", os.environ)
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0].count("PATH"), 1)
+        self.assertIn("https_proxy", warnings[0])
+        self.assertNotIn(FAKE_KEY, warnings[0])
+
+    def test_a_line_that_is_not_a_pair_is_named_by_its_number_never_its_text(self) -> None:
+        warnings = self.load(f"{FAKE_KEY}\nexport ANTHROPIC_API_KEY={FAKE_KEY}\n")
+        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        self.assertEqual(warnings, [f"{self.file}: lines 1, 2 are not NAME=value, so rolecrawl skipped them"])
+
+    def test_a_file_that_is_not_utf8_is_named_and_none_of_its_bytes_shown(self) -> None:
+        self.file.write_bytes(b"ANTHROPIC_API_KEY=" + FAKE_KEY.encode() + b"\xff\n")
+        self.file.chmod(0o600)
+        warnings = files.load_env(self.file)
+        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn(str(self.file), warnings[0])
+        self.assertNotIn(FAKE_KEY, warnings[0])
+        self.assertNotIn("xff", warnings[0])
+
+    def test_the_file_is_read_as_data_and_never_by_a_shell(self) -> None:
+        planted = self.file.with_name("planted")
+        self.load(f"ANTHROPIC_API_KEY=$(touch {planted})\n")
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], f"$(touch {planted})")
+        self.assertFalse(planted.exists())
+
+    def test_no_file_changes_nothing_and_says_nothing(self) -> None:
+        self.assertEqual(files.load_env(self.file), [])
+        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+
+    def test_the_key_file_is_env_in_your_own_folder(self) -> None:
+        with mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(self.file.parent)}):
+            self.assertEqual(files.env_file(), self.file)
+
+
+class PrivateFiles(unittest.TestCase):
+    """A file that holds a key or a password warns once when other users can read it (decision 0012)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "env"
+        files.write_text(self.file, f"ANTHROPIC_API_KEY={FAKE_KEY}\n")
+        clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
+        patch = mock.patch.dict(os.environ, clean, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @posix_only("Windows has no file modes")
+    def test_a_key_file_others_can_read_is_warned_about_once_and_still_read(self) -> None:
+        self.file.chmod(0o644)
+        warnings = files.load_env(self.file)
+        self.assertEqual(warnings, [f"{self.file} can be read by other users: run chmod 600 {self.file}"])
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)
+        self.assertEqual(files.load_env(self.file), [])  # once in a process
+
+    @posix_only("Windows has no file modes")
+    def test_a_file_only_you_can_read_gives_no_warning(self) -> None:
+        self.file.chmod(0o600)
+        self.assertIsNone(files.shared_warning(self.file))
+
+    def test_on_windows_no_mode_is_checked(self) -> None:
+        self.file.chmod(0o644)
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertIsNone(files.shared_warning(self.file))

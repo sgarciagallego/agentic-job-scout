@@ -87,7 +87,7 @@ def check_tools(backend: str) -> list[str]:
             "python3 -m venv .venv && .venv/bin/pip install -e '.[api]', then run .venv/bin/python rolecrawl init",
         )
         key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-        line(key, "ANTHROPIC_API_KEY", "put ANTHROPIC_API_KEY=... in ~/.config/rolecrawl/env (chmod 600)")
+        line(key, "ANTHROPIC_API_KEY", f"put ANTHROPIC_API_KEY=... in {ui.short(files.env_file())} (chmod 600)")
         if not sdk:
             problems.append("the anthropic SDK")
     for tool, why in [

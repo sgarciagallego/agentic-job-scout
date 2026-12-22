@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import re
 import shutil
@@ -12,6 +14,8 @@ from pathlib import Path
 from unittest import mock
 
 from rolecrawl import files, render
+
+from .support import posix_only
 
 
 class Printing(unittest.TestCase):
@@ -40,8 +44,23 @@ class Printing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             secret = Path(tmp) / "secrets.toml"
             secret.write_text('password = "hunter2"\n', encoding="utf-8")
+            secret.chmod(0o600)
             self.assertEqual(render.secrets({"secrets_file": str(secret)}), {"password": "hunter2"})
         self.assertEqual(render.secrets({"secrets_file": ""}), {})
+
+    @posix_only("Windows has no file modes")
+    def test_a_secrets_file_others_can_read_is_warned_about_once_without_its_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = Path(tmp) / "secrets.toml"
+            secret.write_text('password = "hunter2-fake"\n', encoding="utf-8")
+            secret.chmod(0o644)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(render.secrets({"secrets_file": str(secret)}), {"password": "hunter2-fake"})
+                render.secrets({"secrets_file": str(secret)})
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(err.getvalue().count(f"{secret} can be read by other users: run chmod 600 {secret}"), 1)
+        self.assertNotIn("hunter2", err.getvalue())
 
     def test_no_browser_says_what_to_install(self) -> None:
         with (

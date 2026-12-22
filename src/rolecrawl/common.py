@@ -128,17 +128,38 @@ class TerminalFormatter(logging.Formatter):
         return f"{when} {text}"
 
 
-def setup_logging() -> None:
-    """Log to stderr. In a terminal, short and in colour; otherwise (the systemd unit and cron line append
-    it to LOGS/pipeline.log) in full, with the date, level and module on every line."""
+# Each line in full, with the date, level and module: in a log file, and on stderr off a terminal.
+LOG_FORMAT = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+
+
+def setup_logging(log: Path | None = None) -> None:
+    """Log to stderr, and append to `log` when given: `run` keeps LOGS/pipeline.log and `watch` LOGS/watch.log.
+
+    On stderr in a terminal, short and in colour; elsewhere in full (LOG_FORMAT), as is the file. The file
+    is left out when stderr already goes to it, as under the systemd unit, the cron line and a run the
+    watcher starts, so no line is written twice (decision 0012, section 4).
+    """
+    if logging.root.handlers:  # set up already, when basicConfig would do nothing: open no file for it
+        return
     handler = logging.StreamHandler()
-    if ui.styled(sys.stderr):
-        handler.setFormatter(TerminalFormatter())
-    else:
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-        )
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    handler.setFormatter(TerminalFormatter() if ui.styled(sys.stderr) else LOG_FORMAT)
+    handlers: list[logging.Handler] = [handler]
+    if log is not None and not same_file(sys.stderr, log):
+        files.make_dir(log.parent)
+        to_file = logging.FileHandler(log, encoding="utf-8")
+        to_file.setFormatter(LOG_FORMAT)
+        handlers.append(to_file)
+    logging.basicConfig(level=logging.INFO, handlers=handlers)
+
+
+def same_file(stream: IO[str] | None, path: Path) -> bool:
+    """Whether `stream` writes to the file at `path`. Not when either is missing, or the stream has no file."""
+    if stream is None:
+        return False
+    try:
+        return os.path.samestat(os.fstat(stream.fileno()), path.stat())
+    except (AttributeError, OSError, ValueError):  # no fileno, a stream with no file or a closed one, no file yet
+        return False
 
 
 def is_web(url: str) -> bool:

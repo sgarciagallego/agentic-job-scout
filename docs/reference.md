@@ -251,7 +251,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 |---|---|
 | `config.toml` | Your settings ([Configuration](configuration.md)) |
 | `config.toml.<date>-<time>.bak` | A copy of `config.toml` that `./rolecrawl init` kept before changing it |
-| `env` | Optional, for the `api` backend: `ANTHROPIC_API_KEY=...`, readable by you alone (`chmod 600`). Only the systemd services read it; see [Environment variables](#environment-variables) |
+| `env` | Optional: your API key or Claude token, such as `ANTHROPIC_API_KEY=...`, readable by you alone (`chmod 600`). Every command reads it, and so do the systemd services; see [The key file](#the-key-file) |
 | `prompts/`, `data/`, `templates/` | Your own copies of shipped files, which win over the shipped ones ([Customising](customising.md)) |
 | The file `secrets_file` names | Optional, anywhere you choose: private values for PDFs, such as `password = "..."`. Keep it readable by you alone |
 
@@ -284,7 +284,8 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
-| `logs/pipeline.log` | What each timed run did, with timestamps |
+| `logs/pipeline.log` | What each run did, with timestamps, however it was started |
+| `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same lines |
 | `logs/discover.log` | What each discovery sweep did |
 | `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
@@ -380,9 +381,9 @@ rolecrawl/                 a clone of the repository
 
 | Variable | What it does |
 |---|---|
-| `ANTHROPIC_API_KEY` | The key for the `api` backend. Needed when `claude_backend = "api"` |
+| `ANTHROPIC_API_KEY` | The key for the `api` backend. Needed when `claude_backend = "api"`. Export it, or put it in [the key file](#the-key-file) |
 | `ANTHROPIC_AUTH_TOKEN` | Accepted on the `api` backend in place of `ANTHROPIC_API_KEY`. The `anthropic` package sends it as a bearer token |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, on the `claude-code` backend where nobody is signed in, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment: rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, on the `claude-code` backend where nobody is signed in, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
 | `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Move the matching folder ([Where your files live](#where-your-files-live)). A relative path is ignored |
 | `ROLECRAWL_HOME` | A folder to use in place of `~/.config/rolecrawl/`: `config.toml` and your copies of shipped files |
@@ -395,10 +396,23 @@ rolecrawl/                 a clone of the repository
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |
 
-The `env` file in `~/.config/rolecrawl/` is read only by the systemd services `./rolecrawl schedule` installs. A command you type at a terminal sees only what your shell exports. To use the same file there, load it first:
+`ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.
+
+### The key file
+
+Every command reads the `env` file in your own folder (`~/.config/rolecrawl/`, or `ROLECRAWL_HOME`) before it starts. The systemd services load the same file. So a command you type at a terminal sees the key too, with nothing to load first.
 
 ```sh
-set -a; . ~/.config/rolecrawl/env; set +a
+# The api backend
+ANTHROPIC_API_KEY=<your key>
 ```
 
-`ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.
+| Rule | What it means |
+|---|---|
+| One `NAME=value` a line | Blank lines and lines starting with `#` are skipped. One pair of matching quotes around a value is removed |
+| Three names only | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl ignores any other name and names it in a warning, so a command cannot have `PATH` or a proxy changed by the file. The systemd services read the file themselves, and still load every name in it |
+| Your environment wins | A variable you exported, or one systemd loaded, is never replaced by the file |
+| Read as data | No shell reads it, so `$(...)`, `$VAR` and `export` mean nothing there |
+| Kept private | On Linux and macOS, a file other users can read gives a warning: run `chmod 600` on it. Windows has no such mode: keep the file in your own settings folder, never in a shared or synced one |
+
+rolecrawl passes the key to every program it starts, Claude Code included. On the `claude-code` backend, Claude Code then bills `ANTHROPIC_API_KEY` instead of your plan: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). So keep an API key in the file only while `claude_backend` is `"api"`.

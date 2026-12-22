@@ -102,6 +102,88 @@ def user_dir() -> Path:
     return xdg("XDG_CONFIG_HOME", "~/.config") / APP
 
 
+def env_file() -> Path:
+    """The API key file: `env` in your own folder, which every command and the systemd units read."""
+    return user_dir() / "env"
+
+
+# The only names taken from the env file, so it can never quietly change PATH, a proxy or anything else.
+ENV_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def load_env(path: Path | None = None) -> list[str]:
+    """Put the key or token from the env file in os.environ, and return what to warn about (decision 0012).
+
+    The format is the part of systemd's EnvironmentFile that the file has always used: one NAME=value a
+    line, blank lines and lines starting with # skipped, and one pair of matching quotes around a value
+    removed. It is read as data, never by a shell. Only ENV_NAMES are taken; a variable already set wins,
+    as python-dotenv does by default, so a key you export, or the one systemd loaded, is never replaced.
+    A warning names the file, a line number or a name it ignored, and never a value.
+    """
+    path = path or env_file()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError):  # the error's own text is left out: it can quote the file's bytes
+        return [f"{path} could not be read as UTF-8 text, so no key or token was taken from it"]
+    warnings = [shared] if (shared := shared_warning(path)) else []
+    found: dict[str, str] = {}
+    ignored: list[str] = []
+    broken: list[int] = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, equals, value = line.partition("=")
+        name = name.strip()
+        if not equals or not ENV_NAME.fullmatch(name):
+            broken.append(number)
+        elif name not in ENV_NAMES:
+            ignored += [name] if name not in ignored else []
+        else:
+            found[name] = unquoted(value.strip())  # a later line wins, as in systemd
+    for name, value in found.items():
+        os.environ.setdefault(name, value)
+    if broken:
+        one = len(broken) == 1
+        which = f"line {broken[0]} is" if one else f"lines {', '.join(map(str, broken))} are"
+        warnings.append(f"{path}: {which} not NAME=value, so rolecrawl skipped {'it' if one else 'them'}")
+    if ignored:
+        warnings.append(
+            f"{path} sets {', '.join(ignored)}, which rolecrawl ignores: it takes only {', '.join(ENV_NAMES)}"
+        )
+    return warnings
+
+
+def unquoted(value: str) -> str:
+    """`value` without one pair of matching single or double quotes around it."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+_warned_shared: set[Path] = set()
+
+
+def shared_warning(path: Path) -> str | None:
+    """The warning for a private file other users can read, once per file in a process; None when it's private.
+
+    Only on Linux and macOS: Windows keeps no such mode ("you can only set the file's read-only flag").
+    """
+    if sys.platform == "win32" or path in _warned_shared:
+        return None
+    try:
+        mode = path.stat().st_mode
+    except OSError:
+        return None
+    if not mode & 0o077:
+        return None
+    _warned_shared.add(path)
+    return f"{path} can be read by other users: run chmod 600 {path}"
+
+
 def write_text(path: Path, text: str) -> None:
     """Write `text` to `path` in place, as UTF-8 with LF line endings on every system (decision 0012).
 

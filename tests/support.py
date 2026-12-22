@@ -15,6 +15,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -37,6 +38,11 @@ EVIDENCE = Path(__file__).parent / "evidence.md"
 
 
 EXAMPLE = files.SHIPPED / "config.example.toml"
+
+
+def posix_only(why: str) -> Callable[[Any], Any]:
+    """Skip a test on Windows, saying what about it is Linux and macOS only (decision 0012, section 11)."""
+    return unittest.skipIf(sys.platform == "win32", f"Linux and macOS only (decision 0012): {why}")
 
 
 def _away_from_home(cfg: dict[str, Any]) -> dict[str, Any]:

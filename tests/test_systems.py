@@ -30,7 +30,7 @@ from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, schedu
 
 SYSTEMS = {"linux": "linux", "macos": "darwin", "windows": "win32"}
 ROOT = Path(__file__).resolve().parent.parent
-# What pyproject.toml's classifier for each system will be, once pull request P adds it (decision 0012).
+# pyproject.toml's classifier for each system (decision 0012, section 11).
 CLASSIFIERS = {
     "linux": "Operating System :: POSIX :: Linux",
     "macos": "Operating System :: MacOS",
@@ -41,10 +41,26 @@ Check = Callable[[str], str]  # sys.platform's value, then the row's cell for wh
 
 
 def supported(platform: str) -> str:
-    """Yes once pyproject.toml names the system in a classifier, which pull request P adds."""
+    """Yes when pyproject.toml names the system in a classifier. On Windows only to run it, while the commit hooks
+    call `python3`, which the python.org installer for Windows leaves out, and the Stop hook is bash (0012, 12)."""
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     system = next(k for k, v in SYSTEMS.items() if v == platform)
-    return "Yes" if CLASSIFIERS[system] in meta["project"]["classifiers"] else systems.NOT_YET
+    if CLASSIFIERS[system] not in meta["project"]["classifiers"]:
+        return "No"
+    hooks = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    posix_tooling = "entry: python3 " in hooks and (ROOT / ".claude" / "hooks" / "check-before-stop.sh").is_file()
+    return systems.RUN_ONLY if platform == "win32" and posix_tooling else "Yes"
+
+
+def install(platform: str) -> str:
+    """How you get it: pipx installs the `rolecrawl` command pyproject.toml declares, as `rolecrawl.exe` on Windows,
+    and a clone runs from its launcher. How a clone's command is typed is the `command` row's (decision 0012, 1)."""
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert meta["project"]["scripts"]["rolecrawl"] == "rolecrawl.cli:main", "pipx would give no rolecrawl command"
+    assert (ROOT / "rolecrawl").is_file(), "a clone has no launcher"
+    if platform == "win32":
+        return "`pipx install rolecrawl`, which gives `rolecrawl.exe` and is recommended; or a clone of the repository"
+    return "A clone of the repository, or `pipx install rolecrawl`"
 
 
 def folder(kind: str) -> Check:
@@ -242,6 +258,26 @@ def schedule_row(platform: str) -> str:
     return said[0] if len(said) == 1 else f"{said[0]}, or {said[1][0].lower()}{said[1][1:]} without systemd"
 
 
+def logged_out(platform: str) -> str:
+    """Whether what `schedule` sets up runs with nobody logged in: systemd's user manager does only with lingering,
+    cron always, a LaunchAgent never, and a task with InteractiveToken only in that user's session."""
+    said = []
+    for kind, wrote in kinds(platform):
+        if kind == "systemd":
+            assert "WantedBy=default.target" in wrote[schedule.WATCHER], "a user service, started with your session"
+            said.append("With `loginctl enable-linger`, run once")
+        elif kind == "cron":
+            said.append("yes")
+        elif kind == "launchd":
+            assert "UserName" not in wrote, "a LaunchAgent of your own, not a daemon"
+            said.append("No: a LaunchAgent runs only while you are logged in")
+        else:
+            logon = next(e.text for e in wrote.iter() if e.tag.endswith("LogonType"))
+            assert logon == "InteractiveToken", logon
+            said.append("No: the task runs only in your own session, while you are logged on")
+    return "; with cron, ".join(said)
+
+
 def caught_up_the_same_day_only() -> bool:
     """Whether Watcher.due runs a slot missed earlier today, and leaves one missed yesterday."""
     w = watch.Watcher(CFG | {"run_days": "daily", "run_times": ["07:00"], "draft_workers": 1})
@@ -405,6 +441,7 @@ def tested(platform: str) -> str:
 
 CHECKS: dict[str, Check] = {
     "supported": supported,
+    "install": install,
     "command": command,
     **{kind: folder(kind) for kind in files.KINDS},
     "tracker_folder": tracker_folder,
@@ -413,6 +450,7 @@ CHECKS: dict[str, Check] = {
     "held_file": held_file,
     "long_paths": long_paths,
     "schedule": schedule_row,
+    "logged_out": logged_out,
     "missed_run": missed_run,
     "watcher_restart": watcher_restart,
     "tested": tested,
@@ -438,11 +476,25 @@ class DifferencesBetweenSystems(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)), "two rows share a key")
         self.assertEqual(set(keys), set(CHECKS), "give each row a check in CHECKS, by its key")
 
-    def test_until_macos_and_windows_are_supported_the_reference_says_so(self) -> None:
-        reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
+    def test_the_readme_and_the_reference_name_the_systems_the_supported_row_names(self) -> None:
         row = next(r for r in systems.DIFFERENCES if r.key == "supported")
-        if systems.NOT_YET in (row.macos, row.windows):
-            self.assertIn("macOS and Windows are not supported yet", reference)
+        named = [
+            name
+            for name, cell in (("Linux", row.linux), ("macOS", row.macos), ("Windows", row.windows))
+            if cell != "No"
+        ]
+        claim = (
+            f"rolecrawl runs on {', '.join(named[:-1])} and {named[-1]}."
+            if len(named) > 1
+            else f"rolecrawl runs on {named[0]}."
+        )
+        for page in ("README.md", "docs/reference.md"):
+            with self.subTest(page):
+                text = (ROOT / page).read_text(encoding="utf-8")
+                self.assertTrue(claim in text, f"{page} should say: {claim}")
+                self.assertNotIn("not supported yet", text)
+                if row.windows == systems.RUN_ONLY:
+                    self.assertIn("Developing rolecrawl itself needs Linux or macOS", text)
 
     def test_the_folders_table_in_where_your_files_live_matches_the_table_of_differences(self) -> None:
         reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")

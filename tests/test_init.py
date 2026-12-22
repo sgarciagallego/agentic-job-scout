@@ -1680,3 +1680,31 @@ class InstallHints(unittest.TestCase):
         ):
             init.check_tools("claude-code")
         self.assertIn("which is not a file: point it at the browser, or unset it", out.getvalue())
+
+    def test_setup_finds_claude_code_as_a_call_to_claude_would_and_names_what_stops_one(self) -> None:
+        from rolecrawl import init, llm, render
+
+        def setup(platform: str, found: str | None) -> tuple[str, list[str]]:
+            out = io.StringIO()
+            with (
+                mock.patch.object(sys, "platform", platform),
+                mock.patch("shutil.which", return_value=found),
+                mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
+                contextlib.redirect_stderr(out),
+                contextlib.redirect_stdout(out),
+            ):
+                problems = init.check_tools("claude-code")
+            return out.getvalue(), problems
+
+        # An npm install on Windows gives claude.cmd, which a call to Claude refuses: setup says so, and why.
+        out, problems = setup("win32", r"C:\Users\alex\AppData\Roaming\npm\claude.cmd")
+        self.assertIn("Claude Code", problems)
+        self.assertIn("irm https://claude.ai/install.ps1 | iex", out)
+        out, problems = setup("linux", None)
+        self.assertIn("Claude Code", problems)
+        self.assertIn(llm.MISSING, out)
+        for platform, found in (("win32", r"C:\Users\alex\.local\bin\claude.exe"), ("linux", "/usr/bin/claude")):
+            with self.subTest(platform):
+                out, problems = setup(platform, found)
+                self.assertNotIn("Claude Code", problems)
+                self.assertIn("Claude Code (claude)", out)

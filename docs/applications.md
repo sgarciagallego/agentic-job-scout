@@ -43,7 +43,7 @@ Edge prints with the options Chromium uses. Microsoft does not document them for
    setx CHROME_PATH "C:\Apps\Chrome\chrome.exe"
    ```
 
-2. For the watcher and scheduled runs on Linux, give the systemd services the same value. Run `systemctl --user edit rolecrawl-watch.service`, and add these lines:
+2. For the watcher and scheduled runs on Linux, give the systemd services the same value. On macOS, the LaunchAgent passes no `CHROME_PATH` to the watcher, so install the browser where the table above says rolecrawl looks. On Windows, `setx` keeps it for your account. Whether the task sees it after you log on again is still to be tried. On Linux, run `systemctl --user edit rolecrawl-watch.service`, and add these lines:
 
    ```ini
    [Service]

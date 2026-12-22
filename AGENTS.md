@@ -12,7 +12,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 |---|---|
 | Every check, as the commit hook runs them | `pre-commit run --all-files` |
 | All tests | `python3 -m unittest` |
-| All tests, as an agent runs them (capped, so a runaway only kills its own scope) | `systemd-run --user --scope -p MemoryMax=3G -p TasksMax=300 timeout 150 python3 -m unittest` |
+| All tests, as an agent runs them (capped, so a runaway only kills its own scope; Linux only, so on macOS run the line above) | `systemd-run --user --scope -p MemoryMax=3G -p TasksMax=300 timeout 150 python3 -m unittest` |
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
@@ -20,7 +20,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 | The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |
-| Try a command in a throwaway home, offline, without Claude | `scripts/sandboxed.sh <command>` |
+| Try a command in a throwaway home, offline, without Claude (Linux only: it needs `unshare`) | `scripts/sandboxed.sh <command>` |
 
 ## Every change has a tier
 

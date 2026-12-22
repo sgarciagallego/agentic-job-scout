@@ -7,9 +7,9 @@ Each stage in detail, and why it works the way it does. For setup and daily use,
 
 At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it.
 
-Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json` in `~/.local/share/rolecrawl/`. Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
+Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](reference.md#where-your-files-live)). Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
 
-Its log is `~/.local/state/rolecrawl/logs/discover.log`. A failed sweep never stops the run.
+Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. A failed sweep never stops the run.
 
 - It uses modest concurrency, because these are shared public APIs, and stops after 40 minutes.
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
@@ -158,7 +158,7 @@ Each new eligible role at or above `tracker_min_fit` is researched first. The re
 Every other role gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. Then:
 
 - Each role's **Application** note is brought up to date with the documents saved for it.
-- The **run note** is written, **calibration** is updated, and a **desktop notification** is sent.
+- The **run note** is written, **calibration** is updated, and a **desktop notification** is sent on Linux and macOS.
 
 ## Adverts you add by hand
 
@@ -299,7 +299,7 @@ It polls rather than listening for file events. With a few dozen small notes tha
 
 Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. The gate treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
 
-On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)). With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. That's for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
+On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)). With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. That's for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
 ## Drafting
 

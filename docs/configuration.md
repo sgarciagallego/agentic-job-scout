@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Configuration
 
-Every setting lives in `config.toml`, in `~/.config/rolecrawl/` (or `$XDG_CONFIG_HOME/rolecrawl/`). That's outside the code, so updating the code never touches it.
+Every setting lives in `config.toml`, in `~/.config/rolecrawl/` on Linux and macOS and `%APPDATA%\rolecrawl\` on Windows (or `$XDG_CONFIG_HOME/rolecrawl/` on any system). That's outside the code, so updating the code never touches it.
 
 `./rolecrawl init` writes it for you from your answers, with a comment above every setting. Run it again after an update, and it lists what's already set and keeps it. Then it asks only for settings you've left unanswered so far, such as where you'd work, so each question comes once.
 
@@ -145,7 +145,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `tracker_folder` | `Job Scout` | The tracker's folder inside the vault. It holds the tracker, `Calibration.md`, `Roles/` and `Runs/`. Separate folders with `/`, as Obsidian does. On Windows a `\` separates them too; on Linux and macOS it is part of a folder's name. |
 | `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. |
 | `master_cv` | none | Your full master CV, which tailored CVs start from. The claim check trusts what's in it. |
-| `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. Keep it readable by you alone (`chmod 600`). |
+| `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. Keep it readable by you alone: `chmod 600` on Linux and macOS, your own profile's folders on Windows. |
 | `documents_url` | none | The web address `documents_dir` is served at, when it's on a server with a web server in front of it. Each role's `Application` note then links its documents there, so any of your devices can open them. See [Running on a server](deployment.md#documents). |
 | `tracker_csv_file` | none | A CSV copy of every role, for a spreadsheet, such as `~/Documents/roles.csv`. Each run rewrites it from the vault, after the run note and the documents lists. It must be a full path to a name ending in `.csv`, outside rolecrawl's own folder. See [Export your roles to a spreadsheet](operations.md#export-your-roles-to-a-spreadsheet). |
 | `documents_dir` | none | A folder outside the vault for tailored CVs, cover letters and form answers, one folder per role, named like the role's folder in the vault. Leave it empty to keep them in each role's own folder in the vault, where they sync to your other devices. |
@@ -226,7 +226,7 @@ Older versions used `config.json` and some other setting names. A run stops if i
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 
 - `data/companies.json`, inside `src/rolecrawl/`, ships with the code: a starting list of public job boards that's the same for everyone. Runs never change it.
-- `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the job boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
+- `companies.json` in your data folder (`~/.local/share/rolecrawl/`, or `%LOCALAPPDATA%\rolecrawl\data\` on Windows) is yours, outside the project. Discovery and direct checks add the job boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.
 

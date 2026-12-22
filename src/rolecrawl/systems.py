@@ -25,11 +25,18 @@ class Difference:
     windows: str
 
 
-# Until pull request P of decision 0012, the section says macOS and Windows are not supported yet.
-NOT_YET = "Not yet"
+# Windows is run-only (decision 0012, section 1): the commit hooks call python3 and the agents' Stop hook is bash.
+RUN_ONLY = "Yes, to run it. Developing rolecrawl needs Linux or macOS"
 
 DIFFERENCES = (
-    Difference("supported", "Supported", "Yes", NOT_YET, NOT_YET),
+    Difference("supported", "Supported", "Yes", "Yes", RUN_ONLY),
+    Difference(
+        "install",
+        "How to get it",
+        "A clone of the repository, or `pipx install rolecrawl`",
+        "A clone of the repository, or `pipx install rolecrawl`",
+        "`pipx install rolecrawl`, which gives `rolecrawl.exe` and is recommended; or a clone of the repository",
+    ),
     Difference(
         "command",
         "How a command is typed from a clone, and how messages name it",
@@ -106,6 +113,13 @@ DIFFERENCES = (
         "A systemd timer for the runs and a service for the watcher, or lines for `crontab -e` without systemd",
         "A LaunchAgent that starts the watcher at login, and the watcher starts the runs",
         "A Task Scheduler task that starts the watcher at logon, and the watcher starts the runs",
+    ),
+    Difference(
+        "logged_out",
+        "Runs and the watcher while you are logged out",
+        "With `loginctl enable-linger`, run once; with cron, yes",
+        "No: a LaunchAgent runs only while you are logged in",
+        "No: the task runs only in your own session, while you are logged on",
     ),
     Difference(
         "missed_run",

@@ -183,7 +183,11 @@ Pay comes from the first of these that gives a figure:
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
-Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
+Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
+
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is in your country, the note reads it as yours. If not, it reads US dollars. Either way it says so and asks you to check. The gate never makes that guess: it reads US dollars, which are worth more, so it drops nothing by mistake.
+
+The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
 
 <a id="5-publish"></a>
 

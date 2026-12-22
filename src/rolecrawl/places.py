@@ -51,6 +51,10 @@ SHARED: set[str] = set(names("shared_names"))
 STATES: dict[str, list[str]] = names("states")
 
 
+# Currencies written with a "$" besides the US dollar, so a plain "$" may mean one of them.
+OTHER_DOLLARS = [code for code, c in CURRENCIES.items() if c["symbol"].endswith("$") and code != "USD"]
+
+
 def find_country(answer: str) -> str | None:
     """A country's name from what someone typed: its name, short name or two-letter code, any case."""
     a = answer.strip().lower()

@@ -80,17 +80,30 @@ def pay_range(job: Job, currency: str = "GBP", usd: dict[str, float] | None = No
 
     Amounts in your own currency are read from the pay field and the start of the advert.
     Other currencies are read from the pay field alone (adverts often quote US pay in the
-    text) and converted at the rough rates in `usd` (see places.rates). A single figure
-    ("up to £75,000") gives no low end.
+    text) and converted at the rough rates in `usd` (see places.rates). A plain "$" is US
+    dollars unless the pay field names another dollar. A single figure ("up to £75,000")
+    gives no low end.
     """
     usd = usd or places.rates({})
-    own = amounts(job["pay"] + " " + job["text"][:6000], currency, usd)
+    field = coded_dollars(job["pay"])
+    own = amounts(field + " " + job["text"][:6000], currency, usd)
     if own:
         return _low_high([round(n) for n in own])
     for code in places.CURRENCIES:
-        if code != currency and (found := amounts(job["pay"], code, usd)):
+        if code != currency and (found := amounts(field, code, usd)):
             return _low_high([round(places.convert(n, code, currency, usd)) for n in found])
     return None, None
+
+
+def coded_dollars(field: str) -> str:
+    """A pay field with its plain "$" read as the one dollar it names: "$80,000 - $100,000 CAD" is all Canadian."""
+    named = [code for code in ("USD", *places.OTHER_DOLLARS) if re.search(rf"(?<![A-Za-z]){code}(?![A-Za-z])", field)]
+    return as_dollars(field, named[0]) if len(named) == 1 and named != ["USD"] else field
+
+
+def as_dollars(s: str, code: str) -> str:
+    """The text with each plain "$" written as this currency's own symbol, such as "CA$"."""
+    return re.sub(rf"(?<![A-Za-z])(?:{code}\s?)?\$", lambda _: places.CURRENCIES[code]["symbol"], s)
 
 
 def amounts(s: str, code: str, usd: dict[str, float]) -> list[float]:

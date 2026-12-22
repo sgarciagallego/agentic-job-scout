@@ -81,8 +81,22 @@ class Claims(unittest.TestCase):
         )
         self.assertEqual(self.check("<p>I saved £40,000 a year.</p>", "Saved £40k a year.")[0], [])
 
-    def test_small_counts_years_and_wcag_versions_stay_allowed(self) -> None:
-        letter = "<p>I have 3 years of React and led 2 teams.</p><p>I shipped it by 2024 and met WCAG 2.2 by 12 May and by 3 September.</p>"
+    def test_a_decimal_or_a_version_number_needs_evidence_like_any_other_number(self) -> None:
+        for claim, number in [
+            ("I trained the site team on version 4.1 of the code.", "4.1"),
+            ("I moved the clinic's records to version 2.1 of the coding standard.", "2.1"),
+            ("I wrote the lesson plans for syllabus 2.0.", "2.0"),
+            ("I kept the kiln within 2.2 degrees of its target.", "2.2"),
+            ("I drove 2.5 miles between the two depots.", "2.5"),
+        ]:
+            with self.subTest(claim):
+                fails, _ = self.check(f"<p>{claim}</p>", "Trained the team, and kept the records.")
+                self.assertEqual(len(fails), 1, fails)
+                self.assertIn(f"number {number} ", fails[0])
+                self.assertEqual(self.check(f"<p>{claim}</p>", claim), ([], []))
+
+    def test_small_counts_years_and_dates_stay_allowed(self) -> None:
+        letter = "<p>I have 3 years of React and led 2 teams.</p><p>I shipped it by 2024 and finished by 12 May and by 3 September.</p>"
         self.assertEqual(self.check(letter, "Built React sites.")[0], [])
 
     def test_a_number_the_advert_and_the_evidence_both_hold_passes(self) -> None:

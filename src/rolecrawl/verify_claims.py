@@ -287,24 +287,27 @@ def tool_problems(s: str, supported: str, advert: str, employer: str, cv: bool) 
     return fails, warns
 
 
-# A web address, an email address, or a phone number with its country code. A bare web address is in lower case and
-# never ends in .js: "ASP.NET" and "Next.js" are tools. An email's domain has letters: svelte@4.2.1 is a version.
-CONTACT = re.compile(
-    r"https?://[^\s|·•<>]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}"
-    r"|(?<![\w@.-])(?:[\w-]+\.)+(?!js\b)[a-z]{2,}\b(?:/[^\s|·•<>]*)?"
+# How to reach you: a web address with http or www, an email address, or a phone number with its country code. An
+# email's domain ends in letters: svelte@4.2.1 is a version.
+REACH = re.compile(
+    r"(?:https?://|\bwww\.)[^\s|·•<>]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}"
     r"|(?<![\w.])\+(?=(?:\D{0,3}\d){9})\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?\d(?:[\s.-]?\d){5,11}(?!\w|\s?%|,\d)"
 )
+# A web address with neither, such as github.com/you. Only in lower case and never ending in .js, since Socket.io,
+# ASP.NET and Next.js are tools.
+BARE = re.compile(r"(?<![\w@.-])(?:[a-z\d-]+\.)+(?!js\b)[a-z]{2,}\b(?:/[^\s|·•<>]*)?")
 # The words a contact line can hold in lower case.
 LABEL = re.compile(r"\b(?:e-?mail|phone|tel|mobile|web|website|portfolio|password|and|or|de|la)\b")
 
 
 def without_contacts(s: str) -> str:
-    """A sentence without its addresses and phone numbers, or "" for a contact line, which claims nothing.
+    """A sentence without its addresses and phone numbers, which claim nothing."""
+    return BARE.sub(" ", REACH.sub(" ", s))
 
-    That is a line with one of them and no other word in lower case.
-    """
-    rest = CONTACT.sub(" ", s)
-    return "" if rest != s and not re.search(r"\b[a-z]", LABEL.sub(" ", rest)) else rest
+
+def contact_line(s: str) -> bool:
+    """Whether a line only says how to reach you, so its numbers are a postal address or a local phone number."""
+    return len(s) < 120 and bool(REACH.search(s)) and not re.search(r"\b[a-z]", LABEL.sub(" ", without_contacts(s)))
 
 
 def check_file(
@@ -319,7 +322,8 @@ def check_file(
     for sentence in text_of(path):
         s = without_contacts(sentence)
         # 1. numbers
-        num_fails, num_warns = number_problems(s, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
+        counted = "" if contact_line(sentence) else s
+        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
         fails += num_fails
         warns += num_warns
         # 2. tools

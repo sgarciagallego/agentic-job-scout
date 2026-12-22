@@ -417,6 +417,13 @@ class ContactLines(unittest.TestCase):
             ("+1 555 010 0199 (450 talks given)", "number 450"),
             ("+34 600 123 456 - 450 projects", "number 450"),
             ("Upgraded svelte@3.59.2 to svelte@4.2.1", "number 3.59"),
+            ("React, Svelte, Socket.io, Kubernetes", "names Svelte"),
+            ("React, Svelte, Socket.io, Kubernetes", "names Kubernetes"),
+            ("Lead Engineer, Svelte and Kubernetes · acme.io · 450 Sites", "names Svelte"),
+            ("Lead Engineer, Svelte and Kubernetes · acme.io · 450 Sites", "number 450"),
+            ("React · Svelte · " + "TypeScript · " * 12 + "github.com/x", "names Svelte"),
+            ("Svelte · sam@example.com", "names Svelte"),  # tools are read on a contact line too
+            ("SITES " * 20 + "450 · sam@example.com", "number 450"),  # too long for a contact line
         ):
             with self.subTest(line):
                 self.assertIn(found, " ".join(self.problems(line)))

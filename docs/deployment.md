@@ -175,4 +175,4 @@ Leave out `--force` and `init` takes every default, but never renames or convert
 
 ### Go back to an older version
 
-An older image stops on settings it has never heard of, and never acts on a card at To draft. So put back the older `config.toml` and notes with it, as [Go back to an older version](operations.md#go-back-to-an-older-version) says.
+An older image stops on settings it has never heard of, and never acts on a card at To draft. So put back the older `config.toml`, and move the cards at To draft first, as [Go back to an older version](operations.md#go-back-to-an-older-version) says.

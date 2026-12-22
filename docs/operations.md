@@ -334,6 +334,8 @@ An older version stops on a setting it has never heard of, so it needs the older
    - **Keep your roles as they are.** Move each card at To draft to another column. After step 6, set it to Generate.
    - **Put back the notes from before the update.** Follow [Put back the older Roles folder](#put-back-the-older-roles-folder), then carry on here.
 
+   Versions before 4.4.0 cannot add an advert from the board. Cards at To add stay in the Roles folder, untouched, until you update again.
+
 4. Get the older version, with `4.3.3` here as the example:
 
    | Installed | Run |

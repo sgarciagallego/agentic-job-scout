@@ -738,7 +738,7 @@ def board_words(text: str) -> list[re.Match[str]]:
     return list(JOB_SITE_BOARD.finditer(words)) if " " in text.strip() else []
 
 
-# Names retired before they were released (decision 0009, accepted on 2026-12-21), each as a pattern. Decision
+# Names retired before they were released (decision 0009), each as a pattern. Decision
 # notes keep them in their own history; nothing a user reads, and no string in the code, may bring one back.
 RETIRED = {
     "Assess, Assessing, Assess failed": r"\bAssess(ing| failed)?\b",

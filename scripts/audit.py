@@ -1555,7 +1555,7 @@ def keys_in(body: str) -> set[str]:
 
 
 def ours(issue: dict[str, Any], name: str, owner: str) -> bool:
-    """An issue this audit opened: its marker first in the body, by the workflow or the owner, not a pull request."""
+    """An issue this audit opened: its marker first in the body, by the workflow or the repository's owner, not a pull request."""
     return (
         "pull_request" not in issue
         and (issue.get("body") or "").startswith(marker(name))

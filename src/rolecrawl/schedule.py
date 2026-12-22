@@ -547,7 +547,7 @@ def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProc
 
 
 def launchctl(*args: str, quiet: bool = False) -> bool:
-    """Whether launchctl did it. Only bootstrap and bootout: load and unload are its legacy commands."""
+    """Whether launchctl did it. Start and stop with bootstrap and bootout: load and unload are its legacy commands."""
     return tool("launchctl", *args, quiet=quiet).returncode == 0
 
 

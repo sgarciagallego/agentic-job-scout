@@ -566,7 +566,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
             with self.subTest(kind):
                 self.assertEqual(self.call(kind)[3]["mode"], 0o700)
 
-    @posix_only("Windows keeps the temporary folder in your profile, a known limit decision 0011 names for TMPDIR")
+    @posix_only("Windows keeps the temporary folder in your profile, a known limit in the threat model")
     def test_every_calls_folder_is_outside_your_home_folder(self) -> None:
         for kind in ("verdict", "research", "writing"):
             with self.subTest(kind):

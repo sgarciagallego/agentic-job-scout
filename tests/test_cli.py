@@ -170,7 +170,7 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
 
 
 class NoConsole(unittest.TestCase):
-    """Under pythonw.exe there is no console: stdout and stderr are None (decision 0012)."""
+    """Under pythonw.exe there is no console: stdout and stderr are None (operations.md, Schedule it on Windows)."""
 
     def test_a_missing_stdout_and_stderr_are_replaced_so_nothing_raises(self) -> None:
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None):

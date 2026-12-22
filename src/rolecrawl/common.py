@@ -202,7 +202,7 @@ def setup_logging(log: Path | None = None) -> None:
     On stderr in a terminal, short and in colour, with no time or level label; elsewhere in full
     (LOG_FORMAT), as is the file. Under --quiet, stderr shows only warnings and errors, while the file
     keeps every line. The file is left out when stderr already goes to it, as under the systemd unit,
-    the cron line and a run the watcher starts, so no line is written twice (decision 0012).
+    the cron line and a run the watcher starts, so no line is written twice.
     """
     if logging.root.handlers:  # set up already, when basicConfig would do nothing: open no file for it
         return

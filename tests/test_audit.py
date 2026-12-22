@@ -210,7 +210,7 @@ def without_code(line: str) -> str:
 
 
 class RepositoryAudit(unittest.TestCase):
-    """Each row of the repository audit's table in decision 0015, shown with a planted fault."""
+    """What the repository audit finds (releases-and-ci.md, What counts as a finding), shown with a planted fault."""
 
     def test_a_repository_that_keeps_every_rule_has_no_findings(self) -> None:
         self.assertEqual(findings(clean()), {})
@@ -781,7 +781,7 @@ def trivy(*ids: str) -> dict[str, Any]:
 
 
 class DependenciesAudit(unittest.TestCase):
-    """Each row of the dependencies audit's table in decision 0015, shown with a planted fault."""
+    """What the dependencies audit finds (releases-and-ci.md, What counts as a finding), shown with a planted fault."""
 
     def setUp(self) -> None:
         self.reports = Path(tempfile.mkdtemp())
@@ -1059,7 +1059,7 @@ def tree(pages: dict[str, str]) -> Path:
 
 
 class LinksAudit(unittest.TestCase):
-    """The links audit's rules in decision 0015, each shown with a planted fault, on a tree of pages."""
+    """The links audit's rules (releases-and-ci.md, What counts as a finding), each shown with a planted fault."""
 
     def found(self, answers: dict[str, Any], page: str = QUOTED) -> tuple[dict[str, str], Any]:
         readme = "See <https://example.com/a> and [b](https://example.com/b).\n"
@@ -1304,7 +1304,7 @@ AT_LIMIT = {"max-complexity": 14, "max-branches": 13, "max-returns": 10, "max-ar
 
 
 class RatchetsAudit(unittest.TestCase):
-    """The ratchets audit's rules in decision 0015, each shown with a planted fault."""
+    """The ratchets audit's rules (releases-and-ci.md, What counts as a finding), each shown with a planted fault."""
 
     def setUp(self) -> None:
         self.root = tree({"pyproject.toml": PYPROJECT, "src/m.py": "def worst():\n\ndef next_one():\n"})
@@ -1469,7 +1469,7 @@ class QuarterlyReview(unittest.TestCase):
 
 
 WORKFLOW = (files.ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
-# Section 5 of the note: every job reads the code and writes its issue; each audit adds only these.
+# releases-and-ci.md, How the audits run: every job reads the code and writes its issue; each audit adds only these.
 EXTRA_PERMISSIONS = {
     "repository": {"actions": "read", "security-events": "read", "pull-requests": "read"},
     "dependencies": {"attestations": "read"},

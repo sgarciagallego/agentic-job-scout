@@ -156,7 +156,7 @@ def new_index(text: str, link_line: str) -> str:
 
 
 def new_ad(text: str, index: str) -> str:
-    """An older Ad.md as the advert alone, with its link, source and copy date as properties."""
+    """An older Ad.md as the advert alone, with its link, source and copy date as properties. A title already there stays."""
     body = text.partition("\n---\n")[2] if text.startswith("---\n") else text
     title = roles.first_title(body)
     body = roles.without_title(body, title).strip()

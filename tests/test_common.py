@@ -530,7 +530,7 @@ logging.getLogger("rolecrawl.test").info("one line")
 
 
 class LogFiles(unittest.TestCase):
-    """run and watch keep their own log files, never writing a line twice (decision 0012)."""
+    """run and watch keep their own log files, never writing a line twice."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

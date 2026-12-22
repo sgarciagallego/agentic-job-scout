@@ -198,6 +198,7 @@ def pdf(path: str) -> tuple[int | None, str | None]:
 
     The pages are counted built in (page_count), then by poppler's pdfinfo when that fails and pdfinfo is
     installed. The text comes from poppler's pdftotext, found on PATH and started by its full path.
+    It is asked for UTF-8, which is how _output reads it on every system.
     """
     pages = page_count(Path(path))
     if pages is None and (info := files.program_path("pdfinfo")):

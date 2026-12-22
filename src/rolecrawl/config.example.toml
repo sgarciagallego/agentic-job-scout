@@ -15,11 +15,11 @@ applicant_name = "[Your full name]"
 # How the prompts address you; empty means the first word of applicant_name.
 # first_name = ""
 
-# You in a few words, for Claude, such as 'a frontend engineer in Leeds'.
-candidate = "[You in one line, such as: a backend engineer in Manchester]"
+# You in a few words, for Claude, such as 'a data engineer in Lyon'.
+candidate = "[You in one line, such as: a data engineer in Lyon]"
 
-# The kind of work you do, such as 'frontend web development'.
-field = "[Your field, such as: backend software engineering]"
+# The kind of work you do, such as 'mobile development'.
+field = "[Your field, such as: mobile development]"
 
 # Disciplines outside your field: a must-have in one of these is a hard gap.
 # outside_field = []
@@ -33,7 +33,7 @@ field = "[Your field, such as: backend software engineering]"
 # Who you are in two or three sentences, as you'd say it; also a sample of your voice for letters.
 # elevator_pitch = ""
 
-# What matters to you in work, such as 'accessibility' or 'mentoring'.
+# What matters to you in work, such as 'mentoring' or 'open source'.
 # personal_values = []
 
 # Interests outside work you'd happily talk about, such as 'climbing'.
@@ -51,7 +51,7 @@ field = "[Your field, such as: backend software engineering]"
 # The country you live in.
 # country = "United Kingdom"
 
-# Where you live, as a town or area, such as 'Leeds'; for hybrid and office roles.
+# Where you live, as a town or area, such as 'Lyon'; for hybrid and office roles.
 # home = ""
 
 # The kinds of work you'd take: any of remote, hybrid and on-site.
@@ -93,7 +93,7 @@ employment = ""
 job_titles = ["[A job title you want, such as: software engineer]"]
 
 # A job title containing any of these is dropped.
-title_exclude = ["apprentice*"]
+title_exclude = []
 
 # Titles that plainly name your speciality: only core_title_exclude applies to them.
 # core_titles = []
@@ -128,7 +128,7 @@ never = []
 # How Claude rates each advert against your Evidence.md.
 
 # Your proven strengths: High fit means the job's core is these.
-strengths = ["[Something you're proven at, such as: building accessible web apps]"]
+strengths = ["[Something you're proven at, such as: keeping data pipelines reliable]"]
 
 # Tools close to your stack: requiring one is a soft gap, not a hard one.
 # adjacent_stack = []
@@ -136,13 +136,15 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # How much the company's mission and values count.
 # mission_rule = "Mission only decides between roles that already fit. Never include a role for its mission alone."
 
-# How to reach Claude.
+# How to reach Claude: "claude-code" uses your Claude plan, "api" is billed by use and needs an API
+# key.
 # claude_backend = "claude-code"
 
 # The model for reviews: sonnet, opus, haiku or a full model ID.
 # review_model = "sonnet"
 
-# API only: thinking effort.
+# Only with claude_backend = "api": how much Claude thinks: low, medium, high, xhigh or max; empty
+# for its default.
 # review_effort = ""
 
 # Adverts Claude reviews in one run.
@@ -151,7 +153,8 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # The lowest skills fit added to the tracker.
 # tracker_min_fit = "Medium"
 
-# API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit.
+# Only with claude_backend = "api": whole US dollars of use a month at which every call stops; 0 for
+# no limit.
 # monthly_budget = 0
 
 # Calls to Claude in one day, on either backend, at which calls stop until midnight; 0 for no limit.
@@ -171,7 +174,7 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # The model for research; empty means review_model.
 # research_model = ""
 
-# API only: effort for research.
+# Only with claude_backend = "api": how much Claude thinks when it researches.
 # research_effort = ""
 
 
@@ -182,7 +185,7 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # The model that drafts CVs and cover letters; empty means review_model.
 # draft_model = ""
 
-# API only: effort for drafting.
+# Only with claude_backend = "api": how much Claude thinks when it drafts.
 # draft_effort = ""
 
 # Files that say how you write (a voice profile, samples, rules), given to Claude with every draft.
@@ -234,7 +237,7 @@ documents_dir = "~/Career/Applications"
 # Times of day to run, 24-hour, such as ["07:00"] or ["07:00", "13:00"].
 # run_times = ["07:00"]
 
-# Look for new companies before a run every this many days; 0 for never.
+# Days between searches for new companies; 0 for never.
 # discover_every_days = 1
 
 
@@ -253,8 +256,8 @@ documents_dir = "~/Career/Applications"
 # master CV's language.
 # locale = "en-GB"
 
-# The technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code
-# installed.
+# Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter;
+# see docs/configuration.md. Empty looks for the copy Claude Code installed.
 # prose_check = ""
 
 # Phrases you use on purpose, so the prose check leaves them alone.

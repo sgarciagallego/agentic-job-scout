@@ -14,11 +14,11 @@
     },
     "candidate": {
       "type": "string",
-      "description": "You in a few words, for Claude, such as 'a frontend engineer in Leeds'."
+      "description": "You in a few words, for Claude, such as 'a data engineer in Lyon'."
     },
     "field": {
       "type": "string",
-      "description": "The kind of work you do, such as 'frontend web development'.",
+      "description": "The kind of work you do, such as 'mobile development'.",
       "default": "software engineering"
     },
     "outside_field": {
@@ -39,7 +39,7 @@
       "items": {
         "type": "string"
       },
-      "description": "What matters to you in work, such as 'accessibility' or 'mentoring'.",
+      "description": "What matters to you in work, such as 'mentoring' or 'open source'.",
       "default": []
     },
     "personal_interests": {
@@ -79,7 +79,7 @@
     },
     "home": {
       "type": "string",
-      "description": "Where you live, as a town or area, such as 'Leeds'; for hybrid and office roles.",
+      "description": "Where you live, as a town or area, such as 'Lyon'; for hybrid and office roles.",
       "default": ""
     },
     "work_setup": {
@@ -106,8 +106,9 @@
     },
     "office_days_max": {
       "type": "integer",
-      "minimum": 0,
+      "minimum": 1,
       "description": "For hybrid roles, the most office days a week you'd do, 1 to 5.",
+      "maximum": 5,
       "default": 5
     },
     "currency": {
@@ -265,7 +266,7 @@
         "claude-code",
         "api"
       ],
-      "description": "How to reach Claude.",
+      "description": "How to reach Claude: \"claude-code\" uses your Claude plan, \"api\" is billed by use and needs an API key.",
       "default": "claude-code"
     },
     "review_model": {
@@ -282,7 +283,7 @@
         "xhigh",
         "max"
       ],
-      "description": "API only: thinking effort.",
+      "description": "Only with claude_backend = \"api\": how much Claude thinks: low, medium, high, xhigh or max; empty for its default.",
       "default": ""
     },
     "max_reviews_per_run": {
@@ -302,7 +303,7 @@
     "monthly_budget": {
       "type": "integer",
       "minimum": 0,
-      "description": "API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit.",
+      "description": "Only with claude_backend = \"api\": whole US dollars of use a month at which every call stops; 0 for no limit.",
       "default": 0
     },
     "max_calls_per_day": {
@@ -337,7 +338,7 @@
         "xhigh",
         "max"
       ],
-      "description": "API only: effort for research.",
+      "description": "Only with claude_backend = \"api\": how much Claude thinks when it researches.",
       "default": ""
     },
     "draft_model": {
@@ -354,7 +355,7 @@
         "xhigh",
         "max"
       ],
-      "description": "API only: effort for drafting.",
+      "description": "Only with claude_backend = \"api\": how much Claude thinks when it drafts.",
       "default": ""
     },
     "writing_guides": {
@@ -449,7 +450,7 @@
     "discover_every_days": {
       "type": "integer",
       "minimum": 0,
-      "description": "Look for new companies before a run every this many days; 0 for never.",
+      "description": "Days between searches for new companies; 0 for never.",
       "default": 1
     },
     "cv_pages": {
@@ -471,7 +472,7 @@
     },
     "prose_check": {
       "type": "string",
-      "description": "The technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code installed.",
+      "description": "Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter; see docs/configuration.md. Empty looks for the copy Claude Code installed.",
       "default": ""
     },
     "signature_phrases": {

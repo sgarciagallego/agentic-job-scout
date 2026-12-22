@@ -5,16 +5,20 @@ The HTML is the copy you keep and edit; the PDF is made from it. On the way:
 - Values kept out of the HTML are filled in. A private TOML file (`secrets_file` in config.toml)
   maps a name to a value, such as `password = "..."`, and each `[password]` in the HTML becomes
   that value in the PDF only.
-- The page is printed as untrusted. A draft is shaped by advert text a stranger wrote, so a
-  crafted advert could try to get a script, a frame or a link to one of your files into it,
-  and from there into a PDF you send. So scripts, frames, embedded objects and event
-  attributes are removed; the fonts and images it names beside your master CV are embedded
-  in the page itself; and a Content Security Policy lets it run no script and load nothing at
-  all, from anywhere.
+- What Claude wrote is printed as untrusted. A draft is shaped by advert text a stranger
+  wrote. So everything after the page's <body> tag is read and written again with only what a list
+  allows, or what stands in your own master CV (safe_html.py). A private value is filled in as text
+  only, never in an attribute, unless your master CV holds the placeholder in that same attribute. And it
+  is filled in only when a file of your own asks for it (`asked_for`).
+- The page loads nothing: the fonts and images it names beside your master CV are embedded in it, and
+  a Content Security Policy lets it run no script and load nothing at all, from anywhere.
   (Chromium's own switch for turning JavaScript off also stops headless printing, so the
   policy does that job.)
+- The browser has no way to the network (OFFLINE), as a second wall. The policy covers what a
+  page loads, and this covers every request the browser makes.
 - The filled-in page exists only in a temporary folder readable by you alone, for as long as
   one print takes. Nothing is served, so no other user or program on the machine can ask for it.
+  When a print is cut short, the next command removes the folder (scratch.py).
 
 Chromium, Chrome, Edge or the copy Playwright downloads is used, whichever `browser` finds first.
 Edge prints through Chromium's own options, which Microsoft does not document for it.
@@ -29,10 +33,9 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from . import files, ui
+from . import files, safe_html, scratch, ui
 from .common import Config
 
 # Looked for by name on PATH, on Linux and macOS.
@@ -56,6 +59,14 @@ PLAYWRIGHT = {
     "darwin": "chromium-*/chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
     "win32": "chromium-*/chrome-win*/chrome.exe",
 }
+# No way to the network for the browser that prints. Either half alone stopped every request when tried on
+# 2026-12-22, by name and by IP address, this machine's own included: Debian's Chromium 156 and Playwright's
+# Chrome for Testing 153, on Linux. Chrome and Edge take the same options, and were not tried.
+OFFLINE = (
+    "--host-resolver-rules=MAP * ~NOTFOUND",  # no name or address is found
+    "--proxy-server=http://rolecrawl.invalid:9",  # a proxy that cannot exist (RFC 6761, .invalid)
+    "--proxy-bypass-list=<-loopback>",  # for this machine's own addresses too, which skip a proxy otherwise
+)
 PLACEHOLDER = '<span class="todo">[{name}]</span>'
 
 
@@ -146,67 +157,162 @@ MEDIA = {
     ".webp": "image/webp",
     ".svg": "image/svg+xml",
 }
-# Elements that run code, load another document or change where the page loads from.
+# For the page's head alone, which is your master CV's (see `parts`): what runs code, loads a document or
+# moves the page. What Claude wrote is never cleaned by pattern: safe_html.py does that.
 DANGEROUS = re.compile(
     r"(?is)<(script|iframe|frame|frameset|object|embed|applet|portal|template|form)\b.*?(</\1\s*>|$)"
-    r"|<(base|meta\s+http-equiv|link\b(?![^>]*rel=[\"']?stylesheet)|script|iframe|frame|object|embed|form)\b[^>]*>"
+    r"|<(base|meta\b(?=[^>]*http-equiv)|link\b(?![^>]*rel=[\"']?stylesheet)|script|iframe|frame|object|embed|form)\b[^>]*>"
 )
 # An event attribute after a space, a slash or a closing quote: <svg/onload=...>, <img src="x"onerror=...>.
 EVENTS = re.compile(r"(?i)(?<=[\s/\"'])on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
 # An address in an attribute, quoted or not, to be read as a browser would before its scheme is checked.
 ADDRESS = re.compile(r"(?i)\b(href|src|action|formaction|xlink:href)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
-UNSAFE_SCHEME = re.compile(r"(?i)^(javascript|vbscript|file|data:text/html)")
+TITLE = re.compile(r"(?is)<title\b[^>]*>.*?</title\s*>")
 RELATIVE = re.compile(r"""(?i)(?:\b(?:src|href)\s*=\s*["']|url\(\s*["']?)(?![a-z][a-z0-9+.-]*:|#|/)([^"')\s]+)""")
+# Up to and including the first real <body> tag: one in a comment, a style or a title is passed over.
+TO_BODY = re.compile(
+    r"(?is)\A(?:<!--.*?-->|<(style|title|script)\b.*?</\1\s*>|(?!<body\b).)*+"
+    r"<body\b(?:\"[^\"]*\"|'[^']*'|[^'\">])*+>"
+)
+# The same for the <head> tag, which the policy goes after.
+TO_HEAD = re.compile(r"(?is)\A((?:<!--.*?-->|(?!<head\b).)*+<head\b[^>]*>)")
+# A page with no <body> tag: the elements of a head it starts with, each written so plainly that no browser
+# could end it elsewhere. Claude's part comes after them, so anything less plain counts as Claude's.
+_PLAIN = r"(?:\s+[a-z:-]+(?:=(?:\"[^\"<>]*\"|'[^'<>]*'|[^\s\"'<>=`]+))?)*+\s*/?>"
+TO_CONTENT = re.compile(
+    r"(?is)\A(?:\s+|<!doctype(?:\s+[\w./:-]+|\s+\"[^\"<>]*\")*+\s*>|<!--(?!-?>)(?:(?!--).)*+-->|</(?:html|head)\s*>"
+    rf"|<(?:html|head){_PLAIN}|<meta(?![^>]*http-equiv){_PLAIN}|<title>[^<]*+</title>|<style{_PLAIN}[^<]*+</style>)*+"
+)
 
 
 def filled(text: str, values: dict[str, str]) -> str:
-    """The HTML with each placeholder replaced by its value, escaped so a value can't add markup."""
+    """The HTML with each placeholder replaced by its value, escaped so a value can't add markup.
+
+    It fills in a placeholder wherever it stands, so a page is cleaned for printing first (`safe_page`).
+    """
     for name, value in values.items():
         safe = html.escape(value)
         text = text.replace(PLACEHOLDER.format(name=name), safe).replace(f"[{name}]", safe)
     return text
 
 
-def unsafe(value: str) -> bool:
-    """Whether an attribute's address runs code or reads a local file, after entities, quotes and spaces."""
-    plain = re.sub(r"[\x00-\x20]", "", html.unescape(value.strip("\"'")))
-    return bool(UNSAFE_SCHEME.match(plain))
+def parts(text: str) -> tuple[str, str]:
+    """A saved draft as (its head, from your master CV; the rest, which holds what Claude wrote).
+
+    The rest starts at the <body> tag, so it has your name and contact details too. A page is always written
+    head first (draft.py), and Claude's part can hold no <body> tag, so nothing in it can move the split.
+    """
+    m = (TO_BODY.match(text) if re.search(r"(?i)<body\b", text) else None) or TO_CONTENT.match(text)
+    end = m.end() if m else 0
+    return text[:end], text[end:]
 
 
-def cleaned(text: str) -> str:
-    """The HTML with anything that runs code, submits a form or reaches outside its folder taken out."""
+def clean_head(text: str) -> str:
+    """Your master CV's head with anything that runs code, moves the page or reaches outside its folder taken out."""
     text = DANGEROUS.sub("", text)
     text = EVENTS.sub("", text)
-    text = ADDRESS.sub(lambda m: f'{m.group(1)}="#"' if unsafe(m.group(2)) else m.group(0), text)
+    text = ADDRESS.sub(
+        lambda m: f'{m.group(1)}="#"' if safe_html.runs(html.unescape(m.group(2).strip("\"'"))) else m.group(0), text
+    )
     text = re.sub(r"(?i)url\(\s*[\"']?\s*(file|javascript):[^)]*\)", "none", text)
     return re.sub(r"(?i)@import[^;]*;", "", text)
 
 
-def safe_page(text: str) -> str:
-    """The HTML cleaned (see `cleaned`), with the policy that lets it run nothing and load nothing put in."""
-    text = cleaned(text)
-    policy = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
-    if re.search(r"(?i)<head[^>]*>", text):
-        return re.sub(r"(?i)(<head[^>]*>)", rf"\1\n{policy}", text, count=1)
-    return policy + "\n" + text
+def safe_page(text: str, values: dict[str, str] | None = None, master: str = "") -> str:
+    """A saved draft as it is printed: cleaned, with `values` filled in, and a policy that lets it load nothing.
+
+    `master` is your master CV's HTML, whose own elements and attributes are kept as they are.
+    """
+    head, body = parts(text)
+    # The title holds the employer's name, which the advert chose, and becomes the PDF's title.
+    head = TITLE.sub(lambda m: m.group(0).replace("[", "&#91;"), clean_head(head))
+    page = filled(head, values or {}) + filled(safe_html.cleaned(body, master, printing=True), values or {})
+    # The encoding first, so no browser guesses one: the page is written as UTF-8 whatever its own head says.
+    policy = f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+    if TO_HEAD.match(head):
+        return TO_HEAD.sub(lambda m: f"{m.group(1)}\n{policy}", page, count=1)
+    return policy + "\n" + page
 
 
-def embed(text: str, assets: Path | None) -> str:
+def master_html(cfg: Config) -> str:
+    """Your master CV's HTML, or nothing when there is none to read."""
+    path = cfg.get("master_cv_path")
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace") if path else ""
+    except OSError:
+        return ""
+
+
+# The settings that hold your own words, and the prompts a draft is written from.
+OWN_WORDS = ("candidate", "elevator_pitch", "personal_values", "personal_interests", "right_to_work")
+PROMPTS = ("draft-letter", "draft-cv")
+# Lines naming a placeholder that those prompts shipped with in 4.0.0 to 4.1.0, so a copy made then may have them.
+EARLIER_EXAMPLES = (
+    "   for the portfolio as [password], write [password] exactly so; never write a real one.",
+    '  <span class="todo">[password]</span> exactly as it is if the master CV has one.',
+)
+
+
+def asked_for(cfg: Config) -> set[str]:
+    """The names in secrets_file that a file only you write asks for, as [name].
+
+    Those files are your master CV, your writing_guides, OWN_WORDS in config.toml, and your own copies of
+    PROMPTS. Never your evidence or a role's notes: text from an advert can reach those. A line that the
+    shipped prompt has or had asks for nothing, as the shipped prompts name [password] as an example.
+    """
+    own = [safe_html.words(master_html(cfg)), *(str(cfg.get(name) or "") for name in OWN_WORDS)]
+    evidence = Path(cfg.get("evidence_file") or "").expanduser()
+    for guide in cfg.get("writing_guides") or []:
+        path = Path(guide).expanduser()
+        if path.is_file() and not (evidence.is_file() and path.samefile(evidence)):
+            own.append(path.read_text(encoding="utf-8", errors="replace"))
+    for name in PROMPTS:
+        mine, shipped = files.find(f"prompts/{name}.md"), files.SHIPPED / f"prompts/{name}.md"
+        if mine != shipped:
+            known = {*shipped.read_text(encoding="utf-8").split("\n"), *EARLIER_EXAMPLES}
+            lines = mine.read_text(encoding="utf-8", errors="replace").split("\n")
+            own += [line for line in lines if line not in known]
+    text = "\n".join(own)
+    return {name for name in secrets(cfg) if f"[{name}]" in text}
+
+
+def fillable(cfg: Config) -> dict[str, str]:
+    """The values that may be filled in: those of the names your own files ask for."""
+    asked = asked_for(cfg)
+    return {name: value for name, value in secrets(cfg).items() if name in asked}
+
+
+def misplaced(page: Path, cfg: Config) -> list[str]:
+    """The names your files ask for whose placeholder a draft holds in a link or another attribute."""
+    _, body = parts(page.read_text(encoding="utf-8", errors="replace"))
+    return sorted(safe_html.in_attributes(body, asked_for(cfg), master_html(cfg)))
+
+
+def unasked(page: Path, cfg: Config) -> list[str]:
+    """The names in secrets_file that a draft holds and none of your own files asks for."""
+    _, body = parts(page.read_text(encoding="utf-8", errors="replace"))
+    text = safe_html.words(body)
+    return sorted(name for name in set(secrets(cfg)) - asked_for(cfg) if f"[{name}]" in text)
+
+
+def embed(text: str, assets: Path | None, master: str) -> str:
     """The page with each font and image it names by relative path embedded as a data: URI.
 
     Only files under `assets` (the master CV's folder) of a known font or image type are
-    embedded, so "../" or another kind of file can't be reached. Anything else stays a
-    relative path, which the page's policy then refuses to load.
+    embedded, so "../" or another kind of file can't be reached. And only those `master`, your
+    master CV's HTML, names itself. Anything else stays a relative path, which the page's
+    policy then refuses to load.
     """
     if not assets:
         return text
     root = assets.resolve()
+    yours = set(RELATIVE.findall(master))
 
     def inline(m: re.Match[str]) -> str:
         ref = m.group(1)
         found = (root / ref.split("?")[0].split("#")[0]).resolve()
         kind = MEDIA.get(found.suffix.lower())
-        if not (kind and found.is_file() and found.is_relative_to(root)):
+        if not (ref in yours and kind and found.is_file() and found.is_relative_to(root)):
             return m.group(0)
         data = base64.b64encode(found.read_bytes()).decode()
         return m.group(0).replace(ref, f"data:{kind};base64,{data}")
@@ -219,17 +325,21 @@ def to_pdf(source: Path, cfg: Config) -> Path:
     master = cfg.get("master_cv_path")
     assets = Path(master).parent if master else None
     pdf = source.with_suffix(".pdf")
-    with tempfile.TemporaryDirectory(prefix="rolecrawl-render-") as work:  # private (0700), gone on exit
-        page = Path(work) / "page.html"
+    with scratch.folder(scratch.PRINT) as work:  # private (0700), gone on exit
+        page = work / "page.html"
         # In a folder only you can read, for one print. It must be a file: a page passed on the
         # command line would be readable by every user on the machine, through the process list.
-        files.write_text(page, embed(safe_page(filled(source.read_text(encoding="utf-8"), secrets(cfg))), assets))
-        out = Path(work) / "page.pdf"
+        text = source.read_text(encoding="utf-8")
+        own = master_html(cfg)
+        # The head is your master CV's as it was when the draft was made, so what it names is yours too.
+        files.write_text(page, embed(safe_page(text, fillable(cfg), own), assets, own + parts(text)[0]))
+        out = work / "page.pdf"
         cmd = [
             browser(),
             "--headless",
             "--disable-gpu",
             "--no-pdf-header-footer",
+            *OFFLINE,
             f"--print-to-pdf={out}",
         ]
         env = dict(os.environ)
@@ -238,15 +348,15 @@ def to_pdf(source: Path, cfg: Config) -> Path:
         if root or Path("/.dockerenv").exists() or Path("/run/.containerenv").exists():
             # In a container the browser's own sandbox lacks the kernel features it needs, its home may be
             # missing or read-only, and /dev/shm is too small: the container is the boundary there, and the
-            # page printed is one we wrote. On a desktop these same options make some builds hang, so they
+            # page printed has been cleaned. On a desktop these same options make some builds hang, so they
             # are for containers only.
             cmd += [
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
                 "--disable-crash-reporter",
-                f"--user-data-dir={Path(work) / 'browser'}",
+                f"--user-data-dir={work / 'browser'}",
             ]
-            env |= {"HOME": work, "XDG_CONFIG_HOME": f"{work}/config", "XDG_CACHE_HOME": f"{work}/cache"}
+            env |= {"HOME": str(work), "XDG_CONFIG_HOME": f"{work}/config", "XDG_CACHE_HOME": f"{work}/cache"}
         try:
             # check=False: whether it worked is read from the PDF, which says more than the exit code.
             r = subprocess.run(

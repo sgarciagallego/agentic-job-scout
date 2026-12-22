@@ -549,6 +549,7 @@ class TextFromTheHtml(unittest.TestCase):
                         "cv_pages": 1,
                         "letter_pages": 1,
                         "secrets_file": str(secret),
+                        "elevator_pitch": "My portfolio opens with [password].",  # so it is asked for
                         "right_to_work": "Full right to work in the UK",
                         "doc_bans": bans or [{"pattern": "Vitest", "message": "names Vitest, which you only tried"}],
                     },

@@ -23,13 +23,12 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
-from . import files, llm, names, render, roles, ui
+from . import files, llm, names, render, roles, scratch, ui
 from .common import config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
@@ -273,8 +272,8 @@ def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
     _load()
     # A folder, not a file, so the letter's text is deleted however the check ends.
-    with tempfile.TemporaryDirectory(prefix="rolecrawl-") as tmp:
-        text = Path(tmp) / "letter.txt"
+    with scratch.folder(scratch.CHECK) as tmp:
+        text = tmp / "letter.txt"
         files.write_text(text, html.unescape("\n\n".join(paras)))
         try:
             r = subprocess.run(
@@ -303,6 +302,33 @@ def prose_check(paras: list[str]) -> str:
     return r.stdout
 
 
+# What prints a draft again: draft.recheck, once the HTML is newer than its PDF.
+REPRINT = "ave the HTML again with the watcher running, which makes the PDF again."
+
+
+def placeholder_fails(label: str, page: Path, pdf_text: str | None) -> list[str]:
+    """Failures for a private value's [name] where it is not, or was not, filled in. No value is in any of them."""
+    if not page.exists():
+        return []
+    unasked = render.unasked(page, _cfg)
+    printed = re.sub(r"\s", "", pdf_text or "")  # a name can be broken over two lines
+    stale = [n for n in sorted(render.secrets(_cfg)) if f"[{n}]" in printed and n not in unasked]
+    return [
+        *(
+            f"{label}: [{name}] is inside a link or another attribute, where a private value is never filled in. "
+            "Write it as plain text beside the link."
+            for name in render.misplaced(page, _cfg)
+        ),
+        *(
+            f"{label}: [{name}] is a private value that none of your own files asks for, so it is not filled in. "
+            f"Take it out. To use it, write [{name}] in your master CV or in a file writing_guides names. "
+            f"Then s{REPRINT}"
+            for name in unasked
+        ),
+        *(f"{label}: the PDF says [{name}] where its value belongs. S{REPRINT}" for name in stale),
+    ]
+
+
 def check(folder: Path) -> tuple[list[str], list[str]]:
     """Failures and warnings for one application folder."""
     _load()
@@ -328,6 +354,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         if source_html.exists() and source_html.stat().st_mtime > p.stat().st_mtime:
             bad.append(plain(label, "the HTML is newer than the PDF, so re-render it"))
         pages, text = pdf(str(p))
+        bad += placeholder_fails(label, source_html, text)
         if pages is None:
             bad.append(plain(label, UNCOUNTED))
         elif pages != want:
@@ -335,7 +362,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         where = ""
         if text is None:  # no text from pdftotext: the HTML the PDF was printed from stands in, and the report says so
             from_html = True
-            filled = list(render.secrets(_cfg))  # the names only: their values are dropped here, never used
+            filled = list(render.fillable(_cfg))  # the names only: their values are dropped here, never used
             text, where = html_text(source_html, filled), " (in the HTML)"  # each PDF here was found by its HTML
         fails = [
             ban["message"]

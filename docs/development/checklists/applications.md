@@ -15,6 +15,9 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
 - [ ] **The letter asks nothing about location, remote work, visas or the office.**
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
 
+- [ ] **What Claude wrote reaches a page only through `safe_html.cleaned`, and a private value only as text.** A new element or attribute goes on its lists only if it cannot load, run, submit or move the page. Add hostile spellings of it to `tests/test_safe_html.py`.
+  Source: [What a draft may hold](../../applications.md#what-a-draft-may-hold), and OWASP LLM05, in the [threat model](../threat-model.md#improper-output-handling-llm05).
+
 ## Checking
 
 - [ ] **Every check listed in [What the checks test](../../application-rules.md#what-the-checks-test) still runs on every draft and on `./rolecrawl check`.** A new check is added to that list in the same change.

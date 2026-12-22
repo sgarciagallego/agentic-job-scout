@@ -90,7 +90,14 @@ Gaps:
 
 | Mitigation today | Where |
 |---|---|
-| A draft's HTML loses scripts, forms, frames, event attributes and unsafe links | `render.cleaned` |
+| What Claude wrote in a draft is read by a parser and written again. An element, an attribute or an address is kept only when a list allows it, or when it stands in your master CV. Nothing that loads, runs, submits or moves the page is on the lists, in CSS and SVG too | `safe_html.cleaned`, in `draft.cv_html` and `render.safe_page` |
+| Your master CV's head is trusted, and still loses scripts, frames, `<base>` and any `<meta>` that acts on the page | `render.parts`, `render.clean_head` |
+| A private value is filled in as text only. In an attribute it is left as its placeholder, and the draft fails its check. The one exception is an attribute your master CV has, word for word | `render.safe_page`, `safe_html.in_attributes`, `render.misplaced`, `check_docs.check` |
+| A private value is filled in only when a file that only you write asks for it by name. Those are your master CV, your writing guides, your own words in `config.toml`, and a line you added to a drafting prompt. Your evidence and a role's notes never count. Any other known name in a draft fails its check | `render.asked_for`, `render.fillable`, `render.unasked`, `check_docs.placeholder_fails` |
+| Text that prints nowhere cannot reach the PDF as its title or an image's alternative text. An icon's label is kept only when it is your own, with no placeholder. Attributes that point at another element's text are never kept | `safe_html.LABELS`, `safe_html.FROM_ELSEWHERE` |
+| Only the images and fonts your master CV names are put in the page | `render.embed` |
+| The browser that prints has no way to the network. Every name and address fails to resolve, and its only proxy cannot exist | `render.OFFLINE` |
+| The page with your private values is in a locked temporary folder. When a print is killed, the next command removes the folder. It never removes one in use, or follows a link | `scratch.folder`, `scratch.sweep` |
 | A company or a title in an alert reaches a desktop notification as an argument only, never inside a script or a shell command. On macOS the AppleScript is fixed and reads the title and message from its arguments | `notify.desktop` (`APPLESCRIPT`) |
 | A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
 | The browser is started by its full path, with a list of arguments and no shell, with the same options on every system | `render.browser`, `render.to_pdf` |
@@ -100,6 +107,12 @@ Gaps:
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
 | Advert text and Claude's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first | `export.safe_cell` |
 | Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
+
+Gaps in printing:
+
+- A value your own files ask for can still stand elsewhere in a draft's text, or in a style that is hard to see. No check compares it with where you use it. Keep in `secrets_file` only what an employer may see.
+- The browser's options were tried on Linux, with Chromium and Chrome for Testing. Chrome and Edge on macOS and Windows are given the same options, untried. Your organisation's browser policy can set a proxy of its own, which wins over them. The cleaning and the policy do not depend on them.
+- A folder left by a killed print stays until the next `rolecrawl` command or the watcher starts.
 
 Gap: the claim check accepts a number found in the role's `Ad` note (`verify_claims.py`). So the advert decides some of what a draft may claim. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
 

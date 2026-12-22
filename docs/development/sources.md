@@ -55,7 +55,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | OWASP Top 10 for LLM applications, LLM09 misinformation | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM09_Misinformation.md> | <https://genai.owasp.org/llmrisk/llm092025-misinformation/> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM10 unbounded consumption | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md> | <https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/> | 2026-12-21 |
 | OWASP, Server-Side Request Forgery Prevention Cheat Sheet | <https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md> | <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html> | 2026-12-21 |
-| OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://owasp.org/www-community/attacks/CSV_Injection> | 2026-12-21 |
+| OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://owasp.org/www-community/attacks/CSV_Injection> | 2026-12-22 |
 | zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
 | GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | 2026-12-21 |
 | GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | 2026-12-21 |
@@ -255,6 +255,37 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Claude Code, setup (native Windows installer) | <https://code.claude.com/docs/en/setup.md> | <https://code.claude.com/docs/en/setup> | 2026-12-21 |
 | python-dotenv (existing variables win) | <https://raw.githubusercontent.com/theskumar/python-dotenv/main/README.md> | <https://github.com/theskumar/python-dotenv> | 2026-12-21 |
 
+## Tracker interface and CSV export
+
+Read for [decision 0014](decisions/0014-tracker-interface-and-csv-export.md). OWASP's CSV injection page is under Security, clig.dev under Writing and documentation, and PowerShell's approved verbs under Naming.
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| Alistair Cockburn, Hexagonal architecture (ports and adapters) | Not looked for: the ordinary page was read | <https://alistair.cockburn.us/hexagonal-architecture/> | 2026-12-22 |
+| Martin Fowler, Yagni | Not looked for: the ordinary page was read | <https://martinfowler.com/bliki/Yagni.html> | 2026-12-22 |
+| Sandi Metz, The Wrong Abstraction | Not looked for: the ordinary page was read | <https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction> | 2026-12-22 |
+| PEP 544, Protocols: structural subtyping | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0544.rst> | <https://peps.python.org/pep-0544/> | 2026-12-22 |
+| PyPA, Creating and discovering plugins | <https://packaging.python.org/en/latest/_sources/guides/creating-and-discovering-plugins.rst.txt> | <https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/> | 2026-12-22 |
+| RFC 4180, Common Format and MIME Type for CSV Files | <https://www.rfc-editor.org/rfc/rfc4180.txt> | <https://www.rfc-editor.org/rfc/rfc4180> | 2026-12-22 |
+| Python, `csv` (the `excel` dialect, `lineterminator`, `newline=''`) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/csv.rst> | <https://docs.python.org/3/library/csv.html> | 2026-12-22 |
+| Python, `codecs` (`utf-8-sig` and the BOM) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/codecs.rst> | <https://docs.python.org/3/library/codecs.html> | 2026-12-22 |
+| Python, `tempfile.mkstemp` (readable only by its creator) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/tempfile.rst> | <https://docs.python.org/3/library/tempfile.html> | 2026-12-22 |
+| Python, `signal`, note on SIGPIPE | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/signal.rst> | <https://docs.python.org/3/library/signal.html#note-on-sigpipe> | 2026-12-22 |
+| Unicode FAQ, UTF-8, UTF-16, UTF-32 and BOM | Not looked for: the ordinary page was read | <https://www.unicode.org/faq/utf_bom.html> | 2026-12-22 |
+| Microsoft, Opening CSV UTF-8 files correctly in Excel | Not looked for: the ordinary page was read | <https://support.microsoft.com/en-us/office/opening-csv-utf-8-files-correctly-in-excel-8a935af5-3416-4edd-ba7e-3dfd2bc4a032> | 2026-12-22 |
+| LibreOffice help, Text Import | Not looked for: the ordinary page was read | <https://help.libreoffice.org/latest/en-US/text/shared/00/00000208.html> | 2026-12-22 |
+| Google, Import data sets and spreadsheets | Not looked for: the ordinary page was read. It says nothing about encoding | <https://support.google.com/docs/answer/40608?hl=en> | 2026-12-22 |
+| YAML 1.2.2 (double-quoted and single-quoted scalars) | <https://raw.githubusercontent.com/yaml/yaml-spec/main/spec/1.2.2/spec.md> | <https://yaml.org/spec/1.2.2/> | 2026-12-22 |
+| Obsidian help, Properties | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md> | <https://obsidian.md/help/properties> | 2026-12-22 |
+| Obsidian help, Tags | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Tags.md> | <https://obsidian.md/help/tags> | 2026-12-22 |
+| Obsidian help, Accepted file formats | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/Accepted%20file%20formats.md> | <https://obsidian.md/help/file-formats> | 2026-12-22 |
+| PowerShell, Export-Csv (`-NoClobber`, `utf8NoBOM`) | <https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/7.5/Microsoft.PowerShell.Utility/Export-Csv.md> | <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/export-csv> | 2026-12-22 |
+| Docker, `docker container export` | <https://raw.githubusercontent.com/docker/cli/master/docs/reference/commandline/container_export.md> | <https://docs.docker.com/reference/cli/docker/container/export/> | 2026-12-22 |
+| SQLite, command line shell (Export to CSV) | Not looked for: the ordinary page was read | <https://sqlite.org/cli.html> | 2026-12-22 |
+| jq 1.8 manual (`@csv`) | <https://raw.githubusercontent.com/jqlang/jq/master/docs/content/manual/v1.8/manual.yml> | <https://jqlang.org/manual/> | 2026-12-22 |
+| GitHub CLI, help formatting (`--json`) | <https://raw.githubusercontent.com/cli/cli/trunk/pkg/cmd/root/help_topic.go> | <https://cli.github.com/manual/gh_help_formatting> | 2026-12-22 |
+| kubectl reference (output formats) | <https://raw.githubusercontent.com/kubernetes/website/main/content/en/docs/reference/kubectl/_index.md> | <https://kubernetes.io/docs/reference/kubectl/> | 2026-12-22 |
+
 ## Not yet found in a readable form
 
 | Source | Where it was looked for |
@@ -266,3 +297,5 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Apple, notifications from `osascript` and any permission they need | Apple's scripting guide mentions only scripts and Script Editor |
 | Microsoft, Edge's `--print-to-pdf` and `--no-pdf-header-footer` | Microsoft Learn, MicrosoftDocs/edge-developer and Edge-Enterprise: no page documents them |
 | Microsoft, Windows Terminal turning on virtual-terminal processing by itself | Only a user's post in microsoft/terminal discussion 14802 |
+| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Decision 0014 leaves it to a check by hand |
+| LibreOffice, how its Text Import treats a byte order mark | Its Text Import help page names the character set only |

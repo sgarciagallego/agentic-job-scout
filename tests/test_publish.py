@@ -2,17 +2,26 @@
 
 from __future__ import annotations
 
+import itertools
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, common, llm, publish, run
+from rolecrawl import changes, common, draft, liveness, llm, names, publish, roles, run
 from rolecrawl.pay import pay
 from rolecrawl.publish import PROPERTIES, frontmatter_block, write_note
 
-from .support import CFG, listing, nothing_slow_under_the_lock, own_state_folder, second_writer_after
+from .support import (
+    CFG,
+    fixture_vault,
+    listing,
+    nothing_slow_under_the_lock,
+    own_state_folder,
+    second_writer_after,
+    vault_hashes,
+)
 
 
 class NoteWithResearch(unittest.TestCase):
@@ -311,3 +320,139 @@ class NothingSlowUnderTheLock(unittest.TestCase):
             with common.locked(), self.assertRaises(OSError):
                 common.connect_public(("example.com", 443))  # a guarded fetch looks the host up first
         self.assertEqual(tried, ["socket.create_connection", "socket.getaddrinfo"])
+
+
+ACME = "https://jobs.ashbyhq.com/acme/1111aaaa-2222-3333-4444-555566667777"
+TODAY = "2026-12-22"
+
+# What every reader of the tracker returned on the fixture vault (support.fixture_vault) before they shared one
+# reader, and every file's SHA-256 after each writer that reads the notes back has run. Recorded on main.
+KNOWN = {
+    "acme|frontend engineer",
+    "home ltd|designer",
+    "quote q co|engineer platform",
+    ACME,
+    "https://boards.greenhouse.io/quoteco/jobs/7654321",
+    "https://jobs.lever.co/athome/abcdef12-3456-7890-abcd-ef1234567890",
+}
+BEFORE = {
+    "Archive/@Home Ltd, Designer - UK/Ad.md": "fe016a3896e2e494f929ffbf9f8771fe1e25e85cc5ccca6e81fc59ed274c427c",
+    "Archive/@Home Ltd, Designer - UK/Application.md": "c31e013aa0e6d8cd152f857880315a3dcf8ae581950ffcb7d0d0d056ba1a69be",
+    "Archive/@Home Ltd, Designer - UK/Company.md": "23fa38024ffab8961817410ab1dfc08bc142f95c6120cceef5e32cb7b332fcfa",
+    "Archive/@Home Ltd, Designer - UK/Index.md": "c41e31ba225cf80af713a51d2a36f79a927e4574ca71758fee3d3e4e70408787",
+    "Roles/Acme, Frontend Engineer - UK/Ad.md": "5e7362caa36077e5b4cb85872cf783e968d25e7aa3117679ebb778ef374f790a",
+    "Roles/Acme, Frontend Engineer - UK/Application.md": "8fe3410334d481b899e9d2941f0f3cc9d6ff2a8de87e5cb19bd1dcbc77eb2ec8",
+    "Roles/Acme, Frontend Engineer - UK/Company.md": "4cfbd256b09ee9ec3ae016061cf976e1decf7f3c188e76800df886956b1dcce8",
+    "Roles/Acme, Frontend Engineer - UK/Index.md": "90b31a9443e4db7ba772333a1617e8a3a135829fc5f3de00fda72730c550e17b",
+    "Roles/Beta Corp.md": "c90a0820bd08b3ba2fcda9d3e7f546cd1c23614a699f971e1edbe33c12056789",
+    "Roles/No Index Here/Ad.md": "672f5aa6636c5ae9bd4594029a3a95dd3db96779d827090c1bb4c27149c6e7f1",
+    "Roles/Quote Q Co, Engineer, Platform - Remote/Ad.md": "99061b6dbee835a53583bb11309d7e06d2b4e3a45e850c68e653bc6f145d57eb",
+    "Roles/Quote Q Co, Engineer, Platform - Remote/Application.md": "e58198781994d76172c916d07cd1ca25c6d821fad9150c18455e108a5891b088",
+    "Roles/Quote Q Co, Engineer, Platform - Remote/Company.md": "d038a08004078a8afd0a685d090025814411ded78074eb82077a102048bf9320",
+    "Roles/Quote Q Co, Engineer, Platform - Remote/Index.md": "c06501dbd42afdc98e09f9f41ee8e169d38d0dcc15878fe85f382fe6c5971a91",
+}
+# The files each writer added or changed, one after another, from BEFORE.
+CHANGED = {
+    "publish": {
+        "Roles/Acme, Web Developer - UK/Ad.md": "cd5c45146a8b913d7df7dd959e1d90911fb15f168c74c30c75ec3880b9fa2747",
+        "Roles/Acme, Web Developer - UK/Application.md": "831ccefcee8dc42c851b90a7109e2b694a23460d2b1ff13cc573eb0f1e441af8",
+        "Roles/Acme, Web Developer - UK/Company.md": "7a872faceff29980c1e446bcd4ae53b1b39616b08a7f6159a3354403d0456b49",
+        "Roles/Acme, Web Developer - UK/Index.md": "f53efe4039f58bb09e26d1ee1db8332bb1174ff05ca9c35e03a6fec9216ccabb",
+    },
+    "set_status": {
+        "Roles/Acme, Frontend Engineer - UK/Index.md": "db39702fe55d9094d95a9105650505d987b30a06dc838e64436c38d7423c9600",
+    },
+    "liveness": {
+        "Roles/Acme, Frontend Engineer - UK/Index.md": "62738dc5a2027f497267b8f6f2b8c8ccc6e55032cbaa277ea83cd27ba08a13a7",
+    },
+    "mark_tracked": {
+        "Roles/Acme, Frontend Engineer - UK/Index.md": "c7ae45d2575eadb45f1f69f41cd79bc74c46b3f0243265aa429b8b3b30e9be1b",
+    },
+}
+
+
+class ReadersOfTheTracker(unittest.TestCase):
+    """What the readers of every role's properties return, and what the writers beside them leave in the vault."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.cfg = fixture_vault(self.root)
+        self.tracker = self.cfg["tracker_dir"]
+        for module in (publish, roles, changes):
+            patch = mock.patch.object(module, "today", return_value=TODAY)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def index(self, folder: str) -> Path:
+        return Path(self.tracker / folder / "Index.md")
+
+    def test_known_roles_holds_each_roles_company_and_title_and_its_advert_archived_ones_included(self) -> None:
+        self.assertEqual(publish.known_roles(self.cfg), KNOWN)
+
+    def test_tracked_as_finds_a_role_by_its_advert_its_company_and_title_or_its_folder(self) -> None:
+        by_link = listing(url=ACME, co="someone-else", title="Another title")
+        by_name = listing(url="https://example.com/new", co="@Home Ltd", title="Designer")
+        by_folder = reviewed(url="https://example.com/other", co="acme-slug")
+        nowhere = listing(url="https://example.com/none", co="Nobody", title="Nothing")
+        found = [publish.tracked_as(self.cfg, job) for job in (by_link, by_name, by_folder, nowhere)]
+        self.assertEqual(
+            found,
+            [
+                self.index("Roles/Acme, Frontend Engineer - UK"),
+                self.index("Archive/@Home Ltd, Designer - UK"),
+                self.index("Roles/Acme, Frontend Engineer - UK"),
+                None,
+            ],
+        )
+
+    def test_tracked_as_finds_by_an_address_you_typed(self) -> None:
+        job = listing(url="https://example.com/new", co="Nobody", title="Nothing")
+        self.assertEqual(
+            publish.tracked_as(self.cfg, job, ("https://boards.greenhouse.io/quoteco/jobs/7654321",)),
+            self.index("Roles/Quote Q Co, Engineer, Platform - Remote"),
+        )
+
+    def test_a_company_with_a_quote_is_matched_by_its_text_as_the_note_holds_it(self) -> None:
+        typed = listing(url="https://example.com/new", co='Quote "Q" \\ Co', title="Engineer, Platform")
+        held = listing(url="https://example.com/new", co='Quote \\"Q\\" \\\\ Co', title="Engineer, Platform")
+        self.assertEqual(
+            [publish.tracked_as(self.cfg, typed), publish.tracked_as(self.cfg, held)],
+            [self.index("Roles/Quote Q Co, Engineer, Platform - Remote")] * 2,
+        )
+
+    def test_tracked_as_stops_at_the_match_so_an_unreadable_note_after_it_is_never_read(self) -> None:
+        broken = self.index("Archive/Zed, Broken")
+        broken.parent.mkdir(parents=True)
+        broken.write_bytes(b"---\ncompany: \xff\xfe\n---\n")
+        self.assertEqual(
+            publish.tracked_as(self.cfg, listing(url=ACME)), self.index("Roles/Acme, Frontend Engineer - UK")
+        )
+        with self.assertRaises(UnicodeDecodeError):
+            publish.known_roles(self.cfg)
+
+    def test_the_vaults_files_after_each_writer_that_reads_the_notes_back(self) -> None:
+        def hashes() -> dict[str, str]:
+            return vault_hashes(self.tracker)
+
+        seen = {"before": hashes()}
+        publish.publish(reviewed(url="https://example.com/new-role", co="Newco", title="Web Developer"), self.cfg)
+        seen["publish"] = hashes()
+        draft.set_status(self.index("Roles/Acme, Frontend Engineer - UK"), names.GENERATE, names.SHORTLISTED)
+        seen["set_status"] = hashes()
+        common.save_state("missing.json", {ACME: 1})
+        liveness.check(self.cfg, [], {"ashby:acme": {"ok": True}})
+        seen["liveness"] = hashes()
+        slot = "tracked:Acme, Frontend Engineer - UK"
+        changes.mark_tracked(self.cfg, [listing(url=ACME, text="Edited.")], {slot: {"fp": "old", "date": "x"}})
+        seen["mark_tracked"] = hashes()
+        self.assertEqual(seen["before"], BEFORE)
+        steps = list(seen)
+        changed = {
+            later: {k: v for k, v in seen[later].items() if seen[earlier].get(k) != v}
+            for earlier, later in itertools.pairwise(steps)
+        }
+        self.assertEqual(changed, CHANGED)
+        self.assertTrue(all(set(seen[a]) <= set(seen[b]) for a, b in itertools.pairwise(steps)))

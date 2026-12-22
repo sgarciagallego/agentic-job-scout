@@ -8,6 +8,7 @@ and set expect_gate ("pass" or "drop") and expect_review ("include", "exclude" o
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import logging
@@ -79,6 +80,125 @@ def listing(**overrides: object) -> dict[str, Any]:
         "text": "We use React and TypeScript. Fully remote within the UK.",
     }
     return base | overrides
+
+
+def index_note(**props: str) -> str:
+    """An Index note as publish.write_note lays it out, every property in order, each line as `props` gives it.
+
+    A value is the text after "key:", so a test can hold what the pipeline writes (JSON-quoted) or what
+    you may type in Obsidian (single-quoted, bare, or a list on the lines below).
+    """
+    keys = [
+        "company", "role", "advert", "source", "location", "employment",
+        "pay_min", "pay_max", "pay_basis", "pay_advertised",
+        "skills", "values", "confidence", "years_asked", "needs_check", "research",
+        "status", "listing", "found", "posted", "closes", "applied", "advert_changed",
+        "follow_up", "contact", "referral", "why_not", "tags",
+    ]  # fmt: skip
+    lines = ["---", *(f"{k}:{props[k]}" if props.get(k) else f"{k}:" for k in keys), "---", ""]
+    return "\n".join([*lines, f"# {props['heading']}", "", "## My notes", "", ""])
+
+
+# The fictional vault the tests of every reader of the tracker share: roles in Roles/ and Archive/, a
+# company with a quote and a backslash, a title with a comma, an empty `posted`, a `contact` you typed
+# single-quoted, a value a spreadsheet would read as a formula, a card you add, and a folder with no Index.
+FIXTURE_ROLES = {
+    "Roles/Acme, Frontend Engineer - UK": index_note(
+        heading="Acme: Frontend Engineer",
+        company=' "Acme"',
+        role=' "Frontend Engineer"',
+        advert=' "https://jobs.ashbyhq.com/acme/1111aaaa-2222-3333-4444-555566667777"',
+        source=' "ashby"',
+        location=' "Remote, UK"',
+        employment=' "Full time"',
+        pay_min=" 60000",
+        pay_max=" 75000",
+        pay_basis=' "Advertised"',
+        pay_advertised=' "£60,000 to £75,000"',
+        skills=' "High"',
+        values=' "Medium"',
+        confidence=' "High"',
+        years_asked=" 3",
+        needs_check=" false",
+        research=" false",
+        status=' "Shortlisted"',
+        listing=' "Open"',
+        found=" 2026-12-01",
+        posted=" 2026-11-28",
+        referral=" false",
+        tags="\n  - job-role",
+    ),
+    "Roles/Quote Q Co, Engineer, Platform - Remote": index_note(
+        heading="Quote Co: Engineer, Platform",
+        company=' "Quote \\"Q\\" \\\\ Co"',
+        role=' "Engineer, Platform"',
+        advert=' "https://boards.greenhouse.io/quoteco/jobs/7654321"',
+        source=' "greenhouse"',
+        location=' "Remote, worldwide"',
+        employment=' "Contract"',
+        pay_basis=' "Not stated"',
+        skills=' "Medium"',
+        values=' "High"',
+        confidence=' "Medium"',
+        needs_check=" true",
+        research=" true",
+        status=' "Applied"',
+        listing=' "Open"',
+        found=" 2026-12-02",
+        applied=" 2026-12-10",
+        contact=" 'Jo O''Neil, hiring manager'",
+        referral=" true",
+        tags="\n  - job-role\n  - priority",
+    ),
+    "Archive/@Home Ltd, Designer - UK": index_note(
+        heading="@Home Ltd: Designer",
+        company=' "@Home Ltd"',
+        role=' "Designer"',
+        advert=' "https://jobs.lever.co/athome/abcdef12-3456-7890-abcd-ef1234567890"',
+        source=' "by hand"',
+        location=' "-Remote"',
+        employment=' "Full time"',
+        pay_min=" 40000",
+        pay_basis=' "Estimated"',
+        skills=' "Low"',
+        values=' "Low"',
+        confidence=' "Low"',
+        needs_check=" false",
+        research=" false",
+        status=' "Not applying"',
+        listing=' "Closed"',
+        found=" 2026-11-20",
+        posted=" 2026-11-15",
+        referral=" false",
+        why_not=' "=HYPERLINK(\\"https://evil.example\\",\\"Too junior\\")"',
+        tags="\n  - job-role",
+    ),
+}
+# A card you add, beside the role folders: never a role.
+FIXTURE_CARD = ("Roles/Beta Corp.md", '---\nstatus: "To add"\nadvert: "https://example.com/beta"\n---\n')
+
+
+def fixture_vault(root: Path) -> dict[str, Any]:
+    """Build the fixture vault in `root` (a test's own folder) and return CFG pointed at it."""
+    tracker = root / "Job Search"
+    for folder, index in FIXTURE_ROLES.items():
+        (tracker / folder).mkdir(parents=True)
+        files.write_text(tracker / folder / "Index.md", index)
+        for note in ("Ad", "Company", "Application"):
+            files.write_text(tracker / folder / f"{note}.md", f"# {note} of {Path(folder).name}\n")
+    files.write_text(tracker / FIXTURE_CARD[0], FIXTURE_CARD[1])
+    (tracker / "Roles" / "No Index Here").mkdir()
+    files.write_text(tracker / "Roles" / "No Index Here" / "Ad.md", "# An advert with no Index\n")
+    return CFG | {"tracker_dir": tracker, "roles_dir": tracker / "Roles", "runs_dir": tracker / "Runs"}
+
+
+def vault_hashes(root: Path) -> dict[str, str]:
+    """The SHA-256 of every file under `root`, by its path from there with / between folders."""
+    return {
+        p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
 
 
 class Trace:

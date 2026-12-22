@@ -8,7 +8,7 @@ from pathlib import Path
 
 from rolecrawl import calibrate
 
-from .support import CFG
+from .support import CFG, fixture_vault
 
 
 class CalibrationNote(unittest.TestCase):
@@ -70,3 +70,55 @@ class AddedByHand(unittest.TestCase):
         self.assertIn("- 2 roles in the tracker you added yourself.", section)
         self.assertIn("- A run would have left out 1 of the 2 you added, for these reasons:", section)
         self.assertIn("  - pay under floor: 1", section)
+
+
+# calibrate.report on the fixture vault (support.fixture_vault), with no saved verdicts. Recorded on main.
+REPORT = (
+    "# Pipeline calibration, 2026-12-22\n"
+    "\n"
+    "How Claude's ratings compare with your decisions. Rates appear from 5 roles up.\n"
+    "\n"
+    "## Do you agree with the review?\n"
+    "\n"
+    "- Of 1 roles the pipeline added that you've decided on, you went ahead with 1 of 1 (too few to call).\n"
+    "  - Claude medium confidence: went ahead with 1 of 1 (too few to call).\n"
+    "\n"
+    "## Is letting Medium fits through right?\n"
+    "\n"
+    "- 1 Medium-fit role added so far, 0 passed on. Nothing to change yet.\n"
+    "\n"
+    "## Do higher ratings get more interviews?\n"
+    "\n"
+    "- Medium fit: interviews from 0 decided; 1 still waiting.\n"
+    "\n"
+    "## What keeps ruling roles out?\n"
+    "\n"
+    "Across 0 adverts Claude excluded, these gaps came up most:\n"
+    "\n"
+    "- No exclusions yet.\n"
+    "\n"
+    "A skill near the top that you'd like to learn is worth adding to `Profile/Evidence.md` once you have proof of it.\n"
+    "\n"
+    "## Roles you added by hand\n"
+    "\n"
+    "- 1 role in the tracker you added yourself.\n"
+    "- A run would have left out 0 of the 0 you added, for these reasons:\n"
+    "  - None.\n"
+    "\n"
+    "A rule that keeps coming up here may be too strict for you: check its setting.\n"
+)
+
+
+class ReportOnTheFixtureVault(unittest.TestCase):
+    def test_the_report_reads_every_role_archived_ones_included(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = fixture_vault(Path(tmp))
+            (Path(tmp) / "reviews").mkdir()
+            with (
+                mock.patch.object(calibrate, "REVIEWS", Path(tmp) / "reviews"),
+                mock.patch.object(calibrate, "today", return_value="2026-12-22"),
+            ):
+                text = calibrate.report(cfg)
+        self.assertEqual(text, REPORT)

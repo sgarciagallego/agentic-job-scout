@@ -90,7 +90,7 @@ python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
 
 Dependabot moves a version and its hashes. When a new version needs a package missing from the file, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table.
 
-Ruff, mypy and coverage follow Fedora's versions. Dependabot proposes them in a pull request of their own, the `fedora-tools` group. Merge it only when Fedora ships those versions (`dnf info ruff`), or close it.
+Ruff, mypy and coverage follow Fedora's versions. Dependabot proposes them in a pull request of their own, the `fedora-tools` group. Merge it only when Fedora ships those versions, or close it. `dnf info ruff python3-mypy python3-coverage` shows them, on a Fedora machine.
 
 The script cannot lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
 
@@ -224,7 +224,7 @@ Each audit is a subcommand, a job and a line of the schedule. The rules, such as
 | Forks | Every job has `if: github.repository == 'sgarciagallego/rolecrawl'`, so none runs in a fork |
 | Permissions | None at the top of the workflow. Each job has `contents: read` and `issues: write`, and any other read it needs, with the reason beside it |
 | Secrets | None but the job's own `GITHUB_TOKEN` |
-| Claude | Never called, and no agent runs from CI. The golden cases and the quarterly review's reading are done by hand |
+| Claude | Never called, and no agent runs from CI. The maintainer runs the golden cases, and may give the quarterly review's reading to an agent session of their own ([Workflow](workflow.md#keeping-the-standard)) |
 | Text from outside | A fetched page is only compared, never run |
 | Two runs at once | One concurrency group for each audit, with `cancel-in-progress: false`. A run that has started finishes |
 | Time | 30 minutes for each job |
@@ -340,7 +340,7 @@ The project has one maintainer, so pull requests need no approving review, and S
 
 Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/actions/reference/security/secure-use), and the audits of [zizmor](https://docs.zizmor.sh/audits/):
 
-- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA cannot. GitHub also offers a lockfile for a workflow's dependencies, which it calls "the strongest protection available" ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)). rolecrawl does not use it.
+- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA cannot. GitHub also offers a lockfile for a workflow's dependencies, which it calls "the strongest protection available, and supersedes SHA pinning for repositories that adopt it" ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)). rolecrawl does not use it.
 - **Pin every image to a digest.** Docker: "By pinning your images to a digest, you're guaranteed to always use the same image version" ([build best practices](https://docs.docker.com/build/building/best-practices.md)). To take a digest by hand, download the image's index from its registry and hash it with SHA-256. The result must be the digest that the registry names.
 - **Grant the least the job needs.** `permissions` is read-only, or empty at the top of a workflow, with any writes granted to the one job that needs them.
 - **Leave no token behind.** Every checkout sets `persist-credentials: false` unless the job pushes.

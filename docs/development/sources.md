@@ -78,6 +78,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | OWASP Top 10 for LLM applications, LLM10 unbounded consumption | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md> | <https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/> | 2026-12-21 |
 | OWASP, Server-Side Request Forgery Prevention Cheat Sheet | <https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md> | <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html> | 2026-12-21 |
 | OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://community.owasp.org/attacks/CSV_Injection> | 2026-12-22 |
+| GitHub, CodeQL queries for workflows | <https://docs.github.com/api/article/body?pathname=/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | <https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | 2026-12-22 |
 | zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
 | GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference> | 2026-12-21 |
 | GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories> | 2026-12-21 |
@@ -423,7 +424,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 
 ## 💌 Cover letters
 
-Read for the table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from). The National Careers Service's page is not cited, because it answers 404 to a script.
+Read for the table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from).
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -439,13 +440,14 @@ Read for the table in [Where the letter's shape comes from](../how-it-works.md#w
 
 | Source | Where it was looked for |
 |---|---|
-| Teal, job tracker | Every page answered 403 or 404, so the stage names given for it are from search snippets and unverified. |
+| Teal, job tracker | Every page answered 403 or 404, so nothing in these pages rests on it |
+| National Careers Service, cover letters | Its page answers 404 to a script, so it is not cited |
 | Material Design 3 (m3.material.io) | Renders only in JavaScript, and `llms.txt` answered 404. Android's pages stand in |
 | Microsoft, which app data belongs in `%APPDATA%` and which in `%LOCALAPPDATA%` for an unpackaged program | Microsoft Learn and the MicrosoftDocs repositories: only the packaged-app page was found. The folders in `files.app_dir` rest on the known-folder descriptions |
 | Apple, notifications from `osascript` and any permission they need | Apple's scripting guide mentions only scripts and Script Editor |
 | Microsoft, Edge's `--print-to-pdf` and `--no-pdf-header-footer` | Microsoft Learn, MicrosoftDocs/edge-developer and Edge-Enterprise: no page documents them |
 | Microsoft, Windows Terminal turning on virtual-terminal processing by itself | Only a user's post in microsoft/terminal discussion 14802 |
-| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Open an export there to check. If the mark shows as a character, say so in the how-to |
+| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Open an export there to check. If the mark shows as a character, say so in [Export your roles to a spreadsheet](../operations.md#export-your-roles-to-a-spreadsheet) |
 | LibreOffice, how its Text Import treats a byte order mark | Its Text Import help page names the character set only. Check it in the same way |
 | Microsoft Excel, how it reads a UTF-8 CSV with a byte order mark | Microsoft's page says that it opens normally. Nobody has checked it in Excel for this project |
 | Obsidian, what an open tab does when its file is renamed | No page was found. Check it by hand in Obsidian |

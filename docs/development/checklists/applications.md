@@ -14,7 +14,7 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
 - [ ] **The letter follows [What goes in the letter](../../application-rules.md#what-goes-in-the-letter),** and the CV [What goes on the CV](../../application-rules.md#what-goes-on-the-cv).
   The CV gives full web addresses for every link, and any portfolio password, as the letter does. It states `right_to_work` in one line, with no nationality.
   Source: those sections.
-- [ ] **The letter asks nothing about location, remote work, visas or the office.**
+- [ ] **The letter asks nothing about location, remote work, visas or the office.** The check fails a question that surely asks. One that only holds such a word is a warning.
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
 
 - [ ] **What Claude wrote reaches a page only through `safe_html.cleaned`, and a private value only as text.** A new element or attribute goes on its lists only if it cannot load, run, submit or move the page. Add hostile spellings of it to `tests/test_safe_html.py`.

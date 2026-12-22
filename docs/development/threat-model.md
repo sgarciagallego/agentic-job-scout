@@ -175,7 +175,7 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 | A status check follows no redirect, and is checked the same way | `common.NO_REDIRECT_OPENER`, in `direct.status` |
 | robots.txt is itself read under these rules | `common._robots_for`, through `OPENER` |
 | No proxy from the environment, and no FTP, file or data handler | `common.OPENER` and `common.NO_REDIRECT_OPENER`, built without `build_opener` |
-| robots.txt is followed for the address a fetch is given, and requests are paced. A public API whose operator publishes it for others is read under its own terms instead | `common.allowed`, `common.wait_turn`; `documented_apis` in `data/hosts.toml` |
+| robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `common.allowed`, `common.wait_turn`, `common._WebRedirects`; `documented_apis` in `data/hosts.toml` |
 | An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `common.NEVER_READ`, in `collect.advert`, `common._WebRedirects` and `llm.BLOCKED` |
 | `careers_page` follows links on the same host only | `collect.careers_page` |
 

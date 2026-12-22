@@ -7,7 +7,7 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 
 ## 🙏 Asking politely
 
-- [ ] **Every request goes through `common.get()`,** which says who is asking, follows robots.txt and paces requests. `common.fetch()` is the same request, and also says why it failed. A redirect to another host is held to that host's robots.txt too. Two things skip robots.txt. Your own addresses, such as `notify_url`, skip pacing as well. A public API that its operator publishes for others is read under its published terms, still paced (`documented_apis` in `data/hosts.toml`). One is added only with the page that publishes it.
+- [ ] **Every request goes through `common.get()`,** which says who is asking, follows robots.txt and paces requests. `common.fetch()` is the same request, and also says why it failed. Each address a redirect leads to is held to the same rules: robots.txt, then the pause. Two things skip robots.txt. Your own addresses, such as `notify_url`, skip pacing as well. A public API that its operator publishes for others is read under its published terms, still paced (`documented_apis` in `data/hosts.toml`). One is added only with the page that publishes it.
   Source: project rule, the docstring of `common.get()`.
 - [ ] **Every request names rolecrawl, its version and where to read about it** (`common.user_agent()`).
   Source: RFC 9309 section 2.2.1, "Crawlers set their own name, which is called a product token" and "The product token SHOULD be a substring of the identification string that the crawler sends to the service" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).

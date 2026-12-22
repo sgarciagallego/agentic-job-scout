@@ -13,7 +13,7 @@ Each part of the project follows an established standard. This page lists them, 
 | Style | [PEP 8](https://peps.python.org/pep-0008/) and [PEP 257](https://peps.python.org/pep-0257/) | Ruff (`pyproject.toml`) |
 | Types | [PEP 484](https://peps.python.org/pep-0484/) hints on every function, with postponed annotations ([PEP 563](https://peps.python.org/pep-0563/)) | mypy in strict mode, Ruff's required import |
 | Tests | `unittest`, with a module's tests in `tests/test_<module>.py` (`tests/test_gate.py` for `gate.py`, as CPython's `Lib/test/` does). Other test files are named after what they check. `test_web.py` checks how sites are read through `common.get`. `test_check_change.py` and `test_check_commit_msg.py` check the scripts. `test_documentation.py`, `test_agent_setup.py` and `test_packaging.py` check the docs, the agents' setup and the package. A module with no file of its own, such as `run.py`, `cli.py`, `relocate.py` or `migrate.py`, is tested where its behaviour is. One `TestCase` class per feature, each test named after the behaviour it checks | pre-commit and CI run them on Python 3.12 to 3.15. `TestNames` in `tests/test_documentation.py` fails on a test name shorter than four words |
-| Dependencies | Standard library only; `anthropic` is optional for the `api` backend | AGENTS.md: ask before adding one |
+| Dependencies | Standard library only; `anthropic` is optional for the `api` backend. Every package the image ships has a licence that can ship beside MIT | AGENTS.md: ask before adding one. `scripts/lock_requirements.py --check` in CI reads each licence in `requirements/image.txt` |
 
 ## Files and settings
 

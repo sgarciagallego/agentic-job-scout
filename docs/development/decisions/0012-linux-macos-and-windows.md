@@ -3,7 +3,7 @@
 
 ## Status
 
-Proposed
+Accepted, 2026-12-21
 
 ## Context
 
@@ -444,6 +444,11 @@ This workstream adds nothing to 5.0.0 unless the owner takes choice 1 the other 
 ### Choices for the owner
 
 Each has a recommendation. Answer by number.
+
+**Decided by the owner on 2026-12-21: (a) for every one.** On choice 3, Linux keeps its systemd timer. The owner also decided two things the list below does not hold:
+
+- **A card held for good on Windows.** A role folder that stays held, or that Windows refuses for a lasting reason, must not wait for ever with one log line. After a time limit the watcher sends an alert that names the folder. It is built with the Windows pieces, after pull request I.
+- **One place for the differences between systems.** `docs/reference.md` gains a section, "Linux, macOS and Windows", with one table of everything that differs: installing, folders, scheduling, browsers, PDF text, alerts, what runs while logged out, and what is tested. It starts with the first pull request that makes a system behave differently (H), and every later pull request that adds or changes a difference updates it in the same change. That is what [documentation.md](../documentation.md#what-every-change-owes) already asks of every change. A test keeps the table in step with the code, as the names table is kept. Until pull request P, the section says that macOS and Windows are not supported yet.
 
 1. **Folders on macOS.** (a) The XDG layout, as on Linux: nothing moves for anyone, and it matches Ruff, jj, uv, gh and git. (b) `~/Library/Application Support`, `Caches` and `Logs`: Apple's guide, Go and Rust's defaults; breaking for any Mac user of an earlier clone, so an `init` move in 5.0.0. **Recommended: (a).**
 2. **Settings on Windows.** (a) `%APPDATA%\rolecrawl` for settings, `%LOCALAPPDATA%\rolecrawl\{data,state,cache}` for the rest: settings roam with a roaming profile, as uv's do. (b) Everything under `%LOCALAPPDATA%\rolecrawl`: one place to find, as Neovim does, but nothing roams. **Recommended: (a);** a roaming settings file names a vault path, which may not exist on the next machine, which is the one cost.

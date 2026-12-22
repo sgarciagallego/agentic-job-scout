@@ -1750,6 +1750,30 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.base.write_text(as_obsidian_saves(self.tracker.base_for(self.cfg)), encoding="utf-8")
         self.offer(True).assert_not_called()
 
+    def test_earlier_labels_are_changed_on_yes_and_your_own_view_stays(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import with_earlier_labels
+
+        ours = self.tracker.base_for(self.cfg)
+        mine = '  - type: table\n    name: "Mine"\n    order:\n      - formula.due\n'
+        self.base.write_text(with_earlier_labels(ours) + mine, encoding="utf-8")
+        yes = self.offer(True)
+        yes.assert_called_once_with("Change the labels?", False, default=True)
+        self.assertEqual(self.base.read_text(encoding="utf-8"), ours + mine)
+        init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
+        kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
+        self.assertEqual(kept, [with_earlier_labels(ours) + mine])
+
+    def test_earlier_labels_stay_on_no_or_with_defaults(self) -> None:
+        from tests.test_tracker import with_earlier_labels
+
+        before = with_earlier_labels(self.tracker.base_for(self.cfg))
+        self.base.write_text(before, encoding="utf-8")
+        self.offer(False).assert_called_once()
+        self.offer(True, defaults=True)
+        self.assertEqual(self.base.read_text(encoding="utf-8"), before)
+        self.assertFalse(self.backups.exists())
+
     def test_a_board_under_its_earlier_name_is_the_one_checked_and_copied(self) -> None:
         old = self.cfg["tracker_dir"] / self.tracker.EARLIER_BASE
         old.write_text("my own views\n", encoding="utf-8")

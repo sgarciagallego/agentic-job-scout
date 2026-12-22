@@ -95,10 +95,10 @@ COLUMN_NAMES = {
     "formula.skills_pill": "Skills",
     "formula.values_pill": "Values",
     "note.location": "Location",
-    "formula.listing_pill": "Listing",
-    "formula.due": "Due",
+    "formula.listing_pill": "Advert",
+    "formula.due": "Closes",
     "formula.pay": "Pay",
-    "formula.advert_link": "Advert",
+    "formula.advert_link": names.ADVERT.label,
     "note.pay_basis": "Pay based on",
     "note.pay_advertised": "Advertised pay",
     "note.employment": "Employment",
@@ -122,6 +122,9 @@ COLUMN_NAMES = {
     names.ADVERT.column: names.ADVERT.label,
     names.DRAFT_WHEN_ADDED.column: names.DRAFT_WHEN_ADDED.label,
 }
+
+# The labels these columns had before 5.1.0, for a base file that still has them (relabelled).
+EARLIER_LABELS = {"formula.listing_pill": "Listing", "formula.due": "Due", "formula.advert_link": "Advert"}
 
 PROPERTY_TYPES = {
     "found": "date",
@@ -322,6 +325,21 @@ def showing(text: str, cfg: Config) -> str:
         for line in text.splitlines()
     ]
     return "\n".join(lines) + "\n"
+
+
+def relabelled(text: str) -> str:
+    """A base file with each earlier label changed to today's, and every other line as it was, your own labels too."""
+    column, lines = "", []
+    for line in text.splitlines(keepends=True):
+        if m := re.fullmatch(r"  ([\w.]+):", line.rstrip()):
+            column = m[1]
+        earlier = EARLIER_LABELS.get(column)
+        if earlier and _plain(line.strip()) == f"displayName: {earlier}":
+            lead, end = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+            lines.append(f"{lead}displayName: {q(COLUMN_NAMES[column])}{end}")
+        else:
+            lines.append(line)
+    return "".join(lines)
 
 
 def _plain(line: str) -> str:

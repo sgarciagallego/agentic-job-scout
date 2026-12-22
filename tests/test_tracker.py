@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rolecrawl import roles, tracker
+from rolecrawl import files, roles, tracker
 from rolecrawl.publish import PROPERTIES
 
 from .support import CFG
@@ -24,6 +24,59 @@ def as_obsidian_saves(base: str) -> str:
         plain = lead + json.loads(quoted + rest) if quoted else line
         out.append(re.sub(r"^(\s+- |\s+(?:- )?property: )note\.(\w+)$", r"\1\2", plain))
     return "\n".join(out) + "\n"
+
+
+def with_earlier_labels(base: str) -> str:
+    """A base file of ours with the three labels it had before they changed."""
+    for column, now, before in (
+        ("formula.listing_pill", "Advert", "Listing"),
+        ("formula.due", "Closes", "Due"),
+        ("formula.advert_link", "Advert link", "Advert"),
+    ):
+        assert f'  {column}:\n    displayName: "{now}"\n' in base, column
+        base = base.replace(f'  {column}:\n    displayName: "{now}"\n', f'  {column}:\n    displayName: "{before}"\n')
+    return base
+
+
+class Labels(unittest.TestCase):
+    """The labels decision 0009 chose, and how a base file made before them gets them."""
+
+    def test_one_label_for_each_thing(self) -> None:
+        labels = tracker.COLUMN_NAMES
+        self.assertEqual(labels["formula.advert_link"], "Advert link")
+        self.assertEqual(labels["formula.due"], "Closes")
+        self.assertEqual([c for c, label in labels.items() if label == "Advert"], ["formula.listing_pill"])
+        self.assertNotIn("Listing", labels.values())
+
+    def test_a_base_with_the_earlier_labels_gets_only_the_new_ones(self) -> None:
+        ours = tracker.base_for(CFG)
+        for form in (str, as_obsidian_saves):
+            with self.subTest(form.__name__):
+                before = form(with_earlier_labels(ours))
+                self.assertTrue(tracker.same_views(tracker.relabelled(before), CFG))
+        self.assertEqual(tracker.relabelled(ours), ours)
+
+    def test_only_the_tracker_command_and_init_ever_write_the_base(self) -> None:
+        writers = {
+            p.stem
+            for p in (files.ROOT / "src" / "rolecrawl").glob("*.py")
+            if re.search(r"tracker\.(write|relabelled|showing|base_for)\(", p.read_text(encoding="utf-8"))
+        }
+        self.assertEqual(writers, {"init", "rename"})  # rename.py is init's step for the statuses
+
+    def test_your_own_label_views_and_columns_stay_as_they_are(self) -> None:
+        mine = with_earlier_labels(tracker.base_for(CFG)).replace('displayName: "Due"', 'displayName: "Deadline"')
+        mine += '  - type: table\n    name: "Mine"\n    order:\n      - formula.due\n'
+        changed = [
+            (a, b) for a, b in zip(mine.splitlines(), tracker.relabelled(mine).splitlines(), strict=True) if a != b
+        ]
+        self.assertEqual(
+            changed,
+            [
+                ('    displayName: "Listing"', '    displayName: "Advert"'),
+                ('    displayName: "Advert"', '    displayName: "Advert link"'),
+            ],
+        )
 
 
 class OneBoard(unittest.TestCase):

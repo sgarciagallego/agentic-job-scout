@@ -279,8 +279,8 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Skills | `skills` | High, Medium or Low, coloured by rating |
 | Values | `values` | High, Medium or Low, coloured by rating, or a dash for a role not rated yet |
 | Location | `location` | "Remote, UK" |
-| Listing | `listing` | Open or Closed |
-| Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
+| Advert | `listing` | Open or Closed |
+| Closes | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
 | Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |

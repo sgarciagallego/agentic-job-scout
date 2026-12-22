@@ -1117,6 +1117,9 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     if shown := tracker.misses_roles(text, cfg):
         offer_board_folder(cfg, base, shown, d)
         return
+    if (renamed := tracker.relabelled(text)) != text:
+        offer_labels(base, renamed, d)
+        return
     ui.heading("Tracker views")
     ui.say(
         f"{base.name} differs from the views this version writes, such as the {names.TO_ADD} column for adding an "
@@ -1137,6 +1140,20 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
     write_tracker_views()
+
+
+def offer_labels(base: Path, renamed: str, d: bool) -> None:
+    """Offer to change the labels an earlier version wrote, keeping a copy, and every view and label of your own."""
+    ui.heading("Tracker views")
+    ui.say(f"{base.name} has labels from an earlier version, such as Due, which is now Closes.")
+    if d or not yes("Change the labels?", d, default=True):
+        ui.hint(f"Left as it is. {files.program()} tracker writes every view again with the new labels.")
+        return
+    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
+    files.make_dir(kept)
+    shutil.copy2(base, kept / base.name)
+    files.write_text(base, renamed)
+    ui.ok(f"{base.name} has the new labels", f"a copy of it as it was is in {ui.short(kept)}")
 
 
 def offer_board_folder(cfg: dict[str, Any], base: Path, shown: str, d: bool) -> None:

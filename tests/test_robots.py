@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import itertools
+import string
 import time
+import tracemalloc
 import unittest
 
+from rolecrawl import robots
 from rolecrawl.robots import Robots
 
 EVERYONE = "User-agent: *\n"
@@ -49,16 +53,22 @@ class TheRfcsExamples(unittest.TestCase):
         self.check([("ExampleBot", text, "/foo", False), ("ExampleBot", text, "/baz", True)])
         self.check([("BazBot", text, "/foo", True), ("bazbot", text, "/baz", False)])
 
-    def test_figure_4_two_spellings_of_a_path_are_one(self) -> None:
-        for rule, path in (
-            ("/foo/bar?baz=quz", "/foo/bar?baz=quz"),
-            ("/foo/bar?baz=https%3A%2F%2Ffoo.bar", "/foo/bar?baz=https%3a%2f%2ffoo.bar"),
-            ("/foo/bar/ツ", "/foo/bar/%E3%83%84"),
-            ("/foo/bar/%E3%83%84", "/foo/bar/ツ"),
+    def test_figure_4_every_spelling_in_a_row_is_one_path(self) -> None:
+        for row in (
+            ("/foo/bar?baz=quz",),
+            (
+                "/foo/bar?baz=https://foo.bar",
+                "/foo/bar?baz=https%3A%2F%2Ffoo.bar",
+                "/foo/bar?baz=https%3a%2f%2ffoo.bar",
+            ),
+            ("/foo/bar/\u30c4", "/foo/bar/%E3%83%84", "/foo/bar/%e3%83%84"),
             ("/foo/bar/%62%61%7A", "/foo/bar/baz"),
         ):
-            with self.subTest(rule):
-                self.assertFalse(allows(f"{EVERYONE}Disallow: {rule}", path))
+            for rule in row:
+                for path in row:
+                    with self.subTest(rule=rule, path=path):
+                        self.assertFalse(allows(f"{EVERYONE}Disallow: {rule}", path))
+                        self.assertTrue(allows(f"{EVERYONE}Disallow: /\nAllow: {rule}", path))
 
     def test_figure_5_the_special_characters(self) -> None:
         self.check(
@@ -122,7 +132,14 @@ class WhereParsersDiffer(unittest.TestCase):
             ("nothing disallowed", f"{EVERYONE}Disallow:\n", "/a", True),
             ("a byte order mark", f"\ufeff{EVERYONE}Disallow: /a", "/a", False),
             ("an escaped ~", f"{EVERYONE}Disallow: /%7Ea", "/~a", False),
-            ("an escaped slash", f"{EVERYONE}Disallow: /a%2Fb", "/a/b", True),
+            ("a $ that is not last", f"{EVERYONE}Disallow: /price$list", "/price$list", False),
+            ("a $ that is not last, escaped", f"{EVERYONE}Disallow: /price$list", "/price%24list", False),
+            ("a $ that is not last, and one that is", f"{EVERYONE}Disallow: /a$b$", "/a$bc", True),
+            ("a query with nothing in it", f"{EVERYONE}Disallow: /*?", "/jobs?", False),
+            ("no query", f"{EVERYONE}Disallow: /*?", "/jobs", True),
+            ("an empty query at the root", f"{EVERYONE}Disallow: /?", "?", False),
+            ("a query, then a fragment", f"{EVERYONE}Disallow: /*?", "/jobs?#top", False),
+            ("a fragment alone", f"{EVERYONE}Disallow: /*?", "/jobs#a?b", True),
             ("robots.txt itself", f"{EVERYONE}Disallow: /", "/robots.txt", True),
             ("a wildcard for nothing", f"{EVERYONE}Disallow: /a*b$", "/ab", False),
             ("one letter never counted twice", f"{EVERYONE}Disallow: /a*bb$", "/ab", True),
@@ -141,6 +158,38 @@ class WhereParsersDiffer(unittest.TestCase):
         self.assertFalse(Robots(f"{EVERYONE}Disallow: /$", "rolecrawl").allows("https://site.example"))
 
 
+class TheSitesWish(unittest.TestCase):
+    """Where a rule and an address can be read in two ways, the reading that closes more is used."""
+
+    def test_an_escaped_slash_is_closed_as_a_slash_and_opened_only_as_itself(self) -> None:
+        for rule, path in (("/a%2Fb", "/a/b"), ("/a/b", "/a%2Fb"), ("/a%3Fb", "/a?b"), ("/a%26b", "/a&b")):
+            with self.subTest(rule):
+                self.assertFalse(allows(f"{EVERYONE}Disallow: {rule}", path))
+                self.assertFalse(allows(f"{EVERYONE}Disallow: /\nAllow: {rule}", path))
+                self.assertTrue(allows(f"{EVERYONE}Disallow: /\nAllow: {rule}", rule))
+
+    def test_a_path_is_checked_as_it_is_sent_and_as_a_server_may_tidy_it(self) -> None:
+        for path in ("/x/../private", "/x/%2e%2E/private", "/./private", "//private", "/x%2F..%2Fprivate"):
+            with self.subTest(path):
+                self.assertFalse(allows(f"{EVERYONE}Disallow: /private", path))
+        self.assertFalse(allows(f"{EVERYONE}Disallow: /x/", "/x/../jobs"))
+        self.assertTrue(allows(f"{EVERYONE}Disallow: /private/", "/jobs/?next=/../private/"))
+        self.assertFalse(allows(f"{EVERYONE}Disallow: /jobs/$", "/x/../jobs/"))
+
+    def test_a_percent_sign_that_begins_no_escape_is_a_plain_one(self) -> None:
+        self.assertFalse(allows(f"{EVERYONE}Disallow: /100%-remote", "/100%25-remote"))
+        self.assertTrue(allows(f"{EVERYONE}Disallow: /%2541", "/A"))
+
+    def test_a_disallow_with_no_slash_closes_the_path_it_can_only_mean(self) -> None:
+        self.assertFalse(allows(f"{EVERYONE}Disallow: private", "/private"))
+        self.assertTrue(allows(f"{EVERYONE}Disallow: private", "/jobs"))
+
+    def test_an_address_too_long_to_match_is_refused_only_where_there_are_rules(self) -> None:
+        long = "/" + "a" * robots.LONGEST_ADDRESS
+        self.assertFalse(allows(f"{EVERYONE}Disallow: /private", long))
+        self.assertTrue(allows("", long))
+
+
 class CrawlDelay(unittest.TestCase):
     def test_the_delay_is_the_one_for_our_group(self) -> None:
         text = f"{EVERYONE}Crawl-delay: 5\n\nUser-agent: rolecrawl\nCrawl-delay: 0.5\nDisallow: /a\n"
@@ -154,9 +203,36 @@ class CrawlDelay(unittest.TestCase):
 
 
 class HostileFiles(unittest.TestCase):
-    def test_a_pattern_of_many_wildcards_and_a_file_of_many_rules_are_read_quickly(self) -> None:
-        started = time.monotonic()
-        many = Robots(f"{EVERYONE}Disallow: /{'*a' * 20_000}*b\n", "rolecrawl")
-        self.assertTrue(many.allows(f"https://site.example/{'a' * 60_000}"))
-        self.assertTrue(allows(EVERYONE + "Disallow: /*x*y\n" * 32_000, "/jobs/1"))
-        self.assertLess(time.monotonic() - started, 10)  # far above what it takes: a slow match would never end
+    """A robots.txt is anyone's text, and is read while every other site's robots.txt waits."""
+
+    def measured(self, text: str, path: str) -> None:
+        """Read `text`, ask for `path`, and fail when either takes long or much memory."""
+        text = text[: robots.LIMIT]
+        started = time.process_time()
+        rules = Robots(text, "rolecrawl")
+        rules.allows(f"https://site.example{path}")
+        self.assertLess(time.process_time() - started, 5)  # it takes under 0.5 s; a slow machine gets ten times that
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        Robots(text, "rolecrawl")
+        self.assertLess(tracemalloc.get_traced_memory()[1], 40 * 1024 * 1024)
+        tracemalloc.stop()
+
+    def test_many_names_and_many_rules_cost_little(self) -> None:
+        self.measured("User-agent: a\n" * 4_000 + "Disallow:/a\n" * 5_000, "/a")
+        names = "".join(f"User-agent: {''.join(w)}\n" for w in itertools.product(string.ascii_lowercase[:16], repeat=3))
+        self.measured(names + "".join(f"Disallow:/{n}\n" for n in range(9_000)), "/a")
+
+    def test_only_our_rules_and_everyones_are_kept_each_once(self) -> None:
+        text = "User-agent: a\nDisallow: /a\n\nUser-agent: rolecrawl\n" + "Disallow: /b\n" * 1_000
+        self.assertEqual(len(Robots(text, "rolecrawl").rules), 1)
+
+    def test_the_slowest_rules_cost_little(self) -> None:
+        both = "User-agent: *\nUser-agent: rolecrawl\n"
+        tails = ["".join(w) for w in itertools.product(string.ascii_lowercase, repeat=3)][1:]
+        a = "a" * 14
+        self.measured(both + "".join(f"Disallow:*{a}{t}{a}\n" for t in tails), "/b/../" + "a" * 1_980)
+        self.measured(both + "".join(f"allow:/{n}\n" for n in range(50_000)), "/a")
+        self.measured(f"{EVERYONE}Disallow: /{'*a' * 240_000}*b\n", "/" + "a" * 1_990)
+        self.measured(f"{EVERYONE}Disallow: /{'%' * 500_000}\n", "/a")
+        self.measured(f"{EVERYONE}Disallow: /{chr(0xFFFD) * 500_000}\n", "/a")

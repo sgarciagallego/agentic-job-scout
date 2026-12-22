@@ -510,6 +510,8 @@ def read_capped(r: IO[bytes], url: str) -> bytes | None:
 
 
 _HOSTS = files.reference("hosts")
+# Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
+_SHIPPED_APIS = files.read_toml(files.SHIPPED / "data/hosts.toml")["documented_apis"]
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}
 # What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
@@ -520,7 +522,8 @@ _left: dict[str, float] = {}  # since when it is left alone, after its second
 _my_slots = threading.local()  # this thread's last turn on each host, to tell a second refusal from the same burst
 _robots_lock = threading.Lock()
 _robots: dict[str, tuple[robots.Robots | None, float]] = {}
-_robots_until: dict[str, float] = {}  # when each answer above is a day old; a site out of reach has no time here
+# When each answer above is a day old. A site out of reach has no time here, unless it said when to ask again.
+_robots_until: dict[str, float] = {}
 
 
 class _ClosedSite(robots.Robots):
@@ -535,8 +538,8 @@ class _PrivateSite(_ClosedSite):
 
 
 def _robots_text(body: bytes) -> str:
-    """A robots.txt's text. One cut off at robots.LIMIT loses its last line, as half a rule could close too much."""
-    if len(body) >= robots.LIMIT:
+    """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
+    if len(body) > robots.LIMIT:
         body = body[: max(body.rfind(b"\n"), body.rfind(b"\r")) + 1]
     return body.decode("utf-8", "replace")
 
@@ -544,34 +547,59 @@ def _robots_text(body: bytes) -> str:
 def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
     """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed.
 
-    A site out of reach is asked once in a process, unless forget_closed_sites is called.
+    A site out of reach is asked once in a process, unless forget_closed_sites is called. One that answers "too many
+    requests" for its robots.txt is out of reach too, and is asked once more after the time it names.
     """
+    found = _ask_robots(origin)
+    if isinstance(found[0], _ClosedSite) and (until := _robots_until.get(origin)):
+        time.sleep(max(0.0, until - time.time()))  # with no lock held, so other sites are read meanwhile
+        found = _ask_robots(origin)
+    return found
+
+
+def _robots_kept(status: int) -> bool:
+    """Whether robots.txt's answer holds for a day. A network or server error, or "too many requests", does not."""
+    return 0 < status < 500 and status != 429
+
+
+PRIVATE = -1  # _fetch_robots' status for a site on a private or local network
+
+
+def _fetch_robots(origin: str) -> tuple[str, int]:
+    """A site's robots.txt and the status it came with: 0 when nothing answered, or PRIVATE."""
+    parts = urllib.parse.urlsplit(origin)
+    with _pace_lock:
+        _my_slots.__dict__[parts.netloc.lower()] = time.monotonic()
+    req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
+    try:
+        with OPENER.open(req, timeout=10) as r:
+            return _robots_text(r.read(robots.LIMIT + 1)), r.status
+    except urllib.error.HTTPError as e:
+        if note_refusal(req.full_url, e):
+            _robots_until[origin] = time.time() + (retry_after(e) or 0.0)
+        return "", e.code
+    except urllib.error.URLError as e:
+        # The site itself, not one its robots.txt redirects to: that site is public, with no robots.txt to read.
+        private = isinstance(e.reason, NotPublicError) and e.reason.host.lower() == parts.hostname
+        return "", PRIVATE if private else 0
+    except Exception:  # noqa: BLE001 - unreachable: treated as RFC 9309 says
+        return "", 0
+
+
+def _ask_robots(origin: str) -> tuple[robots.Robots | None, float]:
+    """What _robots_for returns, from memory, the file or the site."""
     with _robots_lock:
         if origin in _robots and time.time() < _robots_until.get(origin, math.inf):
             return _robots[origin]
         _robots_until.pop(origin, None)
-        cache: dict[str, dict[str, Any]] = load_state("robots.json", {})
-        hit = cache.get(origin)
-        # A server error is not kept in the file. One is asked again.
-        if hit and hit["status"] < 500 and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
+        hit = load_state("robots.json", {}).get(origin)
+        # An older version could keep an answer that is not to be kept: it is asked again.
+        if hit and _robots_kept(hit["status"]) and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
             text, status, fetched = hit["text"], hit["status"], hit["fetched"]
         else:
-            text, status, fetched = "", 0, time.time()
-            host = urllib.parse.urlsplit(origin).hostname
-            req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
-            try:
-                with OPENER.open(req, timeout=10) as r:
-                    text, status = _robots_text(r.read(robots.LIMIT)), r.status
-            except urllib.error.HTTPError as e:
-                status = e.code
-            except urllib.error.URLError as e:
-                # The site itself, not one its robots.txt redirects to: that site is public, with no robots.txt to read.
-                if isinstance(e.reason, NotPublicError) and e.reason.host.lower() == host:
-                    _robots[origin] = (_PrivateSite(), 0.0)
-                    return _robots[origin]
-            except Exception:  # noqa: BLE001 - unreachable: treated below as RFC 9309 says
-                status = 0
-            if 0 < status < 500:  # an answer, cached for a day; a network or server error is asked again next run
+            fetched = time.time()
+            text, status = _fetch_robots(origin)
+            if _robots_kept(status):
                 # Merged into the file as it is now, under the state lock, which the fetch above never holds.
                 entry = {"text": text, "status": status, "fetched": fetched}
                 try:
@@ -580,13 +608,13 @@ def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
                     logging.getLogger(__name__).warning("robots.txt for %s was not cached: %s", origin, busy())
         rules: robots.Robots | None = None
         delay = 0.0
-        if 200 <= status < 300 and text.strip():
-            rules = robots.Robots(text, "rolecrawl")
-            delay = min(rules.delay, float(_HOSTS["max_gap"]))
-        elif status == 0 or status >= 500:
-            rules = _ClosedSite()
-        if 0 < status < 500:
+        if _robots_kept(status):
             _robots_until[origin] = fetched + ROBOTS_DAYS * 86400
+            if 200 <= status < 300 and text.strip():
+                rules = robots.Robots(text, "rolecrawl")
+                delay = min(rules.delay, float(_HOSTS["max_gap"]))
+        else:
+            rules = _PrivateSite() if status == PRIVATE else _ClosedSite()
         _robots[origin] = (rules, delay)
         return _robots[origin]
 
@@ -611,7 +639,7 @@ def forget_closed_sites() -> None:
 def documented_api(url: str) -> bool:
     """Whether an address is a public API, read under the terms its operator publishes (data/hosts.toml)."""
     parts = urllib.parse.urlsplit(url)
-    apis = _HOSTS.get("documented_apis", [])
+    apis = [*_SHIPPED_APIS, *_HOSTS.get("documented_apis", [])]
     return any(parts.netloc.lower() == api["host"] and parts.path.startswith(api["path"]) for api in apis)
 
 

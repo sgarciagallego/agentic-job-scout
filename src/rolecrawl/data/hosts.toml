@@ -24,7 +24,8 @@ min_hours = 6
 
 # Public APIs whose operator publishes them for others to use, with terms, while a robots.txt meant for
 # search engines covers the same paths. These paths are read under the published terms instead, which
-# set their own limits (see [feeds]). Add one only with the page that publishes the API.
+# set their own limits (see [feeds]). Add one only with the page that publishes the API. In your own copy of
+# this file, these entries still count, beside yours.
 [[documented_apis]]
 host = "remotive.com"
 path = "/api/remote-jobs"

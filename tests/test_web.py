@@ -85,6 +85,22 @@ class Robots(unittest.TestCase):
             self.assertIsNone(common.get("https://long.example/last"))
             self.assertEqual(common.get("https://long.example/jobs"), "page")
 
+    def test_a_last_rule_that_ends_at_500_kib_is_kept_with_no_line_end(self) -> None:
+        for size in (512_000, 511_999):
+            text = "User-agent: *\n#".ljust(size - 16, "#") + "\nDisallow: /last"
+            self.assertEqual(len(text), size)
+            with self.subTest(size), self.robots(text):
+                self.assertIsNone(common.get(f"https://exact{size}.example/last"))
+
+    def test_an_api_the_shipped_file_names_is_read_with_an_older_copy_of_your_own(self) -> None:
+        mine = [{"host": "own.example", "path": "/api", "terms": "https://own.example/terms"}]
+        with (
+            mock.patch.dict(common._HOSTS, {"documented_apis": mine}),
+            self.robots("User-agent: *\nDisallow: /\n"),
+        ):
+            self.assertEqual(common.get("https://himalayas.app/jobs/api/search?q=dev&page=1"), "page")
+            self.assertEqual(common.get("https://own.example/api/1"), "page")
+
     def test_a_server_error_on_robots_txt_is_not_kept_for_the_next_run(self) -> None:
         with self.robots(status=503):
             self.assertIsNone(common.get("https://down.example/jobs"))
@@ -148,7 +164,7 @@ class Clock:
 
 
 def forget_hosts() -> None:
-    for kept in (common._robots, common._next_slot, common._paused, common._left):
+    for kept in (common._robots, common._robots_until, common._next_slot, common._paused, common._left):
         kept.clear()
 
 
@@ -218,6 +234,46 @@ class RateLimits(unittest.TestCase):
         common._paused.clear()
         self.assertEqual(self.ask(3, None, code=503, refusals=1), [None, "page", "page"])
         self.assertEqual(self.ask(2, None, code=500, refusals=1), [None, "page"])
+
+    def ask_robots(self, answers: list[tuple[int, str | None]]) -> str | None:
+        """What a page gives when the site's robots.txt answers these statuses and waits; self.sent has the times."""
+        common.update_state("robots.json", lambda _: {}, {})
+        waiting = iter(answers)
+        self.sent = []
+
+        def opened(req: Any, **_: Any) -> Any:
+            if not req.full_url.endswith("/robots.txt"):
+                return answer("page")
+            self.sent.append(self.clock.now - 1000)
+            status, wait = next(waiting)
+            if status == 200:
+                return answer("User-agent: *\nDisallow: /private\n")
+            asked = {} if wait is None else {"Retry-After": wait}
+            raise urllib.error.HTTPError(req.full_url, status, "x", asked, io.BytesIO())  # type: ignore[arg-type]
+
+        with (
+            mock.patch.object(common.OPENER, "open", side_effect=opened),
+            mock.patch("time.sleep", self.clock.sleep),
+            mock.patch("time.monotonic", lambda: self.clock.now),
+            mock.patch("time.time", lambda: self.clock.now),
+        ):
+            found = common.get("https://limited.example/jobs")
+            self.assertIsNone(common.get("https://limited.example/private"))
+            return found
+
+    def test_robots_txt_refused_once_is_asked_again_after_the_wait(self) -> None:
+        self.assertEqual(self.ask_robots([(429, "5"), (200, None)]), "page")
+        self.assertEqual(self.sent, [0, 5])
+
+    def test_robots_txt_refused_twice_or_with_no_time_puts_the_site_out_of_reach_for_the_run(self) -> None:
+        refusals: list[list[tuple[int, str | None]]] = [[(429, "5"), (429, "5")], [(429, None)], [(429, "600")]]
+        for answers in refusals:
+            with self.subTest(answers):
+                forget_hosts()
+                self.clock.now = 1000.0
+                self.assertIsNone(self.ask_robots(answers))
+                self.assertEqual(len(self.sent), len(answers))
+                self.assertNotIn("https://limited.example", common.load_state("robots.json", {}))
 
     def test_another_site_is_not_held_up(self) -> None:
         self.ask(1, "600")

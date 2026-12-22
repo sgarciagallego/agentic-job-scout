@@ -224,6 +224,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - each site's robots.txt is followed (RFC 9309), also where a redirect leads, and a site that cannot be asked is left alone for that run
   - requests to one site are spaced out, more where a site asks (Lever, one a second)
   - a site that answers "too many requests" is given the time it asks for, once, by every request to it
+  - the same goes for its robots.txt, and nothing on the site is read until that has answered
   - it is left alone for the rest of the run if it answers so again, asks for over a minute, or names no time
   - runs read the job feeds at most every six hours, inside what each publishes (Remotive: four calls a day); `./rolecrawl collect` alone is not counted
   - only public addresses are read, over `http` or `https`: a link or a redirect cannot reach a private or local address, such as your router's

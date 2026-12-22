@@ -119,6 +119,8 @@ Claude also answers whether the role is open to someone living in your country, 
 | No | The role is left out, with the quoted words as the reason |
 | Not stated | The role is kept and marked "Needs a look", with "whether applicants in your country are accepted" as the thing to check |
 
+The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. An advert whose only location is the word "Remote" is Not stated.
+
 An advert that says nothing about countries is "Unclear", never "Worldwide".
 
 Claude also rates how well the employer matches your `personal_values`, as a tiebreaker only. It gives where the work is done and any closing date, and names the gaps. It also says how confident it is, and what would change its mind.

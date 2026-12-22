@@ -204,6 +204,7 @@ What to know:
 |---|---|
 | When it runs | While you are logged in. The LaunchAgent starts the watcher at login |
 | If the watcher stops | launchd starts it again, at most once every 30 seconds, however it stopped. A run it started carries on meanwhile |
+| Turning it on after a time in `run_times` | That day's run starts at once, unless the watcher already started it |
 | A run missed while the Mac was asleep | Run on waking, the same day only. A Mac asleep until the next day skips it |
 | Logs | `~/.local/state/rolecrawl/logs/watch.log` for the watcher, and `pipeline.log` for each run |
 | Where it looks for programs | In `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, in that order. It also looks for `claude` and `node` in the newest Node that nvm installed. It does not read your shell's `PATH`, so `claude`, `node` and `pdftotext` have to be in one of these |
@@ -249,6 +250,7 @@ What to know:
 | If the watcher stops | Task Scheduler starts it again every minute, up to 255 times, when it counts the task as failed. Microsoft does not say whether an error exit counts, so check `rolecrawl schedule --show` |
 | If it is started twice | Task Scheduler ignores the second start while the watcher runs, so there is never a second watcher from the task |
 | On battery | It keeps running |
+| Turning it on after a time in `run_times` | That day's run starts at once, unless the watcher already started it |
 | A run missed while the computer was asleep | Run on waking, the same day only. A computer asleep until the next day skips it |
 | Logs | `%LOCALAPPDATA%\rolecrawl\state\logs\watch.log` for the watcher, and `pipeline.log` for each run |
 | After changing `config.toml` or updating | Run `rolecrawl schedule` again. It ends the watcher, registers the task again and starts it |
@@ -521,6 +523,23 @@ rolecrawl looks for permanent work until you say otherwise.
 
 A day rate is shown as advertised, on the board and in the role's note. The note adds the most it can come to in a year. There is no market estimate beside it.
 
+<a id="look-in-a-second-country"></a>
+
+## 🌍 Look in a second country
+
+`country` takes one country: where you live. What you can add depends on the work:
+
+| Work | What to do |
+|---|---|
+| Hybrid or on-site, across a border you can travel | Add the town to `commutable`, such as `["Dublin", "Newry"]`, and the kind of work to `work_setup`. The town may be in another country |
+| Remote, open to several countries | Nothing. A role open to your country is kept wherever the employer is |
+| Remote, but only for people living in the second country | Not possible. These are dropped, as `country` says you do not live there |
+| A move to the second country | Set `country` to it. Adverts are then judged as if you live there already, and those open only to your present country are dropped |
+
+`locations_ok` is no way round this. It replaces the whole list of places instead of adding to it, and Claude is still told that you live in `country`.
+
+Whether you may work in the second country is for you to check. Put it in `right_to_work` if your CV should say so.
+
 <a id="add-a-company-or-a-careers-page"></a>
 
 ## 🏢 Add a company or a careers page
@@ -686,9 +705,23 @@ To see the traceback on screen instead of in a file, run the command again with 
    systemctl --user daemon-reload
    ```
 
+   If you ran `loginctl enable-linger` for rolecrawl alone, undo it with `loginctl disable-linger`. If you added cron lines, take them out with `crontab -e`.
+
 3. Remove the code. In a clone, delete its folder. With pipx: `pipx uninstall rolecrawl`.
-4. If you're done with your data too, delete `~/.config/rolecrawl/`, `~/.local/share/rolecrawl/`, `~/.local/state/rolecrawl/` and `~/.cache/rolecrawl/`. On Windows, delete `%APPDATA%\rolecrawl\` and `%LOCALAPPDATA%\rolecrawl\`. Back them up first if you might come back.
-5. In your vault, the tracker folder, its notes and `.obsidian/snippets/job-tracker.css` stay until you delete them. The role properties stay listed in Obsidian's property types, which does no harm.
+4. Before you delete your settings, note the files they point to. rolecrawl never deletes these, and `config.toml` is the only list of them:
+
+   | Setting | What is there |
+   |---|---|
+   | `evidence_file` | Your evidence |
+   | `master_cv` | Your master CV, with its `fonts/` folder beside it if you made one |
+   | `writing_guides` | Your voice profile and writing samples |
+   | `secrets_file` | Private values for your PDFs |
+   | `documents_dir` | Your drafted CVs and cover letters. When it is empty, they are in the tracker folder |
+   | `tracker_csv_file` | The spreadsheet copy of your roles |
+
+   Keep or delete each one yourself. If you made an API key for rolecrawl, delete it in the Claude Console too.
+5. If you're done with your data too, delete `~/.config/rolecrawl/`, `~/.local/share/rolecrawl/`, `~/.local/state/rolecrawl/` and `~/.cache/rolecrawl/`. On Windows, delete `%APPDATA%\rolecrawl\` and `%LOCALAPPDATA%\rolecrawl\`. Back them up first if you might come back.
+6. In your vault, the tracker folder, its notes and `.obsidian/snippets/job-tracker.css` stay until you delete them. The role properties stay listed in Obsidian's property types, which does no harm.
 
 <a id="fixing-it"></a>
 
@@ -703,8 +736,14 @@ Search this page for a few words of the message you see. Where a message names a
 | "There's no command …", "Did you mean …?" | A mistyped command or option. Type the one it suggests, or see `./rolecrawl --help` |
 | "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
+| Setup keeps asking the same question | It could not read the answer, and the line above the question says why, with an example. A salary is one yearly figure, such as `60000`, `60k` or `3.5 LPA`. A path is a full one, or starts with `~` |
+| "No settings were written. Your answers are kept" | You stopped setup before it finished. Run `./rolecrawl init` again: your answers are its defaults. To start afresh, delete `init_answers.json` in your state folder first |
+| "… is not an HTML file, which drafting needs", or "… is a folder, not Evidence.md itself" | Correct the setting in `config.toml`, then run `./rolecrawl init` again. `master_cv` is a file whose name ends in `.html`, and `evidence_file` a Markdown file |
+| "… cannot be written to, so rolecrawl cannot save there" | One of rolecrawl's own folders belongs to another user, or is read-only. `ls -ld` on it shows its owner. An earlier command run with `sudo` can cause it. In a container, see [Folders](deployment.md#folders) |
+| `./rolecrawl schedule --show` says the timer is installed but not started | Nothing runs until it is started. Run `./rolecrawl schedule` again, and read what systemd answers |
+| `./rolecrawl schedule --show` says "systemd did not answer" | There is no login session to ask, as under `su` or in cron. Run it from a terminal you logged in to as yourself |
 | `./rolecrawl schedule --show` says "The watcher is not answering" | The watcher has not read every card in the last two minutes. It may have stopped, or a card's note cannot be read. The end of `watch.log` says which |
-| "Your crontab runs rolecrawl too, so each run would happen twice" | On macOS, an older cron line still runs rolecrawl. Remove its lines with `crontab -e`. The LaunchAgent's watcher starts the runs now |
+| "Your crontab runs rolecrawl too, so each run would happen twice" | A cron line still runs rolecrawl as well as the schedule. Remove it with `crontab -e`: the systemd timer starts the runs now, or on macOS the LaunchAgent's watcher |
 | "systemd refused part of the schedule", or "systemd did not turn off …" | systemd would not take a step of `./rolecrawl schedule`, so the runs or the watcher may not be as you asked. The reason is in systemd's own words, in the warnings or the brackets. "Failed to connect to … bus" means there is no login session to use: log in as yourself, without `sudo` or `su`. Then run the command again. `./rolecrawl init` says the same and carries on |
 | "Task Scheduler did not register rolecrawl\watch" | Windows refused the task. The warning before it gives the reason from `schtasks`. Nothing was changed. Run `rolecrawl schedule` again from your own account, at a terminal you opened yourself |
 | "Task Scheduler registered rolecrawl\watch but did not start it" | The watcher starts when you next log on, and until then nothing watches the board. The warning before it gives the reason. Run `rolecrawl schedule` again to start it now |

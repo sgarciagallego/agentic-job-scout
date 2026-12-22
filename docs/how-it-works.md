@@ -540,6 +540,19 @@ If the state lock stays busy, a call goes ahead uncounted and is added to the ne
 
 On Claude Code, each research call also stops after 50 turns. That is a brake on a call that loops, well above what a research needs. A research that reaches it fails on its own, like any failed call.
 
+<a id="what-the-api-costs"></a>
+
+**What the API costs.** These are estimates, not bills. They use the default model, Sonnet 5.5, and [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing) of 22 December 2026. The amounts of text come from the prompts rolecrawl ships. An advert was taken as 5,000 to 14,000 characters, and the evidence as about 8,000. The biggest unknown is how much Claude thinks before it answers.
+
+| Work | About, in US dollars |
+|---|---|
+| One review | 0.01 to 0.05 |
+| Light research on one new role, up to 10 web searches | 0.10 to 0.40 |
+| A first full run: 100 reviews and 10 roles researched | 2 to 9 |
+| One draft, with its research | 0.50 to 2 |
+
+A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
+
 On the `api` backend, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. Three things stop a run cleanly, instead of failing one advert at a time:
 
 - The day's count of calls reaches `max_calls_per_day`, on either backend. Every further call is refused until midnight.

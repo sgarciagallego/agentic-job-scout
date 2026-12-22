@@ -5,7 +5,7 @@ For setup on your own computer, see the [README](../README.md). This page is for
 
 One container does both jobs: `rolecrawl watch --runs` starts the daily run at `run_times` and acts when you move a card.
 
-**What is tested.** Before a release is published, its images are built and started on Linux, for Intel and AMD (`amd64`) and for ARM (`arm64`). No automatic check uses Podman.
+**What is tested.** Before a release is published, its images are built and started on Linux, for Intel and AMD (`amd64`) and for ARM (`arm64`). No automatic check uses Podman. It was tried by hand, on one Fedora machine with SELinux on: see [Podman](#podman).
 
 <a id="what-you-need"></a>
 
@@ -13,7 +13,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 | What | Why |
 |---|---|
-| Docker with Compose, or Podman with `podman compose` | The image carries Python, Chromium (for PDFs), poppler, Node and git (to find new companies). With Podman, use `podman` and `podman compose` wherever this page says `docker` and `docker compose` |
+| Docker with Compose, or Podman with a Compose program | The image carries Python, Chromium (for PDFs), poppler, Node and git (to find new companies). With Podman, make the file under [Podman](#podman) before the quick start's step 3 |
 | Room on the disk | The image takes about 1.1 GB, or about 1.4 GB with Claude Code in it, on `amd64` |
 | Claude | An Anthropic API key, or a token for your Claude subscription. See [Claude on a server](#claude-on-a-server) |
 | Your vault as real files on the server | rolecrawl reads and writes Markdown files. See [The vault](#the-vault) |
@@ -41,16 +41,27 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    docker compose run --rm rolecrawl init
    ```
 
+   Setup offers no schedule here, as the container starts the runs itself.
+
 4. **Fill in your evidence and master CV** in `profile/`. Setup creates a template of each.
 
-5. **Try the pipeline on ten adverts,** then start it.
+5. **Try the pipeline on ten adverts.**
 
    ```sh
    docker compose run --rm rolecrawl run --no-discover --limit 10
+   ```
+
+6. **Choose when the first full run starts, then start the container.** If a time in `run_times` has already passed today, and today is one of your `run_days`, a full run starts at once. The run you tried by hand does not count as that day's.
+
+   The first full run is the largest. It looks for more companies for up to 40 minutes, then has Claude review up to 100 adverts (`max_reviews_per_run`). That is about 110 calls: on a subscription they come out of your plan's limits, and on the API [they cost money](how-it-works.md#what-the-api-costs).
+
+   To wait for the next day, start the container before the first of today's `run_times`, or after midnight. You can also set `run_times` to a time still to come. For a smaller first run, set `max_reviews_per_run` lower.
+
+   ```sh
    docker compose up -d
    ```
 
-6. **Check that it works.** `docker compose ps` says `healthy` once the watcher has looked at the board. Then move one card to To draft in Obsidian, and watch it go through Drafting to Ready to apply.
+7. **Check that it works.** `docker compose ps` says `healthy` once the watcher has looked at the board. Then move one card to To draft in Obsidian, and watch it go through Drafting to Ready to apply.
 
 To see what the watcher does, run `docker compose logs -f`. It shows everything the container prints, results and messages alike, as `docker logs rolecrawl` does. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
 
@@ -83,7 +94,57 @@ sudo chown -R <user ID>:<group ID> config profile data documents
 
 Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`. Point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
-**What the container may do.** `compose.yaml` starts the `rolecrawl` service with no Linux capabilities, and no program in it can gain more rights than it started with. The browser that makes the PDFs has no sandbox of its own there, so the container is what holds it. If you copied `compose.yaml` before they were in it, add its `init`, `cap_drop`, `security_opt` and `pids_limit` lines to yours. Then run `docker compose up -d`. Never add `pids_limit` without `init`: each PDF would leave processes behind until no more could start.
+<a id="podman"></a>
+
+### Podman
+
+Podman without root needs three things Docker does not:
+
+- **A Compose program.** `podman compose` [only passes the work on](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) to `docker-compose` or `podman-compose`, so install one. On Fedora: `sudo dnf install podman-compose`.
+- **Your user inside the container, and a label on each folder.** Without them it cannot write to your folders, and setup stops with "cannot be written to".
+- **The health check in the Compose file.** The image is in the OCI format, for which Podman does not read the check. Without it, `podman ps` never says `healthy`.
+
+Save this as `compose.override.yaml` beside `compose.yaml`. Then use `podman compose` wherever this page says `docker compose`.
+
+```yaml
+services:
+  rolecrawl:
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    volumes:
+      - ./config:/config:z
+      - ./profile:/profile:z
+      - ./data:/data:z
+      - ${VAULT_DIR}:/vault:z
+      - ${DOCUMENTS_DIR:-./documents}:/documents:z
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/data/state/rolecrawl/logs/watch.alive') > 120)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+  documents:
+    volumes:
+      - ${DOCUMENTS_DIR:-./documents}:/usr/share/nginx/html:ro,z
+      - ./src/deploy/documents.conf:/etc/nginx/conf.d/default.conf:ro,z
+      - ./profile/fonts:/fonts:ro,z
+```
+
+With this file your own folders keep your user as their owner, whatever your ID is, so leave `PUID` and `PGID` unset.
+
+`:z` changes the SELinux label of the real files, so that containers may use them. What each choice costs:
+
+| Choice | Cost |
+|---|---|
+| `:z` | Any container on the machine that can reach the folder may use it. The documents server and a sync container need that |
+| `:Z` | Only this container may use the folder, so the documents server and a sync container are shut out |
+| `label=disable` in `security_opt` | No labels change, but SELinux no longer separates this container from the rest of the machine. Not advised |
+
+Never put `:z` or `:Z` on your home folder or a system folder: [other programs may stop working](https://docs.podman.io/en/latest/markdown/podman-run.1.html). `VAULT_DIR` must be a folder of its own.
+
+This was tried on 22 December 2026 with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, its health, a PDF and the documents server. The image was built with `podman build`. A run with Claude was not, nor was `docker-compose` as the Compose program.
+
+### What the container may do
+
+`compose.yaml` starts the `rolecrawl` service with no Linux capabilities, and no program in it can gain more rights than it started with. The browser that makes the PDFs has no sandbox of its own there, so the container is what holds it. If you copied `compose.yaml` before they were in it, add its `init`, `cap_drop`, `security_opt` and `pids_limit` lines to yours. Then run `docker compose up -d`. Never add `pids_limit` without `init`: each PDF would leave processes behind until no more could start.
 
 `pids_limit` stops a program that starts others without end. It counts threads too, and 2048 leaves about twice the room the default settings need:
 
@@ -103,7 +164,7 @@ That is about 900. A browser starts about one more thread for each extra core, w
 | Setting | Value |
 |---|---|
 | `claude_backend` | `"api"` or `"claude-code"`, to match `.env` |
-| `monthly_budget` | On the API, a number of dollars. Set one: 0 means no limit |
+| `monthly_budget` | On the API, a number of dollars, such as `20` to start with. Set one: 0 means no limit |
 | `vault` | `"/vault"` |
 | `evidence_file`, `master_cv` | Paths under `/profile/`, or under `/vault/` |
 | `writing_guides`, `prose_check` | Paths under `/profile/` or `/vault/` |
@@ -216,7 +277,7 @@ It worked when a new card is on the board. [Adverts you add by hand](how-it-work
 
 The first three are for the API. Use all of them, as each stops what the others miss. `Status.md` shows the month's total after each run. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
 
-What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. To estimate it with your own settings:
+What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. [What the API costs](how-it-works.md#what-the-api-costs) has an estimate, and a first budget to set. To estimate it with your own settings:
 
 1. Set `monthly_budget`, so that a wrong guess has a limit.
 2. Note the month's total in `Status.md`, then review ten adverts:

@@ -29,6 +29,8 @@ rolecrawl prints with the first browser it finds, in this order. Edge comes last
 
 Playwright's Chromium is the copy `npx playwright install chromium` downloads. It is found in Playwright's own cache, or in `PLAYWRIGHT_BROWSERS_PATH` when that is set. On Linux that cache is the `ms-playwright` folder in `XDG_CACHE_HOME`, when that is set, or in `~/.cache`.
 
+On Ubuntu, `chromium` is a snap, which should not be able to read the page rolecrawl prints. Install Google Chrome there ([Prerequisites](../README.md#prerequisites)).
+
 Edge prints with the options Chromium uses. Microsoft does not document them for Edge, so Chrome is tried before it.
 
 ### Using a browser it cannot find

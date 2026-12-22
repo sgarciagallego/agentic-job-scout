@@ -3,6 +3,7 @@ the public addresses it may connect to and how much it reads."""
 
 from __future__ import annotations
 
+import email.utils
 import io
 import ipaddress
 import json
@@ -12,6 +13,8 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -134,35 +137,137 @@ class Robots(unittest.TestCase):
         self.assertGreaterEqual(slept.call_args.args[0], 0.9)
 
 
+class Clock:
+    """time.monotonic and time.sleep on a clock of their own, so a test waits for nothing."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def forget_hosts() -> None:
+    for kept in (common._robots, common._next_slot, common._paused, common._left):
+        kept.clear()
+
+
 class RateLimits(unittest.TestCase):
+    """A site that answers "too many requests" gets the time it asks for from every thread, once."""
+
     def setUp(self) -> None:
-        common._robots.clear()
-        common._robots["https://busy.example"] = (None, 0.0)
-        self.addCleanup(common._robots.clear)
+        forget_hosts()
+        self.addCleanup(forget_hosts)
+        common._robots["https://busy.example"] = common._robots["https://other.example"] = (None, 0.0)
+        self.enterContext(mock.patch.object(common._log, "disabled", True))
+        self.clock = Clock()
+        self.sent: list[float] = []
 
-    def busy(self, wait: str) -> urllib.error.HTTPError:
-        return urllib.error.HTTPError("https://busy.example/x", 429, "Too Many Requests", {"Retry-After": wait}, None)  # type: ignore[arg-type]
+    def ask(self, addresses: int, wait: str | None, code: int = 429, refusals: int = 99) -> list[str | None]:
+        """What each address on the site gives when it refuses the first `refusals` requests; self.sent has the times."""
+        self.sent = []
 
-    def test_too_many_requests_waits_as_asked_once_then_tries_again(self) -> None:
-        calls = [self.busy("2"), answer("page")]
-        with mock.patch.object(common.OPENER, "open", side_effect=calls), mock.patch("time.sleep") as slept:
-            self.assertEqual(common.get("https://busy.example/x"), "page")
-        self.assertIn(mock.call(2), slept.call_args_list)
+        def opened(req: Any, **_: Any) -> Any:
+            self.sent.append(self.clock.now - 1000)
+            if len(self.sent) > refusals:
+                return answer("page")
+            asked = {} if wait is None else {"Retry-After": wait}
+            raise urllib.error.HTTPError(req.full_url, code, "x", asked, io.BytesIO())  # type: ignore[arg-type]
 
-    def test_a_retry_after_of_zero_asks_again_at_once(self) -> None:
-        calls = [self.busy("0"), answer("page")]
-        with mock.patch.object(common.OPENER, "open", side_effect=calls), mock.patch("time.sleep") as slept:
-            self.assertEqual(common.get("https://busy.example/x"), "page")
-        self.assertIn(mock.call(0), slept.call_args_list)
-
-    def test_a_long_wait_or_a_second_refusal_leaves_the_site_for_next_time(self) -> None:
-        with mock.patch.object(common.OPENER, "open", side_effect=[self.busy("600")]), mock.patch("time.sleep"):
-            self.assertIsNone(common.get("https://busy.example/x"))
         with (
-            mock.patch.object(common.OPENER, "open", side_effect=[self.busy("1"), self.busy("1")]),
-            mock.patch("time.sleep"),
+            mock.patch.object(common.OPENER, "open", side_effect=opened),
+            mock.patch("time.sleep", self.clock.sleep),
+            mock.patch("time.monotonic", lambda: self.clock.now),
         ):
+            return [common.get(f"https://busy.example/{n}") for n in range(addresses)]
+
+    def test_one_refusal_is_waited_out_and_the_site_is_read_on(self) -> None:
+        self.assertEqual(self.ask(3, "2", refusals=1), ["page"] * 3)
+        self.assertEqual(self.sent, [0, 2, 2.25, 2.5])
+
+    def test_after_a_second_refusal_nothing_more_is_asked(self) -> None:
+        self.assertEqual(self.ask(4, "2"), [None] * 4)
+        self.assertEqual(self.sent, [0, 2])
+
+    def test_a_second_refusal_later_in_the_run_counts_too(self) -> None:
+        self.ask(1, "2", refusals=1)
+        self.assertEqual(self.ask(3, "2"), [None] * 3)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_wait_over_a_minute_or_no_time_at_all_leaves_the_site_at_once(self) -> None:
+        for wait in ("61", None, "soon", "²", "Wed, 99 Dec 2026 00:00:00 GMT"):
+            with self.subTest(wait):
+                common._left.clear()
+                self.assertEqual(self.ask(4, wait), [None] * 4)
+                self.assertEqual(len(self.sent), 1)
+
+    def test_a_date_is_waited_for(self) -> None:
+        ahead = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=30), usegmt=True)
+        self.assertEqual(self.ask(2, ahead, refusals=1), ["page"] * 2)
+        self.assertTrue(28 <= self.sent[1] <= 30, self.sent)
+
+    def test_a_date_gone_by_and_a_zero_ask_again_at_the_usual_pace(self) -> None:
+        for wait in ("0", "Wed, 21 Oct 2015 07:28:00 GMT"):
+            with self.subTest(wait):
+                common._paused.clear()
+                self.assertEqual(self.ask(1, wait, refusals=1), ["page"])
+                self.assertLessEqual(self.sent[1] - self.sent[0], 0.25)
+
+    def test_unavailable_is_waited_out_when_it_names_a_time_and_is_one_failed_request_when_not(self) -> None:
+        self.assertEqual(self.ask(1, "5", code=503, refusals=1), ["page"])
+        common._paused.clear()
+        self.assertEqual(self.ask(3, None, code=503, refusals=1), [None, "page", "page"])
+        self.assertEqual(self.ask(2, None, code=500, refusals=1), [None, "page"])
+
+    def test_another_site_is_not_held_up(self) -> None:
+        self.ask(1, "600")
+        with mock.patch.object(common.OPENER, "open", return_value=answer("page")):
+            self.assertEqual(common.get("https://other.example/x"), "page")
+
+    def test_a_site_a_redirect_leads_to_is_the_one_left_alone(self) -> None:
+        elsewhere = urllib.error.HTTPError("https://other.example/x", 429, "x", {}, io.BytesIO())  # type: ignore[arg-type]
+        with mock.patch.object(common.OPENER, "open", side_effect=elsewhere):
             self.assertIsNone(common.get("https://busy.example/x"))
+        self.assertEqual(list(common._left), ["other.example"])
+
+    def test_the_watcher_asks_a_site_again_an_hour_later(self) -> None:
+        self.ask(1, "600")
+        for minutes, asked in ((59, 0), (1, 1)):
+            self.clock.now += minutes * 60
+            with mock.patch("time.monotonic", lambda: self.clock.now):
+                common.forget_closed_sites()
+            self.assertEqual(self.ask(1, "2", refusals=0), ["page"] if asked else [None])
+
+    def test_your_own_address_is_asked_once_more_and_never_left(self) -> None:
+        busy = urllib.error.HTTPError("https://busy.example/x", 429, "x", {"Retry-After": "2"}, io.BytesIO())  # type: ignore[arg-type]
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=[busy, answer("sent"), busy, busy]),
+            mock.patch("time.sleep") as slept,
+        ):
+            self.assertEqual(common.get("https://busy.example/x", polite=False), "sent")
+            self.assertIsNone(common.get("https://busy.example/x", polite=False))
+        self.assertEqual(slept.call_args_list, [mock.call(2), mock.call(2)])
+        self.assertEqual(common._left, {})
+
+    def test_every_thread_waits_for_the_first_ones_refusal(self) -> None:
+        sent: list[float] = []
+        started = time.monotonic()
+
+        def opened(req: Any, **_: Any) -> Any:
+            sent.append(time.monotonic() - started)
+            if len(sent) == 1:
+                raise urllib.error.HTTPError(req.full_url, 429, "x", {"Retry-After": "1"}, io.BytesIO())  # type: ignore[arg-type]
+            return answer("page")
+
+        with (
+            mock.patch.object(common.OPENER, "open", side_effect=opened),
+            mock.patch.dict(common._HOSTS, {"default_gap": 0.1}),
+            ThreadPoolExecutor(4) as pool,
+        ):
+            found = list(pool.map(common.get, [f"https://busy.example/{n}" for n in range(4)]))
+        self.assertEqual(found, ["page"] * 4)
+        self.assertEqual(len(sent), 5)
+        self.assertGreaterEqual(min(sent[1:]), 1)
 
 
 class Feeds(unittest.TestCase):

@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import logging
 import re
-import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -43,7 +42,7 @@ from .common import (
     is_web,
     key,
     load_state,
-    retry_after,
+    note_refusal,
     save_state,
     user_agent,
     wait_turn,
@@ -74,9 +73,8 @@ def status(url: str, timeout: float = 15) -> int | None:
     Paced and checked against robots.txt as common.get is, and connecting only to public addresses. It opens
     through NO_REDIRECT_OPENER only to see redirects: here a redirect means "no such company".
     """
-    if not is_web(url) or not allowed(url):
+    if not is_web(url) or not allowed(url) or not wait_turn(url):
         return None
-    wait_turn(url)
     for attempt in (1, 2):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": user_agent()})  # noqa: S310 - is_web
@@ -84,8 +82,7 @@ def status(url: str, timeout: float = 15) -> int | None:
                 code: int = r.status
                 return code
         except urllib.error.HTTPError as e:
-            if attempt == 1 and (wait := retry_after(e)) is not None:  # too many requests: wait as asked, once
-                time.sleep(wait)
+            if note_refusal(url, e) and attempt == 1 and wait_turn(url):  # too many requests: wait as asked, once
                 continue
             return e.code
         except Exception:  # noqa: BLE001 - unreachable for any reason means "can't tell"

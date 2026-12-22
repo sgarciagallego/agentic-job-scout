@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import email.utils
 import errno
 import html
 import http.client
@@ -23,7 +24,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any, ClassVar, Literal, LiteralString
@@ -435,7 +436,8 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
                     new.host,
                 )
                 raise RobotsRefusedError(new.host)
-            wait_turn(new.full_url)
+            if not wait_turn(new.full_url):
+                raise urllib.error.URLError(f"{new.host} asked for fewer requests")
         return new
 
 
@@ -483,6 +485,12 @@ def read_capped(r: IO[bytes], url: str) -> bytes | None:
 _HOSTS = files.reference("hosts")
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}
+# What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
+LONGEST_WAIT = 60  # seconds: a site that asks for more is left alone instead
+LEFT_FOR = 3600  # seconds the watcher leaves such a site; a run leaves it until its end
+_paused: dict[str, float] = {}  # until when no thread asks it, after its first refusal
+_left: dict[str, float] = {}  # since when it is left alone, after its second
+_my_slots = threading.local()  # this thread's last turn on each host, to tell a second refusal from the same burst
 _robots_lock = threading.Lock()
 _robots: dict[str, tuple[robots.Robots | None, float]] = {}
 _robots_until: dict[str, float] = {}  # when each answer above is a day old; a site out of reach has no time here
@@ -557,10 +565,17 @@ def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
 
 
 def forget_closed_sites() -> None:
-    """Let a process that runs for weeks ask again a site whose robots.txt was out of reach.
+    """Let a process that runs for weeks ask a site again: one out of reach, or left alone LEFT_FOR ago.
 
-    A run asks each site once and ends. The watcher calls this before each advert it adds.
+    A run leaves such a site until its end. The watcher calls this before each advert it adds.
     """
+    with _pace_lock:
+        long_ago = time.monotonic() - LEFT_FOR
+        for host in [h for h, until in _paused.items() if until <= long_ago]:
+            del _paused[host]
+        for host in [h for h, since in _left.items() if since <= long_ago]:
+            del _left[host]
+            _paused.pop(host, None)
     with _robots_lock:
         for origin in [o for o, (rules, _) in _robots.items() if isinstance(rules, _ClosedSite)]:
             del _robots[origin]
@@ -590,27 +605,70 @@ def allowed(url: str) -> bool:
     return rules is None or rules.allows(url)
 
 
-def wait_turn(url: str) -> None:
-    """Leave at least the site's gap between requests to it, however many threads are fetching."""
+def wait_turn(url: str) -> bool:
+    """Leave at least the site's gap between requests to it, however many threads are fetching.
+
+    A site that asked for time gets it from every thread. False when the site is left alone (see `note_refusal`).
+    """
     parts = urllib.parse.urlsplit(url)
     host = parts.netloc.lower()
     _, delay = _robots_for(f"{parts.scheme}://{parts.netloc}")
     gap = max(float(_HOSTS["gaps"].get(host, _HOSTS["default_gap"])), delay)
-    with _pace_lock:
-        now = time.monotonic()
-        slot = max(now, _next_slot.get(host, now))
-        _next_slot[host] = slot + gap
-    if slot > now:
-        time.sleep(slot - now)
+    while True:
+        with _pace_lock:
+            if host in _left:
+                return False
+            now = time.monotonic()
+            slot = max(now, _next_slot.get(host, now))
+            _next_slot[host] = slot + gap
+        if slot > now:
+            time.sleep(slot - now)
+        with _pace_lock:
+            if host in _left:
+                return False
+            if slot >= _paused.get(host, slot):  # else the site asked for time meanwhile: take a later turn
+                _my_slots.__dict__[host] = slot
+                return True
 
 
-def retry_after(e: urllib.error.HTTPError) -> int | None:
-    """Seconds to wait before asking once more, when a site says it has had too many requests or is busy.
+def retry_after(e: urllib.error.HTTPError) -> float | None:
+    """The seconds a site asks to be left for, given as a number or a date (RFC 9110, 10.2.3), or None."""
+    value = (e.headers.get("Retry-After") or "").strip()
+    if value.isascii() and value.isdigit():
+        return float(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (ValueError, OverflowError):  # no date at all, or one no calendar holds
+        return None
+    when = when if when.tzinfo else when.replace(tzinfo=UTC)
+    return max(0.0, math.ceil((when - datetime.now(UTC)).total_seconds()))
 
-    None when it doesn't say, or asks for more than a minute: then it's left for the next run.
+
+def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
+    """Note a site's "too many requests" or "unavailable" for every thread; whether to ask it once more.
+
+    The first time, every thread waits as long as it asks. It is left alone for the rest of the run after a second
+    refusal, when it asks for more than LONGEST_WAIT, or when it says "too many requests" and names no time. A 503
+    that names no time is one failed request, as any other error is: a hiccup must not cost a whole job board.
     """
-    wait = (e.headers.get("Retry-After") or "") if e.code in (429, 503) else ""
-    return int(wait) if wait.isdigit() and int(wait) <= 60 else None
+    if e.code not in (429, 503):
+        return False
+    wait = retry_after(e)
+    if wait is None and e.code == 503:
+        return False
+    host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
+    with _pace_lock:
+        if host in _left:
+            return False
+        paused = _paused.get(host)
+        again = paused is not None and _my_slots.__dict__.get(host, paused) >= paused
+        if wait is not None and wait <= LONGEST_WAIT and not again:
+            _paused[host] = max(paused or 0.0, time.monotonic() + wait)
+            _next_slot[host] = max(_next_slot.get(host, 0.0), _paused[host])
+            return True
+        _left[host] = time.monotonic()
+    _log.warning("%s asked for fewer requests, so it is left alone for now", host)
+    return False
 
 
 class Refusal(StrEnum):
@@ -652,7 +710,8 @@ def fetch(
     if polite:
         if not allowed(url):
             return Fetched(None, Refusal.NOT_PUBLIC if private_site(url) else Refusal.ROBOTS)
-        wait_turn(url)
+        if not wait_turn(url):
+            return Fetched(None, Refusal.NO_ANSWER)
     kind = UncheckedRequest if polite and documented_api(url) else urllib.request.Request  # noqa: S310 - checked by is_web
     req = kind(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})
     for attempt in (1, 2):
@@ -663,7 +722,10 @@ def fetch(
         except RobotsRefusedError:
             return Fetched(None, Refusal.ROBOTS)
         except urllib.error.HTTPError as e:
-            if attempt == 1 and (wait := retry_after(e)) is not None:
+            if polite and note_refusal(url, e) and attempt == 1 and wait_turn(url):
+                continue
+            wait = retry_after(e) if e.code in (429, 503) else None
+            if not polite and attempt == 1 and wait is not None and wait <= LONGEST_WAIT:
                 time.sleep(wait)
                 continue
             return Fetched(None, Refusal.NO_ANSWER)

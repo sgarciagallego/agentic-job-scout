@@ -1,7 +1,8 @@
 # How politely the pipeline reads each website. Every request identifies itself as rolecrawl with
 # a link to the project, follows the site's robots.txt (RFC 9309), and waits between requests to
 # the same site. A site that answers "too many requests" (429) or "unavailable" (503) is given the
-# time it asks for, once, and then left until the next run.
+# time it asks for, once, by every request to it. After a second such answer it is left alone for the
+# rest of the run. So is a site that asks for over a minute, or answers 429 and names no time.
 
 # The least time, in seconds, between two requests to the same site.
 default_gap = 0.25

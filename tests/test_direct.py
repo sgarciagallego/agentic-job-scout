@@ -194,10 +194,9 @@ class StatusChecks(unittest.TestCase):
     def setUp(self) -> None:
         from rolecrawl import common
 
-        common._robots.clear()
-        common._next_slot.clear()
-        self.addCleanup(common._robots.clear)
-        self.addCleanup(common._next_slot.clear)
+        for kept in (common._robots, common._next_slot, common._paused, common._left):
+            kept.clear()
+            self.addCleanup(kept.clear)
 
     @staticmethod
     def answer(status: int) -> Any:
@@ -228,24 +227,25 @@ class StatusChecks(unittest.TestCase):
             direct.status("https://slow.example/b")
         self.assertGreaterEqual(slept.call_args.args[0], 0.9)
 
-    def test_too_many_requests_waits_as_asked_once_then_checks_again(self) -> None:
+    def test_too_many_requests_waits_as_asked_once_then_the_site_is_left_alone(self) -> None:
         from unittest import mock
 
         from rolecrawl import common, direct
 
         common._robots["https://busy.example"] = (None, 0.0)
+        now = [1000.0]
+        answers = [self.busy("2"), self.answer(200), self.busy("2")]
         with (
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=[self.busy("2"), self.answer(200)]),
-            mock.patch("time.sleep") as slept,
+            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=answers) as asked,
+            mock.patch("time.sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
+            mock.patch("time.monotonic", side_effect=lambda: now[0]),
+            self.assertLogs("rolecrawl.common", "WARNING"),
         ):
             self.assertEqual(direct.status("https://busy.example/x"), 200)
-        self.assertIn(mock.call(2), slept.call_args_list)
-        with (
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=[self.busy("1"), self.busy("1")]) as asked,
-            mock.patch("time.sleep"),
-        ):
-            self.assertEqual(direct.status("https://busy.example/x"), 429)  # a second refusal: left for next time
-        self.assertEqual(asked.call_count, 2)
+            self.assertGreaterEqual(now[0], 1002)
+            self.assertEqual(direct.status("https://busy.example/x"), 429)  # a second refusal
+            self.assertIsNone(direct.status("https://busy.example/x"))  # not asked again
+        self.assertEqual(asked.call_count, 3)
 
 
 class NewBoardsInResolve(unittest.TestCase):

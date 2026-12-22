@@ -169,7 +169,7 @@ Set up once for the repository:
 
 - **PyPI:** add a trusted publisher at pypi.org, under Account, Publishing, add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
 - **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
-- **The release token:** a release published with the default token starts no workflows. So both rely on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run each workflow by hand with the tag.
+- **The release token:** a release published with the default token starts no workflows. So both rely on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run each workflow by hand with the tag. `publish package` never replaces a file the release already has: it stops. If a run stopped part way, delete the files it attached, then run it again.
 
 ### Versions
 

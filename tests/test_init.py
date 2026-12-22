@@ -1751,6 +1751,13 @@ class SavedKeyOnClaudeCode(unittest.TestCase):
         self.assertEqual(out.count(llm.KEY_UNUSED), 1)
         self.assertNotIn(self.FAKE_KEY, out)
 
+    def test_on_the_api_a_bearer_token_alone_passes_the_check_as_the_client_takes_it(self) -> None:
+        out = self.setup("api", exported={"ANTHROPIC_AUTH_TOKEN": self.FAKE_KEY})
+        self.assertIn("ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN", out)
+        self.assertNotIn("put ANTHROPIC_API_KEY", out)  # the fix is shown only when neither is set
+        self.assertNotIn(self.FAKE_KEY, out)
+        self.assertIn("put ANTHROPIC_API_KEY", self.setup("api"))
+
     def test_nothing_is_said_on_the_api_or_with_no_key_set(self) -> None:
         from rolecrawl import llm
 

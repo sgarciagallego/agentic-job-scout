@@ -6,7 +6,7 @@ After=network-online.target
 [Service]
 Type=simple
 # The key file every command reads too (chmod 600). Optional. On claude_backend "claude-code", rolecrawl
-# never gives Claude Code an API key, so your plan is used.
+# never passes ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to Claude Code.
 EnvironmentFile=-%h/.config/rolecrawl/env
 # The folder holding the rolecrawl package: src/ in a clone, site-packages in an install.
 Environment=PYTHONPATH=%h/Projects/rolecrawl/src

@@ -122,7 +122,7 @@ def check_tools(backend: str) -> list[str]:
         except llm.SignInError as e:
             line(False, "Claude Code (claude)", str(e))
             problems.append("Claude Code")
-        if llm.key_unused():  # Claude Code is never given an API key, so say where it would be used
+        if llm.key_unused():  # Claude Code is never given it, so say how it would be used
             ui.warn(llm.KEY_UNUSED)
     else:
         try:
@@ -136,8 +136,12 @@ def check_tools(backend: str) -> list[str]:
             "anthropic SDK",
             "python3 -m venv .venv && .venv/bin/pip install -e '.[api]', then run .venv/bin/python rolecrawl init",
         )
-        key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-        line(key, "ANTHROPIC_API_KEY", f"put ANTHROPIC_API_KEY=... in {ui.short(files.env_file())} (chmod 600)")
+        key = any(os.environ.get(name) for name in llm.API_CREDENTIALS)  # either is what llm.client takes
+        line(
+            key,
+            "ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN",
+            f"put ANTHROPIC_API_KEY=... in {ui.short(files.env_file())} (chmod 600)",
+        )
         if not sdk:
             problems.append("the anthropic SDK")
     tools = [

@@ -3,8 +3,9 @@
 `claude_backend` in config.toml picks it:
 
 - "claude-code" (default): headless Claude Code (`claude -p`) on your own login. Uses the
-  Claude plan you already have (Pro, Max, Team), with no API key and no extra bill. No API key or
-  bearer token is ever passed to it, whatever set it (`claude_env`), so it is never billed to the API.
+  Claude plan you already have (Pro, Max, Team), with no API key and no extra bill. ANTHROPIC_API_KEY
+  and ANTHROPIC_AUTH_TOKEN are never passed to it, whatever set them (`claude_env`). A cloud provider
+  set up in your environment, or your organisation's managed settings, can still choose what it bills.
 - "api": the Anthropic API through the official `anthropic` SDK. Needs the SDK installed
   (`pip install anthropic`, or the `api` extra) and a key in `ANTHROPIC_API_KEY`, which
   every command loads from the `env` file in your settings folder (`files.load_env`) unless
@@ -107,7 +108,7 @@ def unavailable(message: str) -> UnavailableError | None:
         return BudgetError(f"Anthropic stopped the request because the account is out of credit: {message[:200]}")
     if any(sign in low for sign in SIGNED_OUT):
         how = (
-            "set ANTHROPIC_API_KEY where rolecrawl runs"
+            "set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN where rolecrawl runs"
             if backend() == "api"
             else "run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with `claude setup-token`"
         )
@@ -383,7 +384,7 @@ def client() -> Any:
             "`python3 -m venv .venv && .venv/bin/pip install anthropic` and use .venv/bin/python"
         ) from e
     if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        raise ClaudeError('claude_backend is "api" but ANTHROPIC_API_KEY is not set')
+        raise ClaudeError('claude_backend is "api" but neither ANTHROPIC_API_KEY nor ANTHROPIC_AUTH_TOKEN is set')
     return anthropic.Anthropic(max_retries=3, timeout=600)
 
 
@@ -437,23 +438,34 @@ ENV = dict(
 )
 
 
-# The credentials Claude Code bills to an API account ahead of your plan and CLAUDE_CODE_OAUTH_TOKEN: the
-# bearer token second and the key third, "In non-interactive mode (`-p`), the key is always used when present"
-# (https://code.claude.com/docs/en/authentication.md#authentication-precedence). The OAuth token is fifth.
-# Claude Code is never given either, whatever set it: claude_backend alone decides whether the API is used.
+# The two credentials Claude Code takes from the environment ahead of your plan and CLAUDE_CODE_OAUTH_TOKEN:
+# the bearer token second and the key third, "In non-interactive mode (`-p`), the key is always used when
+# present" (https://code.claude.com/docs/en/authentication.md#authentication-precedence). Neither is passed to
+# it, whatever set it. First in that order are the cloud providers (CLAUDE_CODE_USE_BEDROCK and the like): they
+# are passed through, as your own setup. An apiKeyHelper or env block in your user settings is never read
+# (CC_COMMON's --setting-sources project); managed settings still apply.
 API_CREDENTIALS = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
-KEY_UNUSED = 'You have an API key set. To use it, set claude_backend = "api" in config.toml.'
+# Where a withheld token was meant to go. With only the address set, "Requests still route through the gateway,
+# but a saved claude.ai login remains the active credential" (https://code.claude.com/docs/en/llm-gateway.md),
+# so your sign-in would be sent to it. They are left out with the token, and kept when no token was set.
+GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS")
+KEY_UNUSED = (
+    "You have an API key or token set, which Claude Code is not given. "
+    'To use it with the Anthropic API, set claude_backend = "api" in config.toml.'
+)
 
 
 def claude_env(env: dict[str, str]) -> dict[str, str]:
     """`env` for a claude -p: your memory, CLAUDE.md files, git status and @file expansion off, and sign-in as it was.
 
-    Any API key or bearer token is left out, so Claude Code uses your plan or CLAUDE_CODE_OAUTH_TOKEN, never
-    the API account. What each variable turns off, and where Claude Code documents it, is in
-    docs/development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md.
+    ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are left out, and with either of them set, the gateway address and
+    headers meant for it too. So Claude Code signs in with your login or CLAUDE_CODE_OAUTH_TOKEN, unless a cloud
+    provider in your environment or your managed settings say otherwise. What each variable turns off, and
+    where Claude Code documents it, is in docs/development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md.
     """
-    left_out = {"CLAUDE_CODE_PLUGIN_DIRS", *API_CREDENTIALS}  # plugins named in your environment, and API credentials
-    kept = {k: v for k, v in env.items() if k not in left_out}
+    token = any(env.get(name) for name in API_CREDENTIALS)
+    left_out = {"CLAUDE_CODE_PLUGIN_DIRS", *API_CREDENTIALS, *(GATEWAY if token else ())}
+    kept = {k: v for k, v in env.items() if k not in left_out}  # plugins named in your environment, and the above
     off = (
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
@@ -464,7 +476,7 @@ def claude_env(env: dict[str, str]) -> dict[str, str]:
 
 
 def key_unused() -> bool:
-    """Whether an API key or bearer token is set, which the claude-code backend never uses: from the key file or not."""
+    """Whether ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN is set, which Claude Code is never given: from the key file or not."""
     return any(os.environ.get(name) for name in API_CREDENTIALS)
 
 

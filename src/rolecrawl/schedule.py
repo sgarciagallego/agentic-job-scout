@@ -253,7 +253,7 @@ WATCH_KEY_FOR_API_ONLY = (
 # before 5.0.0. A unit installed with that comment is still rolecrawl's own (generated).
 KEY_KEPT_FROM_CLAUDE_CODE = (
     '# The key file every command reads too (chmod 600). Optional. On claude_backend "claude-code", rolecrawl\n'
-    "# never gives Claude Code an API key, so your plan is used.\n"
+    "# never passes ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to Claude Code.\n"
 )
 KEY_BILLED_BY_CLAUDE_CODE = (
     '# The key file every command reads too (chmod 600). Optional. Keep an API key in it only on claude_backend "api":\n'

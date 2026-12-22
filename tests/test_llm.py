@@ -532,7 +532,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
                 self.assertEqual(env["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"], "1")
                 self.assertEqual(env["CLAUDE_CODE_DISABLE_ATTACHMENTS"], "1")
                 self.assertEqual(env["ROLECRAWL_HEADLESS"], "1")
-                self.assertNotIn("CLAUDE_CODE_PLUGIN_DIRS", env)
+                self.assertFalse("CLAUDE_CODE_PLUGIN_DIRS" in env)  # never assertNotIn: it would print the environment
 
     def test_sign_in_is_left_where_claude_code_looks_for_it(self) -> None:
         from rolecrawl import llm
@@ -595,12 +595,12 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
     def test_the_prose_check_keeps_the_environment_it_had(self) -> None:
         from rolecrawl import llm
 
-        self.assertNotIn("CLAUDE_CODE_DISABLE_CLAUDE_MDS", llm.ENV)
+        self.assertFalse("CLAUDE_CODE_DISABLE_CLAUDE_MDS" in llm.ENV)
 
     def test_the_environment_every_call_gets_is_built_from_the_pipeline_s_own(self) -> None:
         from rolecrawl import llm
 
-        self.assertEqual(llm.CC_ENV, llm.claude_env(llm.ENV))
+        self.assertTrue(llm.claude_env(llm.ENV) == llm.CC_ENV, "CC_ENV is not claude_env(ENV)")  # prints no value
 
     # The pipeline's environment without any credential of the machine running the tests. What a test asserts on
     # is built from it, so a failure can never print a real key.
@@ -659,6 +659,31 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
         with self.settings_folder():
             self.assert_no_api_credential(llm.claude_env(self.BASE | {"ANTHROPIC_API_KEY": FAKE_KEY}))
 
+    GATEWAY: ClassVar[dict[str, str]] = {
+        "ANTHROPIC_BASE_URL": "https://gateway.example.test",
+        "ANTHROPIC_CUSTOM_HEADERS": "X-Team: fake",
+    }
+
+    def test_with_a_token_left_out_its_gateway_address_and_headers_are_left_out_too(self) -> None:
+        # Else the subscription sign-in would go to the gateway the token was meant for.
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+            with self.subTest(name):
+                env = llm.claude_env(self.BASE | self.GATEWAY | {name: FAKE_KEY})
+                for gone in ("ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", name):
+                    self.assertFalse(gone in env, f"{gone} reaches Claude Code")
+
+    def test_with_no_token_set_a_gateway_address_and_headers_are_kept(self) -> None:
+        for env in (self.BASE | self.GATEWAY, self.BASE | self.GATEWAY | {"ANTHROPIC_API_KEY": ""}):
+            got = llm.claude_env(env)
+            for name, value in self.GATEWAY.items():
+                self.assertEqual(got.get(name), value)
+
+    def test_the_pipeline_s_own_environment_keeps_the_gateway_address_and_headers(self) -> None:
+        pipeline = self.BASE | self.GATEWAY | {"ANTHROPIC_AUTH_TOKEN": FAKE_BEARER}
+        llm.claude_env(pipeline)
+        for name, value in self.GATEWAY.items():
+            self.assertEqual(pipeline.get(name), value)
+
     def test_the_pipeline_s_own_environment_keeps_the_key_for_the_prose_check_and_every_other_program(self) -> None:
         pipeline = self.BASE | {"ANTHROPIC_API_KEY": FAKE_KEY}
         llm.claude_env(pipeline)
@@ -671,17 +696,20 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
 
         def made(**_: Any) -> Any:
             seen["key"] = os.environ.get("ANTHROPIC_API_KEY")  # where the anthropic package reads it
+            seen["url"] = os.environ.get("ANTHROPIC_BASE_URL")  # and its address
             return SimpleNamespace()
 
         with self.settings_folder(f"ANTHROPIC_API_KEY={FAKE_KEY}\n".encode()), mock.patch.dict(os.environ):
             for name in files.ENV_NAMES:  # a key you exported plays no part
                 os.environ.pop(name, None)
+            os.environ["ANTHROPIC_BASE_URL"] = self.GATEWAY["ANTHROPIC_BASE_URL"]
             files.load_env(files.env_file())
             with mock.patch.dict(sys.modules, {"anthropic": SimpleNamespace(Anthropic=made)}):
                 llm.client.cache_clear()
                 self.addCleanup(llm.client.cache_clear)
                 llm.client()
         self.assertEqual(seen.get("key"), FAKE_KEY)
+        self.assertEqual(seen.get("url"), self.GATEWAY["ANTHROPIC_BASE_URL"])
 
 
 class KeyLeftUnused(unittest.TestCase):
@@ -738,7 +766,9 @@ class KeyLeftUnused(unittest.TestCase):
 
     def test_the_line_says_how_to_use_the_key(self) -> None:
         self.assertEqual(
-            llm.KEY_UNUSED, 'You have an API key set. To use it, set claude_backend = "api" in config.toml.'
+            llm.KEY_UNUSED,
+            "You have an API key or token set, which Claude Code is not given. "
+            'To use it with the Anthropic API, set claude_backend = "api" in config.toml.',
         )
 
 

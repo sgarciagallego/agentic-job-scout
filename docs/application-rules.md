@@ -35,6 +35,7 @@ A letter never asks about location, remote work, visas or the office. Those are 
 `./rolecrawl check "<Company>"` runs these, and so does every draft:
 
 - The CV and cover letter have `cv_pages` and `letter_pages` pages (2 and 1 by default). rolecrawl counts them itself, on every system.
+- No `[name]` placeholder is left without a value in `secrets_file`. It is one as drafting writes it, `<span class="todo">[name]</span>`; other square brackets pass.
 - None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a placeholder left unfilled or a punctuation mark you avoid.
 - The HTML is unchanged since the PDF was rendered.
 - Every private value the document holds is one your own files ask for ([What a draft may hold](applications.md#what-a-draft-may-hold)).

@@ -658,6 +658,21 @@ class TextFromTheHtml(unittest.TestCase):
         bad, warn = self.check(self.LETTER, "<p>Tested with Vitest.</p>")
         self.assertNotIn("hunter2-fake", " ".join(bad + warn))
 
+    def test_a_placeholder_with_no_value_fails_and_other_brackets_pass(self) -> None:
+        cv = (
+            '<p><span class="todo">[phone]</span>, <span class="todo">[password]</span></p>'
+            "<p>Full right to work in the UK. Quoted as [sic], see [1] and arr[i].</p>"
+        )
+        for pdf in ((1, None), (1, "Full right to work in the UK")):  # without pdftotext, and with it
+            with self.subTest(pdf):
+                bad, warn = self.check(self.LETTER, cv, pdf=pdf)
+                empty = [b for b in bad if "still empty" in b]
+                self.assertEqual(
+                    empty,
+                    ['CV: [phone] is still empty. Add phone = "..." to the file secrets_file names in config.toml.'],
+                )
+                self.assertNotIn("hunter2-fake", " ".join(bad + warn))
+
     def test_a_placeholder_with_a_value_reads_as_its_name_and_one_without_stays_for_the_bans(self) -> None:
         from rolecrawl import check_docs
 

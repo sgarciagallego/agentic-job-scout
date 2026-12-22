@@ -7,6 +7,7 @@
 Each argument is a role's folder in documents_dir, or any part of its name that matches
 only one folder. Checks:
 - the CV and cover letter have the page counts in config.toml (cv_pages, letter_pages);
+- no [name] placeholder is left without a value in secrets_file;
 - none of the `doc_bans` in config.toml (for example a tool you only tested, kept off the CV);
 - the cover letter asks nothing about location or logistics, and the CV states your
   right_to_work if config.toml has one;
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from . import files, llm, names, render, roles, scratch, ui
-from .common import config, plain
+from .common import Config, config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
 from .verify_claims import load_settings as load_claim_settings
@@ -275,6 +276,25 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
     return bad, warn
 
 
+def unfilled(cfg: Config, pages: list[Path]) -> list[str]:
+    """Failures for placeholders in the documents that secrets_file has no value for, so they'd print as written.
+
+    Only a placeholder as drafting writes it, in its own <span class="todo">: other square brackets are your own words.
+    """
+    known = render.secrets(cfg)
+    bad = []
+    for page in pages:
+        label = "Cover letter" if "Cover letter" in page.name else "CV"
+        names = set(re.findall(r'<span class="todo">\[([^\]]+)\]</span>', page.read_text(encoding="utf-8"))) - set(
+            known
+        )
+        bad += [
+            f'{label}: [{n}] is still empty. Add {n} = "..." to the file secrets_file names in config.toml.'
+            for n in sorted(names)
+        ]
+    return bad
+
+
 def find(name: str) -> Path:
     """The documents folder whose name is, or uniquely contains, `name`."""
     _load()
@@ -397,6 +417,8 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         own_fails, warns = own_rules(label, text, _cfg.get("right_to_work", ""))
         bad += [f"{label}: {f}{where}" for f in fails + own_fails]
         early_warn += [f"{label}: {w}{where}" for w in warns]
+    pages_html = [p.with_suffix(".html") for p, _, _ in documents]
+    bad += unfilled(_cfg, [p for p in pages_html if p.exists()])
     warn = ([from_html_warning()] if from_html else []) + early_warn
     # Claims: numbers, tools and rules checked against Profile/Evidence.md (see verify_claims.py).
     for name, (fails, warns) in check_folder(folder).items():

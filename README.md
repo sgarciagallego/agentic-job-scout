@@ -2,7 +2,7 @@
 
 Finds jobs that fit your skills, adds them to an Obsidian tracker, and checks each application before you send it.
 
-It is for people looking for a software job, remote, hybrid or on-site. If your country is not on its list, [you can add it](docs/customising.md#reference-lists).
+It is for people looking for a software job, remote, hybrid or on-site. If your country is not on its list, [you can add it](docs/customising.md#reference-lists). The rules read adverts in English.
 
 You still choose which roles to apply for, and you still press Submit. The pipeline never applies for you.
 
@@ -27,7 +27,7 @@ To see what it does before setting it up, [try it on sample adverts](docs/tutori
 | # | Stage | Who | What happens |
 |---|---|---|---|
 | 0 | Discover | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list, `companies.json` in your data folder. |
-| 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (1,313 to start, more as discovery finds them) and eight job feeds. |
+| 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (over 1,300 to start, more as discovery finds them) and eight job feeds. |
 | 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
@@ -236,7 +236,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 - **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. Your evidence and your name go only to requests that cannot search or read the web. Of you, those that can are sent only your country, your `personal_values` and your language. An advert you paste is sent to deep research as you pasted it, and its first line, the job title, to light research. So leave out anything about yourself. On the `claude-code` backend, each call starts in an empty folder of its own. Your own Claude Code setup is left out: your CLAUDE.md files, Claude's memory of you, your hooks, skills, plugins and MCP servers ([How it works](docs/how-it-works.md#what-claude-code-is-given)). On a claude.ai sign-in, Claude Code still adds your account's email address to every call, research that reads the web included. The `api` backend sends no such block. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK marks its content as not for AI training, so turn model improvement off if that matters to you.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate. It is used only when you live in the UK and your pay is in pounds.
 - **Tool names:** the list the claim check uses, `data/tools.toml`, includes names from the [O*NET 31.1 Database](https://www.onetcenter.org/database.html), CC BY 4.0, some of them shortened. The file gives the full credit. Others come from the [Stack Overflow Developer Survey](https://survey.stackoverflow.co/2025/technology).
-- **Company lists:** the shipped `data/companies.json`, and the job boards discovery adds to your own `companies.json`, come from these sources. Each job board's `from` field names its source. Only job board addresses are used.
+- **Company lists:** the shipped `data/companies.json`, and the job boards discovery adds to your own `companies.json`, come from the sources below. Each job board's `from` field names its source. Some shipped ones say "source not recorded", because the project does not know where they came from. Only job board addresses are used.
   - The career-ops employer registry, CC BY 4.0. It credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT.
   - datakit457/ats-company-slugs, CC0.
   - 7bshiup/ats-career-boards, CC BY 4.0.

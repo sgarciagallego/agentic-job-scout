@@ -93,7 +93,7 @@ Ruff and mypy, configured in `pyproject.toml`, enforce PEP 8 naming, import orde
 def read_toml(path: Path) -> dict[str, Any]:
     """A TOML file, or a stop that names the file and the line with the mistake."""
     try:
-        return tomllib.loads(path.read_text())
+        return tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
         raise SystemExit(f"{path} has a mistake in its TOML: {e}. Check the quotes, commas and brackets there.") from e
 

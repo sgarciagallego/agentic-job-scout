@@ -206,6 +206,8 @@ class HelpOnly(unittest.TestCase):
                     env=env,
                     timeout=30,
                     check=False,
+                    encoding="utf-8",
+                    errors="replace",
                 )
                 self.assertEqual(r.returncode, 0, r.stderr[-300:])
                 self.assertIn(f"usage: ./rolecrawl {name}", r.stdout)
@@ -237,7 +239,7 @@ class Bugs(unittest.TestCase):
                 cli.main(["tracker"])
             reports = list(Path(tmp).glob("crash-*.log"))
             self.assertEqual(len(reports), 1)
-            self.assertIn("KeyError: 'types'", reports[0].read_text())
+            self.assertIn("KeyError: 'types'", reports[0].read_text(encoding="utf-8"))
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("That's a bug, not something you did", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
@@ -300,3 +302,185 @@ class CommandName(unittest.TestCase):
             self.assertIn(f'  {typed} check "Acme"', helped.getvalue())
             if typed == "rolecrawl":
                 self.assertNotIn("./rolecrawl", listing.getvalue() + helped.getvalue())
+
+
+class OnEverySystem(unittest.TestCase):
+    """Colour, prompts and names on the Windows console and with libedit, faked here, and Linux left as it was."""
+
+    STDOUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING = -11, 0x0004
+
+    class Console(io.StringIO):
+        """Standard output, as a terminal."""
+
+        encoding = "utf-8"
+
+        def isatty(self) -> bool:
+            return True
+
+        def fileno(self) -> int:
+            return 1
+
+    class Kernel32:
+        """The three console calls `ui` makes, recording each, with the console's mode and what fails."""
+
+        def __init__(self, mode: int = 0x0003, get_fails: bool = False, set_fails: bool = False) -> None:
+            self.mode, self.get_fails, self.set_fails = mode, get_fails, set_fails
+            self.calls: list[tuple[Any, ...]] = []
+
+        def GetStdHandle(self, which: int) -> int:  # noqa: N802, the name kernel32 gives it
+            self.calls.append(("GetStdHandle", which))
+            return 100 + which
+
+        def GetConsoleMode(self, handle: int, mode: Any) -> int:  # noqa: N802
+            self.calls.append(("GetConsoleMode", handle))
+            if self.get_fails:
+                return 0
+            mode._obj.value = self.mode  # what ctypes.byref points at
+            return 1
+
+        def SetConsoleMode(self, handle: int, mode: int) -> int:  # noqa: N802
+            self.calls.append(("SetConsoleMode", handle, mode))
+            return 0 if self.set_fails else 1
+
+    def setUp(self) -> None:
+        from rolecrawl import ui
+
+        clean = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR", "TERM")}
+        for patch in (mock.patch.dict(os.environ, clean, clear=True), mock.patch.dict(ui._CONSOLES, clear=True)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def windows(self, kernel32: Any) -> Any:
+        import ctypes
+        import sys
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(sys, "platform", "win32"))
+        stack.enter_context(mock.patch.object(ctypes, "windll", mock.Mock(kernel32=kernel32), create=True))
+        return stack
+
+    def test_a_linux_terminal_a_pipe_and_no_color_print_as_before(self) -> None:
+        import ctypes
+        import sys
+
+        from rolecrawl import ui
+
+        windll = mock.Mock()
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(ctypes, "windll", windll, create=True):
+            self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=self.Console()), "\033[1;31mx\033[0m")
+            self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=io.StringIO()), "x")
+            with mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
+                self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=self.Console()), "\033[1mx\033[0m")
+        self.assertEqual(windll.mock_calls, [], "no console call off Windows")
+
+    def test_the_windows_console_is_switched_to_escape_codes_once(self) -> None:
+        from rolecrawl import ui
+
+        kernel32 = self.Kernel32(mode=0x0003)
+        with self.windows(kernel32):
+            self.assertEqual(ui.paint("x", ui.RED, stream=self.Console()), "\033[31mx\033[0m")
+            self.assertEqual(ui.paint("y", ui.RED, stream=self.Console()), "\033[31my\033[0m")
+        handle = 100 + self.STDOUT
+        self.assertEqual(
+            kernel32.calls,
+            [
+                ("GetStdHandle", self.STDOUT),
+                ("GetConsoleMode", handle),
+                ("SetConsoleMode", handle, 0x0003 | self.ENABLE_VIRTUAL_TERMINAL_PROCESSING),
+            ],
+        )
+
+    def test_a_windows_console_already_taking_escape_codes_is_left_as_it_is(self) -> None:
+        from rolecrawl import ui
+
+        kernel32 = self.Kernel32(mode=0x0003 | self.ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+        with self.windows(kernel32):
+            self.assertEqual(ui.paint("x", ui.RED, stream=self.Console()), "\033[31mx\033[0m")
+        self.assertNotIn("SetConsoleMode", [c[0] for c in kernel32.calls])
+
+    def test_a_windows_console_that_refuses_escape_codes_gets_plain_text(self) -> None:
+        from rolecrawl import ui
+
+        for kernel32 in (self.Kernel32(get_fails=True), self.Kernel32(set_fails=True)):
+            with self.subTest(calls=kernel32.get_fails), self.windows(kernel32):
+                ui._CONSOLES.clear()
+                self.assertEqual(ui.paint("x", ui.BOLD, ui.RED, stream=self.Console()), "x")
+                self.assertEqual(ui.paint("? ", ui.CYAN, prompt=True, stream=self.Console()), "? ")
+
+    def test_a_console_call_that_raises_gets_plain_text_and_never_stops_the_command(self) -> None:
+        import ctypes
+        import sys
+
+        from rolecrawl import ui
+
+        broken = mock.Mock(**{"GetStdHandle.side_effect": OSError("no console")})
+        with self.windows(broken):
+            self.assertEqual(ui.paint("x", ui.RED, stream=self.Console()), "x")
+        ui._CONSOLES.clear()
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(ctypes, "windll", None, create=True):
+            self.assertEqual(ui.paint("x", ui.RED, stream=self.Console()), "x")
+
+    def test_prompt_markers_are_added_only_when_readline_is_loaded(self) -> None:
+        from rolecrawl import ui
+
+        marked = "\001\033[1m\002Go on?\001\033[0m\002"
+        with mock.patch("sys.stdout", self.Console()):
+            with mock.patch.object(ui, "readline", mock.Mock(backend="readline")):  # GNU readline, as on Linux
+                self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
+            libedit = mock.Mock(backend="editline")  # macOS's Python: section 13 of note 0012 leaves it unproven
+            with mock.patch.object(ui, "readline", libedit):
+                self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
+            with mock.patch.object(ui, "readline", None):  # Windows has no readline
+                self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), "\033[1mGo on?\033[0m")
+
+    def test_a_name_a_legacy_code_page_cannot_show_prints_as_a_question_mark(self) -> None:
+        import sys
+
+        from rolecrawl import cli
+
+        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="backslashreplace")  # as Python opens stderr
+
+        def command(*_: object) -> None:
+            print("Zoë → Łódź")
+            sys.exit("No role matches Łódź")
+
+        with (
+            mock.patch.object(sys, "stdout", out),
+            mock.patch.object(sys, "stderr", err),
+            mock.patch.object(cli, "run", side_effect=command),
+            self.assertRaises(SystemExit),
+        ):
+            cli.main(["run"])
+        for stream in (out, err):
+            stream.flush()
+        self.assertEqual(out.buffer.getvalue().decode("cp1252"), "Zoë ? ?ód?\n")
+        self.assertEqual(err.buffer.getvalue().decode("cp1252"), "x No role matches ?ód?\n")
+
+    def test_force_color_on_a_windows_console_turns_escape_codes_on_too(self) -> None:
+        from rolecrawl import ui
+
+        kernel32 = self.Kernel32(mode=0x0003)
+        with self.windows(kernel32), mock.patch.dict(os.environ, {"FORCE_COLOR": "1"}):
+            self.assertEqual(ui.paint("x", ui.RED, stream=self.Console()), "\033[31mx\033[0m")
+        self.assertIn(("SetConsoleMode", 100 + self.STDOUT, 0x0007), kernel32.calls)
+
+    def test_stderr_on_a_windows_console_is_switched_through_its_own_handle(self) -> None:
+        from rolecrawl import ui
+
+        class Stderr(OnEverySystem.Console):
+            def fileno(self) -> int:
+                return 2
+
+        kernel32 = self.Kernel32()
+        with self.windows(kernel32):
+            ui.paint("x", ui.RED, stream=Stderr())
+        self.assertEqual(kernel32.calls[0], ("GetStdHandle", -12))
+
+    def test_a_utf_8_stream_is_left_as_it_was(self) -> None:
+        from rolecrawl import cli
+
+        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+        with mock.patch("sys.stdout", out), mock.patch.object(cli, "run"):
+            cli.main(["run"])
+        self.assertEqual(out.errors, "strict")

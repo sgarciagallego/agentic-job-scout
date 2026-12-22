@@ -22,6 +22,7 @@ Each part of the project follows an established standard. This page lists them, 
 | Where files live | The [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/): settings in `$XDG_CONFIG_HOME`, data in `$XDG_DATA_HOME`, state and logs in `$XDG_STATE_HOME`, cache in `$XDG_CACHE_HOME` | `common.py` and `files.py`; tests check each kind of file goes to its own folder |
 | Settings people edit | [TOML 1.0](https://toml.io/en/v1.0.0), with a comment on every setting and a [JSON Schema](https://json-schema.org/) for editors ([Taplo](https://taplo.tamasfe.dev/) and Even Better TOML read the `#:schema` line) | `scripts/build_reference.py` writes both from `SETTINGS`; a test compares them |
 | Files the program writes | JSON | `common.save_state` |
+| Text encoding | UTF-8 and LF line endings for every text file read or written, on every system. [PEP 686](https://peps.python.org/pep-0686/) makes UTF-8 the default from Python 3.15 ([decision 0012](decisions/0012-linux-macos-and-windows.md)) | `files.write_text` for every write in `src/rolecrawl/`; Ruff's `PLW1514`; `Encoding` in `tests/test_files.py` checks every call in `src/rolecrawl/`, `scripts/` and `tests/` names UTF-8 |
 | Your own copies | A file in `~/.config/rolecrawl/` wins over the shipped one, as Git and systemd overrides do | `files.find()` |
 
 ## Terminal output

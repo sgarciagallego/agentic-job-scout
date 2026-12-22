@@ -105,7 +105,7 @@ FIRST_PERSON = re.compile(r"\bI\b|\b(?i:me|my|mine|myself)\b")
 
 def text_of(path: Path) -> list[str]:
     """Visible text of an HTML file, one sentence or list item per entry."""
-    h = path.read_text()
+    h = path.read_text(encoding="utf-8")
     h = re.sub(r"(?is)<(style|script|head)\b.*?</\1>", " ", h)
     h = re.sub(r'(?is)<span class="todo">.*?</span>', " ", h)
     h = re.sub(r"(?i)</(p|li|h\d|dd|dt|div|tr)>|<br[^>]*>", "\n", h)
@@ -129,7 +129,7 @@ def sources(folder: Path) -> tuple[str, str]:
     master += "\n" + "\n".join([*own, _cfg.get("right_to_work", "")])
     # The advert is the role's Ad note in the vault; older application folders kept their own copy.
     candidates = [_cfg["roles_dir"] / folder.name / f"{roles.AD}.md", folder / "Job advert.md"]
-    advert = next((p.read_text() for p in candidates if p.exists()), "")
+    advert = next((p.read_text(encoding="utf-8") for p in candidates if p.exists()), "")
     return supported + "\n" + master, advert
 
 

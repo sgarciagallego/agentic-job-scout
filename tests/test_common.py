@@ -29,7 +29,7 @@ class CompanyLists(unittest.TestCase):
     def test_new_boards_go_to_your_list_and_the_shipped_list_is_untouched(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
-            shipped.write_text(json.dumps([{"ats": "ashby", "slug": "Acme"}]))
+            shipped.write_text(json.dumps([{"ats": "ashby", "slug": "Acme"}]), encoding="utf-8")
             with (
                 mock.patch.object(common, "COMPANIES", shipped),
                 mock.patch.object(common, "MY_COMPANIES", mine),
@@ -38,8 +38,8 @@ class CompanyLists(unittest.TestCase):
                 added = common.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
                 self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])
                 self.assertEqual([c["slug"] for c in common.load_companies()], ["Acme", "beta"])
-            self.assertEqual(json.loads(shipped.read_text()), [{"ats": "ashby", "slug": "Acme"}])
-            self.assertEqual(json.loads(mine.read_text()), [{"ats": "lever", "slug": "beta"}])
+            self.assertEqual(json.loads(shipped.read_text(encoding="utf-8")), [{"ats": "ashby", "slug": "Acme"}])
+            self.assertEqual(json.loads(mine.read_text(encoding="utf-8")), [{"ats": "lever", "slug": "beta"}])
 
 
 BAD_SLUGS = {
@@ -58,7 +58,7 @@ class BoardSlugs(unittest.TestCase):
     """A board's slug becomes part of its address, so only a slug its ATS could have is used."""
 
     def test_every_shipped_board_has_a_slug_its_ats_can_have(self) -> None:
-        shipped = json.loads(common.COMPANIES.read_text())
+        shipped = json.loads(common.COMPANIES.read_text(encoding="utf-8"))
         self.assertGreater(len(shipped), 1000)
         self.assertEqual([e for e in shipped if not common.slug_ok(e)], [])
 
@@ -91,7 +91,7 @@ class BoardSlugs(unittest.TestCase):
     def test_a_board_with_a_bad_slug_is_never_added_to_your_list(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
-            shipped.write_text("[]")
+            shipped.write_text("[]", encoding="utf-8")
             with (
                 mock.patch.object(common, "COMPANIES", shipped),
                 mock.patch.object(common, "MY_COMPANIES", mine),
@@ -101,12 +101,12 @@ class BoardSlugs(unittest.TestCase):
                     [{"ats": "recruitee", "slug": "x.example/?"}, {"ats": "lever", "slug": "beta"}]
                 )
             self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])
-            self.assertEqual(json.loads(mine.read_text()), [{"ats": "lever", "slug": "beta"}])
+            self.assertEqual(json.loads(mine.read_text(encoding="utf-8")), [{"ats": "lever", "slug": "beta"}])
 
 
 class SavedFiles(unittest.TestCase):
     def test_every_file_with_a_folder_of_its_own_is_listed_in_reference(self) -> None:
-        reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text()
+        reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text(encoding="utf-8")
         for name in common.SAVED_IN:
             with self.subTest(name):
                 self.assertIn(f"| `{name}` |", reference)
@@ -209,7 +209,14 @@ class StateLock(unittest.TestCase):
 
     def other_process(self, code: str, *args: str) -> subprocess.Popen[str]:
         """Start a second process and wait until it holds the lock. It is killed when the test ends."""
-        child = subprocess.Popen([sys.executable, "-c", code, *args], env=self.env, stdout=subprocess.PIPE, text=True)
+        child = subprocess.Popen(
+            [sys.executable, "-c", code, *args],
+            env=self.env,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         assert child.stdout is not None
         self.addCleanup(child.stdout.close)
         self.addCleanup(child.wait)
@@ -261,7 +268,12 @@ class StateLock(unittest.TestCase):
     def test_a_second_process_gets_the_lock_once_this_one_lets_go(self) -> None:
         with common.locked():
             child = subprocess.Popen(
-                [sys.executable, "-c", WAITS_FOR_IT], env=self.env, stdout=subprocess.PIPE, text=True
+                [sys.executable, "-c", WAITS_FOR_IT],
+                env=self.env,
+                stdout=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
             )
             assert child.stdout is not None
             self.addCleanup(child.stdout.close)
@@ -439,7 +451,7 @@ class SharedStateFiles(unittest.TestCase):
     def test_save_state_never_writes_a_shared_file_directly(self) -> None:
         checked = 0
         for path in sorted((SRC / "rolecrawl").glob("*.py")):
-            for function, call in save_state_calls(ast.parse(path.read_text())):
+            for function, call in save_state_calls(ast.parse(path.read_text(encoding="utf-8"))):
                 if path.name == "common.py" and function == "update_state":
                     continue
                 checked += 1
@@ -457,7 +469,7 @@ class SharedStateFiles(unittest.TestCase):
         self.assertEqual((function, call.args[0].value), ("remember", "seen.json"))  # type: ignore[attr-defined]
 
     def test_the_lock_file_is_listed_in_reference_with_a_local_disk(self) -> None:
-        reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text()
+        reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text(encoding="utf-8")
         self.assertIn(f"| `{common.LOCK_FILE}` |", reference)
         self.assertIn("local disk", reference)
 

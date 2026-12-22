@@ -4,6 +4,31 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [4.4.0](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.6...v4.4.0) (2026-12-22)
+
+
+### Added
+
+* **add:** add an advert you found yourself with rolecrawl add &lt;url&gt; ([#87](https://github.com/sgarciagallego/rolecrawl/issues/87)) ([8667d13](https://github.com/sgarciagallego/rolecrawl/commit/8667d13bab6d282a6727dcff6789f5fdf2201dfd))
+* **check:** check only an application's claims with rolecrawl check --claims ([#93](https://github.com/sgarciagallego/rolecrawl/issues/93)) ([1094641](https://github.com/sgarciagallego/rolecrawl/commit/1094641e0506118196fa0140b7261303beed3b62))
+* **collect:** read one advert from its address ([#85](https://github.com/sgarciagallego/rolecrawl/issues/85)) ([0cb7906](https://github.com/sgarciagallego/rolecrawl/commit/0cb790655d56e040ad0d4470fd7129ddd9308d5a))
+* **llm:** stop calls to Claude for the day at max_calls_per_day, on both backends ([#107](https://github.com/sgarciagallego/rolecrawl/issues/107)) ([ff7d505](https://github.com/sgarciagallego/rolecrawl/commit/ff7d50555c42b8f724f6f1291c391922ea479b7d))
+* **watch:** add an advert from the board, with the plus on a new To add column ([#89](https://github.com/sgarciagallego/rolecrawl/issues/89)) ([afe58f3](https://github.com/sgarciagallego/rolecrawl/commit/afe58f3bb1c6a3346c1658e16921a7d2ac1fd948))
+
+
+### Fixed
+
+* **collect:** skip a job board whose name could point its address at another site ([#97](https://github.com/sgarciagallego/rolecrawl/issues/97)) ([2efc767](https://github.com/sgarciagallego/rolecrawl/commit/2efc767cd30e2754622c6e49b78f2b0e263a6d22))
+* **common:** fetch only public addresses, over http or https ([#83](https://github.com/sgarciagallego/rolecrawl/issues/83)) ([57c4277](https://github.com/sgarciagallego/rolecrawl/commit/57c42779ad9950c60154de5b0f0858b095def6fd))
+* **common:** one lock for the files a run and the watcher both save ([#80](https://github.com/sgarciagallego/rolecrawl/issues/80)) ([2fbadc5](https://github.com/sgarciagallego/rolecrawl/commit/2fbadc5379db215156c0b748fe914c55b01ee724))
+* **draft:** keep company research in a block of its own when drafting a letter ([#101](https://github.com/sgarciagallego/rolecrawl/issues/101)) ([3e4fb05](https://github.com/sgarciagallego/rolecrawl/commit/3e4fb05d597a97e0127eba0bf75e999a8a9c24ec))
+* **draft:** make every file name built from outside text safe on every system ([#118](https://github.com/sgarciagallego/rolecrawl/issues/118)) ([0827018](https://github.com/sgarciagallego/rolecrawl/commit/0827018bb76be4948ed07dc0386441ac60a8df56))
+* **render:** print PDFs on a system without os.geteuid ([#115](https://github.com/sgarciagallego/rolecrawl/issues/115)) ([f344765](https://github.com/sgarciagallego/rolecrawl/commit/f3447650f9e93e950e461233649d14e6327df91b))
+* **research:** keep your evidence out of the research that reads the web ([#109](https://github.com/sgarciagallego/rolecrawl/issues/109)) ([56d8516](https://github.com/sgarciagallego/rolecrawl/commit/56d85166469c1e12fbb995ddd064aa9d6e7c8cf3))
+* **roles:** show images, HTML and plugin code from an advert or Claude as text in notes ([#99](https://github.com/sgarciagallego/rolecrawl/issues/99)) ([23ea863](https://github.com/sgarciagallego/rolecrawl/commit/23ea8631f0cc6b04c18d3d240a18c36df0907552))
+* **roles:** wait for a file another program holds before moving a role ([#120](https://github.com/sgarciagallego/rolecrawl/issues/120)) ([9f945aa](https://github.com/sgarciagallego/rolecrawl/commit/9f945aa52afcf28f12d4815d2476eabe508dc633))
+* **verify_claims:** stop a draft claiming the advert's numbers as yours ([#105](https://github.com/sgarciagallego/rolecrawl/issues/105)) ([4664874](https://github.com/sgarciagallego/rolecrawl/commit/466487437c308c3482ca17c374f39296fcba06e9))
+
 ## [4.3.6](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.5...v4.3.6) (2026-12-21)
 
 

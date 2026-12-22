@@ -110,7 +110,7 @@ def read_evidence(path: Path) -> str:
         raise SystemExit(
             f"evidence_file in config.toml names {path}, and there's no file there. {files.program()} init creates one to fill in."
         )
-    return path.read_text()
+    return path.read_text(encoding="utf-8")
 
 
 class TerminalFormatter(logging.Formatter):
@@ -580,7 +580,7 @@ def saved(name: str) -> Path:
 def load_state(name: str, default: Any) -> Any:
     """Read a saved file, or return `default` if it doesn't exist yet."""
     p = saved(name)
-    return json.loads(p.read_text()) if p.exists() else default
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
 
 
 def save_state(name: str, value: Any) -> None:
@@ -591,7 +591,7 @@ def save_state(name: str, value: Any) -> None:
     p = saved(name)
     files.make_dir(p.parent)
     tmp = p.with_name(f".{name}.tmp")
-    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
+    files.write_text(tmp, json.dumps(value, ensure_ascii=False, indent=1))
     files.replace(tmp, p)  # waits a moment if another program has the file open, as Windows refuses then
 
 
@@ -746,7 +746,7 @@ def load_companies() -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     have: set[tuple[str, str]] = set()
     for path in (COMPANIES, MY_COMPANIES):
-        for e in json.loads(path.read_text()) if path.exists() else []:
+        for e in json.loads(path.read_text(encoding="utf-8")) if path.exists() else []:
             if board_key(e) not in have:
                 have.add(board_key(e))
                 out.append(e)
@@ -761,7 +761,7 @@ def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     new: list[dict[str, Any]] = []
 
     def add(mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        shipped = json.loads(COMPANIES.read_text()) if COMPANIES.exists() else []
+        shipped = json.loads(COMPANIES.read_text(encoding="utf-8")) if COMPANIES.exists() else []
         have = {board_key(e) for e in shipped + mine}
         for e in filter(slug_ok, entries):
             if board_key(e) not in have:

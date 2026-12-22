@@ -136,7 +136,9 @@ def cron_line(cfg: Config, python: str) -> list[str]:
 def systemctl(*args: str, quiet: bool = False) -> bool:
     """Whether systemctl --user did it. Its own messages ("Created symlink ...") stay out of the
     output; a failure is shown as a warning unless `quiet`, for a step that may fail harmlessly."""
-    r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, check=False)
+    r = subprocess.run(
+        ["systemctl", "--user", *args], capture_output=True, text=True, check=False, encoding="utf-8", errors="replace"
+    )
     if r.returncode and not quiet:
         ui.warn(f"systemctl {' '.join(args)} failed", r.stderr.strip()[-200:])
     return r.returncode == 0
@@ -209,7 +211,7 @@ def generated(name: str, logs: Path = LOGS) -> set[str]:
     """What this script writes for a unit with any Python it might pick, so its own files aren't taken for edits."""
     pythons = {sys.executable, "/usr/bin/python3", str(ROOT / ".venv" / "bin" / "python")}
     shipped = UNITS / name
-    templates = {*([shipped.read_text()] if shipped.exists() else []), *PREVIOUS.get(name, ())}
+    templates = {*([shipped.read_text(encoding="utf-8")] if shipped.exists() else []), *PREVIOUS.get(name, ())}
     # This clone, and where it was before the rename: a unit written there is still one of ours.
     clones = {(ROOT, files.SHIPPED.parent), (OLD_CLONE, OLD_CLONE / "src")}
     return {render_unit(t, repo, p, logs, code) for t in templates for p in pythons for repo, code in clones}
@@ -239,7 +241,7 @@ def retire() -> None:
     for name in old:
         path = USER_UNITS / name
         edited = path.is_file() and not path.is_symlink() and name in PREVIOUS
-        if edited and path.read_text() not in generated(name, OLD_LOGS) | generated(name):
+        if edited and path.read_text(encoding="utf-8") not in generated(name, OLD_LOGS) | generated(name):
             kept = path.with_name(f"{name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
             shutil.copy(path, kept)
             ui.warn(f"Kept your edited {name} as {kept.name}", "copy any lines you added into its new unit")
@@ -257,20 +259,20 @@ def install(cfg: Config, python: str) -> None:
     retire()
     for name in SERVICES:
         target = USER_UNITS / name
-        new = render_unit((UNITS / name).read_text(), ROOT, python)
+        new = render_unit((UNITS / name).read_text(encoding="utf-8"), ROOT, python)
         if target.is_symlink():
             target.unlink(missing_ok=True)  # older installs linked into the repo; a real file can't change under it
-        elif target.exists() and target.read_text() not in generated(name):
+        elif target.exists() and target.read_text(encoding="utf-8") not in generated(name):
             # Edited by hand: keep it under a dated name, so a later run can't overwrite the backup.
             kept = target.with_name(f"{target.name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
             shutil.copy(target, kept)
             ui.warn(f"Kept your edited copy as {kept.name}", "copy back any lines you added")
-        target.write_text(new)
+        files.write_text(target, new)
         ui.ok(f"Wrote {ui.short(target)}")
     timer = USER_UNITS / TIMER
     if timer.is_symlink():
         timer.unlink(missing_ok=True)
-    timer.write_text(timer_text(cfg))
+    files.write_text(timer, timer_text(cfg))
     ui.ok(f"Wrote {ui.short(timer)}")
     systemctl("daemon-reload")
     systemctl("enable", "--now", TIMER)
@@ -360,6 +362,8 @@ def next_run() -> str:
         capture_output=True,
         text=True,
         check=False,
+        encoding="utf-8",
+        errors="replace",
     )
     raw = r.stdout.strip()  # such as "Sun 2026-12-20 07:03:34 GMT"
     try:

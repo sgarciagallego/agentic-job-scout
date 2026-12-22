@@ -46,7 +46,7 @@ class Registry(unittest.TestCase):
             if args[1] == "sparse-checkout":
                 folder = Path(cwd) / "employers/boards/mixed"
                 folder.mkdir(parents=True)
-                (folder / "rows.ndjson").write_text("\n".join(json.dumps(r) for r in rows))
+                (folder / "rows.ndjson").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
 
         with mock.patch("subprocess.run", side_effect=git):
             found = discover.registry()

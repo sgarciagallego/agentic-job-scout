@@ -65,9 +65,9 @@ def reference_text() -> str:
 
 
 def main() -> None:
-    (PACKAGE / "config.example.toml").write_text(example_text())
-    (PACKAGE / "config.schema.json").write_text(schema_text())
-    REFERENCE.write_text(reference_text(), encoding="utf-8")
+    (PACKAGE / "config.example.toml").write_text(example_text(), encoding="utf-8", newline="\n")
+    (PACKAGE / "config.schema.json").write_text(schema_text(), encoding="utf-8", newline="\n")
+    REFERENCE.write_text(reference_text(), encoding="utf-8", newline="\n")
     print("Rebuilt config.example.toml, config.schema.json and the Names section of docs/reference.md")
 
 

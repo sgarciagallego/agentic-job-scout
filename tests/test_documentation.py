@@ -725,8 +725,14 @@ class AgentInstructions(unittest.TestCase):
             # A test first, as Class.test_name: it has the shape of module.attr too, and no module of that name.
             if m := re.fullmatch(r"([A-Z]\w+)\.(test_\w+)", span):
                 with self.subTest(test=span):
-                    found = [p for p in (ROOT / "tests").glob("test_*.py") if f"class {m.group(1)}(" in p.read_text()]
-                    self.assertTrue(found and f"def {m.group(2)}(" in found[0].read_text(), "no such test")
+                    found = [
+                        p
+                        for p in (ROOT / "tests").glob("test_*.py")
+                        if f"class {m.group(1)}(" in p.read_text(encoding="utf-8")
+                    ]
+                    self.assertTrue(
+                        found and f"def {m.group(2)}(" in found[0].read_text(encoding="utf-8"), "no such test"
+                    )
             elif (m := re.fullmatch(r"(\w+)\.(\w+)(\(.*\))?", span)) and m.group(2) not in ("py", "md", "toml", "json"):
                 module, attr = m.group(1), m.group(2)
                 with self.subTest(name=span):

@@ -437,11 +437,20 @@ def golden_problems(change: Change) -> list[str]:
 
 
 def git(*args: str, cwd: str | None = None) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True, cwd=cwd).stdout
+    return subprocess.run(
+        ["git", *args], capture_output=True, text=True, check=True, cwd=cwd, encoding="utf-8", errors="replace"
+    ).stdout
 
 
 def show(rev: str, path: str) -> str | None:
-    found = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True, check=False)
+    found = subprocess.run(
+        ["git", "show", f"{rev}:{path}"],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
+    )
     return found.stdout if found.returncode == 0 else None
 
 

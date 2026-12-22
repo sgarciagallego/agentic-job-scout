@@ -11,6 +11,8 @@ In a clone, run these from the clone's folder as `./rolecrawl <command>`. Instal
 
 In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention. `FORCE_COLOR=1` keeps colour on when output goes somewhere other than a terminal.
 
+A Windows console that refuses colour gets plain text. Output in an encoding other than UTF-8, such as a Windows code page, shows `?` for a character it cannot hold. Set `PYTHONIOENCODING=utf-8` to keep every character.
+
 | Command | What it does |
 |---|---|
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
@@ -237,6 +239,8 @@ If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HO
 
 On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends.
 
+rolecrawl reads and writes every text file as UTF-8, with LF line endings, on every system. That covers your settings, your own copies, the notes in your vault and its own files. So save a file you edit, such as `config.toml`, as UTF-8. A file saved with CRLF line endings is read the same. Role notes and `Status.md` are rewritten only when their text changes, so CRLF there is left as it is.
+
 ## Files
 
 Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the day, such as `2026-12-21`, and `<time>` the time, such as `073015`.
@@ -388,6 +392,7 @@ rolecrawl/                 a clone of the repository
 | `http_proxy`, `https_proxy` | Ignored, in either case, when rolecrawl reads job boards, feeds, careers pages and pay: those reads connect directly. `notify_url`, `heartbeat_url`, the registry download and Claude still use them |
 | `NO_COLOR`, `FORCE_COLOR` | Turn colour off, or keep it on when output goes somewhere other than a terminal ([Commands](#commands)) |
 | `TERM` | `dumb` turns colour off |
+| `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |
 
 The `env` file in `~/.config/rolecrawl/` is read only by the systemd services `./rolecrawl schedule` installs. A command you type at a terminal sees only what your shell exports. To use the same file there, load it first:

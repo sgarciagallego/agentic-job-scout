@@ -76,16 +76,26 @@ class ClaudeBackends(unittest.TestCase):
             # git init would then reinitialise that one (in a worktree, setting core.bare = true in its config).
             clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
             subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean)
-            (repo / "dirty.txt").write_text("x")
+            (repo / "dirty.txt").write_text("x", encoding="utf-8")
             fake = bin_dir / "pre-commit"
-            fake.write_text(f"#!/bin/sh\ntouch {Path(tmp, 'ran')}\n")
+            fake.write_text(f"#!/bin/sh\ntouch {Path(tmp, 'ran')}\n", encoding="utf-8")
             fake.chmod(0o755)
             env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "CLAUDE_PROJECT_DIR": str(repo)}
             hook = ["bash", str(files.ROOT / ".claude/hooks/check-before-stop.sh")]
             for marked in (True, False):
                 Path(tmp, "ran").unlink(missing_ok=True)
                 run_env = env | {"ROLECRAWL_HEADLESS": "1"} if marked else env
-                subprocess.run(hook, input="{}", capture_output=True, text=True, env=run_env, timeout=10, check=False)
+                subprocess.run(
+                    hook,
+                    input="{}",
+                    capture_output=True,
+                    text=True,
+                    env=run_env,
+                    timeout=10,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
+                )
                 with self.subTest(marked=marked):
                     self.assertEqual(Path(tmp, "ran").exists(), not marked)
 
@@ -170,7 +180,7 @@ class Budget(unittest.TestCase):
                 llm.create(model="claude-sonnet-5-5")
         self.assertEqual(client.beta.messages.create.call_count, 2)
         self.assertIn("monthly_budget ($3.00)", str(stop.exception))
-        usage = json.loads((Path(tmp.name) / "usage.json").read_text())
+        usage = json.loads((Path(tmp.name) / "usage.json").read_text(encoding="utf-8"))
         self.assertEqual(usage[llm.month()]["calls"], 2)
 
     def test_claude_is_called_without_the_state_lock_and_its_cost_is_recorded(self) -> None:
@@ -196,7 +206,9 @@ class Budget(unittest.TestCase):
         ):
             llm.create(model="claude-sonnet-5-5")
         self.assertEqual(held, [False])
-        self.assertEqual(json.loads((Path(tmp.name) / "usage.json").read_text())[llm.month()]["calls"], 1)
+        self.assertEqual(
+            json.loads((Path(tmp.name) / "usage.json").read_text(encoding="utf-8"))[llm.month()]["calls"], 1
+        )
 
     def test_a_busy_lock_keeps_a_paid_answer_and_logs_the_cost_left_out(self) -> None:
         from types import SimpleNamespace
@@ -384,7 +396,9 @@ class WritingWithNoTools(unittest.TestCase):
             with self.subTest(key):
                 self.assertNotIn(key, sent)
         self.assertEqual(sent["messages"], [{"role": "user", "content": "evidence and findings"}])
-        self.assertEqual(json.loads((Path(tmp.name) / "usage.json").read_text())[llm.month()]["calls"], 1)
+        self.assertEqual(
+            json.loads((Path(tmp.name) / "usage.json").read_text(encoding="utf-8"))[llm.month()]["calls"], 1
+        )
 
     def test_api_writing_that_runs_out_of_tokens_is_an_error(self) -> None:
         from types import SimpleNamespace
@@ -596,11 +610,11 @@ class DailyCallLimit(unittest.TestCase):
 
     def usage(self) -> dict[str, Any]:
         path = self.state / "usage.json"
-        found: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {}
+        found: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         return found
 
     def save(self, log: dict[str, Any]) -> None:
-        (self.state / "usage.json").write_text(json.dumps(log))
+        (self.state / "usage.json").write_text(json.dumps(log), encoding="utf-8")
 
     def counted(self) -> int:
         from rolecrawl import llm
@@ -710,7 +724,7 @@ class DailyCallLimit(unittest.TestCase):
         problems = [
             problem
             for path in sorted((files.ROOT / "src/rolecrawl").rglob("*.py"))
-            for problem in paths_to_claude(path.read_text(), path.name)
+            for problem in paths_to_claude(path.read_text(encoding="utf-8"), path.name)
         ]
         self.assertEqual(problems, [])
 
@@ -731,7 +745,7 @@ class DailyCallLimit(unittest.TestCase):
         for name, source in samples.items():
             with self.subTest(name):
                 self.assertNotEqual(paths_to_claude(source, "other.py"), [])
-        llm_source = (files.ROOT / "src/rolecrawl/llm.py").read_text()
+        llm_source = (files.ROOT / "src/rolecrawl/llm.py").read_text(encoding="utf-8")
         for name, before, after in (
             (
                 "a second run in _claude_code outside the count",
@@ -928,7 +942,7 @@ class DailyCallLimit(unittest.TestCase):
     def test_a_usage_file_that_cannot_be_read_stops_calls_and_names_it(self) -> None:
         from rolecrawl import llm
 
-        (self.state / "usage.json").write_text("{not json")
+        (self.state / "usage.json").write_text("{not json", encoding="utf-8")
         run = self.claude_code()
         with self.assertRaises(llm.UnavailableError) as stop:
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")

@@ -27,7 +27,7 @@ class MovedCards(unittest.TestCase):
     def role(self, name: str, status: str, settled: bool = True) -> Path:
         index = self.roles / name / "Index.md"
         index.parent.mkdir(parents=True)
-        index.write_text(f'---\ncompany: "{name}"\nstatus: {status}\n---\n')
+        index.write_text(f'---\ncompany: "{name}"\nstatus: {status}\n---\n', encoding="utf-8")
         if settled:
             long_ago = time.time() - 60
             os.utime(index, (long_ago, long_ago))
@@ -47,7 +47,7 @@ class MovedCards(unittest.TestCase):
             w.pool.shutdown(wait=True)
         self.assertEqual(sorted(c.args[1].name for c in generate.call_args_list), ["Acme", "Bolt"])
         for index in (a, b):
-            self.assertIn('status: "Drafting"', index.read_text())
+            self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
 
     def test_not_applying_moves_the_role_to_the_archive(self) -> None:
         self.role("Acme", '"Not applying"')
@@ -89,7 +89,7 @@ class MovedCards(unittest.TestCase):
         with mock.patch.object(draft, "generate") as generate:
             self.watcher().look()
         generate.assert_not_called()
-        self.assertIn("status: Generate", index.read_text())
+        self.assertIn("status: Generate", index.read_text(encoding="utf-8"))
 
     def test_a_failed_draft_is_reported_without_quoting_your_letter(self) -> None:
         self.role("Acme", "Generate")
@@ -200,7 +200,7 @@ class MovedCards(unittest.TestCase):
         w.look()
         back = roles.restore(self.cfg, "acme")
         self.assertEqual(back, self.roles / "Acme")
-        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text())
+        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text(encoding="utf-8"))
         long_ago = time.time() - 60
         os.utime(back / "Index.md", (long_ago, long_ago))
         w.look()
@@ -209,7 +209,7 @@ class MovedCards(unittest.TestCase):
     def test_a_role_left_in_drafting_by_a_stopped_watcher_is_queued_again(self) -> None:
         index = self.role("Acme", "Drafting")
         self.watcher().recover()
-        self.assertIn('status: "Generate"', index.read_text())
+        self.assertIn('status: "Generate"', index.read_text(encoding="utf-8"))
 
     def test_a_run_is_due_once_for_each_slot_and_caught_up_the_same_day(self) -> None:
         w = self.watcher()
@@ -229,7 +229,7 @@ class EditedDrafts(MovedCards):
     def test_an_edited_draft_is_rechecked_once_even_if_printing_it_fails(self) -> None:
         index = self.role("Acme", '"Ready to apply"')
         page = index.parent / "Alex Example - Acme.html"
-        page.write_text("<p>edited</p>")
+        page.write_text("<p>edited</p>", encoding="utf-8")
         long_ago = time.time() - 60
         os.utime(page, (long_ago, long_ago))
         self.cfg["apps_dir"] = None
@@ -243,7 +243,7 @@ class EditedDrafts(MovedCards):
     def test_an_edited_draft_that_fails_is_logged_without_quoting_it(self) -> None:
         index = self.role("Acme", '"Ready to apply"')
         page = index.parent / "Alex Example - Acme.html"
-        page.write_text("<p>edited</p>")
+        page.write_text("<p>edited</p>", encoding="utf-8")
         long_ago = time.time() - 60
         os.utime(page, (long_ago, long_ago))
         self.cfg["apps_dir"] = None
@@ -262,7 +262,7 @@ class Visibility(MovedCards):
         self.cfg["tracker_dir"] = self.roles.parent
 
     def status(self) -> str:
-        return (self.roles.parent / "Status.md").read_text()
+        return (self.roles.parent / "Status.md").read_text(encoding="utf-8")
 
     def test_a_card_just_moved_to_not_applying_can_still_be_dragged_back(self) -> None:
         index = self.role("Acme", '"Not applying"', settled=False)
@@ -377,13 +377,15 @@ class StubBoard(unittest.TestCase):
         body = more.pop("body", "")
         keys = {"status": status, "location": "", "advert": advert, "draft_when_added": "", **more}
         p = self.roles / f"{name}.md"
-        p.write_text("---\n" + "".join(f"{k}: {v}".rstrip() + "\n" for k, v in keys.items()) + "---\n" + body)
+        p.write_text(
+            "---\n" + "".join(f"{k}: {v}".rstrip() + "\n" for k, v in keys.items()) + "---\n" + body, encoding="utf-8"
+        )
         return p
 
     def role(self, name: str = "Acme, Engineer - UK", archived: bool = False) -> Path:
         index = self.tracker / ("Archive" if archived else "Roles") / name / "Index.md"
         index.parent.mkdir(parents=True)
-        index.write_text('---\ncompany: "Acme"\nrole: "Engineer"\nstatus: "Shortlisted"\n---\n')
+        index.write_text('---\ncompany: "Acme"\nrole: "Engineer"\nstatus: "Shortlisted"\n---\n', encoding="utf-8")
         long_ago = time.time() - 60
         os.utime(index, (long_ago, long_ago))
         return index
@@ -430,12 +432,12 @@ class StubCards(StubBoard):
 
     def test_a_new_stub_is_left_alone_until_it_has_been_unchanged_for_thirty_seconds(self) -> None:
         stub = self.stub(advert="")
-        before = stub.read_text()
+        before = stub.read_text(encoding="utf-8")
         w = self.watcher()
         w.look()
         self.t += watch.STUB_SETTLE - 1
         w.look()
-        self.assertEqual(stub.read_text(), before)
+        self.assertEqual(stub.read_text(encoding="utf-8"), before)
         self.set_status.assert_not_called()
 
     def test_a_rename_restarts_the_wait_whatever_the_file_time_says(self) -> None:
@@ -453,14 +455,17 @@ class StubCards(StubBoard):
         w.look()
         self.done(w)
         adding.assert_called_once()
-        self.assertIn('status: "Added"', renamed.read_text())
+        self.assertIn('status: "Added"', renamed.read_text(encoding="utf-8"))
 
     def test_an_edit_restarts_the_wait(self) -> None:
         stub = self.stub(advert="")
         w = self.watcher()
         w.look()
         self.t += 20
-        stub.write_text(stub.read_text().replace("advert:", "advert: https://jobs.example.com/a/1"))
+        stub.write_text(
+            stub.read_text(encoding="utf-8").replace("advert:", "advert: https://jobs.example.com/a/1"),
+            encoding="utf-8",
+        )
         w.look()
         self.t += 20
         adding = self.add_advert(index=self.role())
@@ -487,7 +492,7 @@ class StubCards(StubBoard):
                 ("Added", "Adding", {"added": "[[Job Search/Roles/Acme, Engineer - UK/Index|Acme, Engineer - UK]]"}),
             ],
         )
-        text = stub.read_text()
+        text = stub.read_text(encoding="utf-8")
         self.assertIn('status: "Added"', text)
         self.assertIn('added: "[[Job Search/Roles/Acme, Engineer - UK/Index|Acme, Engineer - UK]]"', text)
         self.assertTrue(text.endswith("---\nSenior engineer\n\nWe build things."))  # your text stays where you typed it
@@ -500,7 +505,10 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         self.done(w)
-        self.assertIn('added: "[[Job Search/Archive/Acme, Engineer - UK/Index|Acme, Engineer - UK]]"', stub.read_text())
+        self.assertIn(
+            'added: "[[Job Search/Archive/Acme, Engineer - UK/Index|Acme, Engineer - UK]]"',
+            stub.read_text(encoding="utf-8"),
+        )
 
     def test_an_untitled_stub_gives_no_company_and_the_body_is_the_pasted_text(self) -> None:
         self.stub("Untitled 2")
@@ -517,7 +525,7 @@ class StubCards(StubBoard):
         self.settled(w)
         self.assertEqual(self.status_calls(stub)[0], ("Adding", "To add", {"why_failed": ""}))
         self.done(w)
-        self.assertIn('why_failed: ""', stub.read_text())
+        self.assertIn('why_failed: ""', stub.read_text(encoding="utf-8"))
 
     def test_stubs_are_added_one_at_a_time(self) -> None:
         index = self.role()
@@ -527,7 +535,7 @@ class StubCards(StubBoard):
             self.settled(w)
             w.look()  # the first is still being added: the second waits
             self.assertEqual(len(w.add_pool.waiting), 1)  # type: ignore[attr-defined]
-            self.assertEqual(sorted(p.read_text().count('"Adding"') for p in (a, b)), [0, 1])
+            self.assertEqual(sorted(p.read_text(encoding="utf-8").count('"Adding"') for p in (a, b)), [0, 1])
             self.done(w)
             w.look()
             self.done(w)
@@ -536,7 +544,7 @@ class StubCards(StubBoard):
     def test_adding_never_holds_up_a_draft(self) -> None:
         self.stub()
         generate = self.role("Bolt, Engineer")
-        generate.write_text(generate.read_text().replace('"Shortlisted"', "Generate"))
+        generate.write_text(generate.read_text(encoding="utf-8").replace('"Shortlisted"', "Generate"), encoding="utf-8")
         os.utime(generate, (time.time() - 60, time.time() - 60))
 
         failed = self.add.Result(self.add.FAILED, problem=self.add.REVIEW_FAILED)
@@ -580,7 +588,7 @@ class StubCards(StubBoard):
 
     def test_a_check_before_work_leaves_the_stub_in_to_add_and_pauses_with_one_alert(self) -> None:
         stub = self.stub()
-        before = stub.read_text()
+        before = stub.read_text(encoding="utf-8")
         adding = self.add_advert()
         stop = SystemExit("Evidence.md still has 3 of the template's placeholders in square brackets.")
         with mock.patch("rolecrawl.run.stop_for_unfilled_evidence", side_effect=stop):
@@ -589,7 +597,7 @@ class StubCards(StubBoard):
             self.t += watch.STUB_SETTLE
             w.look()
         adding.assert_not_called()
-        self.assertEqual(stub.read_text(), before)
+        self.assertEqual(stub.read_text(encoding="utf-8"), before)
         self.send.assert_called_once()
         title, message = self.send.call_args.args[1:]
         self.assertEqual(title, "rolecrawl: adding is waiting")
@@ -598,13 +606,13 @@ class StubCards(StubBoard):
 
     def test_old_layout_notes_stop_adding_and_a_stub_is_never_taken_for_one(self) -> None:
         stub = self.stub(company="", role="")  # your own view gave it company and role keys
-        (self.roles / "Old, Engineer.md").write_text('---\ncompany: "Old"\nrole: "Engineer"\n---\n')
+        (self.roles / "Old, Engineer.md").write_text('---\ncompany: "Old"\nrole: "Engineer"\n---\n', encoding="utf-8")
         adding = self.add_advert()
         w = self.watcher()
         self.settled(w)
         adding.assert_not_called()
         self.assertIn("1 role notes", self.send.call_args.args[2])
-        self.assertIn("status: To add\n", stub.read_text())
+        self.assertIn("status: To add\n", stub.read_text(encoding="utf-8"))
 
     # Adding -> Add failed
 
@@ -616,7 +624,7 @@ class StubCards(StubBoard):
         self.settled(w)
         self.done(w)
         want = problem + watch.PASTE
-        self.assertIn(f'why_failed: "{want}"', stub.read_text())
+        self.assertIn(f'why_failed: "{want}"', stub.read_text(encoding="utf-8"))
         self.assertEqual(self.status_calls(stub)[-1], ("Add failed", "Adding", {"why_failed": want}))
         self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", f"Acme: {want}")
 
@@ -626,7 +634,7 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         self.done(w)
-        head = stub.read_text().split("\n---\n")[0]
+        head = stub.read_text(encoding="utf-8").split("\n---\n")[0]
         self.assertIn(f'why_failed: "{self.add.REVIEW_FAILED}"', head)
         self.assertNotIn("Ignore", head)
 
@@ -637,10 +645,10 @@ class StubCards(StubBoard):
 
     def test_a_property_that_would_break_the_note_is_refused_before_anything_is_written(self) -> None:
         stub = self.stub()
-        before = stub.read_text()
+        before = stub.read_text(encoding="utf-8")
         with self.assertRaises(ValueError):
             draft.set_status(stub, "Add failed", only_from="To add", fields={"why_failed": 'say "hi"'})
-        self.assertEqual(stub.read_text(), before)
+        self.assertEqual(stub.read_text(encoding="utf-8"), before)
 
     def test_an_unexpected_error_fails_the_card_and_logs_the_details(self) -> None:
         stub = self.stub()
@@ -649,7 +657,7 @@ class StubCards(StubBoard):
         with self.assertLogs("watch", "ERROR") as logs:
             self.settled(w)
             self.done(w)
-        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text())
+        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
         self.assertIn("KeyError", "\n".join(logs.output))
         self.send.assert_called_once()
 
@@ -665,7 +673,7 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         self.done(w)
-        self.assertIn('status: "To add"', stub.read_text())
+        self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual(self.status_calls(stub)[-1], ("To add", "Adding", None))
         self.assertGreater(w.paused_until, time.time())
         self.assertEqual(self.send.call_args.args[1], "rolecrawl: drafting and adding are waiting")
@@ -685,11 +693,11 @@ class StubCards(StubBoard):
             w = self.watcher()
             self.settled(w)
             self.done(w)
-            self.assertIn('status: "To add"', stub.read_text())
+            self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
             w.look()  # no pause, and no new wait of 30 seconds for its own write
             self.done(w)
         self.assertEqual(adding.call_count, 2)
-        self.assertIn('status: "Added"', stub.read_text())
+        self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
         self.assertEqual(w.add_paused_until, 0.0)
         self.assertLess(w.paused_until, time.time())
         self.send.assert_not_called()
@@ -697,7 +705,7 @@ class StubCards(StubBoard):
     def test_a_stub_left_in_adding_by_a_stopped_watcher_is_queued_again_on_start(self) -> None:
         stub = self.stub(status="Adding")
         self.watcher().recover()
-        self.assertIn('status: "To add"', stub.read_text())
+        self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual(self.status_calls(stub), [("To add", "Adding", None)])
 
     def test_a_stub_renamed_while_it_was_added_goes_back_to_to_add_once_nothing_is_added(self) -> None:
@@ -713,11 +721,11 @@ class StubCards(StubBoard):
             self.settled(w)
             self.done(w)
         moved = self.roles / "Acme Ltd.md"
-        self.assertIn('status: "Adding"', moved.read_text())
+        self.assertIn('status: "Adding"', moved.read_text(encoding="utf-8"))
         w.look()
         self.t += watch.SETTLE
         w.look()
-        self.assertIn('status: "To add"', moved.read_text())
+        self.assertIn('status: "To add"', moved.read_text(encoding="utf-8"))
 
     # Your moves win
 
@@ -726,15 +734,15 @@ class StubCards(StubBoard):
         index = self.role()
 
         def moved(*_: object) -> Any:
-            stub.write_text(stub.read_text().replace('"Adding"', '"Add failed"'))
+            stub.write_text(stub.read_text(encoding="utf-8").replace('"Adding"', '"Add failed"'), encoding="utf-8")
             return self.add.Result(self.add.ADDED, index)
 
         with mock.patch.object(self.add, "add_advert", side_effect=moved):
             w = self.watcher()
             self.settled(w)
             self.done(w)
-        self.assertIn('status: "Add failed"', stub.read_text())
-        self.assertNotIn("\nadded:", stub.read_text())
+        self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
+        self.assertNotIn("\nadded:", stub.read_text(encoding="utf-8"))
 
     def test_a_failed_card_you_drag_back_to_to_add_is_added_again(self) -> None:
         stub = self.stub(status='"Add failed"', why_failed=f'"{watch.NO_LINK}"')
@@ -742,22 +750,22 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         adding.assert_not_called()  # Add failed is left for you
-        stub.write_text(stub.read_text().replace('"Add failed"', "To add"))
+        stub.write_text(stub.read_text(encoding="utf-8").replace('"Add failed"', "To add"), encoding="utf-8")
         self.settled(w)
         self.done(w)
         adding.assert_called_once()
-        self.assertIn('status: "Added"', stub.read_text())
+        self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
 
     def test_a_stub_you_drag_to_another_column_is_left_alone(self) -> None:
         stub = self.stub(status="Generate")
-        before = stub.read_text()
+        before = stub.read_text(encoding="utf-8")
         adding = self.add_advert()
         with mock.patch.object(draft, "generate") as generate:
             w = self.watcher()
             self.settled(w)
         adding.assert_not_called()
         generate.assert_not_called()
-        self.assertEqual(stub.read_text(), before)
+        self.assertEqual(stub.read_text(encoding="utf-8"), before)
 
     def test_a_check_before_work_inside_the_work_puts_the_stub_back_and_pauses(self) -> None:
         stub = self.stub()
@@ -767,7 +775,7 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         self.done(w)
-        self.assertIn('status: "To add"', stub.read_text())
+        self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertGreater(w.add_paused_until, time.time())
         self.assertEqual(self.send.call_args.args[1], "rolecrawl: adding is waiting")
 
@@ -797,7 +805,7 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         self.done(w)
-        self.assertIn('status: "To add"', stub.read_text())
+        self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual(w.paused_until, midnight)
         self.assertIn("today's limit of 400 calls", self.send.call_args.args[2])
         w.wait_for_claude(str(llm.CallLimitError(400)), for_the_day=True)  # a draft that met it too: no second alert
@@ -862,7 +870,9 @@ class StubCards(StubBoard):
 
         stub = self.stub()
         index = self.role()
-        index.write_text(index.read_text().replace('"Shortlisted"', f'"{watch.GENERATE}"'))
+        index.write_text(
+            index.read_text(encoding="utf-8").replace('"Shortlisted"', f'"{watch.GENERATE}"'), encoding="utf-8"
+        )
         long_ago = time.time() - 60
         os.utime(index, (long_ago, long_ago))
         midnight = time.time() + 10 * 3600
@@ -879,20 +889,20 @@ class StubCards(StubBoard):
         adding.assert_not_called()
         self.send.assert_not_called()
         self.assertEqual(w.drafting, {})
-        self.assertIn(f"status: {watch.TO_ADD}\n", stub.read_text())
+        self.assertIn(f"status: {watch.TO_ADD}\n", stub.read_text(encoding="utf-8"))
 
     def test_a_role_written_whose_link_cannot_be_a_property_fails_the_card_in_fixed_words(self) -> None:
         stub = self.stub()
         index = self.tracker / "Roles" / "Acme\nEngineer" / "Index.md"
         index.parent.mkdir(parents=True)
-        index.write_text("---\nstatus: Shortlisted\n---\n")
+        index.write_text("---\nstatus: Shortlisted\n---\n", encoding="utf-8")
         self.add_advert(index=index)
         w = self.watcher()
         with self.assertLogs("watch", "ERROR"):
             self.settled(w)
             self.done(w)
-        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text())
-        self.assertNotIn("\nadded:", stub.read_text())
+        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
+        self.assertNotIn("\nadded:", stub.read_text(encoding="utf-8"))
 
 
 class BusyLocks(StubBoard):
@@ -915,8 +925,8 @@ class BusyLocks(StubBoard):
         w = self.watcher()
         adding = self.busy_then(w, [StateBusyError("busy")] * 3)
         self.assertEqual(adding.call_count, 3)
-        self.assertIn(f'why_failed: "{watch.BUSY_TOO_LONG}"', stub.read_text())
-        self.assertIn('status: "Add failed"', stub.read_text())
+        self.assertIn(f'why_failed: "{watch.BUSY_TOO_LONG}"', stub.read_text(encoding="utf-8"))
+        self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
         self.send.assert_called_once_with(
             self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.BUSY_TOO_LONG}"
         )
@@ -933,7 +943,7 @@ class BusyLocks(StubBoard):
         self.busy_then(
             w, [StateBusyError("busy"), StateBusyError("busy"), self.add.Result(self.add.ADDED, self.role())]
         )
-        self.assertIn('status: "Added"', stub.read_text())
+        self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
         self.assertEqual(w.busy, {})
         self.send.assert_not_called()
 
@@ -956,8 +966,8 @@ class BusyLocks(StubBoard):
         a, b = self.stub("Acme"), self.stub("Bolt", advert="https://jobs.example.com/b/2")
         w = self.watcher()
         self.busy_then(w, [StateBusyError("busy")] * 5)  # Acme three times, then Bolt twice
-        self.assertIn('status: "Add failed"', a.read_text())
-        self.assertIn('status: "To add"', b.read_text())
+        self.assertIn('status: "Add failed"', a.read_text(encoding="utf-8"))
+        self.assertIn('status: "To add"', b.read_text(encoding="utf-8"))
         self.assertEqual(w.busy, {b: 2})
 
     def test_a_failed_card_dragged_back_to_to_add_starts_from_zero(self) -> None:
@@ -966,11 +976,11 @@ class BusyLocks(StubBoard):
         stub = self.stub()
         w = self.watcher()
         self.busy_then(w, [StateBusyError("busy")] * 3)
-        stub.write_text(stub.read_text().replace('"Add failed"', "To add"))
+        stub.write_text(stub.read_text(encoding="utf-8").replace('"Add failed"', "To add"), encoding="utf-8")
         self.t += watch.STUB_SETTLE
         adding = self.busy_then(w, [StateBusyError("busy")] * 2)
         self.assertEqual(adding.call_count, 2)
-        self.assertIn('status: "To add"', stub.read_text())
+        self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual(list(w.busy.values()), [2])
 
     def test_a_restart_forgets_the_count_and_allows_at_most_three_more_tries(self) -> None:
@@ -982,7 +992,7 @@ class BusyLocks(StubBoard):
         w.recover()
         adding = self.busy_then(w, [StateBusyError("busy")] * 3)
         self.assertEqual(adding.call_count, 3)
-        self.assertIn('status: "Add failed"', stub.read_text())
+        self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
 
     def test_a_stop_inside_the_work_three_times_in_a_row_fails_the_card_once_paused_each_time(self) -> None:
         stub = self.stub()
@@ -997,5 +1007,5 @@ class BusyLocks(StubBoard):
                 w.add_paused_until = 0.0  # the 30 minutes have passed
                 self.settled(w)
         self.assertEqual(adding.call_count, 3)
-        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text())
+        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
         self.assertEqual(w.busy, {})

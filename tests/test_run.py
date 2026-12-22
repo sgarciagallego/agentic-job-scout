@@ -211,7 +211,7 @@ class Pipeline:
                 self.stop = e
             self.trace.events = [e.replace(str(self.tmp), "<tmp>") for e in self.trace.events]
             discards = self.tmp / "listings" / "2026-12-21_discards.jsonl"
-            self.discards = discards.read_text() if discards.exists() else ""
+            self.discards = discards.read_text(encoding="utf-8") if discards.exists() else ""
         return fakes | {name: fake for name, (_, _, fake) in modules.items()}
 
 
@@ -551,7 +551,7 @@ class SharedFilesInARun(unittest.TestCase):
         own_state_folder(self)
         with tempfile.TemporaryDirectory() as tmp:
             day = Path(tmp) / "2026-12-21_reviewed.json"
-            day.write_text(json.dumps([{"url": "https://example.com/earlier"}]))
+            day.write_text(json.dumps([{"url": "https://example.com/earlier"}]), encoding="utf-8")
             other = [{"url": "https://example.com/by-another-process"}]
             with (
                 mock.patch.object(run, "REVIEWS", Path(tmp)),
@@ -559,7 +559,7 @@ class SharedFilesInARun(unittest.TestCase):
                 second_writer_after(json, "loads", lambda: run.save_verdicts(other)),
             ):
                 run.save_verdicts([{"url": "https://example.com/this-run"}])
-            urls = [j["url"] for j in json.loads(day.read_text())]
+            urls = [j["url"] for j in json.loads(day.read_text(encoding="utf-8"))]
         self.assertEqual(
             urls,
             ["https://example.com/earlier", "https://example.com/this-run", "https://example.com/by-another-process"],

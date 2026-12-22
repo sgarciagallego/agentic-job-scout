@@ -71,7 +71,7 @@ def saved_listing(url: str) -> dict[str, Any] | None:
         LISTINGS.glob("*_listings.json"), reverse=True
     ):
         try:
-            listings: list[dict[str, Any]] = json.loads(f.read_text())
+            listings: list[dict[str, Any]] = json.loads(f.read_text(encoding="utf-8"))
             for j in listings:
                 if j.get("url") == url and j.get("text"):
                     return j
@@ -93,7 +93,7 @@ def plan(cfg: Config) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     taken: set[str] = set()  # names already planned, lower case: file systems may ignore case
     for old in roles.flat_notes(cfg):
-        text = old.read_text()
+        text = old.read_text(encoding="utf-8")
         company, title = frontmatter(text, "company") or old.stem.split(",")[0], frontmatter(text, "role")
         name = roles.folder_name(company, title or old.stem, roles.where_label(frontmatter(text, "remote")) or "Remote")
         docs_old = cfg["apps_dir"] / old.stem if cfg["apps_dir"] else None
@@ -134,7 +134,7 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
     for note in vault.rglob("*.md"):
         if ".obsidian" in note.parts or ".trash" in note.parts:
             continue
-        t = note.read_text()
+        t = note.read_text(encoding="utf-8")
         new = pattern.sub(
             lambda m: (
                 f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
@@ -145,7 +145,7 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
         if new != t:
             changed += 1
             if apply:
-                note.write_text(new)
+                files.write_text(note, new)
     return changed
 
 
@@ -203,7 +203,7 @@ def preview(cfg: Config, moves: list[dict[str, Any]]) -> None:
 def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done: dict[str, str]) -> None:
     """Move one note into its folder as Index, Ad and Research, and note it in `done` and the fingerprints."""
     old: Path = m["old"]
-    text = old.read_text()
+    text = old.read_text(encoding="utf-8")
     head, sep, body = text.partition("\n---\n")
     keep, out = sections(body)
     folder = cfg["roles_dir"] / m["name"]
@@ -213,12 +213,12 @@ def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done
     docs = m["docs_old"]
     ad_file = docs / "Job advert.md" if docs else None
     deep_file = docs / "Company research.md" if docs else None
-    (folder / f"{roles.AD}.md").write_text(advert(m, ad_file, url))
+    files.write_text(folder / f"{roles.AD}.md", advert(m, ad_file, url))
     light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
-    (folder / f"{RESEARCH}.md").write_text(research_note(m["name"], light, deep_research(deep_file)))
+    files.write_text(folder / f"{RESEARCH}.md", research_note(m["name"], light, deep_research(deep_file)))
     # A note with no body keeps one blank line after its properties, not two.
     kept = keep.rstrip() + "\n\n" if keep.strip() else "\n"
-    (folder / f"{roles.INDEX}.md").write_text(head + sep + kept + "\n".join(footer(cfg, m["name"])))
+    files.write_text(folder / f"{roles.INDEX}.md", head + sep + kept + "\n".join(footer(cfg, m["name"])))
 
     if docs:
         moved = backup / "Documents" / docs.name
@@ -238,7 +238,7 @@ def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done
 def advert(m: dict[str, Any], ad_file: Path | None, url: str) -> str:
     """Ad.md: from the documents folder's "Job advert.md", or else a saved run, or else a link to the advert."""
     if ad_file and ad_file.exists():
-        return ad_from_file(ad_file.read_text(), m["company"], m["title"], url)
+        return ad_from_file(ad_file.read_text(encoding="utf-8"), m["company"], m["title"], url)
     if job := saved_listing(url):
         return roles.ad_note(job, m["company"])
     return (
@@ -251,7 +251,7 @@ def deep_research(deep_file: Path | None) -> str | None:
     """The documents folder's "Company research.md" as Research.md's "In depth" section, or None."""
     if not (deep_file and deep_file.exists()):
         return None
-    deep_md = re.sub(r"(?m)^# .*\n", "", deep_file.read_text(), count=1).strip()
+    deep_md = re.sub(r"(?m)^# .*\n", "", deep_file.read_text(encoding="utf-8"), count=1).strip()
     return f"{DEEP_START}\n\n## In depth\n\n" + re.sub(r"(?m)^## ", "### ", deep_md)
 
 

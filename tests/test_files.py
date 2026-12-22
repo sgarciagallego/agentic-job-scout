@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -43,7 +45,7 @@ class WhereFilesLive(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}):
             listings = files.make_dir(Path(tmp) / files.APP / "listings")
             self.assertEqual(listings.stat().st_mode & 0o777, 0o700)
-            tag = (Path(tmp) / files.APP / "CACHEDIR.TAG").read_text()
+            tag = (Path(tmp) / files.APP / "CACHEDIR.TAG").read_text(encoding="utf-8")
             self.assertTrue(tag.startswith("Signature: 8a477f597d28d172789f06886806bc55"))
             private = files.make_dir(Path(tmp) / "elsewhere" / "deeper")
             self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
@@ -69,7 +71,7 @@ class WhereFilesLive(unittest.TestCase):
                 (old_state / "fingerprints.json", "old"),
             ]:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text)
+                path.write_text(text, encoding="utf-8")
             with (
                 mock.patch.object(relocate, "OLD_STATE", old_state),
                 mock.patch.object(relocate, "OLD_RUNS", old_runs),
@@ -86,12 +88,14 @@ class WhereFilesLive(unittest.TestCase):
                 moved, clashes = relocate.move()
                 self.assertEqual(len(moved), 7)
                 self.assertEqual(clashes, [(old_state / "fingerprints.json", state / "fingerprints.json")])
-                self.assertEqual((state / "fingerprints.json").read_text(), "new")  # never overwritten
-                self.assertEqual((old_state / "fingerprints.json").read_text(), "old")  # kept to sort out
-                self.assertEqual((data / "companies.json").read_text(), "[2]")
-                self.assertEqual((cache / "registry.json").read_text(), "[3]")
-                self.assertEqual((data / "backups" / "x.bak").read_text(), "b")
-                self.assertEqual((data / "reviews" / "2026-12-18_reviewed.json").read_text(), "[4]")
+                self.assertEqual((state / "fingerprints.json").read_text(encoding="utf-8"), "new")  # never overwritten
+                self.assertEqual(
+                    (old_state / "fingerprints.json").read_text(encoding="utf-8"), "old"
+                )  # kept to sort out
+                self.assertEqual((data / "companies.json").read_text(encoding="utf-8"), "[2]")
+                self.assertEqual((cache / "registry.json").read_text(encoding="utf-8"), "[3]")
+                self.assertEqual((data / "backups" / "x.bak").read_text(encoding="utf-8"), "b")
+                self.assertEqual((data / "reviews" / "2026-12-18_reviewed.json").read_text(encoding="utf-8"), "[4]")
                 self.assertTrue((cache / "listings" / "2026-12-18_listings.json").exists())
                 self.assertTrue((state / "logs" / "pipeline.log").exists())
                 self.assertFalse(old_runs.exists())  # emptied, so removed
@@ -110,23 +114,27 @@ class WhereFilesLive(unittest.TestCase):
                 config = bases["XDG_CONFIG_HOME"]
                 data = bases["XDG_DATA_HOME"]
                 (config / files.OLD_APP / "prompts").mkdir(parents=True)
-                (config / files.OLD_APP / "config.toml").write_text("mine")
-                (config / files.OLD_APP / "prompts" / "review.md").write_text("my prompt")
+                (config / files.OLD_APP / "config.toml").write_text("mine", encoding="utf-8")
+                (config / files.OLD_APP / "prompts" / "review.md").write_text("my prompt", encoding="utf-8")
                 (data / files.OLD_APP).mkdir(parents=True)
-                (data / files.OLD_APP / "companies.json").write_text("old")
-                (data / files.OLD_APP / "seen.json").write_text("old seen")
+                (data / files.OLD_APP / "companies.json").write_text("old", encoding="utf-8")
+                (data / files.OLD_APP / "seen.json").write_text("old seen", encoding="utf-8")
                 (data / files.APP).mkdir(parents=True)
-                (data / files.APP / "companies.json").write_text("new")  # already there: never written over
+                (data / files.APP / "companies.json").write_text(
+                    "new", encoding="utf-8"
+                )  # already there: never written over
                 self.assertTrue(relocate.pending())
 
                 moved, clashes = relocate.rename()
 
                 self.assertEqual(len(moved), 2)
-                self.assertEqual((config / files.APP / "config.toml").read_text(), "mine")
-                self.assertEqual((config / files.APP / "prompts" / "review.md").read_text(), "my prompt")
+                self.assertEqual((config / files.APP / "config.toml").read_text(encoding="utf-8"), "mine")
+                self.assertEqual(
+                    (config / files.APP / "prompts" / "review.md").read_text(encoding="utf-8"), "my prompt"
+                )
                 self.assertFalse((config / files.OLD_APP).exists())
-                self.assertEqual((data / files.APP / "seen.json").read_text(), "old seen")
-                self.assertEqual((data / files.APP / "companies.json").read_text(), "new")
+                self.assertEqual((data / files.APP / "seen.json").read_text(encoding="utf-8"), "old seen")
+                self.assertEqual((data / files.APP / "companies.json").read_text(encoding="utf-8"), "new")
                 self.assertEqual(
                     clashes, [(data / files.OLD_APP / "companies.json", data / files.APP / "companies.json")]
                 )
@@ -165,8 +173,8 @@ class EditableFiles(unittest.TestCase):
         build = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(build)
         hint = "run python3 scripts/build_reference.py"
-        self.assertEqual(EXAMPLE.read_text(), build.example_text(), hint)
-        self.assertEqual((files.SHIPPED / "config.schema.json").read_text(), build.schema_text(), hint)
+        self.assertEqual(EXAMPLE.read_text(encoding="utf-8"), build.example_text(), hint)
+        self.assertEqual((files.SHIPPED / "config.schema.json").read_text(encoding="utf-8"), build.schema_text(), hint)
 
     def test_config_toml_round_trips(self) -> None:
         from rolecrawl import settings
@@ -253,7 +261,7 @@ class EditableFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
             (Path(tmp) / "prompts").mkdir()
             for shipped in sorted((files.SHIPPED / "prompts").glob("*.md")):
-                (Path(tmp) / "prompts" / shipped.name).write_text(shipped.read_text())
+                (Path(tmp) / "prompts" / shipped.name).write_text(shipped.read_text(encoding="utf-8"), encoding="utf-8")
                 with self.subTest(shipped.stem):
                     self.assertEqual(files.prompt_problems(shipped.stem), [])
 
@@ -261,15 +269,17 @@ class EditableFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
             (Path(tmp) / "prompts").mkdir()
             mine = Path(tmp) / "prompts" / "research.md"
-            mine.write_text('+++\n[placeholders]\nname = "your name"\n+++\nHello {{nmae}}.\n')
+            mine.write_text('+++\n[placeholders]\nname = "your name"\n+++\nHello {{nmae}}.\n', encoding="utf-8")
             with self.assertRaises(SystemExit) as stop:
                 files.prompt("research", name="Alex")
             self.assertIn("nmae", str(stop.exception))
-            mine.write_text('+++\n[placeholders]\nname = "your name"\n+++\nHello {{ name }}.\n')
+            mine.write_text('+++\n[placeholders]\nname = "your name"\n+++\nHello {{ name }}.\n', encoding="utf-8")
             self.assertEqual(files.prompt("research", name="Alex"), "Hello Alex.\n")  # your copy wins
             self.assertEqual(files.overrides(), ["prompts/research.md"])
             self.assertEqual(files.prompt_problems("research"), [])
-            mine.write_text('+++\n[placeholders]\nname = "x"\nhobby = "y"\n+++\n{{name}} {{hobby}} {{nmae}}\n')
+            mine.write_text(
+                '+++\n[placeholders]\nname = "x"\nhobby = "y"\n+++\n{{name}} {{hobby}} {{nmae}}\n', encoding="utf-8"
+            )
             found = files.prompt_problems("research")
             self.assertEqual(len(found), 2, found)  # {{nmae}} isn't listed, and nothing fills hobby
 
@@ -309,7 +319,7 @@ class EditableFiles(unittest.TestCase):
         good |= {k: [] for k, *_ in init.OWN_WORDS if k.startswith("personal_")}
         with tempfile.TemporaryDirectory() as tmp:
             old, new = Path(tmp) / "config.json", Path(tmp) / "home" / "config.toml"
-            old.write_text(json.dumps(good | {"master_cv": ""}))
+            old.write_text(json.dumps(good | {"master_cv": ""}), encoding="utf-8")
             with (
                 mock.patch.object(init, "LEGACY_CONFIG", old),
                 mock.patch("rolecrawl.common.config_path", return_value=new),
@@ -349,13 +359,13 @@ class HeldFiles(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.src, self.dst = Path(tmp.name) / "new", Path(tmp.name) / "old"
-        self.src.write_text("new")
-        self.dst.write_text("old")
+        self.src.write_text("new", encoding="utf-8")
+        self.dst.write_text("old", encoding="utf-8")
 
     def test_a_rename_refused_for_a_moment_is_tried_again_and_succeeds(self) -> None:
         with held_files(2) as clock:
             files.replace(self.src, self.dst)
-        self.assertEqual(self.dst.read_text(), "new")
+        self.assertEqual(self.dst.read_text(encoding="utf-8"), "new")
         self.assertFalse(self.src.exists())
         self.assertEqual(clock.slept, [files.REPLACE_POLL] * 2)
 
@@ -366,7 +376,9 @@ class HeldFiles(unittest.TestCase):
         self.assertEqual(stop.exception.errno, 13)
         self.assertGreaterEqual(clock.now, files.REPLACE_WAIT)
         self.assertLess(clock.now, files.REPLACE_WAIT + files.REPLACE_POLL)
-        self.assertEqual((self.src.read_text(), self.dst.read_text()), ("new", "old"))  # nothing half moved
+        self.assertEqual(
+            (self.src.read_text(encoding="utf-8"), self.dst.read_text(encoding="utf-8")), ("new", "old")
+        )  # nothing half moved
 
     def test_off_windows_a_refused_rename_is_a_real_error_raised_at_once(self) -> None:
         with held_files(None, windows=False) as clock, self.assertRaises(PermissionError):
@@ -387,14 +399,20 @@ class HeldFiles(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "Windows only (decision 0012): only Windows refuses a held file")
     def test_a_file_another_process_holds_open_is_replaced_once_it_lets_go(self) -> None:
-        hold = "import sys, time\nf = open(sys.argv[1])\nprint('held', flush=True)\ntime.sleep(0.5)\nf.close()\n"
-        child = subprocess.Popen([sys.executable, "-c", hold, str(self.dst)], stdout=subprocess.PIPE, text=True)
+        hold = "import sys, time\nf = open(sys.argv[1], encoding='utf-8')\nprint('held', flush=True)\ntime.sleep(0.5)\nf.close()\n"
+        child = subprocess.Popen(
+            [sys.executable, "-c", hold, str(self.dst)],
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         assert child.stdout is not None
         self.addCleanup(child.stdout.close)
         self.addCleanup(child.wait)
         self.assertEqual(child.stdout.readline().strip(), "held")
         files.replace(self.src, self.dst)
-        self.assertEqual(self.dst.read_text(), "new")
+        self.assertEqual(self.dst.read_text(encoding="utf-8"), "new")
 
 
 def old_folder_name_rule(text: str) -> str:
@@ -479,9 +497,9 @@ class SafeNames(unittest.TestCase):
             for name in names:
                 with self.subTest(repr(name)):
                     path = Path(tmp) / files.safe_name(name)
-                    path.write_text("x")
+                    path.write_text("x", encoding="utf-8")
                     self.assertEqual(path.parent, Path(tmp))
-                    self.assertEqual(path.read_text(), "x")
+                    self.assertEqual(path.read_text(encoding="utf-8"), "x")
                     path.unlink()
 
     def test_a_role_folder_from_an_advert_with_control_characters_is_one_safe_name(self) -> None:
@@ -497,7 +515,7 @@ class NamedFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             for name in ("Jo [Jones] - Acme.html", "Jo J - Acme.html", "Jo Jones - Acme.html"):
-                (folder / name).write_text("x")
+                (folder / name).write_text("x", encoding="utf-8")
             found = [p.name for p in files.named(folder, "Jo [Jones]", " - *.html")]
         self.assertEqual(found, ["Jo Jones - Acme.html", "Jo [Jones] - Acme.html"])
 
@@ -505,7 +523,181 @@ class NamedFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "Role"
             folder.mkdir()
-            (Path(tmp) / "x - Acme.html").write_text("outside")
-            (folder / "x - Acme.html").write_text("inside")
+            (Path(tmp) / "x - Acme.html").write_text("outside", encoding="utf-8")
+            (folder / "x - Acme.html").write_text("inside", encoding="utf-8")
             self.assertEqual(files.named(folder, "../x", " - *.html"), [])
             self.assertEqual(files.named(folder, "/x", " - *.html"), [folder / "x - Acme.html"])
+
+
+# The folders whose Python must name an encoding on every text read and write (decision 0012, section 5).
+CHECKED = ("src/rolecrawl", "scripts", "tests")
+# Calls left without one on purpose, and how many: llm.py's call to Claude Code, which pull request J changes
+# with a golden run (decision 0012, section 15).
+LEFT_FOR_LATER = {("src/rolecrawl/llm.py", "subprocess"): 1}
+RUNS = {"run", "Popen", "check_output", "call", "check_call"}
+# Other calls that open a text stream, each needing an encoding: (function name, position of its mode or None).
+STREAMS = {"FileHandler": None, "TextIOWrapper": None, "NamedTemporaryFile": 0, "TemporaryFile": 0}
+
+
+def _keyword(call: ast.Call, name: str) -> ast.expr | None:
+    return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+def _is(value: ast.expr | None, wanted: object) -> bool:
+    return isinstance(value, ast.Constant) and value.value == wanted
+
+
+def _text_mode(call: ast.Call, at: int, default: str = "r") -> bool:
+    """Whether a call opens in text mode: its mode, at position `at` or by name, has no "b"."""
+    mode = _keyword(call, "mode") or (call.args[at] if len(call.args) > at else None)
+    if mode is None:
+        return "b" not in default
+    return not isinstance(mode, ast.Constant) or "b" not in str(mode.value)
+
+
+def _kind(call: ast.Call) -> str | None:
+    """The kind of text I/O a call is, or None for any other call."""
+    f = call.func
+    name = f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+    owner = f.value if isinstance(f, ast.Attribute) else None
+    if name in ("read_text", "write_text"):  # a bare write_text() is files.py calling its own
+        return name if owner is not None and not _is_files(owner) else None
+    if name == "open" and owner is None:
+        return "open" if _text_mode(call, 1) else None
+    if name == "open":  # Path.open; os.open and a urllib opener (OPENER, NO_REDIRECT_OPENER) open no text
+        opener = isinstance(owner, ast.Name) and (owner.id == "os" or owner.id.endswith("OPENER"))
+        return ".open" if not opener and _text_mode(call, 0) else None
+    if name in RUNS and (owner is None or (isinstance(owner, ast.Name) and owner.id in ("subprocess", "sp"))):
+        text = _keyword(call, "text") or _keyword(call, "universal_newlines") or _keyword(call, "encoding")
+        return "subprocess" if text is not None and not _is(text, False) else None
+    if name == "popen" and owner is not None and _is_named(owner, "os"):
+        return "os.popen"  # it takes no encoding, so is always reported: use subprocess.run
+    if name in STREAMS:
+        at = STREAMS[name]
+        return name if at is None or _text_mode(call, at, default="w+b") else None
+    return None
+
+
+def _is_named(node: ast.expr, name: str) -> bool:
+    return isinstance(node, ast.Name) and node.id == name
+
+
+def _is_files(node: ast.expr) -> bool:
+    return _is_named(node, "files")
+
+
+def unnamed_encodings(source: str) -> list[tuple[int, str]]:
+    """The line and kind of each text read, write or text-mode subprocess call in `source` that names no
+    encoding, or one other than UTF-8. Text-mode subprocess calls must also say errors="replace"."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call) or not (kind := _kind(node)):
+            continue
+        if any(k.arg is None for k in node.keywords):
+            continue  # **options: what it passes cannot be read here
+        encoding = _keyword(node, "encoding")  # a test may name another on purpose, in a variable or a stream
+        named = encoding is not None and (
+            not isinstance(encoding, ast.Constant) or _is(encoding, "utf-8") or kind in STREAMS
+        )
+        if not named or (kind == "subprocess" and not _is(_keyword(node, "errors"), "replace")):
+            found.append((node.lineno, kind))
+    return found
+
+
+class Encoding(unittest.TestCase):
+    """Every text file is read and written as UTF-8 with LF line endings, on every system (decision 0012)."""
+
+    def test_a_file_is_written_as_utf8_with_lf_where_the_system_would_use_another_encoding_and_crlf(self) -> None:
+        import importlib
+        import io
+        import locale
+
+        pyio = importlib.import_module("_pyio")  # the pure-Python io, which reads os.linesep as Windows' io would
+
+        # Windows before Python 3.15, as far as text mode goes: CRLF, and the ANSI code page by default.
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(io, "open", pyio.open),
+            mock.patch.object(os, "linesep", "\r\n"),
+            mock.patch.object(locale, "getencoding", return_value="cp1252"),
+        ):
+            note = Path(tmp) / "Index.md"
+            files.write_text(note, "---\ncompany: Café – Zoë\n---\n")
+            self.assertEqual(note.read_bytes(), "---\ncompany: Café – Zoë\n---\n".encode())
+
+    def test_a_note_saved_with_crlf_and_the_same_text_is_left_alone(self) -> None:
+        from rolecrawl import research
+
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Company.md"
+            note.write_bytes("# Café\r\n\r\nSomething.\r\n".encode())
+            os.utime(note, (1_000_000, 1_000_000))
+            research.write_if_changed(note, "# Café\n\nSomething.\n")
+            self.assertEqual(note.read_bytes(), "# Café\r\n\r\nSomething.\r\n".encode())  # no sync revision
+            self.assertEqual(note.stat().st_mtime, 1_000_000)
+
+    def test_a_saved_file_is_byte_for_byte_what_it_was(self) -> None:
+        state = own_state_folder(self)
+        common.save_state("seen.json", {"Zoë": ["Café – Acme"]})
+        self.assertEqual(
+            (state / "seen.json").read_bytes(), b'{\n "Zo\xc3\xab": [\n  "Caf\xc3\xa9 \xe2\x80\x93 Acme"\n ]\n}'
+        )
+
+    def test_nothing_in_the_package_writes_text_but_files_write_text(self) -> None:
+        found = []
+        for path in sorted((common.ROOT / "src" / "rolecrawl").rglob("*.py")):
+            if path.name == "files.py":
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if not isinstance(node, ast.Call) or not isinstance(f := node.func, ast.Attribute):
+                    continue
+                if f.attr == "write_text" and not _is_files(f.value):
+                    found.append(f"{path.relative_to(common.ROOT)}:{node.lineno}")
+        self.assertEqual(found, [], "write these with files.write_text, which writes UTF-8 with LF everywhere")
+
+    def test_every_text_read_and_write_names_utf8(self) -> None:
+        found, left = [], Counter[tuple[str, str]]()
+        for top in CHECKED:
+            for path in sorted((common.ROOT / top).rglob("*.py")):
+                where = path.relative_to(common.ROOT).as_posix()
+                for line, kind in unnamed_encodings(path.read_text(encoding="utf-8")):
+                    if left[where, kind] < LEFT_FOR_LATER.get((where, kind), 0):
+                        left[where, kind] += 1
+                    else:
+                        found.append(f"{where}:{line} ({kind})")
+        self.assertEqual(found, [], 'name encoding="utf-8" (and errors="replace" on subprocess calls)')
+        self.assertEqual(dict(left), LEFT_FOR_LATER, "a call left for later now names its encoding: drop it there")
+
+    def test_a_call_without_an_encoding_is_found(self) -> None:
+        bad = (
+            "p.read_text()\n"
+            "p.write_text(text)\n"
+            "open(p)\n"
+            "open(p, 'a')\n"
+            "p.open('w')\n"
+            "subprocess.run(cmd, text=True)\n"
+            "subprocess.run(cmd, text=True, encoding='utf-8')\n"  # no errors="replace"
+            "p.read_text(encoding='latin-1')\n"
+            "p.open(mode)\n"
+            "run(cmd, text=True)\n"
+            "subprocess.run(cmd, encoding='utf-8')\n"  # text mode by its encoding, with no errors="replace"
+            "logging.FileHandler(log)\n"
+            "io.TextIOWrapper(raw)\n"
+            "tempfile.NamedTemporaryFile('w')\n"
+            "os.popen(cmd)\n"
+        )
+        self.assertEqual([line for line, _ in unnamed_encodings(bad)], list(range(1, 16)))
+        good = (
+            "p.read_text(encoding='utf-8')\n"
+            "files.write_text(p, text)\n"
+            "open(p, 'rb')\n"
+            "p.open('ab')\n"
+            "OPENER.open(request, timeout=10)\n"
+            "os.open(p, os.O_RDWR)\n"
+            "subprocess.run(cmd, capture_output=True)\n"
+            "subprocess.run(cmd, text=True, encoding='utf-8', errors='replace')\n"
+            "logging.FileHandler(log, encoding='utf-8')\n"
+            "io.TextIOWrapper(raw, encoding='ascii')\n"  # a stream may name another on purpose
+            "tempfile.NamedTemporaryFile()\n"  # binary by default
+        )
+        self.assertEqual(unnamed_encodings(good), [])

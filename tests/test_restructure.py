@@ -137,8 +137,8 @@ class OlderRoleFolders(unittest.TestCase):
         self.folder = vault / "J" / "Roles" / "Acme, Frontend Engineer"
         self.folder.mkdir(parents=True)
         for name, text in (("Index", INDEX), ("Ad", AD), ("Research", RESEARCH), ("Application Documents", "old")):
-            (self.folder / f"{name}.md").write_text(text)
-        (vault / "Daily.md").write_text("[[J/Roles/Acme, Frontend Engineer/Research|Acme research]]")
+            (self.folder / f"{name}.md").write_text(text, encoding="utf-8")
+        (vault / "Daily.md").write_text("[[J/Roles/Acme, Frontend Engineer/Research|Acme research]]", encoding="utf-8")
         self.vault = vault
         self.cfg = CFG | {
             "vault": str(vault),
@@ -150,14 +150,16 @@ class OlderRoleFolders(unittest.TestCase):
     def convert(self) -> dict[str, str]:
         with mock.patch.object(restructure, "BACKUPS", self.backups):
             self.backup, self.converted, self.relinked = restructure.apply(self.cfg)
-        return {p.stem: p.read_text() for p in self.folder.glob("*.md")}
+        return {p.stem: p.read_text(encoding="utf-8") for p in self.folder.glob("*.md")}
 
     def test_the_folder_ends_with_the_four_current_notes_and_a_backup_of_the_old_ones(self) -> None:
         self.assertEqual([d.name for d in restructure.pending(self.cfg)], ["Acme, Frontend Engineer"])
         notes = self.convert()
         self.assertEqual(sorted(notes), ["Ad", "Application", "Company", "Index"])
         assert self.backup is not None
-        self.assertEqual((self.backup / "Roles" / self.folder.name / "Research.md").read_text(), RESEARCH)
+        self.assertEqual(
+            (self.backup / "Roles" / self.folder.name / "Research.md").read_text(encoding="utf-8"), RESEARCH
+        )
         self.assertEqual(restructure.pending(self.cfg), [])
 
     def test_index_properties_are_renamed_and_your_own_values_kept_as_typed(self) -> None:
@@ -212,7 +214,8 @@ class OlderRoleFolders(unittest.TestCase):
     def test_links_to_the_older_notes_follow_them(self) -> None:
         self.convert()
         self.assertEqual(
-            (self.vault / "Daily.md").read_text(), "[[J/Roles/Acme, Frontend Engineer/Company|Acme research]]"
+            (self.vault / "Daily.md").read_text(encoding="utf-8"),
+            "[[J/Roles/Acme, Frontend Engineer/Company|Acme research]]",
         )
         self.assertEqual(self.relinked, 1)
 

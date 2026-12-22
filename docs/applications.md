@@ -3,13 +3,17 @@
 
 How to have a role's CV and cover letter drafted, read them, and change them. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For setup and daily use, see the [README](../README.md).
 
-## Before you begin
+<a id="before-you-begin"></a>
+
+## 📦 Before you begin
+
+You need the tracker set up, with at least one role on the board. The [README](../README.md) shows how. Then:
 
 | What | Setting | Why |
 |---|---|---|
 | A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its `<h2>` headings mark where the header ends |
 | Chrome, Chromium or Edge | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing. To use one it cannot find, set `CHROME_PATH` ([Finding the browser](#finding-the-browser)) |
-| poppler | none | Optional. Its `pdftotext` gives the checks the PDFs' own text. Without it they read the HTML ([Where the text comes from](application-rules.md#where-the-text-comes-from)). Fedora: `sudo dnf install poppler-utils`. Debian: `sudo apt install poppler-utils`. macOS: `brew install poppler`. Windows: `conda install -c conda-forge poppler`, or `scoop install poppler` |
+| poppler | none | Optional. Its `pdftotext` gives the checks the PDFs' own text. Without it they read the HTML ([Where the text comes from](application-rules.md#where-the-text-comes-from)). Fedora: `sudo dnf install poppler-utils`. Debian: `sudo apt install poppler-utils`. macOS: `brew install poppler`. Windows: `conda install -c conda-forge poppler`, or `scoop install poppler`. poppler itself publishes no Windows program: those two are builds by others |
 | Your writing guides | `writing_guides` | A voice profile and samples of your own writing. Without them a letter is correct and sounds like nobody |
 | A file of private values | `secrets_file` | Optional. Keeps a value out of the HTML: write one lower-case word in square brackets, such as `[password]`. The PDF gets the value from the file's `password = "..."` line. The value is filled in as text only, never inside a link's address ([What a draft may hold](#what-a-draft-may-hold)). A draft with a placeholder that has no value fails its checks, so it's never sent as written |
 
@@ -23,13 +27,13 @@ rolecrawl prints with the first browser it finds, in this order. Edge comes last
 | macOS | `CHROME_PATH`, then the same names on `PATH`, then Google Chrome, Chromium and Microsoft Edge in `/Applications`, then Playwright's Chromium |
 | Windows | `CHROME_PATH`, then `Google\Chrome`, `Chromium` and `Microsoft\Edge` under `%LOCALAPPDATA%`, `%PROGRAMFILES%` and `%PROGRAMFILES(X86)%`, then Playwright's Chromium |
 
-Playwright's Chromium is the copy `npx playwright install chromium` downloads. It is found in Playwright's own cache, or in `PLAYWRIGHT_BROWSERS_PATH` when that is set.
+Playwright's Chromium is the copy `npx playwright install chromium` downloads. It is found in Playwright's own cache, or in `PLAYWRIGHT_BROWSERS_PATH` when that is set. On Linux that cache is the `ms-playwright` folder in `XDG_CACHE_HOME`, when that is set, or in `~/.cache`.
 
 Edge prints with the options Chromium uses. Microsoft does not document them for Edge, so Chrome is tried before it.
 
 ### Using a browser it cannot find
 
-`CHROME_PATH` names the browser's program. A command reads it from its own environment, so set it where the command runs:
+`CHROME_PATH` names the browser's program. Lighthouse and other tools built on [chrome-launcher](https://github.com/GoogleChrome/chrome-launcher) read the same variable, so one you set for them already works here. A command reads it from its own environment, so set it where the command runs:
 
 1. For commands you type, set it in your shell. On Linux and macOS, add it to your shell's startup file, such as `~/.bashrc` or `~/.zshrc`:
 
@@ -55,9 +59,11 @@ Edge prints with the options Chromium uses. Microsoft does not document them for
 
 Commands ignore a `CHROME_PATH` line in the `env` file in your settings folder, which is for the API keys only.
 
-## Drafting
+<a id="drafting"></a>
 
-Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Company>"`. With `./rolecrawl watch` running, the card is picked up within a few seconds:
+## 📝 Drafting
+
+Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Company>"`. With the watcher running (`./rolecrawl schedule` starts it), the card is picked up within a few seconds:
 
 | Step | What happens | Card |
 |---|---|---|
@@ -69,7 +75,7 @@ Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Com
 | 6 | Passed | Ready to apply |
 | 6 | Still failing, or something stopped it | Draft failed |
 
-One role takes a few minutes. Several cards moved together are drafted at the same time, up to `draft_workers`.
+One role usually takes 5 to 15 minutes, most of it Claude's reading and writing. The first time, with the deep research still to do, it can take longer. Several cards moved together are drafted at the same time, up to `draft_workers`.
 
 Then, with the card in **Ready to apply**:
 
@@ -106,30 +112,34 @@ The value is filled in as text only. In a link's address or another attribute it
 
 | You want | Do this | What happens |
 |---|---|---|
-| To edit the wording yourself | Edit the HTML and save | The watcher sees the HTML is newer than its PDF. It prints it again, runs the checks and writes the result at the end of the `Application` note's Log. Nothing is redrafted: a check that fails is yours to fix. A role in Draft failed whose drafts now pass moves to Ready to apply |
+| To edit the wording yourself | Edit the HTML and save | The watcher sees the HTML is newer than its PDF. It prints it again, runs the checks and writes the result at the end of the `Application` note's Log. Nothing is redrafted: a check that fails is yours to fix. The card follows the result. From Draft failed it moves to Ready to apply when every check passes. From Ready to apply it moves to Draft failed when one does not |
 | A different draft | Write what you want under "My notes" in the role's `Index`, then move the card back to To draft. Give points to make, things to leave out, or your own reason for wanting the job | The new draft is written from scratch with your notes in front of it. A reason you give there is used before any reason inferred from research |
 
-Without the watcher, print the PDF yourself after an edit, then run `./rolecrawl check "<Company>"` to check it.
+Without the watcher, print the PDF yourself after an edit, from your browser's print dialogue. Then run `./rolecrawl check "<Company>"`. It lists what to fix, or says "Ready to send".
 
-If Claude is out of reach, the card goes back to **To draft** and waits. That happens when Claude is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one alert saying why, and the role is drafted once that's fixed.
+If Claude is out of reach, the card goes back to **To draft** and waits. That happens when Claude is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one [alert](alerts.md) saying why, and the role is drafted once that's fixed.
 
-A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand and run `./rolecrawl check`, or move the card back to To draft to start again.
+A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand, as in the table above, or move the card back to To draft to start again.
 
 Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read. So a redraft shows what the research and your settings produce on their own.
 
-Form answers can go in `Form answers.md` in the role's folder; it's listed under Documents too.
+You can keep your answers to an application form in `Form answers.md`, in the role's folder. It is listed under Documents too.
 
-## Sound like you
+<a id="sound-like-you"></a>
 
-Employers now see many letters written by AI, and a letter that's only well tailored carries less weight than it did. What still stands out is what only you could have written. To give the drafts that:
+## 💬 Sound like you
+
+A letter that is well tailored and nothing more could have been written for any applicant with a similar CV. To give the drafts what only you could have written:
 
 1. Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./rolecrawl init` asks for them). The research uses them to find what you share with a company.
-2. Point `writing_guides` at a voice profile and samples of your own writing. They are given to Claude with every draft, and nothing else does as much for how a letter sounds.
+2. Point `writing_guides` at a voice profile and samples of your own writing. They are given to Claude with every draft.
 3. Give `Evidence.md` a line on what each project changed, even in words ("the monthly report now takes an hour, not two days"). A letter can only give a result your evidence has. Without one, it falls back on describing how the work was done.
-4. Mention an interest only where it connects to the company or the work. One true line is plenty.
+4. Mention an interest only where it connects to the company or the work. One true line is enough.
 5. Read each draft aloud and change anything you would never say yourself.
 
-## Rules for every application
+<a id="rules-for-every-application"></a>
+
+## 📏 Rules for every application
 
 Write your own rules down before the first draft, in a file listed in `writing_guides`. Typical ones:
 
@@ -140,4 +150,4 @@ Write your own rules down before the first draft, in a file listed in `writing_g
 
 Put the ones a pattern can catch in `claim_rules` and `doc_bans` in `config.toml`, so the checks enforce them.
 
-If your PDFs carry anything private, such as a password to your portfolio or your home address, share them only with the application itself.
+If your PDFs carry anything private, such as your home address or a password to your work samples, share them only with the application itself.

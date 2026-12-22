@@ -143,7 +143,7 @@ Outside the rule, on purpose:
 
 - `notify_url` and `heartbeat_url` are your own addresses, often on your home network. `common.get(polite=False)` opens them with the system's opener.
 - `discover.registry` runs `git clone` on a fixed address in the code.
-- `run.network_up` opens a socket to a fixed address only to see whether the network is up, and sends nothing.
+- `run.reachable` opens a socket to a fixed address only to see whether the network is up, and sends nothing.
 
 ### Notes that start work
 
@@ -157,7 +157,7 @@ Moving a card to Generate starts a draft, and to Not applying moves a folder. A 
 | One card is added at a time, in its own thread, and adding pauses with drafting when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
 | A card's advert link goes through the public-address rule and robots.txt like any fetch. Its body reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
-| Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `roles.UNSAFE`, the check in `draft.set_status` |
+| Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
 | A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
 | Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
 | On the API, drafting stops at the month's budget | `llm.create` |

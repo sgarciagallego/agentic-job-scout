@@ -432,7 +432,7 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "outside_field",
         "Your skills",
         "Which disciplines are outside your field?",
-        "Such as native mobile or data engineering.",
+        "Such as embedded for a web developer, or front end for a data engineer.",
         _words,
     ),
     (

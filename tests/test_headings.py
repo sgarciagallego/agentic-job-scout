@@ -265,6 +265,7 @@ class TheOffer(OldNotes):
         yes, said = self.offer()
         yes.assert_called_once()
         self.assertIn("9 notes start with a title rolecrawl wrote", said)
+        self.assertIn("removes that line and the blank line after it, and changes nothing else", " ".join(said.split()))
         self.assertIn("new revision for a sync tool", said)
         self.assertIn("Took the title out of 9 notes", said)
         after = self.hashes()

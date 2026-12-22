@@ -350,7 +350,7 @@ From 5.1.0, rolecrawl's notes have no title heading, such as "# Acme: Frontend E
 2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
 3. Say yes to "Take those titles out?". It first says how many notes would change.
 
-It covers `Roles/`, `Archive/` and `Runs/`, and changes one line in each note. A title goes only when it is exactly the one rolecrawl wrote, so one you changed stays. Each note is copied to `backups/remove-headings-<date>-<time>/` in your data folder first. Each change is a new revision for a sync tool. `--defaults` and `--force` never do it.
+It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title and the blank line after it, and changes nothing else. A title goes only when it is exactly the one rolecrawl wrote, so one you changed stays. Each note is copied to `backups/remove-headings-<date>-<time>/` in your data folder first. Each change is a new revision for a sync tool. `--defaults` and `--force` never do it.
 
 A note that changed a moment ago, or whose role is being drafted, is left for the next `init`.
 

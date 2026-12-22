@@ -1114,8 +1114,8 @@ def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:
         '"# Acme: Frontend Engineer". New notes have none, as Obsidian shows the file name above each note.'
     )
     ui.hint(
-        "Taking them out changes that line and nothing else in each note, in Roles, Archive and Runs. Each note is "
-        f"copied to {ui.short(common.BACKUPS)} first. Each change is a new revision for a sync tool."
+        "Taking them out removes that line and the blank line after it, and changes nothing else. It covers Roles, "
+        f"Archive and Runs. Each note is copied to {ui.short(common.BACKUPS)} first. Each change is a new revision for a sync tool."
     )
     if others:
         ui.hint(f"{count(len(others), 'note starts', 'notes start')} with another heading, which stays.")

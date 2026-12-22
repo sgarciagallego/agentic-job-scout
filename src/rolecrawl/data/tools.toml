@@ -5,11 +5,10 @@
 # Where a new entry can come from, so the list favours no field:
 # - The technology section of the Stack Overflow Developer Survey, https://survey.stackoverflow.co/2025/technology:
 #   what 5% or more of all respondents use.
-# - O*NET, https://www.onetcenter.org/database.html: the software it marks "In Demand" for a computer or
-#   mathematical occupation (codes starting 15) or computer hardware engineers (17-2061). This file includes
-#   information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training
-#   Administration, used under the CC BY 4.0 licence (https://creativecommons.org/licenses/by/4.0/). Names are
-#   shortened to how adverts write them.
+# - O*NET, https://www.onetcenter.org/database.html: the software it marks "In Demand" for a software or
+#   data occupation (codes starting 15, computer and mathematical). This file includes information from the
+#   O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration, used under the
+#   CC BY 4.0 licence (https://creativecommons.org/licenses/by/4.0/). Names are shortened to how adverts write them.
 # Under each group, "Survey" and "O*NET" say which source each entry came from. An entry named under neither
 # was here before this rule. It stays, because taking one out would leave a claim unchecked.
 #
@@ -21,8 +20,7 @@
 # - Platforms such as iOS and Windows: a letter names them as what the employer's product runs on.
 # - A second name for an entry already here, such as "Google Cloud" for GCP or "Transact-SQL" for SQL Server.
 # - Package managers, general editors and office software.
-# In neither source at that level: SwiftUI, Jetpack Compose, JUnit, Appium, Cucumber, pytest, CMake, FreeRTOS.
-# Add the ones your field uses to your own copy.
+# Mobile and testing are short as neither source lists more at that level: docs/customising.md says how to add yours.
 
 tools = [
   # Web: frameworks and libraries
@@ -175,13 +173,9 @@ tools = [
   "Dart",
   "Android Studio",
   "Xcode",
-  # Embedded and hardware
+  # Embedded
   #   Survey: Assembly 7.1%.
-  #   O*NET: Verilog, SystemVerilog, VHDL.
   "Assembly",
-  "Verilog",
-  "SystemVerilog",
-  "VHDL",
   # Games
   #   O*NET: Unity, Unreal Engine.
   "Unity",

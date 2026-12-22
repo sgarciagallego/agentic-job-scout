@@ -160,7 +160,7 @@ class Claims(unittest.TestCase):
 
     def test_a_tool_of_every_field_is_looked_for(self) -> None:
         for tool in (
-            "NestJS", "Spring Boot", "C#", "C++", "DynamoDB", "PySpark", "MATLAB", "Verilog", "Power BI", "Xcode", "Unreal Engine",
+            "NestJS", "Spring Boot", "C#", "C++", "DynamoDB", "PySpark", "MATLAB", "Assembly", "Power BI", "Xcode", "Unreal Engine",
             "Ansible", "Selenium", "Burp Suite", "MITRE ATT&CK",
         ):  # fmt: skip
             with self.subTest(tool):

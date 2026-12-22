@@ -113,7 +113,9 @@ class ApplicationRules(unittest.TestCase):
                 path.write_text("", encoding="utf-8")
             found = check_docs.installed_prose_checks(Path(tmp))
         self.assertEqual(len(found), 2)
-        self.assertIn("/another/technical-storyteller/1.10.0/", found[-1])  # the newest version is used
+        self.assertIn(
+            "/another/technical-storyteller/1.10.0/", Path(found[-1]).as_posix()
+        )  # the newest version is used
 
     def test_research_reads_your_own_words(self) -> None:
         from rolecrawl.research import about_you

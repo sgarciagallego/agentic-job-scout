@@ -11,6 +11,8 @@ from typing import Any, ClassVar
 
 from rolecrawl import files
 
+from .support import posix_only, until_piece
+
 
 class ClaudeBackends(unittest.TestCase):
     """llm.py on both backends, with Claude Code and the SDK faked: no calls leave the machine."""
@@ -61,6 +63,7 @@ class ClaudeBackends(unittest.TestCase):
             llm.verdict("rules", "advert", self.SCHEMA, model="sonnet")
         self.assertEqual(run.call_args.kwargs["env"].get("ROLECRAWL_HEADLESS"), "1")
 
+    @posix_only("contributor tooling: the bash Stop hook")
     def test_stop_hook_does_nothing_inside_a_marked_run(self) -> None:
         import subprocess
         import tempfile
@@ -75,7 +78,7 @@ class ClaudeBackends(unittest.TestCase):
             # Without git's own variables: a commit hook sets GIT_DIR and the like for the real repository, and
             # git init would then reinitialise that one (in a worktree, setting core.bare = true in its config).
             clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-            subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean, timeout=60)
             (repo / "dirty.txt").write_text("x", encoding="utf-8")
             fake = bin_dir / "pre-commit"
             fake.write_text(f"#!/bin/sh\ntouch {Path(tmp, 'ran')}\n", encoding="utf-8")
@@ -519,23 +522,35 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
             self.assertEqual(env[name], value)
         self.assertNotIn("--bare", self.ISOLATION)
 
-    def test_every_call_runs_in_a_new_empty_private_folder_outside_your_own(self) -> None:
+    def test_every_call_runs_in_a_new_empty_folder_outside_your_own(self) -> None:
         from tests.support import CFG
 
         project = Path(files.__file__).resolve().parents[2]
-        mine = [project, Path(CFG["vault"]).resolve(), Path.home().resolve()]
+        mine = [project, Path(CFG["vault"]).resolve()]
         folders = []
         for kind in ("verdict", "research", "writing"):
             with self.subTest(kind):
                 _, _, cwd, seen = self.call(kind)
                 self.assertTrue(seen["during"])
                 self.assertEqual(seen["contents"], [])
-                self.assertEqual(seen["mode"], 0o700)
                 for own in mine:
                     self.assertFalse(cwd.resolve().is_relative_to(own), f"{cwd} is inside {own}")
                 self.assertFalse(cwd.exists())
                 folders.append(cwd)
         self.assertEqual(len(set(folders)), 3)
+
+    @posix_only("Windows has no file modes")
+    def test_every_calls_folder_is_private(self) -> None:
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                self.assertEqual(self.call(kind)[3]["mode"], 0o700)
+
+    @until_piece("J", "the temporary folder Claude starts in is inside your home folder there", "win32")
+    def test_every_calls_folder_is_outside_your_home_folder(self) -> None:
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                cwd = self.call(kind)[2]
+                self.assertFalse(cwd.resolve().is_relative_to(Path.home().resolve()), f"{cwd} is in your home")
 
     def test_the_folder_is_removed_when_claude_times_out(self) -> None:
         import subprocess

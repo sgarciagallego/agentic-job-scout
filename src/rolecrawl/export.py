@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import codecs
 import csv
+import errno
 import io
 import os
 import re
@@ -189,7 +190,10 @@ def main() -> None:
         done = export(config(), output)
     except ExportError as e:
         sys.exit(str(e))
-    except BrokenPipeError:  # stdout closed early, as by head: stop quietly (Python's note on SIGPIPE)
+    except OSError as e:
+        # stdout closed early, as by head: stop quietly (Python's note on SIGPIPE). Windows says EINVAL for it.
+        if not (isinstance(e, BrokenPipeError) or (sys.platform == "win32" and e.errno == errno.EINVAL)):
+            raise
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, sys.stdout.fileno())
         sys.exit(1)

@@ -234,8 +234,12 @@ def warn(text: str, detail: str = "") -> None:
 
 
 def item(text: str) -> None:
-    """A bullet in a list, indented and wrapped."""
+    """A bullet in a list, indented and wrapped. A result read by a program, on a stdout that is no terminal,
+    stays one line per item, so a long path is never split across lines (or at a space in it)."""
     mark = symbol("•", "-")
+    if _results and not (hasattr(sys.stdout, "isatty") and sys.stdout.isatty()):
+        _emit(f"  {mark} {text}")
+        return
     _emit(textwrap.fill(text, width(), initial_indent=f"  {mark} ", subsequent_indent="    "))
 
 

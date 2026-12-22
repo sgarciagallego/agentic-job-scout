@@ -564,7 +564,7 @@ def shown(value: Any) -> str:
         return ", ".join(f"{k} = {shown(v)}" for k, v in value.items()) or "(none)"
     if isinstance(value, list):
         return ", ".join(shown(v) for v in value) or "(none)"
-    if isinstance(value, str) and value.startswith(("~", "/")):
+    if isinstance(value, str) and (value.startswith("~") or Path(value).is_absolute()):  # a drive on Windows
         return ui.short(Path(value).expanduser())
     return str(value) if value != "" else "(empty)"
 

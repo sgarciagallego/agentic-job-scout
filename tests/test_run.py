@@ -213,6 +213,8 @@ class Pipeline:
             except SystemExit as e:
                 self.stop = e
             self.trace.events = [e.replace(str(self.tmp), "<tmp>") for e in self.trace.events]
+            if os.sep != "/":  # a path is logged with Windows' own \ there; the lines expected are written with /
+                self.trace.events = [e.replace(os.sep, "/") for e in self.trace.events]
             discards = self.tmp / "listings" / "2026-12-21_discards.jsonl"
             self.discards = discards.read_text(encoding="utf-8") if discards.exists() else ""
         return fakes | {name: fake for name, (_, _, fake) in modules.items()}

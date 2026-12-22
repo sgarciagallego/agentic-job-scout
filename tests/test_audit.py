@@ -213,7 +213,7 @@ class RepositoryAudit(unittest.TestCase):
     def test_a_repository_that_keeps_every_rule_has_no_findings(self) -> None:
         self.assertEqual(findings(clean()), {})
 
-    def test_the_required_checks_are_the_nine_jobs_of_ci_and_change_rules(self) -> None:
+    def test_the_required_checks_are_the_thirteen_jobs_of_ci_and_change_rules(self) -> None:
         self.assertEqual(
             audit.required_checks(),
             [
@@ -222,6 +222,10 @@ class RepositoryAudit(unittest.TestCase):
                 "Tests on Python 3.13",
                 "Tests on Python 3.14",
                 "Tests on Python 3.15",
+                "Tests on macos-latest, Python 3.12",
+                "Tests on macos-latest, Python 3.15",
+                "Tests on windows-latest, Python 3.12",
+                "Tests on windows-latest, Python 3.15",
                 "Install the wheel",
                 "Hashed requirements",
                 "Commit messages",

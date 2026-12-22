@@ -46,13 +46,14 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 |---|---|
 | Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree (`requirements/lint.txt`) |
 | Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
+| Tests on macOS and Windows | `python -m unittest -v` on `macos-latest` and `windows-latest`, on Python 3.12 and 3.15, with nothing installed ([decision 0012](decisions/0012-linux-macos-and-windows.md)). A text read or write that names no encoding is an error there. The first step prints the Python, the system and its encodings. A run still going after five minutes prints every thread's stack and stops (`ROLECRAWL_TEST_WATCHDOG`, read by `tests/__init__.py`) |
 | Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`. From outside the clone, it runs `rolecrawl --help`, fills in the review and research prompts and loads the places list. It checks the company list, two templates and the settings template and schema are present |
 | Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python and architecture it serves. Every package in `requirements/image.txt` has a licence that can ship beside MIT |
 | Commit messages | Every commit in a pull request |
 
 `.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited. It works out the change's tier, and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request cannot change the rules it is judged by. It checks the base branch out by name, so it judges against the base as it is when the check runs. The event's own base commit is the base at the last push, and a re-run keeps it. Only the pull request that adds the script, when the base branch has none, is judged by its own copy.
 
-When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script. When a Python reaches its end of life, take it out of all three, and raise `requires-python` past it. The weekly dependencies audit reports either, from [Python's release cycle](https://peps.python.org/api/release-cycle.json). A version joins once it reaches `bugfix`, and leaves at `end-of-life`.
+When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. The test reads the first `python:` list in `ci.yml`, which is the Linux job's, so keep that job first. On macOS and Windows, move the newer of the two Pythons up to it. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script. When a Python reaches its end of life, take it out of all three, and raise `requires-python` past it. The weekly dependencies audit reports either, from [Python's release cycle](https://peps.python.org/api/release-cycle.json). A version joins once it reaches `bugfix`, and leaves at `end-of-life`.
 
 ### Pinned and hashed packages
 
@@ -130,7 +131,7 @@ A major version means you have to do something, such as run `./rolecrawl init` t
 
 | Workflow | When | Checks |
 |---|---|---|
-| `ci.yml` | Every pull request and push to `main`, and weekly | Lint and types, and the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`. The wheel installed outside the clone, the hashed requirements, and every commit message |
+| `ci.yml` | Every pull request and push to `main`, and weekly | Lint and types, and the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`. The tests on macOS and Windows on Python 3.12 and 3.15. The wheel installed outside the clone, the hashed requirements, and every commit message |
 | `change-rules.yml` | Every pull request, and each edit to one | The tier, and what it owes: tests, docs, an issue, an accepted design note, a golden run; no hand edits to generated files |
 | `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |

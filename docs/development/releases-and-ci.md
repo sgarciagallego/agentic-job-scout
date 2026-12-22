@@ -52,7 +52,7 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 `.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited. It works out the change's tier, and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request cannot change the rules it is judged by. It checks the base branch out by name, so it judges against the base as it is when the check runs. The event's own base commit is the base at the last push, and a re-run keeps it. Only the pull request that adds the script, when the base branch has none, is judged by its own copy.
 
-When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script.
+When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script. When a Python reaches its end of life, take it out of all three, and raise `requires-python` past it. The weekly dependencies audit reports either, from [Python's release cycle](https://peps.python.org/api/release-cycle.json). A version joins once it reaches `bugfix`, and leaves at `end-of-life`.
 
 ### Pinned and hashed packages
 
@@ -100,11 +100,21 @@ The images:
 | `ghcr.io/sgarciagallego/rolecrawl:<version>` | The Anthropic API |
 | `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude subscription: the same image with the Claude Code CLI (`CLAUDE_CODE=1`), installed from its pinned npm package and checked against a pinned SHA-512 |
 
+The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile`, which Dependabot cannot see. So the weekly dependencies audit compares the pin with npm's `time` field. It reports a pin published over 30 days before the newest version that is at least 7 days old, on both architectures. To move it, follow the `Dockerfile`'s comment.
+
 Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, the image is scanned with [Trivy](https://github.com/aquasecurity/trivy-action), and a critical or high vulnerability with a fix available stops the release. What is pushed carries an SBOM and signed build provenance, which anyone can check:
 
 ```sh
 gh attestation verify oci://ghcr.io/sgarciagallego/rolecrawl:<version> --owner sgarciagallego
 ```
+
+A fix that Debian or Python publishes after a release reaches the image only when it is rebuilt. The weekly dependencies audit scans both `latest` images on each architecture with Trivy, as before a push. It reports any critical or high vulnerability with a fix, and a provenance that fails to verify. A stale image has two routes:
+
+| When | Then |
+|---|---|
+| Dependabot's pull request for the base image's digest is open | Merge it with `Release-As: <next patch>` in its body. The body becomes the commit's, so release-please opens a release for it |
+| That pull request is merged, but no release has followed | Release a patch: merge a pull request with `Release-As: <next patch>` in its body. Rebuilding the old tag would keep the old base image |
+| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v4.1.0`. It updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
 
 Done once, by the maintainer:
 
@@ -135,8 +145,9 @@ Some drift needs no commit: a setting changed in GitHub's interface, a workflow 
 | Audit | When (UTC) | Checks |
 |---|---|---|
 | `repository` | Mondays at 07:23 | The two rulesets against [the settings below](#the-repositorys-settings), and private vulnerability reporting. Every workflow is active, and the scheduled runs of `ci.yml`, `codeql.yml` and `scorecard.yml` passed in the last 15 days. Each audit job passed last time. No CodeQL alert is open, no Scorecard score is under its floor, and no Dependabot pull request has waited over 14 days. The `fedora-tools` group is left out, as it waits for Fedora |
+| `dependencies` | Mondays at 07:37 | No action a workflow uses is archived. The Claude Code pin is under 30 days behind, and CI tests every supported Python. The alias the review uses gives the model in `REVIEWED_MODELS`. The published images have no fixed critical or high vulnerability, and their provenance verifies |
 
-Decision 0015 plans four more: `dependencies`, `links`, `ratchets` and a quarterly review. Each adds a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
+Decision 0015 plans three more: `links`, `ratchets` and a quarterly review. Each adds a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
 
 ### Where findings go
 
@@ -175,9 +186,10 @@ Every audit compares the state as it is, so the first run afterwards catches up.
 python3 scripts/audit.py repository                           # print the findings, change nothing
 python3 scripts/audit.py repository --issue --dry-run         # also say what it would do to the issue
 GITHUB_TOKEN=$(gh auth token) python3 scripts/audit.py repository --admin   # the settings only an admin reads
+python3 scripts/audit.py dependencies                         # everything but Trivy's scan, which runs in the workflow
 ```
 
-It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting.
+It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. By hand, the dependencies audit skips the image scan, and the provenance when `gh` is missing. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting.
 
 ## The repository's settings
 

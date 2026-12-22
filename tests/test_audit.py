@@ -8,14 +8,18 @@ from __future__ import annotations
 import copy
 import importlib.util
 import io
+import json
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 import urllib.error
 from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest import mock
@@ -149,9 +153,13 @@ class FakeGitHub:
         answer = self.get(path, **params)
         return list(answer[key] if key else answer)
 
-    def outside(self, url: str) -> Any:
-        self.calls.append(("OUTSIDE", url, None))
-        return copy.deepcopy(self.answers[url])
+    def outside(self, url: str, headers: dict[str, str] | None = None, *, text: bool = False) -> Any:
+        self.calls.append(("OUTSIDE", url, headers))
+        answer = self.answers[url]
+        if isinstance(answer, Exception):
+            raise answer
+        assert isinstance(answer, str) == text, f"{url} asked for {'text' if text else 'JSON'}"
+        return copy.deepcopy(answer)
 
     def post(self, path: str, body: dict[str, Any]) -> Any:
         self.calls.append(("POST", path, body))
@@ -693,9 +701,294 @@ class CommandLine(unittest.TestCase):
                 audit.repository_name({"GITHUB_REPOSITORY": name})
 
 
+PINNED = re.search(r"(?m)^ARG CLAUDE_CODE_VERSION=(\S+)$", (files.ROOT / "Dockerfile").read_text(encoding="utf-8"))
+assert PINNED
+PIN = PINNED[1]
+NEWER = ".".join([*PIN.split(".")[:-1], str(int(PIN.split(".")[-1]) + 1)])
+DIGESTS = {name: "sha256:" + f"{n}" * 64 for n, name in enumerate(("api_amd64", "api_arm64", "cc_amd64", "cc_arm64"))}
+ALIAS_TABLE = """This table shows which model version each alias gives you on each provider:
+
+| Provider | `opus` | `sonnet` | `haiku` |
+| :- | :- | :- | :- |
+| Anthropic API | Opus 5.6 | Sonnet 5.6 | Haiku 5.5 |
+| Amazon Bedrock | Opus 5.6 | Sonnet 5.6 | Haiku 4.5 |
+"""
+
+
+def actions_used() -> list[str]:
+    used = set()
+    for path in (files.ROOT / ".github" / "workflows").glob("*.yml"):
+        for ref in audit.USES.findall(path.read_text(encoding="utf-8")):
+            used.add("/".join(ref.split("@")[0].split("/")[:2]))
+    return sorted(used)
+
+
+def npm(times: dict[str, float]) -> dict[str, Any]:
+    return {"time": {"created": ago(900), "modified": ago(1), **{v: ago(days) for v, days in times.items()}}}
+
+
+def index(amd64: str, arm64: str) -> dict[str, Any]:
+    return {
+        "manifests": [
+            {"digest": amd64, "platform": {"architecture": "amd64", "os": "linux"}},
+            {"digest": arm64, "platform": {"architecture": "arm64", "os": "linux"}},
+            {"digest": "sha256:" + "f" * 64, "platform": {"architecture": "unknown", "os": "unknown"}},
+        ]
+    }
+
+
+def dependency_answers() -> dict[str, Any]:
+    """The answers for dependencies that are all current: nothing archived, the pin 10 days behind."""
+    image = f"{audit.REGISTRY}/v2/{REPO}/manifests"
+    return {
+        **{f"/repos/{repo}": {"archived": False} for repo in actions_used()},
+        f"{audit.NPM}/{audit.CLAUDE_CODE_PACKAGES[0]}": npm({PIN: 20, NEWER: 10, "9.9.9-beta.1": 1}),
+        f"{audit.NPM}/{audit.CLAUDE_CODE_PACKAGES[1]}": npm({PIN: 20, NEWER: 10}),
+        audit.RELEASE_CYCLE: {
+            "3.16": {"status": "feature"},
+            "3.15": {"status": "bugfix"},
+            "3.14": {"status": "bugfix"},
+            "3.13": {"status": "security"},
+            "3.12": {"status": "security"},
+            "3.11": {"status": "security"},
+            "3.10": {"status": "end-of-life"},
+        },
+        audit.MODEL_CONFIG: ALIAS_TABLE,
+        f"{audit.REGISTRY}/token?scope=repository:{REPO}:pull": {"token": "anonymous"},
+        f"{image}/latest": index(DIGESTS["api_amd64"], DIGESTS["api_arm64"]),
+        f"{image}/latest-claude-code": index(DIGESTS["cc_amd64"], DIGESTS["cc_arm64"]),
+    }
+
+
+def trivy(*ids: str) -> dict[str, Any]:
+    vulns = [{"VulnerabilityID": i, "PkgName": "openssl", "Severity": "HIGH", "FixedVersion": "3.0.1"} for i in ids]
+    return {"Results": [{"Target": "x", "Vulnerabilities": vulns or None}]}
+
+
+class DependenciesAudit(unittest.TestCase):
+    """Each row of the dependencies audit's table in decision 0015, shown with a planted fault."""
+
+    def setUp(self) -> None:
+        self.reports = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.reports)
+        for name in ("api_amd64", "api_arm64", "claude_code_amd64", "claude_code_arm64"):
+            self.report(name, trivy())
+        self.commands: list[list[str]] = []
+        self.exit_code: int | None = 0
+
+    def report(self, name: str, data: dict[str, Any]) -> None:
+        (self.reports / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def command(self, argv: list[str]) -> int | None:
+        self.commands.append(argv)
+        return self.exit_code
+
+    def context(self, answers: dict[str, Any], env: dict[str, str] | None = None) -> Any:
+        env = {"TRIVY_REPORTS": str(self.reports)} if env is None else env
+        return audit.Context(REPO, FakeGitHub(answers), NOW, env=env, command=self.command)
+
+    def found(self, answers: dict[str, Any]) -> dict[str, str]:
+        return {f.key: f.text for f in audit.dependencies(self.context(answers))}
+
+    def test_dependencies_that_are_all_current_give_no_findings(self) -> None:
+        self.assertEqual(self.found(dependency_answers()), {})
+        self.assertEqual(
+            self.commands,
+            [
+                ["gh", "attestation", "verify", f"oci://ghcr.io/{REPO}:latest", "--owner", "owner"],
+                ["gh", "attestation", "verify", f"oci://ghcr.io/{REPO}:latest-claude-code", "--owner", "owner"],
+            ],
+        )
+
+    def test_the_audit_starts_with_the_reviewed_model_of_the_day(self) -> None:
+        self.assertEqual(audit.REVIEWED_MODELS, {"sonnet": "Sonnet 5.6"})
+
+    def test_an_archived_action_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        answers["/repos/actions/checkout"] = {"archived": True}
+        found = self.found(answers)
+        self.assertEqual(list(found), ["action:actions/checkout:archived"])
+        self.assertIn("`actions/checkout`", found["action:actions/checkout:archived"])
+
+    def test_an_action_whose_repository_is_gone_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        answers["/repos/actions/setup-python"] = audit.NotFoundError("404")
+        self.assertEqual(list(self.found(answers)), ["action:actions/setup-python:missing"])
+
+    def test_a_claude_code_pin_forty_five_days_behind_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        for package in audit.CLAUDE_CODE_PACKAGES:
+            answers[f"{audit.NPM}/{package}"] = npm({PIN: 53, NEWER: 8})
+        found = self.found(answers)
+        self.assertEqual(list(found), ["claude-code:behind"])
+        self.assertIn("45 days before", found["claude-code:behind"])
+        self.assertIn(f"`{NEWER}`", found["claude-code:behind"])
+
+    def test_a_newer_version_still_in_its_cooldown_or_missing_for_arm64_is_not_counted(self) -> None:
+        answers = dependency_answers()
+        answers[f"{audit.NPM}/{audit.CLAUDE_CODE_PACKAGES[0]}"] = npm({PIN: 60, NEWER: 6, "99.0.0": 20})
+        answers[f"{audit.NPM}/{audit.CLAUDE_CODE_PACKAGES[1]}"] = npm({PIN: 60, NEWER: 6})
+        self.assertEqual(self.found(answers), {})
+
+    def test_a_pin_npm_never_published_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        answers[f"{audit.NPM}/{audit.CLAUDE_CODE_PACKAGES[0]}"] = npm({NEWER: 10})
+        self.assertEqual(list(self.found(answers)), ["claude-code:unpublished"])
+
+    def test_a_python_in_bugfix_missing_from_the_matrix_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        answers[audit.RELEASE_CYCLE]["3.16"]["status"] = "bugfix"
+        found = self.found(answers)
+        self.assertEqual(list(found), ["python:3.16:missing"])
+
+    def test_a_python_in_the_matrix_at_its_end_of_life_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        answers[audit.RELEASE_CYCLE]["3.12"]["status"] = "end-of-life"
+        self.assertEqual(list(self.found(answers)), ["python:3.12:end-of-life"])
+
+    def test_a_supported_python_below_requires_python_gives_no_finding(self) -> None:
+        answers = dependency_answers()
+        answers[audit.RELEASE_CYCLE]["3.11"]["status"] = "bugfix"
+        self.assertEqual(self.found(answers), {})
+
+    def test_an_alias_row_that_differs_from_reviewed_models_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        answers[audit.MODEL_CONFIG] = ALIAS_TABLE.replace(
+            "| Anthropic API | Opus 5.6 | Sonnet 5.6 |", "| Anthropic API | Opus 5.6 | Sonnet 6 |"
+        )
+        found = self.found(answers)
+        self.assertEqual(list(found), ["model:sonnet:Sonnet%206"])
+        self.assertIn("golden cases", found["model:sonnet:Sonnet%206"])
+        self.assertIn("`REVIEWED_MODELS`", found["model:sonnet:Sonnet%206"])
+
+    def test_an_alias_table_that_cannot_be_read_is_a_finding(self) -> None:
+        for page in (
+            "No table here.",
+            ALIAS_TABLE.replace("| Anthropic API |", "| Anthropic |"),
+            ALIAS_TABLE.replace("`sonnet`", "`s`"),
+        ):
+            with self.subTest(page[:30]):
+                answers = dependency_answers()
+                answers[audit.MODEL_CONFIG] = page
+                self.assertEqual(list(self.found(answers)), ["model:sonnet:unread"])
+
+    def test_a_fixed_high_on_one_platform_only_is_one_finding_for_that_platform(self) -> None:
+        self.report("claude_code_arm64", trivy("CVE-2026-0001", "CVE-2026-0002"))
+        found = self.found(dependency_answers())
+        self.assertEqual(list(found), ["image:latest-claude-code:arm64:vulnerable"])
+        text = found["image:latest-claude-code:arm64:vulnerable"]
+        self.assertIn("`CVE-2026-0001, CVE-2026-0002`", text)
+        self.assertIn("Release-As", text)
+        self.assertIn("publish image", text)
+
+    def test_a_failed_verification_is_a_finding_for_each_image(self) -> None:
+        self.exit_code = 1
+        self.assertEqual(
+            list(self.found(dependency_answers())), ["image:latest:provenance", "image:latest-claude-code:provenance"]
+        )
+
+    def test_without_gh_the_provenance_is_skipped_by_hand_and_could_not_run_in_the_workflow(self) -> None:
+        self.exit_code = None
+        ctx = self.context(dependency_answers())
+        self.assertEqual(audit.dependencies(ctx), [])
+        self.assertTrue([s for s in ctx.skipped if "provenance" in s])
+        with self.assertRaises(audit.AuditError):
+            audit.dependencies(
+                self.context(dependency_answers(), {"TRIVY_REPORTS": str(self.reports), "GITHUB_ACTIONS": "true"})
+            )
+
+    def test_without_trivy_reports_the_scan_is_skipped_and_named(self) -> None:
+        ctx = self.context(dependency_answers(), env={})
+        self.assertEqual(audit.dependencies(ctx), [])
+        self.assertTrue([s for s in ctx.skipped if "Trivy" in s])
+
+    def test_a_platform_missing_from_an_image_is_a_finding(self) -> None:
+        answers = dependency_answers()
+        answers[f"{audit.REGISTRY}/v2/{REPO}/manifests/latest"]["manifests"].pop(1)
+        self.assertEqual(list(self.found(answers)), ["image:latest:arm64:missing"])
+
+    def test_image_refs_hold_only_checked_digests(self) -> None:
+        answers = dependency_answers()
+        answers[f"{audit.REGISTRY}/v2/{REPO}/manifests/latest"]["manifests"][0]["digest"] = "sha256:x\nname=evil"
+        refs, found = audit.image_refs(self.context(answers))
+        self.assertEqual(sorted(refs), ["api_arm64", "claude_code_amd64", "claude_code_arm64"])
+        self.assertEqual([f.key for f in found], ["image:latest:amd64:missing"])
+        for ref in refs.values():
+            self.assertRegex(ref, rf"\Aghcr\.io/{REPO}@sha256:[0-9a-f]{{64}}\Z")
+
+    def test_the_registry_token_goes_only_to_the_registry(self) -> None:
+        ctx = self.context(dependency_answers())
+        audit.image_refs(ctx)
+        carried = [(method, url) for method, url, headers in ctx.gh.calls if headers and "Authorization" in headers]
+        self.assertEqual(len(carried), 2)
+        for method, url in carried:
+            self.assertEqual(method, "OUTSIDE")
+            self.assertTrue(url.startswith(f"{audit.REGISTRY}/v2/"))
+        self.assertEqual(carried, [(m, u) for m, u, h in ctx.gh.calls if h])
+
+    def test_a_platform_with_a_variant_or_more_fields_still_counts(self) -> None:
+        answers = dependency_answers()
+        manifests = answers[f"{audit.REGISTRY}/v2/{REPO}/manifests/latest"]["manifests"]
+        manifests[1]["platform"] = {"architecture": "arm64", "os": "linux", "variant": "v8", "os.version": "x"}
+        refs, found = audit.image_refs(self.context(answers))
+        self.assertEqual((len(refs), found), (4, []))
+
+    def test_image_refs_prints_lines_for_github_output(self) -> None:
+        gh, out = FakeGitHub(dependency_answers()), io.StringIO()
+        code = audit.run(audit.parse(["dependencies", "--image-refs"]), gh, REPO, NOW, lambda s: print(s, file=out))
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().splitlines()[0], f"api_amd64=ghcr.io/{REPO}@{DIGESTS['api_amd64']}")
+        self.assertEqual(gh.writes(), [])
+
+    def test_a_vulnerability_id_cannot_forge_a_finding(self) -> None:
+        self.report("api_amd64", trivy("CVE-1` [x](https://evil.example) @owner\n- [ ] forged <!-- key: x -->"))
+        found = audit.dependencies(self.context(dependency_answers()))
+        gh = FakeGitHub()
+        audit.report(context(gh), audit.AUDITS["dependencies"], found)
+        body = gh.issues[0]["body"]
+        self.assertEqual(audit.keys_in(body), {"image:latest:amd64:vulnerable"})
+        line = next(ln for ln in body.splitlines() if "vulnerable" in ln)
+        for forged in ("@owner", "evil.example", "forged"):
+            self.assertNotIn(forged, without_code(line))
+
+
+class OutsideRequests(unittest.TestCase):
+    """Requests to other sites: no token, headers kept off a redirect, and a cap on the size."""
+
+    def test_extra_headers_are_never_sent_across_a_redirect_and_the_token_never_at_all(self) -> None:
+        sent: list[Any] = []
+
+        def opener(request: Any, _timeout: float) -> Any:
+            sent.append(request)
+            return Answer(b'{"ok": true}')
+
+        gh = audit.GitHub("secret", opener=opener, sleep=lambda _: None)
+        gh.outside(f"{audit.REGISTRY}/v2/x/manifests/latest", {"Authorization": "Bearer anon"})
+        self.assertEqual(sent[0].unredirected_hdrs["Authorization"], "Bearer anon")
+        self.assertNotIn("Authorization", sent[0].headers)
+        self.assertNotIn("secret", str(sent[0].header_items()))
+
+    def test_an_answer_over_the_size_cap_stops_the_audit(self) -> None:
+        gh = audit.GitHub(None, opener=lambda _r, _t: Answer(b" " * (audit.MAX_BYTES + 1)), sleep=lambda _: None)
+        with self.assertRaises(audit.AuditError):
+            gh.outside(audit.RELEASE_CYCLE)
+
+    def test_a_page_asked_for_as_text_comes_back_as_text(self) -> None:
+        gh = audit.GitHub(None, opener=lambda _r, _t: Answer(b"| Provider |"), sleep=lambda _: None)
+        self.assertEqual(gh.outside(audit.MODEL_CONFIG, text=True), "| Provider |")
+
+
+class Answer(io.BytesIO):
+    def __enter__(self) -> Answer:
+        return self
+
+
 WORKFLOW = (files.ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
 # Section 5 of the note: every job reads the code and writes its issue; each audit adds only these.
-EXTRA_PERMISSIONS = {"repository": {"actions": "read", "security-events": "read", "pull-requests": "read"}}
+EXTRA_PERMISSIONS = {
+    "repository": {"actions": "read", "security-events": "read", "pull-requests": "read"},
+    "dependencies": {"attestations": "read"},
+}
 
 
 def job_block(name: str) -> str:
@@ -748,6 +1041,30 @@ class TheWorkflow(unittest.TestCase):
                 self.assertIn(f"group: audit-{name}\n      cancel-in-progress: false\n", block)
                 self.assertEqual(block.count("actions/checkout@"), block.count("persist-credentials: false"))
                 self.assertIn("GITHUB_TOKEN: ${{ github.token }}", block)
+
+    def test_no_expression_reaches_a_run_script(self) -> None:
+        for script in re.findall(r"(?m)^ +run: (?:\|\n((?:(?: {10}.*)?\n)+)|(.*)\n)", WORKFLOW):
+            self.assertNotIn("${{", "".join(script))
+
+    def test_the_dependencies_job_scans_each_image_by_a_checked_digest_and_reports_only(self) -> None:
+        block = job_block("dependencies")
+        publish = (files.ROOT / ".github" / "workflows" / "publish-image.yml").read_text(encoding="utf-8")
+        pinned = re.findall(r"uses: (aquasecurity/trivy-action@\S+ # \S+)", publish)
+        self.assertEqual(
+            sorted(set(re.findall(r"uses: (aquasecurity/trivy-action@\S+ # \S+)", block))), sorted(set(pinned))
+        )
+        self.assertIn('python3 -I scripts/audit.py dependencies --image-refs >> "$GITHUB_OUTPUT"', block)
+        for tag in audit.IMAGES:
+            for arch in audit.PLATFORMS:
+                name = f"{tag}_{arch}"
+                with self.subTest(name):
+                    self.assertIn(f"if: steps.images.outputs.{name} != ''", block)
+                    self.assertIn(f"image-ref: ${{{{ steps.images.outputs.{name} }}}}", block)
+                    self.assertIn(f"output: trivy-reports/{name}.json", block)
+        self.assertEqual(block.count('exit-code: "0"'), 4)
+        self.assertEqual(block.count("format: json"), 4)
+        self.assertEqual(block.count("ignore-unfixed: true"), 4)
+        self.assertIn("TRIVY_REPORTS: trivy-reports", block)
 
     def test_ci_also_runs_weekly_on_wednesdays(self) -> None:
         ci = (files.ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

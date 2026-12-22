@@ -91,18 +91,19 @@ en-AU = "Australian English"
 en-NZ = "New Zealand English"
 
 # symbol: how pay is written in your notes.
-# usd: rough US dollars per unit (December 2026), only used to check foreign pay against your floor;
-#   fx_to_usd in config.toml overrides them.
+# usd: rough US dollars per unit, only used to compare and convert foreign pay. They come from the European
+#   Central Bank's euro reference rates of 22 December 2026, to three figures
+#   (https://www.ecb.europa.eu/stats/eurofxref/). fx_to_usd in config.toml overrides them.
 # pattern: a regular expression for how adverts write the currency before a number.
 
 [currencies.GBP]
 symbol = "£"
-usd = 1.27
+usd = 1.28
 pattern = "£"
 
 [currencies.EUR]
 symbol = "€"
-usd = 1.08
+usd = 1.07
 pattern = "€"
 
 [currencies.USD]
@@ -112,22 +113,22 @@ pattern = '(?:US\$|(?<![A-Za-z])\$)'
 
 [currencies.CAD]
 symbol = "CA$"
-usd = 0.73
+usd = 0.697
 pattern = '(?<![A-Za-z])(?:CA|C)\$'
 
 [currencies.AUD]
 symbol = "A$"
-usd = 0.66
+usd = 0.65
 pattern = '(?<![A-Za-z])(?:AU|A)\$'
 
 [currencies.NZD]
 symbol = "NZ$"
-usd = 0.6
+usd = 0.538
 pattern = '(?<![A-Za-z])NZ\$'
 
 [currencies.CHF]
 symbol = "CHF "
-usd = 1.12
+usd = 1.16
 pattern = "CHF"
 
 [currencies.SEK]
@@ -137,27 +138,27 @@ pattern = "SEK"
 
 [currencies.NOK]
 symbol = "NOK "
-usd = 0.093
+usd = 0.101
 pattern = "NOK"
 
 [currencies.DKK]
 symbol = "DKK "
-usd = 0.145
+usd = 0.143
 pattern = "DKK"
 
 [currencies.PLN]
 symbol = "PLN "
-usd = 0.25
+usd = 0.241
 pattern = "PLN"
 
 [currencies.INR]
 symbol = "₹"
-usd = 0.012
+usd = 0.0108
 pattern = '₹|(?<![A-Za-z])Rs\.?(?=\s?\d)'
 
 [currencies.SGD]
 symbol = "S$"
-usd = 0.74
+usd = 0.769
 pattern = '(?<![A-Za-z])S\$'
 
 # code: the ISO 3166 two-letter code. short: how the review names it. currency: a code from

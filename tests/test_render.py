@@ -360,6 +360,12 @@ class PrintingForReal(unittest.TestCase):
             found = render.browser()
         except render.RenderError:
             self.skipTest("needs Chrome, Chromium or Edge")
+        # Ubuntu 24.04, GitHub's Linux runner included, stops a browser with no AppArmor profile of its own from
+        # making its sandbox, and the browser aborts. A packaged Chrome or Chromium brings its profile, so this
+        # is the machine's set-up, not rolecrawl's printing.
+        userns = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+        if sys.platform == "linux" and userns.is_file() and userns.read_text(encoding="utf-8").strip() == "1":
+            self.skipTest("this Linux restricts the browser's sandbox (apparmor_restrict_unprivileged_userns)")
         results: list[subprocess.CompletedProcess[str]] = []
         real = subprocess.run
 

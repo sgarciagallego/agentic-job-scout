@@ -54,7 +54,7 @@ What you need depends on how far you take it:
 | Have CVs and cover letters drafted | A browser that prints them to PDF: Chromium or Chrome, and on macOS and Windows Edge too. Optionally poppler, which gives the checks the PDFs' text. Your master CV as an HTML file: setup gives you a template | `sudo dnf install chromium poppler-utils` | `sudo apt install chromium poppler-utils` | `brew install --cask google-chrome` and `brew install poppler` | `winget install Google.Chrome`. Poppler is optional: `scoop install poppler` |
 | Run every day and act on the board | systemd on Linux, a login item on macOS, Task Scheduler on Windows; `./rolecrawl schedule` sets it up. On Linux without systemd, it prints a cron line, and you run `./rolecrawl watch` yourself | included | included | included | included |
 
-Python must be 3.12 or later: check with `python3 --version`. Debian 12 and Ubuntu 22.04 install an older one, so you need a later release of either.
+Python must be 3.12 or later: check with `python3 --version`, or `py --version` on Windows. Debian 12 and Ubuntu 22.04 install an older one, so you need a later release of either.
 
 Claude, one of two ways:
 

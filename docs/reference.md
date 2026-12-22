@@ -73,7 +73,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`, and keep the watcher running; `--show` to see when, `--off` to stop. On Linux it writes a systemd timer and services. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them. On macOS it writes a LaunchAgent that keeps the watcher going while you are logged in, and the watcher starts the runs. `--off` unloads it and deletes its file ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows it registers a Task Scheduler task that does the same at logon. `--off` ends it and deletes the task ([Schedule it on Windows](operations.md#schedule-it-on-windows)) |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
-| `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
+| `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies. `--limit` takes a whole number of 1 or more |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin, and at a terminal says what to paste and how to end it. It skips the network check a run starts with, and never looks for new companies |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and count them. Nothing is reviewed or saved. It does not read the job feeds: a feed allows only a few readings a day, and they are kept for the runs |
@@ -495,7 +495,7 @@ These folder and file names are made from the company, the role, the location an
 
 | Rule | What it means |
 |---|---|
-| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[` and `]`, and control characters. A tab or line break becomes a space |
+| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[`, `]` and `%%`, and control characters. A tab or line break becomes a space |
 | Spaces | Runs of spaces are closed up |
 | Length | A role's folder name is cut at 120 characters. Only the first 100 characters of a company go into a document's name |
 | The end of a folder's name | Dots and spaces there are dropped, after the cut |

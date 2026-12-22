@@ -253,13 +253,37 @@ def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
     return sum(not ok for ok in answered.values()), len(answered)
 
 
+ADVERT_FIELDS = ("src", "co", "title", "loc", "date", "url", "pay", "employment", "text")  # what the gate reads
+
+
+def saved_adverts(source: str) -> list[Job]:
+    """The adverts in the file `source`, or on stdin for "-", or a stop that says what is wrong with them."""
+    what = "What came on stdin" if source == "-" else source
+    fix = f"Give a file rolecrawl saved in {ui.short(LISTINGS)}. Nothing was changed."
+    try:
+        if source == "-":  # from stdin, as clig.dev asks of a file option
+            ui.say_paste("the adverts, as JSON")
+            text = sys.stdin.read()
+        else:
+            text = Path(source).read_text(encoding="utf-8")
+        adverts = json.loads(text)
+    except OSError as e:
+        sys.exit(f"{what} cannot be read: {e.strerror or e}. {fix}")
+    except ValueError as e:  # not JSON, or not UTF-8
+        sys.exit(f"{what} is not JSON: {e}. {fix}")
+    if not isinstance(adverts, list):
+        sys.exit(f"{what} is not a list of adverts. {fix}")
+    for n, advert in enumerate(adverts, 1):
+        fields = advert if isinstance(advert, dict) else {}
+        if missing := [name for name in ADVERT_FIELDS if not isinstance(fields.get(name), str)]:
+            sys.exit(f"{what} is not a list of adverts: number {n} has no {', '.join(missing)}. {fix}")
+    return adverts
+
+
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
-    if source == "-":  # from stdin, as clig.dev asks of a file option
-        ui.say_paste("the adverts, as JSON")
-        return json.load(sys.stdin), {}
     if source:
-        return json.loads(Path(source).read_text(encoding="utf-8")), {}
+        return saved_adverts(source), {}
     log.info("reading today's job boards and feeds")  # before the slow part, so the run never looks stuck
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
     down, asked = sources_down(health)
@@ -447,6 +471,13 @@ def run() -> None:
     report_run(cfg, stats, added, left_out, borderline, t0)
 
 
+def at_least_one(typed: str) -> int:
+    """--limit's number. 0 or less is refused: as a slice, it would review more adverts than you asked for."""
+    if not typed.isdecimal() or int(typed) < 1:
+        raise argparse.ArgumentTypeError(f"{typed} is not a whole number of 1 or more")
+    return int(typed)
+
+
 def options() -> argparse.Namespace:
     """The run's options from the command line."""
     ap = ui.parser(
@@ -462,7 +493,7 @@ def options() -> argparse.Namespace:
     )
     ap.add_argument("--no-review", action="store_true", help="stop after the gate, without looking for new companies")
     ap.add_argument("--from", dest="source", metavar="FILE", help="adverts saved by an earlier run; - reads stdin")
-    ap.add_argument("--limit", type=int, help="review at most this many adverts")
+    ap.add_argument("--limit", type=at_least_one, help="review at most this many adverts, 1 or more")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
     ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
     return ap.parse_args()

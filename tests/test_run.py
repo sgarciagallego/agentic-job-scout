@@ -73,6 +73,7 @@ class WaitingForTheNetwork(unittest.TestCase):
             mock.patch("time.sleep", side_effect=AssertionError("the run waited")),
             mock.patch("sys.stdin", mock.Mock(isatty=lambda: terminal)),  # no terminal: as a timer starts it
             mock.patch("sys.stderr", mock.Mock(isatty=lambda: terminal)),
+            mock.patch.object(run, "setup_logging"),  # it would ask the stand-in stderr for its file
             mock.patch.object(run, "unfilled_evidence", return_value=[]),
             mock.patch("rolecrawl.roles.flat_notes", return_value=[]),
             mock.patch("sys.argv", ["rolecrawl run", *options]),
@@ -636,6 +637,44 @@ class Output(unittest.TestCase):
         self.assertIn("Company", lines[0])
         self.assertTrue(all("Acme" in line for line in lines[1:]))
         self.assertIn("Claude would review", err)
+
+    def test_a_limit_under_one_is_refused_before_anything_is_read(self) -> None:
+        for limit in ("0", "-5", "many"):
+            err = io.StringIO()
+            with (
+                self.subTest(limit),
+                mock.patch("sys.argv", ["run", "--limit", limit]),
+                contextlib.redirect_stderr(err),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                run.options()
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn("1 or more", err.getvalue())
+        with mock.patch("sys.argv", ["run", "--limit", "5"]):
+            self.assertEqual(run.options().limit, 5)
+
+    def test_saved_adverts_that_cannot_be_used_stop_with_what_is_wrong(self) -> None:
+        good = listing()
+        with tempfile.TemporaryDirectory() as tmp:
+            for text, said in (
+                (None, "cannot be read: No such file"),
+                ("adverts", "is not JSON"),
+                ('{"co": "Acme"}', "is not a list of adverts"),
+                (
+                    json.dumps([good, {k: v for k, v in good.items() if k != "co"}]),
+                    "is not a list of adverts: number 2 has no co",
+                ),
+                ('["Acme"]', "is not a list of adverts: number 1 has no "),
+            ):
+                path = Path(tmp) / "saved.json"
+                if text is not None:
+                    path.write_text(text, encoding="utf-8")
+                with self.subTest(said), self.assertRaises(SystemExit) as stop:
+                    run.collect_listings(CFG, str(path))
+                self.assertIn(f"{path} {said}", str(stop.exception.code))
+        with mock.patch("sys.stdin", io.StringIO("adverts")), self.assertRaises(SystemExit) as stop:
+            run.collect_listings(CFG, "-")
+        self.assertIn("What came on stdin is not JSON", str(stop.exception.code))
 
     def test_from_stdin_says_what_to_paste_at_a_terminal_and_nothing_to_a_pipe(self) -> None:
         for typed in (True, False):

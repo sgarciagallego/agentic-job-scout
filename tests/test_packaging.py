@@ -82,6 +82,26 @@ class DescriptionOnPyPI(unittest.TestCase):
         self.assertTrue(found)
         self.assertEqual([a for a in found if not a.startswith(("https://", "#"))], [])
 
+    # Markdown allows both, but setup.py would put its address before the bracket or the space.
+    UNREAD = re.compile(r"\]\((?:<|\s)")
+    # An image whose alt text may itself hold brackets, which setup.py would take for a link.
+    IMAGE = re.compile(r"!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(([^)\s]+)")
+
+    def test_the_readme_uses_no_form_of_link_that_setup_py_cannot_read(self) -> None:
+        self.assertNotRegex(self.readme, self.UNREAD)
+        for form in ("[a](<docs/x y.md>)", "[a]( docs/x.md)", "[a](\ndocs/x.md)"):
+            with self.subTest(form):
+                self.assertRegex(form, self.UNREAD)
+
+    def test_no_image_is_given_the_address_of_a_page(self) -> None:
+        # A blob address is GitHub's page about the file. Only the raw one is the picture.
+        self.assertEqual([i for i in self.IMAGE.findall(description(self.readme)) if "/blob/" in i], [])
+        self.assertEqual(
+            self.IMAGE.findall(description("![a](docs/a.png)")),
+            ["https://raw.githubusercontent.com/o/r/v1.2.3/docs/a.png"],
+        )
+        self.assertIn("/blob/", self.IMAGE.findall(description("![a [b]](docs/a.png)"))[0])  # the check sees the fault
+
     def test_a_link_opens_the_file_at_the_tag_of_the_version_built(self) -> None:
         made = description("[a](docs/x.md#part) [b](LICENCE)", "5.0.1")
         blob = "https://github.com/o/r/blob/v5.0.1"

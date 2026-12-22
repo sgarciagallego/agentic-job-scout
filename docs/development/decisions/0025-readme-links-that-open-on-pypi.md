@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Proposed
+Accepted, 2026-12-22
 
 ## 🧩 Context
 
@@ -40,4 +40,4 @@ This was checked against the [dependencies](../checklists/dependencies-and-relea
 - Every link on the PyPI page opens, at the version that the page describes. A version already published keeps its old page.
 - A user has nothing to do, and nothing breaks.
 - The build now runs a short script of ours. Without `setup.py` it stops, because `readme` has no value.
-- The script reads inline Markdown links only. A test fails if the README starts to use another kind with a relative address.
+- The script reads plain inline Markdown links only. A test fails if the README starts to use a form that it cannot read.

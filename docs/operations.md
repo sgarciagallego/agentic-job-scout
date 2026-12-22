@@ -612,7 +612,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl add` says "The link is not a web link" | Give the whole link, starting with `https://` or `http://` |
 | `./rolecrawl add` says "to a site rolecrawl never reads" | LinkedIn, Indeed, Glassdoor and Levels.fyi ban automated reading. Save the advert's text to a file and add it with `--text` |
 | `./rolecrawl add` says "The site's robots.txt turns rolecrawl away, or could not be read" | The site asks automated readers to stay away, or its robots.txt gave no answer, so rolecrawl left it alone. Check your connection, or add the advert with `--text` |
-| `./rolecrawl add` says "points at a private or local network address" | rolecrawl reads only public addresses, never one on your home network. Check the link. A page only your network reaches needs `--text` |
+| `./rolecrawl add` says "The link leads to a private or local network address, so it was not read" | rolecrawl reads only public addresses, never one on your computer or home network. The link, or a page it redirects to, is on one. Check the link. If it is right, save the advert's text to a file and add it with `--text` |
 | `./rolecrawl add` says "The page gave no answer, or an error" | Check the link in a browser. If it opens there, save its text and add it with `--text` |
 | `./rolecrawl add` says "no advert on it matched the link" | The page has no job advert rolecrawl can read. Give the advert's own page, or add it with `--text` |
 | `./rolecrawl add` says "The text given holds no words" | The file for `--text` is empty, or holds only spaces. Put the advert's title on the first line and its text below |

@@ -237,6 +237,10 @@ TRANSLATED = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1:
 class NotPublicError(OSError):
     """A host that resolves to an address on a private, local or special-purpose network: never connected to."""
 
+    def __init__(self, host: str) -> None:
+        super().__init__(f"{host} resolves to an address that is not public")
+        self.host = host
+
 
 def is_public(address: str) -> bool:
     """Whether an IP address is globally reachable, judged in its IPv4 form when it is an IPv4-mapped IPv6 one.
@@ -270,7 +274,7 @@ def connect_public(
     answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     if not all(is_public(str(sockaddr[0])) for *_, sockaddr in answers):
         _log.warning("Refused to connect to %s: it resolves to an address that is not public", host)
-        raise NotPublicError(f"{host} resolves to an address that is not public")
+        raise NotPublicError(host)
     last: OSError = OSError(f"{host} resolves to no address")
     for family, kind, proto, _, sockaddr in answers:
         sock = socket.socket(family, kind, proto)
@@ -401,6 +405,13 @@ _robots_lock = threading.Lock()
 _robots: dict[str, tuple[urllib.robotparser.RobotFileParser | None, float]] = {}
 
 
+class _PrivateSite(urllib.robotparser.RobotFileParser):
+    """The rules for a site on a private or local network, never connected to: nothing on it may be read."""
+
+    def can_fetch(self, useragent: str, url: str) -> bool:  # noqa: ARG002 - the parser's own signature
+        return False
+
+
 def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None, float]:
     """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed."""
     with _robots_lock:
@@ -412,12 +423,18 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
             text, status = hit["text"], hit["status"]
         else:
             text, status = "", 0
+            host = urllib.parse.urlsplit(origin).hostname
             req = urllib.request.Request(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})  # noqa: S310
             try:
                 with OPENER.open(req, timeout=10) as r:
                     text, status = r.read(500_000).decode("utf-8", "replace"), r.status
             except urllib.error.HTTPError as e:
                 status = e.code
+            except urllib.error.URLError as e:
+                # The site itself, not one its robots.txt redirects to: that site is public, with no robots.txt to read.
+                if isinstance(e.reason, NotPublicError) and e.reason.host.lower() == host:
+                    _robots[origin] = (_PrivateSite(), 0.0)
+                    return _robots[origin]
             except Exception:  # noqa: BLE001 - unreachable: treated below as RFC 9309 says
                 status = 0
             if status:  # an answer, cached for a day; a network failure is asked again next run
@@ -512,7 +529,9 @@ def fetch(
         return Fetched(None, Refusal.NOT_WEB)
     if polite:
         if not allowed(url):
-            return Fetched(None, Refusal.ROBOTS)
+            parts = urllib.parse.urlsplit(url)
+            rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
+            return Fetched(None, Refusal.NOT_PUBLIC if isinstance(rules, _PrivateSite) else Refusal.ROBOTS)
         wait_turn(url)
     req = urllib.request.Request(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})  # noqa: S310
     for attempt in (1, 2):

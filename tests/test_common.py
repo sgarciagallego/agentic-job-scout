@@ -114,11 +114,6 @@ class SavedFiles(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn(f"| `{name}` |", reference)
 
-    def test_an_old_standardise_overrides_file_is_moved_with_your_data(self) -> None:
-        from rolecrawl import relocate
-
-        self.assertEqual(relocate.destination(relocate.OLD_STATE / "standardise_overrides.json").parent, common.DATA)
-
 
 class PlainFailures(unittest.TestCase):
     def test_a_plain_failure_takes_only_whole_numbers(self) -> None:

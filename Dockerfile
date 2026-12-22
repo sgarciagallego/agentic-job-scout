@@ -1,7 +1,8 @@
 # rolecrawl on a server: the daily run and the board watcher in one container, with no systemd.
 # docs/deployment.md has the compose file and the folders it expects.
-# Pinned to a digest so a rebuild gets the same base until Dependabot proposes a new one.
-FROM python:3.13-slim-trixie@sha256:493c6c74ffc9a9c235ac232846b1fef2820e08dcdf3ac3218b31a9ca074ff66d
+# Pinned to a digest so a rebuild gets the same base until Dependabot proposes a new one. It is the digest of the
+# tag's index, which lists every architecture. One architecture's own digest would put its programs in every image.
+FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 
 LABEL org.opencontainers.image.title="rolecrawl" \
       org.opencontainers.image.description="Finds job adverts that fit you, tracks them in Obsidian and drafts the applications you choose" \

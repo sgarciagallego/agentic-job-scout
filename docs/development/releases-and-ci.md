@@ -136,6 +136,8 @@ The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile
 
 Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It runs as the image's own user, with no network and no Claude, and fails unless:
 
+- each digest pinned in the `Dockerfile` and `deploy/compose.yaml` is an index, which lists every architecture
+- `python3`, `git`, `node` and Claude Code are built for the image's own architecture
 - `git`, `chromium`, `pdfinfo`, `pdftotext`, `node` and `rolecrawl` are found
 - `rolecrawl --help` exits 0
 - Python prints nothing on stderr as it starts

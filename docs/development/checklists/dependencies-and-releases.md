@@ -17,7 +17,7 @@ Use this for a new dependency, and for a change to anything in `pyproject.toml` 
   Source: project rule, because rolecrawl is MIT and the image ships these packages beside it; the licence is read from `license_expression` ([PEP 639](https://peps.python.org/pep-0639/)).
 - [ ] **Everything pinned has a Dependabot entry with `cooldown`,** so the pin never goes stale.
   Source: zizmor's `dependabot-cooldown` audit, "zizmor, however, recommends a cooldown of seven days by default" ([zizmor audits](https://docs.zizmor.sh/audits/#dependabot-cooldown)); GitHub, Dependabot options reference ([options](https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference)).
-- [ ] **A container base image or download is pinned by digest or checksum,** in the `Dockerfile` and in `deploy/compose.yaml`.
+- [ ] **A container base image or download is pinned by digest or checksum,** in the `Dockerfile` and in `deploy/compose.yaml`. An image's digest is that of its index, which lists every architecture.
   Source: OpenSSF guide, "pin image versions using immutable digests (e.g., SHA256 hashes) instead of mutable tags like latest" and "include steps to verify integrity (like checksum verification or signature validation)" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **A file that the `Dockerfile` copies has its line in `.dockerignore`,** which leaves out everything it does not name.
   Source: project rule, because the build fails on a file it cannot see.

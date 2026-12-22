@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
+import struct
+import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
 
 from rolecrawl import common, files
+
+from .support import posix_only
 
 
 class Packaging(unittest.TestCase):
@@ -329,3 +335,52 @@ class ImageRuns(unittest.TestCase):
         self.assertIn(built, text)
         self.assertIn(check, text)
         self.assertLess(text.index(built), text.index(check))
+
+
+# A stand-in for docker: `manifest inspect` gives $MANIFEST, the image says it is for arm64, and `run` runs the
+# script here, with the test's own folder of programs first on the PATH.
+FAKE_DOCKER = """#!/bin/sh
+case "$1 $2" in
+    "manifest inspect") echo "$MANIFEST" ;;
+    "image inspect") echo arm64 ;;
+    *) while [ "$1" != -s ]; do shift; done; exec sh "$@" ;;
+esac
+"""
+
+
+@posix_only("the script is Bash, run on GitHub's Linux runners")
+class ImageFitsItsArchitecture(unittest.TestCase):
+    """scripts/check_image.sh fails an image made of another architecture's programs, and a pin that would make one."""
+
+    def check(self, manifest: str) -> subprocess.CompletedProcess[str]:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        programs = Path(tmp.name)
+        for name, machine in (("python3", 62), ("git", 183), ("node", 183), ("claude", 62)):
+            (programs / name).write_bytes(b"\x7fELF".ljust(18, b"\0") + struct.pack("<H", machine))
+        (programs / "docker").write_text(FAKE_DOCKER, encoding="utf-8")
+        for program in programs.iterdir():
+            program.chmod(0o755)
+        return subprocess.run(
+            ["bash", str(files.ROOT / "scripts" / "check_image.sh"), "rolecrawl:test"],
+            env=os.environ
+            | {"PATH": f"{programs}{os.pathsep}{os.environ['PATH']}", "DOCKER": "docker", "MANIFEST": manifest},
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+
+    def test_a_program_built_for_another_architecture_is_a_fault(self) -> None:
+        done = self.check('{"manifests": []}')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("python3 is built for ELF machine 62, not for arm64", done.stderr)
+        self.assertIn("claude is built for ELF machine 62, not for arm64", done.stderr)
+        self.assertNotIn("git is built", done.stderr)
+
+    def test_a_pin_that_is_one_architectures_image_is_a_fault(self) -> None:
+        done = self.check('{"config": {}, "layers": []}')
+        self.assertEqual(done.returncode, 1)
+        for image in ("python:", "nginx:"):
+            self.assertRegex(done.stderr, rf"FAIL: {image}\S+ is not an index of every architecture")

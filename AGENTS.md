@@ -16,7 +16,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
-| Rebuild the settings template, the schema and reference's Names section | `python3 scripts/build_reference.py` |
+| Rebuild the settings template, the schema and reference's Names and systems sections | `python3 scripts/build_reference.py` |
 | Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 | The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |

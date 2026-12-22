@@ -17,7 +17,17 @@ from unittest import mock
 
 from rolecrawl import calibrate, common, files, places, roles
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, held_files, listing, own_state_folder, posix_only
+from .support import (
+    CFG,
+    EXAMPLE,
+    FOLDER_VARIABLES,
+    TEST_CONFIG,
+    held_files,
+    listing,
+    on_system,
+    own_state_folder,
+    posix_only,
+)
 
 # What the writing step of deep research answers, as far as these tests need: every section it may write.
 DEEP_ANSWER = "\n\n".join(f"## {h}\n\nSomething." for h in roles.PREPARED)
@@ -160,6 +170,287 @@ class WhereFilesLive(unittest.TestCase):
             cli.main(["calibrate"])
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("./rolecrawl init", err.getvalue())
+
+
+# Where each folder was before files.app_dir, on Linux and macOS: the XDG default, under rolecrawl.
+BEFORE = {
+    "config": ("XDG_CONFIG_HOME", Path.home() / ".config" / "rolecrawl"),
+    "data": ("XDG_DATA_HOME", Path.home() / ".local" / "share" / "rolecrawl"),
+    "state": ("XDG_STATE_HOME", Path.home() / ".local" / "state" / "rolecrawl"),
+    "cache": ("XDG_CACHE_HOME", Path.home() / ".cache" / "rolecrawl"),
+}
+
+# What a child process prints: each folder the package works out as it is imported, for one environment.
+FOLDERS_IN_A_CHILD = """
+import importlib, json, os, sys
+from rolecrawl import common, files
+sys.platform = sys.argv[1]  # after the imports, which may look at the real one
+out = []
+for env in json.loads(sys.argv[2]):
+    for name in json.loads(sys.argv[3]):
+        os.environ.pop(name, None)
+    os.environ.update(env)
+    importlib.reload(common)
+    out.append([str(p) for p in (files.user_dir(), common.DATA, common.STATE, common.CACHE, common.LOGS)])
+print(json.dumps(out))
+"""
+
+
+class StandardFolders(unittest.TestCase):
+    """files.app_dir: the XDG layout on Linux and macOS, Windows' known folders there (decision 0012, section 2)."""
+
+    def test_on_linux_and_macos_every_folder_is_where_it_was_with_or_without_each_variable(self) -> None:
+        for platform in ("linux", "darwin"):
+            for kind, (variable, before) in BEFORE.items():
+                with self.subTest(platform, kind=kind), on_system(platform):
+                    self.assertEqual(files.app_dir(kind), before)
+                with (
+                    self.subTest(platform, kind=kind, variable="absolute"),
+                    on_system(platform, **{variable: "/srv/x"}),
+                ):
+                    self.assertEqual(files.app_dir(kind), Path("/srv/x/rolecrawl"))
+                with self.subTest(platform, kind=kind, variable="relative"), on_system(platform, **{variable: "x"}):
+                    self.assertEqual(files.app_dir(kind), before)  # a relative path is ignored, as the spec says
+                with self.subTest(platform, kind=kind, variable="empty"), on_system(platform, **{variable: ""}):
+                    self.assertEqual(files.app_dir(kind), before)
+            with self.subTest(platform, variable="ROLECRAWL_HOME"), on_system(platform, ROLECRAWL_HOME="~/mine"):
+                self.assertEqual(files.user_dir(), Path.home() / "mine")
+                self.assertEqual(files.app_dir("config"), BEFORE["config"][1])  # it moves your settings alone
+            with self.subTest(platform, variable="APPDATA"), on_system(platform, APPDATA="/a", LOCALAPPDATA="/l"):
+                self.assertEqual([files.app_dir(k) for k in BEFORE], [b for _, b in BEFORE.values()])
+
+    def test_every_folder_the_package_keeps_is_where_it_was_on_linux_and_macos(self) -> None:
+        # In a child process, so common's folders are worked out on import, as they are for a command.
+        envs: list[dict[str, str]] = [{}, {"ROLECRAWL_HOME": "/r"}, {"APPDATA": "/a", "LOCALAPPDATA": "/l"}]
+        envs += [{variable: value} for variable, _ in BEFORE.values() for value in ("/srv/x", "x", "")]
+        for platform in ("linux", "darwin"):
+            with self.subTest(platform):
+                done = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        FOLDERS_IN_A_CHILD,
+                        platform,
+                        json.dumps(envs),
+                        json.dumps(FOLDER_VARIABLES),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=os.environ | {"PYTHONPATH": str(files.SHIPPED.parent)},
+                    check=True,
+                )
+                for env, (config, data, state, cache, logs) in zip(envs, json.loads(done.stdout), strict=True):
+                    old = {
+                        kind: str(Path(env[v]) / "rolecrawl" if env.get(v, "").startswith("/") else before)
+                        for kind, (v, before) in BEFORE.items()
+                    }
+                    with self.subTest(platform, env=env):
+                        self.assertEqual(config, env.get("ROLECRAWL_HOME") or old["config"])
+                        self.assertEqual([data, state, cache], [old["data"], old["state"], old["cache"]])
+                        self.assertEqual(logs, str(Path(old["state"]) / "logs"))
+
+    def test_on_windows_settings_roam_and_the_rest_stay_on_the_machine(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            roaming, local = Path(tmp) / "Roaming", Path(tmp) / "Local"
+            with on_system("win32", APPDATA=str(roaming), LOCALAPPDATA=str(local)):
+                self.assertEqual(files.app_dir("config"), roaming / "rolecrawl")
+                self.assertEqual(files.user_dir(), roaming / "rolecrawl")
+                for kind in ("data", "state", "cache"):
+                    self.assertEqual(files.app_dir(kind), local / "rolecrawl" / kind)
+
+    def test_the_xdg_variables_and_rolecrawl_home_win_on_windows_too(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind, (variable, _) in BEFORE.items():
+                mine = Path(tmp) / kind
+                with self.subTest(kind), on_system("win32", APPDATA=tmp, LOCALAPPDATA=tmp, **{variable: str(mine)}):
+                    self.assertEqual(files.app_dir(kind), mine / "rolecrawl")
+            with on_system("win32", APPDATA=tmp, ROLECRAWL_HOME=str(Path(tmp) / "home")):
+                self.assertEqual(files.user_dir(), Path(tmp) / "home")
+            with on_system("win32", APPDATA=tmp, XDG_CONFIG_HOME="relative"):
+                self.assertEqual(files.user_dir(), Path(tmp) / "rolecrawl")  # a relative one is ignored there too
+
+    def test_on_windows_a_missing_or_relative_appdata_falls_back_to_the_profile_never_the_current_folder(self) -> None:
+        roaming, local = Path.home() / "AppData" / "Roaming", Path.home() / "AppData" / "Local"
+        for given in ({}, {"APPDATA": "", "LOCALAPPDATA": ""}, {"APPDATA": "AppData", "LOCALAPPDATA": "here"}):
+            with self.subTest(given), on_system("win32", **given):
+                self.assertEqual(files.app_dir("config"), roaming / "rolecrawl")
+                self.assertEqual(files.app_dir("cache"), local / "rolecrawl" / "cache")
+                for kind in BEFORE:
+                    self.assertTrue(files.app_dir(kind).is_absolute(), kind)
+
+    def test_on_windows_without_appdata_or_a_profile_the_command_stops_and_says_what_to_set(self) -> None:
+        for home in (mock.Mock(side_effect=RuntimeError("Could not determine home directory")), lambda: Path("me")):
+            with on_system("win32"), mock.patch.object(Path, "home", home):
+                for kind, variable, xdg in (
+                    ("config", "APPDATA", "XDG_CONFIG_HOME"),
+                    ("data", "LOCALAPPDATA", "XDG_DATA_HOME"),
+                ):
+                    with self.subTest(kind), self.assertRaises(SystemExit) as stop:
+                        files.app_dir(kind)
+                    self.assertIn(f"Set {variable}, or {xdg}, to a full path", str(stop.exception))
+
+    def test_an_unknown_kind_of_folder_is_a_mistake_in_the_code(self) -> None:
+        with self.assertRaises(KeyError):
+            files.app_dir("logs")
+
+    def test_the_cache_is_tagged_only_in_the_cache_folder_on_every_system(self) -> None:
+        for platform in ("linux", "darwin", "win32"):
+            with tempfile.TemporaryDirectory() as tmp, self.subTest(platform):
+                root = Path(tmp)
+                env = {"APPDATA": str(root / "Roaming"), "LOCALAPPDATA": str(root / "Local")}
+                if platform != "win32":
+                    env |= {v: str(root / v.lower()) for v, _ in files.XDG_BASES}
+                with on_system(platform, **env):
+                    for kind in ("config", "data", "state"):
+                        files.make_dir(files.app_dir(kind) / "inside")
+                        self.assertFalse((files.app_dir(kind) / "CACHEDIR.TAG").exists(), kind)
+                    files.make_dir(files.app_dir("cache") / "listings")
+                    tags = sorted(p.relative_to(root) for p in root.rglob("CACHEDIR.TAG"))
+                    self.assertEqual(tags, [(files.app_dir("cache") / "CACHEDIR.TAG").relative_to(root)])
+
+    def test_no_caller_adds_rolecrawl_to_a_folder_app_dir_gives(self) -> None:
+        # files.xdg stays for the old XDG places only: folders from before the rename, and the old logs.
+        for path in sorted(files.SHIPPED.glob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(path.name):
+                self.assertNotRegex(text, r"app_dir\([^)]*\)\s*/\s*(files\.)?APP\b")
+                if path.name not in ("files.py", "relocate.py", "schedule.py"):
+                    self.assertNotIn("xdg(", text)
+        self.assertEqual(common.DATA, files.app_dir("data"))
+        self.assertEqual((common.STATE, common.CACHE), (files.app_dir("state"), files.app_dir("cache")))
+
+
+class LongPaths(unittest.TestCase):
+    """files.too_long: on Windows with long paths off, a path of 260 characters stops (decision 0012, section 7)."""
+
+    @staticmethod
+    def registry(value: object) -> mock.Mock:
+        """A stand-in for winreg whose LongPathsEnabled is `value`, or missing when `value` is an OSError."""
+        fake = mock.Mock(HKEY_LOCAL_MACHINE="HKLM")
+        fake.OpenKey.return_value.__enter__ = mock.Mock(return_value="key")
+        fake.OpenKey.return_value.__exit__ = mock.Mock(return_value=False)
+        if isinstance(value, OSError):
+            fake.QueryValueEx.side_effect = value
+        else:
+            fake.QueryValueEx.return_value = (value, 4)
+        return fake
+
+    def test_a_path_of_260_characters_stops_on_windows_while_long_paths_are_off(self) -> None:
+        long, short = Path("C:/" + "a" * 257), Path("C:/" + "a" * 256)
+        for off in (0, OSError("no such value")):
+            with (
+                self.subTest(off),
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.dict(sys.modules, {"winreg": self.registry(off)}),
+            ):
+                stop = files.too_long(long)
+                self.assertEqual(
+                    stop,
+                    f"{long} is 260 characters long, over Windows' limit of 260. Move the vault to a shorter path, "
+                    "or turn on long paths: in the Python installer, choose Disable path length limit.",
+                )
+                self.assertIsNone(files.too_long(short))  # 259 characters and the end of the string fit
+                self.assertIn("Move documents_dir to a shorter path", files.too_long(long, "documents_dir") or "")
+
+    def test_the_registry_is_read_where_microsoft_says(self) -> None:
+        fake = self.registry(0)
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(sys.modules, {"winreg": fake}):
+            files.too_long(Path("C:/" + "a" * 300))
+        fake.OpenKey.assert_called_once_with("HKLM", r"SYSTEM\CurrentControlSet\Control\FileSystem")
+        fake.QueryValueEx.assert_called_once_with("key", "LongPathsEnabled")
+
+    def test_with_long_paths_on_or_off_windows_nothing_is_too_long(self) -> None:
+        long = Path("/" + "a" * 400)
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(sys.modules, {"winreg": self.registry(1)}):
+            self.assertIsNone(files.too_long(long))
+        for platform in ("linux", "darwin"):
+            with self.subTest(platform), mock.patch.object(sys, "platform", platform):
+                self.assertIsNone(files.too_long(long))
+
+    def test_a_role_too_long_for_windows_stops_before_its_folder_is_made(self) -> None:
+        from rolecrawl import publish
+
+        job = listing(co="A" * 60, title="B" * 60, verdict={"include": True, "rating": 4, "gaps": []}, pay_info={})
+        with mock.patch.object(files, "too_long", return_value="too long") as check, self.assertRaises(SystemExit):
+            publish.write_note(job, CFG)
+        self.assertTrue(all(p.parent.parent == CFG["roles_dir"] for (p, *_), _ in check.call_args_list))
+        self.assertFalse(any(CFG["roles_dir"].glob("A*")))
+
+    def test_a_draft_too_long_for_windows_stops_before_any_research(self) -> None:
+        from rolecrawl import draft
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Acme, Engineer - Remote"
+            folder.mkdir()
+            files.write_text(folder / "Index.md", "---\ncompany: Acme\n---\n")
+            for apps_dir, move in ((None, "the vault"), (Path(tmp) / "docs", "documents_dir")):
+                cfg = CFG | {"roles_dir": Path(tmp), "apps_dir": apps_dir}
+                with (
+                    self.subTest(move),
+                    mock.patch.object(draft, "preflight"),
+                    mock.patch.object(files, "too_long", return_value="too long") as check,
+                    mock.patch("rolecrawl.research.deep") as research,
+                    self.assertRaises(SystemExit),
+                ):
+                    draft.draft(cfg, folder)
+                research.assert_not_called()
+                self.assertEqual({m for (_, m), _ in check.call_args_list}, {move})
+                self.assertEqual(check.call_args.args[0].suffix, ".html")  # the letter, and the CV after it
+
+    def test_a_draft_stops_when_only_setting_the_earlier_draft_aside_would_be_too_long(self) -> None:
+        from rolecrawl import draft
+
+        def deeper(path: Path, _move: str) -> str | None:
+            return "too long" if ".earlier-drafts" in path.parts else None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Acme, Engineer - Remote"
+            folder.mkdir()
+            files.write_text(folder / "Index.md", "---\ncompany: Acme\n---\n")
+            with (
+                mock.patch.object(draft, "preflight"),
+                mock.patch.object(files, "too_long", side_effect=deeper),
+                mock.patch("rolecrawl.research.deep") as research,
+                self.assertRaises(files.PathTooLong),
+            ):
+                draft.draft(CFG | {"roles_dir": Path(tmp), "apps_dir": None}, folder)
+            research.assert_not_called()
+
+    def test_windows_counts_a_character_outside_the_basic_plane_as_two(self) -> None:
+        emoji = Path("C:/" + "a" * 255 + "\U0001f680")  # 259 code points, 260 UTF-16 units
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(sys.modules, {"winreg": self.registry(0)}):
+            self.assertIn("is 260 characters long", files.too_long(emoji) or "")
+
+    def test_a_run_writes_the_other_roles_and_tries_one_too_long_for_windows_again(self) -> None:
+        from rolecrawl import run
+
+        jobs = [listing(url=f"https://example.com/{n}", verdict={"decision": "include"}) for n in range(3)]
+        written = Path("Index.md")
+
+        def publish(job: dict[str, object], _cfg: object) -> Path:
+            if job is jobs[1]:
+                raise files.PathTooLong("too long")
+            return written
+
+        errors: list[dict[str, object]] = []
+        with mock.patch.object(run, "publish", side_effect=publish), self.assertLogs("rolecrawl", "ERROR") as logs:
+            self.assertEqual(run.publish_each(jobs, errors, CFG), [written, written])
+        self.assertEqual(errors, [jobs[1]])
+        self.assertEqual(run.decision(jobs[1]), "error")  # so remember_reviewed leaves it to be tried again
+        self.assertIn("too long", logs.output[0])
+
+    def test_a_card_too_long_for_windows_fails_at_once_with_the_reason(self) -> None:
+        from rolecrawl import watch
+
+        card = mock.Mock(advert="https://example.com/1", text="", company="", draft_when_added=False)
+        with (
+            mock.patch("rolecrawl.add.add_advert", side_effect=files.PathTooLong("too long")),
+            mock.patch.object(watch, "end", return_value="ended") as end,
+        ):
+            self.assertEqual(watch.add_card(CFG, Path("stub.md"), card), "ended")
+        end.assert_called_once_with(Path("stub.md"), watch.ADD_FAILED, "too long")
 
 
 class EditableFiles(unittest.TestCase):

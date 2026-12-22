@@ -226,20 +226,41 @@ Alerts go to `notify_url`, and to a desktop notification where `notify-send` exi
 
 ## Where your files live
 
-The project folder holds only the code and the files that ship with it. Everything that's yours lives in the four folders the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) sets out. So updating, cloning again or deleting the project never touches it.
+The project folder holds only the code and the files that ship with it. Everything that's yours lives in four folders. On Linux and macOS they are the ones the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir-spec/latest/) sets out. On Windows they are in Microsoft's [known folders](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid): your settings in the roaming `%APPDATA%`, and the rest in `%LOCALAPPDATA%`, which stays on the machine. So updating, cloning again or deleting the project never touches them.
 
-| Folder | What's in it | Back it up? |
-|---|---|---|
-| `~/.config/rolecrawl/` | `config.toml`, the API key file, and your copies of shipped files | Yes |
-| `~/.local/share/rolecrawl/` | The job boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
-| `~/.local/state/rolecrawl/` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
-| `~/.cache/rolecrawl/` | Each run's raw adverts and the downloaded company registry | No: a run fetches them again |
+| Folder on Linux and macOS | On Windows | What's in it | Back it up? |
+|---|---|---|---|
+| `~/.config/rolecrawl/` | `%APPDATA%\rolecrawl\` | `config.toml`, the API key file, and your copies of shipped files | Yes |
+| `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` | The job boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
+| `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
+| `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` | Each run's raw adverts and the downloaded company registry | No: a run fetches them again |
 
-If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead. As the specification says, a relative path in one of these is ignored. The folders are created readable only by you. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
+rolecrawl is not supported on Windows yet ([Linux, macOS and Windows](#linux-macos-and-windows)), but its folders there are already decided. The sections below name each folder by its Linux and macOS path.
+
+If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders are created readable only by you. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
 On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends.
 
 rolecrawl reads and writes every text file as UTF-8, with LF line endings, on every system. That covers your settings, your own copies, the notes in your vault and its own files. So save a file you edit, such as `config.toml`, as UTF-8. A file saved with CRLF line endings is read the same. Role notes and `Status.md` are rewritten only when their text changes, so CRLF there is left as it is.
+
+## Linux, macOS and Windows
+
+<!-- Written from src/rolecrawl/systems.py by scripts/build_reference.py: change it there, then run that. -->
+
+rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012](development/decisions/0012-linux-macos-and-windows.md) is the plan for them. This table lists everything that already differs between the three systems. Each change that makes a system behave differently adds its row.
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Supported | Yes | Not yet | Not yet |
+| Your settings, the key file and your own copies | `~/.config/rolecrawl/` | `~/.config/rolecrawl/` | `%APPDATA%\rolecrawl\` |
+| Data worth backing up | `~/.local/share/rolecrawl/` | `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` |
+| History between runs, and the logs | `~/.local/state/rolecrawl/` | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` |
+| The cache | `~/.cache/rolecrawl/` | `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` |
+| A `\` in `tracker_folder` | Part of a folder's name | Part of a folder's name | Between folders, as `/` is |
+| A warning when the key file can be read by other users | Yes | Yes | No: Windows keeps no such permission |
+| Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
+| A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
+| Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 
 ## Files
 
@@ -366,6 +387,7 @@ rolecrawl/                 a clone of the repository
     calibrate.py      Calibration.md
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
     names.py          each name you meet in more than one place: statuses, card fields, result words, alerts
+    systems.py        what differs between Linux, macOS and Windows, for the table above
     watch.py          acts when you move a card on the board
     draft.py          stage 7: the CV and cover letter; render.py prints them to PDF
     check_docs.py     stage 8; verify_claims.py is its claim check
@@ -385,8 +407,8 @@ rolecrawl/                 a clone of the repository
 | `ANTHROPIC_AUTH_TOKEN` | Accepted on the `api` backend in place of `ANTHROPIC_API_KEY`. The `anthropic` package sends it as a bearer token |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, on the `claude-code` backend where nobody is signed in, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
 | `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |
-| `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Move the matching folder ([Where your files live](#where-your-files-live)). A relative path is ignored |
-| `ROLECRAWL_HOME` | A folder to use in place of `~/.config/rolecrawl/`: `config.toml` and your copies of shipped files |
+| `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Move the matching folder, on every system ([Where your files live](#where-your-files-live)). A relative path is ignored |
+| `ROLECRAWL_HOME` | A folder to use in place of your settings folder (`~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows): `config.toml`, the key file and your copies of shipped files |
 | `ROLECRAWL_CONFIG` | A settings file to use in place of `config.toml`. The tests use it to read `tests/config.toml` |
 | `ROLECRAWL_DEBUG` | Set to anything: a crash shows its full traceback on screen instead of writing a crash report |
 | `ROLECRAWL_NO_ALERTS` | Set to anything: no desktop notification, nothing sent to `notify_url` and no `heartbeat_url` fetch. The tests set it |

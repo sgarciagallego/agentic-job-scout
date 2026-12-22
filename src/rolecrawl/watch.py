@@ -487,6 +487,8 @@ def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEn
         if busy_before + 1 >= BUSY_LIMIT:
             return end(stub, ADD_FAILED, BUSY_TOO_LONG)
         return back_to_to_add(stub, BUSY, "the state lock stayed busy")
+    except files.PathTooLong as e:  # Windows cannot hold the role's folder: trying again would change nothing
+        return end(stub, ADD_FAILED, str(e.code))
     except SystemExit as e:  # a check before work made again, or a stop after Claude's review
         if busy_before + 1 >= BUSY_LIMIT:  # it may come after the review, so it is not tried without end
             log.error("adding %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)

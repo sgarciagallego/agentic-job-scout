@@ -81,6 +81,7 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |
 | Every status and role property is in Reference | `tests/test_documentation.py`, `BoardInReference` |
 | `AGENTS.md` is under 200 lines, and every command and file it names exists | `tests/test_documentation.py`, `AgentInstructions` |
+| Reference's section "Linux, macOS and Windows" is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
 | A `feat` changes `docs/` or the README; a new command, setting or status appears in the docs in the same pull request | `scripts/check_change.py`, in CI |
 | Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the owner, in the quarterly audit |
 

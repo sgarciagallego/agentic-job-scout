@@ -24,7 +24,9 @@ Search rules are lists of plain words and phrases rather than regular expression
 from __future__ import annotations
 
 import difflib
+import ntpath
 import re
+import sys
 import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -532,11 +534,31 @@ def expand(p: str) -> str:
     return str(Path(p).expanduser()) if p else ""
 
 
+def vault_folder(text: str) -> str:
+    """A folder inside the vault as Obsidian writes it, with / between folders and none at either end.
+
+    On Windows a \\ is read as / too, so Jobs\\Tracker is Jobs/Tracker. Elsewhere a \\ stays a character of a
+    folder's name, as it always has (decision 0012, section 7).
+    """
+    return (text.replace("\\", "/") if sys.platform == "win32" else text).strip("/")
+
+
+def absolute_text(path: str) -> bool:
+    """Whether a path as typed in a setting stands on its own: from / or ~, and on Windows from \\, a drive or a share.
+
+    Never joined to another folder, as a relative one is. On Windows that is read from the text, the same on
+    every Python, so C:cv.html and \\cv.html are kept as they are.
+    """
+    if path.startswith(("/", "~")):
+        return True
+    return sys.platform == "win32" and (path.startswith("\\") or bool(ntpath.splitdrive(path)[0]))
+
+
 def resolve(c: dict[str, Any]) -> dict[str, Any]:
     """Add the absolute paths the stages use."""
     for k in ("evidence_file", "vault", "master_cv", "documents_dir", "secrets_file", "prose_check"):
         c[k] = expand(c[k])
-    folder = c["tracker_folder"].strip("/")
+    folder = vault_folder(c["tracker_folder"])
     c["tracker_dir"] = Path(c["vault"]) / folder if folder else Path(c["vault"])
     # Relative to the vault, for the tracker's filter and wiki links; no leading slash when the tracker is at the top.
     c["roles_folder"] = f"{folder}/Roles" if folder else "Roles"
@@ -784,8 +806,8 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         c.pop("fx_to_gbp")
         notes.append("fx_to_gbp is replaced by built-in rates (override them with fx_to_usd)")
     if "roles_folder" in c:
-        roles = c.pop("roles_folder").strip("/")
-        runs = c.pop("runs_folder", "").strip("/")
+        roles = vault_folder(c.pop("roles_folder"))
+        runs = vault_folder(c.pop("runs_folder", ""))
         parent, _, last = roles.rpartition("/")
         if last != "Roles":
             # The tracker now always reads <tracker_folder>/Roles. Pointing it anywhere else would leave every
@@ -804,7 +826,7 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         apps = c.pop("applications_folder", "Applications")
         c["documents_dir"] = f"{career}/{apps}"
         mcv = c.get("master_cv", "")
-        if mcv and not mcv.startswith(("/", "~")):
+        if mcv and not absolute_text(mcv):
             c["master_cv"] = f"{career}/{mcv}"
         notes.append(f"career_dir and applications_folder are now documents_dir ('{c['documents_dir']}')")
     for k, v, why in (

@@ -45,6 +45,26 @@ def posix_only(why: str) -> Callable[[Any], Any]:
     return unittest.skipIf(sys.platform == "win32", f"Linux and macOS only (decision 0012): {why}")
 
 
+# Every variable that moves one of rolecrawl's folders, cleared for a test that sets its own.
+FOLDER_VARIABLES = (
+    "ROLECRAWL_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "APPDATA",
+    "LOCALAPPDATA",
+)
+
+
+@contextlib.contextmanager
+def on_system(platform: str, **variables: str) -> Iterator[None]:
+    """sys.platform as `platform`, with only `variables` of FOLDER_VARIABLES set."""
+    env = {k: v for k, v in os.environ.items() if k not in FOLDER_VARIABLES} | variables
+    with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, env, clear=True):
+        yield
+
+
 def _away_from_home(cfg: dict[str, Any]) -> dict[str, Any]:
     """The test settings with every path under your home folder moved into the tests' temporary folder.
 

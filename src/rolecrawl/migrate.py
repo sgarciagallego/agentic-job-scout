@@ -152,13 +152,17 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
 def main() -> None:
     ap = ui.parser(__doc__.split("\n\n")[0], [f"{files.program()} migrate", f"{files.program()} migrate --apply"])
     ap.add_argument("--apply", action="store_true", help="make the changes (without it, only show them)")
+    ap.add_argument("--dry-run", action="store_true", help="only show the changes, as it does without --apply")
     args = ap.parse_args()
+    if args.apply and args.dry_run:
+        ap.error("--apply and --dry-run ask for opposite things: use one")
     cfg = config()
     moves = plan(cfg)
     if not moves:
         ui.ok("Nothing to move", f"every role in {ui.short(cfg['roles_dir'])} already has its own folder")
         return
-    preview(cfg, moves)
+    with ui.result():  # the plan is what's asked for: stdout
+        preview(cfg, moves)
     if not args.apply:
         ui.hint("Nothing changed. Run again with --apply to do it.")
         return
@@ -192,11 +196,11 @@ def preview(cfg: Config, moves: list[dict[str, Any]]) -> None:
         if m["docs_old"] and m["docs_old"] != m["docs_new"] and not m["skip"]:
             ui.hint(f"documents folder renamed to {m['name']}")
     if skipped := [m for m in moves if m["skip"]]:
-        print()
+        ui.say()
         ui.warn(f"{len(skipped)} skipped", "rename those notes in Obsidian so their names differ, then run this again")
     renames = {m["old"].stem: m["name"] for m in moves if not m["skip"]}
     links = relink(Path(cfg["vault"]), cfg, renames, apply=False)
-    print()
+    ui.say()
     ui.say(f"{len(renames)} roles to move; links to them in {links} notes to update.")
 
 

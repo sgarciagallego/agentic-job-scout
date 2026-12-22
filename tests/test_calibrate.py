@@ -72,6 +72,28 @@ class AddedByHand(unittest.TestCase):
         self.assertIn("  - pay under floor: 1", section)
 
 
+class Output(unittest.TestCase):
+    def test_the_report_s_path_is_all_that_goes_to_stdout(self) -> None:
+        import contextlib
+        import io
+        from pathlib import Path
+        from unittest import mock
+
+        from tests.support import CFG
+
+        out, err = io.StringIO(), io.StringIO()
+        report = Path(CFG["tracker_dir"]) / "Calibration.md"
+        with (
+            mock.patch.object(calibrate, "config", return_value=CFG),
+            mock.patch.object(calibrate, "write", return_value=report),
+            mock.patch("sys.argv", ["calibrate"]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            calibrate.main()
+        self.assertEqual((out.getvalue(), err.getvalue()), (f"{report}\n", ""))
+
+
 # calibrate.report on the fixture vault (support.fixture_vault), with no saved verdicts. Recorded on main.
 REPORT = (
     "# Pipeline calibration, 2026-12-22\n"

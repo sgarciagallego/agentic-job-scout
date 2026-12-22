@@ -32,7 +32,11 @@ class WhereYouWork(unittest.TestCase):
         from rolecrawl import init
 
         answers = iter(["Leeds", "1 2", "", "3"])  # home, setup, places (Enter keeps Leeds), days
-        with mock.patch("builtins.input", lambda _: next(answers)), mock.patch("builtins.print"):
+        with (
+            mock.patch("builtins.input", lambda *_: next(answers)),
+            mock.patch("rolecrawl.ui.interactive", return_value=True),
+            mock.patch("builtins.print"),
+        ):
             got = init.where_you_work(False)
         self.assertEqual(
             got, {"home": "Leeds", "work_setup": ["remote", "hybrid"], "commutable": ["Leeds"], "office_days_max": 3}
@@ -42,7 +46,11 @@ class WhereYouWork(unittest.TestCase):
         from rolecrawl import init
 
         answers = iter(["", "1"])
-        with mock.patch("builtins.input", lambda _: next(answers)), mock.patch("builtins.print"):
+        with (
+            mock.patch("builtins.input", lambda *_: next(answers)),
+            mock.patch("rolecrawl.ui.interactive", return_value=True),
+            mock.patch("builtins.print"),
+        ):
             self.assertEqual(init.where_you_work(False), {"home": "", "work_setup": ["remote"]})
 
     def test_office_roles_need_a_place(self) -> None:
@@ -105,7 +113,7 @@ class SetupRerun(unittest.TestCase):
         from rolecrawl import init
 
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
+        with contextlib.redirect_stderr(out), mock.patch.dict(os.environ, {"NO_COLOR": "1"}):  # messages: stderr
             init.show_settings({"applicant_name": "Alex Example", "salary_floor": 60000}, Path("config.toml"))
         text = out.getvalue()
         self.assertIn("Already set", text)
@@ -152,7 +160,11 @@ class Setup(unittest.TestCase):
 
         example = files.read_toml(EXAMPLE)
         answers = iter(["I make data make sense.", "honesty, teaching", "running, chess", "Irish citizen"])
-        with mock.patch("builtins.input", lambda _: next(answers)), mock.patch("builtins.print"):
+        with (
+            mock.patch("builtins.input", lambda *_: next(answers)),
+            mock.patch("rolecrawl.ui.interactive", return_value=True),
+            mock.patch("builtins.print"),
+        ):
             own = init.in_your_own_words(False)
         c = init.build_config(example, self.ANSWERS, own)
         self.assertEqual(c["personal_values"], ["honesty", "teaching"])
@@ -220,7 +232,7 @@ class Setup(unittest.TestCase):
             (units / "agentic-job-scout-failed.service").write_text(generated, encoding="utf-8")
             (units / "agentic-job-scout.service").write_text("[Service]\nExecStart=/my/own/thing\n", encoding="utf-8")
             (units / "agentic-job-scout.timer").write_text("[Timer]\n", encoding="utf-8")
-            with mock.patch.object(schedule, "systemctl") as systemctl, contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.object(schedule, "systemctl") as systemctl, contextlib.redirect_stderr(io.StringIO()):
                 schedule.retire()
             left = sorted(p.name for p in units.iterdir())
             self.assertEqual(len(left), 1)  # only the backup of the edited service
@@ -591,7 +603,7 @@ class YourOwnCopies(unittest.TestCase):
             old.parent.mkdir()
             files.write_text(old, "My old deep prompt.\n")
             out = io.StringIO()
-            with contextlib.redirect_stdout(out):
+            with contextlib.redirect_stderr(out):
                 problems = init.check_own_files()
             self.assertEqual(old.read_text(encoding="utf-8"), "My old deep prompt.\n")
         self.assertEqual(problems, [])
@@ -749,7 +761,7 @@ class SetupSteps(unittest.TestCase):
         fakes["move_renamed_folders"].assert_called_once_with(True)
         fakes["settings_file"].assert_called_once_with(True)
         fakes["move_saved_files"].assert_called_once_with(True)
-        fakes["convert_role_notes"].assert_called_once_with(s.cfg, True)
+        fakes["convert_role_notes"].assert_called_once_with(s.cfg, True, False)  # --defaults, without --force
         self.assertEqual(
             [c.args[0] for c in fakes["make_dir"].call_args_list],
             [
@@ -859,8 +871,8 @@ class SetupSteps(unittest.TestCase):
                 "print No systemd here. Add these lines with crontab -e:",
                 "call schedule.python_for",
                 "call schedule.cron_line",
-                "print   0 7 * * * run",
-                "print   * * * * * watch",
+                "out   0 7 * * * run",
+                "out   * * * * * watch",
             ],
         )
 
@@ -886,7 +898,7 @@ class SetupSteps(unittest.TestCase):
                 "print Role notes",
                 "print 2 role notes use the older one-file layout, which runs no longer read. They need moving",
                 "print into one folder per role (backed up first). Until then, runs stop.",
-                "print   Preview it with rolecrawl migrate, then add --apply.",
+                "print   Preview it with rolecrawl migrate, then add --apply, or run rolecrawl init --force.",
                 "call convert_role_notes",
             ],
         )
@@ -916,7 +928,8 @@ class SetupSteps(unittest.TestCase):
     def test_tracker_views_that_fail_show_the_end_of_the_error(self) -> None:
         s = self.setup("--defaults", tracker=mock.Mock(returncode=1, stderr="  " + "x" * 250 + "\nboom  "))
         at = s.trace.events.index("call subprocess.run rolecrawl tracker")
-        self.assertEqual(s.trace.events[at + 1 : at + 3], [f"print   x Tracker views  {'x' * 195}", "print boom"])
+        # The last line of its stderr: the error, after any line it wrote on the way (decision 0003)
+        self.assertEqual(s.trace.events[at + 1], "print   x Tracker views  boom")
 
     def test_an_existing_setup_leaves_the_tracker_views_and_existing_files_alone(self) -> None:
         tmp = Path(tempfile.mkdtemp())
@@ -1072,13 +1085,13 @@ class MovingRoleNotes(unittest.TestCase):
         self.assertEqual(
             v.trace.events,
             [
-                "print   - Acme, Engineer  ->  Roles/Acme, Engineer - UK/",
-                "print   documents folder renamed to Acme, Engineer - UK",
-                "print   ! Bolt, Engineer  skipped: already there",
-                "print ",
-                "print   ! 1 skipped  rename those notes in Obsidian so their names differ, then run this again",
-                "print ",
-                "print 1 roles to move; links to them in 1 notes to update.",
+                "out   - Acme, Engineer  ->  Roles/Acme, Engineer - UK/",
+                "out   documents folder renamed to Acme, Engineer - UK",
+                "out   ! Bolt, Engineer  skipped: already there",
+                "out ",
+                "out   ! 1 skipped  rename those notes in Obsidian so their names differ, then run this again",
+                "out ",
+                "out 1 roles to move; links to them in 1 notes to update.",
                 "print   Nothing changed. Run again with --apply to do it.",
             ],
         )
@@ -1104,12 +1117,12 @@ class MovingRoleNotes(unittest.TestCase):
         self.assertEqual(
             v.trace.events,
             [
-                "print   - Acme, Engineer  ->  Roles/Acme, Engineer - UK/",
-                "print   documents folder renamed to Acme, Engineer - UK",
-                "print   - Bolt, Engineer  ->  Roles/Bolt, Engineer - UK/",
-                "print   - Core, Engineer  ->  Roles/Core, Engineer - UK/",
-                "print ",
-                "print 3 roles to move; links to them in 1 notes to update.",
+                "out   - Acme, Engineer  ->  Roles/Acme, Engineer - UK/",
+                "out   documents folder renamed to Acme, Engineer - UK",
+                "out   - Bolt, Engineer  ->  Roles/Bolt, Engineer - UK/",
+                "out   - Core, Engineer  ->  Roles/Core, Engineer - UK/",
+                "out ",
+                "out 3 roles to move; links to them in 1 notes to update.",
                 f"print   ok Backed up the Roles folder to {v.root}/{backup}",
                 "print   ok Moved Acme, Engineer - UK",
                 "print   ok Moved Bolt, Engineer - UK",
@@ -1367,7 +1380,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
     def offer(self, answer: bool, defaults: bool = False) -> mock.Mock:
         from rolecrawl import init
 
-        with mock.patch.object(init, "yes", return_value=answer) as yes:
+        with mock.patch.object(init, "yes", return_value=answer) as yes, contextlib.redirect_stderr(io.StringIO()):
             init.offer_tracker_views(self.cfg, defaults)
         return yes
 
@@ -1407,3 +1420,70 @@ class OutOfDateTrackerViews(unittest.TestCase):
     def test_no_base_file_means_no_offer(self) -> None:
         yes = self.offer(True)
         yes.assert_not_called()
+
+
+class ForScripts(unittest.TestCase):
+    """init --force answers yes to moving and converting, which --defaults alone leaves undone."""
+
+    def test_force_moves_flat_notes_and_migrate_s_plan_goes_to_init_s_stderr(self) -> None:
+        import sys
+        from types import SimpleNamespace
+
+        from rolecrawl import init, roles
+
+        with (
+            mock.patch.object(roles, "flat_notes", return_value=[Path("Acme.md")]),
+            mock.patch("subprocess.run", return_value=SimpleNamespace(returncode=0)) as started,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            init.move_flat_notes(CFG, True, force=True)
+            self.assertIs(started.call_args.kwargs["stdout"], sys.stderr)  # init's stdout is only cron lines
+
+    def convert(self, d: bool, force: bool) -> mock.MagicMock:
+        from types import SimpleNamespace
+
+        from rolecrawl import init, restructure
+
+        with (
+            mock.patch.object(restructure, "pending", return_value=[Path("Acme")]),
+            mock.patch.object(restructure, "apply", return_value=(None, 1, 0)) as apply,
+            mock.patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stderr="")),
+            mock.patch("rolecrawl.ui.confirm", side_effect=AssertionError("asked")),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            init.convert_role_notes(CFG, d, force)
+        return apply
+
+    def test_force_converts_older_notes_without_asking(self) -> None:
+        self.assertTrue(self.convert(d=True, force=True).called)
+        self.assertTrue(self.convert(d=False, force=True).called)
+
+    def test_defaults_alone_leave_them_as_they_are(self) -> None:
+        self.assertFalse(self.convert(d=True, force=False).called)
+
+    def test_force_moves_older_folders_and_data_without_asking(self) -> None:
+        from rolecrawl import init
+
+        class StopError(Exception):
+            pass
+
+        moves: list[bool] = []
+        with (
+            mock.patch("sys.argv", ["init", "--force"]),
+            mock.patch("rolecrawl.ui.interactive", return_value=True),
+            mock.patch.object(init, "move_renamed_folders", side_effect=moves.append),
+            mock.patch.object(init, "settings_file", side_effect=StopError),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(StopError),
+        ):
+            init.main()
+        self.assertEqual(moves, [True])  # answered yes for you, though a person is at the terminal
+
+    def test_no_input_takes_the_defaults(self) -> None:
+        from rolecrawl import init
+
+        with (
+            mock.patch("sys.argv", ["init"]),
+            mock.patch.dict(os.environ, {"ROLECRAWL_NO_INPUT": "1"}),
+        ):
+            self.assertTrue(init.options().defaults)

@@ -224,6 +224,25 @@ class MovedCards(unittest.TestCase):
             self.cfg["run_days"] = ["Tue"]
             self.assertIsNone(w.due(datetime(2026, 12, 21, 10, 0)))  # a Monday
 
+    def test_the_daily_run_it_starts_sends_both_streams_to_pipeline_log(self) -> None:
+        import subprocess
+
+        w = self.watcher()
+        with (
+            tempfile.TemporaryDirectory() as logs,
+            mock.patch.object(watch, "LOGS", Path(logs)),
+            mock.patch.object(watch, "load_state", return_value={}),
+            mock.patch.object(watch, "save_state"),
+            mock.patch.object(w, "due", return_value="2026-12-21 10:00"),
+            mock.patch("subprocess.Popen") as popen,
+            mock.patch.dict(os.environ, {"ROLECRAWL_QUIET": "1"}),
+        ):
+            w.daily_run()
+        # Messages are on stderr and a result on stdout (decision 0003): the log keeps both, in order.
+        self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
+        self.assertEqual(Path(popen.call_args.kwargs["stdout"].name), Path(logs) / "pipeline.log")
+        self.assertNotIn("ROLECRAWL_QUIET", popen.call_args.kwargs["env"])  # -q never thins pipeline.log
+
 
 class EditedDrafts(MovedCards):
     def test_an_edited_draft_is_rechecked_once_even_if_printing_it_fails(self) -> None:
@@ -1009,3 +1028,24 @@ class BusyLocks(StubBoard):
         self.assertEqual(adding.call_count, 3)
         self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
         self.assertEqual(w.busy, {})
+
+
+class Restore(unittest.TestCase):
+    def test_restore_says_what_it_did_on_stderr_and_prints_nothing_on_stdout(self) -> None:
+        import contextlib
+        import io
+
+        from rolecrawl import roles
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(watch, "config", return_value=CFG),
+            mock.patch.object(roles, "restore", return_value=Path("Roles/Acme, Engineer")),
+            mock.patch("sys.argv", ["restore", "Acme"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            watch.restore()
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("Restored Acme, Engineer", err.getvalue())

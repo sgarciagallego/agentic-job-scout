@@ -286,7 +286,7 @@ def result_line(outcome: str, where: str) -> None:
     """One result on stdout, tab-separated: the outcome, then the Index note's path or the link."""
     colour = {ADDED: ui.GREEN, FAILED: ui.RED, SKIPPED: ui.YELLOW}.get(outcome)
     shown = ui.paint(outcome, colour, stream=sys.stdout) if colour else outcome
-    print(f"{shown}\t{where}", flush=True)
+    ui.out(f"{shown}\t{where}")
 
 
 def tell(url: str, r: Result) -> None:

@@ -197,7 +197,7 @@ def main() -> None:
         "Compare Claude's ratings with what you decided about each role, and write Calibration.md.",
         [f"{files.program()} calibrate"],
     ).parse_args()
-    print(write(config()))
+    ui.out(str(write(config())))  # the report's path, on stdout
 
 
 if __name__ == "__main__":

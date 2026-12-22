@@ -27,7 +27,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -59,7 +58,7 @@ def secrets(cfg: Config) -> dict[str, str]:
     if not path or not Path(path).is_file():
         return {}
     if shared := files.shared_warning(Path(path)):  # once per process, on stderr, naming the file only
-        ui.warn(shared, stream=sys.stderr)
+        ui.warn(shared)
     return {k: str(v) for k, v in files.read_toml(Path(path)).items()}
 
 

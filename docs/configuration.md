@@ -87,8 +87,8 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `currency` | your country's own | The currency for pay, such as `GBP` or `EUR`. |
 | `salary_floor` | `0` (no floor) | Drops adverts whose stated pay tops out below this, a year, in your currency. Adverts with no pay pass. Only an amount worth 15,000 to 750,000 US dollars is read as pay for a year. So pay by the hour, day or month passes, unless its figure is that large. A part-time salary given "pro rata" is compared as it is written, for full-time hours. Foreign pay is converted at rough built-in rates. |
 | `fx_to_usd` | built in | Overrides for those rates, in US dollars per unit: `{ GBP = 1.27 }`. |
-| `employment_types` | `["permanent"]` | The kinds of employment you'd take: any of `"permanent"`, `"fixed-term"`, `"contract"`, `"part-time"` and `"internship"`. An advert that names a kind, and none of yours, is dropped. One that names none passes, and Claude decides. `"contract"` covers freelance work, and `"fixed-term"` covers temporary work. `"part-time"` says the hours, so it needs a kind of contract beside it. |
-| `employment` | empty | Anything else about employment terms, in words, for Claude, such as "at least 30 hours a week". Claude is given your `employment_types` first, then these words. |
+| `employment_types` | `["permanent"]` | The kinds of employment you'd take: any of `"permanent"`, `"fixed-term"`, `"contract"`, `"part-time"` and `"internship"`. An advert whose job board field or text surely names a kind, and none of yours, is dropped. Its title is not read for this. A doubtful one passes, and so does one that names none: Claude decides. `"contract"` covers freelance work, and `"fixed-term"` covers temporary work. `"part-time"` says the hours, so it needs a kind of contract beside it. |
+| `employment` | empty | Anything else about employment terms, in words, for Claude, such as "at least 30 hours a week". Claude is given your `employment_types` first, then these words. A file with no `employment_types` sends these words alone. |
 | `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule an advert out when they're the only ones named. Leave them empty unless the defaults get something wrong. |
 
 ## What to search for
@@ -107,7 +107,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `max_age_days` | `180` | Adverts open longer than this go to the back of the review queue. |
 | `never` | none | Kinds of role Claude must always leave out, in words. |
 
-An entry in `title_exclude`, `core_title_exclude` or `never` can go against `employment_types`, such as `contract*` when you accept contract work. The entry still applies. Each command says which setting holds it, and `./rolecrawl init` offers to take it out when it says nothing else. Words in `employment` that rule out a kind you accept, such as "permanent only", are named too.
+An entry in `title_exclude`, `core_title_exclude` or `never` can go against `employment_types`, such as `contract*` when you accept contract work. The entry still applies. Each command says which setting holds it, and `./rolecrawl init` offers to take it out when it says nothing else. Words in `employment` that disagree with the list are named too: "permanent only" when you accept contract work, or "permanent or contract" when the list leaves it out.
 
 ## How Claude reviews
 

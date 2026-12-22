@@ -220,7 +220,7 @@ class EntriesAgainstYourEmployment(SettingsStep):
         old = {k: v for k, v in full.items() if k != "employment_types"} | {"master_cv": __file__}
         said = self.run_setup(old, False)
         self.assertEqual([q for q, _ in self.asked], ["Which kinds of employment would you take?"])
-        self.assertNotIn("still left out", said)
+        self.assertNotIn("Employment you accept", said)
         self.assertEqual(files.read_toml(self.path), old | {"employment_types": ["permanent"]})
 
 

@@ -66,7 +66,7 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 
 Gaps:
 
-- Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only the four never-read sites are blocked (`llm.BLOCKED`). On the API, web fetch reads only addresses already in the conversation, which narrows this; Claude Code's documentation states no such rule. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
+- Research that can read the web is sent the advert's link, the job title, the employer's name and some or all of the advert's text. Light research is also sent your `country` and `personal_values`. Both are told the language your `locale` names. Neither is sent your evidence or your about-you text: a second step of deep research, with no tools, reads those (`research.find_out`, `research.write_up`). A hostile advert could still ask Claude to fetch an address that holds what it was sent. Only the never-read sites are blocked (`llm.BLOCKED`).
 - `llm.CC_ENV` passes rolecrawl's whole environment to each `claude -p`, except `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. While either is set, it also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Claude has no shell or file tools there, so it cannot read them.
 - Every command now loads the `env` file (`files.load_env`, decision 0012). So the key reaches every command, as it already did for the systemd services. Commands typed at a terminal pass it to every program they start: the browser that prints PDFs, `git`, Node and `pdftotext`. Only the three key names are taken, an exported value wins, and no message names a value.
 - Claude Code is never given `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them (`llm.API_CREDENTIALS`, `llm.claude_env`, [decision 0016](decisions/0016-claude-code-is-never-given-an-api-key.md)). It would bill either ahead of your plan. `CLAUDE_CODE_OAUTH_TOKEN` always reaches it.
@@ -226,7 +226,7 @@ Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-
 
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|
-| Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Proposed: decision 0010 |
+| Deep research sent evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Mitigated: `research.find_out` reads the web without it, `research.write_up` has no tools |
 | Every `claude -p` also carried your CLAUDE.md files, Claude's memory of you, your hooks and your plugins, from the folder rolecrawl started in and from `~/.claude` | Disclosure, the web step included | `llm._claude_code` | Mitigated: `llm._claude_code`, `llm.claude_env` (decision 0011) |
 | Every `claude -p` on a claude.ai sign-in carries the account's email address | Disclosure, the web step included | Claude Code itself; no documented switch | Open: use the `api` backend to avoid it (decision 0011) |
 | Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Mitigated: `roles.inert` |

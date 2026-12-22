@@ -388,7 +388,7 @@ class Settings(unittest.TestCase):
 
     @staticmethod
     def against(accepted: list[str], **mine: Any) -> list[tuple[str, str, bool]]:
-        return [(o.entry, o.kind, o.removable) for o in settings.overlaps({"employment_types": accepted} | mine)]
+        return [(o.entry, o.kind, o.how == "remove") for o in settings.overlaps({"employment_types": accepted} | mine)]
 
     def test_an_entry_against_employment_you_accept_is_found_and_no_other(self) -> None:
         words = ["contract*", "Contractors", "part time", "interns", "temp", "fixed-term contract", "contract manager",
@@ -426,7 +426,14 @@ class Settings(unittest.TestCase):
             (["permanent", "contract"], old, [(old, "contract", True)]),
             (["permanent", "contract"], example, [(example, "contract", True)]),
             (["permanent", "contract"], "permanent only", [("permanent only", "contract", False)]),
-            (["permanent"], "contract only", [("contract only", "permanent", False)]),
+            (
+                ["permanent"],
+                "contract only",
+                [("contract only", "permanent", False), ("contract only", "contract", False)],
+            ),
+            (["permanent"], "permanent or contract", [("permanent or contract", "contract", False)]),
+            (["permanent"], "perm", []),
+            (["permanent"], "no contract or freelance", []),
             (["contract"], "no freelance", [("no freelance", "contract", False)]),
             (["permanent", "part-time"], "full-time only", [("full-time only", "part-time", False)]),
             (["permanent", "contract"], "full-time only", []),
@@ -437,6 +444,37 @@ class Settings(unittest.TestCase):
             with self.subTest(words, accepted=accepted):
                 self.assertEqual(self.against(accepted, employment=words), found)
 
+    def test_a_file_without_employment_types_is_named_only_when_its_words_accept_another_kind(self) -> None:
+        for words, found in (
+            ("permanent or contract", [("contract", "unset")]),
+            ("contract only", [("contract", "unset")]),
+            ("at least 30 hours a week", []),
+            ("permanent, no contract work", []),
+            (settings.OLD_EMPLOYMENT[1], []),
+        ):
+            with self.subTest(words):
+                raw = {k: v for k, v in CFG_RAW.items() if k != "employment_types"} | {"employment": words}
+                for c in (raw, settings.load(raw)):
+                    self.assertEqual([(o.kind, o.how) for o in settings.overlaps(c)], found)
+
+    def test_each_message_says_what_init_will_do_and_no_more(self) -> None:
+        said = {}
+        settled: dict[str, dict[str, Any]] = {
+            "remove": {"employment_types": ["contract"], "title_exclude": ["contract*"]},
+            "edit": {"employment_types": ["contract"], "title_exclude": ["re:contract"]},
+            "unlisted": {"employment_types": ["permanent"], "employment": "permanent or contract"},
+            "unset": {"employment": "permanent or contract"},
+        }
+        for how, c in settled.items():
+            (o,) = settings.overlaps(c)
+            self.assertEqual(o.how, how)
+            said[how] = f"{common.overlap_text(o)} {common.overlap_hint(o)}"
+        self.assertIn("init, which offers to", said["remove"])
+        self.assertNotIn("init", said["edit"])
+        self.assertNotIn("init", said["unlisted"])
+        self.assertIn("add contract to employment_types", said["unlisted"])
+        self.assertIn("init, which asks for it", said["unset"])
+
     def test_a_command_says_it_once_and_a_log_never_quotes_the_entry(self) -> None:
         cfg = CFG | {"employment_types": ["contract"], "title_exclude": ["contract*"], "employment": ""}
         cfg |= {"core_title_exclude": [], "never": []}
@@ -444,7 +482,7 @@ class Settings(unittest.TestCase):
             common.say_overlaps(cfg)
             common.say_overlaps(cfg)
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("title_exclude still leaves out employment", logs.output[0])
+        self.assertIn("title_exclude and employment_types disagree", logs.output[0])
         self.assertNotIn("contract*", logs.output[0])
         with (
             mock.patch.object(common, "_said_overlaps", set()),

@@ -367,7 +367,7 @@ class WhereDoubt(unittest.TestCase):
         self.assertEqual(where_doubt(job, Rules(CFG)), "")
 
 
-# Adverts by the board's field, the title or the text, for someone who takes permanent work: what the rule before
+# Adverts by the board's field, the title, the text, or the field and the text, for someone who takes permanent work: what the rule before
 # employment_types did with each, run on that code, and what it does now. True is dropped.
 EMPLOYMENT_CASES: list[tuple[str, str, bool, bool]] = [
     ("employment", "Permanent", False, False),
@@ -388,6 +388,13 @@ EMPLOYMENT_CASES: list[tuple[str, str, bool, bool]] = [
     ("employment", "PART_TIME", True, True),
     ("employment", "['Part-Time']", True, True),
     ("employment", "parttime_permanent", True, True),
+    ("employment", "Perm", False, False),
+    ("employment", "Unlimited contract", True, False),
+    ("employment", "Indefinite contract", True, False),
+    ("employment", "Open-ended contract", True, False),
+    ("employment", "Full-time, Contract", True, False),
+    ("employment", "FULL_TIME, CONTRACTOR", True, False),
+    ("employment", "Full-time / Internship", True, False),
     ("employment", "Full-time, Permanent contract", True, False),
     ("employment", "Contract or permanent", True, False),
     ("employment", "Permanent & Contract", True, False),
@@ -412,13 +419,20 @@ EMPLOYMENT_CASES: list[tuple[str, str, bool, bool]] = [
     ("text", "A freelance position.", True, True),
     ("text", "A fixed-term role.", True, True),
     ("text", "Outside IR35.", True, True),
-    ("text", "A good day rate.", True, True),
-    ("text", "We pay $60/hr.", True, True),
-    ("text", "We pay £50 - £60 per hour.", True, True),
-    ("text", "60 EUR per hour.", True, True),
-    ("text", "The hourly rate is fair.", True, True),
+    ("text", "Inside IR35.", True, True),
+    ("text", "A good day rate.", True, False),
+    ("text", "We pay $60/hr.", True, False),
+    ("text", "We pay £50 - £60 per hour.", True, False),
+    ("text", "The hourly rate is fair.", True, False),
     ("text", "A part-time role.", True, True),
     ("text", "A permanent role, or fixed-term cover.", False, False),
+    ("text", "A contract role. No agencies.", True, True),
+    ("text", "No agencies. A contract role.", True, True),
+    ("text", "This is not a contract role.", True, False),
+    ("text", "This isn't a freelance position.", True, False),
+    ("text", "We never offer a fixed-term contract.", True, False),
+    ("text", "A salaried job, without a contract basis.", True, False),
+    ("text", "We know IR35 well.", True, False),
     ("text", "A 12 month contract.", False, False),
     ("text", "Our interns love it.", False, False),
     ("text", "A smart contract role with Solidity.", True, False),
@@ -430,6 +444,13 @@ EMPLOYMENT_CASES: list[tuple[str, str, bool, bool]] = [
     ("text", "We process 10,000 events per hour.", True, False),
     ("text", "You will build fixed-term mortgages.", True, False),
     ("text", "A 12-month fixed-term contract.", True, True),
+    ("text", "A full-time or part-time contract.", True, False),
+    ("field and text", "Permanent // A contract role.", True, False),
+    ("field and text", "Permanent // A fixed-term contract.", True, False),
+    ("field and text", "Permanent // A part-time role.", True, False),
+    ("field and text", "Permanent // We pay £60 per hour.", True, False),
+    ("field and text", "Full-time, Contract // A contract role.", True, True),
+    ("field and text", "Full-time // A contract role.", True, True),
 ]
 
 
@@ -444,12 +465,20 @@ class EmploymentTypes(unittest.TestCase):
         self.assertIn(why, (None, "employment type"))
         return why is not None
 
+    def advert(self, where: str, said: str) -> dict[str, Any]:
+        if where == "field and text":
+            field, text = said.split(" // ")
+            return {"employment": field, "text": self.TEXT + text}
+        return {where: self.TEXT + said if where == "text" else said}
+
     def test_every_case_on_the_list_does_what_the_list_says(self) -> None:
         for where, said, _, now in EMPLOYMENT_CASES:
             with self.subTest(said, where=where):
-                self.assertEqual(
-                    self.dropped(["permanent"], **{where: self.TEXT + said if where == "text" else said}), now
-                )
+                self.assertEqual(self.dropped(["permanent"], **self.advert(where, said)), now)
+
+    def test_a_kind_you_accept_in_the_field_wins_over_the_text(self) -> None:
+        for field in ("Contract", "Full-time, Contract"):
+            self.assertFalse(self.dropped(["contract"], employment=field, text=self.TEXT + "A fixed-term role."))
 
     def test_each_kind_passes_when_you_accept_it_and_drops_when_you_do_not(self) -> None:
         kinds = {
@@ -482,7 +511,6 @@ class EmploymentTypes(unittest.TestCase):
             ("A fixed-term role.", ["fixed-term"]),
             ("A contract role.", ["contract"]),
             ("Outside IR35.", ["contract"]),
-            ("We pay $60/hr.", ["contract", "part-time"]),
             ("A part-time role.", ["part-time"]),
         ):
             for kind in kinds:

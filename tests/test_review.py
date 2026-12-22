@@ -9,7 +9,7 @@ from typing import Any
 
 from rolecrawl import files
 
-from .support import CFG, EVIDENCE, GOLDEN
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -333,3 +333,19 @@ class EmploymentTerms(unittest.TestCase):
         ):
             with self.subTest(kinds, own=own):
                 self.assertEqual(employment_terms({"employment_types": kinds, "employment": own}), sent)
+
+    def test_a_file_without_employment_types_sends_your_own_words_alone(self) -> None:
+        from rolecrawl import settings
+        from rolecrawl.review import employment_terms
+
+        raw = {k: v for k, v in files.read_toml(TEST_CONFIG).items() if k != "employment_types"}
+        for own, sent in (
+            ("permanent or contract", "permanent or contract"),
+            ("at least 30 hours a week", "at least 30 hours a week"),
+            (settings.OLD_EMPLOYMENT[1], settings.OLD_EMPLOYMENT[1]),
+            ("", "permanent, full-time only"),
+        ):
+            with self.subTest(own):
+                self.assertEqual(employment_terms(settings.load(raw | {"employment": own})), sent)
+        both = settings.load(raw | {"employment": "permanent or contract", "employment_types": ["permanent"]})
+        self.assertEqual(employment_terms(both), "permanent, full-time only; permanent or contract")

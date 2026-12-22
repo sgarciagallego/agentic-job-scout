@@ -65,9 +65,11 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
 6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
    - The job board's own field is read first. "Contract or permanent" passes if you accept either.
-   - The text is read only when the field names no kind of contract. It counts wording such as "contract role", "fixed-term contract", "day rate" and "part-time role". If you accept permanent work, a text that says "permanent" passes.
+   - "Perm", "unlimited", "indefinite" and "open-ended" in the field mean permanent. "Full-time, Contract" can be either, so the field alone never drops it. "Full-time contract" is a contract.
+   - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35".
+   - "This is not a contract role" is ignored. If you accept permanent work, a text that says "permanent" passes.
    - An advert that says "full-time" too is never dropped for "part-time" in its text.
-   - Pay by the hour, such as "£60 per hour" or "hourly rate", counts as contract or part-time work.
+   - Pay by the day or the hour never drops an advert here.
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship, a "Remote (US)" label or US working hours.

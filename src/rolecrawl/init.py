@@ -359,11 +359,12 @@ def offer_overlaps(raw: dict[str, Any], d: bool) -> dict[str, Any]:
     changes: dict[str, Any] = {}
     found = settings.overlaps(raw)
     if found:
-        ui.heading("Employment you accept, still left out")
+        ui.heading("Employment you accept")
     for o in found:
         ui.warn(common.overlap_text(o))
-        if not o.removable:
-            ui.hint(f"It may say more than that, so change it in config.toml yourself: it is in {o.setting}.")
+        if o.how != "remove":
+            hint = common.overlap_hint(o)
+            ui.hint(f"{hint[0].upper()}{hint[1:]}.")
         elif d:
             ui.hint(f"It stays. Run {files.program()} init without --defaults to be asked about it.")
         elif yes(f"Take it out of {o.setting}?", d, default=True):

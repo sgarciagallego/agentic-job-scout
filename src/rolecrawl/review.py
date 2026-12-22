@@ -88,6 +88,8 @@ def employment_terms(cfg: Config) -> str:
     kinds = [k for k in cfg["employment_types"] if k != "part-time"]
     part_time = "part-time" in cfg["employment_types"]
     own: str = cfg["employment"].strip()
+    if own and cfg.get("employment_unset"):
+        return own  # written before employment_types, to say it all
     if own in OLD_EMPLOYMENT and cfg["employment_types"] == ["permanent"]:
         return own  # what rolecrawl shipped before employment_types: it says the same
     terms = f"{' or '.join(kinds)}, full-time {'or part-time' if part_time else 'only'}"

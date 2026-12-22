@@ -16,27 +16,19 @@ from . import places
 from .common import Config, Job, key
 from .settings import NEVER, each_regex, kinds_named, matcher, plain, words_regex
 
-FULL_TIME = re.compile(
-    r"\bfull(?: ?time| (?:or |and |\| )?part ?time)\b"
-)  # in plain() words: "full or part time" is both
-# How an advert's text names each kind, where a word alone says too little ("our interns", "a fixed-term mortgage").
-JOB = r"(?:role|position|job|contract|basis|engagement|appointment|cover)\b"
-KINDS_IN_TEXT = {
-    "permanent": re.compile(rf"\bpermanent {JOB}", re.I),
-    "fixed-term": re.compile(rf"\bfixed[- ]term {JOB}", re.I),
-    "contract": re.compile(
-        r"(?<!smart )(?<!permanent )(?:contract|freelance) (?:role|position|basis|engagement)|\b(?:day rate|ir35)\b",
-        re.I,
-    ),
-}
-PART_TIME_IN_TEXT = re.compile(rf"\bpart[- ]time {JOB}", re.I)
-# Pay by the hour is contract or part-time work: it could be either. "10,000 events per hour" is neither.
-_MONEY = "(?:" + "|".join([*places.SYMBOL_PATTERNS.values(), *places.SYMBOL_PATTERNS]) + ")"
-_AMOUNT = r"\d[\d.,]*"
-HOURLY = re.compile(
-    rf"\bhourly rate\b|(?:{_MONEY}\s?{_AMOUNT}(?:\s?(?:-|\u2013|to)\s?{_AMOUNT})?|{_AMOUNT}\s?{_MONEY})\s?(?:per hour|/\s?hr)\b",
+# Full-time in plain() words. "Full or part time" is both.
+FULL_TIME = re.compile(r"\bfull(?: ?time| (?:or |and |\| )?part ?time)\b")
+# Other words that a job board's field has for permanent. Outside it, "unlimited" is mostly about holiday.
+ALSO_PERMANENT = re.compile(r"\b(?:perm|unlimited|indefinite|open ended)\b")
+# The one way an advert's text names this job's terms for sure: a kind just before a word for the job, or its IR35
+# status. "Our interns", "a smart contract", pay by the day and pay by the hour are left for Claude to judge.
+TERMS = re.compile(
+    r"(?<!smart )\b(?:(?P<kind>permanent|contract|freelance|fixed[- ]term|part[- ]time) "
+    r"(?:role|position|contract|basis|engagement)|(?:inside|outside) ir35)\b",
     re.I,
 )
+# "This is not a contract role": the few words before a match, back to the start of its clause.
+REFUSED = re.compile(r"(?:\b(?:not|no|never|without)|n['\u2019]t)\b[^.,;:!?\n]{0,40}$", re.I)
 # Working hours on a US clock; dropped unless the candidate lives in the US.
 US_HOURS = re.compile(r"\b(est|pst|cst) (hours|time ?zone)", re.I)
 # Signs in an advert that the employer hires in the US, whatever the location field says.
@@ -308,26 +300,31 @@ def location_reason(j: Job, r: Rules) -> str | None:
 
 
 def other_employment(j: Job, accepted: set[str]) -> bool:
-    """Whether the advert names a kind of employment, and none you accept (employment_types).
+    """Whether the advert surely names a kind of employment, and none you accept (employment_types).
 
-    The board's field comes first. The text is read only when the field names no kind of contract. An advert that
-    names none passes, and so does one only its title is about ("Engineer, Contract Automation"): Claude reads it next.
+    The board's field comes first. The text is read when the field names no kind of contract, or lists full-time as a
+    choice of its own ("Full-time, Contract"), which is often a permanent job. Anything less sure passes, and Claude
+    reads it next. The title is left to Claude too: "Contract Automation" can be what the job is about.
     """
-    field, text = plain(j["employment"]), j["text"]
+    field, text = ALSO_PERMANENT.sub("permanent", plain(j["employment"])), j["text"]
     named = kinds_named(field)
     if "part-time" in named and "part-time" not in accepted and not FULL_TIME.search(field):
         return True
-    if kinds := named - {"part-time"}:
-        return not kinds & accepted
+    kinds = named - {"part-time"}
+    if kinds & accepted:
+        return False
+    a_choice = any(FULL_TIME.search(part) and not kinds_named(part) for part in field.split(" | "))
+    if "permanent" in kinds or (kinds and not a_choice):
+        return True
     if "permanent" in accepted and "permanent" in text.lower():
         return False
-    kinds = {kind for kind, words in KINDS_IN_TEXT.items() if words.search(text)}
-    if kinds and not kinds & accepted:
-        return True
-    if "part-time" in accepted:
-        return False
-    part_time = PART_TIME_IN_TEXT.search(text) and not FULL_TIME.search(f"{field} | {plain(text)}")
-    return bool(part_time or ("contract" not in accepted and HOURLY.search(text)))
+    said = (
+        m["kind"] or "contract" for m in TERMS.finditer(text) if not REFUSED.search(text, m.start() - 50, m.start())
+    )
+    named = {kind for words in said for kind in kinds_named(plain(words))}
+    if "part-time" in named and FULL_TIME.search(f"{field} | {plain(text)}"):
+        named.remove("part-time")
+    return bool(named and not named & accepted)
 
 
 def requirements(j: Job, r: Rules) -> None:

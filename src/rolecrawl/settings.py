@@ -31,7 +31,7 @@ import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import files, names, places
 
@@ -541,7 +541,7 @@ def problems(raw: dict[str, Any]) -> list[str]:
 
 # How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.
 KIND_WORDS = {
-    "permanent": re.compile(r"\bpermanent\b"),
+    "permanent": re.compile(r"\bperm(?:anent)?\b"),
     "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temps?)\b"),
     # Not a smart contract, a "permanent contract", or work on contracts themselves.
     "contract": re.compile(
@@ -563,12 +563,17 @@ OLD_EMPLOYMENT = (
 
 @dataclass(frozen=True)
 class Overlap:
-    """An entry that rules out a kind of employment `employment_types` accepts. It still applies."""
+    """Words of yours that go against `employment_types`. They still apply until you change them.
+
+    `how` says what can be done: "remove" when init can offer to take the entry out, as it says nothing else, and
+    "edit" when only you can change it. "unlisted" is `employment` accepting a kind the list leaves out, and "unset"
+    is the same with no list in the file.
+    """
 
     setting: str
     entry: str
     kind: str
-    removable: bool  # it says nothing else, so init can offer to take it out
+    how: Literal["remove", "edit", "unlisted", "unset"]
 
 
 def plain(field: str) -> str:
@@ -597,27 +602,31 @@ def overlaps(c: dict[str, Any]) -> list[Overlap]:
             if kind := next((k for k in accepted if k in named), None):
                 for pattern in (*KIND_WORDS.values(), FILLER):
                     words = pattern.sub("", words)
-                found.append(Overlap(setting, entry, kind, not regex and not words))
+                found.append(Overlap(setting, entry, kind, "edit" if regex or words else "remove"))
     own = c.get("employment") or ""
-    if kind := _ruled_out(own, accepted):
-        found.append(Overlap("employment", own, kind, own in OLD_EMPLOYMENT))
+    refused = re.compile(
+        r"\b(?:no|not|never|without)\b[^.;]*", re.I
+    )  # to the end of the clause: "no contract, freelance"
+    offered = kinds_named(plain(refused.sub("", own)))
+    unset = c.get("employment_unset", "employment_types" not in c)
+    if not unset and (kind := _ruled_out(own, offered, kinds_named(plain(" ".join(refused.findall(own)))), accepted)):
+        found.append(Overlap("employment", own, kind, "remove" if own in OLD_EMPLOYMENT else "edit"))
+    if kind := next((k for k in KIND_WORDS if k in offered and k not in accepted), None):
+        found.append(Overlap("employment", own, kind, "unset" if unset else "unlisted"))
     return found
 
 
-def _ruled_out(own: str, accepted: list[str]) -> str | None:
+def _ruled_out(own: str, offered: set[str], refused: set[str], accepted: list[str]) -> str | None:
     """The first kind you accept that your words in `employment` leave out: contract, for "permanent only"."""
-    words = plain(own)
-    named = kinds_named(words)
-    if re.search(r"\bonly\b", words):
-        if named and (others := [k for k in accepted if k not in named and k != "part-time"]):
-            return others[0]
-        if "part-time" in accepted and "part-time" not in named and re.search(r"\bfull ?time\b", words):
-            return "part-time"
-    refusals = re.findall(
-        r"\b(?:no|not|never|without)\b[^.;]*", own, re.I
-    )  # to the end of the clause: "no contract, freelance"
-    refused = {kind for clause in refusals for kind in kinds_named(plain(clause))}
-    return next((k for k in accepted if k in refused), None)
+    only = re.search(r"\bonly\b", own, re.I)
+    for kind in accepted:
+        if kind == "part-time":
+            left_out = kind not in offered and re.search(r"\bfull[- ]?time\b", own, re.I) is not None
+        else:
+            left_out = kind not in offered and bool(offered - {"part-time"})
+        if kind in refused or (only and left_out):
+            return kind
+    return None
 
 
 def csv_file_problems(value: Any) -> list[str]:
@@ -727,7 +736,10 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
             summary=f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
             f"Run {files.program()} init at a terminal to see what is wrong with each.",
         )
-    return resolve(with_defaults(keep_old_tracker(raw)))
+    c = resolve(with_defaults(keep_old_tracker(raw)))
+    # Until the file has employment_types, its own words on employment go to Claude alone (review.employment_terms).
+    c["employment_unset"] = "employment_types" not in raw
+    return c
 
 
 # The tracker folder's default before version 5, from the project's old name.

@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 from . import (
     common,
     files,
+    llm,
     names,
     places,
     relocate,
@@ -114,9 +115,12 @@ def check_tools(backend: str) -> list[str]:
     if not py_ok:
         problems.append("Python 3.12 or later")
     if backend == "claude-code":
-        ok = shutil.which("claude") is not None
-        line(ok, "Claude Code (claude)", "install it from https://claude.com/claude-code and log in once")
-        if not ok:
+        # Found as each call to Claude finds it, so setup never passes a claude.cmd that a call would refuse.
+        try:
+            llm.claude_program()
+            line(True, "Claude Code (claude)")
+        except llm.SignInError as e:
+            line(False, "Claude Code (claude)", str(e))
             problems.append("Claude Code")
     else:
         try:

@@ -321,10 +321,11 @@ def unfilled_evidence(cfg: Config) -> list[str]:
 
 
 def main() -> None:
-    """A run, with any stop reported where you'll see it: Status.md, notify_url and heartbeat_url.
+    """A run, with any stop reported where you'll see it.
 
-    The same happens whether a timer, the watcher or you started it, so a run that stops is
-    never silent. A run you only asked to preview (--dry-run, --no-review) reports nothing.
+    A stop nobody is watching, as when a timer, cron or the watcher started the run, goes to Status.md,
+    notify_url and heartbeat_url. One at a terminal (attended) is only shown there, and so is a preview's
+    (--dry-run, --no-review), which is never reported.
     """
     preview = {"--dry-run", "--no-review", "-h", "--help"} & set(sys.argv[1:])
     try:

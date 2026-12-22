@@ -583,6 +583,9 @@ class RunnerGuard(unittest.TestCase):
             "True, not true": ({**RUNNER, "GITHUB_ACTIONS": "True"}, "win32"),
             "every sign, but not Windows": (RUNNER, "linux"),
         }
+        for name in RUNNER:
+            cases[f"{name} missing"] = ({k: v for k, v in RUNNER.items() if k != name}, "win32")
+            cases[f"{name} wrong"] = ({**RUNNER, name: "something else"}, "win32")
         for case, (env, platform) in cases.items():
             with self.subTest(case):
                 self.assertNotEqual(not_a_github_windows_runner(env, platform), "")
@@ -631,7 +634,8 @@ class TaskOnTheWindowsRunner(unittest.TestCase):
         patch = mock.patch.object(schedule, "tool", side_effect=tool)
         patch.start()
         self.addCleanup(patch.stop)
-        # Registered first, so it runs last, after the patch is gone: deletes the task even when an assertion failed.
+        # Cleanups run last added, first: this one runs before the patch stops, and needs it not, as it calls schtasks
+        # itself. It deletes the task even when an assertion failed, and is added before any task is registered.
         self.addCleanup(self.delete_anyway)
 
     def delete_anyway(self) -> None:
@@ -654,7 +658,10 @@ class TaskOnTheWindowsRunner(unittest.TestCase):
     def account_sid(self) -> str:
         """The runner account's SID: Task Scheduler may report a UserId as one."""
         r = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, check=False, timeout=60)
-        return decoded(r.stdout).strip().rsplit(",", 1)[-1].strip('"')
+        sid = decoded(r.stdout).strip().rsplit(",", 1)[-1].strip('"')
+        self.assertEqual(r.returncode, 0, decoded(r.stdout) + decoded(r.stderr))
+        self.assertTrue(sid.startswith("S-1-"), sid)
+        return sid
 
     def test_schtasks_accepts_the_task_xml_reports_its_settings_and_deletes_it(self) -> None:
         pythonw = Path(schedule.python_for(CFG)).with_name("pythonw.exe")
@@ -697,10 +704,15 @@ class TaskOnTheWindowsRunner(unittest.TestCase):
         self.assertIsNone(theirs.find("t:Triggers/t:TimeTrigger", TASK_NS))
         for path in ("Triggers/LogonTrigger/UserId", "Principals/Principal/UserId"):
             with self.subTest(path):
-                self.assertIn(expected_text(theirs, path).casefold(), users)
+                reported = expected_text(theirs, path)
+                self.assertNotEqual(reported, "")
+                self.assertIn(reported.casefold(), users)
         self.assertIsNone(theirs.find("t:Principals/t:Principal/t:Password", TASK_NS))
 
-        schedule.task_off(self.name)
+        try:
+            schedule.task_off(self.name)
+        except SystemExit as refused:
+            self.fail(f"{refused}\n{self.said()}")
         self.assertFalse(schedule.task_is_on(self.name), self.said())
 
 

@@ -88,18 +88,18 @@ ignore = [
 ]
 
 # Set at the worst function in the code, so they stop it getting worse. They only go down, as the
-# coverage floor only goes up: lower one when a refactor brings the worst case under it. Lowered after
-# the split of the largest functions (docs/development/decisions/0007-lower-the-complexity-limits.md).
-# The worst today: settings.upgrade and calibrate.report (complexity 14), calibrate.report (15 branches,
-# 54 statements), gate.drop_reason (10 returns), collect.job (10 arguments).
+# coverage floor only goes up: lower one when a refactor brings the worst case under it. The monthly
+# ratchets audit reports one that can come down (docs/development/decisions/0015-scheduled-audits.md).
+# The worst on 2026-12-22: settings.upgrade (complexity 14), publish.write_run_note (13 branches),
+# watch.add_card (10 returns), collect.job (10 arguments), draft.draft (53 statements).
 [tool.ruff.lint.mccabe]
 max-complexity = 14
 
 [tool.ruff.lint.pylint]
-max-branches = 15
+max-branches = 13
 max-returns = 10
 max-args = 10
-max-statements = 54
+max-statements = 53
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]  # unittest's own asserts narrow types for mypy
@@ -117,8 +117,9 @@ source = ["src/rolecrawl"]
 branch = false
 
 [tool.coverage.report]
-# The floor CI holds: raise it as tests are added, never lower it. Measured at 68% when it was set.
-fail_under = 65
+# The floor CI holds: raise it as tests are added, never lower it. Set 1 point under the 88% measured
+# on Python 3.15 on 2026-12-22; the monthly ratchets audit reports when it can go up again.
+fail_under = 87
 show_missing = false
 skip_covered = true
 sort = "Cover"

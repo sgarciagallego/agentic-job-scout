@@ -136,7 +136,7 @@ A major version means you have to do something, such as run `./rolecrawl init` t
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
 | `audit.yml` | Weekly, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
 
-The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
+The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
 
 ## Scheduled audits
 
@@ -147,8 +147,9 @@ Some drift needs no commit: a setting changed in GitHub's interface, a workflow 
 | `repository` | Mondays at 07:23 | The two rulesets against [the settings below](#the-repositorys-settings), and private vulnerability reporting. Every workflow is active, and the scheduled runs of `ci.yml`, `codeql.yml` and `scorecard.yml` passed in the last 15 days. Each audit job passed last time. No CodeQL alert is open, no Scorecard score is under its floor, and no Dependabot pull request has waited over 14 days. The `fedora-tools` group is left out, as it waits for Fedora |
 | `dependencies` | Mondays at 07:37 | No action a workflow uses is archived. The Claude Code pin is under 30 days behind, and CI tests every supported Python. The alias the review uses gives the model in `REVIEWED_MODELS`. The published images have no fixed critical or high vulnerability, and their provenance verifies |
 | `links` | The 2nd of each month at 07:41 | Every outside link in the written pages, apart from the decisions, answers and has not moved for good. A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. Some sites refuse the audit (401, 403 or 429), fail after three tries or disallow it in robots.txt. The run's log lists them, and they are not reported |
+| `ratchets` | The 2nd of each month at 07:47 | Each of Ruff's five complexity limits fails one lower, so it sits at the worst function. The coverage floor is less than 2 points under the total |
 
-Decision 0015 plans two more: `ratchets` and a quarterly review. Each adds a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
+Decision 0015 plans one more: a quarterly review. Each adds a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
 
 ### Where findings go
 
@@ -189,6 +190,7 @@ python3 scripts/audit.py repository --issue --dry-run         # also say what it
 GITHUB_TOKEN=$(gh auth token) python3 scripts/audit.py repository --admin   # the settings only an admin reads
 python3 scripts/audit.py dependencies                         # everything but Trivy's scan, which runs in the workflow
 python3 scripts/audit.py links                                # every outside link and quotation, a few minutes
+python3 scripts/audit.py ratchets                             # needs Ruff and coverage installed
 ```
 
 It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. By hand, the dependencies audit skips the image scan, and the provenance when `gh` is missing. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting.

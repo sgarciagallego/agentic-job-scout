@@ -17,6 +17,7 @@ import socket
 import ssl
 import sys
 import tempfile
+import tomllib
 import unittest
 import urllib.error
 from collections.abc import Callable
@@ -1004,7 +1005,7 @@ def http_error(url: str, status: int, location: str = "") -> urllib.error.HTTPEr
     headers = email.message.Message()
     if location:
         headers["Location"] = location
-    return urllib.error.HTTPError(url, status, "x", headers, io.BytesIO())
+    return urllib.error.HTTPError(url, status, "x", headers, None)
 
 
 SOURCE = "https://example.org/guide"
@@ -1251,6 +1252,111 @@ class LinksAudit(unittest.TestCase):
         line = next(ln for ln in gh.issues[0]["body"].splitlines() if "link-moved" in ln)
         for forged in ("@owner", "evil.example", "forged"):
             self.assertNotIn(forged, without_code(line))
+
+
+PYPROJECT = """[tool.ruff.lint.mccabe]
+max-complexity = 14
+
+[tool.ruff.lint.pylint]
+max-branches = 13
+max-returns = 10
+max-args = 10
+max-statements = 53
+
+[tool.coverage.report]
+fail_under = 86
+"""
+
+
+class FakeTools:
+    """Ruff and coverage, answered by rule: each limit's worst function, and a coverage total."""
+
+    def __init__(self, root: Path, worst: dict[str, int], total: str = "87", tests: int = 0) -> None:
+        self.root, self.worst, self.total, self.tests = root, worst, total, tests
+        self.ran: list[list[str]] = []
+
+    def __call__(self, argv: list[str]) -> tuple[int, str]:
+        self.ran.append(argv)
+        if argv[0] == "coverage":
+            if argv[1] == "run":
+                return self.tests, ""
+            return (0 if "--fail-under=0" in argv else 2), f"{self.total}\n"
+        option, value = re.fullmatch(r"lint\.\w+\.([\w-]+) = (\d+)", argv[argv.index("--config") + 1]).groups()  # type: ignore[union-attr]
+        over = [
+            {"message": f"Too many ({count} > {value})", "filename": "src/m.py", "location": {"row": row}}
+            for row, count in ((1, self.worst[option]), (2, self.worst[option] - 1))
+            if count > int(value)
+        ]
+        return (1 if over else 0), json.dumps(over)
+
+
+AT_LIMIT = {"max-complexity": 14, "max-branches": 13, "max-returns": 10, "max-args": 10, "max-statements": 53}
+
+
+class RatchetsAudit(unittest.TestCase):
+    """The ratchets audit's rules in decision 0015, each shown with a planted fault."""
+
+    def setUp(self) -> None:
+        self.root = tree({"pyproject.toml": PYPROJECT, "src/m.py": "def worst():\n\ndef next_one():\n"})
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def found(self, tools: FakeTools) -> dict[str, str]:
+        ctx = audit.Context(REPO, FakeGitHub(), NOW, root=self.root, output=tools)
+        return {f.key: f.text for f in audit.ratchets(ctx)}
+
+    def test_limits_at_the_worst_function_and_a_floor_one_under_the_total_give_no_findings(self) -> None:
+        self.assertEqual(self.found(FakeTools(self.root, AT_LIMIT)), {})
+
+    def test_a_ruff_that_passes_one_below_a_limit_is_a_finding_naming_the_value_and_function(self) -> None:
+        found = self.found(FakeTools(self.root, {**AT_LIMIT, "max-branches": 11}))
+        self.assertEqual(list(found), ["ruff:max-branches:11"])
+        self.assertIn("Lower it to 11", found["ruff:max-branches:11"])
+        self.assertIn("`m.worst`", found["ruff:max-branches:11"])
+
+    def test_a_limit_one_above_the_worst_function_is_a_finding(self) -> None:
+        found = self.found(FakeTools(self.root, {**AT_LIMIT, "max-statements": 52}))
+        self.assertEqual(list(found), ["ruff:max-statements:52"])
+
+    def test_a_ruff_that_is_missing_or_names_nothing_could_not_run(self) -> None:
+        for answer in ((1, ""), (1, "[]")):
+            with self.subTest(answer), self.assertRaises(audit.AuditError):
+                audit.ratchets(audit.Context(REPO, FakeGitHub(), NOW, root=self.root, output=lambda _argv, a=answer: a))
+
+    def test_a_tool_that_runs_too_long_could_not_run(self) -> None:
+        with (
+            mock.patch.object(audit.subprocess, "run", side_effect=audit.subprocess.TimeoutExpired("x", 1)),
+            self.assertRaises(audit.AuditError),
+        ):
+            audit.tool_output(["coverage", "run", "-m", "unittest"])
+
+    def test_coverage_two_points_over_the_floor_is_a_finding_and_one_point_is_not(self) -> None:
+        found = self.found(FakeTools(self.root, AT_LIMIT, total="88"))
+        self.assertEqual(list(found), ["coverage:88"])
+        self.assertIn("to 87", found["coverage:88"])
+        self.assertEqual(self.found(FakeTools(self.root, AT_LIMIT, total="87")), {})
+
+    def test_tests_that_fail_under_coverage_or_a_ruff_that_stops_could_not_run(self) -> None:
+        with self.assertRaises(audit.AuditError):
+            self.found(FakeTools(self.root, AT_LIMIT, tests=1))
+        with self.assertRaises(audit.AuditError):
+            audit.ratchets(audit.Context(REPO, FakeGitHub(), NOW, root=self.root, output=lambda _argv: (2, "")))
+
+    def test_the_tools_run_without_the_jobs_token(self) -> None:
+        with (
+            mock.patch.dict("os.environ", {"GITHUB_TOKEN": "secret", "GH_TOKEN": "secret"}),
+            mock.patch.object(audit.subprocess, "run") as run_,
+        ):
+            run_.return_value.returncode, run_.return_value.stdout = 0, "88"
+            self.assertEqual(audit.tool_output(["coverage", "report"]), (0, "88"))
+        env = run_.call_args.kwargs["env"]
+        self.assertNotIn("GITHUB_TOKEN", env)
+        self.assertNotIn("GH_TOKEN", env)
+
+    def test_every_limit_the_audit_reads_is_set_in_pyproject(self) -> None:
+        limits = tomllib.loads((files.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+        for option, (table, _) in audit.LIMITS.items():
+            with self.subTest(option):
+                self.assertIn(option, limits[table])
 
 
 WORKFLOW = (files.ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")

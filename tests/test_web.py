@@ -340,6 +340,37 @@ class Feeds(unittest.TestCase):
             saved["feeds.json"] = {"read": time.time() - 7 * 3600}
             self.assertTrue(collect.feeds_due())
 
+    def test_the_collect_command_and_the_runs_together_stay_within_four_readings_a_day(self) -> None:
+        from rolecrawl import collect
+
+        saved: dict[str, Any] = {}
+        start = 1_800_000_000.0
+        read: list[float] = []
+        with (
+            mock.patch.object(collect, "load_state", side_effect=saved.get),
+            mock.patch.object(collect, "save_state", side_effect=saved.__setitem__),
+            mock.patch("time.time") as clock,
+        ):
+            for minute in range(0, 3 * 24 * 60, 10):  # the command every ten minutes, and a run every hour
+                clock.return_value = start + minute * 60
+                read += [minute] * collect.feeds_due(record=False)
+                if minute % 60 == 30:
+                    read += [minute] * collect.feeds_due()
+        self.assertLessEqual(max(sum(at <= t < at + 24 * 60 for t in read) for at in read), 4)
+
+    def test_the_collect_command_waits_six_hours_from_the_last_reading_and_a_run_does_not_count_it(self) -> None:
+        from rolecrawl import collect
+
+        saved: dict[str, Any] = {}
+        with (
+            mock.patch.object(collect, "load_state", side_effect=saved.get),
+            mock.patch.object(collect, "save_state", side_effect=saved.__setitem__),
+        ):
+            self.assertTrue(collect.feeds_due(record=False))
+            self.assertFalse(collect.feeds_due(record=False))
+            self.assertTrue(collect.feeds_due())
+            self.assertFalse(collect.feeds_due())
+
 
 SMALL_LIMIT = 16 * 1024  # MAX_BODY in these tests, so none of them holds more than a few hundred kilobytes
 CEILING = 1024 * 1024  # a fake endless body refuses to serve more than this

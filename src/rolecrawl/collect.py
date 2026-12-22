@@ -1188,14 +1188,19 @@ JOB_FEEDS = ("himalayas", "jobicy", "remotive", "wwr", "remoteok", "arbeitnow", 
 def feeds_due(record: bool = True) -> bool:
     """Whether the job feeds may be read again: not within data/hosts.toml's min_hours of the last time.
 
-    Saying yes records the time, so a run that reads them counts as reading them. `record` is off for the
-    `collect` command, which saves nothing: the next run still reads the feeds.
+    Saying yes records the time. A run counts from the last run that read them ("read"), so it still reads them
+    after the `collect` command, which turns `record` off. That command counts from the last reading by either
+    ("reads"). Together they read no more often in a day than min_hours allows: four times, for six hours.
     """
-    last = float(load_state("feeds.json", {}).get("read", 0))
-    if time.time() - last < files.reference("hosts")["feeds"]["min_hours"] * 3600:
+    hours, now = files.reference("hosts")["feeds"]["min_hours"], time.time()
+    if not hours:
+        return True
+    state = load_state("feeds.json", {})
+    run = float(state.get("read", 0))
+    reads = [t for t in state.get("reads", [run]) if now - t < 86400]
+    if len(reads) >= max(1, 24 / hours) or now - (run if record else max(reads, default=0)) < hours * 3600:
         return False
-    if record:
-        save_state("feeds.json", {"read": time.time()})
+    save_state("feeds.json", {"read": now if record else run, "reads": [*reads, now]})
     return True
 
 
@@ -1260,6 +1265,8 @@ def main() -> None:
             f"{len(jobs):,} adverts",
             f"{down} source{'s' if down != 1 else ''} down" if down else "every source answered",
         )
+    if "remotive:None" not in health:
+        ui.say("The job feeds are not in this count. They were read not long ago, and their terms limit how often.")
 
 
 if __name__ == "__main__":

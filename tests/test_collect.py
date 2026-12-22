@@ -1086,6 +1086,11 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
             stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
             collect.main()
             fake.assert_called()  # the command read them
+            fake.reset_mock()
+            with contextlib.redirect_stderr(io.StringIO()) as again:
+                collect.main()
+            fake.assert_not_called()  # not twice in six hours
+            self.assertIn("The job feeds are not in this count", again.getvalue())
             self.assertTrue(collect.feeds_due())  # and a run reads them too
             self.assertFalse(collect.feeds_due())
 

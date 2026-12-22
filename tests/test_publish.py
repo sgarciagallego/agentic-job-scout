@@ -355,18 +355,18 @@ BEFORE = {
 CHANGED = {
     "publish": {
         "Roles/Acme, Web Developer - UK/Ad.md": "cd5c45146a8b913d7df7dd959e1d90911fb15f168c74c30c75ec3880b9fa2747",
-        "Roles/Acme, Web Developer - UK/Application.md": "831ccefcee8dc42c851b90a7109e2b694a23460d2b1ff13cc573eb0f1e441af8",
-        "Roles/Acme, Web Developer - UK/Company.md": "7a872faceff29980c1e446bcd4ae53b1b39616b08a7f6159a3354403d0456b49",
+        "Roles/Acme, Web Developer - UK/Application.md": "c38d7bff9527219664dc21c8d678f808a6639aab29a4a54f1398cbcc50b0da49",
+        "Roles/Acme, Web Developer - UK/Company.md": "da6475a42e2e969860208f4ebe4e5b13a1d17b33ae0ad106cff166c07684bb42",
         "Roles/Acme, Web Developer - UK/Index.md": "f53efe4039f58bb09e26d1ee1db8332bb1174ff05ca9c35e03a6fec9216ccabb",
     },
     "set_status": {
-        "Roles/Acme, Frontend Engineer - UK/Index.md": "db39702fe55d9094d95a9105650505d987b30a06dc838e64436c38d7423c9600",
+        "Roles/Acme, Frontend Engineer - UK/Index.md": "e3e859ea036005f78cb32b61d3be882342422eee54ec1a17246805b1bc1797e5",
     },
     "liveness": {
-        "Roles/Acme, Frontend Engineer - UK/Index.md": "62738dc5a2027f497267b8f6f2b8c8ccc6e55032cbaa277ea83cd27ba08a13a7",
+        "Roles/Acme, Frontend Engineer - UK/Index.md": "176bf5fd84a1af90c5b3db6fc90d0a9148e880d2867aac334b77dc545fc73e5c",
     },
     "mark_tracked": {
-        "Roles/Acme, Frontend Engineer - UK/Index.md": "c7ae45d2575eadb45f1f69f41cd79bc74c46b3f0243265aa429b8b3b30e9be1b",
+        "Roles/Acme, Frontend Engineer - UK/Index.md": "bf95bf20a495f706b8168138b880e2d3706b2ecc44c7299cc92dfdf484dd4641",
     },
 }
 
@@ -440,7 +440,7 @@ class ReadersOfTheTracker(unittest.TestCase):
         seen = {"before": hashes()}
         publish.publish(reviewed(url="https://example.com/new-role", co="Newco", title="Web Developer"), self.cfg)
         seen["publish"] = hashes()
-        draft.set_status(self.index("Roles/Acme, Frontend Engineer - UK"), names.GENERATE, names.SHORTLISTED)
+        draft.set_status(self.index("Roles/Acme, Frontend Engineer - UK"), names.TO_DRAFT, names.SHORTLISTED)
         seen["set_status"] = hashes()
         common.save_state("missing.json", {ACME: 1})
         liveness.check(self.cfg, [], {"ashby:acme": {"ok": True}})

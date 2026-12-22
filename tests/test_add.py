@@ -320,9 +320,9 @@ class AlwaysPublished(Added):
         self.assertIn("`watchlist`", points[2])
         self.assertNotIn("fingerprints.json", [p.name for p in self.state.iterdir()])  # pasted words are no fingerprint
 
-    def test_draft_writes_the_index_at_generate_in_its_one_write(self) -> None:
+    def test_draft_writes_the_index_at_to_draft_in_its_one_write(self) -> None:
         r = self.add_advert(draft=True)
-        self.assertIn('status: "Generate"', self.index_text(r))
+        self.assertIn('status: "To draft"', self.index_text(r))
 
     def test_the_verdict_is_saved_with_by_hand_and_what_a_run_would_have_dropped(self) -> None:
         self.verdict["decision"] = "exclude"

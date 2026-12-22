@@ -450,9 +450,8 @@ class OneNameForEachAction(unittest.TestCase):
                 self.assertEqual(tracker.COLUMN_NAMES[row.field.column], row.field.label)
 
     def test_an_option_that_starts_work_uses_the_verb_of_that_work_s_command_and_statuses(self) -> None:
-        # --draft adds a role at Generate, the column whose cards are drafted. Generate is the one name that says
-        # otherwise, and it becomes To draft in the next major release (decision 0009). Until then the option is
-        # held to the verb that the command, `draft`, and the statuses Drafting and Draft failed already use.
+        # --draft adds a role at To draft, the column whose cards are drafted (decision 0009). The option is held to
+        # the verb that the command, `draft`, and the statuses To draft, Drafting and Draft failed use.
         from rolecrawl import cli, names
 
         for row in [n for n in names.NAMES if n.field and n.option.startswith("--")]:

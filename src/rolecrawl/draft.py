@@ -4,7 +4,7 @@
 Usage:
   ./rolecrawl draft "<Company or part of the role folder name>"
 
-Moving a card to Generate on the board does the same thing (see watch.py). One role at a
+Moving a card to To draft on the board does the same thing (see watch.py). One role at a
 time, start to finish:
 
 1. Research the role in depth if that hasn't been done: its Application note must say what
@@ -87,7 +87,7 @@ PLAIN_HEAD = (
 USED = "**Used in the letter, inferred for you to check:**"
 # A value kept out of the HTML, such as [password]: one lower-case word in square brackets, filled from secrets_file.
 PLACEHOLDER = re.compile(r"\[([a-z][a-z0-9_]*)\]")
-NEXT_STEP = f"Edit the HTML and save it to have it checked again, or move the card to {names.GENERATE} for a new draft."
+NEXT_STEP = f"Edit the HTML and save it to have it checked again, or move the card to {names.TO_DRAFT} for a new draft."
 
 
 class DraftError(RuntimeError):
@@ -102,7 +102,7 @@ class Outcome:
     bad: list[str] = field(default_factory=list)
     warn: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
-    # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in Generate.
+    # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in To draft.
     paused: str = ""
     paused_for_day: bool = False  # paused for the day's limit of calls: the watcher waits until midnight
     # The role was moved or archived while it was drafted: nothing was saved, and there's nothing for you to fix.
@@ -593,7 +593,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged.
 
     When no draft can be written right now (Claude isn't signed in, a usage limit, the budget),
-    the card goes back to Generate and the outcome says why, so it's drafted later, not failed.
+    the card goes back to To draft and the outcome says why, so it's drafted later, not failed.
     """
     index = folder / f"{roles.INDEX}.md"
     log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes 5 to 15 minutes.")
@@ -609,9 +609,9 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         log(
             cfg,
             folder,
-            f"drafting is waiting: {e} The card is back in {names.GENERATE} and will be drafted once that's fixed.",
+            f"drafting is waiting: {e} The card is back in {names.TO_DRAFT} and will be drafted once that's fixed.",
         )
-        set_status(index, names.GENERATE, only_from=names.DRAFTING)
+        set_status(index, names.TO_DRAFT, only_from=names.DRAFTING)
         return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
         if not index.exists():
@@ -620,7 +620,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         log(
             cfg,
             folder,
-            f"the draft stopped: {said(e)} Move the card to {names.GENERATE} to try again once that's fixed.",
+            f"the draft stopped: {said(e)} Move the card to {names.TO_DRAFT} to try again once that's fixed.",
         )
     else:
         if not index.exists():

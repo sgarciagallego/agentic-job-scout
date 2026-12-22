@@ -34,6 +34,7 @@ from . import (
     names,
     places,
     relocate,
+    rename,
     render,
     research,
     restructure,
@@ -746,7 +747,10 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
     if backup:
         ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     ui.ok(f"Converted {converted} role folders", f"links updated in {relinked} other notes")
-    tracker, env = files.command("tracker")
+    if rename.pending_step(cfg):  # this version's views would mark the rename done before you agreed to it
+        ui.hint("Tracker views: left for the rename of the statuses below, which writes them")
+        return
+    tracker, env = command("tracker")
     r = subprocess.run(
         tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
     )
@@ -754,6 +758,49 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
         ui.ok("Tracker views", "rewritten for the new properties")
     else:
         ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
+
+
+def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
+    """Offer to rename, in the notes and the tracker's views, the statuses this version renamed (decision 0012, section 16)."""
+    todo, board = rename.pending(cfg), rename.old_board(cfg)
+    if not (todo or board):
+        return
+    renames = ", ".join(f"{old} becomes {new}" for old, new in names.RENAMED.items())
+    ui.heading("Statuses")
+    ui.say(f"This version renames a column of the board: {renames}. These change:")
+    for index in todo:
+        ui.item(f"{index.parent.name}: its status, and nothing else in the note")
+    if board:
+        ui.item("The tracker views: the base file, the CSS snippet and .obsidian/types.json, written again")
+    ui.hint(
+        f"The Roles folder and the tracker views are copied to {ui.short(common.BACKUPS)} first, with any edits "
+        "of your own. A card you move meanwhile stays where you put it. Until this is done, other commands "
+        "stop, and the watcher waits."
+    )
+    if not force and (d or not yes("Rename it now?", d, default=True)):
+        ui.hint(
+            f"Nothing changed. Run {files.program()} init again when you are ready, "
+            f"or {files.program()} init --force from a script."
+        )
+        return
+    done = rename.apply(cfg)
+    if done.backup:
+        ui.ok(f"Backed up the Roles folder and the tracker views to {ui.short(done.backup)}")
+    ui.ok(f"Renamed the status of {len(done.renamed)} role{'s' if len(done.renamed) != 1 else ''}")
+    for index in done.left:
+        ui.warn(f"Left {index.parent.name} as it is", "it moved while this ran, so it stays where you put it")
+    if done.board:
+        ui.ok("Tracker views", "written again with the new column")
+    if rename.pending(cfg):  # a card moved to an old name while this ran, from a device that had not synced yet
+        ui.warn("A card reached an old status while this ran", f"run {files.program()} init again to rename it")
+    else:
+        ui.hint(f"Run {files.program()} schedule next, so the watcher restarts on this version.")
+
+
+def command(*args: str) -> tuple[list[str], dict[str, str]]:
+    """files.command, marked as started by init: the steps it runs for init go ahead while a status awaits renaming."""
+    cmd, env = files.command(*args)
+    return cmd, env | {rename.FROM_INIT: "1"}
 
 
 def last_line(text: str) -> str:
@@ -774,13 +821,14 @@ def main() -> None:
     scheduled = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
     move_flat_notes(cfg, d, args.force)
     convert_role_notes(cfg, d, args.force)
+    rename_statuses(cfg, d, args.force)
 
     ui.heading("Tools")
     problems = check_tools(cfg["claude_backend"])
     problems += check_own_files()
     problems += make_folders(cfg)
     problems += copy_templates(cfg)
-    if not existed:  # the tracker views; on an existing setup, only when you say yes
+    if not existed and not rename.pending_step(cfg):  # the tracker views; on an existing setup, only when you say yes
         write_tracker_views()
     else:
         offer_tracker_views(cfg, d)
@@ -842,7 +890,7 @@ def move_flat_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
         f"{len(flat)} role notes use the older one-file layout, which runs no longer read. They need moving into "
         "one folder per role (backed up first). Until then, runs stop."
     )
-    migrate, env = files.command("migrate", "--apply")
+    migrate, env = command("migrate", "--apply")
     if force or (not d and yes("Move the role notes now?", d, default=True)):
         # check=False: a failed move is reported here, and setup carries on to the tool checks.
         # stdout=stderr: migrate's plan is its result, but here it is a message of init's (decision 0003)
@@ -900,7 +948,7 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
 
 def write_tracker_views() -> None:
     """Write the tracker's Obsidian Bases views with ./rolecrawl tracker, and say how it went."""
-    tracker, env = files.command("tracker")
+    tracker, env = command("tracker")
     r = subprocess.run(
         tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
     )
@@ -917,6 +965,8 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     never rewritten without asking. With --defaults they are left as they are.
     """
     base = cfg["tracker_dir"] / tracker.BASE
+    if rename.pending_step(cfg):  # the rename of the statuses writes them, once you agree to it
+        return
     try:
         if not base.is_file() or base.read_text(encoding="utf-8") == tracker.base_for(cfg):
             return
@@ -977,7 +1027,7 @@ def next_steps(cfg: dict[str, Any]) -> None:
         f"Try it with {files.program()} run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
         "Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
         (
-            f"Drag a card to {names.GENERATE} to have its CV and cover letter drafted. That needs the board watched: "
+            f"Drag a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
             f"{files.program()} schedule starts the daily run and the watcher, or run {files.program()} watch yourself."
         ),
     ]

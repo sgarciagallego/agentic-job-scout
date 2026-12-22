@@ -112,7 +112,7 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 
 ## Running setup again
 
-A second `./rolecrawl init` keeps what's set and fills in what's missing, as [`npm init`](https://docs.npmjs.com/cli/v11/commands/npm-init) ("strictly additive") and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
+A second `./rolecrawl init` keeps what's set and fills in what's missing, as `npm init` (it is "strictly additive", [npm](https://docs.npmjs.com/cli/v11/commands/npm-init/)) and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
 
 1. **Already set:** every setting in `config.toml`, grouped as the file groups them, as names and values.
 2. **Still to answer:** a count of the settings not set yet, then the questions for those only the user can answer. The rest use their defaults without asking.

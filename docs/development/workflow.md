@@ -117,7 +117,7 @@ Ask changes start with a design note, in [Nygard's format](https://www.cognitect
 
 - **A rule that must never be broken is a check,** not only a line in AGENTS.md. Claude Code's guidance: "For a rule you don't want left to Claude's judgment, use a hook, a deny rule, or a managed setting" ([Claude Code](https://code.claude.com/docs/en/best-practices.md)). [Standards](standards.md) names the check behind each standard.
 - **A check is turned on only once the project passes it,** so nothing merges with a check switched off or a list of ignored failures.
-- **Every source is cited in the form an agent reads fastest,** listed in [Sources](sources.md) with the date it was read. When a source changes, the checklist items that cite it are read again.
+- **Every source is cited in the form an agent reads fastest,** listed in [Sources](sources.md) with the date it was read. When a source changes, the checklist items that cite it are read again. The monthly links audit reports a link that broke or moved, and a quotation no longer in its source's words. Fix the quotation to the source's words, or the rule when the source no longer supports it.
 - **Ruff's limits on complexity only go down,** as the coverage floor only goes up. Lower one in `pyproject.toml` when a refactor brings the worst case under it.
 - **Drift with no commit is reported by an audit.** A scheduled audit opens an issue labelled `audit` and assigned to the owner ([Scheduled audits](releases-and-ci.md#scheduled-audits)). There is no ignore list: a finding is fixed, or its rule is changed in an Ask change that says why.
 

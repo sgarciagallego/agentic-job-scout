@@ -428,6 +428,7 @@ class Setup(unittest.TestCase):
             out = io.StringIO()
             with (
                 self.subTest(code=code, quiet=quiet),
+                mock.patch("shutil.which", return_value="/usr/bin/systemctl"),
                 mock.patch("rolecrawl.schedule.subprocess.run", return_value=done) as run,
                 contextlib.redirect_stdout(out),
                 contextlib.redirect_stderr(out),
@@ -464,10 +465,14 @@ class Setup(unittest.TestCase):
         ]:
             with (
                 self.subTest(raw),
-                mock.patch("rolecrawl.schedule.subprocess.run", return_value=SimpleNamespace(stdout=raw)) as run,
+                mock.patch("shutil.which", return_value="/usr/bin/systemctl"),
+                mock.patch(
+                    "rolecrawl.schedule.subprocess.run",
+                    return_value=SimpleNamespace(returncode=0, stdout=raw, stderr=""),
+                ) as run,
             ):
                 self.assertEqual(schedule.next_run(), said)
-            self.assertEqual(run.call_args.args[0][:4], ["systemctl", "--user", "show", schedule.TIMER])
+            self.assertEqual(run.call_args.args[0][:4], ["/usr/bin/systemctl", "--user", "show", schedule.TIMER])
 
     def test_scheduled_runs_use_this_python_and_quote_paths(self) -> None:
         import sys

@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import html
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -199,10 +198,10 @@ def pdf(path: str) -> tuple[int | None, str | None]:
     installed. The text comes from poppler's pdftotext, found on PATH and started by its full path.
     """
     pages = page_count(Path(path))
-    if pages is None and (info := shutil.which("pdfinfo")):
+    if pages is None and (info := files.program_path("pdfinfo")):
         m = re.search(r"Pages:\s+(\d+)", _output([info, path]) or "")
         pages = int(m.group(1)) if m else None
-    tool = shutil.which("pdftotext")
+    tool = files.program_path("pdftotext")
     return pages, (_output([tool, "-enc", "UTF-8", path, "-"]) if tool else None)
 
 
@@ -271,6 +270,17 @@ def find(name: str) -> Path:
 def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
     _load()
+    from .init import hint  # init imports most modules, this one among them, so only when needed
+
+    missing = (
+        "The cover letter's prose check needs Node.js, which is missing or cannot start where rolecrawl runs. "
+        f"{files.cmd_only('node', llm.ENV['PATH'])}"
+        f"Install it ({hint('node')}) and check again."
+    )
+    # On the PATH the check runs with: a scheduled run's own is bare, and llm.ENV adds the Node that nvm installed.
+    node = files.program_path("node", llm.ENV["PATH"])
+    if not node:
+        sys.exit(missing)
     # A folder, not a file, so the letter's text is deleted however the check ends.
     with scratch.folder(scratch.CHECK) as tmp:
         text = tmp / "letter.txt"
@@ -278,7 +288,7 @@ def prose_check(paras: list[str]) -> str:
         try:
             r = subprocess.run(
                 [
-                    "node",
+                    node,
                     PROSE[-1],
                     "--locale",
                     _cfg.get("locale", "en-GB"),
@@ -292,13 +302,8 @@ def prose_check(paras: list[str]) -> str:
                 encoding="utf-8",
                 errors="replace",
             )
-        except FileNotFoundError:
-            from .init import hint  # init imports most modules, this one among them, so only when needed
-
-            sys.exit(
-                "The cover letter's prose check needs Node.js, which is missing where rolecrawl runs. "
-                f"Install it ({hint('node')}) and check again."
-            )
+        except OSError:
+            sys.exit(missing)
     return r.stdout
 
 

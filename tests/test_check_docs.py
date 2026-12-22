@@ -137,31 +137,33 @@ class MissingTools(unittest.TestCase):
 
         from rolecrawl import check_docs, init
 
-        gone = FileNotFoundError(2, "No such file or directory", "node")
         for platform in ("linux", "darwin", "win32"):
             with (
                 self.subTest(platform),
+                mock.patch("shutil.which", return_value=None),
                 mock.patch.object(sys, "platform", platform),
                 mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
-                mock.patch("subprocess.run", side_effect=gone),
+                mock.patch("subprocess.run") as run,
                 self.assertRaises(SystemExit) as stop,
             ):
                 check_docs.prose_check(["Dear Acme,"])
+            run.assert_not_called()
             self.assertIn(init.HINTS[platform]["node"], str(stop.exception.code))
 
-    def test_missing_node_stops_with_how_to_install_it_and_leaves_no_letter_text_behind(self) -> None:
+    def test_node_that_cannot_start_stops_with_how_to_install_it_and_leaves_no_letter_text_behind(self) -> None:
         import tempfile
         from pathlib import Path
         from unittest import mock
 
         from rolecrawl import check_docs
 
-        gone = FileNotFoundError(2, "No such file or directory", "node")
+        denied = PermissionError(13, "Permission denied", "/opt/node")
         with tempfile.TemporaryDirectory() as tmp:
             with (
                 mock.patch.object(tempfile, "tempdir", tmp),
                 mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
-                mock.patch("subprocess.run", side_effect=gone),
+                mock.patch("shutil.which", return_value="/opt/node"),
+                mock.patch("subprocess.run", side_effect=denied),
                 self.assertRaises(SystemExit) as stop,
             ):
                 check_docs.prose_check(["Dear Acme,", "I build calm software."])
@@ -177,9 +179,12 @@ class MissingTools(unittest.TestCase):
         done = mock.MagicMock(stdout="")
         with (
             mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+            mock.patch("shutil.which", return_value="/nvm/bin/node") as which,
             mock.patch("subprocess.run", return_value=done) as run,
         ):
             check_docs.prose_check(["Dear Acme,"])
+        self.assertEqual(which.call_args.kwargs["path"], llm.ENV["PATH"])
+        self.assertEqual(run.call_args.args[0][0], "/nvm/bin/node")
         self.assertTrue(
             run.call_args.kwargs.get("env") == llm.ENV, "not llm.ENV"
         )  # the watcher's bare PATH plus nvm's Node
@@ -419,8 +424,11 @@ class PageCount(unittest.TestCase):
     def test_the_count_agrees_with_pdfinfo_on_the_committed_pdfs(self) -> None:
         from rolecrawl import check_docs
 
+        found = shutil.which("pdfinfo")
         self.assertEqual(check_docs.page_count(CHROMIUM_PDF), pdfinfo_pages(CHROMIUM_PDF))
-        with mock.patch.object(shutil, "which", side_effect=lambda name: name if name == "pdfinfo" else None):
+        with mock.patch.object(
+            shutil, "which", side_effect=lambda name, **_: found if name.startswith("pdfinfo") else None
+        ):
             self.assertEqual(check_docs.pdf(str(OBJECT_STREAMS_PDF)), (pdfinfo_pages(OBJECT_STREAMS_PDF), None))
 
     def test_an_incremental_update_is_read_through_prev_and_its_newest_count_wins(self) -> None:
@@ -467,7 +475,7 @@ class PageCount(unittest.TestCase):
 
 def found_only(**programs: str) -> mock._patch[mock.MagicMock]:
     """shutil.which finding only `programs`, by name, at the path given."""
-    return mock.patch.object(shutil, "which", side_effect=programs.get)
+    return mock.patch.object(shutil, "which", side_effect=lambda name, **_: programs.get(name.removesuffix(".exe")))
 
 
 class PdfTools(unittest.TestCase):

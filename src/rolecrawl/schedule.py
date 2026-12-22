@@ -186,12 +186,7 @@ def cron_line(cfg: Config, python: str) -> list[str]:
 def systemctl(*args: str, quiet: bool = False) -> bool:
     """Whether systemctl --user did it. Its own messages ("Created symlink ...") stay out of the
     output; a failure is shown as a warning unless `quiet`, for a step that may fail harmlessly."""
-    r = subprocess.run(
-        ["systemctl", "--user", *args], capture_output=True, text=True, check=False, encoding="utf-8", errors="replace"
-    )
-    if r.returncode and not quiet:
-        ui.warn(f"systemctl {' '.join(args)} failed", r.stderr.strip()[-200:])
-    return r.returncode == 0
+    return tool("systemctl", "--user", *args, quiet=quiet).returncode == 0
 
 
 # The units version 2 shipped, before the rename.
@@ -530,13 +525,16 @@ def watcher_alive() -> bool:
 
 
 def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProcess[str]:
-    """Run a system program by the path shutil.which finds, with its arguments as a list, never through a shell.
+    """Run a system program by the path files.program_path finds, with its arguments as a list, never through a shell.
 
-    Only its exit code is read: launchctl, schtasks and crontab answer in the system's language. A
+    Only its exit code is read, but for crontab -l and systemctl show: the rest answer in the system's language. A
     failure is shown as a warning unless `quiet`, for a step that may fail harmlessly.
     """
-    cmd = [shutil.which(name) or name, *args]
+    program = files.program_path(name)
+    cmd = [program or name, *args]
     try:
+        if not program:  # never started by its bare name
+            raise FileNotFoundError(f"{name} is missing")
         r = subprocess.run(
             cmd, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace", timeout=60
         )
@@ -764,14 +762,7 @@ def next_run() -> str:
     Read with systemctl show, not printed with list-timers: that table ends with a hint to pass
     --all, which is systemctl's option, not this command's.
     """
-    r = subprocess.run(
-        ["systemctl", "--user", "show", TIMER, "-p", "NextElapseUSecRealtime", "--value"],
-        capture_output=True,
-        text=True,
-        check=False,
-        encoding="utf-8",
-        errors="replace",
-    )
+    r = tool("systemctl", "--user", "show", TIMER, "-p", "NextElapseUSecRealtime", "--value", quiet=True)
     raw = r.stdout.strip()  # such as "Sun 2026-12-20 07:03:34 GMT"
     try:
         at = datetime.strptime(" ".join(raw.split()[:3]), "%a %Y-%m-%d %H:%M:%S")

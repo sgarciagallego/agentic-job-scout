@@ -19,7 +19,7 @@ class Registry(unittest.TestCase):
     def test_a_failed_download_stops_with_what_to_check_and_leaves_no_folder_behind(self) -> None:
         for failure in (
             subprocess.CalledProcessError(128, ["git", "clone"], stderr=b"fatal: unable to access the repository\n"),
-            FileNotFoundError(2, "No such file or directory", "git"),
+            PermissionError(13, "Permission denied", "/usr/bin/git"),
             subprocess.TimeoutExpired(["git", "clone"], 600),
         ):
             with (
@@ -28,6 +28,7 @@ class Registry(unittest.TestCase):
             ):
                 with (
                     mock.patch.object(tempfile, "tempdir", tmp),
+                    mock.patch("shutil.which", return_value="/usr/bin/git"),
                     mock.patch("subprocess.run", side_effect=failure) as run,
                     self.assertRaises(SystemExit) as stop,
                 ):
@@ -36,6 +37,16 @@ class Registry(unittest.TestCase):
                 self.assertNotIn("rm", [c.args[0][0] for c in run.call_args_list])  # removed by Python, not rm -rf
                 self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
                 self.assertIn("git", str(stop.exception.code))
+
+    def test_a_missing_git_stops_with_how_to_install_it_and_starts_nothing(self) -> None:
+        with (
+            mock.patch("shutil.which", return_value=None),
+            mock.patch("subprocess.run") as run,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            discover.registry()
+        run.assert_not_called()
+        self.assertIn("needs git", str(stop.exception.code))
 
     def test_a_registry_row_whose_slug_its_ats_could_never_have_is_left_out(self) -> None:
         rows = [
@@ -51,7 +62,7 @@ class Registry(unittest.TestCase):
                 folder.mkdir(parents=True)
                 (folder / "rows.ndjson").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
 
-        with mock.patch("subprocess.run", side_effect=git):
+        with mock.patch("shutil.which", return_value="/usr/bin/git"), mock.patch("subprocess.run", side_effect=git):
             found = discover.registry()
         self.assertEqual([r["slug"] for r in found], ["Vic.ai", "acme/wd5/Careers"])
 

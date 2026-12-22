@@ -1047,7 +1047,7 @@ def dependencies(ctx: Context) -> list[Finding]:
 
 def pages(root: Path = ROOT) -> list[Path]:
     """The written pages whose links are checked: those of written_pages() in tests/test_documentation.py,
-    without the decisions. An accepted note is a record kept as it was accepted; a test keeps the two lists equal.
+    without the decisions, whose sources are in sources.md. A test keeps the two lists equal.
     """
     found = [p for p in root.glob("*.md") if p.name not in ("CHANGELOG.md", "CODE_OF_CONDUCT.md")]
     found += [

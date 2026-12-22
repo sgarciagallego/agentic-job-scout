@@ -189,10 +189,10 @@ def sentences(text: str) -> list[str]:
 
 
 def plain_pages() -> list[Path]:
-    """The pages the contraction and sentence rules cover: every written page but an accepted design note.
+    """The pages the contraction and sentence tests read: every written page but the design notes.
 
-    A design note is a record of a decision, kept as it was accepted (Nygard: a superseded note is
-    marked, never rewritten), so its wording is left as the owner accepted it. The template is covered.
+    The rules cover the notes too, but some were accepted before them and are still to be shortened (decision
+    0019). The template is read.
     """
     decisions = DOCS / "development" / "decisions"
     return [p for p in written_pages() if p.parent != decisions or p.name == "template.md"]

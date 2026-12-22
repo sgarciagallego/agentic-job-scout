@@ -214,7 +214,8 @@ def as_written(name: str) -> str:
     Otherwise as it is spelt in the list: "remix" and "express" in prose are not tools.
     """
     first = f"[{name[0].upper()}{name[0]}]" if name[0].islower() else re.escape(name[0])
-    return rf"{first}{re.escape(name[1:])}\d*"
+    version = "" if name[-1].isdigit() else r"\d*"  # "D365" is not D3
+    return rf"{first}{re.escape(name[1:])}{version}"
 
 
 def tool_re(name: str) -> re.Pattern[str]:
@@ -223,37 +224,38 @@ def tool_re(name: str) -> re.Pattern[str]:
     )
 
 
-def may_be_a_word(name: str, s: str) -> bool:
+def may_be_a_word(name: str, s: str, hits: list[re.Match[str]]) -> bool:
     """Whether this tool's name in `s` could be an ordinary word, as in "Swift replies matter".
 
-    Only for the names in ALSO_WORDS, and only as the first word of a sentence, where the capital says nothing.
+    Only for the names in ALSO_WORDS, and only when its one place in `s` (`hits`) is the first word, where the
+    capital says nothing.
     check_file asks only about a letter's sentence that is not about you, for a tool the advert never names.
     """
     return (
         name in ALSO_WORDS
-        and len(tool_re(name).findall(s)) == 1
-        and re.match(rf"\W*{re.escape(name)}\s+[a-z]", s) is not None
+        and len(hits) == 1
+        and re.fullmatch(r"\W*", s[: hits[0].start()]) is not None
+        and re.match(r"\s+[a-z]", s[hits[0].end() :]) is not None
     )
 
 
 def tool_problems(s: str, supported: str, advert: str, employer: str, cv: bool) -> tuple[list[str], list[str]]:
     """Failures and warnings for the tools a sentence names and your evidence does not.
 
-    A letter's greeting is left out, since a surname can be a tool's name ("Dear Ms Jenkins,"). So is the
-    employer's own name where the sentence uses it: at Grafana Labs, "I ran Grafana" is still a claim.
+    A letter's greeting is left out, since a surname can be a tool's name ("Dear Ms Jenkins,"). So is one
+    that stands inside the employer's name, there only: at Grafana Labs, "I ran Grafana" is still a claim.
     """
     if NEGATED.search(s) or (not cv and GREETING.match(s) and not SPEAKER.search(s)):
         return [], []
     fails, warns = [], []
-    rest = re.sub(rf"(?<!\w){re.escape(employer)}(?!\w)", " ", s) if employer else s
+    named = [m.span() for m in re.finditer(rf"(?<!\w){re.escape(employer)}(?!\w)", s, re.I)] if employer else []
     for tool in TOOLS:
-        if tool.lower() == employer.lower():
-            continue  # the employer's own name in its own application
-        if not tool_re(tool).search(rest) or tool_re(tool).search(supported):
+        hits = [m for m in tool_re(tool).finditer(s) if not any(a <= m.start() and m.end() <= b for a, b in named)]
+        if not hits or tool_re(tool).search(supported):
             continue
         if tool_re(tool).search(advert):
             fails.append(f'names {tool}, which your evidence never mentions (it is in the advert): "{s[:110]}"')
-        elif not cv and not SPEAKER.search(s) and may_be_a_word(tool, s):
+        elif not cv and not SPEAKER.search(s) and may_be_a_word(tool, s, hits):
             warns.append(f'"{tool}" is a tool your evidence never mentions, or an ordinary word here: "{s[:110]}"')
         else:
             fails.append(f'names {tool}, which your evidence never mentions: "{s[:110]}"')

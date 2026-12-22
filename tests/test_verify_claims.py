@@ -203,6 +203,9 @@ class Claims(unittest.TestCase):
             with self.subTest(sentence):
                 self.assertTrue(self.letter(sentence)[0])
 
+    def test_only_the_word_that_opens_the_sentence_can_be_an_ordinary_one(self) -> None:
+        self.assertIn("names Go,", "".join(self.letter("Go to market was rebuilt in Go.")[0]))
+
     def test_a_letters_sentence_fails_when_the_advert_names_the_tool(self) -> None:
         for sentence in ("Go and gRPC services.", "Swift client for iOS.", "Express for the public API."):
             with self.subTest(sentence):
@@ -245,6 +248,15 @@ class Claims(unittest.TestCase):
             with self.subTest(sentence):
                 self.assertIn("names Grafana", self.letter(sentence, employer="Grafana Labs")[0][0])
 
+    def test_an_employers_name_inside_a_tools_name_excuses_nothing(self) -> None:
+        for employer, tool in (
+            ("Google", "Google Analytics"),
+            ("GitHub", "GitHub Actions"),
+            ("Oracle", "Oracle Database"),
+        ):
+            with self.subTest(employer):
+                self.assertIn(f"names {tool}", self.letter(f"I set up {tool} for 40 sites.", employer=employer)[0][0])
+
     def test_a_tool_is_the_same_whatever_its_first_letter_or_version(self) -> None:
         for said, evidence in (
             ("Pandas and tests.", "Cleaned data in pandas."),
@@ -257,6 +269,9 @@ class Claims(unittest.TestCase):
             with self.subTest(said):
                 self.assertEqual(self.check(f"<li>{said}</li>", evidence)[0], [])
                 self.assertTrue(self.check(f"<li>{said}</li>", "Led the work.")[0])
+
+    def test_a_name_that_ends_in_a_digit_takes_no_version(self) -> None:
+        self.assertEqual(self.check("<li>Reports in D365.</li>", "Led the work.")[0], [])
 
     def test_your_own_list_with_no_ordinary_words_named_still_works(self) -> None:
         with mock.patch.object(verify_claims, "ALSO_WORDS", frozenset()):

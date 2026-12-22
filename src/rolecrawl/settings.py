@@ -826,14 +826,16 @@ def tracker_from_old_names(c: dict[str, Any]) -> list[str]:
         notes.append(f"roles_folder and runs_folder are now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")
         if runs and runs.rsplit("/", 1)[0] != parent:
             notes.append(f"runs_folder was {runs!r}: run notes now go in '{parent}/Runs'")
-    if "runs_folder" in c:  # on its own: nothing says where the roles are, but Runs/ always sat beside them
+    if "runs_folder" in c:  # on its own: its parent is the tracker only if the roles are there and nowhere it looks now
         runs = vault_folder(c.pop("runs_folder"))
         parent, _, last = runs.rpartition("/")
-        if last == "Runs" and "tracker_folder" not in c:
+        tracker = keep_old_tracker(c).get("tracker_folder", SETTINGS["tracker_folder"].default)
+        vault = Path(str(c.get("vault") or "")).expanduser()
+        beside = bool(c.get("vault")) and (vault / parent / "Roles").is_dir()
+        if last == "Runs" and "tracker_folder" not in c and beside and not (vault / tracker / "Roles").is_dir():
             c["tracker_folder"] = parent
             notes.append(f"runs_folder is now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")
         else:
-            tracker = c.get("tracker_folder", SETTINGS["tracker_folder"].default)
             notes.append(f"runs_folder was {runs!r}: run notes now go in '{tracker}/Runs' (tracker_folder)")
     return notes
 

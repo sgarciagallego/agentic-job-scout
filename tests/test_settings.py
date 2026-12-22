@@ -6,6 +6,7 @@ import dataclasses
 import json
 import re
 import sys
+import tempfile
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -326,7 +327,6 @@ class Settings(unittest.TestCase):
 
     def test_an_old_file_with_one_folder_name_of_a_pair_ends_with_none_of_them(self) -> None:
         for old, kept, said in (
-            ({"runs_folder": "Work/Jobs/Runs"}, {"tracker_folder": "Work/Jobs"}, "tracker_folder ('Work/Jobs'"),
             ({"runs_folder": "Diary"}, {}, "run notes now go in"),
             ({"runs_folder": "Old/Runs", "tracker_folder": "Jobs"}, {"tracker_folder": "Jobs"}, "'Jobs/Runs'"),
             ({"applications_folder": "~/Letters"}, {"documents_dir": "~/Letters"}, "documents_dir ('~/Letters')"),
@@ -337,6 +337,25 @@ class Settings(unittest.TestCase):
                 new, notes = settings.upgrade(old)
                 self.assertEqual(new, kept)
                 self.assertIn(said, notes[0])
+
+    def test_a_lone_runs_folder_never_moves_the_tracker_away_from_your_roles(self) -> None:
+        for folders, runs, kept, used in (
+            (("Work/Jobs/Roles",), "Work/Jobs/Runs", "Work/Jobs", "Work/Jobs"),
+            (("Job Scout/Roles",), "Diary/Runs", None, "Job Scout"),
+            (("Job Scout/Roles", "Diary/Roles"), "Diary/Runs", None, "Job Scout"),
+            (("Job search/Roles", "Diary/Roles"), "Diary/Runs", None, "Job search"),
+            (("Diary/Runs",), "Diary/Runs", None, "Job search"),
+        ):
+            with self.subTest(folders), tempfile.TemporaryDirectory() as vault:
+                for folder in folders:
+                    (Path(vault) / folder).mkdir(parents=True)
+                new, notes = settings.upgrade({"vault": vault, "runs_folder": runs})
+                self.assertEqual(new.get("tracker_folder"), kept)
+                self.assertIn(f"'{used}", notes[0])
+                self.assertEqual(
+                    settings.keep_old_tracker(new).get("tracker_folder", settings.SETTINGS["tracker_folder"].default),
+                    used,
+                )
 
     def test_an_old_folder_name_that_is_not_text_stops_and_says_what_to_do(self) -> None:
         for name in ("roles_folder", "runs_folder", "career_dir", "applications_folder"):

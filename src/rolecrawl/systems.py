@@ -152,7 +152,7 @@ DIFFERENCES = (
     Difference(
         "tested",
         "How it is tested",
-        "In CI on every change, and in daily use",
+        "In CI on every change, and by hand",
         "In CI on every change",
         "In CI on every change",
     ),

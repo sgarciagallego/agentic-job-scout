@@ -428,7 +428,7 @@ RUNNERS = {"linux": "ubuntu-latest", "darwin": "macos-latest", "win32": "windows
 
 
 def tested(platform: str) -> str:
-    """In CI when a job of ci.yml that runs the tests runs on that system's runner. Daily use is Linux's alone."""
+    """In CI when a job of ci.yml that runs the tests runs on that system's runner. Only Linux is tested by hand too."""
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     runners: set[str] = set()
     for job in re.split(r"\n(?=  [\w-]+:\n)", ci.split("\njobs:\n", 1)[1]):
@@ -437,7 +437,7 @@ def tested(platform: str) -> str:
             if listed := re.search(r"^\s+os: \[(.*)\]", job, re.MULTILINE):
                 runners |= {name.strip() for name in listed[1].split(",")}
     words = "In CI on every change" if RUNNERS[platform] in runners else "Not tested"
-    return f"{words}, and in daily use" if platform == "linux" else words
+    return f"{words}, and by hand" if platform == "linux" else words
 
 
 CHECKS: dict[str, Check] = {

@@ -134,7 +134,7 @@ A role added by hand is always written, even where a run would have left it out.
 
 ## 🚦 Statuses
 
-A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `names.py`. The watcher acts on three of them: To add, To draft and Not applying ([What the watcher does](#what-the-watcher-does)). The pill's colour comes from the `job-tracker` CSS snippet.
+A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `names.py`. The watcher acts on three of them: To add, To draft and Not applying ([What the watcher does](#what-the-watcher-does)). No other column asks for work ([For contributors](customising.md#for-contributors)). The pill's colour comes from the `job-tracker` CSS snippet.
 
 | Status | Set by | Means | Pill |
 |---|---|---|---|
@@ -169,7 +169,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | To add, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in To add, and holds adding for 30 minutes, with one alert giving the reason |
 | Adding, when Claude is out of reach | Sets To add again, and holds adding and drafting for 30 minutes, or until midnight for the day's limit of calls |
 | Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third try in a row that ends this way or at a check sets Add failed instead, with one alert. A success, any other failure or Claude being out of reach starts the count again. So does a restart of the watcher, or renaming the card |
-| Adding, when a check stops it | Sets To add again. This counts towards the same three tries as busy files. The third in a row sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message |
+| Adding, when a check stops it | Sets To add again, and holds adding for 30 minutes, with the alert "Adding is waiting". This counts towards the same three tries as busy files. The third in a row sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message. That third stop sends "An advert could not be added", and does not hold adding |
 | Adding, on Windows, when the role's folder would have a path too long | Sets Add failed, and says to move the vault to a shorter path or turn on long paths |
 | Adding, when anything else stops it | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." |
 | Adding, when the card's note cannot be written once the work ends | Keeps the result, and writes it at a later look, even after a restart or under the card's new name. It is reviewed again only in [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
@@ -264,7 +264,8 @@ How the file is written:
 | While it is written | It goes through a temporary file beside it, so nothing ever reads half a file. A failure removes the temporary file |
 | Who can read it | On Linux and macOS, only you, even when others could read the file before, and even when its bytes are unchanged. On Windows it takes its folder's permissions |
 | A role's `Index` note cannot be read | That role is left out, with a warning naming its folder. The exit code is still 0 |
-| There are no roles | The header is written alone, and the exit code is 0 |
+| The `Roles/` folder is there, with no roles | The header is written alone, and the exit code is 0 |
+| There is no `Roles/` folder | It stops with "No roles folder at" and the path, and exits with code 1. Nothing is written |
 
 <a id="cards-you-add"></a>
 
@@ -400,7 +401,7 @@ rolecrawl runs on Linux, macOS and Windows. Linux is tested in CI and by hand. m
 | The watcher, when it stops | Started again after 30 seconds, if it stopped with an error; with cron, left stopped | Started again after 30 seconds, however it stopped | Started again every minute, up to 255 times, if Task Scheduler counts it as failed |
 | Where the browser that prints PDFs is looked for | `CHROME_PATH`, then `PATH`, then Playwright's copy | `CHROME_PATH`, then `PATH`, then Chrome, Chromium or Edge in `/Applications`, then Playwright's copy | `CHROME_PATH`, then Chrome, Chromium or Edge where their installers put them, then Playwright's copy |
 | The text `check` reads from a PDF | `pdftotext` (`poppler-utils`), else the HTML | `pdftotext` (`brew install poppler`), else the HTML | `pdftotext` (poppler from conda-forge or Scoop), else the HTML |
-| How it is tested | In CI on every change, and in daily use | In CI on every change | In CI on every change |
+| How it is tested | In CI on every change, and by hand | In CI on every change | In CI on every change |
 | How Claude Code (`claude`) is found | On `PATH`, and in the newest Node that nvm installed | On `PATH`, and in the newest Node that nvm installed | `claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe` |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 | A role's folder still refused a move to Archive after 2 hours | Never: a refused move is reported as an error at once | Never: a refused move is reported as an error at once | One alert naming the folder, and it is still tried at every look |

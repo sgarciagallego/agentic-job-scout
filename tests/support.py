@@ -506,6 +506,7 @@ class SystemTools:
         self.codes = codes or {}
         self.crontab = crontab
         self.states: dict[str, str] = {}
+        self.active = ""  # what systemctl is-active answers
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert isinstance(cmd, list) and not kwargs.get("shell"), cmd
@@ -517,6 +518,8 @@ class SystemTools:
         out = self.crontab if call[0] == "crontab" else ""
         if call[:3] == ["systemctl", "--user", "show"]:
             out = self.states.get(call[3], "")
+        if call[:3] == ["systemctl", "--user", "is-active"]:
+            out = self.active
         return subprocess.CompletedProcess(cmd, code, out, "it said no" if code else "")
 
     def ran(self, *start: str) -> list[list[str]]:

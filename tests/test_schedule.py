@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, schedule
+from rolecrawl import common, files, schedule
 
 from .support import (
     CFG,
@@ -61,6 +61,62 @@ class WithoutSystemd(unittest.TestCase):
 
     def test_showing_it_says_it_is_not_scheduled(self) -> None:
         self.assertIn("Not scheduled", self.run_schedule("--show"))
+
+    def show(self, crontab: str, watching: bool = False) -> str:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        out = io.StringIO()
+        with (
+            scheduling_on("linux", SystemTools(crontab=crontab), root),
+            mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch.object(schedule, "watcher_alive", return_value=watching),
+            mock.patch.object(sys, "argv", ["schedule", "--show"]),
+            contextlib.redirect_stdout(out),
+        ):
+            schedule.main()
+        return " ".join(out.getvalue().split())
+
+    def test_showing_it_when_cron_starts_the_runs_gives_your_own_lines(self) -> None:
+        line = "0 6 * * 1 cd && python3 -m rolecrawl run >> log 2>&1"
+        said = self.show(f"# rolecrawl\n0 1 * * * backup\n{line}\n")
+        self.assertNotIn("Not scheduled", said)
+        self.assertIn(line, said)
+        self.assertNotIn("backup", said)
+        self.assertIn("Nothing is watching the board", said)
+        self.assertIn("The board is being watched", self.show(line, watching=True))
+
+    def test_a_commented_line_schedules_nothing(self) -> None:
+        self.assertIn("Not scheduled", self.show("# 0 6 * * 1 rolecrawl run\n"))
+
+
+class InTheImage(unittest.TestCase):
+    """In rolecrawl's own container, watch --runs starts the runs, so schedule installs nothing."""
+
+    def test_the_image_is_told_by_the_folder_its_dockerfile_sets(self) -> None:
+        self.assertIn("XDG_STATE_HOME=/data/state", (files.ROOT / "Dockerfile").read_text(encoding="utf-8"))
+        with mock.patch.object(Path, "exists", return_value=True):
+            for state, there in (("/data/state", True), ("/home/me/.local/state", False)):
+                with self.subTest(state), mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}):
+                    self.assertEqual(schedule.in_image(), there)  # a toolbox is a container too, and not ours
+
+    def test_nothing_is_installed_and_show_says_whether_the_watcher_answers(self) -> None:
+        for args, alive, said in (
+            ([], True, "docker compose up -d"),
+            (["--show"], True, "Runs"),
+            (["--show"], False, "Not running"),
+        ):
+            out = io.StringIO()
+            with (
+                self.subTest(args=args, alive=alive),
+                mock.patch.object(schedule, "in_image", return_value=True),
+                mock.patch.object(schedule, "watcher_alive", return_value=alive),
+                mock.patch.object(schedule, "config", return_value=CFG),
+                mock.patch.object(schedule, "tool", side_effect=AssertionError("ran a system program")),
+                mock.patch.object(sys, "argv", ["schedule", *args]),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(out),
+            ):
+                schedule.main()
+                self.assertIn(said, " ".join(out.getvalue().split()))
 
 
 class KeyFileInTheUnits(unittest.TestCase):
@@ -266,6 +322,27 @@ class SystemdUnits(unittest.TestCase):
                 self.assertNotIn("is being watched", self.err.getvalue())
                 self.assertNotIn("Runs ", self.err.getvalue())
                 self.assertIn(WATCHER_ON[1], [" ".join(call) for call in self.tools.calls])  # the rest is still tried
+
+    def test_show_says_when_the_timer_is_installed_but_starts_nothing(self) -> None:
+        active = f"systemctl --user is-active {schedule.TIMER}"
+        for state, said in (("inactive\n", "installed but not started"), ("", "systemd did not answer")):
+            self.tools, self.out = SystemTools({active: 3}), io.StringIO()
+            self.tools.active = state
+            with self.subTest(state):
+                self.schedule("--show")
+                self.assertIn(said, " ".join(self.out.getvalue().split()))
+                self.assertNotIn("Runs ", self.out.getvalue())
+
+    def test_show_warns_when_cron_runs_it_as_well_as_the_timer(self) -> None:
+        self.tools.crontab = "0 7 * * * rolecrawl run\n"
+        self.schedule("--show")
+        self.assertIn("Runs ", self.out.getvalue())
+        self.assertIn("each run would happen twice", self.out.getvalue())
+
+    def test_a_long_reason_keeps_its_end_from_a_whole_word(self) -> None:
+        r = subprocess.CompletedProcess(["x"], 1, "", "word " * 100 + "the end")
+        self.assertTrue(schedule.reason(r).startswith("… word "))
+        self.assertTrue(schedule.reason(r).endswith("the end"))
 
     def test_off_stops_with_the_reason_while_systemd_keeps_a_unit_on(self) -> None:
         for unit in ("rolecrawl.timer", "rolecrawl-watch.service"):

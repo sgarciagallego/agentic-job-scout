@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, names, roles
-from .common import Config, Job, load_state, note_lock, save_state
+from .common import Config, Job, load_state, note_lock, save_state, write_note
 
 # Every status before you apply: these are the roles worth knowing have closed.
 CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
@@ -88,7 +88,7 @@ def change_field(note: Path, field: str, value: str | bool) -> None:
         before = note.read_text(encoding="utf-8")
         after = set_field(before, field, value)
         if after != before:  # every write is a new revision for a sync tool
-            files.write_text(note, after)
+            write_note(note, after)
 
 
 def employer_page(text: str) -> str:

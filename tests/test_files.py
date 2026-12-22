@@ -863,6 +863,37 @@ def _keyword(call: ast.Call, name: str) -> ast.expr | None:
     return next((k.value for k in call.keywords if k.arg == name), None)
 
 
+WRITES = {"write_text", "write_bytes", "write_private", "put_back", "copy", "copy2", "copyfile", "copytree", "fdopen"}
+
+
+def file_writes(source: str) -> list[tuple[str, int]]:
+    """Each call in `source` that writes a file: the function it is in, "" at the top, and its line."""
+    found = []
+
+    def visit(node: ast.AST, where: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inside = child.name if isinstance(child, ast.FunctionDef) and not where else where
+            if isinstance(child, ast.Call) and _writes(child):
+                found.append((where, child.lineno))
+            visit(child, inside)
+
+    visit(ast.parse(source), "")
+    return found
+
+
+def _writes(call: ast.Call) -> bool:
+    name = getattr(call.func, "attr", getattr(call.func, "id", ""))
+    owner = getattr(call.func, "value", None)
+    if name in ("copy", "copytree") and not (owner is not None and _is_named(owner, "shutil")):
+        return False  # a dict's own copy
+    if name != "open":
+        return name in WRITES
+    if owner is not None and _is_named(owner, "os"):
+        return not any(_is(a, None) for a in call.args)
+    mode = _keyword(call, "mode") or next(iter(call.args[1 if owner is None else 0 :]), None)
+    return isinstance(mode, ast.Constant) and bool(set(str(mode.value)) & set("wax+")) and len(str(mode.value)) < 4
+
+
 def _is(value: ast.expr | None, wanted: object) -> bool:
     return isinstance(value, ast.Constant) and value.value == wanted
 
@@ -974,6 +1005,69 @@ class Encoding(unittest.TestCase):
                 if f.attr == "write_text" and not _is_files(f.value):
                     found.append(f"{path.relative_to(common.ROOT)}:{node.lineno}")
         self.assertEqual(found, [], "write these with files.write_text, which writes UTF-8 with LF everywhere")
+
+    def test_nothing_writes_in_the_vault_but_common_write_note(self) -> None:
+        """Every other write of a file is in a function listed here, with where it writes: a new one fails this test."""
+        elsewhere = {
+            "cli.crash_report": "the logs",
+            "cli.replace_missing": "nowhere: the null device",
+            "common._lock_file": "the state folder",
+            "common.save_state": "the state, data and cache folders",
+            "common.write_note": "the one way into the vault",
+            "common._undone": "a note write_note could not write",
+            "common._finish": "a note write_note left cut short",
+            "common._keep": "the backups folder",
+            "check_docs.prose_check": "a temporary folder",
+            "draft.draft": "a new CV and letter",
+            "export.write": "the CSV file you name",
+            "export.main": "nowhere: the null device",
+            "render.to_pdf": "a temporary folder, then the PDF",
+            "run.discover": "the logs",
+            "run.collect_listings": "the cache folder",
+            "run.save_verdicts": "the data folder",
+            "run.run": "the cache folder",
+            "schedule": "the folders of systemd, launchd and Task Scheduler",
+            "watch.beat": "the logs",
+            "watch.daily_run": "the logs",
+            # Steps of init, which copy a note to the backups folder before they change it.
+            "headings": "init",
+            "init": "init",
+            "migrate": "init",
+            "rename.backup": "init",
+            "restructure": "init",
+        }
+        found: list[str] = []
+        used: set[str] = set()
+        for path in sorted((common.ROOT / "src" / "rolecrawl").glob("*.py")):
+            if path.name == "files.py":
+                continue
+            for where, line in file_writes(path.read_text(encoding="utf-8")):
+                here = {path.stem, f"{path.stem}.{where}"} & elsewhere.keys()
+                used |= here
+                if not here:
+                    found.append(f"{path.name}:{line} in {where}")
+        self.assertEqual(found, [], "write a file in the vault with common.write_note, or say here where this goes")
+        self.assertEqual(elsewhere.keys() - used, set(), "these write no file now")
+
+    def test_a_write_of_a_file_is_found_however_it_is_spelled(self) -> None:
+        ways = [
+            *("files.write_text(p, t)", "p.write_text(t)", "p.write_bytes(b)", "files.put_back(p, b)"),
+            *("files.write_private(p, t)", "p.open('w')", "p.open(mode='ab')", "open(p, 'r+')", "os.open(p, how)"),
+            *("shutil.copy2(a, b)", "shutil.copyfile(a, b)", "os.fdopen(fd, 'wb')"),
+        ]
+        for way in ways:
+            with self.subTest(way):
+                self.assertEqual(file_writes(f"def f():\n    {way}\n"), [("f", 2)])
+        for fine in (
+            "p.open()",
+            "p.open('rb')",
+            "open(p)",
+            "p.read_text()",
+            "webbrowser.open(url)",
+            "OPENER.open(r, 5)",
+        ):
+            with self.subTest(fine):
+                self.assertEqual(file_writes(f"def f():\n    {fine}\n"), [])
 
     def test_every_text_read_and_write_names_utf8(self) -> None:
         found = []

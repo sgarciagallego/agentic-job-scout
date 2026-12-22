@@ -132,7 +132,8 @@ ADD_WAITING = "adding is waiting"  # a check before work stops adding
 COULD_NOT_ADD = "an advert could not be added"
 SKIPPING = "a card is being skipped"
 CANNOT_ARCHIVE = "a card cannot be archived"  # Windows: a role's folder still refused after HELD_LIMIT
-ALERTS = (RUN_STOPPED, DRAFT_NEEDS_YOU, WAITING, COULD_NOT_ADD, ADD_WAITING, SKIPPING, CANNOT_ARCHIVE)
+NOTE_KEPT = "a note could not be finished"  # cut off by a stop, and changed or moved since: common.finish_writes
+ALERTS = (RUN_STOPPED, DRAFT_NEEDS_YOU, WAITING, COULD_NOT_ADD, ADD_WAITING, SKIPPING, CANNOT_ARCHIVE, NOTE_KEPT)
 
 
 # ---------- The Names section of docs/reference.md ----------

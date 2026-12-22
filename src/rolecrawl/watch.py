@@ -58,6 +58,7 @@ from .common import (
     Plain,
     StateBusyError,
     config,
+    finish_writes,
     forget_closed_sites,
     load_state,
     save_state,
@@ -211,6 +212,7 @@ class Watcher:
         Each card is handled on its own, so one note that can't be read never stops the
         others, the drafts in progress or the daily run. Returns whether every card was read.
         """
+        finish_writes()  # a note this watcher or another program left cut short is whole before it is read
         if self.waiting_for_init():
             # Work already started still ends and is reported, and --once can stop; nothing new starts.
             self.finished()

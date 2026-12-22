@@ -349,6 +349,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 | On Windows, a role's folder in Not applying has been refused a move to `Archive/` for 2 hours | "A card cannot be archived", once for that folder, naming it | The watcher tries again at every look. Once the folder moves, or its card leaves Not applying, a later refusal waits 2 hours afresh. So does a restarted watcher |
+| A note was cut off while it was written, and has been changed, moved or deleted since | "A note could not be finished", naming the note and the file with its full text | The note stays as it is. Copy what is missing from the file in `backups/unfinished-notes/` |
 
 Alerts go to `notify_url`, and to a desktop notification: through `notify-send` on Linux, where it is installed, and through `osascript` on macOS. Windows shows no desktop alerts from rolecrawl, so set `notify_url` there. A run you start yourself at a terminal shows its stop on screen instead, and leaves `Status.md` as it was. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
@@ -437,6 +438,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `backups/rename-statuses-<date>-<time>/` | A copy of the Roles folder, the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it renamed Generate to To draft |
 | `backups/tracker-<date>-<time>/` | A copy of the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it rewrote views that were out of date |
 | `backups/remove-headings-<date>-<time>/` | A copy of each note `./rolecrawl init` took the title out of, made before it changed the note |
+| `backups/unfinished-notes/` | The full text of each note that was cut off while it was written, and that you had changed or moved since. Each file is named after the role, the note and the time. Delete one once you have what you need from it |
 
 ### History between runs: `~/.local/state/rolecrawl/`
 
@@ -454,6 +456,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
+| `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |

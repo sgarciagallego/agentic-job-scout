@@ -19,6 +19,7 @@ This module imports nothing else from the package, so any module can use it.
 
 from __future__ import annotations
 
+import errno
 import glob
 import importlib
 import importlib.resources
@@ -30,9 +31,10 @@ import sys
 import time
 import tomllib
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 # The files that ship with the code: prompts/, data/, templates/, systemd/ and the settings template
 # and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
@@ -273,15 +275,48 @@ def shared_warning(path: Path) -> str | None:
     return f"{path} can be read by other users: run chmod 600 {path}"
 
 
-def write_text(path: Path, text: str) -> None:
+def write_text(path: Path, text: str, flush: bool = False) -> None:
     """Write `text` to `path` in place, as UTF-8 with LF line endings on every system (decision 0012).
 
     Path.write_text would use the system's encoding and newline: on Windows before Python 3.15, the ANSI
     code page and CRLF. Every file rolecrawl writes goes through here, so a note synced between Windows
     and Linux never differs only in its encoding or line endings. Reading needs no help: text mode reads
-    CRLF as LF everywhere. The write is in place, as decision 0002 keeps it for notes.
+    CRLF as LF everywhere. The write is in place, as decision 0002 keeps it for notes. A file in the vault goes
+    through common.write_note, which calls this with `flush`, so the text is on the disk when it returns.
     """
-    path.write_text(text, encoding="utf-8", newline="\n")
+    if not flush:
+        path.write_text(text, encoding="utf-8", newline="\n")
+        return
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+        to_disk(f)
+
+
+# What fsync answers on a file system that has no way to do it: a network drive or a FUSE one.
+CANNOT_FLUSH = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}
+
+
+def to_disk(f: IO[Any]) -> None:
+    """Have the system write what is in an open file to the disk now, where the file system can."""
+    f.flush()
+    try:
+        os.fsync(f.fileno())
+    except OSError as e:
+        if e.errno not in CANNOT_FLUSH:
+            raise
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a new file only you can read (0600), and have it on the disk. One that fails leaves no part of it."""
+    make_dir(path.parent)
+    try:
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+            f.write(text.encode("utf-8"))
+            to_disk(f)
+    except BaseException:
+        with suppress(OSError):
+            path.unlink(missing_ok=True)
+        raise
 
 
 def put_back(path: Path, before: bytes) -> bool:
@@ -289,6 +324,8 @@ def put_back(path: Path, before: bytes) -> bool:
     try:
         if path.read_bytes() != before:
             path.write_bytes(before)
+            with path.open("rb+") as f:
+                to_disk(f)
         return path.read_bytes() == before
     except OSError:
         return False

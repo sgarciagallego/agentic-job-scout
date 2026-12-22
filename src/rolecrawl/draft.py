@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, llm, names, places, render, research, roles, safe_html, ui
-from .common import Config, config, note_lock
+from .common import Config, config, note_lock, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
 
@@ -592,20 +592,13 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
                 f"{name} would break the note's properties: it holds a quotation mark or a line break"
             )
     with note_lock():  # from reading the note to writing it, so no other change rolecrawl makes to it is lost
-        before, text = index.read_bytes(), index.read_text(encoding="utf-8")
+        text = index.read_text(encoding="utf-8")
         if frontmatter(text, "status") != only_from:
             return False
         out = set_field(text, "status", new)
         for name, value in (fields or {}).items():
             out = set_field(out, name, value)
-        try:
-            files.write_text(index, out)
-        except FileNotFoundError:  # its folder moved at that moment, so nothing was written
-            raise
-        except OSError:  # writing empties the note first, so on a full disk its text could be gone
-            if not files.put_back(index, before):
-                logging.getLogger(__name__).error("%s may be cut short: the disk refused its text back", index)
-            raise
+        write_note(index, out)
     return True
 
 

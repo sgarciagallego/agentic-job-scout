@@ -14,9 +14,10 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from . import files, names, places, roles, ui
-from .common import Config, config
+from .common import Config, config, write_note
 
 # The board's columns, in order: names.py holds them, with who sets each.
 STATUSES = names.STATUSES
@@ -363,16 +364,30 @@ def paths(cfg: Config) -> tuple[Path, Path, Path]:
     return base_path(cfg), obsidian / "snippets" / CSS, obsidian / "types.json"
 
 
+def property_types(types_file: Path) -> dict[str, Any]:
+    """What the vault's types.json holds, or a stop that names it: it has your own types too, so it is never replaced."""
+    try:
+        types = json.loads(types_file.read_text(encoding="utf-8")) if types_file.exists() else {}
+    except ValueError:
+        types = None
+    if not isinstance(types, dict) or not isinstance(types.get("types", {}), dict):
+        raise SystemExit(
+            f"{types_file} is damaged, so nothing was written. It holds the type of each property in your vault. "
+            "Put back a copy of it, or delete it and set your own types again in Obsidian. Then run this again."
+        )
+    return types
+
+
 def write(cfg: Config) -> tuple[Path, Path, Path]:
     """Write the base file and the CSS snippet over the earlier ones, and add rolecrawl's types to types.json."""
     base, css, types_file = paths(cfg)
+    types = property_types(types_file)  # first, so a damaged file stops it with nothing written
     base.parent.mkdir(parents=True, exist_ok=True)
-    files.write_text(base, base_for(cfg))
+    write_note(base, base_for(cfg))
     css.parent.mkdir(parents=True, exist_ok=True)
-    files.write_text(css, files.find(f"templates/{CSS}").read_text(encoding="utf-8"))
-    types = json.loads(types_file.read_text(encoding="utf-8")) if types_file.exists() else {}
+    write_note(css, files.find(f"templates/{CSS}").read_text(encoding="utf-8"))
     types.setdefault("types", {}).update(PROPERTY_TYPES)
-    files.write_text(types_file, json.dumps(types, indent=2))
+    write_note(types_file, json.dumps(types, indent=2))
     return base, css, types_file
 
 

@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,14 +17,15 @@ import threading
 import time
 import types
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files
+from rolecrawl import common, files, names, notify
 from rolecrawl.common import clean, key
 
-from .support import own_state_folder
+from .support import CFG, only_in_cloud, own_state_folder, posix_only
 
 
 class CompanyLists(unittest.TestCase):
@@ -645,3 +647,382 @@ class LogFiles(unittest.TestCase):
                 with mock.patch("sys.argv", [name]), self.assertRaises(SystemExit):
                     (module.run if module is run else module.main)()
                 logs.assert_called_once_with(common.LOGS / name)
+
+
+OLD = '---\nstatus: "Applied"\n---\n\n## Log\n\n- I rang them. Zoë, 日本\n'
+NEW = OLD.replace("Applied", "Interviewing") + "- And again.\n"
+FULL = OSError(errno.ENOSPC, "No space left on device")
+
+
+class VaultWrites(unittest.TestCase):
+    """A vault, a settings file that names it, and folders of the test's own for the state and the backups."""
+
+    def setUp(self) -> None:
+        self.state = own_state_folder(self)
+        self.tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-notes-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.vault, self.backups = self.tmp / "vault", self.tmp / "backups"
+        self.folder = self.vault / "Roles" / "Acme, Engineer - UK"
+        self.folder.mkdir(parents=True)
+        self.note = self.folder / "Application.md"
+        files.write_text(self.note, OLD)
+        self.settings(self.vault)
+        self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(self.tmp / "config.toml")}))
+        self.enterContext(mock.patch.object(common, "BACKUPS", self.backups))
+        self.enterContext(mock.patch.object(common, "_refused", {}))
+        self.enterContext(mock.patch.object(common, "NOTE_LOCK_WAIT", 0.0))
+        self.alert = self.enterContext(mock.patch.object(notify, "send"))
+        self.log = self.enterContext(self.assertLogs("rolecrawl.common", "DEBUG"))
+        common._log.debug("so that assertLogs never fails for want of a line")
+
+    def settings(self, vault: Path) -> None:
+        files.write_text(self.tmp / "config.toml", f"vault = {files.toml_value(str(vault))}\n")
+
+    def saved(self) -> list[Path]:
+        return list((self.state / common.WRITING).iterdir()) if (self.state / common.WRITING).exists() else []
+
+    def kept(self) -> list[Path]:
+        return [p for p in self.backups.rglob("*") if p.is_file()]
+
+    def text(self, note: Path | None = None) -> str:
+        return (note or self.note).read_text(encoding="utf-8")
+
+    @contextlib.contextmanager
+    def disk(self, leaves: bytes = b"", error: BaseException = FULL, back: bool = True) -> Any:
+        """A write of a note that empties it, leaves `leaves` and stops with `error`. With `back` false, the old text
+        is refused too, so the note stays as the write left it, as it does when the program is killed."""
+
+        def write(path: Path, *_: object, **__: object) -> None:
+            path.write_bytes(leaves)
+            raise error
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(files, "write_text", side_effect=write))
+            if not back:
+                stack.enter_context(mock.patch.object(files, "put_back", return_value=False))
+                stack.enter_context(mock.patch.object(Path, "unlink", side_effect=FULL))
+            yield
+
+    def cut(self, leaves: bytes = b"", note: Path | None = None, new: str = NEW) -> None:
+        """Leave a note as a program killed in the middle of writing it does."""
+        with self.disk(leaves, back=False), self.assertRaises(OSError):
+            common.write_note(note or self.note, new)
+        self.assertEqual(len(self.saved()), 1)
+
+
+class NotesAreWrittenWhole(VaultWrites):
+    """write_note: a write that fails leaves the note as it was."""
+
+    def test_a_note_is_written_and_its_saved_text_is_gone_afterwards(self) -> None:
+        common.write_note(self.note, NEW)
+        self.assertEqual(self.note.read_bytes(), NEW.encode())
+        self.assertEqual(self.saved(), [])
+
+    @posix_only("Windows keeps no such mode")
+    def test_the_saved_text_is_readable_by_you_alone(self) -> None:
+        self.cut()
+        self.assertEqual(self.saved()[0].stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.saved()[0].parent.stat().st_mode & 0o777, 0o700)
+
+    def test_every_writer_of_a_note_leaves_it_as_it_was_on_a_full_disk(self) -> None:
+        from rolecrawl import draft, liveness, publish, research, roles, tracker
+
+        cfg = CFG | {"vault": str(self.vault), "tracker_dir": self.vault, "roles_dir": self.vault / "Roles"}
+        index = self.folder / "Index.md"
+        files.write_text(index, '---\nstatus: "To draft"\nlisting: "Open"\n---\n\n## My notes\n\nMine.\n')
+        obsidian = self.vault / ".obsidian"
+        obsidian.mkdir()
+        files.write_text(obsidian / "types.json", '{"types": {"mine": "date"}}')
+        files.write_text(self.vault / "Status.md", "- **Last run:** 2026-12-01 10:00, 1 role added\n")
+        before = {p: p.read_bytes() for p in self.vault.rglob("*") if p.is_file()}
+        writers: dict[str, Callable[[], object]] = {
+            "research": lambda: research.write_if_changed(self.note, NEW),
+            "roles": lambda: roles.refresh_documents(cfg),
+            "liveness": lambda: liveness.change_field(index, "listing", "Closed"),
+            "draft": lambda: draft.set_status(index, "Drafting", only_from="To draft"),
+            "publish": lambda: publish.save_status(cfg, {"Last run": "today"}),
+            "tracker": lambda: tracker.write(cfg),
+        }
+        for name, write in writers.items():
+            with self.subTest(name), self.disk(b"---\n"), self.assertRaises(OSError):
+                write()
+            self.assertEqual({p: p.read_bytes() for p in self.vault.rglob("*") if p.is_file()}, before, name)
+            self.assertEqual(self.saved(), [], name)
+
+    def test_a_new_note_that_is_refused_leaves_no_file(self) -> None:
+        with self.disk(b"---\n"), self.assertRaises(OSError):
+            common.write_note(self.folder / "Company.md", NEW)
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["Application.md"])
+        self.assertEqual(self.saved(), [])
+
+    def test_a_text_that_cannot_be_saved_first_leaves_the_note_untouched(self) -> None:
+        os.utime(self.note, (1_000_000, 1_000_000))
+        with mock.patch.object(files, "to_disk", side_effect=FULL), self.assertRaises(OSError):
+            common.write_note(self.note, NEW)
+        self.assertEqual((self.text(), self.note.stat().st_mtime), (OLD, 1_000_000))
+        self.assertEqual(self.saved(), [])
+
+    def test_text_that_utf8_cannot_hold_leaves_the_note_untouched(self) -> None:
+        with self.assertRaises(UnicodeEncodeError):
+            common.write_note(self.note, NEW + "\ud83d")
+        self.assertEqual(self.text(), OLD)
+
+    def test_ctrl_c_in_the_middle_of_a_write_puts_the_note_back(self) -> None:
+        with self.disk(b"---", KeyboardInterrupt()), self.assertRaises(KeyboardInterrupt):
+            common.write_note(self.note, NEW)
+        self.assertEqual(self.text(), OLD)
+        self.assertEqual(self.saved(), [])
+
+    def test_a_note_whose_folder_moved_at_that_moment_is_not_made_again(self) -> None:
+        self.folder.rename(self.vault / "Moved")
+        with self.assertRaises(FileNotFoundError):
+            common.write_note(self.note, NEW)
+        self.assertFalse(self.folder.exists())
+        self.assertEqual(self.saved(), [])
+
+    def test_a_file_system_that_cannot_flush_still_takes_a_note(self) -> None:
+        with mock.patch.object(os, "fsync", side_effect=OSError(errno.EINVAL, "Invalid argument")):
+            common.write_note(self.note, NEW)
+        self.assertEqual(self.text(), NEW)
+
+    def test_a_note_still_cut_short_is_not_written_from_what_is_left_of_it(self) -> None:
+        self.cut(NEW.encode()[:10])
+        with self.assertRaises(OSError):
+            common.write_note(self.note, self.text() + "a line")
+        common.finish_writes()
+        self.assertEqual(self.text(), NEW)
+
+    def test_the_text_a_damaged_name_or_encoding_holds_is_saved_as_it_is(self) -> None:
+        self.note.write_bytes(b"caf\xe9\n")
+        with self.disk(b""), self.assertRaises(OSError):
+            common.write_note(self.note, NEW)
+        self.assertEqual(self.note.read_bytes(), b"caf\xe9\n")
+
+
+class CutNotesAreFinished(VaultWrites):
+    """finish_writes: what a killed program left, and what a person did since."""
+
+    def test_a_note_left_empty_or_cut_short_is_whole_again(self) -> None:
+        new, old = NEW.encode(), OLD.encode()
+        for leaves in (
+            b"",
+            new[:1],
+            new[:-1],
+            new[: new.index("ë".encode()) + 1],
+            new[:9] + b"\0" * 50,
+            b"\0" * 9,
+            old[:30],
+        ):
+            with self.subTest(leaves=leaves):
+                files.write_text(self.note, OLD)
+                self.cut(leaves)
+                common.finish_writes()
+                self.assertEqual(self.text(), NEW)
+                self.assertEqual((self.saved(), self.kept()), ([], []))
+        self.alert.assert_not_called()
+
+    def test_a_program_really_killed_in_the_middle_of_a_write_loses_nothing(self) -> None:
+        kill = (
+            "import os, sys; from pathlib import Path; from rolecrawl import common, files\n"
+            "def write(path, text, flush=False): path.write_bytes(text.encode()[:12]); os._exit(9)\n"
+            "files.write_text = write; common.write_note(Path(sys.argv[1]), sys.stdin.buffer.read().decode())\n"
+        )
+        env = os.environ | {"PYTHONPATH": str(common.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
+        done = subprocess.run([sys.executable, "-c", kill, str(self.note)], input=NEW.encode(), env=env, check=False)
+        self.assertEqual((done.returncode, self.note.read_bytes()), (9, NEW.encode()[:12]))
+        with mock.patch.object(common, "STATE", self.tmp / "xdg" / "rolecrawl"):
+            common.finish_writes()
+        self.assertEqual(self.text(), NEW)
+
+    def test_a_note_that_is_whole_or_was_never_touched_is_left_alone(self) -> None:
+        for text in (OLD, NEW):
+            with self.subTest(text=text):
+                files.write_text(self.note, OLD)
+                self.cut(text.encode())
+                os.utime(self.note, (1_000_000, 1_000_000))
+                common.finish_writes()
+                self.assertEqual((self.text(), self.note.stat().st_mtime), (text, 1_000_000))
+                self.assertEqual((self.saved(), self.kept()), ([], []))
+
+    def test_a_new_note_that_was_cut_short_or_not_yet_made_is_whole(self) -> None:
+        index = self.folder / "Index.md"
+        for made in (True, False):
+            with self.subTest(made=made):
+                self.cut(b"", index)
+                if not made:
+                    index.unlink()
+                common.finish_writes()
+                self.assertEqual(self.text(index), NEW)
+                index.unlink()
+
+    def told(self, *words: str) -> None:
+        """That one text was kept in the backups folder, and that the warning and the alert name it and the note."""
+        (kept,) = self.kept()
+        self.assertEqual(kept.read_bytes(), NEW.encode())
+        self.assertEqual(self.saved(), [])
+        self.alert.assert_called_once()
+        title, message = self.alert.call_args.args[1:]
+        self.assertEqual(title, names.ALERT + names.NOTE_KEPT)
+        for said in (message, "\n".join(self.log.output)):
+            for word in (*words, str(kept), "Acme, Engineer - UK/Application.md"):
+                self.assertIn(word, said)
+
+    def test_a_note_somebody_typed_in_since_is_left_as_it_is(self) -> None:
+        self.cut()
+        files.write_text(self.note, "I typed this since.\n")
+        common.finish_writes()
+        self.assertEqual(self.text(), "I typed this since.\n")
+        self.told("changed since")
+
+    def test_lines_somebody_took_from_the_end_since_stay_out(self) -> None:
+        self.cut(NEW.encode())  # whole: stopped just before the saved text was removed
+        files.write_text(self.note, NEW[:-14])
+        later = time.time() + 3600
+        os.utime(self.note, (later, later))
+        common.finish_writes()
+        self.assertEqual(self.text(), NEW[:-14])
+        self.told("changed since")
+
+    def test_a_note_that_has_gone_is_not_made_again(self) -> None:
+        self.cut()
+        self.note.unlink()
+        common.finish_writes()
+        self.assertFalse(self.note.exists())
+        self.told("not there now")
+
+    def test_a_role_that_was_moved_is_not_made_again(self) -> None:
+        self.cut()
+        self.folder.rename(self.vault / "Archive")
+        common.finish_writes()
+        self.assertFalse(self.folder.exists())
+        self.told("not there now")
+
+    @posix_only("a link needs a right that Windows gives an administrator")
+    def test_a_link_out_of_the_vault_is_never_written_through(self) -> None:
+        outside = self.tmp / "outside.md"
+        outside.write_bytes(b"")
+        self.cut()
+        self.note.unlink()
+        self.note.symlink_to(outside)
+        common.finish_writes()
+        self.assertEqual(outside.read_bytes(), b"")
+        self.told("not in your vault")
+
+    @posix_only("a link needs a right that Windows gives an administrator")
+    def test_a_folder_that_became_a_link_out_of_the_vault_is_never_written_through(self) -> None:
+        self.cut()
+        self.folder.rename(self.tmp / "elsewhere")
+        self.folder.symlink_to(self.tmp / "elsewhere")
+        common.finish_writes()
+        self.assertEqual((self.tmp / "elsewhere" / "Application.md").read_bytes(), b"")
+        self.told("not in your vault")
+
+    def test_a_note_outside_the_vault_the_settings_name_now_is_left_alone(self) -> None:
+        self.cut()
+        (self.tmp / "vault two").mkdir()  # it starts with the old one's path, and is not inside it
+        self.settings(self.tmp / "vault two")
+        common.finish_writes()
+        self.assertEqual(self.text(), "")
+        self.told("not in your vault")
+
+    def test_nothing_happens_while_the_vault_or_the_settings_cannot_be_read(self) -> None:
+        self.cut()
+        changes: tuple[Callable[[], object], ...] = (
+            lambda: self.settings(self.tmp / "not connected"),
+            lambda: files.write_text(self.tmp / "config.toml", "vault = [\n"),
+            lambda: files.write_text(self.tmp / "config.toml", "locale = 1\n"),
+            (self.tmp / "config.toml").unlink,
+        )
+        for change in changes:
+            change()
+            common.finish_writes()
+            self.assertEqual((self.text(), len(self.saved()), self.kept()), ("", 1, []))
+        self.settings(self.vault)
+        common.finish_writes()
+        self.assertEqual(self.text(), NEW)
+
+    def test_a_note_only_in_the_cloud_waits_until_it_is_downloaded(self) -> None:
+        self.cut()
+        cloud = {self.note}
+        with only_in_cloud(cloud):
+            common.finish_writes()
+            self.assertEqual(len(self.saved()), 1)
+            cloud.clear()
+            common.finish_writes()
+        self.assertEqual((self.text(), self.saved()), (NEW, []))
+
+    def test_a_damaged_saved_text_is_removed_and_stops_nothing(self) -> None:
+        self.cut()
+        folder = self.saved()[0].parent
+        whole = json.loads(self.saved()[0].read_text(encoding="utf-8"))
+        for n, bad in enumerate(
+            [b"", b"{", b"\xff\xfe", b"[]", b"null", b"7", b"[" * 100_000]
+            + [json.dumps(whole | change).encode() for change in ({"note": 7}, {"note": "Roles/x.md"}, {"new": None}, {"old": 3}, {"note": "/a\0b"})]
+        ):  # fmt: skip
+            (folder / f"0{n}.json").write_bytes(bad)
+        common.finish_writes()
+        self.assertEqual((self.text(), self.saved(), self.kept()), (NEW, [], []))
+
+    def test_one_that_cannot_be_dealt_with_is_left_and_the_rest_are_finished(self) -> None:
+        self.cut()
+        (self.saved()[0].parent / "00.json").mkdir()  # it sorts first, and reading it fails
+        common.finish_writes()
+        self.assertEqual(self.text(), NEW)
+        self.assertEqual([p.name for p in self.saved()], ["00.json"])
+
+    def test_a_second_stop_during_the_repair_is_repaired_too(self) -> None:
+        self.cut()
+        with self.disk(NEW.encode()[:20], KeyboardInterrupt()), self.assertRaises(KeyboardInterrupt):
+            common.finish_writes()
+        self.assertEqual(self.text(), NEW[:20])
+        common.finish_writes()
+        self.assertEqual((self.text(), self.saved()), (NEW, []))
+
+    def test_a_repair_a_full_disk_refuses_is_said_once_and_tried_again_later(self) -> None:
+        self.cut()
+        with self.disk(), mock.patch.object(files, "write_text", side_effect=FULL) as write:
+            for _ in range(3):  # the watcher looks every two seconds: each try is a revision for a sync tool
+                common.finish_writes()
+            write.assert_called_once()
+            self.assertEqual(sum("could not be finished yet" in line for line in self.log.output), 1)
+        with mock.patch.object(common, "RETRY_AFTER", 0.0):
+            common.finish_writes()
+        self.assertEqual((self.text(), self.saved()), (NEW, []))
+
+    def test_a_full_disk_keeps_the_saved_text_when_it_cannot_go_to_the_backups(self) -> None:
+        self.cut()
+        files.write_text(self.note, "I typed this since.\n")
+        with mock.patch.object(files, "to_disk", side_effect=FULL):
+            common.finish_writes()
+        self.assertEqual((len(self.saved()), self.kept()), (1, []))
+
+    def test_a_write_another_program_is_in_the_middle_of_is_left_to_it(self) -> None:
+        self.cut()
+        with mock.patch.object(common, "_take_os_lock", side_effect=OSError(errno.EAGAIN, "held")):
+            common.finish_writes()
+        self.assertEqual((self.text(), len(self.saved())), ("", 1))
+
+    def test_two_kept_texts_never_share_a_file(self) -> None:
+        for _ in range(3):
+            files.write_text(self.note, OLD)
+            self.cut()
+            files.write_text(self.note, "Mine.\n")
+            common.finish_writes()
+        self.assertEqual(len(self.kept()), 3)
+
+    def test_every_command_but_help_finishes_notes_first(self) -> None:
+        from rolecrawl import cli
+
+        with (
+            mock.patch.object(common, "finish_writes") as finish,
+            mock.patch("sys.argv", ["rolecrawl"]),
+            mock.patch.dict(os.environ),
+            mock.patch("rolecrawl.relocate.pending", return_value=False),
+            mock.patch("rolecrawl.restructure.pending_now", return_value=False),
+            mock.patch("rolecrawl.rename.pending_now", return_value=False),
+            mock.patch("rolecrawl.calibrate.main"),
+        ):
+            cli.run("calibrate", "calibrate", "main", ["--help"])
+            finish.assert_not_called()
+            cli.run("calibrate", "calibrate", "main", [])
+            finish.assert_called_once()

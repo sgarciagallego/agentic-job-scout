@@ -1174,12 +1174,12 @@ class UnwrittenCards(StubBoard):
         real = files.write_text
         left = [1]
 
-        def write(path: Path, text: str) -> None:
+        def write(path: Path, text: str, **how: bool) -> None:
             if path.parent == self.roles and '"Add failed"' in text and left[0]:
                 left[0] -= 1
                 path.write_text("", encoding="utf-8")
                 raise OSError(28, "No space left on device")
-            real(path, text)
+            real(path, text, **how)
 
         return self.enter(mock.patch.object(files, "write_text", side_effect=write))
 

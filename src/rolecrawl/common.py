@@ -6,6 +6,7 @@ import contextlib
 import copy
 import email.utils
 import errno
+import hashlib
 import html
 import http.client
 import ipaddress
@@ -30,7 +31,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any, ClassVar, Literal, LiteralString
 
-from . import files, robots, settings, ui
+from . import files, names, robots, settings, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
@@ -1007,6 +1008,196 @@ def note_lock() -> Iterator[None]:
         with suppress(StateBusyError):
             held.enter_context(locked(NOTE_LOCK_WAIT))
         yield
+
+
+# ---------- writing a note ----------
+
+# In STATE: the text of each note being written, and the text it replaces, for as long as the write takes (decision
+# 0023). It is a role's private text, so only you can read it.
+WRITING = "writing"
+# A note cut off by a write was last changed within this many seconds of its saved text. One changed later was
+# changed by somebody, even when what is left is the start of the text.
+CUT_WITHIN = 60.0
+RETRY_AFTER = 60.0  # seconds before a note the disk refused is tried again: each try is a revision for a sync tool
+_refused: dict[str, float] = {}  # saved texts that could not be dealt with, by file name, and when
+
+
+@dataclass
+class _Saved:
+    """A note's saved text: where the note is, the text it had (None for a new note), and the text it is to have."""
+
+    note: Path
+    old: bytes | None
+    new: bytes
+
+    @classmethod
+    def read(cls, path: Path) -> _Saved | None:
+        """The saved text in `path`, or None when it is damaged."""
+        try:
+            saved = json.loads(path.read_bytes())
+            note, old, new = Path(saved["note"]), saved["old"], saved["new"].encode("utf-8")
+            old = None if old is None else old.encode("utf-8", "surrogateescape")
+            return cls(note, old, new) if note.is_absolute() and "\0" not in str(note) else None
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            return None
+
+    def cut(self, now: bytes) -> bool:
+        """Whether `now` is what a write that was cut off leaves: nothing, or the start of either text.
+
+        NULs at the end are left out, as a file system can put them there when the power goes.
+        """
+        left = now.rstrip(b"\0")
+        return now not in (self.old, self.new) and (self.new.startswith(left) or (self.old or b"").startswith(left))
+
+
+def _saved_text(note: Path) -> Path:
+    """Where the text of a note is saved while the note is written."""
+    return STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
+
+
+def write_note(path: Path, text: str) -> None:
+    """Write a note, or any other file in the vault, so that a write that fails or is cut off loses nothing (decision 0023).
+
+    Writing in place empties the note first. So its text is saved in the state folder before the note is touched. A
+    write that fails puts the old text back. One cut off by a stopped program is finished by finish_writes.
+    """
+    new = text.encode("utf-8")  # text that UTF-8 cannot hold stops here, with nothing touched
+    with note_lock():
+        old = path.read_bytes() if path.exists() else None
+        copy = _saved_text(path)
+        if copy.exists() and (left := _Saved.read(copy)) and old not in (left.old, left.new):
+            # The caller read a note that was cut off, so its text lacks what the saved one has.
+            raise OSError(
+                errno.EBUSY, "an earlier write of this note was cut off, and has to be finished first", str(path)
+            )
+        saved = {
+            "note": str(path.absolute()),
+            "old": None if old is None else old.decode("utf-8", "surrogateescape"),
+            "new": new.decode("utf-8"),
+        }
+        files.write_private(copy, json.dumps(saved))
+        try:
+            files.write_text(path, text, flush=True)
+        except BaseException as e:  # Ctrl+C too
+            # Not found: the note's folder moved at that moment, so nothing was opened and nothing emptied.
+            if isinstance(e, FileNotFoundError) or _undone(path, old):
+                _forget(copy)
+            else:
+                _log.error("%s may be cut short: the disk refused its text back. rolecrawl will write it again", path)
+            raise
+        _forget(copy)
+
+
+def _undone(path: Path, old: bytes | None) -> bool:
+    """Leave a note as it was before a write that failed. Whether that worked."""
+    if old is not None:
+        return files.put_back(path, old)
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        return False
+    return True
+
+
+def _forget(copy: Path) -> None:
+    """Remove a saved text. One that cannot be removed is found again by finish_writes, and does no harm."""
+    with suppress(OSError):
+        copy.unlink(missing_ok=True)
+
+
+def finish_writes() -> None:
+    """Finish each note that a stopped program or a full disk left cut short, from its saved text (decision 0023).
+
+    Every command calls this as it starts, and the watcher at each look. It writes only in the vault config.toml names
+    now, and only over a note that is still cut short. A note that somebody changed since, or that has gone, is left
+    alone: its text goes to the backups folder, and a warning and an alert name both. It never raises: a saved text
+    it cannot deal with is logged and left for later.
+    """
+    if not _saved_texts():
+        return
+    try:
+        cfg = files.read_toml(config_path())  # not config(): settings with a mistake elsewhere still name the vault
+        vault = Path(str(cfg.get("vault") or "")).expanduser()
+        if not vault.is_absolute() or not vault.is_dir():  # such as a drive that is not connected: it may come back
+            return
+        with locked(NOTE_LOCK_WAIT):  # another program may be in the middle of a write
+            told = [text for copy in _saved_texts() if (text := _finish_or_log(copy, vault))]
+    except (OSError, RuntimeError, SystemExit, StateBusyError):  # no settings yet, or no lock: the next start tries
+        return
+    from . import notify  # here: notify imports this module
+
+    for text in told:  # after the lock, as an alert can wait for the network
+        _tell(ui.warn, logging.WARNING, text)
+        notify.send(cfg, names.ALERT + names.NOTE_KEPT, text)
+
+
+def _saved_texts() -> list[Path]:
+    return sorted((STATE / WRITING).glob("*.json"))
+
+
+def _tell(show: Callable[[str], object], level: int, text: str) -> None:
+    """Say something in the log, or on screen for a command, which has not set its log up yet."""
+    if logging.root.handlers or not sys.stderr.isatty():
+        _log.log(level, "%s", text)
+    else:
+        show(text)
+
+
+def _finish_or_log(copy: Path, vault: Path) -> str:
+    """_finish, with a text it cannot deal with logged once and left for RETRY_AFTER seconds."""
+    if time.monotonic() - _refused.get(copy.name, float("-inf")) < RETRY_AFTER:
+        return ""
+    try:
+        told = _finish(copy, vault)
+    except Exception:  # noqa: BLE001 - one bad file must never stop a command
+        if copy.name not in _refused:
+            _log.exception("a note that was cut short could not be finished yet: %s", copy)
+        _refused[copy.name] = time.monotonic()
+        return ""
+    _refused.pop(copy.name, None)
+    return told
+
+
+def _finish(copy: Path, vault: Path) -> str:
+    """Deal with one saved text. Returns what to tell the person, or "" when there is nothing to tell."""
+    saved = _Saved.read(copy)
+    if saved is None:  # cut off itself, and it is whole on the disk before its note is touched: so the note is well
+        copy.unlink(missing_ok=True)
+        return ""
+    note, name = saved.note, f"{saved.note.parent.name}/{saved.note.name}"
+    if files.in_cloud(note):  # reading it would download it: it waits
+        return ""
+    target = note.resolve()  # so a link that leads out of the vault is never written through
+    if not target.is_relative_to(vault.resolve()):
+        return _keep(copy, saved, f"{name} was cut short when rolecrawl stopped, and is not in your vault now")
+    try:
+        now = target.read_bytes()
+    except (FileNotFoundError, NotADirectoryError):
+        if saved.old is not None or not target.parent.is_dir():
+            return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not there now")
+        now = b""  # a new note, stopped before it was made: its folder waits for it
+    if now not in (saved.old, saved.new):
+        late = bool(now.strip(b"\0")) and target.stat().st_mtime > copy.stat().st_mtime + CUT_WITHIN
+        if late or not saved.cut(now):
+            why = f"{name} was cut short when rolecrawl stopped, and has changed since, so it was left as it is"
+            return _keep(copy, saved, why)
+        files.write_text(target, saved.new.decode("utf-8"), flush=True)
+        _tell(ui.say, logging.INFO, f"{name} was cut short when rolecrawl stopped, and is whole again")
+    copy.unlink(missing_ok=True)
+    return ""
+
+
+def _keep(copy: Path, saved: _Saved, why: str) -> str:
+    """Move a saved text to the backups folder, and say why and where."""
+    note, stamp = saved.note, f"{datetime.now():%Y-%m-%d-%H%M%S}"
+    name, n = f"{note.parent.name}, {note.stem}"[:90], 0
+    while (
+        kept := BACKUPS / "unfinished-notes" / files.safe_name(f"{name} {stamp}{n or ''}", suffix=note.suffix)
+    ).exists():
+        n -= 1
+    files.write_private(kept, saved.new.decode("utf-8"))
+    copy.unlink(missing_ok=True)
+    return f"{why}. The full text is in {ui.short(kept)}"
 
 
 def holding_lock() -> bool:

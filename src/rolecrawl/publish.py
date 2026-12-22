@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import files, names, roles, settings
+from . import common, files, names, roles, settings
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
 from .notify import desktop
@@ -402,11 +402,11 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     if index.exists():
         return None
     folder.mkdir(parents=True, exist_ok=True)
-    files.write_text(folder / f"{roles.AD}.md", roles.ad_note(job))
+    common.write_note(folder / f"{roles.AD}.md", roles.ad_note(job))
     light = roles.light_sections(job["research"]) if job.get("research") else None
-    files.write_text(folder / f"{roles.COMPANY}.md", roles.company_note(light, "light" if light else ""))
-    files.write_text(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
-    files.write_text(index, roles.with_sections(top, index_body(job)))
+    common.write_note(folder / f"{roles.COMPANY}.md", roles.company_note(light, "light" if light else ""))
+    common.write_note(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
+    common.write_note(index, roles.with_sections(top, index_body(job)))
     return index
 
 
@@ -638,7 +638,7 @@ def write_run_note(
         lines += [""]
     p: Path = cfg["runs_dir"] / f"{today()}.md"
     with note_lock():  # never between `init` reading the note and writing it without its title
-        files.write_text(p, "\n".join(lines))
+        common.write_note(p, "\n".join(lines))
     return p
 
 
@@ -680,7 +680,7 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
     text = "\n".join(out)
     if not path.exists() or path.read_text(encoding="utf-8") != text:  # every write is a revision for a sync tool
         path.parent.mkdir(parents=True, exist_ok=True)
-        files.write_text(path, text)
+        common.write_note(path, text)
     return path
 
 

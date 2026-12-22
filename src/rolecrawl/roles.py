@@ -24,7 +24,7 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from . import files, names
-from .common import Config, Job, note_lock, today
+from .common import Config, Job, note_lock, today, write_note
 
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
 NOTES = (INDEX, AD, COMPANY, APPLICATION)
@@ -572,6 +572,6 @@ def refresh_documents(cfg: Config) -> int:
         with note_lock():  # read again, and held until it is written, so nothing the watcher logs is lost
             old, text = _refreshed(cfg, index, p)
             if old != text:
-                files.write_text(p, text)
+                write_note(p, text)
                 changed += 1
     return changed

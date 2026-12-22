@@ -258,8 +258,14 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
-    # Here, not at the top, so --help never reads the settings.
-    from . import files, relocate, rename, restructure, scratch
+    from . import (  # here, not at the top, so --help never reads the settings
+        common,
+        files,
+        relocate,
+        rename,
+        restructure,
+        scratch,
+    )
 
     scratch.sweep()  # what a print or a check that was killed left behind, a page with your private values above all
     if name != "init" and relocate.pending():
@@ -273,6 +279,8 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
             f"Your settings or data are still in the {where}, from an older version.\n"
             f"Run {program()} init to move them (it shows where first). Nothing was changed."
         )
+    if not asks_for_help(rest):
+        common.finish_writes()  # before any note is read, so none is ever read while it is cut short
     # The watcher waits for init instead, saying so in its log and Status.md: a service would restart it in a loop.
     if name not in ("init", "migrate", "watch") and restructure.pending_now():
         # A run now would write new roles beside older ones the tracker no longer reads.

@@ -245,7 +245,7 @@ When Claude is out of reach, the card goes back to To add, and drafting and addi
 
 A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
 
-A failed write can empty a note. So when the write was to a card you added, or changed the status in a role's `Index`, its text is put back at once. If the disk refuses that too, the watcher's log names the note. Take its text from your sync tool's history or a backup.
+A write that fails leaves the card as it was ([A write that is cut off](#a-write-that-is-cut-off)).
 
 #### When a card can be paid for twice
 
@@ -470,6 +470,17 @@ The lock covers these:
 | Taking the titles out of older notes, one note at a time | `Roles/`, `Archive/` and `Runs/` |
 
 The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart. On NFS, for example, Linux [turns this lock into a byte-range lock on the whole file](https://man7.org/linux/man-pages/man2/flock.2.html). A mount option can keep such locks local to one computer, and another computer then never sees them.
+
+### A write that is cut off
+
+A note is emptied before it is filled, so a full disk or a stopped program could leave it empty. rolecrawl saves the text in your state folder first, in `writing/`, readable only by you. The saved text is removed once the note is whole.
+
+- **A write that fails** leaves the note as it was.
+- **A note that was cut off** is finished when the next command starts, or at the watcher's next look. That takes a few seconds when the watcher starts again by itself.
+- **A note you changed in the meantime** is left as it is. So is one that was moved or deleted, or is no longer in the vault your settings name. A warning and an alert name the note, and the file in your backups folder that has its full text.
+- **A note that is only in the cloud** waits until it is downloaded. A vault on a drive that is not connected waits too.
+
+When the disk is still full, rolecrawl tries again a minute later at the earliest. The board's files and `.obsidian/types.json` are written the same way. The steps of `./rolecrawl init` are not, as they copy each note to your backups folder first. [Decision 0023](development/decisions/0023-a-note-is-never-lost-to-a-cut-write.md) says why it works this way.
 
 Notes are written with LF line endings on every system, Windows included. Obsidian's editor joins lines with LF when it saves. So opening a note there makes no new revision for your sync tool over line endings alone.
 

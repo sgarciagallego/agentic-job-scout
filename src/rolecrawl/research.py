@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, llm, names, places, roles, ui
-from .common import Config, config, note_lock, read_evidence
+from .common import Config, config, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
 from .liveness import change_field, frontmatter
 from .publish import Role, company_of
@@ -354,7 +354,7 @@ def deep(name: str) -> Path:
 def write_if_changed(path: Path, text: str) -> None:
     """Write a note only when its text differs: every write is a new revision for sync tools such as LiveSync."""
     if not path.exists() or path.read_text(encoding="utf-8") != text:
-        files.write_text(path, text)
+        write_note(path, text)
 
 
 def main() -> None:

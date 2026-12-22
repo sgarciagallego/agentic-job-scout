@@ -54,25 +54,33 @@ OLD_LABELS = {
 STAMP = re.compile(r"(?m)^Researched (\d{4}-\d{2}-\d{2}) by Claude.*\n?")
 
 
-def old_layout(folder: Path) -> bool:
-    """Whether a role folder still has an older note or older properties."""
+def old_layout(folder: Path, skip_cloud: bool = False) -> bool:
+    """Whether a role folder still has an older note or older properties.
+
+    The Index is read through files.read_note, so one only in the cloud is downloaded or stops, naming it. With
+    `skip_cloud`, for the watcher's check every minute, one only in the cloud is left unread and counts once downloaded.
+    """
     index = folder / f"{roles.INDEX}.md"
     if (folder / f"{OLD_RESEARCH}.md").exists() or (folder / f"{OLD_DOCUMENTS}.md").exists():
         return True
-    return index.exists() and bool(OLD_PROPERTIES.search(index.read_text(encoding="utf-8").split("\n---", 1)[0]))
+    if not index.exists() or (skip_cloud and files.in_cloud(index)):
+        return False
+    return bool(OLD_PROPERTIES.search(files.read_note(index).split("\n---", 1)[0]))
 
 
-def pending(cfg: Config) -> list[Path]:
-    """The role folders still in the older layout."""
+def pending(cfg: Config, skip_cloud: bool = False) -> list[Path]:
+    """The role folders still in the older layout. `skip_cloud` is for the watcher, as in old_layout."""
     if not cfg["roles_dir"].is_dir():
         return []
-    return [d for d in sorted(cfg["roles_dir"].iterdir()) if d.is_dir() and old_layout(d)]
+    return [d for d in sorted(cfg["roles_dir"].iterdir()) if d.is_dir() and old_layout(d, skip_cloud)]
 
 
 def pending_now() -> bool:
     """Whether any role needs converting, for the check before each command. False when there are no settings yet."""
     try:
         return bool(pending(config()))
+    except files.InCloud:  # a note to check that the system will not download: the command stops, naming it
+        raise
     except SystemExit:
         return False
 

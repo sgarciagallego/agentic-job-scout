@@ -143,6 +143,43 @@ def colour(platform: str) -> str:
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
 
 
+def held_for_good(platform: str) -> str:
+    """A role in Not applying whose folder every rename refuses, looked at once, then once more after HELD_LIMIT."""
+    clock = [0.0]
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.object(files, "time", FakeClock()),
+        mock.patch.object(Path, "replace", side_effect=PermissionError(13, "The process cannot access the file")),
+        mock.patch.object(notify, "send") as alert,
+        mock.patch.object(watch.log, "exception"),
+        mock.patch.object(watch.log, "warning"),
+        mock.patch.object(watch.log, "error"),
+    ):
+        index = Path(tmp) / "Roles" / "Acme" / "Index.md"
+        index.parent.mkdir(parents=True)
+        files.write_text(index, '---\nstatus: "Not applying"\n---\n')
+        os.utime(index, (0, 0))
+        w = watch.Watcher(CFG | {"roles_dir": Path(tmp) / "Roles"})
+        w.clock = lambda: clock[0]
+        for _ in range(2):
+            w.look()
+            clock[0] += watch.HELD_LIMIT
+        w.pool.shutdown()
+    titles = [c.args[1] for c in alert.call_args_list]
+    if [c.args[2] for c in alert.call_args_list] == [watch.held_for_good("Acme")]:
+        return "One alert naming the folder, and it is still tried at every look"
+    if titles[:1] == ["rolecrawl: a card is being skipped"] and "rolecrawl: a card cannot be archived" not in titles:
+        return "Never: a refused move is reported as an error at once"
+    return f"alerts: {titles}"
+
+
+def cloud_notes(platform: str) -> str:
+    both = mock.Mock(st_flags=files.DATALESS, st_file_attributes=files.RECALL_ON_DATA_ACCESS | files.OFFLINE)
+    with mock.patch.object(sys, "platform", platform):
+        return "Left unread by the watcher until it is downloaded" if files.placeholder(both) else "Read as any note"
+
+
 def desktop_alerts(platform: str) -> str:
     env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_NO_ALERTS"}  # the tests mute alerts: faked here
     with (
@@ -381,6 +418,8 @@ CHECKS: dict[str, Check] = {
     "tested": tested,
     "claude_code": claude_code,
     "colour": colour,
+    "held_for_good": held_for_good,
+    "cloud_notes": cloud_notes,
     "desktop_alerts": desktop_alerts,
     "browser": browser,
     "pdf_text": pdf_text,

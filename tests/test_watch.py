@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, notify, watch
+from rolecrawl import draft, notify, roles, watch
 
-from .support import CFG, held_files
+from .support import CFG, held_files, only_in_cloud
 
 
-class MovedCards(unittest.TestCase):
+class RoleBoard(unittest.TestCase):
+    """A board of role folders in a temporary folder. No tests of its own."""
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -38,6 +40,8 @@ class MovedCards(unittest.TestCase):
         self.addCleanup(w.pool.shutdown)
         return w
 
+
+class MovedCards(RoleBoard):
     def test_to_draft_becomes_drafting_and_each_card_is_drafted_once(self) -> None:
         a, b = self.role("Acme", "To draft"), self.role("Bolt", "To draft")
         with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
@@ -82,7 +86,7 @@ class MovedCards(unittest.TestCase):
         with held_files(None, windows=False), mock.patch.object(notify, "send") as alert, self.assertLogs("watch"):
             self.assertFalse(w.look())
         alert.assert_called_once()
-        self.assertEqual(w.held, set())
+        self.assertEqual(w.held, {})
 
     def test_a_note_still_being_written_is_left_for_the_next_look(self) -> None:
         index = self.role("Acme", "To draft", settled=False)
@@ -351,6 +355,97 @@ class Visibility(MovedCards):
             "- **Watcher:**",
         ):
             self.assertIn(line, text)
+
+
+class HeldForGood(RoleBoard):
+    """A role's folder Windows refuses to move for HELD_LIMIT gets one alert naming it (owner's decision, 2026-12-21)."""
+
+    def watcher(self) -> watch.Watcher:
+        self.t = 1000.0  # the watcher's own clock, faked: no test waits for real time
+        w = super().watcher()
+        w.clock = lambda: self.t
+        return w
+
+    def held_alerts(self, alert: mock.Mock) -> list[str]:
+        return [c.args[2] for c in alert.call_args_list if c.args[1] == "rolecrawl: a card cannot be archived"]
+
+    def test_a_folder_held_for_good_is_alerted_once_by_name_and_still_tried_at_every_look(self) -> None:
+        index = self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with (
+            held_files(None),
+            mock.patch.object(notify, "send") as alert,
+            mock.patch.object(roles, "archive", wraps=roles.archive) as archive,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            w.look()
+            self.t += watch.HELD_LIMIT - 1
+            w.look()
+            self.assertEqual(self.held_alerts(alert), [])
+            self.t += 1
+            w.look()
+            self.t += watch.HELD_LIMIT
+            w.look()
+        self.assertEqual(self.held_alerts(alert), [watch.held_for_good("Acme")])
+        self.assertIn("Acme has waited in Not applying for 2 hours", self.held_alerts(alert)[0])
+        self.assertEqual(alert.call_count, 1)  # and never the alert for a note it cannot read
+        self.assertEqual(archive.call_count, 4)
+        self.assertEqual(len(logs.output), 2)  # the first refusal, then the alert's line
+        self.assertTrue(index.exists())
+        w.look()  # let go at last: archived, and forgotten
+        self.assertTrue((self.roles.parent / "Archive" / "Acme" / "Index.md").exists())
+        self.assertEqual((w.held, w.held_alerted), ({}, set()))
+
+    def test_a_pdf_left_open_over_lunch_never_alerts(self) -> None:
+        self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with mock.patch.object(notify, "send") as alert, self.assertLogs("watch", "INFO"):
+            with held_files(None):
+                w.look()
+                self.t += 90 * 60
+                w.look()
+            w.look()
+        alert.assert_not_called()
+        self.assertTrue((self.roles.parent / "Archive" / "Acme" / "Index.md").exists())
+
+    def test_a_card_moved_out_of_not_applying_and_back_waits_afresh(self) -> None:
+        index = self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with held_files(None), mock.patch.object(notify, "send") as alert, self.assertLogs("watch", "WARNING"):
+            w.look()
+            self.t += watch.HELD_LIMIT - 60
+            index.write_text('---\ncompany: "Acme"\nstatus: Shortlisted\n---\n', encoding="utf-8")
+            os.utime(index, (time.time() - 120, time.time() - 120))
+            w.look()
+            index.write_text('---\ncompany: "Acme"\nstatus: "Not applying"\n---\n', encoding="utf-8")
+            os.utime(index, (time.time() - 120, time.time() - 120))
+            w.look()
+            self.t += 120
+            w.look()
+        self.assertEqual(self.held_alerts(alert), [])
+        self.assertEqual(w.held, {"Acme": 1000.0 + watch.HELD_LIMIT - 60})
+
+    def test_a_held_folder_that_leaves_roles_some_other_way_is_forgotten(self) -> None:
+        import shutil
+
+        index = self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with held_files(None), mock.patch.object(notify, "send"), self.assertLogs("watch", "WARNING"):
+            w.look()
+        self.assertIn("Acme", w.held)
+        shutil.rmtree(index.parent)  # moved away by hand
+        w.look()
+        self.assertEqual((w.held, w.held_alerted), ({}, set()))
+
+    def test_on_linux_and_macos_a_refused_move_is_never_taken_for_a_folder_held_for_good(self) -> None:
+        self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with held_files(None, windows=False), mock.patch.object(notify, "send") as alert, self.assertLogs("watch"):
+            for _ in range(3):
+                w.look()
+                self.t += watch.HELD_LIMIT
+        self.assertEqual(self.held_alerts(alert), [])
+        self.assertEqual(w.held, {})
 
 
 class HeldPool:
@@ -1065,3 +1160,157 @@ class Restore(unittest.TestCase):
             watch.restore()
         self.assertEqual(out.getvalue(), "")
         self.assertIn("Restored Acme, Engineer", err.getvalue())
+
+
+class CloudNotes(StubBoard):
+    """A note only in the cloud is left unread, logged once and counted in Status.md, then read once downloaded."""
+
+    def card(self, name: str, status: str) -> Path:
+        index = self.role(name)
+        index.write_text(index.read_text(encoding="utf-8").replace('"Shortlisted"', status), encoding="utf-8")
+        os.utime(index, (time.time() - 60, time.time() - 60))
+        return index
+
+    def status_note(self) -> str:
+        return (self.tracker / "Status.md").read_text(encoding="utf-8")
+
+    def test_a_card_only_in_the_cloud_is_never_read_and_is_logged_once(self) -> None:
+        index = self.card("Acme", '"To draft"')
+        w = self.watcher()
+        with (
+            only_in_cloud({index}) as read,
+            mock.patch.object(draft, "generate") as generate,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            w.recover()
+            self.assertTrue(w.look())  # a skipped note leaves the look clean, so the watcher still shows as alive
+            self.assertTrue(w.look())
+        generate.assert_not_called()
+        self.assertNotIn(index, read)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("leaving Acme/Index.md unread", logs.output[0])
+        self.send.assert_not_called()  # not the alert for a note it cannot read
+
+    def test_status_md_says_how_many_notes_are_only_in_the_cloud_until_they_are_downloaded(self) -> None:
+        cloud = {self.card("Acme", '"To draft"'), self.card("Bolt", '"Shortlisted"'), self.stub("Card")}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()),
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.look()
+            self.assertIn(
+                "- **Only in the cloud:** 3 notes are only in the cloud, so the watcher skips them. Keep the vault "
+                "downloaded: Keep Downloaded in Finder, or Always keep on this device in OneDrive.",
+                self.status_note(),
+            )
+            cloud.clear()
+            w.look()
+            w.pool.shutdown(wait=True)
+        self.assertNotIn("Only in the cloud", self.status_note())
+
+    def test_a_card_downloaded_later_is_drafted_once_after_init_is_asked_again(self) -> None:
+        index = self.card("Acme", '"To draft"')
+        cloud = {index}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
+            mock.patch.object(watch, "init_first", return_value="") as init_first,
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.look()
+            cloud.clear()  # downloaded
+            asked = init_first.call_count
+            w.look()  # it waits one look, so whether init has work is asked first
+            generate.assert_not_called()
+            w.look()
+            self.assertGreater(init_first.call_count, asked)
+            w.look()
+            w.pool.shutdown(wait=True)
+        generate.assert_called_once()
+        self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
+
+    def test_a_card_left_in_drafting_only_in_the_cloud_is_queued_again_once_downloaded(self) -> None:
+        index = self.card("Acme", '"Drafting"')
+        cloud = {index}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
+            mock.patch.object(watch, "init_first", return_value=""),
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.recover()
+            w.look()
+            cloud.clear()
+            self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
+            w.look()  # downloaded: it waits one look
+            w.look()  # then goes back to To draft, as recover() would have put it
+            self.assertIn('status: "To draft"', index.read_text(encoding="utf-8"))
+            os.utime(index, (time.time() - 60, time.time() - 60))  # settled
+            w.look()
+            w.look()
+            w.pool.shutdown(wait=True)
+        generate.assert_called_once()
+
+    def test_a_card_set_to_drafting_elsewhere_after_the_watcher_started_is_never_drafted_again(self) -> None:
+        index = self.card("Acme", '"To draft"')
+        cloud = {index}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate") as generate,
+            mock.patch.object(watch, "init_first", return_value=""),
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.recover()
+            cloud.clear()  # downloaded by a draft you started yourself, which set Drafting
+            index.write_text(index.read_text(encoding="utf-8").replace('"To draft"', '"Drafting"'), encoding="utf-8")
+            later = w.started + 5
+            os.utime(index, (later, later))
+            with mock.patch("time.time", return_value=later + 60):
+                for _ in range(4):
+                    w.look()
+        generate.assert_not_called()
+        self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
+
+    def test_the_watchers_check_for_init_skips_a_note_sent_to_the_cloud_between_its_stat_and_its_read(self) -> None:
+        from rolecrawl import files, rename
+
+        index = self.card("Acme", "Generate")
+        with mock.patch.object(files, "read_note", side_effect=files.InCloud("only in the cloud")):
+            self.assertEqual(watch.init_first(self.cfg), "")
+            self.assertEqual(rename.old_status(index, skip_cloud=True), "")
+            with self.assertRaises(files.InCloud):
+                rename.old_status(index)
+
+    def test_a_card_you_add_only_in_the_cloud_is_never_read_or_added(self) -> None:
+        stub = self.stub("Acme")
+        w = self.watcher()
+        with only_in_cloud({stub}) as read, self.assertLogs("watch", "WARNING") as logs:
+            self.settled(w)
+            self.settled(w)
+        self.assertIsNone(w.adding)
+        self.assertNotIn(stub, read)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("Acme.md", logs.output[0])
+
+    def test_an_edited_draft_only_in_the_cloud_is_not_printed_again(self) -> None:
+        self.card("Acme", '"Ready to apply"')
+        page = self.roles / "Acme" / "CV.html"
+        page.write_text("<p>cv</p>", encoding="utf-8")
+        os.utime(page, (time.time() - 60, time.time() - 60))
+        w = self.watcher()
+        cloud = {page}
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "edited", return_value=[page]),
+            mock.patch.object(draft, "recheck") as recheck,
+        ):
+            w.look()
+            recheck.assert_not_called()
+            cloud.clear()  # downloaded: printed and checked again
+            w.look()
+        recheck.assert_called_once()

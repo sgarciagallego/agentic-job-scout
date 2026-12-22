@@ -22,7 +22,7 @@ from unittest import mock
 
 from rolecrawl import cli, draft, files, init, names, notify, relocate, rename, restructure, tracker, watch
 
-from .support import CFG, vault_hashes
+from .support import CFG, only_in_cloud, vault_hashes
 
 OLD, NEW = "Generate", "To draft"
 INDEX = """---
@@ -738,3 +738,74 @@ class InitKeepsTheViewsForTheRename(Vault):
             init.offer_tracker_views(self.cfg, False)
         started.assert_not_called()
         self.assertTrue(rename.pending_step(self.cfg))
+
+
+class CloudNotesAndInit(unittest.TestCase):
+    """The checks for init's work leave a note in the cloud unread, and init stops rather than back up without it."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.roles = Path(self.tmp.name) / "Roles"
+        self.cfg = CFG | {"roles_dir": self.roles}
+
+    def note(self, name: str, text: str) -> Path:
+        index = self.roles / name / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(text, encoding="utf-8")
+        return index
+
+    def test_the_watcher_s_checks_for_init_every_minute_leave_a_note_only_in_the_cloud_unread(self) -> None:
+        renamed = self.note("Acme", "---\nstatus: Generate\n---\n")
+        older = self.note("Bolt", "---\nskills_fit: High\n---\n")
+        with only_in_cloud({renamed, older}) as read:
+            self.assertEqual(rename.pending(self.cfg, skip_cloud=True), [])
+            self.assertFalse(rename.pending_step(self.cfg, skip_cloud=True))
+            self.assertEqual(restructure.pending(self.cfg, skip_cloud=True), [])
+            self.assertEqual(watch.init_first(self.cfg), "")
+        self.assertEqual(read, [])
+        self.assertEqual(rename.pending(self.cfg, skip_cloud=True), [renamed])  # once downloaded, it is found
+        self.assertEqual([d.name for d in restructure.pending(self.cfg, skip_cloud=True)], ["Bolt"])
+
+    def test_a_command_s_check_for_init_stops_naming_a_note_the_system_will_not_download(self) -> None:
+        renamed = self.note("Acme", "---\nstatus: Generate\n---\n")
+        older = self.note("Bolt", "---\nskills_fit: High\n---\n")
+        for cloud, check in (
+            (renamed, lambda: rename.pending(self.cfg)),
+            (renamed, rename.pending_now),
+            (older, lambda: restructure.pending(self.cfg)),
+            (older, restructure.pending_now),
+        ):
+            with (
+                self.subTest(check=check),
+                only_in_cloud({cloud}),
+                mock.patch.object(rename, "config", return_value=self.cfg),
+                mock.patch.object(restructure, "config", return_value=self.cfg),
+                self.assertRaises(files.InCloud) as stop,
+            ):
+                check()
+            self.assertIn(str(cloud), str(stop.exception.code))
+
+    def test_init_stops_naming_the_note_when_every_note_to_rename_is_only_in_the_cloud(self) -> None:
+        cloud = self.note("Acme", "---\nstatus: Generate\n---\n")
+        before = vault_hashes(self.roles)
+        with only_in_cloud({cloud}), mock.patch.object(rename, "backup") as backup, self.assertRaises(files.InCloud):
+            init.rename_statuses(self.cfg, d=False, force=True)
+        backup.assert_not_called()
+        self.assertEqual(vault_hashes(self.roles), before)
+
+    def test_init_stops_before_backing_up_while_a_role_note_is_only_in_the_cloud(self) -> None:
+        self.note("Acme", "---\nstatus: Generate\n---\n")
+        cloud = self.roles / "Card.md"
+        cloud.write_text("---\nstatus: To add\n---\n", encoding="utf-8")
+        before = vault_hashes(self.roles)
+        with (
+            only_in_cloud({cloud}),
+            mock.patch.object(rename, "backup") as backup,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            init.rename_statuses(self.cfg, d=False, force=True)
+        backup.assert_not_called()
+        self.assertIn("1 of your role notes", str(stop.exception.code))
+        self.assertIn(files.IN_THE_CLOUD, str(stop.exception.code))
+        self.assertEqual(vault_hashes(self.roles), before)

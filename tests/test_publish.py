@@ -18,6 +18,7 @@ from .support import (
     fixture_vault,
     listing,
     nothing_slow_under_the_lock,
+    only_in_cloud,
     own_state_folder,
     second_writer_after,
     vault_hashes,
@@ -515,3 +516,37 @@ class OneReaderForEveryRole(unittest.TestCase):
             publish.tracked_as(self.cfg, listing())
             calibrate.report(self.cfg)
         self.assertEqual(callers, [True, True, True])  # every one of them reads the archived roles too
+
+
+class CloudNotesInARun(unittest.TestCase):
+    """A run reads every note, which may download it. One the system will not download stops it, never counting as empty."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.roles = Path(self.tmp.name) / "Roles"
+        self.cfg = CFG | {"roles_dir": self.roles}
+
+    def note(self, name: str, text: str) -> Path:
+        index = self.roles / name / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(text, encoding="utf-8")
+        return index
+
+    def test_a_run_stops_naming_a_note_the_system_will_not_download_so_no_role_is_tracked_twice(self) -> None:
+        from rolecrawl import files
+
+        self.note("Acme", '---\ncompany: "Acme"\nrole: "Engineer"\nadvert: "https://jobs.example.com/1"\n---\n')
+        cloud = self.note("Bolt", '---\ncompany: "Bolt"\nrole: "Engineer"\n---\n')
+        with only_in_cloud({cloud}), self.assertRaises(files.InCloud) as stop:
+            publish.known_roles(self.cfg)
+        self.assertIn("Bolt", str(stop.exception.code))
+
+    def test_a_reader_that_skips_unreadable_notes_is_told_which_one_is_in_the_cloud(self) -> None:
+        cloud = self.note("Bolt", '---\ncompany: "Bolt"\n---\n')
+        self.note("Acme", '---\ncompany: "Acme"\n---\n')
+        skipped: list[Path] = []
+        with only_in_cloud({cloud}):
+            found = list(publish.tracked_roles(self.cfg, on_error=lambda p, _e: skipped.append(p)))
+        self.assertEqual([r.get("company") for r in found], ["Acme"])
+        self.assertEqual(skipped, [cloud])

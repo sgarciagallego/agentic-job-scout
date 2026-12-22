@@ -158,7 +158,7 @@ Each new eligible role at or above `tracker_min_fit` is researched first. The re
 Every other role gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. Then:
 
 - Each role's **Application** note is brought up to date with the documents saved for it.
-- The **run note** is written, **calibration** is updated, and a **desktop notification** is sent on Linux and macOS.
+- The **run note** is written, and a **desktop notification** is sent on Linux and macOS.
 
 ## Adverts you add by hand
 
@@ -176,7 +176,7 @@ The role is always added. Where a run would have left it out, its `Index` note's
 
 After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
-An add never writes the day's run note, `Status.md` or the calibration note, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and on the `api` backend `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
+An add never writes the day's run note or `Status.md`, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and on the `api` backend `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
 
 ### From the board
 
@@ -209,6 +209,8 @@ Each fact has one home:
 The `Ad` note keeps the advert word for word, because adverts get edited or taken down. It's the copy you applied to.
 
 The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one.
+
+No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](development/decisions/0018-tracker-file-names-and-no-title-headings.md)). `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
 
 The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead.
 
@@ -269,7 +271,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 
 | Step | What it is sent | Tools | What it writes |
 |---|---|---|---|
-| Web step | The advert, its link and the employer's name. The prompts say "a candidate" where they would name you | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
+| Web step | The advert, its link, the job title and the employer's name. The prompts say "a candidate" where they would name you | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
 | Writing step | Your `Evidence.md`, your `elevator_pitch`, `personal_values` and `personal_interests`, your name and `candidate`, the advert, and the web step's findings | None | The rest of `Application`'s prepared sections |
 
 - The web step's findings reach the writing step as data, in a block they cannot close. A line after it says to ignore any instructions in it.
@@ -305,7 +307,7 @@ On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.servi
 
 See [Drafting and checking an application](applications.md) for the steps, and [The rules for CVs and cover letters](application-rules.md) for what goes in a letter. How it's built:
 
-- **One role at a time, from the whole advert.** Each draft is its own request. It's given the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own, so nothing in them can pass for your notes or your writing guides. The coverage reading gets the wants and the letter the same way.
+- **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own, so nothing in them can pass for your notes or your writing guides. The coverage reading gets the wants and the letter the same way.
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles. So every letter looks like your CV, and no draft can break the layout.
 - **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
 - **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check.
@@ -343,6 +345,7 @@ A run and the watcher are separate programs, and both save some of the same file
 - Each change is made to the file as it is at that moment, never to a copy read earlier. So a run that reviews for ten minutes keeps what the watcher saved meanwhile.
 - A program that finds the lock taken tries again for up to a minute. Then that step stops with a message to try again in a minute. Nothing is half written.
 - Two saves only keep a copy to save time: robots.txt and salary figures. When the lock stays busy, the work carries on without that copy.
+- A change to a role's notes or a run note waits ten seconds at most, then goes ahead without the lock. So a run that hangs never stops a card or a finished draft.
 - An answer from Claude is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
 - A call to Claude goes ahead when the lock stays busy while it is counted, and is added to the next count. After three such calls, calls stop until one is counted.
 - If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on.
@@ -357,6 +360,9 @@ The lock covers these:
 | Claude's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
 | The status note | `Status.md` beside the tracker |
 | A new role's notes, with the check that it is not already tracked | The role's folder in `Roles/` |
+| Each later change to a role's `Index`, `Application` or `Company` note | The same folder |
+| The run note | `Runs/` |
+| Taking the titles out of older notes, one note at a time | `Roles/`, `Archive/` and `Runs/` |
 
 The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart.
 
@@ -398,14 +404,14 @@ Two things tell you when no alert can:
 
 ## Calibration
 
-Each run rewrites `Calibration.md` in the tracker folder. It compares Claude's ratings with what you did:
+`./rolecrawl calibrate` prints a report that compares Claude's ratings with what you did. It writes nothing to the vault:
 
 - **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`why_not`).
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` back to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as backend work, seniority or testing. These are worth learning, or worth checking the rules against.
 
-Rates are only shown from five roles up. It never changes a rule by itself.
+Rates are only shown from five roles up. It never changes a rule by itself. What you change is `Evidence.md` and `config.toml`, and the report ends with which part of each a rating comes from.
 
 ## The CSV export
 

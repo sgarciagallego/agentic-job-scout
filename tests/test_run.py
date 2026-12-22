@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, changes, direct, export, files, llm, notify, research, roles, run, ui
+from rolecrawl import changes, direct, export, files, llm, notify, research, roles, run, ui
 
 from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
 
@@ -189,7 +189,6 @@ class Pipeline:
             "direct.coverage": (direct, "coverage", t.fake("direct.coverage", {"own": 1})),
             "research.research_jobs": (research, "research_jobs", t.fake("research_jobs", ["no answer for Echo"])),
             "research.closed_to_home": (research, "closed_to_home", t.fake("closed_to_home", self.closed)),
-            "calibrate.write": (calibrate, "write", t.fake("calibrate.write")),
             "llm.spent": (llm, "spent", t.fake("llm.spent", 1.25)),
             "alerts.heartbeat": (notify, "heartbeat", t.fake("alerts.heartbeat")),
         }
@@ -230,7 +229,6 @@ INCLUDED = [
 ]
 FINISH = [
     "call write_run_note",
-    "call calibrate.write",
     "call refresh_documents",
     "call prune",
     "call notify",

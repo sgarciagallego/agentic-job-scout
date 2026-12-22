@@ -4,14 +4,15 @@
 Usage:
   ./rolecrawl tracker     run after changing views or columns
 
-It overwrites `Job search tracker.base` (in the tracker folder, next to Roles/), the vault's
-`job-tracker.css` snippet and the tracker's entries in `.obsidian/types.json`. It never
+It overwrites `Tracker.base` (in the tracker folder, next to Roles/), or `Job search tracker.base`
+while your board still has that earlier name, the vault's `job-tracker.css` snippet and the tracker's entries in `.obsidian/types.json`. It never
 touches the role notes.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from . import files, names, places, roles, ui
@@ -24,7 +25,8 @@ DONE = [names.APPLIED, names.REJECTED, names.NOT_APPLYING, names.INTERVIEWING, n
 # The columns a card you add shows in: you add an advert with the plus on To add (roles.stubs). Added is left
 # out, so a stub the watcher has finished with leaves the board.
 STUB_COLUMNS = [names.TO_ADD, names.ADDING, names.ADD_FAILED]
-BASE = "Job search tracker.base"
+BASE = "Tracker.base"
+EARLIER_BASE = "Job search tracker.base"  # the board's name before 5.1.0, used until you rename it (decision 0018)
 CSS = "job-tracker.css"  # the snippet, in the vault's .obsidian/snippets/
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
@@ -261,10 +263,85 @@ def base_for(cfg: Config) -> str:
     return base_yaml(cfg["roles_folder"], places.CURRENCIES[places.currency(cfg)]["symbol"])
 
 
+def base_path(cfg: Config) -> Path:
+    """The board's base file: under its earlier name while that is the only one you have, so there is never a second.
+
+    You rename it in Obsidian, which updates your links to it (decision 0018). rolecrawl never does.
+    """
+    folder: Path = cfg["tracker_dir"]
+    new, earlier = folder / BASE, folder / EARLIER_BASE
+    return earlier if earlier.is_file() and not new.is_file() else new
+
+
+def unused_base(cfg: Config) -> Path | None:
+    """The base file under its earlier name when `BASE` exists too, and so is the board; None otherwise."""
+    earlier: Path = cfg["tracker_dir"] / EARLIER_BASE
+    return earlier if earlier.is_file() and base_path(cfg) != earlier else None
+
+
+def say_unused(cfg: Config) -> None:
+    """Name a second base file nothing uses, for you to delete: rolecrawl deletes nothing in the vault."""
+    if old := unused_base(cfg):
+        ui.warn(
+            f"{ui.short(old)} is not used", f"{BASE} is the board. Delete the other in Obsidian if you do not want it"
+        )
+
+
+def same_views(text: str, cfg: Config) -> bool:
+    """Whether a base file holds the views this version writes, as written here or as Obsidian saves them.
+
+    Obsidian writes the file again when you change a view, dropping the quotes YAML does not need and the
+    `note.` of a property on its own. Neither is a change of yours, so neither counts.
+    """
+    return [_plain(line) for line in text.splitlines()] == [_plain(line) for line in base_for(cfg).splitlines()]
+
+
+_IN_FOLDER = re.compile(r'\s*- file\.inFolder\((".*")\)')
+
+
+def folder_shown(text: str) -> str:
+    """The folder a base file takes its roles from, or "" when it names none or several: then it is your own design."""
+    found = [m[1] for line in text.splitlines() if (m := _IN_FOLDER.fullmatch(_plain(line)))]
+    try:
+        return str(json.loads(found[0])) if len(found) == 1 else ""
+    except json.JSONDecodeError:
+        return ""
+
+
+def misses_roles(text: str, cfg: Config) -> str:
+    """The folder a base file shows when it is not yours or one above it, which shows yours too. Otherwise ""."""
+    shown = folder_shown(text)
+    return "" if f"{cfg['roles_folder']}/".startswith(f"{shown.strip('/')}/") or shown == "/" else shown
+
+
+def showing(text: str, cfg: Config) -> str:
+    """A base file with its folder changed to where these settings keep the roles, and every other line as it was."""
+    ours = f"- {q('file.inFolder(' + q(cfg['roles_folder']) + ')')}"
+    lines = [
+        line[: len(line) - len(line.lstrip())] + ours if _IN_FOLDER.fullmatch(_plain(line)) else line
+        for line in text.splitlines()
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _plain(line: str) -> str:
+    """A base file's line with its value unquoted, and without the `note.` of a value that is one property."""
+    m = re.match(r"(\s*(?:- )?(?:[\w.]+: )?)(.*)$", line)
+    lead, value = (m[1], m[2]) if m else ("", line)
+    if len(value) > 1 and value[0] == value[-1] == '"':
+        try:
+            value = str(json.loads(value))
+        except json.JSONDecodeError:
+            return line
+    elif len(value) > 1 and value[0] == value[-1] == "'":
+        value = value[1:-1].replace("''", "'")
+    return lead + re.sub(r"^note\.(\w+)$", r"\1", value)
+
+
 def paths(cfg: Config) -> tuple[Path, Path, Path]:
     """Where the tracker's views go: the base file, the CSS snippet and the vault's property types."""
     obsidian = Path(cfg["vault"]) / ".obsidian"
-    return cfg["tracker_dir"] / BASE, obsidian / "snippets" / CSS, obsidian / "types.json"
+    return base_path(cfg), obsidian / "snippets" / CSS, obsidian / "types.json"
 
 
 def write(cfg: Config) -> tuple[Path, Path, Path]:
@@ -289,17 +366,22 @@ def main() -> None:
     args = ap.parse_args()
     cfg = config()
     base, css, types_file = paths(cfg)
+    shown = misses_roles(base.read_text(encoding="utf-8", errors="replace"), cfg) if base.is_file() else ""
+    if shown:  # you renamed the folder: Obsidian never changes a board's filter
+        ui.warn(f"The board shows the roles in {shown}", f"these views show {cfg['roles_folder']}")
     if args.dry_run:  # the files it would write are the preview's result: stdout
         with ui.result():
             ui.item(f"{ui.short(base)}  replaced")
             ui.item(f"{ui.short(css)}  replaced")
             ui.item(f"{ui.short(types_file)}  rolecrawl's property types added, yours kept")
+        say_unused(cfg)
         ui.hint("Nothing changed. Run it without --dry-run to write them.")
         return
     write(cfg)
     ui.ok(f"Wrote {ui.short(base)}", "the board and its views")
     ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
     ui.ok(f"Updated {ui.short(types_file)}", "the role properties' types")
+    say_unused(cfg)
 
 
 if __name__ == "__main__":

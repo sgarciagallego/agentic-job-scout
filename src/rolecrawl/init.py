@@ -29,8 +29,10 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import (
+    calibrate,
     common,
     files,
+    headings,
     llm,
     names,
     places,
@@ -762,17 +764,18 @@ def move_saved_files(d: bool) -> None:
         sys.exit(f"Runs stop until those are sorted out. Then run {files.program()} init again.")
 
 
-def stop_for_cloud_notes(cfg: dict[str, Any]) -> None:
+def stop_for_cloud_notes(cfg: dict[str, Any], also: list[Path] | None = None) -> None:
     """Stop before a step that backs up and changes role notes while any of them is only in the cloud.
 
     Such a note is left unread by the checks that find the work (decision 0012, section 9), so it would be
-    missing from the backup and left unchanged. Once it is downloaded, the step finds it.
+    missing from the backup and left unchanged. Once it is downloaded, the step finds it. `also` names
+    others the step would change.
     """
     roles_dir = Path(cfg["roles_dir"])
-    cloud = [p for p in [*roles.index_notes(cfg), *sorted(roles_dir.glob("*.md"))] if files.in_cloud(p)]
+    cloud = also or [p for p in [*roles.index_notes(cfg), *sorted(roles_dir.glob("*.md"))] if files.in_cloud(p)]
     if cloud:
         sys.exit(
-            f"{len(cloud)} of your role notes in {ui.short(roles_dir)} {'is' if len(cloud) == 1 else 'are'} only in "
+            f"{len(cloud)} of your {'notes' if also else 'role notes'} in {ui.short(roles_dir.parent if also else roles_dir)} {'is' if len(cloud) == 1 else 'are'} only in "
             f"the cloud, so init stops before it backs up and changes them. Keep the vault downloaded "
             f"({files.IN_THE_CLOUD}), then run {files.program()} init again."
         )
@@ -891,6 +894,8 @@ def main() -> None:
         write_tracker_views()
     else:
         offer_tracker_views(cfg, d)
+    say_earlier_files(cfg)
+    offer_remove_headings(cfg, d or args.force)
 
     ui.say()
     offer_schedule(cfg, d, scheduled)
@@ -1024,13 +1029,19 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     They differ after an update that changed the board, or when you edited them yourself, so they are
     never rewritten without asking. With --defaults they are left as they are.
     """
-    base = cfg["tracker_dir"] / tracker.BASE
+    base = tracker.base_path(cfg)
     if rename.pending_step(cfg):  # the rename of the statuses writes them, once you agree to it
         return
     try:
-        if not base.is_file() or base.read_text(encoding="utf-8") == tracker.base_for(cfg):
+        if not base.is_file():
+            return
+        text = base.read_text(encoding="utf-8")
+        if tracker.same_views(text, cfg):
             return
     except (OSError, ValueError):
+        return
+    if shown := tracker.misses_roles(text, cfg):
+        offer_board_folder(cfg, base, shown, d)
         return
     ui.heading("Tracker views")
     ui.say(
@@ -1052,6 +1063,79 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
     write_tracker_views()
+
+
+def offer_board_folder(cfg: dict[str, Any], base: Path, shown: str, d: bool) -> None:
+    """Offer to point a board that shows another folder's roles at yours, keeping a copy, and any view you changed.
+
+    Obsidian updates links when you rename a folder, never a board's filter, so the board goes empty.
+    """
+    ui.heading("Tracker views")
+    ui.say(f"{base.name} shows the roles in {shown}, but yours are in {cfg['roles_folder']}, so it misses them.")
+    if d or not yes(f"Point it at {cfg['roles_folder']}?", d, default=True):
+        ui.hint(f"Left as it is. {files.program()} tracker writes the views again with the right folder.")
+        return
+    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
+    files.make_dir(kept)
+    shutil.copy2(base, kept / base.name)
+    files.write_text(base, tracker.showing(base.read_text(encoding="utf-8"), cfg))
+    ui.ok(f"{base.name} shows {cfg['roles_folder']}", f"a copy of it as it was is in {ui.short(kept)}")
+
+
+def say_earlier_files(cfg: dict[str, Any]) -> None:
+    """What only you can rename or delete: a board with its earlier name, a second one, and the calibration note."""
+    base = tracker.base_path(cfg)
+    if base.name == tracker.EARLIER_BASE:
+        ui.hint(
+            f"{tracker.EARLIER_BASE} is called {tracker.BASE} in new trackers. To change yours, rename it in Obsidian, "
+            "which updates your links to it. rolecrawl uses it under either name."
+        )
+    tracker.say_unused(cfg)
+    if (cfg["tracker_dir"] / calibrate.EARLIER_NOTE).is_file():
+        ui.hint(
+            f"rolecrawl no longer updates {calibrate.EARLIER_NOTE}, so you can delete it: "
+            f"{files.program()} calibrate prints the report."
+        )
+
+
+def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to take out of existing notes the title headings rolecrawl wrote before 5.1.0 (decision 0018).
+
+    Nothing needs it done, so --defaults and --force never do it. Notes in an older layout are left to their own step.
+    """
+    if d or restructure.pending(cfg) or rename.pending_step(cfg):
+        return
+    ours, others, cloud = headings.find(cfg)
+    if not ours:
+        return
+    if cloud:
+        stop_for_cloud_notes(cfg, cloud)
+    ui.heading("Title headings")
+    ui.say(
+        f"{count(len(ours), 'note starts', 'notes start')} with a title rolecrawl wrote, such as "
+        '"# Acme: Frontend Engineer". New notes have none, as Obsidian shows the file name above each note.'
+    )
+    ui.hint(
+        "Taking them out changes that line and nothing else in each note, in Roles, Archive and Runs. Each note is "
+        f"copied to {ui.short(common.BACKUPS)} first. Each change is a new revision for a sync tool."
+    )
+    if others:
+        ui.hint(f"{count(len(others), 'note starts', 'notes start')} with another heading, which stays.")
+    if not yes("Take those titles out?", d, default=True):
+        ui.hint(f"Nothing changed. {files.program()} init asks again.")
+        return
+    done = headings.apply(cfg, ours)
+    ui.ok(f"Took the title out of {count(len(done.changed), 'note', 'notes')}", f"copies in {ui.short(done.backup)}")
+    if done.left:
+        ui.warn(
+            f"Left {count(len(done.left), 'note', 'notes')} as before",
+            f"changed a moment ago, moved, being drafted, or another rolecrawl program is busy: run {files.program()} init again later",
+        )
+
+
+def count(n: int, one: str, many: str) -> str:
+    """A number with its noun, such as "1 note" or "3 notes"."""
+    return f"{n} {one if n == 1 else many}"
 
 
 def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
@@ -1095,7 +1179,7 @@ def next_steps(cfg: dict[str, Any]) -> None:
     steps += [
         f"Read {ui.short(common.config_path())} once: each setting has a comment, and docs/configuration.md says more.",
         f"Try it with {files.program()} run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
-        "Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
+        f"Open {tracker.base_path(cfg).name} in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
         (
             f"Drag a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
             f"{files.program()} schedule starts the daily run and the watcher, or run {files.program()} watch yourself."

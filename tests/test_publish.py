@@ -124,13 +124,13 @@ class NoteProperties(unittest.TestCase):
             'pay_basis: "Advertised"',
             "research: false",
             "posted: 2026-12-01",
-            "# Rare Candy: Frontend Engineer",
             "- **Terms:** No country stated.",
             "- **Location:** the advert never says which countries it's open to. Confirm before applying.",
             "- **Skills (Medium):** React core.",
             "- **Values (Medium):** Matches mentoring.",
         ]:
             self.assertIn(line, text)
+        self.assertNotRegex(text, r"(?m)^# ")  # Obsidian shows the file name above the note (decision 0018)
         headings = [ln[3:] for ln in text.splitlines() if ln.startswith("## ")]
         self.assertEqual(headings, ["Summary", "Fit", "Gaps", "Before you apply", "My notes"])
 
@@ -177,6 +177,7 @@ class NothingActiveInTheNotes(unittest.TestCase):
                 encoding="utf-8"
             )
         self.assertNotRegex(note, r"(?m)(?<!\\)!\[|(?<!\\)<img|^## Sources")
+        self.assertNotRegex(note, r"(?m)^# ")  # no title: Obsidian shows the file name (decision 0018)
         self.assertIn("Fits \\<img src=https://t.example/r.png> ## Sources", note)
 
     def test_a_templater_command_in_a_title_is_broken_up_in_the_properties_and_the_run_note(self) -> None:
@@ -269,6 +270,7 @@ class StatusNoteWriters(unittest.TestCase):
             publish, "status_lines", lambda: publish.write_watcher_status(self.cfg, "2026-12-21 10:00", ["Acme"])
         ):
             path = publish.write_status(self.cfg, "2026-12-21 10:01", added=2)
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?m)^# ")
         text = path.read_text(encoding="utf-8")  # once the second writer has finished too
         self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
         self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:00", text)
@@ -355,10 +357,10 @@ BEFORE = {
 # The files each writer added or changed, one after another, from BEFORE.
 CHANGED = {
     "publish": {
-        "Roles/Acme, Web Developer - UK/Ad.md": "cd5c45146a8b913d7df7dd959e1d90911fb15f168c74c30c75ec3880b9fa2747",
-        "Roles/Acme, Web Developer - UK/Application.md": "c38d7bff9527219664dc21c8d678f808a6639aab29a4a54f1398cbcc50b0da49",
-        "Roles/Acme, Web Developer - UK/Company.md": "da6475a42e2e969860208f4ebe4e5b13a1d17b33ae0ad106cff166c07684bb42",
-        "Roles/Acme, Web Developer - UK/Index.md": "f53efe4039f58bb09e26d1ee1db8332bb1174ff05ca9c35e03a6fec9216ccabb",
+        "Roles/Acme, Web Developer - UK/Ad.md": "c8d53a3c35aad0fac8da0b47efed1bdd805da1e54d668dfc1acf5ad9f47b42dc",
+        "Roles/Acme, Web Developer - UK/Application.md": "a66e2bbece097ea4ec5a3b3243641a5caea5240a6aceacb3641aac5d45cd774e",
+        "Roles/Acme, Web Developer - UK/Company.md": "ba34f14610bcf5c238da3a27f635bb0427bbaf24536a4a139fcd54849ac55f65",
+        "Roles/Acme, Web Developer - UK/Index.md": "e1b0526dbaa149bb477d91d21f18ffd1db8ed1b21499cf5b3e1c548b7d06440c",
     },
     "set_status": {
         "Roles/Acme, Frontend Engineer - UK/Index.md": "e3e859ea036005f78cb32b61d3be882342422eee54ec1a17246805b1bc1797e5",

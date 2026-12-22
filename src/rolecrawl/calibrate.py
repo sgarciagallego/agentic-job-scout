@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Compare Claude's ratings with what you decided and what happened, so the rules can be tuned.
 
-  ./rolecrawl calibrate          print the report and write Calibration.md in the vault
+  ./rolecrawl calibrate          print the report
 
-Run every day by run.py. It answers four questions:
+It writes nothing: what you change is Evidence.md and config.toml (decision 0018). It answers:
 1. Do you agree with the review? Of the roles it put in the tracker, how many did you move to
    Ready to apply or Applied, and how many to Not applying (and why, from `why_not`)?
 2. Is the cut-off right? Borderline (Medium) roles that you added to the tracker yourself
@@ -26,10 +26,11 @@ import collections
 import json
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 from . import files, names, settings, ui
-from .common import REVIEWS, Config, config, today
+from .common import REVIEWS, Config, config, config_path, today
 from .publish import BY_HAND, tracked_roles
 from .verify_claims import TOOLS
 
@@ -38,6 +39,7 @@ _LABELS = files.reference("gap-labels")
 GAP_LABELS = {label: settings.matcher(words) for label, words in _LABELS["gaps"].items()}
 SAME_TOOL: dict[str, str] = _LABELS["same_tool"]
 
+EARLIER_NOTE = "Calibration.md"  # what runs wrote beside the board before 5.1.0: never read, changed or deleted now
 MIN = 5
 CHOSE = (names.READY_TO_APPLY, names.APPLIED, names.INTERVIEWING, names.OFFER, names.REJECTED)
 WON = (names.INTERVIEWING, names.OFFER)
@@ -53,9 +55,7 @@ def report(cfg: Config) -> str:
         notes.append({k: r.get(k) for k in ("status", "skills", "confidence", "source", "why_not")} | {"name": r.name})
     piped = [n for n in notes if n["source"] and n["source"] != BY_HAND]  # added by the pipeline, not by hand
     lines = [
-        f"# Pipeline calibration, {today()}",
-        "",
-        "How Claude's ratings compare with your decisions. Rates appear from 5 roles up.",
+        f"How Claude's ratings compare with your decisions, on {today()}. Rates appear from 5 roles up.",
         "",
     ]
 
@@ -120,7 +120,8 @@ def report(cfg: Config) -> str:
     verdicts = [j for f in sorted(REVIEWS.glob("*_reviewed.json")) for j in json.loads(f.read_text(encoding="utf-8"))]
     lines += blockers([j for j in verdicts if not j.get("by_hand")])
     lines += added_by_hand(notes, [j for j in verdicts if j.get("by_hand")])
-    return "\n".join(lines) + "\n"
+    lines += ["", *where_to_change_it(cfg)]
+    return "\n".join(lines)
 
 
 def blockers(verdicts: list[dict[str, Any]]) -> list[str]:
@@ -151,7 +152,7 @@ def blockers(verdicts: list[dict[str, Any]]) -> list[str]:
     return [
         *lines,
         "",
-        "A skill near the top that you'd like to learn is worth adding to `Profile/Evidence.md` once you have proof of it.",
+        "A skill near the top that you'd like to learn is worth adding to `Evidence.md` once you have proof of it.",
         "",
     ]
 
@@ -172,32 +173,32 @@ def added_by_hand(notes: list[dict[str, str]], verdicts: list[dict[str, Any]]) -
     return [*lines, "", "A rule that keeps coming up here may be too strict for you: check its setting."]
 
 
-def own_sections(old: str, report: str) -> str:
-    """The `## ` sections of the old note that the report doesn't write, such as your own TODO list."""
-    ours = set(re.findall(r"(?m)^## .*$", report))
-    kept = [s for s in re.split(r"(?m)^(?=## )", old) if s.startswith("## ") and s.splitlines()[0] not in ours]
-    return "".join("\n" + s.rstrip() + "\n" for s in kept)
-
-
-def write(cfg: Config) -> str:
-    path = cfg["tracker_dir"] / "Calibration.md"
-    if not path.parent.is_dir():  # made by the first run; making it here could put it in the wrong vault
-        sys.exit(
-            f"There's no tracker at {ui.short(path.parent)}. Check vault and tracker_folder in config.toml, "
-            f"or run {files.program()} tracker to make it."
-        )
-    text = report(cfg)
-    text += own_sections(path.read_text(encoding="utf-8"), text) if path.exists() else ""
-    files.write_text(path, text)
-    return text
+def where_to_change_it(cfg: Config) -> list[str]:
+    """The closing section: the evidence and the settings the ratings above come from, by where you edit each."""
+    settings_file = ui.short(config_path())
+    return [
+        "## Where to change it",
+        "",
+        f"- **Skills ratings:** `{ui.short(Path(cfg['evidence_file']))}`. Claude judges every advert against it.",
+        f"- **Values ratings:** `personal_values` in `{settings_file}`.",
+        f"- **Which fits reach the board:** `tracker_min_fit` in `{settings_file}`.",
+        "",
+    ]
 
 
 def main() -> None:
     ui.parser(
-        "Compare Claude's ratings with what you decided about each role, and write Calibration.md.",
+        "Compare Claude's ratings with what you decided about each role, and say where to change what it rates by.",
         [f"{files.program()} calibrate"],
     ).parse_args()
-    ui.out(str(write(config())))  # the report's path, on stdout
+    cfg = config()
+    folder: Path = cfg["tracker_dir"]
+    if not folder.is_dir():  # a report on no roles would hide that the settings name the wrong folder
+        sys.exit(
+            f"There's no tracker at {ui.short(folder)}. Check vault and tracker_folder in config.toml, "
+            f"or run {files.program()} tracker to make it."
+        )
+    ui.out(report(cfg).rstrip("\n"))  # the result: stdout
 
 
 if __name__ == "__main__":

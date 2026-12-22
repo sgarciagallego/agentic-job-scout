@@ -38,7 +38,8 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `schedule`, `init`, on Linux with no systemd | The cron lines to add |
 | `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
 | `migrate`, `tracker --dry-run` | What would change |
-| `research`, `calibrate` | The path of the note written |
+| `research` | The path of the note written |
+| `calibrate` | The report |
 | `export` | The CSV, or with `--output` the path of the file written |
 | `run`, `watch`, `restore`, `tracker`, `init` | Nothing: what they did is on stderr |
 
@@ -76,7 +77,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
 | `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
-| `./rolecrawl calibrate` | The calibration report now |
+| `./rolecrawl calibrate` | Print how Claude's ratings compare with your decisions, and where to change what it rates by. It writes nothing ([Calibration](how-it-works.md#calibration)) |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
 | `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types. `--dry-run` lists the files without writing them |
@@ -245,6 +246,8 @@ Each role is a folder in `Roles/` named "Company, Role - Location". The location
 | `Company` | One profile of the employer: Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
 | `Application` | What you need to apply: the sections below, then Documents and Log |
 
+None of them has a title. Obsidian shows the file name above the note, and the folder names the role. `Index` has the company and role as properties. Notes written before 5.1.0 keep theirs until you accept [the offer in `init`](operations.md#take-the-titles-out-of-older-notes).
+
 Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing.
 
 The deep research (`./rolecrawl research`, or the first step of a draft) fills these sections of the `Application` note:
@@ -412,8 +415,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 
 | File | What it is |
 |---|---|
-| `<tracker_folder>/Job search tracker.base` | The tracker: Pipeline, Open roles, Applied, Follow up and All roles |
-| `<tracker_folder>/Calibration.md` | How Claude's ratings compare with your decisions |
+| `<tracker_folder>/Tracker.base` | The tracker: Pipeline, Open roles, Applied, Follow up and All roles. A tracker made before 5.1.0 has `Job search tracker.base`, which is used until you [rename it](operations.md#rename-the-board). With both, `Tracker.base` is the board |
 | `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, the month's API spend, and any notes only in the cloud |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
@@ -472,7 +474,8 @@ rolecrawl/                 a clone of the repository
     places.py         countries, regions and currencies, from data/places.toml
     files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check
-    calibrate.py      Calibration.md
+    calibrate.py      the calibration report
+    headings.py       init's offer to take the titles out of older notes
     export.py         the CSV export of every role
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
     names.py          each name you meet in more than one place: statuses, card fields, result words, alerts

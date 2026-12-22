@@ -30,9 +30,10 @@ from pathlib import Path
 from typing import Any
 
 from . import files, llm, names, places, roles, ui
-from .common import Config, config, read_evidence
+from .common import Config, config, note_lock, read_evidence
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
-from .liveness import frontmatter, set_field
+from .liveness import change_field, frontmatter
+from .publish import Role
 
 LIGHT_SCHEMA = {
     "type": "object",
@@ -257,14 +258,14 @@ def warn_old_prompt() -> None:
         )
 
 
-def find_out(company: str, url: str, advert: str) -> dict[str, str]:
+def find_out(company: str, title: str, url: str, advert: str) -> dict[str, str]:
     """The web step: the employer's sections, by Claude with web search and fetch, from public text only.
 
-    It is sent the advert, its link and the employer's name. Never the role's folder name: its
+    It is sent the advert, its title and link and the employer's name, all from the advert. Never the role's folder name: its
     location comes from the review, which reads it against your own country. Its prompts'
     {{name}} and {{candidate}} are filled with NOBODY.
     """
-    public = f"Company: {company}\nURL: {url}\n\n{advert[:16000]}"
+    public = f"Company: {company}\nJob title: {title}\nURL: {url}\n\n{advert[:16000]}"
     prompt = f"{as_data('advert', public)}\n\n{DATA.format('advert')} Research this employer and write the sections."
     md = ask(prompt, "research", WEB_PROMPT, timeout=900, who=NOBODY)
     if not isinstance(md, str):
@@ -320,23 +321,27 @@ def deep(name: str) -> Path:
         raise SystemExit(f"No saved advert or advert link for {folder.name}")
     evidence = read_evidence(Path(cfg["evidence_file"]))  # a missing file stops here, before either step
     warn_old_prompt()
-    company = frontmatter(index, "company") or folder.name
-    findings = find_out(company, url, advert)
+    role = Role(note, False, index)
+    company, title = role.value("company"), role.value("role")
+    advert = roles.without_title(advert, roles.title_line(company, title))  # sent once, on a line of its own
+    findings = find_out(company or "not recorded", title or "not recorded", url, advert)
     still_there(note)  # before the writing step, so a role you archived costs no second call
     found = findings | write_up(cfg, folder.name, url, advert, evidence, findings)
     still_there(note)
-    write_if_changed(
-        folder / f"{roles.COMPANY}.md",
-        roles.company_note(company, {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}, "deep"),
-    )
+    with note_lock():  # never between `init` reading the note and writing it without its title
+        write_if_changed(
+            folder / f"{roles.COMPANY}.md",
+            roles.company_note({h: found[h] for h in roles.COMPANY_SECTIONS if h in found}, "deep"),
+        )
     application = folder / f"{roles.APPLICATION}.md"
-    old = application.read_text(encoding="utf-8") if application.exists() else ""
     prepared = {h: found[h] for h in roles.PREPARED if h in found}
-    write_if_changed(
-        application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
-    )
+    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
+        old = application.read_text(encoding="utf-8") if application.exists() else ""
+        write_if_changed(
+            application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
+        )
     # Read again: research can take 25 minutes, and you may have moved the card or edited the note meanwhile.
-    write_if_changed(note, set_field(note.read_text(encoding="utf-8"), "research", True))
+    change_field(note, "research", True)
     return application
 
 

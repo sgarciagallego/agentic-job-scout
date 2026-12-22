@@ -18,6 +18,7 @@ from rolecrawl.collect import Advert, Outcome, Route
 from rolecrawl.common import StateBusyError, today
 
 from .support import CFG, Trace, nothing_slow_under_the_lock, own_state_folder
+from .test_tracker import as_obsidian_saves
 
 BOARD_URL = "https://jobs.ashbyhq.com/acme/1111-2222"
 PAGE_URL = "https://acme.example/careers/frontend-engineer"
@@ -184,7 +185,7 @@ class TheStages(Added):
         (run, "report_run"),
         (publish, "write_status"),
         (publish, "notify"),
-        (calibrate, "write"),
+        (calibrate, "report"),
         (research, "closed_to_home"),
         (collect, "collect"),
         (direct, "resolve"),
@@ -615,5 +616,10 @@ class TheBoardHint(Added):
         self.assertNotIn("To add column", err)
         base = self.cfg["tracker_dir"] / tracker.BASE
         base.write_text(tracker.base_for(self.cfg), encoding="utf-8")
+        _, _, err = self.command(BOARD_URL)
+        self.assertNotIn("To add column", err)
+        base.rename(base.with_name(tracker.EARLIER_BASE))  # a board under its earlier name, saved by Obsidian unquoted
+        old = base.with_name(tracker.EARLIER_BASE)
+        old.write_text(as_obsidian_saves(old.read_text(encoding="utf-8")), encoding="utf-8")
         _, _, err = self.command(BOARD_URL)
         self.assertNotIn("To add column", err)

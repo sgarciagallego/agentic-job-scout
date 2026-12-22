@@ -220,7 +220,7 @@ class Streams(unittest.TestCase):
     def test_an_item_of_a_result_read_by_a_program_is_never_split_across_lines(self) -> None:
         from rolecrawl import ui
 
-        path = "/" + "/".join(["a folder with spaces"] * 8) + "/Job search tracker.base"
+        path = "/" + "/".join(["a folder with spaces"] * 8) + "/Tracker.base"
 
         def show() -> None:
             with ui.result():

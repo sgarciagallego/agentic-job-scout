@@ -120,7 +120,7 @@ def new_index(text: str, link_line: str) -> str:
     head, _, rest = text.partition("\n---\n")
     top, old = roles.sections(rest)
     skills = frontmatter(text, "skills_fit") or frontmatter(text, "skills")
-    title = next((line for line in top.splitlines() if line.startswith("# ")), "")
+    title = roles.first_title(top)
     kept_top = "\n".join(line for line in top.splitlines() if line.strip() and line != title)
     before = [
         line.replace("**Note:**", "**Terms:**")
@@ -152,14 +152,15 @@ def new_index(text: str, link_line: str) -> str:
         roles.BEFORE: "\n".join(before) or "Nothing recorded.",
         roles.MY_NOTES: "\n\n".join(mine) or roles.YOUR_NOTES,
     }
-    return roles.with_sections("\n".join([new_properties(head), "---", "", title, "", link_line, ""]), body)
+    titled = [title, ""] if title else []
+    return roles.with_sections("\n".join([new_properties(head), "---", "", *titled, link_line, ""]), body)
 
 
 def new_ad(text: str, index: str) -> str:
     """An older Ad.md as the advert alone, with its link, source and copy date as properties."""
     body = text.partition("\n---\n")[2] if text.startswith("---\n") else text
-    title = next((line for line in body.splitlines() if line.startswith("# ")), "")
-    body = body.replace(title, "", 1).strip()
+    title = roles.first_title(body)
+    body = roles.without_title(body, title).strip()
     copied = re.search(r"copied (\d{4}-\d{2}-\d{2})", body)
     body = re.sub(r"\n+---\n+Source: .*\Z", "", body).strip()  # the source line, now properties
     facts, rule, advert = body.partition("\n---\n")
@@ -174,8 +175,7 @@ def new_ad(text: str, index: str) -> str:
         "  - job-advert",
         "---",
         "",
-        title or f"# {frontmatter(index, 'company')}: {frontmatter(index, 'role')}",
-        "",
+        *([title, ""] if title else []),
     ]
     return "\n".join([*head, body, ""])
 
@@ -237,7 +237,7 @@ def convert(folder: Path, cfg: Config) -> None:
     company_path = folder / f"{roles.COMPANY}.md"
     if not company_path.exists():
         earlier = company.pop(EARLIER, "")
-        note = roles.company_note(frontmatter(index, "company") or name, company, depth, when)
+        note = roles.company_note(company, depth, when)
         if earlier:
             note += f"\n## {EARLIER}\n\nFrom before the company notes had fixed sections. The next research replaces it.\n\n{earlier}\n"
         files.write_text(company_path, note)

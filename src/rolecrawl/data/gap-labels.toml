@@ -1,4 +1,4 @@
-# What Calibration.md counts as the gaps that keep ruling roles out, besides the tools in tools.toml.
+# What ./rolecrawl calibrate counts as the gaps that keep ruling roles out, besides the tools in tools.toml.
 # Each label is a word list, written like the word lists in config.toml (see docs/configuration.md).
 
 [gaps]

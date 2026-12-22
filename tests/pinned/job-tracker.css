@@ -1,4 +1,4 @@
-/* Job search tracker: coloured badges for the Bases table and Kanban cards. Written by tracker.py. */
+/* Tracker: coloured badges for the Bases table and Kanban cards. Written by tracker.py. */
 .jt-pill {
   display: inline-block;
   padding: 0.05em 0.65em;

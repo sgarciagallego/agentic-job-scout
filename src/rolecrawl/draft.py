@@ -36,8 +36,9 @@ from pathlib import Path
 from typing import Any
 
 from . import files, llm, names, render, research, roles, ui
-from .common import Config, config
+from .common import Config, config, note_lock
 from .liveness import frontmatter, set_field
+from .publish import Role
 
 logger = logging.getLogger("draft")
 ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed
@@ -195,14 +196,22 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
         if part
     )
     prepared = "\n\n".join(f"## {h}\n\n{application[h]}" for h in roles.PREPARED if application.get(h))
-    mine = my_notes(note(roles.INDEX))
+    index = note(roles.INDEX)
+    mine = my_notes(index)
+    role = Role(folder / f"{roles.INDEX}.md", False, index)
+    employer, title = role.value("company"), role.value("role")
+    # On lines of their own, and out of an older Ad note's title, so every draft is told them once.
+    told = [f"{label}: {value}\n" for label, value in (("Company", employer), ("Job title", title)) if value]
+    advert = "".join([*told, "\n"] if told else []) + roles.without_title(
+        note(roles.AD), roles.title_line(employer, title)
+    )
     profile = "\n\n".join(
         f"## {h}\n\n{company[h]}" for h in ("Mission", "Values", "Culture", "Recent news") if company.get(h)
     )
     # The advert is a stranger's words, and pasted text can reach the Ad note: kept in a block it cannot close.
     # The research is Claude's words from web pages it read, so its two blocks are built the same way.
     this = (
-        f"{outside('advert', note(roles.AD)[:20000])}\n\n{files.DATA.format('advert')}\n\n"
+        f"{outside('advert', advert[:20000])}\n\n{files.DATA.format('advert')}\n\n"
         f"{outside('application_notes', prepared)}\n\n{outside('company', profile)}"
     )
     if mine:
@@ -497,28 +506,31 @@ def draft(cfg: Config, folder: Path) -> Outcome:
 def record(cfg: Config, folder: Path, out: Outcome) -> None:
     """Write a draft's result into the role's Application note: reasons to check, documents and a log line."""
     path = folder / f"{roles.APPLICATION}.md"
-    text = roles.application_note(cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else "")
-    top, body = roles.sections(text)
-    if out.reasons:
-        kept = body.get(roles.REASONS, "").split(USED)[0].strip()
-        used = "\n".join(
-            [
-                USED,
-                "",
-                *[f"- {roles.inline(r)}" for r in out.reasons],
-                "",
-                "Keep only the ones true for you, then edit the letter.",
-            ]
+    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
+        text = roles.application_note(
+            cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else ""
         )
-        body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
-    text = roles.with_sections(top, body)
-    if out.ok:
-        line = "drafted the CV and cover letter; every check passed" + (
-            f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
-        )
-    else:
-        line = "the drafts were written but failed these checks: " + "; ".join(out.bad) + f" {NEXT_STEP}"
-    research.write_if_changed(path, roles.log_line(text, line))
+        top, body = roles.sections(text)
+        if out.reasons:
+            kept = body.get(roles.REASONS, "").split(USED)[0].strip()
+            used = "\n".join(
+                [
+                    USED,
+                    "",
+                    *[f"- {roles.inline(r)}" for r in out.reasons],
+                    "",
+                    "Keep only the ones true for you, then edit the letter.",
+                ]
+            )
+            body[roles.REASONS] = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
+        text = roles.with_sections(top, body)
+        if out.ok:
+            line = "drafted the CV and cover letter; every check passed" + (
+                f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
+            )
+        else:
+            line = "the drafts were written but failed these checks: " + "; ".join(out.bad) + f" {NEXT_STEP}"
+        research.write_if_changed(path, roles.log_line(text, line))
 
 
 def edited(cfg: Config, folder: Path) -> list[Path]:
@@ -552,13 +564,16 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
     except (Exception, SystemExit) as e:  # noqa: BLE001 - written where you'll see it, never lost in a log
         out.bad = [said(e)]
     path = folder / f"{roles.APPLICATION}.md"
-    text = roles.application_note(cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else "")
-    line = "your edit was printed to PDF again; " + (
-        "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
-        if out.ok
-        else "it fails these checks: " + "; ".join(out.bad) + " Fix them in the HTML and save it again."
-    )
-    research.write_if_changed(path, roles.log_line(text, line))
+    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
+        text = roles.application_note(
+            cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else ""
+        )
+        line = "your edit was printed to PDF again; " + (
+            "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
+            if out.ok
+            else "it fails these checks: " + "; ".join(out.bad) + " Fix them in the HTML and save it again."
+        )
+        research.write_if_changed(path, roles.log_line(text, line))
     index = folder / f"{roles.INDEX}.md"
     if out.ok:
         set_status(index, names.READY_TO_APPLY, only_from=names.DRAFT_FAILED)
@@ -579,21 +594,25 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
     for name, value in (fields or {}).items():
         if isinstance(value, str) and any(c in value for c in '"\\\n'):
             raise ValueError(f"{name} would break the note's properties: it holds a quotation mark or a line break")
-    text = index.read_text(encoding="utf-8")
-    if frontmatter(text, "status") != only_from:
-        return False
-    out = set_field(text, "status", new)
-    for name, value in (fields or {}).items():
-        out = set_field(out, name, value)
-    files.write_text(index, out)
+    with note_lock():  # from reading the note to writing it, so no other change rolecrawl makes to it is lost
+        text = index.read_text(encoding="utf-8")
+        if frontmatter(text, "status") != only_from:
+            return False
+        out = set_field(text, "status", new)
+        for name, value in (fields or {}).items():
+            out = set_field(out, name, value)
+        files.write_text(index, out)
     return True
 
 
 def log(cfg: Config, folder: Path, line: str) -> None:
     """Add one line to the Log of the role's Application note."""
     path = folder / f"{roles.APPLICATION}.md"
-    text = roles.application_note(cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else "")
-    research.write_if_changed(path, roles.log_line(text, line))
+    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
+        text = roles.application_note(
+            cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else ""
+        )
+        research.write_if_changed(path, roles.log_line(text, line))
 
 
 def generate(cfg: Config, folder: Path) -> Outcome:

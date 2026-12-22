@@ -36,7 +36,7 @@ Paths are written as they are on Linux and macOS. On Windows, each folder is the
    pipx install rolecrawl
    ```
 
-   After `pipx ensurepath`, open a new terminal, so `rolecrawl` is found. Take version 5.0.0 or later, the first made for macOS: `rolecrawl --version` says which you have.
+   After `pipx ensurepath`, open a new terminal, so `rolecrawl` is found. Take version 5.0.0 or later, the first made for macOS: `rolecrawl --version` says which you have. Until it is on PyPI, use a clone.
 5. Run the setup, then carry on from step 2 of the quick start: `./rolecrawl init` in a clone, or `rolecrawl init` with pipx.
 
 `./rolecrawl schedule` writes a LaunchAgent, which macOS lists under Login Items ([Schedule it on macOS](#schedule-it-on-macos)). Desktop alerts need nothing more.
@@ -94,7 +94,7 @@ What to know:
 | Daily runs | `rolecrawl schedule` registers a Task Scheduler task ([Schedule it on Windows](#schedule-it-on-windows)) |
 | Alerts | No desktop alerts: set `notify_url` ([Alerts](alerts.md)) |
 | The key file | Keep it in your own `%APPDATA%\rolecrawl\` folder, never a shared or synced one. Windows has no `chmod 600` ([The key file](reference.md#the-key-file)) |
-| From a clone instead | `git clone https://github.com/sgarciagallego/rolecrawl.git`, then `python rolecrawl <command>` in its folder. Its messages name commands the same way. pipx is the recommended install |
+| From a clone instead | `git clone https://github.com/sgarciagallego/rolecrawl.git`, then `python rolecrawl <command>` in its folder. Its messages name commands the same way. If `python` is not found, type `py rolecrawl` instead. pipx is the recommended install |
 
 ## Tested on
 
@@ -103,7 +103,7 @@ Linux is where rolecrawl is used every day. macOS and Windows are tested by the 
 What CI ran for real on macOS and Windows:
 
 - the whole test suite, 1,500 tests, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
-- the built package, installed on Windows and run as `rolecrawl.exe --help`, with every shipped file read from it
+- the built package, installed on Windows and run as `rolecrawl.exe --help`, with its prompts, templates, lists and settings files read from it
 - one page printed to PDF by the runner's own browser, and its pages counted, on both
 - two processes sharing the lock, a file held open while it is moved, and a file made for every name Windows reserves, on both
 - the LaunchAgent's file, checked with Apple's `plutil -lint`, on macOS
@@ -117,7 +117,7 @@ The rest of the tests fake what each system's own programs would answer.
 | Folders, encoding, line endings | Where each kind of file goes, and UTF-8 with LF line endings, on each runner | |
 | File names and long paths | Names Windows reserves, made as real files | A deep vault with Windows' long paths off |
 | Files another program holds | Two processes, and a file held open, on each runner | Obsidian, OneDrive or antivirus really holding a file. A role's folder really held for two hours, and the alert that follows |
-| Finding a browser and printing | One page printed and counted with the runner's browser | A browser installed for one user only. Edge printing a CV that matches the Linux PDF. Chrome on a Mac printing without a keychain prompt |
+| Finding a browser and printing | One page printed and counted with the runner's browser | A browser installed for one user only. Whether the Windows task sees a `CHROME_PATH` set with `setx`. Edge printing a CV that matches the Linux PDF. Chrome on a Mac printing without a keychain prompt |
 | Claude Code | That `claude.exe` is found, and `claude.cmd` refused, with the program faked | A real draft through `claude.exe` on Windows. Whether an npm install there gives `claude.cmd` |
 | The key file and logs | Reading the key file, and writing `watch.log` and `pipeline.log`, in the suite on each runner | The watcher's log when Task Scheduler starts it under `pythonw.exe` |
 | Scheduling on macOS | The LaunchAgent's file, accepted by `plutil -lint`, and the `launchctl` calls, faked | The LaunchAgent starting at login and starting again after a crash. A run starting after the Mac wakes. The Login Items notice. `launchctl bootstrap` straight after `bootout` |
@@ -148,6 +148,11 @@ On every system:
 ```sh
 ./rolecrawl schedule --show                          # when it runs
 ./rolecrawl schedule --off                           # stop the scheduled runs and the watcher (without systemd, remove the cron lines)
+```
+
+On Linux and macOS:
+
+```sh
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did
 tail -50 ~/.local/state/rolecrawl/logs/watch.log     # what the watcher did
 ```
@@ -370,7 +375,11 @@ rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the
    chmod 600 ~/.config/rolecrawl/env
    ```
 
-   On Windows, make a file named `env` in `%APPDATA%\rolecrawl\` with a text editor instead. Give it that one line, and save it as UTF-8.
+   On Windows, write it in PowerShell instead. The file must be named `env`, with no `.txt` on the end:
+
+   ```powershell
+   Set-Content -Encoding utf8 "$env:APPDATA\rolecrawl\env" 'ANTHROPIC_API_KEY=<your key>'
+   ```
 
 3. In `config.toml`, set `claude_backend = "api"`, and set `monthly_budget` to the most you'll spend in a month, in US dollars. On a new setup, answer `api` when `./rolecrawl init` asks how to reach Claude instead.
 4. Check the setup. In a clone, run commands with the virtual environment's Python from now on:
@@ -583,7 +592,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A card is in Add failed with "Something unexpected stopped it" | The watcher's log has the details: the end of `watch.log`, or on Linux `journalctl --user -u rolecrawl-watch.service -n 50`. Drag the card back to To add to try again. If it fails again, report it as a bug |
 | A card is in Add failed with another reason | `why_failed` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then drag the card back to To add |
 | "Adding is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in To add are added within 30 minutes |
-| A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl`, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to To add |
+| A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl` on Linux and macOS, or `Get-Process python*` in PowerShell on Windows, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to To add |
 | Cards set to Added collect in `Roles/` | Each is a card you made, kept so nothing you typed is lost. Delete them whenever you like |
 | "Your vault still uses a status this version renamed" | Your vault has not been moved to 5.0.0 yet: the tracker's views, or a role's `Index`, still name Generate, which 5.0.0 renamed To draft. Run `./rolecrawl init`: it backs up the Roles folder and the tracker's views, asks, then renames it. See [Upgrade](#upgrade) |
 | `Status.md` says the watcher is waiting for `./rolecrawl init` | Role notes need converting, or a status needs renaming, before the watcher acts on a card. Run `./rolecrawl init`. The watcher carries on by itself within a minute |

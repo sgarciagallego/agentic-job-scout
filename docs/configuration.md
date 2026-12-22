@@ -226,7 +226,7 @@ Older versions used `config.json` and some other setting names. A run stops if i
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 
 - `data/companies.json`, inside `src/rolecrawl/`, ships with the code: a starting list of public job boards that's the same for everyone. Runs never change it.
-- `~/.local/share/rolecrawl/companies.json` is yours, outside the project. Discovery and direct checks add the job boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
+- `companies.json` in your data folder (`~/.local/share/rolecrawl/`, or `%LOCALAPPDATA%\rolecrawl\data\` on Windows) is yours, outside the project. Discovery and direct checks add the job boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
 
 The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.
 

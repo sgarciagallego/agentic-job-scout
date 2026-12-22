@@ -115,11 +115,47 @@ class HashedInstalls(unittest.TestCase):
         for path in sorted((files.ROOT / "requirements").glob("*.txt")):
             with self.subTest(path.name):
                 text = path.read_text(encoding="utf-8")
-                entries = re.split(r"\n(?=[A-Za-z0-9])", text.split("\n", 4)[-1].strip())
+                body = "\n".join(ln for ln in text.splitlines() if not ln.startswith("#"))
+                entries = re.split(r"\n(?=[A-Za-z0-9])", body.strip())
                 self.assertTrue(entries)
                 for entry in entries:
                     self.assertRegex(entry, r"^[a-z0-9-]+==\S+")
                     self.assertIn("--hash=sha256:", entry)
+
+
+def job(text: str, name: str) -> str:
+    """One job of a workflow, from its key to the next job's."""
+    found = re.search(rf"(?ms)^  {re.escape(name)}:\n.*?(?=^  [\w-]+:\n|\Z)", text)
+    assert found, f"no job {name}"
+    return found[0]
+
+
+class WheelOnWindows(unittest.TestCase):
+    """The wheel is installed and run on Windows as on Linux (decision 0012, pull request I2)."""
+
+    ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+
+    def test_the_windows_job_runs_on_windows_latest_in_bash(self) -> None:
+        windows = job(self.ci, "package-windows")
+        self.assertIn("    name: Install the wheel on Windows\n", windows)
+        self.assertIn("    runs-on: windows-latest\n", windows)
+        self.assertIn("    defaults:\n      run:\n        shell: bash\n", windows)
+
+    def test_the_windows_job_installs_and_checks_as_the_linux_job_does(self) -> None:
+        linux, windows = (
+            [b for b in run_blocks(job(self.ci, name)) if not b.strip().startswith("shell:")]  # not defaults: run:
+            for name in ("package", "package-windows")
+        )
+        self.assertEqual(len(windows), len(linux))
+        self.assertEqual(windows[:-1], linux[:-1])
+        self.assertTrue(windows[-1].startswith("|\n          rolecrawl.exe --help\n"))
+        self.assertEqual(windows[-1].replace("rolecrawl.exe --help", "rolecrawl --help", 1), linux[-1])
+
+    def test_the_linux_job_still_runs_on_ubuntu_latest_alone(self) -> None:
+        linux = job(self.ci, "package")
+        self.assertIn("    name: Install the wheel\n", linux)
+        self.assertIn("    runs-on: ubuntu-latest\n", linux)
+        self.assertNotIn("shell:", linux)
 
 
 class PinnedEverywhere(unittest.TestCase):

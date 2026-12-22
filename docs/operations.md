@@ -107,6 +107,7 @@ What CI ran for real on macOS and Windows:
 - one page printed to PDF by the runner's own browser, and its pages counted, on both
 - two processes sharing the lock, a file held open while it is moved, and a file made for every name Windows reserves, on both
 - the LaunchAgent's file, checked with Apple's `plutil -lint`, on macOS
+- the Windows task as `schedule` writes it, registered with `schtasks`, read back and deleted, on Windows. CI's account is an administrator, and the task is registered turned off, so it never starts there
 - Windows' own long-paths setting, read from the registry, and its console asked whether it takes colour, on Windows. CI's output is no console, so no colour was seen
 
 The rest of the tests fake what each system's own programs would answer.
@@ -121,7 +122,7 @@ The rest of the tests fake what each system's own programs would answer.
 | Claude Code | That `claude.exe` is found, and `claude.cmd` refused, with the program faked | A real draft through `claude.exe` on Windows. Whether an npm install there gives `claude.cmd` |
 | The key file and logs | Reading the key file, and writing `watch.log` and `pipeline.log`, in the suite on each runner | The watcher's log when Task Scheduler starts it under `pythonw.exe` |
 | Scheduling on macOS | The LaunchAgent's file, accepted by `plutil -lint`, and the `launchctl` calls, faked | The LaunchAgent starting at login and starting again after a crash. A run starting after the Mac wakes. The Login Items notice. `launchctl bootstrap` straight after `bootout` |
-| Scheduling on Windows | The task's XML and the `schtasks` calls, faked | `schtasks` accepting the XML. The task starting at logon from a standard account, running past 72 hours and starting again after a crash. No console window showing, for the watcher or for a program a run starts |
+| Scheduling on Windows | The task's file accepted by `schtasks` and deleted again, as an administrator. Its other `schtasks` calls, faked | Registering the task from a standard account. The task starting at logon, running past 72 hours and starting again after a crash. No console window showing, for the watcher or for a program a run starts |
 | Desktop alerts on macOS | That `osascript` is called with the right arguments, faked | The banner showing, under which app's name, and whether macOS asks permission first |
 | The terminal | That Windows' console is asked for colour, for real, though CI has no console to show it | Colour in the classic Windows console and in Windows Terminal. Line editing at `init`'s questions on a Mac, where Python may use libedit |
 | Notes only in the cloud | That a note marked as a placeholder is left unread, faked | That the watcher leaves a real iCloud Drive or OneDrive placeholder in the cloud, and the marks a real one carries |

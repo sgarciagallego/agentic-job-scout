@@ -659,7 +659,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "country … is unknown", or "currency … is unknown" | Use a name from the list the message gives, in `country` or `currency` in `config.toml`. To add a country, see [Reference lists](customising.md#reference-lists) |
 | `./rolecrawl add` says "The link is not a web link" | Give the whole link, starting with `https://` or `http://` |
 | `./rolecrawl add` says "to a site rolecrawl never reads" | LinkedIn, Indeed, Glassdoor and Levels.fyi ban automated reading. Save the advert's text to a file and add it with `--text` |
-| `./rolecrawl add` says "The site's robots.txt turns rolecrawl away, or could not be read" | The site asks automated readers to stay away, or its robots.txt gave no answer, so rolecrawl left it alone. Check your connection, or add the advert with `--text` |
+| `./rolecrawl add` says "The site's robots.txt turns rolecrawl away, or could not be read" | The site, or one its link redirects to, asks automated readers to stay away, or its robots.txt gave no answer, so rolecrawl left it alone. Check your connection, or add the advert with `--text` |
 | `./rolecrawl add` says "The link leads to a private or local network address, so it was not read" | rolecrawl reads only public addresses, never one on your computer or home network. The link, or a page it redirects to, is on one. Check the link. If it is right, save the advert's text to a file and add it with `--text` |
 | `./rolecrawl add` says "The page gave no answer, or an error" | Check the link in a browser. If it opens there, save its text and add it with `--text` |
 | `./rolecrawl add` says "no advert on it matched the link" | The page has no job advert rolecrawl can read. Give the advert's own page, or add it with `--text` |
@@ -761,6 +761,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A role was rejected but should be reviewed again | See [Review a role again](#review-a-role-again) |
 | Pills show no colour in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings |
 | The log says "Refused to connect to …: it resolves to an address that is not public" | rolecrawl reads only public addresses. That site, or a redirect from it, named an address on a private or local network, so nothing was fetched. A careers page on your own network cannot go on your watchlist |
+| The log says "Refused a redirect from … to …: its robots.txt does not allow it" | The first site sent rolecrawl to a second one that turns automated readers away. In a run, that job board counts as one that gave no answer, and none of its roles is marked closed |
 | The log says "Refused a redirect from … to an address that is not http or https" | A site sent rolecrawl to an `ftp` address. Nothing was fetched from it. Other kinds, such as `file`, are refused without this line |
 | The log says "Stopped reading …: its answer is over 50 MB" | The page was too large to be an advert or a job board, so it was treated as no answer |
 | A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: see [Add a company or a careers page](#add-a-company-or-a-careers-page) |

@@ -508,8 +508,9 @@ class WhyAFetchFailed(unittest.TestCase):
             self.assertEqual(common.fetch("http://jobs.example/"), common.Fetched(None, common.Refusal.NOT_PUBLIC))
         names = {"jobs.example": [PUBLIC], "inside.example": ["10.0.0.1"]}
         pages = {"jobs.example/": page("", 302, Location="http://inside.example/")}
-        with FakeNet(names, pages):
+        with FakeNet(names, pages), mock.patch.object(common, "load_state", return_value={}):
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.NOT_PUBLIC)
+            self.assertEqual(common.fetch("http://inside.example/").refused, common.Refusal.NOT_PUBLIC)
 
     def test_a_private_address_is_named_as_the_reason_when_robots_txt_is_asked_for_first(self) -> None:
         # Nothing about the site is known yet, as on a first add: the refusal comes from the robots.txt request.
@@ -545,6 +546,69 @@ class WhyAFetchFailed(unittest.TestCase):
         with FakeNet(names, pages) as net:
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.NO_ANSWER)
         self.assertEqual(net.connected, [PUBLIC])  # the first request only
+
+    def test_a_redirect_is_held_to_the_robots_txt_and_the_pace_of_where_it_leads(self) -> None:
+        names = {"jobs.example": [PUBLIC], "www.apply.example": [PUBLIC]}
+        for robots, refused in (("Disallow: /private", common.Refusal.NONE), ("Disallow: /", common.Refusal.ROBOTS)):
+            common._robots.pop("http://www.apply.example", None)
+            common._next_slot.clear()
+            pages = {
+                "jobs.example/": page("", 302, Location="http://www.apply.example/1"),
+                "www.apply.example/robots.txt": page(f"User-agent: *\n{robots}\n"),
+                "www.apply.example/1": page("advert"),
+            }
+            with (
+                self.subTest(robots),
+                FakeNet(names, pages) as net,
+                mock.patch.object(common, "load_state", return_value={}),
+            ):
+                with mock.patch.object(common, "update_state"):
+                    found = common.fetch("http://jobs.example/")
+                self.assertEqual(found, common.Fetched(None if refused else "advert", refused))
+                self.assertEqual(len(net.connected), 2 if refused else 3)  # the first, robots.txt, and the page
+                self.assertEqual("www.apply.example" in common._next_slot, not refused)
+
+    def test_a_redirect_on_the_same_site_to_a_path_it_disallows_is_refused(self) -> None:
+        rules = urllib.robotparser.RobotFileParser()
+        rules.parse(["User-agent: *", "Disallow: /apply"])
+        common._robots["http://jobs.example"] = (rules, 0.0)
+        with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("", 302, Location="/apply/1")}) as net:
+            self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.ROBOTS)
+        self.assertEqual(net.connected, [PUBLIC])
+
+    def test_a_robots_txt_that_redirects_to_a_private_address_leaves_the_site_alone(self) -> None:
+        pages = {
+            "new.example/robots.txt": page("", 302, Location="http://127.0.0.1/robots.txt"),
+            "new.example/": page("advert"),
+        }
+        with FakeNet({"new.example": [PUBLIC]}, pages) as net, mock.patch.object(common, "load_state", return_value={}):
+            self.assertEqual(common.fetch("http://new.example/").refused, common.Refusal.ROBOTS)
+        self.assertEqual(net.connected, [PUBLIC])
+
+    def test_a_redirected_robots_txt_and_a_documented_api_are_followed_without_asking(self) -> None:
+        rules = urllib.robotparser.RobotFileParser()
+        rules.parse(["User-agent: *", "Disallow: /"])
+        common._robots["http://www.example"] = (rules, 0.0)
+        names = {"new.example": [PUBLIC], "www.example": [PUBLIC], "api.example": [PUBLIC]}
+        pages = {
+            "new.example/robots.txt": page("", 301, Location="http://www.example/a"),
+            "www.example/a": page("", 301, Location="http://www.example/b"),
+            "www.example/b": page("User-agent: *\nDisallow: /private\n"),
+            "new.example/jobs": page("jobs"),
+            "api.example/api": page("", 301, Location="http://www.example/list"),
+            "www.example/list": page("list"),
+        }
+        api = [{"host": "api.example", "path": "/api"}]
+        common._robots["http://api.example"] = (None, 0.0)
+        with (
+            FakeNet(names, pages),
+            mock.patch.object(common, "load_state", return_value={}),
+            mock.patch.object(common, "update_state"),
+            mock.patch.dict(common._HOSTS, {"documented_apis": api}),
+        ):
+            self.assertEqual(common.get("http://new.example/jobs"), "jobs")
+            self.assertEqual(common.fetch("http://new.example/private").refused, common.Refusal.ROBOTS)
+            self.assertEqual(common.get("http://api.example/api"), "list")
 
     def test_robots_txt_saying_no_is_its_own_reason(self) -> None:
         rules = urllib.robotparser.RobotFileParser()

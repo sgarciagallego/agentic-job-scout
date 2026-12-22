@@ -341,6 +341,24 @@ class AccessibilityStandard(unittest.TestCase):
         self.assert_fails("I worked to WCAG 1.0.", "WCAG 1.0", "Worked to WCAG 2.0, not 1.0.")
         self.assert_passes("I read the draft of WCAG 3.", "Read the draft of WCAG 3.0.")
 
+    def test_a_count_later_in_the_sentence_is_not_a_version(self) -> None:
+        for sentence in ("Met WCAG 2.2 AA (3 products).", "I tested with WCAG 2.2 AA and 3 screen readers."):
+            self.assert_passes(sentence, self.FULL)
+            self.assert_passes(sentence, self.FULL, self.CV)
+
+    def test_a_version_before_a_colon_and_a_whole_version_are_read(self) -> None:
+        self.assert_fails("I worked to WCAG 2.2: every page passed.", "WCAG 2.2")
+        self.assert_fails("I worked to WCAG 2.", "WCAG 2.0")
+        self.assert_fails("I worked to WCAG 2 AA.", "WCAG 2.0 AA")
+        self.assert_fails("I worked to version 2 of WCAG.", "WCAG 2.0")
+        self.assert_fails("I worked to WCAG 3.", "WCAG 3.0", self.FULL)
+        self.assert_passes("I worked to WCAG 2.", self.FULL)
+
+    def test_a_level_with_no_space_before_it_is_read(self) -> None:
+        self.assert_fails("I worked to WCAG 2.2AA.", "WCAG AA", "Worked to WCAG 2.2 at Northwind.")
+        self.assert_fails("I worked to WCAG 2.2AA.", "WCAG 2.2 AA")
+        self.assert_passes("I worked to WCAG 2.2 AA.", "Worked to WCAG 2.2AA at Northwind.")
+
     def test_a_success_criterion_or_a_contrast_ratio_is_not_a_version(self) -> None:
         self.assert_passes("I fixed contrast under WCAG 1.4.3.", "Fixed contrast (1.4.3).")
         self.assert_passes("I raised contrast to WCAG AA (4.5:1).", "Met WCAG 2.2 AA, with 4.5:1 contrast.")

@@ -116,11 +116,14 @@ DOUBT = re.compile(
 )
 # WCAG with the versions and levels beside it, in either order: "WCAG 2.2 AA", "wcag AA 2.2", "level AA of WCAG 2.2".
 # Only versions that exist, so neither "WCAG 1.4.3" (a success criterion) nor "WCAG AA (4.5:1)" (a contrast) names one.
-VERSION = r"(?:1\.0|2\.[0-2]|3(?:\.0)?)(?![\d.]*\d|:)"
+# A whole number is one only straight after the name: in "WCAG 2.2 AA (3 products)" the 3 is a count.
+VERSION = r"(?:1\.0|2\.[0-2]|3\.0)(?![\d.]*\d|:\d)"
+WHOLE_VERSION = r"[23](?![\d.]*\d|:\d)"
 WCAG = re.compile(
-    rf"(?P<head>(?:\b(?:version\s+{VERSION}|level\s+A{{1,3}}|A{{2,3}})\s+(?:of|in|under)\s+(?:the\s+)?){{0,2}})"
+    rf"(?P<head>(?:\b(?:version\s+(?:{VERSION}|{WHOLE_VERSION})|level\s+A{{1,3}}|A{{2,3}})\s+(?:of|in|under)\s+(?:the\s+)?){{0,2}})"
     r"\b(?:WCAG|Web Content Accessibility Guidelines(?:\s*\(WCAG\))?)"
-    r"(?P<tail>(?:[\s,/()-]*(?:(?:and|or|to|at)\s+)?(?:version\s*|v\.?\s*)?"
+    rf"(?P<tail>(?:[\s-]*(?:version\s*|v\.?\s*)?{WHOLE_VERSION})?"
+    r"(?:[\s,/()-]*(?:(?:and|or|to|at)\s+)?(?:version\s*|v\.?\s*)?"
     rf"(?:{VERSION}|level\s+A{{1,3}}\b|A{{2,3}}\b|(?-i:A)\b))*)",
     re.I,
 )
@@ -227,11 +230,13 @@ def wcag_named(s: str) -> list[tuple[list[float], str]]:
     mentions = list(WCAG.finditer(s))
     for i, m in enumerate(mentions):
         beside = f"{m['head']} {m['tail']}"
-        levels = re.findall(r"\bA{1,3}\b", beside.upper())
+        levels = re.findall(r"(?<![A-Z])A{1,3}\b", beside.upper())
         if not levels:
             end = mentions[i + 1].start() if i + 1 < len(mentions) else len(s)
             levels = [x.upper() for x in WCAG_LEVEL.findall(s[m.start() if i else 0 : end])]
-        out.append(([float(v) for v in re.findall(VERSION, beside)], max(levels, key=len, default="")))
+        out.append(
+            ([float(v) for v in re.findall(f"{VERSION}|{WHOLE_VERSION}", beside)], max(levels, key=len, default=""))
+        )
     return out
 
 

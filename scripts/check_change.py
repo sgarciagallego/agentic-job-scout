@@ -79,6 +79,7 @@ ASK_PATHS = (
     "tests/test_check_change.py",
     "tests/test_documentation.py",
     "tests/test_agent_setup.py",
+    "tests/test_code_health.py",
 )
 # A feat touching one of these is Ask tier: it fetches from the network, or asks the user something.
 FETCHING = ("common.py", "collect.py", "direct.py", "discover.py", "liveness.py")

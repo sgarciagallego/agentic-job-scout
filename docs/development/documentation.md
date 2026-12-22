@@ -82,7 +82,7 @@ Each `##` heading has one emoji before its words, and no other heading has any. 
 - **Use a single character that is drawn as an emoji by default.** Some emojis are several characters, and leave an invisible one in the address. The README keeps the five it has, because the anchor above each one keeps its links working.
 - **One meaning, one emoji,** the same one on every page where it can be.
 - **`AGENTS.md` and the design notes have no anchors.** Link to the whole file.
-- **These keep their own headings:** `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, GitHub's forms and templates, the prompts, and the notes written in the vault.
+- **These keep their own headings:** `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, GitHub's forms and templates, the prompts and templates in the package, and the notes written in the vault.
 
 Pages take this form a few at a time. [Decision 0019](decisions/0019-documentation-that-stands-on-its-own.md) says why.
 
@@ -90,7 +90,7 @@ Pages take this form a few at a time. [Decision 0019](decisions/0019-documentati
 
 ## 🔤 Names
 
-Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. [Names](../reference.md#names) in the reference is built from it.
+Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. Build the tracker file, the help, the messages and [Names](../reference.md#names) in the reference from it, or test them against it.
 
 The tests cover the names in `names.py`. Bring other text into line with this section as you change it.
 
@@ -122,7 +122,7 @@ The tests cover the names in `names.py`. Bring other text into line with this se
 - **A checkbox label is a statement that ticking makes true,** such as "Draft when added". Microsoft: "Word the checkbox label as a statement that the check mark makes true" ([check boxes](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox)).
 - **Problems that stop different work get different alerts.** When Claude is out of reach, drafting and adding both wait. When a check before work fails, only adding waits. So each has its own alert.
 - **An option that could be misread says its effect in its help.** `add --draft` could mean "add it as a draft", so its help says what it does.
-- **A retired name appears in no page, `--help` or message,** unless the text says that it is deprecated or was replaced. The design notes and the changelog keep it. The test covers the names in the list `RETIRED`, in `tests/test_documentation.py`.
+- **A retired name appears in no page, `--help` or message.** It may stay where the text says that it is deprecated or was replaced, or is about an older version. The design notes and the changelog keep it. The test covers the names in the list `RETIRED`, in `tests/test_documentation.py`.
 - **A new property key is specific,** so it cannot clash with one of the user's own. `draft_when_added` leaves a `draft` property alone.
 
 <a id="the-readme-and-contributor-pages"></a>

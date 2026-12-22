@@ -6,6 +6,7 @@ import json
 import unittest
 from typing import Any
 from unittest import mock
+from urllib.parse import urlsplit
 
 from rolecrawl import changes, collect, gate
 from rolecrawl.common import Job
@@ -850,7 +851,11 @@ class RemoteJobSites(unittest.TestCase):
         )
         self.assertEqual({j["src"] for j in jobs}, {"wwr"})
         self.assertEqual({name.split(":")[0] for name in health}, set(collect.JOB_FEEDS))
-        self.assertEqual(sum("weworkremotely.com" in url for url in asked), 4)
+        feeds = ("front-end-programming", "back-end-programming", "full-stack-programming", "devops-sysadmin")
+        self.assertEqual(
+            sorted(url for url in asked if urlsplit(url).hostname == "weworkremotely.com"),
+            sorted(self.WWR.format(feed) for feed in feeds),
+        )
         self.assertEqual(health["wwr:back-end-programming"], {"count": 2, "ok": True})
 
     def test_a_feed_behind_the_others_is_no_edit_and_the_gate_still_keeps_one_copy(self) -> None:

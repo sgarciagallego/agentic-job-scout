@@ -240,10 +240,10 @@ class Claims(unittest.TestCase):
                 self.assertTrue(self.letter(sentence)[0])
 
     def test_the_employers_name_is_no_tool_where_the_sentence_uses_it(self) -> None:
-        for employer in ("Grafana Labs", "Unity Technologies", "SAS Institute", "Acme SAS"):
-            with self.subTest(employer):
-                self.assertEqual(self.letter(f"What draws me to {employer} is its work.", employer=employer), ([], []))
-                self.assertEqual(self.letter(f"{employer}'s work is why I write.", employer=employer), ([], []))
+        for company in ("Grafana Labs", "Unity Technologies", "SAS Institute", "Acme SAS"):
+            with self.subTest(company):
+                self.assertEqual(self.letter(f"What draws me to {company} is its work.", employer=company), ([], []))
+                self.assertEqual(self.letter(f"{company}'s work is why I write.", employer=company), ([], []))
         for sentence in (
             "I ran Grafana for five years.",
             "Joining Grafana Labs suits me, as I ran Grafana for five years.",
@@ -252,13 +252,13 @@ class Claims(unittest.TestCase):
                 self.assertIn("names Grafana", self.letter(sentence, employer="Grafana Labs")[0][0])
 
     def test_an_employers_name_inside_a_tools_name_excuses_nothing(self) -> None:
-        for employer, tool in (
+        for company, tool in (
             ("Google", "Google Analytics"),
             ("GitHub", "GitHub Actions"),
             ("Oracle", "Oracle Database"),
         ):
-            with self.subTest(employer):
-                self.assertIn(f"names {tool}", self.letter(f"I set up {tool} for 40 sites.", employer=employer)[0][0])
+            with self.subTest(company):
+                self.assertIn(f"names {tool}", self.letter(f"I set up {tool} for 40 sites.", employer=company)[0][0])
 
     def test_a_tool_is_the_same_whatever_its_first_letter_or_version(self) -> None:
         for said, evidence in (

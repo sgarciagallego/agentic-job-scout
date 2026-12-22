@@ -27,7 +27,7 @@ services:
       - host.docker.internal:host-gateway # so notify_url can reach a service on this server
 
   # Optional: the drafted CVs and cover letters in a browser, read-only. Start it with
-  # `docker compose --profile documents up -d`. Keep it to your home network and VPN.
+  # `docker compose --profile documents up -d`. Keep it to your private network.
   documents:
     profiles: ["documents"]
     # Pinned to a digest, so a rebuilt tag can't change it unseen; Dependabot proposes the new digest.
@@ -35,7 +35,7 @@ services:
     container_name: rolecrawl-documents
     restart: unless-stopped
     ports:
-      # This machine only by default. To open it to your home network and VPN, set DOCUMENTS_BIND=0.0.0.0
+      # This machine only by default. To open it to your private network, set DOCUMENTS_BIND=0.0.0.0
       # in .env, and never forward the port from your router: the documents hold your contact details.
       - "${DOCUMENTS_BIND:-127.0.0.1}:${DOCUMENTS_PORT:-8085}:80"
     volumes:

@@ -202,7 +202,7 @@ def discover() -> None:
     """
     log.info("looking for new companies first (%s)", LOGS / "discover.log")
     discover_cmd, env = files.command("discover")
-    with (LOGS / "discover.log").open("a") as out:
+    with (LOGS / "discover.log").open("a", encoding="utf-8") as out:
         try:
             r = subprocess.run(
                 discover_cmd,
@@ -221,7 +221,7 @@ def discover() -> None:
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
     if source:
-        return json.loads(Path(source).read_text()), {}
+        return json.loads(Path(source).read_text(encoding="utf-8")), {}
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
     down = sum(1 for h in health.values() if not h.get("ok"))
     if not jobs or down > MAX_SOURCES_DOWN * max(len(health), 1):
@@ -229,7 +229,7 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
             f"only {len(jobs)} listings, {down} of {len(health)} sources down: "
             "looks like a network problem, so nothing was changed"
         )
-    (LISTINGS / f"{today()}_listings.json").write_text(json.dumps(jobs, ensure_ascii=False))
+    files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))
     return jobs, health
 
 
@@ -242,9 +242,9 @@ def save_verdicts(batch: list[Job]) -> None:
     out = REVIEWS / f"{today()}_reviewed.json"
     redone = {(j["url"], bool(j.get("by_hand"))) for j in batch}
     with locked():  # from reading the day's file to writing it, so verdicts another process added stay
-        earlier = json.loads(out.read_text()) if out.exists() else []
+        earlier = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
         kept = [j for j in earlier if (j["url"], bool(j.get("by_hand"))) not in redone]
-        out.write_text(json.dumps(kept + batch, ensure_ascii=False, indent=1))
+        files.write_text(out, json.dumps(kept + batch, ensure_ascii=False, indent=1))
 
 
 def decision(job: Job) -> str | None:
@@ -273,8 +273,8 @@ def unfilled_evidence(cfg: Config) -> list[str]:
         sys.exit(
             f"evidence_file in config.toml names {evidence}, and there's no file there. {files.program()} init creates one to fill in."
         )
-    template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text()))
-    return sorted(p for p in template if p in evidence.read_text())
+    template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text(encoding="utf-8")))
+    return sorted(p for p in template if p in evidence.read_text(encoding="utf-8"))
 
 
 def main() -> None:
@@ -339,7 +339,9 @@ def run() -> None:
     edited = changes.flag_edited(jobs, seen, fingerprints)  # reviewed adverts that changed go back to Claude
     discards: list[dict[str, Any]] = []
     passed, dropped = gate(jobs, cfg, seen, known_roles(cfg), discards)
-    (LISTINGS / f"{today()}_discards.jsonl").write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in discards))
+    files.write_text(
+        LISTINGS / f"{today()}_discards.jsonl", "\n".join(json.dumps(d, ensure_ascii=False) for d in discards)
+    )
     batch = passed[: args.limit or cfg["max_reviews_per_run"]]
     # Board listings: swap in the employer's own posting where there is one.
     board_only = direct.resolve(batch) if not (args.source or args.dry_run or args.no_review) else []

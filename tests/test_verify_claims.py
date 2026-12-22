@@ -13,7 +13,7 @@ class Claims(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             cv = Path(tmp) / "cv.html"
-            cv.write_text(html)
+            cv.write_text(html, encoding="utf-8")
             return verify_claims.check_file(cv, evidence, advert, [])
 
     def test_a_number_the_evidence_does_not_hold_fails_and_one_it_holds_passes(self) -> None:
@@ -40,7 +40,9 @@ class Claims(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             cv = Path(tmp) / "cv.html"
-            cv.write_text("<p>+44 7700 900123</p><p>Raised conversion +350% with a GraphQL rewrite.</p>")
+            cv.write_text(
+                "<p>+44 7700 900123</p><p>Raised conversion +350% with a GraphQL rewrite.</p>", encoding="utf-8"
+            )
             fails, _ = verify_claims.check_file(cv, "Built React sites.", "", [])
         self.assertTrue(any("number 350" in f for f in fails), fails)
         self.assertTrue(any("GraphQL" in f for f in fails), fails)
@@ -117,7 +119,7 @@ class AdvertNumbers(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / name
-            page.write_text(html)
+            page.write_text(html, encoding="utf-8")
             return verify_claims.check_file(page, self.EVIDENCE, self.ADVERT, [])
 
     def assert_fails_as_the_adverts(self, sentence: str, number: str) -> None:

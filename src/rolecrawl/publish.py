@@ -69,7 +69,7 @@ def known_roles(cfg: Config) -> set[str]:
     """
     known = set()
     for p in roles.index_notes(cfg, archived=True):
-        text = p.read_text()
+        text = p.read_text(encoding="utf-8")
         known.add(key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}))
         if advert := frontmatter(text, names.ADVERT.key):
             known.add(advert)
@@ -84,7 +84,7 @@ def tracked_as(cfg: Config, job: Job, addresses: tuple[str, ...] = ()) -> Path |
     """
     wanted = {job["url"], key(job), *(a for a in addresses if a)}
     for p in roles.index_notes(cfg, archived=True):
-        text = p.read_text()
+        text = p.read_text(encoding="utf-8")
         if (
             frontmatter(text, names.ADVERT.key) in wanted
             or key({"co": frontmatter(text, "company"), "title": frontmatter(text, "role")}) in wanted
@@ -262,11 +262,13 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     if index.exists():
         return None
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{roles.AD}.md").write_text(roles.ad_note(job, company_of(job)))
+    files.write_text(folder / f"{roles.AD}.md", roles.ad_note(job, company_of(job)))
     light = roles.light_sections(job["research"]) if job.get("research") else None
-    (folder / f"{roles.COMPANY}.md").write_text(roles.company_note(company_of(job), light, "light" if light else ""))
-    (folder / f"{roles.APPLICATION}.md").write_text(roles.application_note(cfg, name))
-    index.write_text(roles.with_sections(top, index_body(job)))
+    files.write_text(
+        folder / f"{roles.COMPANY}.md", roles.company_note(company_of(job), light, "light" if light else "")
+    )
+    files.write_text(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
+    files.write_text(index, roles.with_sections(top, index_body(job)))
     return index
 
 
@@ -469,7 +471,7 @@ def write_run_note(
         lines += [f"- {d['rule']}: [{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})" for d in risky[:25]]
         lines += [""]
     p: Path = cfg["runs_dir"] / f"{today()}.md"
-    p.write_text("\n".join(lines))
+    files.write_text(p, "\n".join(lines))
     return p
 
 
@@ -486,7 +488,7 @@ STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", 
 def status_lines(path: Path) -> dict[str, str]:
     """What Status.md says now, by label, so a run and the watcher each change their own lines only."""
     found = {}
-    for line in path.read_text().splitlines() if path.exists() else []:
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
         m = re.match(r"- \*\*(.+?):\*\* (.*)$", line)
         if m and m.group(1) in STATUS_LINES:
             found[m.group(1)] = m.group(2)
@@ -509,9 +511,9 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
         "",
     ]
     text = "\n".join(out)
-    if not path.exists() or path.read_text() != text:  # every write is a revision for a sync tool
+    if not path.exists() or path.read_text(encoding="utf-8") != text:  # every write is a revision for a sync tool
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        files.write_text(path, text)
     return path
 
 

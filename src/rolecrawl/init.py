@@ -489,18 +489,18 @@ def backup(path: Path) -> None:
 def save(path: Path, cfg: dict[str, Any]) -> None:
     """Write the whole config.toml, a comment above every setting."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(settings.to_toml(cfg, SCHEMA))
+    files.write_text(path, settings.to_toml(cfg, SCHEMA))
 
 
 def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
     """Change only these settings in config.toml, keeping every other line and comment."""
     backup(path)
-    text = files.set_toml(path.read_text(), changes, settings.place)  # each in its own group
+    text = files.set_toml(path.read_text(encoding="utf-8"), changes, settings.place)  # each in its own group
     if text is None:  # a changed setting spans several lines: write the file afresh
         ui.warn("Rewrote config.toml in full", "any comments of your own are in the backup")
         save(path, cfg)
     else:
-        path.write_text(text)
+        files.write_text(path, text)
 
 
 def shown(value: Any) -> str:
@@ -588,9 +588,9 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
 
 def point_schema(path: Path) -> None:
     """Point config.toml's #:schema line at this version's schema, which moves with the code."""
-    first, sep, rest = path.read_text().partition("\n")
+    first, sep, rest = path.read_text(encoding="utf-8").partition("\n")
     if first.startswith("#:schema ") and first != f"#:schema {SCHEMA}":
-        path.write_text(f"#:schema {SCHEMA}{sep}{rest}")
+        files.write_text(path, f"#:schema {SCHEMA}{sep}{rest}")
         ui.ok(f"Updated the schema line in {ui.short(path)}", "so your editor checks it against this version")
 
 
@@ -613,7 +613,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
             f"{ui.short(path)}, with a comment on every setting; config.json is kept as a backup."
         )
         try:
-            raw = json.loads(LEGACY_CONFIG.read_text())
+            raw = json.loads(LEGACY_CONFIG.read_text(encoding="utf-8"))
         except ValueError as e:
             sys.exit(f"{LEGACY_CONFIG} has a mistake in its JSON: {e}. Fix it, then run {files.program()} init again.")
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # its notes are comments in config.toml now
@@ -723,7 +723,9 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
         ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     ui.ok(f"Converted {converted} role folders", f"links updated in {relinked} other notes")
     tracker, env = files.command("tracker")
-    r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
+    r = subprocess.run(
+        tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
     if r.returncode == 0:
         ui.ok("Tracker views", "rewritten for the new properties")
     else:
@@ -858,7 +860,9 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
 def write_tracker_views() -> None:
     """Write the tracker's Obsidian Bases views with ./rolecrawl tracker, and say how it went."""
     tracker, env = files.command("tracker")
-    r = subprocess.run(tracker, env=env, check=False, capture_output=True, text=True)
+    r = subprocess.run(
+        tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
     if r.returncode == 0:
         ui.ok("Tracker views")
     else:
@@ -873,7 +877,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     """
     base = cfg["tracker_dir"] / tracker.BASE
     try:
-        if not base.is_file() or base.read_text() == tracker.base_for(cfg):
+        if not base.is_file() or base.read_text(encoding="utf-8") == tracker.base_for(cfg):
             return
     except (OSError, ValueError):
         return

@@ -87,7 +87,13 @@ class OnlyTheSandbox(unittest.TestCase):
     def refused(self, command: str, cwd: Path = ROOT) -> bool:
         event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
         done = subprocess.run(
-            [sys.executable, str(self.hook)], input=json.dumps(event), capture_output=True, text=True, check=True
+            [sys.executable, str(self.hook)],
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+            errors="replace",
         )
         return bool(done.stdout) and json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
@@ -138,13 +144,14 @@ class Sandbox(unittest.TestCase):
             (project / "scripts").mkdir()
             (project / "tests").mkdir()
             shutil.copy(ROOT / "scripts" / "sandboxed.sh", project / "scripts" / "sandboxed.sh")
-            (project / "tests" / "config.toml").write_text("")
-            (project / ".gitignore").write_text("state/\n")
+            (project / "tests" / "config.toml").write_text("", encoding="utf-8")
+            (project / ".gitignore").write_text("state/\n", encoding="utf-8")
             # A stand-in for ./rolecrawl that writes where it shouldn't: the project folder, ignored or not.
             launcher = project / "rolecrawl"
             launcher.write_text(
                 '#!/bin/sh\ncd "$(dirname "$0")"\nmkdir -p state\necho x >state/seen.json\necho x >stray.txt\n'
-                'echo x >"$XDG_DATA_HOME/kept.json"\n'
+                'echo x >"$XDG_DATA_HOME/kept.json"\n',
+                encoding="utf-8",
             )
             launcher.chmod(0o755)
             done = subprocess.run(
@@ -154,6 +161,8 @@ class Sandbox(unittest.TestCase):
                 text=True,
                 check=False,
                 timeout=60,
+                encoding="utf-8",
+                errors="replace",
             )
             self.assertEqual(done.returncode, 0, done.stderr)
             home_part, project_part = done.stdout.split("Changed in the project folder:")
@@ -184,7 +193,13 @@ class Hooks(unittest.TestCase):
 
     def ask(self, event: dict[str, object]) -> str:
         done = subprocess.run(
-            [sys.executable, str(self.hook)], input=json.dumps(event), capture_output=True, text=True, check=True
+            [sys.executable, str(self.hook)],
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+            errors="replace",
         )
         return done.stdout
 
@@ -236,7 +251,7 @@ exec "$@"
 }
 PRE_COMMIT = """import os, pathlib, sys
 parent = pathlib.Path(f"/proc/{os.getppid()}/cmdline").read_bytes().replace(b"\\0", b" ").decode()
-with open(os.environ["LOG"], "a") as log:
+with open(os.environ["LOG"], "a", encoding="utf-8") as log:
     log.write(f"pre-commit, started by: {parent}\\n")
 print("ruff check.....Failed")
 sys.exit(1)
@@ -253,15 +268,15 @@ class StopHook(unittest.TestCase):
                 folder.mkdir()
             clean = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "ROLECRAWL_HEADLESS"))}
             subprocess.run(["git", "init", "-q"], cwd=project, check=True, env=clean)
-            (project / "changed.txt").write_text("uncommitted\n")
+            (project / "changed.txt").write_text("uncommitted\n", encoding="utf-8")
             names = [
                 "systemctl",
                 *(["systemd-run"] if systemd_run is not None else []),
                 *(["timeout"] if timeout else []),
             ]
             for name in names:
-                (stubs / name).write_text(STUBS[name])
-            (stubs / "pre-commit").write_text(f"#!{sys.executable}\n{PRE_COMMIT}")
+                (stubs / name).write_text(STUBS[name], encoding="utf-8")
+            (stubs / "pre-commit").write_text(f"#!{sys.executable}\n{PRE_COMMIT}", encoding="utf-8")
             for stub in stubs.iterdir():
                 stub.chmod(0o755)
             # Only the tools the hook needs, so a real timeout or systemd-run on this machine can't stand in.
@@ -285,9 +300,11 @@ class StopHook(unittest.TestCase):
                 text=True,
                 check=False,
                 timeout=60,
+                encoding="utf-8",
+                errors="replace",
             )
             self.assertIn('"decision": "block"', done.stdout, done.stderr)
-            return log.read_text()
+            return log.read_text(encoding="utf-8")
 
     def test_with_a_usable_user_manager_it_caps_the_checks_and_limits_their_time(self) -> None:
         log = self.run_hook(systemd_run=True, timeout=True)
@@ -314,6 +331,13 @@ class TestsLeaveTheRepositoryAlone(unittest.TestCase):
         code = "import os, tests; print(sorted(k for k in os.environ if k.startswith('GIT_')))"
         env = {**os.environ, "GIT_DIR": "/nowhere/.git", "GIT_INDEX_FILE": "/nowhere/index"}
         done = subprocess.run(
-            [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True
+            [sys.executable, "-c", code],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(done.stdout.strip(), "[]")

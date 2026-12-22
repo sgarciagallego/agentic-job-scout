@@ -191,7 +191,7 @@ def restore(cfg: Config, name: str) -> Path:
     if target.exists():
         raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
     index = folder / f"{INDEX}.md"
-    was = frontmatter(index.read_text(), "status")
+    was = frontmatter(index.read_text(encoding="utf-8"), "status")
     # The status first: back on the board as Not applying, it would be archived again within seconds.
     if not set_status(index, names.SHORTLISTED, only_from=was):
         raise SystemExit(f"{folder.name} changed while it was being restored. Run the command again.")
@@ -246,7 +246,7 @@ def flat_notes(cfg: Config) -> list[Path]:
     """
     if not cfg["roles_dir"].is_dir():
         return []
-    return [p for p in sorted(cfg["roles_dir"].glob("*.md")) if is_role_note(p.read_text())]
+    return [p for p in sorted(cfg["roles_dir"].glob("*.md")) if is_role_note(p.read_text(encoding="utf-8"))]
 
 
 def is_role_note(text: str) -> bool:
@@ -282,7 +282,7 @@ def stubs(cfg: Config) -> list[Path]:
     out = []
     for p in sorted(cfg["roles_dir"].glob("*.md")):
         try:
-            if p.is_file() and is_stub(p.read_text()):
+            if p.is_file() and is_stub(p.read_text(encoding="utf-8")):
                 out.append(p)
         except (OSError, ValueError):  # gone since the folder was listed, or not text: no stub of yours
             continue
@@ -439,9 +439,9 @@ def refresh_documents(cfg: Config) -> int:
     changed = 0
     for index in index_notes(cfg):
         p = index.parent / f"{APPLICATION}.md"
-        old = p.read_text() if p.exists() else ""
+        old = p.read_text(encoding="utf-8") if p.exists() else ""
         text = application_note(cfg, name_of(index), existing=old)
         if old != text:
-            p.write_text(text)
+            files.write_text(p, text)
             changed += 1
     return changed

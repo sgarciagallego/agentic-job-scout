@@ -100,7 +100,7 @@ def registry() -> list[dict[str, str]]:
             )
         rows = []
         for f in (tmp / "employers/boards").rglob("*.ndjson"):
-            for line in f.read_text().splitlines():
+            for line in f.read_text(encoding="utf-8").splitlines():
                 try:
                     r = json.loads(line)
                 except ValueError:

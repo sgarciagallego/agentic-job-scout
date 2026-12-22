@@ -206,6 +206,8 @@ class HelpOnly(unittest.TestCase):
                     env=env,
                     timeout=30,
                     check=False,
+                    encoding="utf-8",
+                    errors="replace",
                 )
                 self.assertEqual(r.returncode, 0, r.stderr[-300:])
                 self.assertIn(f"usage: ./rolecrawl {name}", r.stdout)
@@ -237,7 +239,7 @@ class Bugs(unittest.TestCase):
                 cli.main(["tracker"])
             reports = list(Path(tmp).glob("crash-*.log"))
             self.assertEqual(len(reports), 1)
-            self.assertIn("KeyError: 'types'", reports[0].read_text())
+            self.assertIn("KeyError: 'types'", reports[0].read_text(encoding="utf-8"))
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("That's a bug, not something you did", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())

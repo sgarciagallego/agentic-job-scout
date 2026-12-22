@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import names, roles
+from . import files, names, roles
 from .common import Config, Job, load_state, save_state
 
 # Every status before you apply: these are the roles worth knowing have closed.
@@ -82,7 +82,7 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
     for p in roles.index_notes(cfg):
-        if entry := board_of(frontmatter(p.read_text(), names.ADVERT.key)):
+        if entry := board_of(frontmatter(p.read_text(encoding="utf-8"), names.ADVERT.key)):
             out.append(entry)
     return out
 
@@ -94,7 +94,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
     misses = load_state("missing.json", {})
     closed, checked = [], 0
     for p in roles.index_notes(cfg):
-        text = p.read_text()
+        text = p.read_text(encoding="utf-8")
         if frontmatter(text, "status") not in CHECKED:
             continue
         url = frontmatter(text, names.ADVERT.key)
@@ -111,7 +111,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
             misses[url] = misses.get(url, 0) + 1
             state = "Closed" if misses[url] >= 2 else "Open"
         if frontmatter(text, "listing") != state:
-            p.write_text(set_field(text, "listing", state))
+            files.write_text(p, set_field(text, "listing", state))
             if state == "Closed":
                 closed.append(roles.name_of(p))
     save_state("missing.json", misses)

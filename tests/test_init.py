@@ -167,7 +167,7 @@ class Setup(unittest.TestCase):
         example = files.read_toml(EXAMPLE)
         unfilled = {p.split(":")[0] for p in settings.problems(example)}
         self.assertEqual(unfilled, {"applicant_name", "candidate", "field", "job_titles", "search_terms", "strengths"})
-        text = EXAMPLE.read_text()
+        text = EXAMPLE.read_text(encoding="utf-8")
         for personal in ("react", "frontend", "storyblok", "sergio", "next.js"):
             self.assertNotIn(personal, json.dumps(example).lower())
         for k in settings.SETTINGS:  # every setting is in the template, set or commented out at its default
@@ -188,7 +188,7 @@ class Setup(unittest.TestCase):
         self.assertEqual(out, "StandardOutput=append:%h/state/logs/pipeline.log")
         cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "python3")
         self.assertIn(f">> {common.LOGS / 'pipeline.log'} 2>&1", cron[0])
-        shipped = (schedule.UNITS / "rolecrawl.service").read_text()
+        shipped = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
         self.assertIn(schedule.DEFAULT_LOGS, shipped)
         self.assertNotIn("runs/", shipped)
 
@@ -217,9 +217,9 @@ class Setup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(schedule, "USER_UNITS", Path(tmp)):
             units = Path(tmp)
             generated = schedule.render_unit(schedule.OLD_FAILED, common.ROOT, sys.executable, schedule.OLD_LOGS)
-            (units / "agentic-job-scout-failed.service").write_text(generated)
-            (units / "agentic-job-scout.service").write_text("[Service]\nExecStart=/my/own/thing\n")
-            (units / "agentic-job-scout.timer").write_text("[Timer]\n")
+            (units / "agentic-job-scout-failed.service").write_text(generated, encoding="utf-8")
+            (units / "agentic-job-scout.service").write_text("[Service]\nExecStart=/my/own/thing\n", encoding="utf-8")
+            (units / "agentic-job-scout.timer").write_text("[Timer]\n", encoding="utf-8")
             with mock.patch.object(schedule, "systemctl") as systemctl, contextlib.redirect_stdout(io.StringIO()):
                 schedule.retire()
             left = sorted(p.name for p in units.iterdir())
@@ -301,7 +301,7 @@ class Setup(unittest.TestCase):
     def test_shipped_unit_runs_the_package_from_this_copy(self) -> None:
         from rolecrawl import schedule
 
-        shipped = (schedule.UNITS / "rolecrawl.service").read_text()
+        shipped = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
         installed = Path("/opt/venv/lib/python3.12/site-packages")
         unit = schedule.render_unit(shipped, common.ROOT, "/opt/venv/bin/python", code=installed)
         self.assertIn("ExecStart=/opt/venv/bin/python -m rolecrawl run", unit)
@@ -312,7 +312,16 @@ class Setup(unittest.TestCase):
         import subprocess
 
         cmd, env = files.command("--help")
-        out = subprocess.run(cmd, env=env, cwd=tempfile.gettempdir(), capture_output=True, text=True, check=True)
+        out = subprocess.run(
+            cmd,
+            env=env,
+            cwd=tempfile.gettempdir(),
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         self.assertIn("usage: ./rolecrawl", out.stdout)
 
     def test_rerunning_setup_keeps_a_master_cv_that_is_missing_for_now(self) -> None:
@@ -378,7 +387,7 @@ class Setup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "Acme, Frontend Engineer.md").write_text(
-                '---\ncompany: "Acme"\nrole: "Frontend Engineer"\n---\n'
+                '---\ncompany: "Acme"\nrole: "Frontend Engineer"\n---\n', encoding="utf-8"
             )
             with (
                 mock.patch.object(run, "config", return_value=CFG | {"roles_dir": Path(tmp)}),
@@ -394,9 +403,11 @@ class Setup(unittest.TestCase):
         from rolecrawl import roles
 
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "Roles.md").write_text("A folder note, not a role.\n")
-            (Path(tmp) / "README.md").write_text("---\ntags:\n  - readme\n---\n")
-            (Path(tmp) / "Acme, Engineer.md").write_text('---\ncompany: "Acme"\nrole: "Engineer"\n---\n')
+            (Path(tmp) / "Roles.md").write_text("A folder note, not a role.\n", encoding="utf-8")
+            (Path(tmp) / "README.md").write_text("---\ntags:\n  - readme\n---\n", encoding="utf-8")
+            (Path(tmp) / "Acme, Engineer.md").write_text(
+                '---\ncompany: "Acme"\nrole: "Engineer"\n---\n', encoding="utf-8"
+            )
             found = [p.name for p in roles.flat_notes(CFG | {"roles_dir": Path(tmp)})]
         self.assertEqual(found, ["Acme, Engineer.md"])
 
@@ -409,9 +420,9 @@ class Setup(unittest.TestCase):
             roles_dir.mkdir(parents=True)
             for co in ("Acme", "Bolt"):
                 (roles_dir / f"{co}, Engineer.md").write_text(
-                    f'---\ncompany: "{co}"\nrole: "Engineer"\nremote: "UK"\n---\n'
+                    f'---\ncompany: "{co}"\nrole: "Engineer"\nremote: "UK"\n---\n', encoding="utf-8"
                 )
-            (vault / "Daily.md").write_text("[[Acme, Engineer]]")
+            (vault / "Daily.md").write_text("[[Acme, Engineer]]", encoding="utf-8")
             cfg = CFG | {"vault": str(vault), "roles_dir": roles_dir, "roles_folder": "J/Roles", "apps_dir": None}
 
             real, calls = migrate.research_note, []
@@ -434,7 +445,9 @@ class Setup(unittest.TestCase):
                 self.assertRaises(OSError),
             ):
                 migrate.main()
-            self.assertEqual((vault / "Daily.md").read_text(), "[[J/Roles/Acme, Engineer - UK/Index|Acme, Engineer]]")
+            self.assertEqual(
+                (vault / "Daily.md").read_text(encoding="utf-8"), "[[J/Roles/Acme, Engineer - UK/Index|Acme, Engineer]]"
+            )
             self.assertIn("tracked:Acme, Engineer - UK", saved.call_args.args[0])
 
     def test_config_backups_on_the_same_day_are_all_kept(self) -> None:
@@ -442,13 +455,13 @@ class Setup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch("builtins.print"):
             path = Path(tmp) / "config.toml"
-            path.write_text("v = 1\n")
+            path.write_text("v = 1\n", encoding="utf-8")
             init.backup(path)
-            path.write_text("v = 2\n")
+            path.write_text("v = 2\n", encoding="utf-8")
             with mock.patch.object(init, "datetime") as clock:
                 clock.now.return_value = __import__("datetime").datetime(2099, 1, 1, 9, 0, 1)
                 init.backup(path)
-            backups = sorted(p.read_text() for p in Path(tmp).glob("config.toml.*.bak"))
+            backups = sorted(p.read_text(encoding="utf-8") for p in Path(tmp).glob("config.toml.*.bak"))
         self.assertEqual(backups, ["v = 1\n", "v = 2\n"])
 
     def test_removed_characters_leave_no_double_spaces(self) -> None:
@@ -469,16 +482,18 @@ class Setup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             for stem, role in (("Acme, Engineer", "Engineer"), ("Acme, Engineer UK", "Engineer")):
-                (Path(tmp) / f"{stem}.md").write_text(f'---\ncompany: "Acme"\nrole: "{role}"\nremote: "UK"\n---\n')
+                (Path(tmp) / f"{stem}.md").write_text(
+                    f'---\ncompany: "Acme"\nrole: "{role}"\nremote: "UK"\n---\n', encoding="utf-8"
+                )
             moves = module.plan(CFG | {"roles_dir": Path(tmp), "apps_dir": None})
         self.assertEqual([m["name"] for m in moves], ["Acme, Engineer - UK", "Acme, Engineer - UK"])
         self.assertEqual([bool(m["skip"]) for m in moves], [False, True])
         with tempfile.TemporaryDirectory() as tmp:
             note = Path(tmp) / "Daily.md"
-            note.write_text("[[Acme, Engineer]] [[Acme, Engineer#Gaps|gaps]] ![[Acme, Engineer#Pay]]")
+            note.write_text("[[Acme, Engineer]] [[Acme, Engineer#Gaps|gaps]] ![[Acme, Engineer#Pay]]", encoding="utf-8")
             module.relink(Path(tmp), CFG | {"roles_folder": "J/Roles"}, {"Acme, Engineer": "Acme - UK"}, apply=True)
             self.assertEqual(
-                note.read_text(),
+                note.read_text(encoding="utf-8"),
                 "[[J/Roles/Acme - UK/Index|Acme, Engineer]] [[J/Roles/Acme - UK/Index#Gaps|gaps]] "
                 "![[J/Roles/Acme - UK/Index#Pay|Acme, Engineer]]",
             )
@@ -518,7 +533,7 @@ class PlugAndPlay(unittest.TestCase):
                 mock.patch("builtins.print"),
             ):
                 schedule.install(CFG, "/usr/bin/python3")
-                unit = (Path(tmp) / "rolecrawl-watch.service").read_text()
+                unit = (Path(tmp) / "rolecrawl-watch.service").read_text(encoding="utf-8")
                 schedule.off()
         self.assertIn("-m rolecrawl watch", unit)
         self.assertIn("Restart=on-failure", unit)
@@ -530,7 +545,7 @@ class PlugAndPlay(unittest.TestCase):
         from rolecrawl import draft, files
 
         template = files.find("templates/master-cv.html")
-        text = template.read_text()
+        text = template.read_text(encoding="utf-8")
         self.assertLess(text.index('class="contact"'), text.index("<h2"))  # the header ends at the first section
         self.assertIn(".letter", text)  # letters borrow these styles
         with self.assertRaises(draft.DraftError) as stop:
@@ -550,14 +565,14 @@ class PlugAndPlay(unittest.TestCase):
         from rolecrawl import files
 
         root = files.ROOT
-        compose = (root / "deploy" / "compose.yaml").read_text()
-        dockerfile = (root / "Dockerfile").read_text()
+        compose = (root / "deploy" / "compose.yaml").read_text(encoding="utf-8")
+        dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
         for mount in ("/config", "/profile", "/data", "/vault", "/documents"):
             self.assertIn(f":{mount}", compose)
         for arg in ("CLAUDE_CODE", "UID", "GID"):
             self.assertIn(f"ARG {arg}", dockerfile)
             self.assertIn(f"{arg}:", compose)
-        env = (root / "deploy" / ".env.example").read_text()
+        env = (root / "deploy" / ".env.example").read_text(encoding="utf-8")
         for name in ("VAULT_DIR", "TZ", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "PUID", "PGID"):
             self.assertIn(name, env)
 
@@ -691,7 +706,10 @@ class SetupSteps(unittest.TestCase):
             ],
         )
         self.assertEqual(s.made(), MADE)
-        self.assertEqual((s.home / "Notes/Evidence.md").read_text(), files.find("templates/Evidence.md").read_text())
+        self.assertEqual(
+            (s.home / "Notes/Evidence.md").read_text(encoding="utf-8"),
+            files.find("templates/Evidence.md").read_text(encoding="utf-8"),
+        )
         fakes = s.fakes  # type: ignore[attr-defined]
         fakes["load"].assert_called_once_with({"raw": True})
         fakes["check_tools"].assert_called_once_with("claude-code")
@@ -817,7 +835,7 @@ class SetupSteps(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
         for name in ("afile", "bfile"):
-            (tmp / name).write_text("a file where a folder should be")
+            (tmp / name).write_text("a file where a folder should be", encoding="utf-8")
         s = SetupHarness(tmp)
         s.cfg |= {"apps_dir": tmp / "afile" / "Applications", "master_cv_path": tmp / "bfile" / "Master CV.html"}
         s.problems, s.flat = ["Claude Code"], [Path("a.md"), Path("b.md")]
@@ -871,11 +889,11 @@ class SetupSteps(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
         (tmp / "Notes").mkdir()
-        (tmp / "Notes" / "Evidence.md").write_text("mine")
+        (tmp / "Notes" / "Evidence.md").write_text("mine", encoding="utf-8")
         s = SetupHarness(tmp)
         s.existed, s.cfg = True, s.cfg | {"master_cv_path": None}
         s.run("--defaults")
-        self.assertEqual((tmp / "Notes" / "Evidence.md").read_text(), "mine")
+        self.assertEqual((tmp / "Notes" / "Evidence.md").read_text(encoding="utf-8"), "mine")
         self.assertNotIn("call subprocess.run rolecrawl tracker", s.trace.events)
         self.assertEqual([e for e in s.trace.events if "Created" in e], [])
         self.assertFalse([e for e in s.trace.events if "Master CV" in e])
@@ -959,7 +977,7 @@ class OldVault:
 
     def note(self, co: str, body: str = "") -> Path:
         path = self.roles / f"{co}, Engineer.md"
-        path.write_text(NOTE.format(co=co, low=co.lower()) + body.format(co=co))
+        path.write_text(NOTE.format(co=co, low=co.lower()) + body.format(co=co), encoding="utf-8")
         return path
 
     def run(self, *options: str) -> None:
@@ -984,7 +1002,11 @@ class OldVault:
 
     def files(self) -> dict[str, str]:
         """Every file in the vault, by its path from the vault, with its text."""
-        return {str(p.relative_to(self.root)): p.read_text() for p in sorted(self.root.rglob("*")) if p.is_file()}
+        return {
+            str(p.relative_to(self.root)): p.read_text(encoding="utf-8")
+            for p in sorted(self.root.rglob("*"))
+            if p.is_file()
+        }
 
 
 class MovingRoleNotes(unittest.TestCase):
@@ -1011,7 +1033,7 @@ class MovingRoleNotes(unittest.TestCase):
         (v.apps / "Acme, Engineer").mkdir()
         v.note("Bolt")
         (v.roles / "Bolt, Engineer - UK").mkdir()  # already there: skipped
-        (v.root / "Daily.md").write_text("[[Acme, Engineer]] and [[Bolt, Engineer]]")
+        (v.root / "Daily.md").write_text("[[Acme, Engineer]] and [[Bolt, Engineer]]", encoding="utf-8")
         before = v.files()
         v.run()
         self.assertEqual(
@@ -1035,13 +1057,13 @@ class MovingRoleNotes(unittest.TestCase):
         v.note("Acme", BODY)
         docs = v.apps / "Acme, Engineer"
         docs.mkdir()
-        (docs / "Job advert.md").write_text("# Old title\n\nWe build rockets.\n")
-        (docs / "Company research.md").write_text("# Acme research\n\n## Funding\n\nLots.\n")
-        (docs / "CV.pdf").write_text("pdf")
+        (docs / "Job advert.md").write_text("# Old title\n\nWe build rockets.\n", encoding="utf-8")
+        (docs / "Company research.md").write_text("# Acme research\n\n## Funding\n\nLots.\n", encoding="utf-8")
+        (docs / "CV.pdf").write_text("pdf", encoding="utf-8")
         v.note("Bolt", BODY)
         v.saved["https://example.com/bolt"] = listing(co="Bolt", title="Engineer", url="https://example.com/bolt")
         v.note("Core")
-        (v.root / "Daily.md").write_text("[[Acme, Engineer]] [[Core, Engineer#Pay|pay]]")
+        (v.root / "Daily.md").write_text("[[Acme, Engineer]] [[Core, Engineer#Pay|pay]]", encoding="utf-8")
         v.fingerprints.update({"tracked:Acme, Engineer": {"fp": "a"}, "other": {"fp": "b"}})
         v.run("--apply")
         self.assertIsNone(v.stop)
@@ -1319,7 +1341,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
     def test_views_that_match_this_version_are_left_alone_without_a_question(self) -> None:
         from rolecrawl import init
 
-        self.base.write_text(self.tracker.base_for(self.cfg))
+        self.base.write_text(self.tracker.base_for(self.cfg), encoding="utf-8")
         yes = self.offer(True)
         yes.assert_not_called()
         init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
@@ -1327,24 +1349,26 @@ class OutOfDateTrackerViews(unittest.TestCase):
     def test_out_of_date_views_are_rewritten_on_yes_after_a_copy_is_kept(self) -> None:
         from rolecrawl import init
 
-        self.base.write_text("filters:\n  and: []\n# my own edit\n")
+        self.base.write_text("filters:\n  and: []\n# my own edit\n", encoding="utf-8")
         (self.root / ".obsidian").mkdir()
-        (self.root / ".obsidian" / "types.json").write_text('{"types": {}}')
+        (self.root / ".obsidian" / "types.json").write_text('{"types": {}}', encoding="utf-8")
         yes = self.offer(True)
         yes.assert_called_once_with("Rewrite the tracker views?", False, default=True)
         init.write_tracker_views.assert_called_once_with()  # type: ignore[attr-defined]
         kept = list(self.backups.glob(f"tracker-*/{self.tracker.BASE}"))
-        self.assertEqual([p.read_text() for p in kept], ["filters:\n  and: []\n# my own edit\n"])
-        self.assertEqual([p.read_text() for p in self.backups.glob("tracker-*/types.json")], ['{"types": {}}'])
+        self.assertEqual([p.read_text(encoding="utf-8") for p in kept], ["filters:\n  and: []\n# my own edit\n"])
+        self.assertEqual(
+            [p.read_text(encoding="utf-8") for p in self.backups.glob("tracker-*/types.json")], ['{"types": {}}']
+        )
 
     def test_out_of_date_views_are_kept_as_they_are_on_no_or_with_defaults(self) -> None:
         from rolecrawl import init
 
-        self.base.write_text("my own views\n")
+        self.base.write_text("my own views\n", encoding="utf-8")
         self.offer(False)
         self.offer(True, defaults=True)
         init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
-        self.assertEqual(self.base.read_text(), "my own views\n")
+        self.assertEqual(self.base.read_text(encoding="utf-8"), "my own views\n")
         self.assertFalse(self.backups.exists())
 
     def test_no_base_file_means_no_offer(self) -> None:

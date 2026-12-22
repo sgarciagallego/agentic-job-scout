@@ -51,7 +51,7 @@ def rate(part: int, whole: int) -> str:
 def report(cfg: Config) -> str:
     notes = []
     for p in roles.index_notes(cfg, archived=True):  # the roles you passed on are half of what this measures
-        t = p.read_text()
+        t = p.read_text(encoding="utf-8")
         notes.append(
             {k: frontmatter(t, k) for k in ("status", "skills", "confidence", "source", "why_not")}
             | {"name": roles.name_of(p)}
@@ -122,7 +122,7 @@ def report(cfg: Config) -> str:
     lines += [""]
 
     # 4. blockers, and 5. your own picks, from the verdicts
-    verdicts = [j for f in sorted(REVIEWS.glob("*_reviewed.json")) for j in json.loads(f.read_text())]
+    verdicts = [j for f in sorted(REVIEWS.glob("*_reviewed.json")) for j in json.loads(f.read_text(encoding="utf-8"))]
     lines += blockers([j for j in verdicts if not j.get("by_hand")])
     lines += added_by_hand(notes, [j for j in verdicts if j.get("by_hand")])
     return "\n".join(lines) + "\n"
@@ -192,8 +192,8 @@ def write(cfg: Config) -> str:
             f"or run {files.program()} tracker to make it."
         )
     text = report(cfg)
-    text += own_sections(path.read_text(), text) if path.exists() else ""
-    path.write_text(text)
+    text += own_sections(path.read_text(encoding="utf-8"), text) if path.exists() else ""
+    files.write_text(path, text)
     return text
 
 

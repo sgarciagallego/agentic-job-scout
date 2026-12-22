@@ -49,8 +49,8 @@ class NoteWithResearch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
             assert path is not None
-            text = path.read_text()
-            company = (path.parent / "Company.md").read_text()
+            text = path.read_text(encoding="utf-8")
+            company = (path.parent / "Company.md").read_text(encoding="utf-8")
         self.assertIn("## Mission\n\nGood widgets.", company)
         self.assertIn("## Red flags\n\nNot found", company)
         self.assertIn("## Sources\n\n- https://example.org", company)
@@ -92,9 +92,9 @@ class NoteProperties(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
             assert path is not None
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             siblings = sorted(p.name for p in path.parent.iterdir())
-            ad = (path.parent / "Ad.md").read_text()
+            ad = (path.parent / "Ad.md").read_text(encoding="utf-8")
         self.assertEqual(path.parent.name, "Rare Candy, Frontend Engineer - Worldwide")
         self.assertEqual(siblings, ["Ad.md", "Application.md", "Company.md", "Index.md"])
         self.assertTrue(ad.rstrip().endswith("We use React and TypeScript. Fully remote within the UK."))
@@ -152,7 +152,7 @@ class NothingActiveInTheNotes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
             assert path is not None
-            index, ad = path.read_text(), (path.parent / "Ad.md").read_text()
+            index, ad = path.read_text(encoding="utf-8"), (path.parent / "Ad.md").read_text(encoding="utf-8")
         for note in (index, ad):  # the body, as Obsidian renders it; the properties are shown as text
             self.assertNotRegex(note.split("\n---\n", 1)[1], r"(?<!\\)!\[|(?<!\\)<img")
         self.assertIn("Widgets \\<img src=https://t.example/summary.png>", index)
@@ -163,7 +163,9 @@ class NothingActiveInTheNotes(unittest.TestCase):
         job["verdict"] |= {"reason": "Fits <img src=https://t.example/r.png>\n## Sources"}
         stats = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}}
         with tempfile.TemporaryDirectory() as tmp:
-            note = publish.write_run_note(CFG | {"runs_dir": Path(tmp)}, stats, [], [job], [job]).read_text()
+            note = publish.write_run_note(CFG | {"runs_dir": Path(tmp)}, stats, [], [job], [job]).read_text(
+                encoding="utf-8"
+            )
         self.assertNotRegex(note, r"(?m)(?<!\\)!\[|(?<!\\)<img|^## Sources")
         self.assertIn("Fits \\<img src=https://t.example/r.png> ## Sources", note)
 
@@ -179,7 +181,7 @@ class NothingActiveInTheNotes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
             assert path is not None
-            index = path.read_text()
+            index = path.read_text(encoding="utf-8")
         self.assertEqual(draft.my_notes(index), "")
         self.assertEqual(draft.my_notes(index + "\n- Mention the hiking.\n"), "- Mention the hiking.")
 
@@ -257,7 +259,7 @@ class StatusNoteWriters(unittest.TestCase):
             publish, "status_lines", lambda: publish.write_watcher_status(self.cfg, "2026-12-21 10:00", ["Acme"])
         ):
             path = publish.write_status(self.cfg, "2026-12-21 10:01", added=2)
-        text = path.read_text()  # once the second writer has finished too
+        text = path.read_text(encoding="utf-8")  # once the second writer has finished too
         self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
         self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:00", text)
         self.assertIn("**Drafting now:** Acme.", text)
@@ -267,7 +269,7 @@ class StatusNoteWriters(unittest.TestCase):
             publish, "status_lines", lambda: publish.write_status(self.cfg, "2026-12-21 10:01", added=2)
         ):
             path = publish.write_watcher_status(self.cfg, "2026-12-21 10:02", [])
-        text = path.read_text()  # once the second writer has finished too
+        text = path.read_text(encoding="utf-8")  # once the second writer has finished too
         self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
         self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:02", text)
 

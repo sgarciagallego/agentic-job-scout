@@ -314,7 +314,7 @@ def board_hint(cfg: Config) -> None:
     """On stderr, while your board has no To add column: how to add one, so adverts can be added from the board too."""
     base = cfg["tracker_dir"] / tracker.BASE
     try:
-        text = base.read_text() if base.is_file() else None
+        text = base.read_text(encoding="utf-8") if base.is_file() else None
     except (OSError, ValueError):
         return
     if text is not None and not re.search(rf'^\s*- "{names.TO_ADD}"$', text, re.M):

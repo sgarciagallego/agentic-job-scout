@@ -93,18 +93,20 @@ class StatusNote(unittest.TestCase):
 
     def test_a_run_that_stops_says_why_and_keeps_the_last_run_that_finished(self) -> None:
         publish.write_status(self.cfg, "2026-12-20 10:07", added=3)
-        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="Claude is signed out.").read_text()
+        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="Claude is signed out.").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("- **Last run:** 2026-12-20 10:07, 3 roles added", text)
         self.assertIn("- **Last attempt:** 2026-12-21 10:01, stopped: Claude is signed out.", text)
 
     def test_the_next_run_that_finishes_clears_the_failed_attempt(self) -> None:
         publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.")
-        text = publish.write_status(self.cfg, "2026-12-22 10:05", added=1).read_text()
+        text = publish.write_status(self.cfg, "2026-12-22 10:05", added=1).read_text(encoding="utf-8")
         self.assertIn("- **Last run:** 2026-12-22 10:05, 1 role added", text)
         self.assertNotIn("- **Last attempt:**", text)
 
     def test_a_first_run_that_stops_says_none_has_finished(self) -> None:
-        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.").read_text()
+        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.").read_text(encoding="utf-8")
         self.assertIn("- **Last run:** none has finished yet", text)
 
 
@@ -124,7 +126,7 @@ class StoppedRuns(unittest.TestCase):
             self.assertRaises(SystemExit),
         ):
             run.main()
-            status = (Path(tmp) / "Status.md").read_text()
+            status = (Path(tmp) / "Status.md").read_text(encoding="utf-8")
             self.assertIn("stopped: no network after 10 minutes", status)
         send.assert_called_once()
         self.assertEqual(send.call_args.args[1], "rolecrawl: the run stopped")
@@ -184,9 +186,12 @@ class StoppedRuns(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             evidence = Path(tmp) / "Evidence.md"
-            evidence.write_text(files.find("templates/Evidence.md").read_text())
+            evidence.write_text(files.find("templates/Evidence.md").read_text(encoding="utf-8"), encoding="utf-8")
             self.assertGreater(len(run.unfilled_evidence(CFG | {"evidence_file": str(evidence)})), 3)
-            evidence.write_text("# Evidence\n\nBuilt the checkout at Acme [see the case study](https://example.org).\n")
+            evidence.write_text(
+                "# Evidence\n\nBuilt the checkout at Acme [see the case study](https://example.org).\n",
+                encoding="utf-8",
+            )
             self.assertEqual(run.unfilled_evidence(CFG | {"evidence_file": str(evidence)}), [])
 
 
@@ -205,7 +210,14 @@ class HelpBeforeSetup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env = os.environ | {"ROLECRAWL_CONFIG": str(Path(tmp) / "none.toml"), "PYTHONPATH": str(files.ROOT / "src")}
             done = subprocess.run(
-                [sys.executable, "-c", load, *modules], env=env, cwd=tmp, capture_output=True, text=True, check=False
+                [sys.executable, "-c", load, *modules],
+                env=env,
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+                check=False,
+                encoding="utf-8",
+                errors="replace",
             )
         self.assertEqual((done.returncode, done.stderr), (0, ""))
 

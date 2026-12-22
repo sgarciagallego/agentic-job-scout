@@ -125,7 +125,7 @@ def guides(cfg: Config) -> str:
             raise DraftError(
                 f"writing_guides names {entry}, and there's no file there. Fix or remove it in config.toml."
             )
-        parts.append(f'<guide file="{path.name}">\n{path.read_text().strip()}\n</guide>')
+        parts.append(f'<guide file="{path.name}">\n{path.read_text(encoding="utf-8").strip()}\n</guide>')
     return "\n\n".join(parts)
 
 
@@ -144,7 +144,7 @@ def master_parts(cfg: Config) -> tuple[str, str]:
     path = cfg.get("master_cv_path")
     if not path or not Path(path).is_file():
         raise DraftError("A CV is tailored from your master CV: set master_cv in config.toml to its HTML file.")
-    text = Path(path).read_text()
+    text = Path(path).read_text(encoding="utf-8")
     m = re.search(r"(?i)<h2\b", text)
     if not m:
         raise DraftError(f"{path} has no <h2> section headings, so there's nowhere to split the header from the CV.")
@@ -158,7 +158,7 @@ def other_openings(cfg: Config, folder: Path) -> list[str]:
     out = []
     for other in sorted(roles.documents_folder(cfg, folder.name).parent.glob("*/* - Cover letter (*).html")):
         if other.parent.name != folder.name:
-            paragraphs = letter_paragraphs(other.read_text())
+            paragraphs = letter_paragraphs(other.read_text(encoding="utf-8"))
             if paragraphs:
                 out.append(paragraphs[0])
     return out
@@ -179,7 +179,7 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
 
     def note(name: str) -> str:
         path = folder / f"{name}.md"
-        return path.read_text() if path.is_file() else ""
+        return path.read_text(encoding="utf-8") if path.is_file() else ""
 
     company = roles.sections(note(roles.COMPANY))[1]
     application = roles.sections(note(roles.APPLICATION))[1]
@@ -188,7 +188,7 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
         part
         for part in (
             f"<about_them>\n{research.about_you(cfg)}\n</about_them>",
-            f"<evidence>\n{Path(cfg['evidence_file']).read_text()}\n</evidence>",
+            f"<evidence>\n{Path(cfg['evidence_file']).read_text(encoding='utf-8')}\n</evidence>",
             f"<master_cv>\n{head}{body}\n</master_cv>",
             guides(cfg),
         )
@@ -339,7 +339,9 @@ def unfilled(cfg: Config, pages: list[Path]) -> list[str]:
     bad = []
     for page in pages:
         label = "Cover letter" if "Cover letter" in page.name else "CV"
-        names = set(re.findall(r'<span class="todo">\[([^\]]+)\]</span>', page.read_text())) - set(known)
+        names = set(re.findall(r'<span class="todo">\[([^\]]+)\]</span>', page.read_text(encoding="utf-8"))) - set(
+            known
+        )
         bad += [
             f'{label}: [{n}] is still empty. Add {n} = "..." to the file secrets_file names in config.toml.'
             for n in sorted(names)
@@ -403,12 +405,12 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     check_docs.load_settings()  # a mistake in config.toml stops it here, before anything is drafted
 
     preflight(cfg)
-    index = (folder / f"{roles.INDEX}.md").read_text()
+    index = (folder / f"{roles.INDEX}.md").read_text(encoding="utf-8")
     application_path = folder / f"{roles.APPLICATION}.md"
-    wants = top_wants(application_path.read_text()) if application_path.is_file() else []
+    wants = top_wants(application_path.read_text(encoding="utf-8")) if application_path.is_file() else []
     if not wants:  # not researched in depth yet, or researched before the ranked list existed
         research.deep(folder.name)
-        wants = top_wants(application_path.read_text())
+        wants = top_wants(application_path.read_text(encoding="utf-8"))
     if not wants:
         raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at')
     company = frontmatter(index, "company") or folder.name
@@ -449,7 +451,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
                 effort=cfg.get("draft_effort"),
                 timeout=600,
             )
-            letter_path.write_text(letter_html(cfg, company, letter))
+            files.write_text(letter_path, letter_html(cfg, company, letter))
             out.reasons = [str(r) for r in letter.get("reasons_used") or []]
         if not cv_path.exists() or failed_cv:
             fix = (
@@ -467,12 +469,12 @@ def draft(cfg: Config, folder: Path) -> Outcome:
                 max_tokens=24000,
                 timeout=600,
             )
-            cv_path.write_text(cv_html(cfg, company, str(cv["body_html"])))
+            files.write_text(cv_path, cv_html(cfg, company, str(cv["body_html"])))
         for page in (cv_path, letter_path):
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(docs)
         out.bad += unfilled(cfg, [cv_path, letter_path])
-        paragraphs = letter_paragraphs(letter_path.read_text())
+        paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += repeats(paragraphs, openings)
         out.bad += coverage(cfg, wants, paragraphs)
         if not any(b.startswith(("Cover letter", "CV")) for b in out.bad):
@@ -484,7 +486,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
 def record(cfg: Config, folder: Path, out: Outcome) -> None:
     """Write a draft's result into the role's Application note: reasons to check, documents and a log line."""
     path = folder / f"{roles.APPLICATION}.md"
-    text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
+    text = roles.application_note(cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else "")
     top, body = roles.sections(text)
     if out.reasons:
         kept = body.get(roles.REASONS, "").split(USED)[0].strip()
@@ -539,7 +541,7 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
     except (Exception, SystemExit) as e:  # noqa: BLE001 - written where you'll see it, never lost in a log
         out.bad = [said(e)]
     path = folder / f"{roles.APPLICATION}.md"
-    text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
+    text = roles.application_note(cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else "")
     line = "your edit was printed to PDF again; " + (
         "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
         if out.ok
@@ -566,20 +568,20 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
     for name, value in (fields or {}).items():
         if isinstance(value, str) and any(c in value for c in '"\\\n'):
             raise ValueError(f"{name} would break the note's properties: it holds a quotation mark or a line break")
-    text = index.read_text()
+    text = index.read_text(encoding="utf-8")
     if frontmatter(text, "status") != only_from:
         return False
     out = set_field(text, "status", new)
     for name, value in (fields or {}).items():
         out = set_field(out, name, value)
-    index.write_text(out)
+    files.write_text(index, out)
     return True
 
 
 def log(cfg: Config, folder: Path, line: str) -> None:
     """Add one line to the Log of the role's Application note."""
     path = folder / f"{roles.APPLICATION}.md"
-    text = roles.application_note(cfg, folder.name, existing=path.read_text() if path.is_file() else "")
+    text = roles.application_note(cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else "")
     research.write_if_changed(path, roles.log_line(text, line))
 
 
@@ -632,7 +634,7 @@ def main() -> None:
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
     ui.say(f"Drafting {folder.name}. This takes a few minutes.")
-    if not set_status(index, names.DRAFTING, only_from=frontmatter(index.read_text(), "status")):
+    if not set_status(index, names.DRAFTING, only_from=frontmatter(index.read_text(encoding="utf-8"), "status")):
         sys.exit(f"{folder.name} changed while the draft was starting. Run the command again.")
     out = generate(cfg, folder)
     if out.paused:

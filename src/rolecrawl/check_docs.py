@@ -94,8 +94,17 @@ def pdf(path: str) -> tuple[int, str]:
     """Page count and text of a PDF, via poppler's pdfinfo and pdftotext."""
     try:
         # check=False: an unreadable PDF gives no page count, which is reported as the wrong one.
-        info = subprocess.run(["pdfinfo", path], capture_output=True, text=True, check=False).stdout
-        text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True, check=False).stdout
+        info = subprocess.run(
+            ["pdfinfo", path], capture_output=True, text=True, check=False, encoding="utf-8", errors="replace"
+        ).stdout
+        text = subprocess.run(
+            ["pdftotext", "-enc", "UTF-8", path, "-"],
+            capture_output=True,
+            text=True,
+            check=False,
+            encoding="utf-8",
+            errors="replace",
+        ).stdout
     except FileNotFoundError as e:
         sys.exit(
             f"Checking the PDFs needs {e.filename} from poppler, which is missing where rolecrawl runs. "
@@ -141,7 +150,7 @@ def prose_check(paras: list[str]) -> str:
     # A folder, not a file, so the letter's text is deleted however the check ends.
     with tempfile.TemporaryDirectory(prefix="rolecrawl-") as tmp:
         text = Path(tmp) / "letter.txt"
-        text.write_text(html.unescape("\n\n".join(paras)))
+        files.write_text(text, html.unescape("\n\n".join(paras)))
         try:
             r = subprocess.run(
                 [
@@ -156,6 +165,8 @@ def prose_check(paras: list[str]) -> str:
                 text=True,
                 env=llm.ENV,  # a scheduled run's or the watcher's bare PATH, plus the Node that nvm installed
                 check=False,  # the prose check's findings are read from its output, whatever its exit code
+                encoding="utf-8",
+                errors="replace",
             )
         except FileNotFoundError:
             sys.exit(
@@ -205,7 +216,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         warn += [f"{label}: {w}" for w in warns]
     html_letter = letter.with_suffix(".html")
     if html_letter.exists() and PROSE:
-        h = html_letter.read_text()
+        h = html_letter.read_text(encoding="utf-8")
         # From where the letter starts: its own block, an older letter's role line, or else the whole body.
         starts = [
             i for i in (h.find('<div class="letter">'), h.find('<p class="role-line">'), h.find("<body")) if i >= 0

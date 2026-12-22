@@ -20,7 +20,7 @@ class Packaging(unittest.TestCase):
             for c in project["classifiers"]
             if re.fullmatch(r"Programming Language :: Python :: 3\.\d+", c)
         }
-        ci = (files.ROOT / ".github/workflows/ci.yml").read_text()
+        ci = (files.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         matrix = re.search(r"python: \[(.*)\]", ci)
         assert matrix, "ci.yml has no python matrix"
         tested = set(re.findall(r'"(3\.\d+)"', matrix[1]))
@@ -30,7 +30,9 @@ class Packaging(unittest.TestCase):
     def test_package_data_covers_every_shipped_file(self) -> None:
         import fnmatch
 
-        patterns = tomllib.loads((common.ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]
+        patterns = tomllib.loads((common.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"][
+            "package-data"
+        ]
         shipped = [
             p.relative_to(files.SHIPPED).as_posix()
             for p in files.SHIPPED.rglob("*")
@@ -88,7 +90,7 @@ class HashedInstalls(unittest.TestCase):
     def test_every_pip_install_checks_hashes(self) -> None:
         for path in [*workflows(), files.ROOT / "Dockerfile"]:
             with self.subTest(path.name):
-                self.assertEqual(unchecked_installs(path.read_text()), [])
+                self.assertEqual(unchecked_installs(path.read_text(encoding="utf-8")), [])
 
     def test_the_check_catches_an_unchecked_install(self) -> None:
         for line in (
@@ -104,7 +106,7 @@ class HashedInstalls(unittest.TestCase):
 
     def test_a_build_never_fetches_its_own_tools(self) -> None:
         for path in workflows():
-            for block in run_blocks(path.read_text()):
+            for block in run_blocks(path.read_text(encoding="utf-8")):
                 if re.search(r"python3? -m build\b", block):
                     with self.subTest(path.name):
                         self.assertIn("--no-isolation", block)
@@ -112,7 +114,7 @@ class HashedInstalls(unittest.TestCase):
     def test_every_requirement_is_pinned_and_hashed(self) -> None:
         for path in sorted((files.ROOT / "requirements").glob("*.txt")):
             with self.subTest(path.name):
-                text = path.read_text()
+                text = path.read_text(encoding="utf-8")
                 entries = re.split(r"\n(?=[A-Za-z0-9])", text.split("\n", 4)[-1].strip())
                 self.assertTrue(entries)
                 for entry in entries:
@@ -125,7 +127,7 @@ class PinnedEverywhere(unittest.TestCase):
 
     def test_no_expression_is_written_into_a_run_script(self) -> None:
         for path in workflows():
-            for block in run_blocks(path.read_text()):
+            for block in run_blocks(path.read_text(encoding="utf-8")):
                 with self.subTest(path.name):
                     self.assertNotIn("${{", block)
 
@@ -134,18 +136,18 @@ class PinnedEverywhere(unittest.TestCase):
         self.assertIn("${{", run_blocks(sample)[0])
 
     def test_every_image_is_pinned_to_a_digest(self) -> None:
-        compose = (files.ROOT / "deploy" / "compose.yaml").read_text()
+        compose = (files.ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
         images = re.findall(r"^\s*image:\s*(\S+)", compose, re.MULTILINE)
         fixed = [i for i in images if not i.startswith("${")]  # the user's own image, named in .env
         self.assertTrue(fixed)
         for image in fixed:
             self.assertIn("@sha256:", image)
-        for line in (files.ROOT / "Dockerfile").read_text().splitlines():
+        for line in (files.ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines():
             if line.startswith("FROM "):
                 self.assertIn("@sha256:", line)
 
     def test_dependabot_watches_every_pin_after_a_week(self) -> None:
-        text = (files.ROOT / ".github" / "dependabot.yml").read_text()
+        text = (files.ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         entries = re.split(r"\n  - package-ecosystem: ", text)[1:]
         self.assertEqual(sorted(e.split()[0] for e in entries), ["docker", "docker-compose", "github-actions", "pip"])
         for entry in entries:
@@ -153,7 +155,7 @@ class PinnedEverywhere(unittest.TestCase):
                 self.assertRegex(entry, r"cooldown:\s*\n\s+default-days: 7\b")
 
     def test_each_architecture_pushed_is_scanned_first(self) -> None:
-        text = (WORKFLOWS / "publish-image.yml").read_text()
+        text = (WORKFLOWS / "publish-image.yml").read_text(encoding="utf-8")
         push = text.index("push: true")
         pushed = re.search(r"platforms: (\S+)", text[push - 400 : push + 400])
         assert pushed, "the push step names no platforms"

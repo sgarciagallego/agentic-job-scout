@@ -154,7 +154,7 @@ def to_pdf(source: Path, cfg: Config) -> Path:
         page = Path(work) / "page.html"
         # In a folder only you can read, for one print. It must be a file: a page passed on the
         # command line would be readable by every user on the machine, through the process list.
-        page.write_text(embed(safe_page(filled(source.read_text(), secrets(cfg))), assets))
+        files.write_text(page, embed(safe_page(filled(source.read_text(encoding="utf-8"), secrets(cfg))), assets))
         out = Path(work) / "page.pdf"
         cmd = [
             browser(),
@@ -180,7 +180,16 @@ def to_pdf(source: Path, cfg: Config) -> Path:
             env |= {"HOME": work, "XDG_CONFIG_HOME": f"{work}/config", "XDG_CACHE_HOME": f"{work}/cache"}
         try:
             # check=False: whether it worked is read from the PDF, which says more than the exit code.
-            r = subprocess.run([*cmd, page.as_uri()], capture_output=True, text=True, timeout=120, check=False, env=env)
+            r = subprocess.run(
+                [*cmd, page.as_uri()],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+                env=env,
+                encoding="utf-8",
+                errors="replace",
+            )
         except subprocess.TimeoutExpired:
             raise RenderError(
                 f"the browser took longer than two minutes to print {source.name} and was stopped"

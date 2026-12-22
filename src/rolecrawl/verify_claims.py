@@ -287,6 +287,26 @@ def tool_problems(s: str, supported: str, advert: str, employer: str, cv: bool) 
     return fails, warns
 
 
+# A web address, an email address, or a phone number with its country code. A bare web address is in lower case and
+# never ends in .js: "ASP.NET" and "Next.js" are tools. An email's domain has letters: svelte@4.2.1 is a version.
+CONTACT = re.compile(
+    r"https?://[^\s|·•<>]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}"
+    r"|(?<![\w@.-])(?:[\w-]+\.)+(?!js\b)[a-z]{2,}\b(?:/[^\s|·•<>]*)?"
+    r"|(?<![\w.])\+(?=(?:\D{0,3}\d){9})\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?\d(?:[\s.-]?\d){5,11}(?!\w|\s?%|,\d)"
+)
+# The words a contact line can hold in lower case.
+LABEL = re.compile(r"\b(?:e-?mail|phone|tel|mobile|web|website|portfolio|password|and|or|de|la)\b")
+
+
+def without_contacts(s: str) -> str:
+    """A sentence without its addresses and phone numbers, or "" for a contact line, which claims nothing.
+
+    That is a line with one of them and no other word in lower case.
+    """
+    rest = CONTACT.sub(" ", s)
+    return "" if rest != s and not re.search(r"\b[a-z]", LABEL.sub(" ", rest)) else rest
+
+
 def check_file(
     path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
@@ -296,11 +316,8 @@ def check_file(
     own_nums = numbers_in(supported)
     known_nums = own_nums | numbers_in(advert)
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
-    for s in text_of(path):
-        # A phone number is a plus, a country code and at least 6 more digits or separators: "+44 7700 900123",
-        # never "+35%". Anything looser lets a sentence with a figure skip every check.
-        if re.search(r"\+\d{1,3}[\s\d()-]{6,}|@|https?://|www\.|\.com\b", s) and len(s) < 120:
-            continue  # contact lines
+    for sentence in text_of(path):
+        s = without_contacts(sentence)
         # 1. numbers
         num_fails, num_warns = number_problems(s, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
         fails += num_fails

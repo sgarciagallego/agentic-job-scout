@@ -38,7 +38,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    cd ~/Projects/rolecrawl
    ```
 
-   If you already have a clone, `cd` into it instead.
+   If you already have a clone, skip this step. In step 2, use its folder in place of `~/Projects/rolecrawl`.
 
 2. **Make a practice home,** so nothing reads or writes your own files. Open a new terminal for this tutorial, and run:
 
@@ -91,7 +91,13 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
          1 "rule": "restricted elsewhere"
    ```
 
-   Open the file to see each advert's company, title and link beside its rule. Two adverts state pay below Alex's `salary_floor` of 60,000 a year.
+   The file has one advert on each line, with its company (`co`), title and link beside its rule. Its folder is hidden, so print it from here:
+
+   ```sh
+   cat ~/.cache/rolecrawl/listings/*_discards.jsonl
+   ```
+
+   Two adverts state pay below Alex's `salary_floor` of 60,000 a year.
 
 6. **Change a rule and run again.** Remove Alex's salary floor:
 

@@ -545,7 +545,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
             with self.subTest(kind):
                 self.assertEqual(self.call(kind)[3]["mode"], 0o700)
 
-    @until_piece("J", "Windows keeps the temporary folder inside your home folder", "win32")
+    @until_piece("J", "the temporary folder Claude starts in is inside your home folder there", "win32")
     def test_every_calls_folder_is_outside_your_home_folder(self) -> None:
         for kind in ("verdict", "research", "writing"):
             with self.subTest(kind):

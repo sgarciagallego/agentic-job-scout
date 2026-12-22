@@ -185,7 +185,7 @@ class Setup(unittest.TestCase):
         for k in settings.SETTINGS:  # every setting is in the template, set or commented out at its default
             self.assertRegex(text, rf"(?m)^(# )?{k} = ")
 
-    @posix_only("systemd units are Linux only")
+    @posix_only("systemd units are written with POSIX paths")
     def test_units_point_at_this_copy_of_the_repo(self) -> None:
         from rolecrawl import schedule
 
@@ -193,7 +193,7 @@ class Setup(unittest.TestCase):
         out = schedule.render_unit(unit, Path.home() / "code" / "scout", "/opt/venv/bin/python")
         self.assertEqual(out, "WorkingDirectory=%h/code/scout\nExecStart=/opt/venv/bin/python %h/code/scout/run.py")
 
-    @posix_only("systemd units and cron are Linux and macOS only")
+    @posix_only("systemd units and cron lines are written with POSIX paths")
     def test_units_and_cron_log_to_your_state_folder(self) -> None:
         from rolecrawl import schedule
 
@@ -213,7 +213,7 @@ class Setup(unittest.TestCase):
         old = schedule.render_unit(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
         self.assertIn(old, schedule.generated(name, schedule.OLD_LOGS))
 
-    @posix_only("systemd units are Linux only")
+    @posix_only("systemd units are written with POSIX paths")
     def test_units_from_before_the_rename_still_point_at_this_copy(self) -> None:
         from rolecrawl import schedule
 
@@ -243,7 +243,7 @@ class Setup(unittest.TestCase):
             systemctl.assert_any_call("disable", "--now", "agentic-job-scout.timer")
             self.assertEqual(schedule.retired(), [])
 
-    @posix_only("systemd units are Linux only")
+    @posix_only("systemd units are written with POSIX paths")
     def test_an_old_unit_written_for_the_clone_before_its_rename_is_not_an_edit(self) -> None:
         from rolecrawl import schedule
 

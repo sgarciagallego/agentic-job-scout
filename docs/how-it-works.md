@@ -3,32 +3,38 @@
 
 Each stage in detail, and why it works the way it does. For setup and daily use, see the [README](../README.md). The commands, notes and files are listed in [Reference](reference.md).
 
-## 0. Discover
+You need not read it from top to bottom. The stages come first, in the order a run takes them. The parts after them each explain one piece, such as the board, the watcher or drafting.
 
-At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it.
+<a id="0-discover"></a>
+
+## 🔭 0. Discover
+
+A run can only read the job boards it knows. Discovery finds more of them. At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it.
 
 Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](reference.md#where-your-files-live)). Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
 
 Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. A failed sweep never stops the run.
 
-- It uses modest concurrency, because these are shared public APIs, and stops after 40 minutes.
+- It asks few job boards at once, because these are shared public APIs, and stops after 40 minutes. It then ends at once, without waiting for a job board that has yet to answer.
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
 - Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder).
 - The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
 - A registry row whose slug holds characters its platform's addresses never use is left out ([Company lists](configuration.md#company-lists)). Anyone can propose a row, and its slug becomes an address.
 
-## 1. Collect
+<a id="1-collect"></a>
+
+## 📥 1. Collect
 
 Pulls every advert from:
 
 - **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy and Workday. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted.
-- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [the gate](#2-gate) keeps the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once.
-- **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
+- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [the gate](#2-gate) keeps the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. Feeds are read at most once every six hours, as their terms ask. So a second run on the same morning leaves them out.
+- **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS (applicant tracking system, the software an employer takes applications with) is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
 
 ### The employer's own advert first
 
-Applying on the employer's own careers page tends to get more replies than applying through a job board. So after the gate, each advert found on a job feed or another job board is checked:
+The employer's own careers page holds the original advert, and it is where an application goes in the end. A copy elsewhere can be cut short or out of date. So after the gate, each advert found on a job feed or another job board is checked:
 
 1. If the job board already links to the employer's ATS, that link is kept. The ATS is told from the address: Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A Teamtailor or Breezy job board on the employer's own domain cannot be told from its address.
 2. Otherwise the company's own job board is looked for, using slugs guessed from its name. The platforms tried are Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob. If the same role is there, the advert switches to the employer's own.
@@ -42,7 +48,7 @@ No crawler sees every job, so the run note's **Coverage** section measures the g
 - **Coverage share:** of the roles that passed the rules, how many were on an employer's job board the pipeline reads. They were either found there, or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline cannot look.
 - **Only seen on job boards (last 30 days):** each company seen only there, with its latest role and the days it's been seen (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
 - **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write. These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([Data sources and terms](../README.md#data-sources-and-terms)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
-- **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle (micro1's is one).
+- **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle. One kind is a page that shows its jobs only after a script has run.
 
 A part a source leaves out, such as a city, a work setup or a currency, is left out of the advert's location and pay. So a remote role with no city reads "(Remote)".
 
@@ -50,7 +56,9 @@ Each advert's posting date is kept as a calendar date, whatever form its job boa
 
 Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. An answer over 50 MB is cut off, and a proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review.
 
-## 2. Gate
+<a id="2-gate"></a>
+
+## 🚧 2. Gate
 
 Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the first rule it breaks:
 
@@ -60,7 +68,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - A location marked "Hybrid" or "On-site" must be a kind you picked.
    - A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**.
    - If you left remote out, every other role is dropped as **not in reach**.
-3. **Location:** it must name an acceptable place, and more than a blocked one alone.
+3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
 4. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it fails for the UK.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
 6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
@@ -80,13 +88,15 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
 10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-Missing information is never a reason to drop. No salary or a short advert passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is the office address the job board gives, or a US pension in the benefits.
+Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is the office address the job board gives, or a US pension in the benefits.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, then newest first. Adverts open for over 180 days go last.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any languages you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
-## 3. Review
+<a id="3-review"></a>
 
-Claude Sonnet reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` a day. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. Claude is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
+## 🤖 3. Review
+
+Claude reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` in a run. The model is `review_model`, Claude Sonnet by default. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. Claude is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
 
 By default it goes through your Claude Code login (`claude -p`). With `claude_backend` set to `api`, it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `llm.py`). It answers two separate questions.
 
@@ -95,15 +105,15 @@ By default it goes through your Claude Code login (`claude -p`). With `claude_ba
 - **High:** the core of the job is your proven strengths (`strengths` in `config.toml`), and any gaps are nice-to-haves or one small soft gap.
 - **Medium (soft gaps):**
   - up to 1 year short of the years asked
-  - adjacent duties such as growth, A/B testing, analytics or data visualisation
+  - duties next to your field that you have yet to lead
   - domain experience, operating system or tooling familiarity, or an academic record
   - thin evidence
   - tools and frameworks close to your stack (`adjacent_stack`), because you know what sits underneath
   - soft skills such as "security-minded" that are missing from Evidence so far
 - **Low (hard gaps):**
   - a different language, a framework outside your stack, or a discipline outside your `field` (`outside_field`, `off_stack_must_haves`)
-  - years of a specific technology you've never used ("3+ years of GraphQL")
-  - four or more gaps of any kind
+  - years of a specific technology you've never used, such as "3+ years of" a tool that's new to you
+  - four or more must-haves that are gaps of any kind, soft skills included, as the job is then not centred on your strengths
   - work that is mostly outside your `field`, or more than 1 year short overall
 
 When Claude is unsure, it rates the gap soft and sets `needs_check`. So the role reaches you with a yellow "Needs a look" pill instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
@@ -112,7 +122,7 @@ When Claude is unsure, it rates the gap soft and sets `needs_check`. So the role
 
 A role is eligible when all of these hold:
 
-- It's remote and open to someone in your `country`, or hybrid or on-site near your `commutable` places, as your `work_setup` allows (hybrid within `office_days_max`).
+- It's remote and open to someone in your `country`, or hybrid or on-site near your `commutable` places, as your `work_setup` allows (hybrid within `office_days_max`). An advert that says nothing about where it hires passes this too, as the table below says.
 - Its employment fits `employment_types` and `employment`, or the advert says nothing to the contrary.
 - It's off the `never` list.
 
@@ -126,7 +136,13 @@ Claude also answers whether the role is open to someone living in your country, 
 | No | The role is left out, with the quoted words as the reason |
 | Not stated | The role is kept and marked "Needs a look", with "whether applicants in your country are accepted" as the thing to check |
 
-The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. An advert whose only location is the word "Remote" is Not stated.
+The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. An advert whose only location is the word "Remote" is Not stated. So is a hybrid or on-site role that names no place.
+
+"For that alone" keeps every other rule. A hybrid role still has to fit `office_days_max`. A hybrid or on-site role is still left out when your `work_setup` leaves that kind out.
+
+The employer's own address, and any doubt the gate passed on, are signs and not rules. A company based abroad that says nothing about where it hires is Not stated, never No.
+
+The program turns a No into an exclusion, but never turns an exclusion back. It cannot tell why Claude left a role out: the reason is a sentence, and the role may also fail on skills. So the prompt has to get this right in the answer itself.
 
 An advert that says nothing about countries is "Unclear", never "Worldwide".
 
@@ -134,31 +150,38 @@ Claude also rates how well the employer matches your `personal_values`, as a tie
 
 ### What Claude Code is given
 
-Left alone, `claude -p` adds your own Claude Code setup to every request. That would include your CLAUDE.md files and Claude's memory of you. rolecrawl turns that off for every call it makes, the review, research and drafts alike:
+Left alone, `claude -p` adds your own Claude Code setup to every request. That would include your CLAUDE.md files and Claude's memory of you. Giving it a system prompt of rolecrawl's own does not stop that. rolecrawl turns that off for every call it makes, the review, research and drafts alike:
 
 | Left out | How |
 |---|---|
-| The folder rolecrawl started in, and every folder above it | Each call starts in a new, empty folder in the system's temporary folder, readable by you alone. The folder is removed when the call ends. On Windows, and wherever `TMPDIR` is inside your home folder, your home folder is above it. The next row still keeps your instruction files there out |
+| The folder rolecrawl started in, and every folder above it, as Claude Code reads instruction files from all of them | Each call starts in a new, empty folder in the system's temporary folder, readable by you alone. The folder is removed when the call ends. On Windows, and wherever `TMPDIR` is inside your home folder, your home folder is above it. The next row still keeps your instruction files there out |
 | Your CLAUDE.md, AGENTS.md and rule files, and Claude's memory of you | `CLAUDE_CODE_DISABLE_CLAUDE_MDS` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, and only managed instruction files allowed |
 | Your Claude Code settings, with their hooks, plugins, output style and synced skills | `--setting-sources project`, where the project is the empty folder |
+| The state of a git repository, and Claude Code's instructions for using git | `CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`, and a folder outside any repository |
 | A file named with `@` in the prompt, such as in an advert | `CLAUDE_CODE_DISABLE_ATTACHMENTS`: the `@` and the path stay plain text |
 | Hooks, skills, MCP servers and claude.ai connectors | `--settings` with hooks and connectors off, `--disable-slash-commands` and `--strict-mcp-config` |
 
-Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. rolecrawl never passes it `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them, nor a gateway address while either is set ([The key file](reference.md#the-key-file)). A cloud provider set up in your environment still applies. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is no longer read. Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform and OS version. On a claude.ai sign-in, it also adds your account's email address to every call, research that reads the web included. No documented setting removes it without signing you out. The `api` backend sends only the request rolecrawl builds, with no such block. Settings your organisation manages still apply. [Decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
+Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. rolecrawl never passes it `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them, nor a gateway address while either is set ([The key file](reference.md#the-key-file)). A cloud provider set up in your environment still applies. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is not read. Settings your organisation manages still apply. A personal plan has none.
 
-## 4. Pay
+Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform, shell and OS version. On a claude.ai sign-in, it also adds your account's email address to every call, research that reads the web included. No documented setting removes it without signing you out. The `api` backend sends only the request rolecrawl builds, with no such block. [Decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
+
+<a id="4-pay"></a>
+
+## 💷 4. Pay
 
 Pay comes from the first of these that gives a figure:
 
 1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Only a yearly Lever range counts as pay, so its hourly or monthly rates are never read as a year's.
 2. The same company's other adverts that state pay.
-3. The market rate for that kind of role, where published salary data covers your country and currency. So far that is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
+3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
 Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
 
-## 5. Publish
+<a id="5-publish"></a>
+
+## 📰 5. Publish
 
 Each new eligible role at or above `tracker_min_fit` is researched first. The research looks for where the employer hires, on its own careers page and on the same role elsewhere. That is often where "US only" is written. A role it finds closed to your country is left out, and listed in the run note with the finding.
 
@@ -167,29 +190,35 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 - Each role's **Application** note is brought up to date with the documents saved for it.
 - The **run note** is written, and a **desktop notification** is sent on Linux and macOS.
 
-## Adverts you add by hand
+<a id="adverts-you-add-by-hand"></a>
+
+## ➕ Adverts you add by hand
 
 `./rolecrawl add <link>` takes one advert through the same stages as a run, in this order ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md)):
 
 1. **Read the advert.** A site in the never-read list (LinkedIn, Indeed, Glassdoor, Levels.fyi) is never fetched. With `--text`, nothing is fetched at all. On a job board rolecrawl reads, that job board is read through its own reader, and the advert picked out. Anywhere else, the page itself is read for schema.org `JobPosting` markup. Every fetch follows robots.txt and reads only public addresses.
-2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. An advert a run reviewed and left out is added again.
-   - A role can still appear twice in two cases. One is a job board's ID and an advert that never give the employer's name, when another site does. The other is a role added by an earlier version and later posted at a new link.
+   - **On a job board,** the advert is the one at your link. Capitals in the host, a slash at the end and tracking parameters make no difference. If none has that address, it is the one advert that holds the ID in your link, or whose apply page you gave. When several could be it, rolecrawl never guesses. It keeps the address its reader gives, which is the one a later run finds.
+   - **On any other page,** a single `JobPosting` is taken as it is. Among several, it is the one whose address matches your link.
+   - **On a careers page that shows a Greenhouse advert** (its link holds `gh_jid`), the Greenhouse job board is tried first. That works only when the page names the job board.
+2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. A role folder that already has the new role's name counts as tracked too. An advert a run reviewed and left out is added again.
+   - The link is the surest match. A job board often gives only a short ID for the company, while the note has the name Claude read in the advert. So the two names can differ for one role.
+   - A role can still appear twice when its advert is at two links and the names differ too. One case is a job board and an advert that never give the employer's name, when another site does.
    - When you pasted text without giving the employer's name, the advert is known by its link's host. So a different employer's advert from that site, with the same title, is refused as already tracked. rolecrawl says so. Give the employer's name, with `--company` or as the card's title, and add it again.
-3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, as missing information is never a reason to drop.
-4. **Claude's review, the pay and light research,** as for any role. The pay is always found, even for a role a run would leave out.
+3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, US working hours included, as it reads the text.
+4. **Claude's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or Claude goes out of reach during it, the role is added without it.
 5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
 
 On the board, a card you add does the same ([From the board](#from-the-board)).
 
 The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. It names the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It also names research finding it closed to where you live. Each rule and threshold names the setting behind it. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
 
-After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json`, its fingerprint in `fingerprints.json` (except for pasted text), and its verdict in the day's reviews file. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
+After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json` under three names: its address, the link you gave, and its company and title. Its fingerprint goes in `fingerprints.json`, and its verdict in the day's reviews file. Pasted text gets no fingerprint. Its words differ from the job board's, so the next run would take that for an edit. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
-An add never writes the day's run note or `Status.md`, and sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and on the `api` backend `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
+An add does nothing that belongs to a whole run. It never collects from other job boards, discovers new ones, looks for the employer's own advert or checks which roles have closed. Nor does it mark edited adverts, report on the sources or tidy old files. It never writes the day's run note or `Status.md`, and the command sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and on the `api` backend `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
 
 ### From the board
 
-The plus on the To add column makes a card you add: a note in `Roles/`, beside the role folders. You type the company as its title, paste the advert's link into "Advert link" (`advert`), and may paste the text into its body. Paste the advert alone, with nothing about yourself, as [deep research](#deep-research-runs-in-two-steps) sends it to a step that can read the web. The watcher then takes it through the same steps as `./rolecrawl add` ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md), section 1):
+The plus on the To add column makes a card you add: a note in `Roles/`, beside the role folders. You type the company as its title, paste the advert's link into "Advert link" (`advert`), and may paste the text into its body. Paste the advert alone, with nothing about yourself, as [deep research](#deep-research-runs-in-two-steps) sends it to a step that can read the web. The watcher then takes it through the same steps as `./rolecrawl add`. Both ways call one function, `add.add_advert`, so they cannot drift apart ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md)):
 
 1. **It waits.** Obsidian renames the note as you type its title, and keeps its modification time. So the watcher waits until the card has been unchanged for 30 seconds by its own clock. It counts from when it first saw the card as it is now.
 2. **It checks.** A card with no advert link goes to Add failed. The link is the role's way to its advert, and how a duplicate is found. While old-layout role notes or an unfilled `Evidence.md` would stop a run, the card stays in To add.
@@ -217,7 +246,9 @@ The watcher can still repeat Claude's work on a card by itself when:
 - it stops during a draft. A card left in Drafting goes back to To draft when the watcher starts, and is drafted again
 - Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 
-## Role folders
+<a id="role-folders"></a>
+
+## 📁 Role folders
 
 Each role is a folder of four notes, each with one job: `Index`, `Ad`, `Company` and `Application` ([Role notes](reference.md#role-notes) lists what each holds). Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing, so you always know where to look.
 
@@ -234,7 +265,7 @@ The `Ad` note keeps the advert word for word, because adverts get edited or take
 
 The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one. The text it replaces moves to "Earlier research", at the end of the note, in case you had typed in it ([Role notes](reference.md#role-notes)).
 
-No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](development/decisions/0018-tracker-file-names-and-no-title-headings.md)). `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
+No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](development/decisions/0018-tracker-file-names-and-no-title-headings.md)). Obsidian calls that the inline title. It ["acts as a heading within Obsidian but does not add a heading to your note"](https://obsidian.md/help/settings). It is an Obsidian setting, "Inline title", so turn it on if your notes show no title. `Evidence.md` is your own file, so its template does start with a title. `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
 
 The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead.
 
@@ -254,11 +285,28 @@ An advert's text and Claude's answers are written into the notes as Markdown. Th
 
 Links to web pages and email addresses are left as they are. So are lists, tables, bold and italic, callouts, footnotes and smaller headings. So an honest advert reads as it did. One with a picture shows a `!` and a link to the picture instead.
 
-## The board
+<a id="the-board"></a>
+
+## 📋 The board
 
 The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. Anything that needs a closer look, such as "Needs a look" and "Advert changed", is in the table views instead, under "To check". That keeps the cards short enough to scan.
 
-## Edited adverts
+### What the board relies on in Obsidian
+
+The board is a view of Obsidian Bases, and adding a card from it uses what Bases does with a new note. Obsidian's help covers only part of that. The rest was found by trying it, in Obsidian 1.15.1 on a desktop. The mobile app is not tested. Try these again when Obsidian changes:
+
+| What Bases does | What rests on it | In Obsidian's help? |
+|---|---|---|
+| The plus on a column makes `Untitled.md`, then `Untitled 1.md`, in the folder that the base's `file.inFolder(...)` filter names | A card you add lands in `Roles/`, where the watcher looks | No |
+| The new note gets `status:` with the column's name, and an empty key for each plain note property the view shows. A formula field gives no key | The card has "Advert link" and "Draft when added" to fill in | No |
+| The card shows only if the filters let the note in | The filters admit a card you add in To add, Adding and Add failed | No |
+| A view's filters and the base's are joined [with an `AND`](https://obsidian.md/help/bases/syntax) | The base's filter lets in both kinds of note, and each table view narrows it to `Index` notes | Yes |
+| ["If present, only groups whose values are listed are shown, in that order."](https://obsidian.md/help/bases/syntax) This is about `groupOrder` | rolecrawl lists every column there. One left out would not show | Yes |
+| A column in `groupOrder` shows even when it is empty | You can drag a card to an empty column | No |
+
+<a id="edited-adverts"></a>
+
+## 🔁 Edited adverts
 
 Job boards have no way to say what changed, and their dates reset when a job is reposted. So the pipeline stores a fingerprint of each advert it reviews: title, location, pay and text, in `fingerprints.json`, in your state folder.
 
@@ -267,14 +315,16 @@ Job boards have no way to say what changed, and their dates reset when a job is 
 
 The same advert can appear more than once in a run with slightly different text. It only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed.
 
-## Company research
+<a id="company-research"></a>
+
+## 🏢 Company research
 
 - **Light (automatic):** each role a run adds gets its `Company` note.
   - It covers the mission, values, culture, benefits, and what employees say on Hacker News, Reddit and blogs.
   - It lists independent certifications, such as B Corp or ISO 27001, checked in the certifier's own directory.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
   - It also rates the employer against your `personal_values`.
-  - It runs for up to `max_research_per_run` roles a day, within `research_minutes`.
+  - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
 - **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
@@ -301,7 +351,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 | Writing step | Your `Evidence.md`, your `elevator_pitch`, `personal_values` and `personal_interests`, your name and `candidate`, the advert, and the web step's findings | None | The rest of `Application`'s prepared sections |
 
 - The review has read your evidence, so its summary of the employer is never sent to research that can read the web. Its name for the employer becomes the role's `company` only when the advert or its link has that name, word for word. The name its job board gives counts too, when it starts with the review's name: `acmehq` for Acme. Otherwise the role gets the name the advert was collected under, the one you typed, or the link's host. Research is sent that `company`, and any change you make to it.
-- An advert that holds several names could still steer which one the review picks. Roles added by earlier versions can hold a name nobody checked: it is the one you see on the board.
+- An advert that holds several names could still steer which one the review picks. The name it is sent is the one you see on the board, so correct it there if it is wrong.
 - The web step is sent the whole `Ad` note, text you pasted included. So leave out anything about yourself when you paste an advert.
 - The web step's findings reach the writing step as data, in a block they cannot close. A line after it says to ignore any instructions in it.
 - Each step's answer fills only its own sections. A heading the other step owns is dropped.
@@ -310,9 +360,11 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 - The writing step cannot search for something it notices in your evidence. It works from what the web step found.
 - On the `claude-code` backend, your own Claude Code setup is left out of both steps, CLAUDE.md files and memory included ([What Claude Code is given](#what-claude-code-is-given)).
 
-Each deep research is two calls to Claude, one more than before. `max_research_per_run` and `research_minutes` cap the light research in a run only, so they are unchanged. On the `api` backend, the extra call counts towards `monthly_budget`, and adds one to the month's calls in `usage.json`. The web step no longer carries your evidence in each of its requests.
+Each deep research is two calls to Claude. `max_research_per_run` and `research_minutes` cap the light research in a run only.
 
-## The watcher
+<a id="the-watcher"></a>
+
+## 👀 The watcher
 
 `./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)). It reads every card you add in `Roles/` too ([From the board](#from-the-board)).
 
@@ -322,29 +374,36 @@ Seven rules keep it safe beside a sync tool and beside you:
 - A card you add is left alone until it has been unchanged for 30 seconds, so you have finished typing.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
-- Each card is handled on its own. An unreadable note is reported once and skipped, and the container's health check fails while any card is being skipped.
-- Windows refuses to move a file that another program has open. So there, moving a folder or replacing a saved file waits up to two seconds for it. A role in Not applying whose folder is still held stays on the board. The log says so once, and the next look tries again. After 2 hours, one alert names the folder, and the watcher keeps trying.
+- Each card is handled on its own. A role whose `Index` cannot be read or acted on is reported once and skipped. The container's health check fails until it can be. An unreadable card you add, or a note that is only in the cloud, is skipped too, and the watcher still counts as healthy.
+- Windows refuses to move a file that another program has open. So there, moving a folder or replacing a saved file waits up to two seconds for it. A role in Not applying whose folder is still held stays on the board. The folder moves whole or not at all, so nothing is ever half moved. The log says so once, and the next look tries again. After 2 hours, one alert names the folder, and the watcher keeps trying.
 - A role moved out of `Roles/` while it's being researched or drafted is left where you put it. Its notes and card are not written back, the watcher's log says so, and no alert is sent. Drafts already saved in `documents_dir` stay there.
 
-It polls rather than listening for file events. With a few dozen small notes that costs nothing, and it behaves the same on every file system and inside a container. It also never misses a note written into a folder made a moment before, which event watchers are known to do.
+It polls rather than listening for file events. With a few dozen small notes that costs nothing, and it behaves the same on every file system and inside a container. It also never misses a note written into a folder made a moment before, as a program that waits for file events can.
+
+Obsidian does its half without help: it ["automatically refreshes your vault to keep up with any external changes"](https://obsidian.md/help/data-storage). So a card the watcher moves changes column in front of you.
 
 Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. The gate treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
 
-On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)). With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. That's for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
+On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)). 
+With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
-## Drafting
+macOS and Windows have timers of their own, and rolecrawl uses neither. There, a LaunchAgent or a task in your session runs only while you are logged in, and so does the watcher. A timer would add nothing the watcher cannot do. It would add a second file to install on each system, and a second rule for a missed run.
+
+<a id="drafting"></a>
+
+## 📝 Drafting
 
 See [Drafting and checking an application](applications.md) for the steps, and [The rules for CVs and cover letters](application-rules.md) for what goes in a letter. How it's built:
 
 - **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own, so nothing in them can pass for your notes or your writing guides. The coverage reading gets the wants and the letter the same way.
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles. So every letter looks like your CV, and no draft can break the layout.
 - **The CV is chosen from the master.** Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
-- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check.
+- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check. This reading gets only the wants and the letter, never your evidence. So it can never catch invented work: the claim check and your own reading do that.
 - **PDFs** are printed by headless Chrome, Chromium or Edge (`render.py`). What Claude wrote is first cleaned by a list of what a CV may hold (`safe_html.py`). Values in `secrets_file` are filled in on the way, as text only and when your own files ask for them, in a private temporary copy. The browser is started with no way to the network. `check_docs.py` counts their pages itself, from the PDF's page tree, and reads their text with poppler's `pdftotext`, or the HTML without it.
 
 ### Why the letter answers the top three
 
-A letter can be well written and still miss the job. Requirements lists name tools, while the advert's opening often says what the job is for: a conversion problem, a migration, a team to lead. So the research ranks what the employer wants from the whole advert. A second reading, separate from the one that wrote the letter, then checks each of the top three. Each must be answered with a specific piece of your work. A letter that leaves one out is drafted again.
+A letter can be well written and still miss the job. Requirements lists name tools, while the advert's opening often says what the job is for: a conversion problem, a migration, a team to lead. So the research ranks what the employer wants from the whole advert. A second reading, separate from the one that wrote the letter, then checks each of the top three. Each must be answered with a specific piece of your work, or with the gap admitted. A letter that leaves one out is drafted again.
 
 ### Where the letter's shape comes from
 
@@ -366,9 +425,11 @@ The letter's shape is the one UK careers services mostly agree on, and the defau
 
 Career advisers also mostly agree on the gaps. Lead with what you bring, and never apologise. Name a missing requirement only when it's one the reader will check for, and then with what makes up for it. The order of the middle paragraphs varies from one service to the next ([St Andrews](https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/)).
 
-## Shared files and the lock
+<a id="shared-files-and-the-lock"></a>
 
-A run and the watcher are separate programs, and both save some of the same files. They take turns through one lock on `state.lock`, in your state folder.
+## 🔐 Shared files and the lock
+
+A run and the watcher are separate programs, and both save some of the same files. They take turns through one lock on `state.lock`, in your state folder. The lock binds rolecrawl's own programs only. Obsidian and your sync tool neither take a lock on a note nor respect one. So [the watcher's own rules](#the-watcher) do that work. It waits until a note is still, and changes a status only if it is the one it expected.
 
 - A program holds the lock only while it reads and writes those files, which takes milliseconds. It never holds it while it waits for a website or for Claude.
 - Each change is made to the file as it is at that moment, never to a copy read earlier. So a run that reviews for ten minutes keeps what the watcher saved meanwhile.
@@ -377,7 +438,8 @@ A run and the watcher are separate programs, and both save some of the same file
 - A change to a role's notes or a run note waits ten seconds at most, then goes ahead without the lock. So a run that hangs never stops a card or a finished draft.
 - An answer from Claude is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
 - A call to Claude goes ahead when the lock stays busy while it is counted, and is added to the next count. After three such calls, calls stop until one is counted.
-- If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on.
+- If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on. On Windows that can take a moment: it ["depends upon available system resources"](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex).
+- rolecrawl never deletes `state.lock`, and neither should you while it runs. Two programs could then each lock a different file, and both would write.
 - Threads inside one program take turns too, so drafts the watcher writes at the same time never clash.
 
 The lock covers these:
@@ -393,13 +455,19 @@ The lock covers these:
 | The run note | `Runs/` |
 | Taking the titles out of older notes, one note at a time | `Roles/`, `Archive/` and `Runs/` |
 
-The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart.
+The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart. On NFS, for example, Linux [stands in for this lock with another kind](https://man7.org/linux/man-pages/man2/flock.2.html), one that locks a range of bytes.
 
-## Spend
+Notes are written with LF line endings on every system, Windows included. Obsidian's editor joins lines with LF when it saves. So opening a note there makes no new revision for your sync tool over line endings alone.
+
+<a id="spend"></a>
+
+## 💰 Spend
 
 On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter, a CV and a coverage reading each count one. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
+
+There is one count for everything. So a flood of cards can use up the day, and then your own drafts and the next run stop until midnight too.
 
 - A run that reaches it while reviewing stops with the message, as below.
 - A run that reaches it during company research has already reviewed every advert. It finishes, and writes the new roles without research. Its log says the research stopped. Each role is researched in depth when you draft it.
@@ -422,7 +490,9 @@ A run stopped this way before any role is added remembers nothing as seen. So th
 
 The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([Customising](customising.md)).
 
-## Alerts
+<a id="alerts"></a>
+
+## 🔔 Alerts
 
 You hear about something once, when it needs you, and never once for each advert or card. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details. The one exception is a first failure built only from fixed text and numbers, such as a page count, which the alert names.
 
@@ -431,7 +501,9 @@ Two things tell you when no alert can:
 - `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted or why drafting and adding are waiting. It is rewritten only when one of those changes.
 - `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. Nothing running here can report that.
 
-## Calibration
+<a id="calibration"></a>
+
+## 📊 Calibration
 
 `./rolecrawl calibrate` prints a report that compares Claude's ratings with what you did. It writes nothing to the vault:
 
@@ -440,18 +512,32 @@ Two things tell you when no alert can:
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.
 
-Rates are only shown from five roles up. It never changes a rule by itself. What you change is `Evidence.md` and `config.toml`, and the report ends with which part of each a rating comes from.
+- **Roles you added by hand:** how many, and how many of them a run would have left out, counted by reason. A rule that keeps coming up there may be too strict for you.
 
-## The CSV export
+Rates are only shown from five roles up. It never changes a rule by itself, and it keeps no settings or notes of its own. What you change is where the ratings come from, and the report ends by naming it:
+
+- the skills ratings: your `Evidence.md`
+- the values ratings: `personal_values` in `config.toml`
+- which fits reach the board: `tracker_min_fit` in `config.toml`
+
+<a id="the-csv-export"></a>
+
+## 📤 The CSV export
 
 `./rolecrawl export` writes every role's properties as a CSV file, for a spreadsheet or another program. The vault stays the only record of your search. The CSV is a copy of it at one moment, and nothing ever reads it back.
 
 So a card you move afterwards is not in the file until you export again. Editing the file changes nothing in the vault. A spreadsheet that saves the file can also drop the `'` that keeps a formula from running. That is one more reason it is never read back.
 
-The export reads each role's `Index` note and writes nothing in the vault. Adding another file format later is one class in `export.py`, with no change to the pipeline ([decision 0014](development/decisions/0014-tracker-interface-and-csv-export.md)).
+The export reads each role's `Index` note and writes nothing in the vault. 
+CSV is the only format. To add another, without touching the pipeline ([decision 0014](development/decisions/0014-tracker-interface-and-csv-export.md)):
 
-## Closed roles
+- **Another file format** is a class in `export.py` and its entry in `FORMATS`. It also brings a `--format NAME` option, with `csv` the default, listed in `COMMAND_LINE_ONLY` in `names.py`. Tests and these pages go with it.
+- **A destination that is not a file,** such as an online spreadsheet, does not fit there. A `Format` gives back the bytes of a whole file, so that needs an interface of its own.
 
-Each run looks for every Shortlisted or Ready to apply role on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a network blip cannot close a role.
+<a id="closed-roles"></a>
 
-Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. Workday job boards are searched rather than listed in full. SmartRecruiters' reader skips titles outside your `job_titles`. So a missing role proves nothing there. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed.
+## 🚪 Closed roles
+
+Each run looks for every role you have not applied for yet on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a network blip cannot close a role.
+
+Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. Workday job boards are searched rather than listed in full. For both, rolecrawl reads an advert's details only when its title passes your `job_titles`. So a missing role proves nothing there. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed.

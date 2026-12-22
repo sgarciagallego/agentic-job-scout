@@ -47,7 +47,7 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 | Lint and types | Ruff and mypy, at the versions Fedora installs, so CI and the hooks agree (`requirements/lint.txt`) |
 | Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor |
 | Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`. From outside the clone, it runs `rolecrawl --help`, fills in the review and research prompts and loads the places list. It checks the company list, two templates and the settings template and schema are present |
-| Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python and architecture it serves |
+| Hashed requirements | `scripts/lock_requirements.py --check`: every file in `requirements/` downloads with `--require-hashes` for each Python and architecture it serves. Every package in `requirements/image.txt` has a licence that can ship beside MIT |
 | Commit messages | Every commit in a pull request |
 
 `.github/workflows/change-rules.yml` runs `scripts/check_change.py` on every pull request, and again when its body is edited. It works out the change's tier, and fails a pull request that owes something that tier needs ([Workflow](workflow.md)). It reads the title and body through environment variables, never inside the command. It runs the base branch's copy of the script on the pull request, so a pull request cannot change the rules it is judged by. It checks the base branch out by name, so it judges against the base as it is when the check runs. The event's own base commit is the base at the last push, and a re-run keeps it. Only the pull request that adds the script, when the base branch has none, is judged by its own copy.
@@ -72,6 +72,17 @@ python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
 ```
 
 Dependabot moves a version and its hashes. When a new version needs a package missing from the file, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table. Ruff, mypy and coverage follow Fedora's versions, and Dependabot proposes them in a pull request of their own: merge it once Fedora ships them (`dnf info ruff`). The script cannot lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
+
+The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence. So the script also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it ([decision 0015](decisions/0015-scheduled-audits.md)). The other files hold CI's own tools, which nobody receives, so they are not checked.
+
+| Rule | What the script does |
+|---|---|
+| Allowed | MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PSF-2.0, MPL-2.0 |
+| Read from | `license_expression` ([PEP 639](https://peps.python.org/pep-0639/)). If that is empty, `license` when it is an expression of the allowed identifiers. Otherwise the licence classifiers |
+| `OR` and `AND` | `OR` passes when one side is allowed, and `AND` when both are |
+| More than one classifier | A choice: one allowed classifier passes |
+
+Anything else stops the check, naming the package, so read that package's licence by hand. The allowed licences are `ALLOWED` and `CLASSIFIERS` in the script, and changing the script is Ask tier.
 
 ## What a release publishes
 

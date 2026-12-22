@@ -4,10 +4,11 @@ The employer's own page has the original advert, and shows whether it is still o
 job feed's listing that passes the gate, look for it on the employer's job board (its applicant
 tracking system, ATS):
 
-1. If the board's link is already the employer's ATS (Himalayas often links to Ashby or
-   Greenhouse), keep it and remember that board.
+1. If the board's link is already the employer's ATS, keep it and remember that board.
 2. Otherwise look for the company's board on the ATS types `collect.board` reads, by
    guessing slugs from the company name, and swap in the matching posting if one exists.
+   A feed in `collect.KEEPS_LINK` keeps its own link as the one to apply with: only the
+   posting's text and facts are used, and its address is kept as `employer_page`.
 3. A board is added to companies.json only when it holds the same role, so the company's
    later roles come direct and a wrong guess (another company with the same slug) isn't.
 4. A role with no direct posting keeps the board link and is marked `board_only`.
@@ -32,7 +33,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
 
-from .collect import board
+from . import changes
+from .collect import KEEPS_LINK, board
 from .common import (
     NO_REDIRECT_OPENER,
     Job,
@@ -141,7 +143,7 @@ def find_direct(j: Job) -> tuple[Job | None, dict[str, Any] | None]:
 
 
 def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
-    """Swap board listings for the employer's posting where there is one, in place.
+    """Swap board listings for the employer's posting where there is one, in place (its text alone for KEEPS_LINK).
 
     Returns the listings that are still board-only. Boards found along the way are added
     to companies.json.
@@ -169,13 +171,14 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
             found_boards.append(entry)
         if match and entry:
             log.info("direct posting for %s, %s: %s", j["co"], j["title"], match["url"])
-            j.update(
-                {k: match[k] or j[k] for k in ("url", "loc", "pay", "employment", "text", "date")},
-                via=j["src"],
-                via_url=j["url"],
-                src=entry["ats"],
-                direct=True,
-            )
+            facts = {k: match[k] or j[k] for k in ("loc", "pay", "employment", "text", "date")}
+            via = {"via": j["src"], "via_url": j["url"], "direct": True}
+            if j["src"] in KEEPS_LINK:
+                # Compared with the feed's copy next time, which the employer's words would make look edited
+                kept = {"fingerprint": changes.fingerprint(j), "employer_page": match["url"], "text_from": entry["ats"]}
+                j.update(facts, **via, **kept)
+            else:
+                j.update(facts, **via, url=match["url"] or j["url"], src=entry["ats"])
         else:
             j["board_only"] = True
             misses[j["co"].lower()] = date.today().isoformat()

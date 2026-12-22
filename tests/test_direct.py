@@ -286,3 +286,61 @@ class NewBoardsInResolve(unittest.TestCase):
                 {"ats": "smartrecruiters", "slug": "Core"},
             ],
         )
+
+
+HIMALAYAS = "https://himalayas.app/companies/acme/jobs/frontend-engineer?utm_source=api"
+ASHBY = "https://jobs.ashbyhq.com/acme/0b6e3a2c-1111-4c3d-9e8f-123456789abc"
+
+
+class AFeedThatKeepsItsLink(unittest.TestCase):
+    """Himalayas' terms ask that its link is the one to apply with, so only the employer's text is used."""
+
+    def resolved(self, src: str) -> tuple[dict[str, Any], Any]:
+        from unittest import mock
+
+        from rolecrawl import direct
+
+        feed = listing(src=src, url=HIMALAYAS, text="The feed's short copy.", pay="")
+        match = listing(src="ashby", co="acme", url=ASHBY, text="The employer's whole advert.", pay="£70,000")
+        with (
+            mock.patch.object(direct, "load_state", return_value={}),
+            mock.patch.object(direct, "save_state"),
+            mock.patch.object(direct, "add_companies", return_value=[]) as added,
+            mock.patch.object(direct, "remember_board_only"),
+            mock.patch.object(direct, "find_direct", return_value=(match, {"ats": "ashby", "slug": "acme"})),
+        ):
+            self.assertEqual(direct.resolve([feed]), [])
+        return feed, added
+
+    def test_the_himalayas_link_stays_and_the_employers_text_is_used(self) -> None:
+        j, added = self.resolved("himalayas")
+        self.assertEqual((j["url"], j["src"], j["employer_page"]), (HIMALAYAS, "himalayas", ASHBY))
+        self.assertEqual((j["text"], j["pay"]), ("The employer's whole advert.", "£70,000"))
+        added.assert_called_once_with([{"ats": "ashby", "slug": "acme"}])  # its later roles still come direct
+
+    def test_another_feeds_link_gives_way_to_the_employers(self) -> None:
+        j, _ = self.resolved("remotive")
+        self.assertEqual((j["url"], j["via_url"], j["src"]), (ASHBY, HIMALAYAS, "ashby"))
+        self.assertNotIn("employer_page", j)
+
+    def test_the_feeds_same_copy_the_next_day_is_no_edit(self) -> None:
+        from rolecrawl import changes
+
+        j, _ = self.resolved("himalayas")
+        prints: dict[str, dict[str, str]] = {}
+        changes.remember([j | {"verdict": {"decision": "include"}}], prints)
+        tomorrow = listing(src="himalayas", url=HIMALAYAS, text="The feed's short copy.", pay="")
+        self.assertEqual(changes.flag_edited([tomorrow], {HIMALAYAS}, prints), [])
+        tomorrow["text"] = "The feed's new copy."
+        self.assertEqual(changes.flag_edited([tomorrow], {HIMALAYAS}, prints), [tomorrow])
+
+    def test_a_run_remembers_the_employers_page_too(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import run
+
+        j, _ = self.resolved("himalayas")
+        j["verdict"] = {"decision": "include"}
+        with mock.patch.object(run, "update_state") as update:
+            run.remember_reviewed([j], {})
+        self.assertLessEqual({HIMALAYAS, ASHBY}, set(update.call_args.args[1]([])))

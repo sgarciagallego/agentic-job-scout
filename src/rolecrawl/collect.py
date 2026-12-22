@@ -888,10 +888,17 @@ def _from_page(url: str, company: str) -> Advert:
     chosen = jobs[0] if len(jobs) == 1 else pick(url, jobs)
     if not chosen or not chosen["title"]:
         return Advert(Outcome.NO_POSTING)
-    if not is_web(chosen["url"]):  # the markup's own url is untrusted: a relative or odd one gives way to yours
+    # The markup's own url is untrusted: a relative or odd one gives way to yours
+    if not is_web(chosen["url"]) or keeps_link(url):
         chosen["url"] = url.strip()
     # A board address whose reader missed still names its board, so its company is added like any other.
     return Advert(Outcome.FOUND, chosen, Route.CAREERS, board=board_of(normalised(url)))
+
+
+def keeps_link(url: str) -> bool:
+    """Whether an address is on a job feed whose terms ask that its own link stays the one to apply with."""
+    host = up.urlsplit(url.strip()).hostname or ""
+    return any(host == site or host.endswith(f".{site}") for site in KEEPS_LINK.values())
 
 
 REFUSED = {
@@ -928,6 +935,10 @@ def advert(url: str, text: str = "", company: str = "") -> Advert:
 
 
 # ---------- feeds and search APIs ----------
+
+# The feeds whose terms ask that their own link is the one to apply with, each with its site. Himalayas: "Use the
+# applicationLink for every Apply button, unchanged" (https://himalayas.app/api, decision 0022).
+KEEPS_LINK = {"himalayas": "himalayas.app"}
 
 
 def himalayas(q: str, page: int) -> list[Job]:

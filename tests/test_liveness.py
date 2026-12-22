@@ -140,6 +140,25 @@ class NewBoardsInLiveness(unittest.TestCase):
         # This Breezy id mixes letters and digits with no long number in it, so job_ids reads none
         self.assertIn('listing: "Open"', self.br.read_text(encoding="utf-8"))
 
+    def test_a_role_with_a_feeds_link_is_checked_on_the_employers_own_page(self) -> None:
+        note = index(self.cfg["roles_dir"], "https://himalayas.app/companies/acme/jobs/dev")
+        page = "- **Employer's own page:** [recruitee](<https://acme.recruitee.com/o/1234567-dev>). More."
+        with note.open("a", encoding="utf-8") as f:
+            f.write(f"\n## Summary\n\n{page.replace('acme', 'other')}\n\n## Before you apply\n\n- **Pay:** x\n{page}\n")
+        self.assertIn({"ats": "recruitee", "slug": "acme"}, liveness.tracked_boards(self.cfg))
+        misses: dict[str, int] = {}
+        with (
+            mock.patch.object(liveness, "load_state", side_effect=lambda *_: misses),
+            mock.patch.object(liveness, "save_state"),
+        ):
+            for live, state in (
+                ([{"url": "https://acme.recruitee.com/o/1234567-dev"}], "Open"),
+                ([], "Open"),
+                ([], "Closed"),
+            ):
+                liveness.check(self.cfg, live, {"recruitee:acme": {"ok": True}})
+                self.assertIn(f'listing: "{state}"', note.read_text(encoding="utf-8"))
+
     def test_a_role_still_on_its_board_stays_open(self) -> None:
         live = [{"url": "https://acme.teamtailor.com/jobs/3681317-frontend-engineer"}]
         with mock.patch.object(liveness, "load_state", return_value={}), mock.patch.object(liveness, "save_state"):

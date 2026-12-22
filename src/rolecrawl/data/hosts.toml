@@ -29,7 +29,7 @@ host = "remotive.com"
 path = "/api/remote-jobs"
 terms = "https://github.com/remotive-com/remote-jobs-api"
 
-# Read on 2026-12-22. The terms also ask that its own link is the one to apply with (KEEPS_LINK in direct.py).
+# Read on 2026-12-22. The terms also ask that its own link is the one to apply with (KEEPS_LINK in collect.py).
 [[documented_apis]]
 host = "himalayas.app"
 path = "/jobs/api/search"

@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from . import files, names, roles, settings
 from .common import Config, Job, key, locked, note_lock, today
-from .liveness import frontmatter
+from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
 from .notify import desktop
 from .settings import matcher
 
@@ -151,6 +151,8 @@ def tracked_roles(
 def known_roles(cfg: Config) -> set[str]:
     """Company|title keys and advert URLs of every role already in the vault, archived ones included.
 
+    A role whose advert's link is a feed's own is known by the employer's page too.
+
     A role you passed on stays known, so it isn't added again when its advert is edited.
     """
     known = set()
@@ -158,6 +160,8 @@ def known_roles(cfg: Config) -> set[str]:
         known.add(key({"co": r.get("company"), "title": r.get("role")}))
         if advert := r.get(names.ADVERT.key):
             known.add(advert)
+        if page := employer_page(r.text):
+            known.add(page)
     return known
 
 
@@ -167,9 +171,10 @@ def tracked_as(cfg: Config, job: Job, addresses: tuple[str, ...] = ()) -> Path |
     Matched as known_roles matches: by the listing's address, any of `addresses` (such as the one you
     typed), or its company and title. A folder of the same name counts too, as write_note would refuse it.
     """
-    wanted = {job["url"], key(job), *(a for a in addresses if a)}
+    wanted = {job["url"], key(job), *(a for a in (*addresses, job.get("employer_page")) if a)}
     for r in tracked_roles(cfg):
-        if r.get(names.ADVERT.key) in wanted or key({"co": r.get("company"), "title": r.get("role")}) in wanted:
+        links = {r.get(names.ADVERT.key), employer_page(r.text)}
+        if links & wanted or key({"co": r.get("company"), "title": r.get("role")}) in wanted:
             return r.index
     same_name: Path = cfg["roles_dir"] / note_name(job) / f"{roles.INDEX}.md"
     return same_name if same_name.exists() else None
@@ -301,7 +306,13 @@ def before_you_apply(job: Job) -> str:
     points.append(f"**Pay:** {p['detail']}")
     if job.get("via"):
         found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
-        points.append(f"**Found on:** {found}. The advert link leads to the employer's own page.")
+        if page := job.get("employer_page"):
+            points.append(f"**Found on:** {found}. Apply through the advert link, as its terms ask.")
+            points.append(
+                f"**{EMPLOYER_PAGE}:** [{job['text_from']}]({md_url(page)}). The advert's text is from there."
+            )
+        else:
+            points.append(f"**Found on:** {found}. The advert link leads to the employer's own page.")
     elif job.get("board_only"):
         points.append(
             f"**Found on:** {job['src']} only. No advert found on the employer's own careers page: "
@@ -409,7 +420,7 @@ def publish(job: Job, cfg: Config, status: str = names.SHORTLISTED, addresses: t
     """
     with locked():
         known = known_roles(cfg)
-        if job["url"] in known or any(a in known for a in addresses if a):
+        if job["url"] in known or any(a in known for a in (*addresses, job.get("employer_page")) if a):
             why = "its link"
         elif key(job) in known:
             why = "its company and title"

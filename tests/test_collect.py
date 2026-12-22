@@ -1471,6 +1471,12 @@ class OneAdvertFromItsPage(unittest.TestCase):
                 assert found.job is not None
                 self.assertEqual(found.job["url"], "https://acme.example/jobs/frontend")
 
+    def test_a_himalayas_page_keeps_the_link_given_whatever_its_markup_names(self) -> None:
+        page = ld_json({"title": "Frontend Engineer", "url": "https://jobs.ashbyhq.com/acme/1"})
+        found, _, _ = read_advert("https://himalayas.app/companies/acme/jobs/dev", {}, page)
+        assert found.job is not None
+        self.assertEqual(found.job["url"], "https://himalayas.app/companies/acme/jobs/dev")
+
     def test_a_greenhouse_board_embedded_on_an_employers_page_is_read_as_greenhouse(self) -> None:
         given = "https://acme.example/careers?gh_jid=4012345&utm_source=x"
         page = '<div id="grnhse_app"></div><script src="https://boards.greenhouse.io/embed/job_board/js?for=acme"></script>'

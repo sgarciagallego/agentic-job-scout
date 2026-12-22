@@ -25,7 +25,23 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import changes, collect, direct, files, gate, llm, names, places, publish, research, roles, run, tracker, ui
+from . import (
+    changes,
+    collect,
+    direct,
+    files,
+    gate,
+    liveness,
+    llm,
+    names,
+    places,
+    publish,
+    research,
+    roles,
+    run,
+    tracker,
+    ui,
+)
 from .collect import Outcome, Route
 from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
 from .pay import pay
@@ -141,7 +157,8 @@ def add_advert(
 def tracked(cfg: Config, index: Path | None, found: collect.Advert, given: str, company: str) -> Result:
     """The result for a role the tracker has already, with where its Index note is and whether it is archived."""
     # A role with this very link comes first: one that only shares its title may be another employer's
-    by_link = next((r.index for r in publish.tracked_roles(cfg) if r.get(names.ADVERT.key) == given), None)
+    links = ((r.index, (r.get(names.ADVERT.key), liveness.employer_page(r.text))) for r in publish.tracked_roles(cfg))
+    by_link = next((at for at, known in links if given in known), None)
     index = by_link or index
     archived = index is not None and roles.archive_dir(cfg) in index.parents
     unsure = not by_link and found.route == Route.PASTED and not found.board and not company.strip()

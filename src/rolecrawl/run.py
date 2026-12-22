@@ -401,7 +401,7 @@ def run() -> None:
         LISTINGS / f"{today()}_discards.jsonl", "\n".join(json.dumps(d, ensure_ascii=False) for d in discards)
     )
     batch = passed[: args.limit or cfg["max_reviews_per_run"]]
-    # Board listings: swap in the employer's own posting where there is one.
+    # Board listings: swap in the employer's own posting where there is one, or its text alone (collect.KEEPS_LINK).
     board_only = direct.resolve(batch) if not (args.source or args.dry_run or args.no_review) else []
     log.info(
         "collected %s adverts, %s passed the rules (%s edited since they were reviewed), %s %s (%.0fs)",
@@ -568,7 +568,7 @@ def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> l
 def remember_reviewed(batch: list[Job], fingerprints: dict[str, Any]) -> None:
     """Add the batch to the listings seen, and to the fingerprints of reviewed adverts."""
     # Remember every reviewed listing by URL and by company and title (not errors, so they're retried).
-    reviewed = {v for j in batch if decision(j) != "error" for v in (j["url"], key(j))}
+    reviewed = {v for j in batch if decision(j) != "error" for v in (j["url"], key(j), j.get("employer_page")) if v}
     # Merged with seen.json as it is now, not as the run read it before reviewing: another process may have added to it.
     update_state("seen.json", lambda now: sorted(set(now) | reviewed), [])
     changes.remember(batch, fingerprints)

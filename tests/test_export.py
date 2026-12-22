@@ -105,10 +105,11 @@ class Exporting(ExportCase):
 
     def test_a_file_starts_with_the_byte_order_mark_and_the_command_says_where_it_went(self) -> None:
         target = self.out / "roles.csv"
-        code, out, _ = self.command("--output", str(target))
+        code, out, err = self.command("--output", str(target))
         self.assertEqual(code, 0)
         self.assertEqual(target.read_bytes(), b"\xef\xbb\xbf" + FIXTURE_CSV)
-        self.assertEqual(out.decode(), f"  ✓ Wrote 3 roles to {target}\n")
+        self.assertEqual(out.decode(), f"{target}\n")  # the result: the file's path (decision 0003)
+        self.assertEqual(err, f"  ok Wrote 3 roles to {target}\n")  # what it did: a message
         self.assert_no_temporary_file()
         self.assert_vault_untouched()
 
@@ -152,8 +153,8 @@ class Exporting(ExportCase):
 
     def test_the_file_is_named_by_its_short_path(self) -> None:
         with mock.patch.object(Path, "home", return_value=self.root):
-            _, out, _ = self.command("-o", str(self.out / "roles.csv"))
-        self.assertEqual(out.decode(), "  ✓ Wrote 3 roles to ~/out/roles.csv\n")
+            _, _, err = self.command("-o", str(self.out / "roles.csv"))
+        self.assertEqual(err, "  ok Wrote 3 roles to ~/out/roles.csv\n")
 
     def test_a_value_that_cannot_be_utf_8_becomes_a_question_mark_and_the_rest_is_exported(self) -> None:
         note = self.cfg["roles_dir"] / "Acme, Frontend Engineer - UK" / "Index.md"
@@ -170,10 +171,11 @@ class Exporting(ExportCase):
         target = self.out / "roles.csv"
         self.command("-o", str(target))
         os.utime(target, ns=(1_000_000_000, 1_000_000_000))
-        code, out, _ = self.command("-o", str(target))
+        code, out, err = self.command("-o", str(target))
         self.assertEqual(code, 0)
         self.assertEqual(target.stat().st_mtime_ns, 1_000_000_000)
-        self.assertEqual(out.decode(), f"  ✓ {target} is already up to date\n")
+        self.assertEqual(out.decode(), f"{target}\n")
+        self.assertEqual(err, f"  ok {target} is already up to date\n")
 
     @unittest.skipUnless(POSIX, "permissions are POSIX modes")
     def test_the_file_is_readable_only_by_you_new_replacing_one_or_left_alone(self) -> None:
@@ -185,8 +187,8 @@ class Exporting(ExportCase):
         self.command("-o", str(target))
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
         target.chmod(0o644)
-        _, out, _ = self.command("-o", str(target))
-        self.assertIn(b"already up to date", out)
+        _, _, err = self.command("-o", str(target))
+        self.assertIn("already up to date", err)
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
 
     def test_a_symbolic_link_is_followed_and_its_target_replaced(self) -> None:

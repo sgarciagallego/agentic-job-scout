@@ -15,7 +15,7 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
 - **Failures:** a run that stops says why in `Status.md` beside the tracker, and in a desktop alert. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). A crash also triggers `rolecrawl-failed.service`.
-- **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
+- **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. A scheduled run and a run the watcher starts keep both stdout and stderr there, so the log has every line. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
 - **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
 
@@ -28,6 +28,19 @@ journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did
 tail -50 ~/.local/state/rolecrawl/logs/watch.log     # what the watcher did, on any system
 ```
+
+## Use rolecrawl in a script
+
+A command's result goes to stdout, and every message goes to stderr. That covers progress, questions, warnings and errors. [Output and exit codes](reference.md#output-and-exit-codes) lists each command's result.
+
+| To | Do |
+|---|---|
+| Keep only the result | `./rolecrawl calibrate > path.txt`, or pipe it: `./rolecrawl discover --dry-run \| cut -f2` |
+| Keep every line, messages too | Add `2>&1`, as the cron line does: `./rolecrawl run >> run.log 2>&1` |
+| Hide progress, keeping warnings and errors | Add `-q` or `--quiet` |
+| Never wait for an answer | Add `--no-input`. `init` takes every default, and a command that needs an answer stops and says which option gives it |
+| Set up from a script, moving older notes too | `./rolecrawl init --defaults --force` |
+| Tell success from failure | Read the exit code: 0 for done, 1 for a stop with a message, 2 for a mistake on the command line |
 
 ## Upgrade
 
@@ -73,6 +86,10 @@ On a server, follow [Updating](deployment.md#updating) instead.
 | Before version 3, folders named `agentic-job-scout`, such as `~/.config/agentic-job-scout/` | Renames them. Where a `rolecrawl` folder already exists, the files move across one by one. Any it already has stay in the old folder for you to sort out. It also replaces the old systemd timer, and keeps your schedule on if it was on. It keeps a copy of any unit file you had edited |
 | Before version 4, `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | Converts each role to `Company` and `Application` notes, and `skills`, `location` and `values`, after copying the Roles folder to `backups/` in your data folder. Anything you wrote in an `Index` under "My notes" is kept. Roles reviewed before `values` existed keep it empty |
 | One note per role, before role folders | Nothing: run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`. It copies the Roles folder to `backups/` in your data folder first |
+
+Version 5.0.0 sends every message to stderr, keeping only each command's result on stdout. Nothing moves, so `init` has nothing to do for it. A script that read rolecrawl's messages from stdout should add `2>&1`. The scheduled run, the watcher and the container already keep both streams.
+
+Version 5.0.0 also removes `./rolecrawl claims`, deprecated since 4.4.0. Type `./rolecrawl check --claims "<Company>"` instead, in scripts too. It prints the same and exits with the same code.
 
 Until a move is done, every other command stops. That's deliberate: a run from empty folders would review every advert again.
 
@@ -296,6 +313,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 | Problem | What to check |
 |---|---|
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each |
+| "There's no command …", "Did you mean …?" | A mistyped command or option. Type the one it suggests, or see `./rolecrawl --help` |
+| "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
 | "… can be read by other users: run chmod 600 …" | The key file or your `secrets_file` is readable by others on this machine. Run the `chmod` it gives. The command carries on meanwhile |
 | "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
@@ -368,7 +387,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "No saved advert or advert link for …" | The role's `Ad` note is missing or empty, and its `Index` has no `advert` link, so there is nothing to research. Paste the advert into `Ad`, or its link into `advert` |
 | "No role matches …", or "… matches 3 roles" | The name you gave matches no role folder, or more than one. Use more of the folder's name, or check the spelling |
 | "There's no folder at …: check vault, tracker_folder and documents_dir" | `./rolecrawl check` found no folder for documents. Check those three settings in `config.toml` |
-| "Deprecated: use … check --claims instead" | You ran `./rolecrawl claims`, which still works until 5.0.0. Run `./rolecrawl check --claims "<Company>"` instead, in scripts too. The line is on stderr, so a script reading stdout sees the same output. See [Deprecated commands](reference.md#deprecated-commands) |
+| "There's no command 'claims'. Did you mean check --claims?" | `./rolecrawl claims` was removed in 5.0.0. Run `./rolecrawl check --claims "<Company>"` instead, in scripts too. It prints the same and exits with the same code. See [Deprecated commands](reference.md#deprecated-commands) |
 | "… could not be moved back: a file in it is open in another program" | On Windows, `./rolecrawl restore` waited two seconds, and another program still had a file in the role's folder open, such as a PDF viewer. The role stays in `Archive/` with its status unchanged. Close the file, then restore again |
 | A draft stopped with "… is open in another program, so the earlier draft could not be set aside" | An earlier draft's file was still open in another program, such as a PDF viewer, after two seconds. Nothing was drafted or lost. Close the file, then move the card back to Generate or run `./rolecrawl draft` again |
 | A card stays in Not applying, and the watcher's log says "cannot archive … yet" | On Windows, another program has a file in the role's folder open, such as a PDF viewer or a sync tool. The watcher tries again at each look and archives the role once the file is closed. No alert is sent |

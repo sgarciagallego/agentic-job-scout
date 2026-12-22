@@ -168,7 +168,7 @@ class MissingTools(unittest.TestCase):
 
 
 class ClaimsOption(unittest.TestCase):
-    """check --claims is the claim check alone, and claims still works as its deprecated alias (decision 0009)."""
+    """check --claims is the claim check alone, and the claims command it replaced is gone (decision 0012, section 16)."""
 
     EVIDENCE = "## Work\nMoved 1,200 product pages to the new templates.\n"
 
@@ -214,43 +214,30 @@ class ClaimsOption(unittest.TestCase):
             cli.main(list(argv))
         return stop.exception.code, out.getvalue(), err.getvalue()
 
-    def test_check_claims_gives_what_claims_gives_for_a_passing_and_a_failing_application(self) -> None:
+    def test_check_claims_passes_or_fails_by_the_claims_alone_and_prints_no_warning(self) -> None:
         import tempfile
 
         for pages, code in (("1,200", 0), ("900", 1)):
             with self.subTest(pages=pages), tempfile.TemporaryDirectory() as tmp:
                 self.application(tmp, pages)
                 option = self.run_command(tmp, "check", "--claims", "Acme")
-                alias = self.run_command(tmp, "claims", "Acme")
             self.assertEqual(option[0], code)
-            self.assertEqual(alias[:2], option[:2])
             self.assertIn("Acme, Frontend Engineer", option[1])
-            self.assertEqual(option[2], "")  # the option prints no warning
+            self.assertEqual("claim to fix" in option[1], bool(code))
+            self.assertEqual(option[2], "")
 
-    def test_claims_warns_once_on_stderr_and_adds_nothing_to_stdout(self) -> None:
+    def test_claims_is_an_unknown_command_that_suggests_check_claims(self) -> None:
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
             self.application(tmp, "1,200")
-            _, out, err = self.run_command(tmp, "claims", "Acme")
-            option_out = self.run_command(tmp, "check", "--claims", "Acme")[1]
-        self.assertEqual(out, option_out)
-        self.assertNotIn("eprecated", out)
+            code, out, err = self.run_command(tmp, "claims", "Acme")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
         self.assertEqual(
-            err, "  ! Deprecated: use rolecrawl check --claims instead. rolecrawl claims is removed in 5.0.0.\n"
+            err.strip().splitlines()[-1],
+            "x There's no command 'claims'. Did you mean check --claims? rolecrawl --help lists them all.",
         )
-
-    def test_claims_help_says_what_replaces_it_and_prints_no_warning(self) -> None:
-        import tempfile
-
-        for spelling in ("-h", "-hh", "--he"):
-            with self.subTest(spelling=spelling), tempfile.TemporaryDirectory() as tmp:
-                self.assertEqual(self.run_command(tmp, "claims", spelling)[2], "")
-        with tempfile.TemporaryDirectory() as tmp:
-            code, out, err = self.run_command(tmp, "claims", "--help")
-        self.assertEqual(code, 0)
-        self.assertIn("\nDeprecated: use rolecrawl check --claims instead. rolecrawl claims is removed in 5.0.0.", out)
-        self.assertEqual(err, "")
 
     def test_check_help_offers_the_claim_check_alone(self) -> None:
         import tempfile
@@ -284,9 +271,67 @@ class ClaimsOption(unittest.TestCase):
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
-            for argv in (["check", "--claims"], ["claims"], ["check"]):
+            for argv in (["check", "--claims"], ["check"]):
                 with self.subTest(argv=argv):
                     code, out, err = self.run_command(tmp, *argv)
                     self.assertEqual(code, 2)
                     self.assertEqual(out, "")
-                    self.assertIn("the following arguments are required: role", err)
+                    self.assertIn("following arguments are required: role", err.lower())
+
+
+class Command(unittest.TestCase):
+    def test_the_report_is_on_stdout_and_the_exit_code_says_whether_it_passed(self) -> None:
+        import contextlib
+        import io
+        import os
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        for bad, code in (([], 0), (["CV: two pages"], 1)):
+            out, err = io.StringIO(), io.StringIO()
+            with (
+                self.subTest(bad=bad),
+                mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
+                mock.patch.object(check_docs, "check", return_value=(bad, [])),
+                mock.patch("rolecrawl.roles.refresh_documents"),
+                mock.patch("sys.argv", ["check", "Acme"]),
+                mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                check_docs.main()
+            self.assertEqual(stop.exception.code, code)
+            self.assertIn("Acme, Engineer, Remote", out.getvalue())
+            self.assertEqual(err.getvalue(), "")
+
+    def test_check_claims_puts_its_report_on_stdout_and_a_warning_said_while_checking_on_stderr(self) -> None:
+        import contextlib
+        import io
+        import os
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs, ui, verify_claims
+
+        def checking(_folder: Path) -> dict[str, tuple[list[str], list[str]]]:
+            ui.warn("secrets.toml can be read by other users")  # as render.secrets warns, mid-check
+            return {"CV.html": (["9 years of Rust"], [])}
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
+            mock.patch.object(verify_claims, "check_folder", side_effect=checking),
+            mock.patch("sys.argv", ["check", "--claims", "Acme"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            check_docs.main()
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("9 years of Rust", out.getvalue())
+        self.assertNotIn("other users", out.getvalue())
+        self.assertIn("other users", err.getvalue())

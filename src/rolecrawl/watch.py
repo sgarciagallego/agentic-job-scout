@@ -417,6 +417,7 @@ class Watcher:
         if slot := self.due(datetime.now()):
             save_state("watch.json", load_state("watch.json", {}) | {"last_run": slot})
             cmd, env = files.command("run")
+            env.pop("ROLECRAWL_QUIET", None)  # pipeline.log is a record: -q on the watcher never thins it
             log.info("starting the run for %s", slot)
             files.make_dir(LOGS)
             with (LOGS / "pipeline.log").open("ab") as out:

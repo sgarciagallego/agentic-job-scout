@@ -170,6 +170,7 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 | Look up a command, a note, a file or an environment variable | [Reference](docs/reference.md) |
 | Change a setting | [Configuration](docs/configuration.md): every setting in `config.toml`, in plain words |
 | Keep it running, upgrade, back up, uninstall, or fix something that went wrong | [Running and fixing it](docs/operations.md) |
+| Use a command's output in a script: the result on stdout, messages on stderr | [Use rolecrawl in a script](docs/operations.md#use-rolecrawl-in-a-script) |
 | Draft and check an application | [Drafting and checking an application](docs/applications.md), and [The rules for CVs and cover letters](docs/application-rules.md) |
 | Run it on a server that's always on | [Running on a server](docs/deployment.md), with [Syncing a LiveSync vault](docs/vault-sync.md) and [Alerts](docs/alerts.md) |
 | Understand why it works the way it does | [How the pipeline works](docs/how-it-works.md) |

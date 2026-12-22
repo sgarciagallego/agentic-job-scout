@@ -111,3 +111,46 @@ class StubCardsOnTheBoard(unittest.TestCase):
             ".jt-s-add-failed { --jt: var(--color-red-rgb); }",
         ):
             self.assertIn(line, css)
+
+
+class Command(unittest.TestCase):
+    """./rolecrawl tracker names what it writes, and --dry-run lists it without writing."""
+
+    def run_main(self, *argv: str) -> tuple[str, str, list[str]]:
+        import contextlib
+        import io
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from tests.support import CFG
+
+        out, err = io.StringIO(), io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp, "Job search")}
+            with (
+                mock.patch.object(tracker, "config", return_value=cfg),
+                mock.patch("sys.argv", ["tracker", *argv]),
+                mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+            ):
+                tracker.main()
+            written = sorted(str(p.relative_to(tmp)) for p in Path(tmp).rglob("*") if p.is_file())
+        return out.getvalue(), err.getvalue(), written
+
+    def test_dry_run_lists_the_files_on_stdout_and_writes_nothing(self) -> None:
+        out, err, written = self.run_main("--dry-run")
+        self.assertEqual(written, [])
+        self.assertEqual(len(out.splitlines()), 3)
+        for name in ("Job search tracker.base", "job-tracker.css", "types.json"):
+            self.assertIn(name, out)
+        self.assertIn("Nothing changed", err)
+
+    def test_each_file_written_is_named_on_stderr(self) -> None:
+        out, err, written = self.run_main()
+        self.assertEqual(out, "")
+        self.assertEqual(len(written), 3)
+        for name in ("Job search tracker.base", "job-tracker.css", "types.json"):
+            self.assertIn(name, err)

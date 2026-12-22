@@ -261,22 +261,35 @@ def base_for(cfg: Config) -> str:
 
 
 def main() -> None:
-    ui.parser(
+    ap = ui.parser(
         "Write the tracker's views, its colours and its property types into your vault, replacing earlier ones.",
-        [f"{files.program()} tracker"],
-    ).parse_args()
+        [f"{files.program()} tracker --dry-run", f"{files.program()} tracker"],
+    )
+    ap.add_argument("--dry-run", action="store_true", help="list the files it would write, change nothing")
+    args = ap.parse_args()
     cfg = config()
     vault = Path(cfg["vault"])
-    cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
-    files.write_text(cfg["tracker_dir"] / BASE, base_for(cfg))
+    base = cfg["tracker_dir"] / BASE
     snippets = vault / ".obsidian" / "snippets"
-    snippets.mkdir(parents=True, exist_ok=True)
-    files.write_text(snippets / "job-tracker.css", files.find("templates/job-tracker.css").read_text(encoding="utf-8"))
+    css = snippets / "job-tracker.css"
     types_file = vault / ".obsidian" / "types.json"
+    if args.dry_run:  # the files it would write are the preview's result: stdout
+        with ui.result():
+            ui.item(f"{ui.short(base)}  replaced")
+            ui.item(f"{ui.short(css)}  replaced")
+            ui.item(f"{ui.short(types_file)}  rolecrawl's property types added, yours kept")
+        ui.hint("Nothing changed. Run it without --dry-run to write them.")
+        return
+    cfg["tracker_dir"].mkdir(parents=True, exist_ok=True)
+    files.write_text(base, base_for(cfg))
+    ui.ok(f"Wrote {ui.short(base)}", "the board and its views")
+    snippets.mkdir(parents=True, exist_ok=True)
+    files.write_text(css, files.find("templates/job-tracker.css").read_text(encoding="utf-8"))
+    ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
     types = json.loads(types_file.read_text(encoding="utf-8")) if types_file.exists() else {}
     types.setdefault("types", {}).update(PROPERTY_TYPES)
     files.write_text(types_file, json.dumps(types, indent=2))
-    ui.ok("Wrote the tracker views, CSS snippet and property types")
+    ui.ok(f"Updated {ui.short(types_file)}", "the role properties' types")
 
 
 if __name__ == "__main__":

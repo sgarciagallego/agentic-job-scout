@@ -59,7 +59,7 @@ DRAFT_OPTION = "--draft"  # add's option for the same: the role is added at Gene
 COMPANY_OPTION = "--company"  # the card's title
 TEXT_OPTION = "--text"  # the card's body
 DRY_RUN = "--dry-run"  # the rules only, writing nothing: on the command line only
-CLAIMS_OPTION = "--claims"  # check's option for the claim check alone, which the deprecated `claims` also runs
+CLAIMS_OPTION = "--claims"  # check's option for the claim check alone, which replaced the `claims` command
 WHY_FAILED = Field("why_failed")  # the watcher's reason, at Add failed
 ADDED_LINK = Field("added")  # the watcher's link to the role, at Added
 
@@ -192,14 +192,15 @@ NAMES = (
 
 # Every other option of every command, which the board has no way to do: each is in no row above.
 COMMAND_LINE_ONLY = {
-    "init": ("--defaults",),
+    "init": ("--defaults", "--force"),
     "run": ("--discover", "--dry-run", "--from", "--limit", "--no-discover", "--no-review"),
     "schedule": ("--off", "--show"),
     "discover": ("--dry-run",),
     "watch": ("--once", "--runs"),
-    "migrate": ("--apply",),
+    "migrate": ("--apply", "--dry-run"),
+    "tracker": ("--dry-run",),
     "export": ("--output",),
 }
 
-# Deprecated aliases, such as `claims` for `check --claims`, stay in cli.DEPRECATED: one home and one use, read by
-# cli.py and by the tests, which hold the reference's Deprecated commands table to it.
+# Deprecated aliases stay in cli.DEPRECATED, and removed commands, such as `claims` for `check --claims`, in
+# cli.REMOVED: one home and one use each, read by cli.py and by the tests.

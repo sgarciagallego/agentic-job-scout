@@ -225,7 +225,7 @@ def where_doubt(j: Job, r: Rules) -> str:
     signs = []
     based = j.get("based", "")
     if based and not r.home.search(based):
-        signs.append(f"the board gives the employer's place as {based}")
+        signs.append(f"the job board gives the employer's place as {based}")
     if not r.us_based and US_BENEFITS.search(j["text"]):
         signs.append("the benefits include a 401(k), a US pension")
     return "; ".join(signs)

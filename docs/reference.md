@@ -307,7 +307,7 @@ rolecrawl is not supported on Windows yet ([Linux, macOS and Windows](#linux-mac
 
 If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders are created readable only by you. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
-On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends.
+On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
 
 rolecrawl reads and writes every text file as UTF-8, with LF line endings, on every system. That covers your settings, your own copies, the notes in your vault and its own files. So save a file you edit, such as `config.toml`, as UTF-8. A file saved with CRLF line endings is read the same. Role notes and `Status.md` are rewritten only when their text changes, so CRLF there is left as it is.
 
@@ -325,12 +325,15 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | History between runs, and the logs | `~/.local/state/rolecrawl/` | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` |
 | The cache | `~/.cache/rolecrawl/` | `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` |
 | A `\` in `tracker_folder` | Part of a folder's name | Part of a folder's name | Between folders, as `/` is |
+| `~name` in `tracker_csv_file`, for another user's folder | That user's folder | That user's folder | Refused, since Windows only guesses where it is |
 | A warning when the key file can be read by other users | Yes | Yes | No: Windows keeps no such permission |
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
 | What `rolecrawl schedule` sets up | A systemd timer for the runs and a service for the watcher, or lines for `crontab -e` without systemd | A LaunchAgent that starts the watcher at login, and the watcher starts the runs | Lines for `crontab -e` |
 | A run missed while the computer was off or asleep | Run at the next start or login; skipped with cron | Run on waking or at the next login, the same day only | Skipped: cron catches up nothing |
 | The watcher, when it stops | Started again after 30 seconds, if it stopped with an error; with cron, left stopped | Started again after 30 seconds, however it stopped | Left stopped: run `rolecrawl watch` yourself |
+| How it is tested | In CI on every change, and in daily use | In CI on every change | In CI on every change |
+| How Claude Code (`claude`) is found | On `PATH`, and in the newest Node that nvm installed | On `PATH`, and in the newest Node that nvm installed | `claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe` |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 
 ## Files
@@ -493,7 +496,7 @@ rolecrawl/                 a clone of the repository
 | `ROLECRAWL_NO_INPUT`, `ROLECRAWL_QUIET` | Set to anything: the same as `--no-input` and `--quiet`. Those options set them, so a command rolecrawl starts follows them too |
 | `TERM` | `dumb` turns colour off |
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
-| `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |
+| `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check, and looks for `claude` there too. Not read on Windows |
 
 `ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.
 

@@ -14,7 +14,7 @@ from unittest import mock
 
 from rolecrawl import files, settings
 
-from .support import TEST_CONFIG
+from .support import TEST_CONFIG, TOP
 
 
 def mistake(pattern: str) -> str:
@@ -469,7 +469,7 @@ class CsvCopySetting(unittest.TestCase):
         self.assertEqual(settings.SECTIONS[settings._section_of("tracker_csv_file")][0], "Files and folders")
 
     def test_empty_or_a_full_path_to_a_csv_file_is_fine(self) -> None:
-        for value in ("", "~/Documents/roles.csv", "/srv/share/Roles.CSV"):
+        for value in ("", "~/Documents/roles.csv", str(TOP / "srv" / "share" / "Roles.CSV")):
             with self.subTest(value=value):
                 self.assertEqual(self.found(value), [])
 
@@ -505,12 +505,19 @@ class CsvCopySetting(unittest.TestCase):
 
     def test_a_value_that_cannot_be_resolved_is_left_to_the_run_to_report(self) -> None:
         with mock.patch.object(Path, "resolve", side_effect=RuntimeError("Symlink loop")):
-            self.assertEqual(self.found("/srv/loop.csv"), [])
-        self.assertEqual(self.found("/srv/a\x00b.csv"), [])
+            self.assertEqual(self.found(str(TOP / "srv" / "loop.csv")), [])
+        self.assertEqual(self.found(str(TOP / "srv" / "a\x00b.csv")), [])
 
     def test_home_of_a_user_that_does_not_exist_is_not_a_full_path(self) -> None:
         self.assertEqual(len(self.found("~nosuchuser-rolecrawl/roles.csv")), 1)
         self.assertIn("give a full path", self.found("~nosuchuser-rolecrawl/roles.csv")[0])
+
+    def test_on_windows_another_users_home_is_never_a_full_path_since_windows_only_guesses_it(self) -> None:
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertEqual(len(self.found("~root/roles.csv")), 1)
+            self.assertEqual(self.found("~/roles.csv"), [])
+        if sys.platform != "win32":
+            self.assertEqual(self.found("~root/roles.csv"), [])  # root's own folder, which Linux and macOS know
 
     def test_the_path_is_expanded_from_your_home_folder(self) -> None:
         raw = files.read_toml(TEST_CONFIG) | {"tracker_csv_file": "~/Documents/roles.csv"}

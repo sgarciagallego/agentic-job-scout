@@ -66,6 +66,13 @@ DIFFERENCES = (
         "Between folders, as `/` is",
     ),
     Difference(
+        "other_users_home",
+        "`~name` in `tracker_csv_file`, for another user's folder",
+        "That user's folder",
+        "That user's folder",
+        "Refused, since Windows only guesses where it is",
+    ),
+    Difference(
         "key_file",
         "A warning when the key file can be read by other users",
         "Yes",
@@ -106,6 +113,20 @@ DIFFERENCES = (
         "Started again after 30 seconds, if it stopped with an error; with cron, left stopped",
         "Started again after 30 seconds, however it stopped",
         "Left stopped: run `rolecrawl watch` yourself",
+    ),
+    Difference(
+        "tested",
+        "How it is tested",
+        "In CI on every change, and in daily use",
+        "In CI on every change",
+        "In CI on every change",
+    ),
+    Difference(
+        "claude_code",
+        "How Claude Code (`claude`) is found",
+        "On `PATH`, and in the newest Node that nvm installed",
+        "On `PATH`, and in the newest Node that nvm installed",
+        "`claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe`",
     ),
     Difference(
         "colour",

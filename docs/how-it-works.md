@@ -131,7 +131,7 @@ Left alone, `claude -p` adds your own Claude Code setup to every request. That w
 
 | Left out | How |
 |---|---|
-| The folder rolecrawl started in, and every folder above it | Each call starts in a new, empty folder in the system's temporary folder, readable by you alone. The folder is removed when the call ends |
+| The folder rolecrawl started in, and every folder above it | Each call starts in a new, empty folder in the system's temporary folder, readable by you alone. The folder is removed when the call ends. On Windows, and wherever `TMPDIR` is inside your home folder, your home folder is above it. The next row still keeps your instruction files there out |
 | Your CLAUDE.md, AGENTS.md and rule files, and Claude's memory of you | `CLAUDE_CODE_DISABLE_CLAUDE_MDS` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, and only managed instruction files allowed |
 | Your Claude Code settings, with their hooks, plugins, output style and synced skills | `--setting-sources project`, where the project is the empty folder |
 | A file named with `@` in the prompt, such as in an advert | `CLAUDE_CODE_DISABLE_ATTACHMENTS`: the `@` and the path stay plain text |

@@ -579,7 +579,7 @@ def overrides() -> list[str]:
     """The shipped files you have your own copy of, as paths such as prompts/review.md."""
     mine = user_dir()
     return sorted(
-        str(p.relative_to(mine))
+        p.relative_to(mine).as_posix()  # / on every system: init matches prompts/ in it
         for folder in EDITABLE
         for p in (mine / folder).glob("*")
         if p.is_file() and (SHIPPED / p.relative_to(mine)).is_file()

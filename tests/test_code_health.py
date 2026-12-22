@@ -137,34 +137,37 @@ def silent_tests(sources: dict[str, str]) -> list[str]:
     """Each test_ method that never asserts: it calls no self.assert…, no self.fail and no method of its class that does.
 
     A mock's own assert_… methods, such as assert_not_called(), count too: each fails the test as
-    self.assert… does. `sources` maps each test file's name to its source. A method of a base class
-    counts when the base is a class in one of the files, found by its name.
+    self.assert… does. `sources` maps each test file's name to its source. Every class is read, even
+    two of one name in different files. A base class is found by its name, in the same file first.
     """
-    classes: dict[str, ast.ClassDef] = {}
-    where: dict[str, str] = {}
-    for name, source in sources.items():
-        for node in ast.walk(ast.parse(source)):
-            if isinstance(node, ast.ClassDef):
-                classes.setdefault(node.name, node)
-                where.setdefault(node.name, name)
+    found = [
+        (where, node)
+        for where, source in sources.items()
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.ClassDef)
+    ]
 
-    def methods(cls: ast.ClassDef, seen: frozenset[str] = frozenset()) -> dict[str, ast.AST]:
+    def base_of(name: str, where: str) -> ast.ClassDef | None:
+        named = [(w, n) for w, n in found if n.name == name]
+        return next((n for w, n in named if w == where), named[0][1] if named else None)
+
+    def methods(cls: ast.ClassDef, where: str, seen: frozenset[int] = frozenset()) -> dict[str, ast.AST]:
         out: dict[str, ast.AST] = {}
         for base in cls.bases:
             name = base.id if isinstance(base, ast.Name) else base.attr if isinstance(base, ast.Attribute) else ""
-            if name in classes and name not in seen:
-                out |= methods(classes[name], seen | {cls.name})
+            if (parent := base_of(name, where)) is not None and id(parent) not in seen | {id(cls)}:
+                out |= methods(parent, where, seen | {id(cls)})
         return out | {n.name: n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
     silent = []
-    for name, cls in classes.items():
-        own = methods(cls)
+    for where, cls in found:
+        own = methods(cls, where)
         called = {m: self_calls(node) for m, node in own.items()}
         asserting = {m for m, node in own.items() if asserts(node)}
         while more := {m for m, calls in called.items() if m not in asserting and calls & asserting}:
             asserting |= more
         silent += [
-            f"{where[name]}: {name}.{m.name}"
+            f"{where}: {cls.name}.{m.name}"
             for m in cls.body
             if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))
             and m.name.startswith("test_")
@@ -221,11 +224,15 @@ class AssertingTests(unittest.TestCase):
             "    def test_asserts_on_a_mock(self):\n        sent = run()\n        sent.assert_not_called()\n"
             "    def helper(self):\n        run()\n"
         )
+        same_name = (
+            "class Things(unittest.TestCase):\n    def test_in_a_second_class_of_the_same_name(self):\n        run()\n"
+        )
         self.assertEqual(
-            silent_tests({"support.py": base, "test_things.py": tests}),
+            silent_tests({"support.py": base, "test_things.py": tests, "test_other.py": same_name}),
             [
                 "test_things.py: Things.test_runs_but_checks_nothing",
                 "test_things.py: Things.test_calls_a_helper_that_does_not",
                 "test_things.py: Things.test_asserts_through_another_object",
+                "test_other.py: Things.test_in_a_second_class_of_the_same_name",
             ],
         )

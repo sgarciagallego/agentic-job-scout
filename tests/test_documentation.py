@@ -796,7 +796,9 @@ RULE_PAGES = (
 
 # A span is a name in the package when it reads module.name or module.Class.name, with brackets after it or none.
 PACKAGE_NAME = re.compile(r"(\w+)\.(\w+)(?:\.(\w+))?(?:\(.*\))?")
-EXTENSIONS = {"py", "md", "toml", "json", "sh", "txt", "yml", "yaml", "html", "css", "cfg", "ini", "lock"}
+# The suffixes a file in the docs ends in. A span such as `watch.log` names a file, so it is skipped, even
+# though draft.log is also a function: a missed name is better than a false finding (decision 0015).
+EXTENSIONS = {"py", "md", "toml", "json", "sh", "txt", "yml", "yaml", "html", "css", "cfg", "ini", "lock", "log", "pdf"}
 
 
 def top_level_names(source: str) -> dict[str, set[str] | None]:
@@ -893,7 +895,7 @@ class NamesInTheRules(unittest.TestCase):
         )
         good = (
             "`run.reachable` `files.UNSAFE` `files.C` `watch.Watcher.add_pool(card)` `watch.Watcher.POOL` "
-            "`watch.Watcher.queue` `watch.Watcher.n` `gate.x` `gate.py` `packages.find` `urllib.request.urlopen`"
+            "`watch.Watcher.queue` `watch.Watcher.n` `gate.x` `gate.py` `watch.log` `packages.find` `urllib.request.urlopen`"
         )
         self.assertEqual(stale_names(good, modules), [])
 
@@ -901,8 +903,9 @@ class NamesInTheRules(unittest.TestCase):
 def example_command_problems(markdown: str, options: dict[str, set[str]]) -> list[str]:
     """Each line of a sh block that runs rolecrawl with a command or an option it does not have.
 
-    `options` maps each command to its options. Only blocks marked sh are read. A line is read after its
-    indent and a `$ ` prompt, and only up to the first #, |, && or ;.
+    `options` maps each command to its long options, as command_options() gives them. Only blocks marked sh
+    are read. Each line is read on its own, after its indent and a `$ ` prompt, and only up to the first
+    #, |, && or ;. A short option such as -n is not checked, as command_options() gives only long ones.
     """
     problems = []
     for block in re.findall(r"(?ms)^\s*```sh[ \t]*\n(.*?)^\s*```", markdown):

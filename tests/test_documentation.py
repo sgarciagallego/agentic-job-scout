@@ -19,7 +19,7 @@ from typing import Any, ClassVar
 from unittest import mock
 
 import rolecrawl
-from rolecrawl import files
+from rolecrawl import files, places
 
 from .support import section
 
@@ -83,7 +83,7 @@ def is_emoji(text: str) -> bool:
 
 
 def heading_problems(markdown: str, anchor: bool = True, readme: bool = False) -> list[str]:
-    """What is wrong with a page's headings: an emoji before each ## and no other, and every plain address kept.
+    """What is wrong with a page's headings: a level skipped, an emoji missing or misplaced, a plain address lost.
 
     A plain address is the one a heading has without its emoji. AGENTS.md and the design notes have no anchors, so
     for those `anchor` is False (decision 0019).
@@ -93,11 +93,15 @@ def heading_problems(markdown: str, anchor: bool = True, readme: bool = False) -
     problems = [f'<a id="{i}"></a> is there {ids.count(i)} times' for i in dict.fromkeys(ids) if ids.count(i) > 1]
     lands = anchors(markdown)
     seen: dict[str, int] = {}
+    above = ""
     for n, line in enumerate(lines):
         m = re.match(r"(#{1,6}) (.+)", line)
         if not m:
             continue
         level, heading = m.groups()
+        if above and len(level) > len(above) + 1:
+            problems.append(f"{line}: it follows a {above} heading, so it skips a level")
+        above = level
         slug = github_slug("".join(c for c in heading if c not in pictures(heading)))
         count = seen.get(slug, 0)
         seen[slug] = count + 1
@@ -297,6 +301,8 @@ class Headings(unittest.TestCase):
             ("### 🔤 Part", "only a ## heading"),
             ("### Part 🔤", "only a ## heading"),
             ("# 📦️ Page", "only a ## heading"),
+            ("# Page\n\n### Part", "skips a level"),
+            (anchor + "## 🔤 Names\n\n#### Part", "skips a level"),
             (self.NEW, 'put <a id="commands-1"></a>'),  # with the emoji, it becomes #commands
         ):
             with self.subTest(bad):
@@ -852,6 +858,16 @@ class SettingsInConfiguration(unittest.TestCase):
 
 def reference_section(heading: str) -> str:
     return section((DOCS / "reference.md").read_text(encoding="utf-8"), heading)
+
+
+class CountriesInReadme(unittest.TestCase):
+    def test_the_readme_names_every_country_and_no_other(self) -> None:
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        found = re.search(r"It knows these countries: ([^.]+)\.", text)
+        self.assertIsNotNone(found, "the README lists the countries after 'It knows these countries:'")
+        named = re.split(r", | and ", found.group(1)) if found else []
+        known = [c["short"] for c in places.COUNTRIES.values()]
+        self.assertEqual(sorted(n.removeprefix("the ") for n in named), sorted(known))
 
 
 class BoardInReference(unittest.TestCase):

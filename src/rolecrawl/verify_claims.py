@@ -1,4 +1,4 @@
-"""Check a CV or cover letter's claims against Profile/Evidence.md.
+"""Check a CV or cover letter's claims against your evidence_file, Evidence.md.
 
   ./rolecrawl check --claims "Acme"    any unique part of a role's folder name in documents_dir
 

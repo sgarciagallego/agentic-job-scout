@@ -35,7 +35,7 @@ US_HOURS = re.compile(r"\b(est|pst|cst) (hours|time ?zone)", re.I)
 US_BENEFITS = re.compile(r"401\s?\(?k\)?", re.I)
 # Where one sentence ends and the next begins. A capital before the full stop ("U.S. or the UK") isn't an end.
 SENTENCE_END = re.compile(r"\n|(?<=[a-z0-9)][.!?])\s+(?=[A-Z])")
-# Boards often tag a role "Hybrid" while the advert says it's remote (Bjak); plain wording like this wins.
+# Boards often tag a role "Hybrid" while the advert says it's remote; plain wording like this wins.
 REMOTE_IN_TEXT = re.compile(
     r"(this|the) (role|position|job) is (fully )?remote|fully remote|remote[- ]first|100% remote",
     re.I,

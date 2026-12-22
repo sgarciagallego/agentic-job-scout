@@ -56,7 +56,7 @@ from . import files
 from .common import NEVER_READ, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
-# Short names kept from the `claude -p` days, so an old config still works.
+# The short names that `review_model` and the other model settings take, as the API's own model IDs.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Sites whose terms ban automated collection: research is blocked from them on both backends.

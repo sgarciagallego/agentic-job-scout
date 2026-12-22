@@ -208,8 +208,8 @@ def host_of(url: str) -> str:
 def company_of(job: Job) -> str:
     """The company's name from Claude's review when the advert has it too, or the name the advert was collected under.
 
-    The collected name counts with the link: a job board's ID, "rarecandy", lets the review's "Rare Candy" through,
-    and so does one that starts with it, "rarecandyhq". With no name at all, it is the link's host.
+    The collected name counts with the link: a job board's ID, "acmehealth", lets the review's "Acme Health" through,
+    and so does one that starts with it, "acmehealthhq". With no name at all, it is the link's host.
     """
     claimed, co = str((job.get("verdict") or {}).get("company_name") or ""), str(job["co"])
     if NO_NAME.fullmatch(claimed):
@@ -305,7 +305,7 @@ def before_you_apply(job: Job) -> str:
     elif job.get("board_only"):
         points.append(
             f"**Found on:** {job['src']} only. No advert found on the employer's own careers page: "
-            "look for one before applying, as applying direct tends to work better."
+            "look for one before applying. It has the original advert, and shows whether it is still open."
             + (
                 f" They seem to post on {job['platform']}, which the pipeline has no reader for yet."
                 if job.get("platform")
@@ -314,8 +314,8 @@ def before_you_apply(job: Job) -> str:
         )
     if job.get("age") and job["age"] > 90:
         points.append(
-            f"**Advert age:** posted {job['age']} days ago. Long-open adverts are often evergreen or ghost "
-            "jobs: confirm it's a live opening before tailoring."
+            f"**Advert age:** posted {job['age']} days ago. An advert open this long may be filled, or "
+            "never have been for one opening. Check that it is live before you apply."
         )
     if job.get("edited"):
         points.append(

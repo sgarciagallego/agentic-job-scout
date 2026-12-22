@@ -245,7 +245,7 @@ def options() -> tuple[list[str], str, str, bool, bool]:
         [
             f"{me} add https://jobs.example.com/acme/123",
             f"{me} add {names.DRAFT_OPTION} https://jobs.example.com/acme/123",
-            f"wl-paste | {me} add {names.TEXT_OPTION} - https://jobs.example.com/acme/123",
+            f"{me} add {names.TEXT_OPTION} advert.txt https://jobs.example.com/acme/123",
             f"{me} add - < adverts.txt          # one link a line",
             f"{me} add {names.DRY_RUN} https://jobs.example.com/acme/123",
         ],

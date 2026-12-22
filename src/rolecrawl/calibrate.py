@@ -6,8 +6,8 @@
 It writes nothing: what you change is Evidence.md and config.toml (decision 0018). It answers:
 1. Do you agree with the review? Of the roles it put in the tracker, how many did you move to
    Ready to apply or Applied, and how many to Not applying (and why, from `why_not`)?
-2. Is the cut-off right? Borderline (Medium) roles that you added to the tracker yourself
-   suggest the High-only rule is too strict.
+2. Is the cut-off right? If you pass on most of the Medium roles a run added, `tracker_min_fit`
+   may be too low.
 3. Do higher ratings get more interviews? Applied roles that reached Interviewing or Offer,
    against Rejected, by skills fit. Roles still waiting are left out, not counted as failures.
 4. What keeps ruling roles out? The gaps Claude names most often across every excluded
@@ -91,7 +91,7 @@ def report(cfg: Config) -> str:
     lines += ["## Is letting Medium fits through right?", ""]
     if len(medium) >= 5 and len(passed_on) > len(medium) / 2:
         lines += [
-            f"- You passed on {len(passed_on)} of {len(medium)} Medium-fit roles. If that keeps up, set `tracker_min_fit` back to High."
+            f"- You passed on {len(passed_on)} of {len(medium)} Medium-fit roles. If that keeps up, set `tracker_min_fit` to High."
         ]
     else:
         lines += [

@@ -168,7 +168,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. An advert a run reviewed and left out is added again.
 3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, as missing information is never a reason to drop.
 4. **Claude's review, the pay and light research,** as for any role. The pay is always found, even for a role a run would leave out.
-5. **Publish.** The role's folder is written once, at Shortlisted, or at Generate with `--draft`. Its `source` is `by hand`.
+5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
 
 On the board, a card you add does the same ([From the board](#from-the-board)).
 

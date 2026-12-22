@@ -40,7 +40,7 @@ class Board(unittest.TestCase):
     def test_columns_follow_the_order_you_work_through_them(self) -> None:
         order = [ln.strip()[2:].strip('"') for ln in self.board.split("groupOrder:")[1].split("order:")[0].splitlines()]
         self.assertEqual([c for c in order if c], tracker.STATUSES)
-        self.assertLess(tracker.STATUSES.index("Generate"), tracker.STATUSES.index("Ready to apply"))
+        self.assertLess(tracker.STATUSES.index("To draft"), tracker.STATUSES.index("Ready to apply"))
 
     def test_every_property_a_view_reads_is_one_the_notes_have(self) -> None:
         import re

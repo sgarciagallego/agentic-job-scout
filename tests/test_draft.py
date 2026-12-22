@@ -251,7 +251,7 @@ class WholeDraft(unittest.TestCase):
         self.assertEqual(out.bad, ["no Chromium found"])  # the message, without a Python class name in front
         self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
         log = (self.folder / "Application.md").read_text(encoding="utf-8")
-        self.assertIn("the draft stopped: no Chromium found Move the card to Generate to try again", log)
+        self.assertIn("the draft stopped: no Chromium found Move the card to To draft to try again", log)
 
     def test_a_stop_raised_as_an_exit_is_still_a_failed_draft_not_a_dead_watcher(self) -> None:
         # research.deep stops with SystemExit when a role has no advert; in a watcher thread that must not escape.
@@ -292,7 +292,7 @@ class WholeDraft(unittest.TestCase):
         self.assertFalse(self.folder.exists())
         self.assertNotIn("every check passed", (archive / "Application.md").read_text(encoding="utf-8"))
 
-    def test_when_claude_cannot_be_reached_the_card_waits_in_generate(self) -> None:
+    def test_when_claude_cannot_be_reached_the_card_waits_in_to_draft(self) -> None:
         for stop in (
             llm.SignInError("Claude is signed out."),
             llm.LimitError("limit"),
@@ -301,13 +301,13 @@ class WholeDraft(unittest.TestCase):
         ):
             with self.subTest(type(stop).__name__):
                 self.index.write_text(
-                    self.index.read_text(encoding="utf-8").replace('"Generate"', '"Drafting"'), encoding="utf-8"
+                    self.index.read_text(encoding="utf-8").replace('"To draft"', '"Drafting"'), encoding="utf-8"
                 )
                 with mock.patch.object(draft, "draft", side_effect=stop):
                     out = draft.generate(self.cfg, self.folder)
                 self.assertEqual(out.paused, str(stop))
                 self.assertFalse(out.bad)
-                self.assertIn('status: "Generate"', self.index.read_text(encoding="utf-8"))
+                self.assertIn('status: "To draft"', self.index.read_text(encoding="utf-8"))
         self.assertIn(
             "drafting is waiting: Claude is signed out.", (self.folder / "Application.md").read_text(encoding="utf-8")
         )
@@ -880,7 +880,7 @@ class Command(unittest.TestCase):
         folder = Path(CFG["roles_dir"]) / "Acme, Engineer, Remote"
         folder.mkdir(parents=True, exist_ok=True)
         self.addCleanup(shutil.rmtree, folder, True)
-        files.write_text(folder / "Index.md", '---\nstatus: "Generate"\n---\n')
+        files.write_text(folder / "Index.md", '---\nstatus: "To draft"\n---\n')
         done = draft.Outcome(files=[folder / "Alex Example - CV.pdf"], warn=["reread the opening line"])
         out, err = io.StringIO(), io.StringIO()
         with (

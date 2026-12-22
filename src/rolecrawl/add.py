@@ -2,7 +2,7 @@
 
 Usage:
   ./rolecrawl add <link> [<link> ...]   add each advert as a role under Shortlisted
-  ./rolecrawl add --draft <link>        add it at Generate, the column for drafting, so the watcher drafts it
+  ./rolecrawl add --draft <link>        add it at To draft, the column for drafting, so the watcher drafts it
   ./rolecrawl add --text FILE <link>    use the advert's text from FILE when the page cannot be read
   ./rolecrawl add --dry-run <link>      fetch it and apply the rules only: nothing sent to Claude or written
   ./rolecrawl add -                     read the links from stdin, one a line
@@ -114,7 +114,7 @@ def add_advert(
     research_it(j, cfg)
     j["off_board"] = found.board is None  # the address is on no board rolecrawl reads: the note suggests watchlist
     with locked():
-        index = publish.publish(j, cfg, names.GENERATE if draft else names.SHORTLISTED, (given,))
+        index = publish.publish(j, cfg, names.TO_DRAFT if draft else names.SHORTLISTED, (given,))
         if index is None:  # another process added it since the check above
             return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found.outcome)
         remember(j, given, found)
@@ -233,7 +233,7 @@ def options() -> tuple[list[str], str, str, bool, bool]:
     ap.add_argument(
         names.DRAFT_OPTION,
         action="store_true",
-        help=f"draft each role once it is added: it is added at {names.GENERATE}, the column whose cards the watcher drafts",
+        help=f"draft each role once it is added: it is added at {names.TO_DRAFT}, the column whose cards the watcher drafts",
     )
     ap.add_argument(
         names.TEXT_OPTION, metavar="FILE", help="the advert's text, from FILE or from stdin with -, for one link"

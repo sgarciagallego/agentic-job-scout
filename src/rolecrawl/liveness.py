@@ -14,7 +14,7 @@ from . import files, names, roles
 from .common import Config, Job, load_state, save_state
 
 # Every status before you apply: these are the roles worth knowing have closed.
-CHECKED = (names.SHORTLISTED, names.GENERATE, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
+CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
 BOARD = [
     (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),
     (r"(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io/([^/?#]+)", "greenhouse"),
@@ -95,7 +95,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
     closed, checked = [], 0
     for p in roles.index_notes(cfg):
         text = p.read_text(encoding="utf-8")
-        if frontmatter(text, "status") not in CHECKED:
+        if names.current(frontmatter(text, "status")) not in CHECKED:
             continue
         url = frontmatter(text, names.ADVERT.key)
         entry = board_of(url)

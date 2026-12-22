@@ -135,7 +135,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 |---|---|---|
 | `draft_model`, `draft_effort` | review's | The model and effort for drafting CVs and cover letters. |
 | `writing_guides` | none | Files that say how you write: a voice profile, samples of your own writing, your rules. Claude is given all of them with every draft, so they count for more than anything else in how a letter sounds. Paths can start with `~`. |
-| `draft_workers` | `3` | Roles drafted at the same time when you move several cards to Generate. |
+| `draft_workers` | `3` | Roles drafted at the same time when you move several cards to To draft. |
 
 ## Files and folders
 

@@ -131,7 +131,8 @@ WAITING = "drafting and adding are waiting"  # Claude is out of reach. Status.md
 ADD_WAITING = "adding is waiting"  # a check before work stops adding
 COULD_NOT_ADD = "an advert could not be added"
 SKIPPING = "a card is being skipped"
-ALERTS = (RUN_STOPPED, DRAFT_NEEDS_YOU, WAITING, COULD_NOT_ADD, ADD_WAITING, SKIPPING)
+CANNOT_ARCHIVE = "a card cannot be archived"  # Windows: a role's folder still refused after HELD_LIMIT
+ALERTS = (RUN_STOPPED, DRAFT_NEEDS_YOU, WAITING, COULD_NOT_ADD, ADD_WAITING, SKIPPING, CANNOT_ARCHIVE)
 
 
 # ---------- The Names section of docs/reference.md ----------

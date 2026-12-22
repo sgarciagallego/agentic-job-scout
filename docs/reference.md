@@ -289,6 +289,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 | A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you drag it back to To add |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
+| On Windows, a role's folder in Not applying has been refused a move to `Archive/` for 2 hours | "A card cannot be archived", once for that folder, naming it | The watcher tries again at every look. Once the folder moves, or its card leaves Not applying, a later refusal waits 2 hours afresh. So does a restarted watcher |
 
 Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
@@ -329,6 +330,7 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
+| A role's folder still refused a move to Archive after 2 hours | Never: a refused move is reported as an error at once | Never: a refused move is reported as an error at once | One alert naming the folder, and it is still tried at every look |
 
 ## Files
 

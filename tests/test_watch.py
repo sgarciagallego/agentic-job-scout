@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, notify, watch
+from rolecrawl import draft, notify, roles, watch
 
 from .support import CFG, held_files
 
 
-class MovedCards(unittest.TestCase):
+class RoleBoard(unittest.TestCase):
+    """A board of role folders in a temporary folder. No tests of its own."""
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -38,6 +40,8 @@ class MovedCards(unittest.TestCase):
         self.addCleanup(w.pool.shutdown)
         return w
 
+
+class MovedCards(RoleBoard):
     def test_to_draft_becomes_drafting_and_each_card_is_drafted_once(self) -> None:
         a, b = self.role("Acme", "To draft"), self.role("Bolt", "To draft")
         with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
@@ -82,7 +86,7 @@ class MovedCards(unittest.TestCase):
         with held_files(None, windows=False), mock.patch.object(notify, "send") as alert, self.assertLogs("watch"):
             self.assertFalse(w.look())
         alert.assert_called_once()
-        self.assertEqual(w.held, set())
+        self.assertEqual(w.held, {})
 
     def test_a_note_still_being_written_is_left_for_the_next_look(self) -> None:
         index = self.role("Acme", "To draft", settled=False)
@@ -334,6 +338,97 @@ class Visibility(MovedCards):
             "- **Watcher:**",
         ):
             self.assertIn(line, text)
+
+
+class HeldForGood(RoleBoard):
+    """A role's folder Windows refuses to move for HELD_LIMIT gets one alert naming it (owner's decision, 2026-12-21)."""
+
+    def watcher(self) -> watch.Watcher:
+        self.t = 1000.0  # the watcher's own clock, faked: no test waits for real time
+        w = super().watcher()
+        w.clock = lambda: self.t
+        return w
+
+    def held_alerts(self, alert: mock.Mock) -> list[str]:
+        return [c.args[2] for c in alert.call_args_list if c.args[1] == "rolecrawl: a card cannot be archived"]
+
+    def test_a_folder_held_for_good_is_alerted_once_by_name_and_still_tried_at_every_look(self) -> None:
+        index = self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with (
+            held_files(None),
+            mock.patch.object(notify, "send") as alert,
+            mock.patch.object(roles, "archive", wraps=roles.archive) as archive,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            w.look()
+            self.t += watch.HELD_LIMIT - 1
+            w.look()
+            self.assertEqual(self.held_alerts(alert), [])
+            self.t += 1
+            w.look()
+            self.t += watch.HELD_LIMIT
+            w.look()
+        self.assertEqual(self.held_alerts(alert), [watch.held_for_good("Acme")])
+        self.assertIn("Acme has waited in Not applying for 2 hours", self.held_alerts(alert)[0])
+        self.assertEqual(alert.call_count, 1)  # and never the alert for a note it cannot read
+        self.assertEqual(archive.call_count, 4)
+        self.assertEqual(len(logs.output), 2)  # the first refusal, then the alert's line
+        self.assertTrue(index.exists())
+        w.look()  # let go at last: archived, and forgotten
+        self.assertTrue((self.roles.parent / "Archive" / "Acme" / "Index.md").exists())
+        self.assertEqual((w.held, w.held_alerted), ({}, set()))
+
+    def test_a_pdf_left_open_over_lunch_never_alerts(self) -> None:
+        self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with mock.patch.object(notify, "send") as alert, self.assertLogs("watch", "INFO"):
+            with held_files(None):
+                w.look()
+                self.t += 90 * 60
+                w.look()
+            w.look()
+        alert.assert_not_called()
+        self.assertTrue((self.roles.parent / "Archive" / "Acme" / "Index.md").exists())
+
+    def test_a_card_moved_out_of_not_applying_and_back_waits_afresh(self) -> None:
+        index = self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with held_files(None), mock.patch.object(notify, "send") as alert, self.assertLogs("watch", "WARNING"):
+            w.look()
+            self.t += watch.HELD_LIMIT - 60
+            index.write_text('---\ncompany: "Acme"\nstatus: Shortlisted\n---\n', encoding="utf-8")
+            os.utime(index, (time.time() - 120, time.time() - 120))
+            w.look()
+            index.write_text('---\ncompany: "Acme"\nstatus: "Not applying"\n---\n', encoding="utf-8")
+            os.utime(index, (time.time() - 120, time.time() - 120))
+            w.look()
+            self.t += 120
+            w.look()
+        self.assertEqual(self.held_alerts(alert), [])
+        self.assertEqual(w.held, {"Acme": 1000.0 + watch.HELD_LIMIT - 60})
+
+    def test_a_held_folder_that_leaves_roles_some_other_way_is_forgotten(self) -> None:
+        import shutil
+
+        index = self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with held_files(None), mock.patch.object(notify, "send"), self.assertLogs("watch", "WARNING"):
+            w.look()
+        self.assertIn("Acme", w.held)
+        shutil.rmtree(index.parent)  # moved away by hand
+        w.look()
+        self.assertEqual((w.held, w.held_alerted), ({}, set()))
+
+    def test_on_linux_and_macos_a_refused_move_is_never_taken_for_a_folder_held_for_good(self) -> None:
+        self.role("Acme", '"Not applying"')
+        w = self.watcher()
+        with held_files(None, windows=False), mock.patch.object(notify, "send") as alert, self.assertLogs("watch"):
+            for _ in range(3):
+                w.look()
+                self.t += watch.HELD_LIMIT
+        self.assertEqual(self.held_alerts(alert), [])
+        self.assertEqual(w.held, {})
 
 
 class HeldPool:

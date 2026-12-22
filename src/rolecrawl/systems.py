@@ -93,4 +93,11 @@ DIFFERENCES = (
         "At a terminal",
         "At a console that takes escape codes",
     ),
+    Difference(
+        "held_for_good",
+        "A role's folder still refused a move to Archive after 2 hours",
+        "Never: a refused move is reported as an error at once",
+        "Never: a refused move is reported as an error at once",
+        "One alert naming the folder, and it is still tried at every look",
+    ),
 )

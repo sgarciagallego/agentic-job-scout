@@ -80,6 +80,10 @@ PASTE = f" Paste the advert's text below the properties, then move the card back
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
 # meets the lock. So a card that meets it this many times in a row fails (owner's decision, 2026-12-21).
 BUSY_LIMIT = 3
+# A role's folder Windows refuses to move this long, by the watcher's own clock, is held for good: a file left open,
+# or a folder Windows refuses for a lasting reason. One alert names it (owner's decision, 2026-12-21). Two hours, so a
+# PDF left open over lunch never alerts; the watcher keeps trying after it.
+HELD_LIMIT = 2 * 60 * 60
 BUSY_TOO_LONG = (
     "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
     f"has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to {TO_ADD}."
@@ -111,7 +115,11 @@ class Watcher:
         self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
         self.day_paused = False  # whether that pause is for the day's limit of calls, which a raised limit ends
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
-        self.held: set[str] = set()  # roles whose archive waits for a file another program holds, logged once each
+        # Roles whose archive waits for a file another program holds, logged once each, with when it was first refused
+        # by self.clock; and those already alerted, once each, until the role is archived or leaves Not applying. Kept
+        # in memory only, as self.busy is: a restarted watcher waits HELD_LIMIT afresh.
+        self.held: dict[str, float] = {}
+        self.held_alerted: set[str] = set()
         self.waiting = ""  # why drafting is paused, for the status note
         self.shown: tuple[tuple[str, ...], str] | None = None  # what Status.md last said
         self.shown_at = 0.0
@@ -195,6 +203,9 @@ class Watcher:
                         f"rolecrawl cannot read the properties of {name}/Index.md. Open the note and check the lines "
                         "between the --- at the top, the status line above all. Every other card is still being handled.",
                     )
+        on_board = {roles.name_of(index) for index in roles.index_notes(self.cfg)}
+        for name in set(self.held) - on_board:  # gone from Roles/ some other way: a new role of its name waits afresh
+            self.let_go(name)
         self.stub_cards()
         self.finished()
         self.finished_adding()
@@ -242,6 +253,8 @@ class Watcher:
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
         if self.from_old.get(name) and status not in (*names.RENAMED, TO_DRAFT, DRAFTING, self.from_old[name]):
             self.remember(name, status)  # you moved it on: an old name written again brings it back here
+        if status != NOT_APPLYING:
+            self.let_go(name)  # moved out of Not applying: a later move back there waits afresh
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
@@ -286,16 +299,30 @@ class Watcher:
         save_state("watch.json", state | {"from_old": self.from_old})
 
     def archive(self, folder: Path) -> None:
-        """Move a role in Not applying to Archive/, or leave it for the next look while a file in it is held."""
+        """Move a role in Not applying to Archive/, or leave it for the next look while a file in it is held.
+
+        Only Windows refuses a move for a held file (roles.BusyError). A folder still refused after HELD_LIMIT
+        gets one alert naming it, and is tried again at every look after that, as before it.
+        """
+        name = folder.name
         try:
             log.info("archived %s", roles.archive(self.cfg, folder).name)
         except roles.BusyError:
             # Not the alert for a note it cannot read: the note is fine, another program has a file open.
-            if folder.name not in self.held:
-                self.held.add(folder.name)
-                log.warning("cannot archive %s yet: a file in it is open in another program; trying again", folder.name)
+            if name not in self.held:
+                self.held[name] = self.clock()
+                log.warning("cannot archive %s yet: a file in it is open in another program; trying again", name)
+            elif self.clock() - self.held[name] >= HELD_LIMIT and name not in self.held_alerted:
+                self.held_alerted.add(name)
+                log.error("cannot archive %s after %d hours; still trying", name, HELD_LIMIT // 3600)
+                notify.send(self.cfg, names.ALERT + names.CANNOT_ARCHIVE, held_for_good(name))
             return
-        self.held.discard(folder.name)
+        self.let_go(name)
+
+    def let_go(self, name: str) -> None:
+        """Forget that a role's folder was held: it was archived, or its card left Not applying."""
+        self.held.pop(name, None)
+        self.held_alerted.discard(name)
 
     def edited_drafts(self, folder: Path, now: float) -> None:
         """Print and check again the drafts of this role that you've edited and finished saving."""
@@ -509,6 +536,15 @@ class Watcher:
 
     def idle(self) -> bool:
         return not self.drafting and self.run is None and self.adding is None
+
+
+def held_for_good(name: str) -> str:
+    """The alert for a role whose folder Windows has refused to move for HELD_LIMIT, naming the folder."""
+    return (
+        f"{name} has waited in {NOT_APPLYING} for {HELD_LIMIT // 3600} hours: Windows still refuses to move its folder "
+        "to Archive. A file in it may be open in another program, or the folder may be read-only. Close the file, "
+        "or check the folder's permissions. The watcher keeps trying."
+    )
 
 
 def ended_at(cfg: Config, name: str, out: draft.Outcome) -> str:

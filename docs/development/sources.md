@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Sources
 
-The standards that the checklists and development pages cite, and other pages read for a choice. Each is in the form an agent reads fastest, with the ordinary page beside it for people. Link the readable form in an agent's instructions and the ordinary page in user-facing docs.
+The standards that the checklists and development pages cite, and other pages that a project choice rests on. Each is in the form an agent reads fastest, with the ordinary page beside it for people. Link the readable form in an agent's instructions and the ordinary page in user-facing docs.
 
 Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. The monthly links audit reports a link that breaks or moves, and a quotation no longer in its source ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
 

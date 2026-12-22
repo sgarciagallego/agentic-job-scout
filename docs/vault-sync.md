@@ -33,7 +33,7 @@ A second writer on your vault can damage every device at once, because deletions
    | Check | Why |
    |---|---|
    | Your setup URI works with your encryption and path obfuscation | It shares the plugin's code, but confirm it |
-   | A note edited on your phone changes on the server, and how long it takes | This is the delay before a moved card is seen. A setup URI can leave `liveSync` off, and an edit can then take over a minute. With `"liveSync": true` in the client's `.livesync/settings.json`, it takes about a second. With `daemon --interval 20`, it takes up to about 20 |
+   | A note edited on your phone changes on the server, and how long it takes | This is the delay before a moved card is seen. A setup URI can leave `liveSync` off, and an edit can then take over a minute. With `"liveSync": true` in the client's `.livesync/settings.json`, it takes about a second. With `daemon --interval 20`, it takes up to about 20 seconds |
    | A new folder with several files written at once reaches Obsidian | rolecrawl creates a folder for each role. The client [can miss files written into a folder made a moment before](https://github.com/vrtmrz/obsidian-livesync/issues/1328) |
    | Files arrive with their contents, not empty | [Empty files have been reported](https://github.com/vrtmrz/obsidian-livesync/issues/835) |
    | Restarting the client several times deletes nothing | The client can take a file for deleted while it starts |

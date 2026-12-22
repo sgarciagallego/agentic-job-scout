@@ -28,7 +28,7 @@ On Linux or macOS, you can first [try it on sample adverts](docs/tutorial.md): 1
 |---|---|---|---|
 | 0 | Discover | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list, `companies.json` in your data folder. |
 | 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (over 1,300 to start, more as discovery finds them) and eight job feeds. |
-| 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, languages you lack) or were already reviewed. |
+| 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, required skills you lack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate from the company's other adverts. In the UK, the market rate comes next. Otherwise Unknown. |
 | 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, and writes a run note. The folder holds its `Index`, the advert, a company profile and an application note. |

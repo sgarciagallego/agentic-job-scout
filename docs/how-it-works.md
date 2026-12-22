@@ -92,11 +92,11 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - So does a company that is only based abroad.
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
-10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
+10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
 The rules look for English words. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, US working hours and a US pension in the benefits are two more.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any languages you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
 <a id="3-review"></a>
 

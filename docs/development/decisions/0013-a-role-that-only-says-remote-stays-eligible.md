@@ -33,7 +33,7 @@ We also rejected:
 - **Turning an exclude back into an include in `settle_location`.** The code cannot tell why Claude excluded a role. It might have failed on skills or on the user's `never` list.
 - **Expecting such a role to be left out, in the golden case.** That would hide the fault, and every user would lose such roles.
 - **Changing the evidence for the golden cases.** It is not needed: the cause is the wording of the prompt.
-- **Stating the exception in the eligibility rule itself.** It would be clearer there, but the wording that was measured already holds the meaning. A new wording needs new runs.
+- **Stating the exception in the eligibility rule itself.** It would be clearer there, but the sentence as it stands already holds the meaning. A new wording needs new golden runs.
 
 This was checked against the [prompts](../checklists/prompts.md) and [documentation](../checklists/documentation.md) checklists.
 
@@ -42,4 +42,4 @@ This was checked against the [prompts](../checklists/prompts.md) and [documentat
 - A remote role that does not say where it hires reaches the tracker with "Needs a look", when its skills fit.
 - A role that is No is still left out.
 - Someone with their own copy of `review.md` must add the sentence. [Customising](../../customising.md) covers copies of prompts.
-- Ten golden runs in a row passed. That still allows a failure rate of about one in four, at 95% confidence. It says nothing about another model or the `api` backend.
+- A golden run shows only that the sentence works on the model and backend it uses. One pass is weak evidence: a case that fails one time in four would pass ten runs in a row about 6% of the time.

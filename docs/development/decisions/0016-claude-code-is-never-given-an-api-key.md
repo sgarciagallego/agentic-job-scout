@@ -35,6 +35,6 @@ We rejected:
 ## 📈 Consequences
 
 - A key saved for the `api` backend costs nothing while `claude-code` is set.
-- Someone who ran Claude Code on a key or a gateway's token must sign in, or change to the `api` backend. That was a breaking change, released in 5.0.0.
+- Someone who ran Claude Code on a key or a gateway's token must sign in, or change to the `api` backend. That is a breaking change.
 - The `api` backend is untested against a gateway.
 - Cloud providers and managed settings still apply to Claude Code. A provider that signs in through `ANTHROPIC_AUTH_TOKEN` is untested.

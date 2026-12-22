@@ -17,7 +17,9 @@ The rest of the pipeline is clear. The gate never drops a role for missing infor
 
 We will add one sentence to `prompts/review.md`, after the one about No:
 
-> A role that is Not stated is still eligible on location: never exclude it for that alone, because it is kept and marked for them to check.
+```text
+A role that is Not stated is still eligible on location: never exclude it for that alone, because it is kept and marked for them to check.
+```
 
 "For that alone" keeps every other rule. A hybrid role must still be within `office_days_max`, and a role that fails on skills still fails. [How it works](../../how-it-works.md) describes eligibility, and a test pins the sentence.
 

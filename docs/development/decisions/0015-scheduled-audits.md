@@ -51,7 +51,7 @@ We rejected:
 
 ## 📈 Consequences
 
-- Drift ends in an issue assigned to the maintainer: within a week for the repository's settings and the dependencies, and within about a month for links and limits.
+- Drift ends in an issue assigned to the maintainer. That takes up to a week for the repository's settings and the dependencies, and about a month for links and limits.
 - The maintainer has up to four rolling issues and one quarterly issue to read. Quarterly is a judgement: no source gives a figure for a project with one maintainer.
 - No secret, action or dependency is added.
 - When the repository is quiet for 60 days, GitHub stops the schedules. Someone has to turn them on again, and nothing reports it.

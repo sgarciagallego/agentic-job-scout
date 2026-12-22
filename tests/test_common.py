@@ -253,7 +253,7 @@ class StateLock(unittest.TestCase):
         with mock.patch.object(common, "LOCK_WAIT", 10), common.locked():
             self.assertTrue(common.holding_lock())
 
-    # These two run the real lock in two processes: fcntl here, msvcrt on Windows once CI runs there (decision 0012).
+    # These two run the real lock in two processes: fcntl here, msvcrt on Windows, where CI runs them too.
     def test_a_second_process_waits_and_gives_up_while_the_lock_is_held(self) -> None:
         with common.locked():
             start = time.monotonic()

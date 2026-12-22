@@ -97,7 +97,7 @@ DEPENDABOT = "dependabot[bot]"
 DEPENDABOT_DAYS = 14
 WAITS_BY_DESIGN = ("fedora-tools",)  # Dependabot groups that wait for Fedora's packages
 CODEQL = "CodeQL"
-# Scorecard's scores on 2026-12-22. A score of -1 (inconclusive) is skipped.
+# The lowest score the project accepts for each of Scorecard's checks. A score of -1 (inconclusive) is skipped.
 SCORECARD_FLOORS = {
     "Binary-Artifacts": 10,
     "Branch-Protection": 4,

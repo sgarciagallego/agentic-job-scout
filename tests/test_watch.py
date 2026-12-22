@@ -559,7 +559,7 @@ class StubBoard(unittest.TestCase):
 
 
 class StubCards(StubBoard):
-    """An advert added from the board: each row of decision 0008's table of a card you add's statuses."""
+    """An advert added from the board: each row of reference.md, What the watcher does, for a card you add."""
 
     # (none) -> To add: yours, with the plus
 

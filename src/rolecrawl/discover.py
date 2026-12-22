@@ -156,6 +156,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="report what would be added, change nothing")
     dry = parser.parse_args().dry_run
     cfg, t0 = config(), time.time()
+    log.info("looking for new companies; this stops itself after %d minutes", TIME_LIMIT // 60)
     loc_ok = Rules(cfg).location_ok  # the same places the gate accepts, your own locations_ok included
 
     def keeps(j: dict[str, Any]) -> bool:
@@ -220,6 +221,8 @@ def main() -> None:
         time.time() - t0,
     )
     if dry:  # a preview changes nothing, or the next run would think discovery had already run today
+        for f in found:  # what would be added is the preview's result: one board a line, on stdout
+            ui.out(f"{f['ats']}\t{f['slug']}\t{f['why']}")
         return
     save_state("registry_status.json", status)
     save_state("discover_last.json", {"date": time.strftime("%Y-%m-%d"), "checked": len(rows), "kept": found})

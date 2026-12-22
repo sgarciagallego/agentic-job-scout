@@ -254,15 +254,16 @@ def main() -> None:
         folder = find(name)
         bad, warn = check(folder)
         roles.refresh_documents(_cfg)  # so the role's Application note lists the new files
-        ui.heading(folder.name)
-        for b in bad:
-            ui.fail(b)
-        for w in warn:
-            ui.warn(w)
-        if bad:
-            ui.say(f"{len(bad)} to fix before sending.", "  ")
-        else:
-            ui.ok("Ready to send" + (f", with {len(warn)} to reread" if warn else ""))
+        with ui.result():  # the report is what was asked for: stdout; anything said while checking stays on stderr
+            ui.heading(folder.name)
+            for b in bad:
+                ui.fail(b)
+            for w in warn:
+                ui.warn(w)
+            if bad:
+                ui.say(f"{len(bad)} to fix before sending.", "  ")
+            else:
+                ui.ok("Ready to send" + (f", with {len(warn)} to reread" if warn else ""))
         failed |= bool(bad)
     sys.exit(1 if failed else 0)
 

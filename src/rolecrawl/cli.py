@@ -12,6 +12,7 @@ import io
 import os
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 from . import names, ui
 
@@ -71,43 +72,58 @@ def version() -> str:
     return installed("rolecrawl")
 
 
+# Options for every command, taken from anywhere on the line (clig.dev: "make arguments, flags and
+# subcommands order-independent"), each passed on as an environment variable so any process it
+# starts, and argparse's own help, honours it too.
+GLOBAL_OPTIONS: dict[str, tuple[str, str]] = {
+    "--no-color": ("NO_COLOR", "no colour, as NO_COLOR=1 does"),
+    "--no-input": ("ROLECRAWL_NO_INPUT", "never ask: take defaults, or stop and say which option to use"),
+    "--quiet": ("ROLECRAWL_QUIET", "only warnings, errors and results (also -q)"),
+    "-q": ("ROLECRAWL_QUIET", ""),
+}
+
+
 def usage() -> str:
+    """The top-level help: commands, the options every command takes, and where the docs are."""
     width, me = max(map(len, COMMANDS)), program()
     rows = "\n".join(
         f"  {ui.paint(f'{name:<{width}}', ui.BOLD, ui.CYAN)}  {about.format(program=me)}"
         for name, (_, _, about) in COMMANDS.items()
         if name not in DEPRECATED
     )
+    flags = [f for f, (_, about) in GLOBAL_OPTIONS.items() if about]
+    pad = max(map(len, flags))
+    options = "\n".join(f"  {f:<{pad}}  {GLOBAL_OPTIONS[f][1]}" for f in flags)
     return (
-        f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] <command> [options]\n"
+        f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] [--no-input] [-q] <command> [options]\n"
+        f"       {me} help <command>\n"
         f"       {me} --version\n\n"
         f"{ui.paint('commands:', ui.BOLD)}\n{rows}\n\n"
-        + ui.paint(f"{me} <command> --help shows a command's options.", ui.DIM)
+        f"{ui.paint('options for every command:', ui.BOLD)}\n{options}\n\n"
+        f"{me} <command> --help shows a command's options and examples.\n"
+        f"docs: {ui.DOCS}\n"
+        f"report a problem: {ISSUES}"
     )
 
 
 def main(argv: list[str] | None = None) -> None:
     replace_missing()
     replace_unshowable()
-    args = sys.argv[1:] if argv is None else argv
-    if "--no-color" in args:  # anywhere on the line; as NO_COLOR, so argparse's own help honours it too
-        args = [a for a in args if a != "--no-color"]
-        os.environ["NO_COLOR"] = "1"
+    args = take_global_options(sys.argv[1:] if argv is None else argv)
     load_env()  # before any command is imported: llm.ENV copies the environment once, when llm loads
     if not args or args[0] in ("-h", "--help", "help"):
-        print(usage())
+        with ui.result():  # help that was asked for is the result: stdout, as GNU and argparse do
+            ui.out(usage())
         return
     if args[0] in ("-V", "--version"):  # name and version on stdout, as the GNU coding standards ask
-        print(f"rolecrawl {version()}")
+        ui.out(f"rolecrawl {version()}")
         return
     name, rest = args[0], args[1:]
     if name not in COMMANDS:
-        ui.error(f"There's no command {name!r}.")
-        print(f"\n{usage()}", file=sys.stderr)
-        sys.exit(2)
+        no_command(name)
     module, function, _ = COMMANDS[name]
     if name in DEPRECATED and not asks_for_help(rest):  # stderr only, so a script reading stdout sees no change
-        ui.warn(deprecation(name), stream=sys.stderr)
+        ui.warn(deprecation(name))
     try:
         run(name, module, function, rest)
     except SystemExit as e:
@@ -131,9 +147,30 @@ def main(argv: list[str] | None = None) -> None:
         report = crash_report(name)
         ui.error(
             f"Something went wrong in {program()} {name}, and it stopped. That's a bug, not something you did. "
-            f"The details are in {ui.short(report)}: please report it, with that file, at {ISSUES}"
+            f"The details are in {ui.short(report)}: please report it, with that file, at {bug_report(name)}"
         )
         raise SystemExit(1) from None
+
+
+def take_global_options(args: list[str]) -> list[str]:
+    """The command line without the options for every command, each set as its variable instead."""
+    for flag, (variable, _) in GLOBAL_OPTIONS.items():
+        if flag in args:
+            args = [a for a in args if a != flag]
+            os.environ[variable] = "1"
+    if args[:1] == ["help"] and args[1:2]:  # help <command>, as git help <command> does
+        args = [args[1], "--help"]
+    return args
+
+
+def no_command(name: str) -> NoReturn:
+    """Stop with code 2 for an unknown command: a suggestion when one is close, else the list, the error last."""
+    if hint := ui.suggest(name, [*COMMANDS, *GLOBAL_OPTIONS]):  # one line to fix a typo, not the whole list
+        ui.error(f"There's no command {name!r}.{hint} {program()} --help lists them all.")
+    else:
+        print(f"{usage()}\n", file=sys.stderr)
+        ui.error(f"There's no command {name!r}. The commands are listed above.")  # last on screen (clig.dev)
+    sys.exit(2)
 
 
 def replace_missing() -> None:
@@ -153,7 +190,7 @@ def load_env() -> None:
     from . import files
 
     for warning in files.load_env():
-        ui.warn(warning, stream=sys.stderr)
+        ui.warn(warning)
 
 
 def replace_unshowable() -> None:
@@ -177,7 +214,21 @@ def asks_for_help(rest: list[str]) -> bool:
     return any((len(a) > 2 and "--help".startswith(a)) or (a[:1] == "-" != a[1:2] and "h" in a) for a in before)
 
 
-ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"
+ISSUES = ui.ISSUES
+
+
+def bug_report(command: str) -> str:
+    """The bug form, with the version and the command filled in, so a report takes the least typing (clig.dev).
+
+    GitHub fills an issue form's fields from query parameters named by their ids, here those in
+    .github/ISSUE_TEMPLATE/bug-report.yml.
+    """
+    from urllib.parse import urlencode
+
+    query = urlencode(
+        {"template": "bug-report.yml", "version": f"rolecrawl {version()}", "command": f"{program()} {command}"}
+    )
+    return f"{ISSUES}/new?{query}"
 
 
 def crash_report(command: str) -> Path:

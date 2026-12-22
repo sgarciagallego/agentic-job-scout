@@ -114,18 +114,24 @@ def read_evidence(path: Path) -> str:
 
 
 class TerminalFormatter(logging.Formatter):
-    """Log lines for a person at a terminal: the time dimmed, warnings and errors in colour."""
+    """Log lines for a person at a terminal: no time or level label, as clig.dev asks ("Don't treat
+    stderr like a log file"), and warnings and errors marked as ui.py marks them, ! and ✗."""
 
-    LEVELS: ClassVar[dict[int, str]] = {logging.WARNING: ui.YELLOW, logging.ERROR: ui.RED, logging.CRITICAL: ui.RED}
+    MARKS: ClassVar[dict[int, tuple[str, str, str]]] = {
+        logging.WARNING: ("!", "!", ui.YELLOW),
+        logging.ERROR: ("✗", "x", ui.RED),
+        logging.CRITICAL: ("✗", "x", ui.RED),
+    }
 
     def format(self, record: logging.LogRecord) -> str:
-        when = ui.paint(self.formatTime(record, "%H:%M:%S"), ui.DIM, stream=sys.stderr)
         text = record.getMessage()
-        if colour := self.LEVELS.get(record.levelno):
-            text = ui.paint(f"{record.levelname.lower()}: {text}", colour, stream=sys.stderr)
+        if mark := self.MARKS.get(record.levelno):
+            fancy, plain, colour = mark
+            symbol = ui.paint(ui.symbol(fancy, plain, sys.stderr), colour, ui.BOLD, stream=sys.stderr)
+            text = f"{symbol} {text}"
         if record.exc_info:
             text += "\n" + self.formatException(record.exc_info)
-        return f"{when} {text}"
+        return text
 
 
 # Each line in full, with the date, level and module: in a log file, and on stderr off a terminal.
@@ -135,16 +141,20 @@ LOG_FORMAT = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"
 def setup_logging(log: Path | None = None) -> None:
     """Log to stderr, and append to `log` when given: `run` keeps LOGS/pipeline.log and `watch` LOGS/watch.log.
 
-    On stderr in a terminal, short and in colour; elsewhere in full (LOG_FORMAT), as is the file. The file
-    is left out when stderr already goes to it, as under the systemd unit, the cron line and a run the
-    watcher starts, so no line is written twice (decision 0012, section 4).
+    On stderr in a terminal, short and in colour, with no time or level label; elsewhere in full
+    (LOG_FORMAT), as is the file. Under --quiet, stderr shows only warnings and errors, while the file
+    keeps every line. The file is left out when stderr already goes to it, as under the systemd unit,
+    the cron line and a run the watcher starts, so no line is written twice (decision 0012, section 4).
     """
     if logging.root.handlers:  # set up already, when basicConfig would do nothing: open no file for it
         return
     handler = logging.StreamHandler()
     handler.setFormatter(TerminalFormatter() if ui.styled(sys.stderr) else LOG_FORMAT)
+    to_log = log is not None and same_file(sys.stderr, log)  # stderr is the log file: keep every line in it
+    if ui.quiet() and not to_log:  # -q hides what only says how things are going (clig.dev, Output)
+        handler.setLevel(logging.WARNING)
     handlers: list[logging.Handler] = [handler]
-    if log is not None and not same_file(sys.stderr, log):
+    if log is not None and not to_log:
         files.make_dir(log.parent)
         to_file = logging.FileHandler(log, encoding="utf-8")
         to_file.setFormatter(LOG_FORMAT)

@@ -275,7 +275,7 @@ class DeepResearchInTwoSteps(RoleFolder):
             old = "+++\n[placeholders]\nname = 'x'\n+++\nMy old deep prompt for {{name}}. Use the evidence.\n"
             (Path(home) / research.OLD_DEEP_PROMPT).write_text(old, encoding="utf-8")
             out = io.StringIO()
-            with self.claude() as (web_step, writing_step), contextlib.redirect_stdout(out):
+            with self.claude() as (web_step, writing_step), contextlib.redirect_stderr(out):
                 research.deep("Acme")
         for step in (web_step, writing_step):
             self.assertNotIn("My old deep prompt", repr(step.call_args))
@@ -283,6 +283,26 @@ class DeepResearchInTwoSteps(RoleFolder):
         self.assertIn("prompts/research-deep.md is no longer read", out.getvalue())
         self.assertIn("prompts/research-web.md", out.getvalue())
         self.assertIn("research: true", self.index.read_text(encoding="utf-8"))  # the research still ran and was saved
+
+
+class Command(unittest.TestCase):
+    def test_it_says_it_has_started_then_prints_only_the_note_s_path(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        note = Path("Roles/Acme/Application.md")
+
+        def deep(_name: str) -> Path:
+            self.assertIn("Researching", err.getvalue())  # said before the slow part starts
+            return note
+
+        with (
+            mock.patch.object(research, "deep", side_effect=deep),
+            mock.patch("sys.argv", ["research", "Acme"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            research.main()
+        self.assertEqual(out.getvalue(), f"{note}\n")
 
 
 if __name__ == "__main__":

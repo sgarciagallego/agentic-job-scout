@@ -192,12 +192,13 @@ NAMES = (
 
 # Every other option of every command, which the board has no way to do: each is in no row above.
 COMMAND_LINE_ONLY = {
-    "init": ("--defaults",),
+    "init": ("--defaults", "--force"),
     "run": ("--discover", "--dry-run", "--from", "--limit", "--no-discover", "--no-review"),
     "schedule": ("--off", "--show"),
     "discover": ("--dry-run",),
     "watch": ("--once", "--runs"),
-    "migrate": ("--apply",),
+    "migrate": ("--apply", "--dry-run"),
+    "tracker": ("--dry-run",),
     "export": ("--output",),
 }
 

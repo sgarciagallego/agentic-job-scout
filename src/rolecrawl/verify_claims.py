@@ -271,17 +271,19 @@ def check_roles(names: list[str]) -> NoReturn:
     bad = False
     for name in names:
         folder = find(name)
-        ui.heading(folder.name)
-        for f, (fails, warns) in check_folder(folder).items():
-            if fails:
-                ui.fail(f, f"{len(fails)} claim{'s' if len(fails) != 1 else ''} to fix")
-            else:
-                ui.ok(f)
-            for x in fails:
-                ui.item(x)
-            for x in warns:
-                ui.item(f"reread: {x}")
-            bad |= bool(fails)
+        checked = check_folder(folder)
+        with ui.result():  # the report is what was asked for: stdout; anything said while checking stays on stderr
+            ui.heading(folder.name)
+            for f, (fails, warns) in checked.items():
+                if fails:
+                    ui.fail(f, f"{len(fails)} claim{'s' if len(fails) != 1 else ''} to fix")
+                else:
+                    ui.ok(f)
+                for x in fails:
+                    ui.item(x)
+                for x in warns:
+                    ui.item(f"reread: {x}")
+                bad |= bool(fails)
     sys.exit(1 if bad else 0)
 
 

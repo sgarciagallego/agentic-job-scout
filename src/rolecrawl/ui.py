@@ -3,10 +3,16 @@
 It follows the Command Line Interface Guidelines (https://clig.dev/#output) and the NO_COLOR
 and FORCE_COLOR conventions (https://no-color.org/, https://force-color.org/):
 
-- Styling only in a terminal: piped or redirected output, and TERM=dumb, get plain text.
-- NO_COLOR (any non-empty value) or --no-color turns colour off but keeps bold and dim, as
-  NO_COLOR asks; FORCE_COLOR turns styling on where there's no terminal. NO_COLOR wins over
-  FORCE_COLOR, as in Python itself.
+- Messages go to stderr: status lines, headings, hints, questions and errors. A command's result
+  (a report, a list, a path) goes to stdout, written inside `with result():` or with out(), so
+  it can be piped on its own.
+- Styling only in a terminal, judged for each stream: piped or redirected output, and TERM=dumb,
+  get plain text.
+- NO_COLOR or ROLECRAWL_NO_COLOR (any non-empty value), or --no-color, turns colour off but keeps
+  bold and dim, as NO_COLOR asks; FORCE_COLOR turns styling on where there's no terminal. NO_COLOR
+  wins over FORCE_COLOR, as in Python itself.
+- -q or --quiet (ROLECRAWL_QUIET) hides messages that only say how things are going; warnings,
+  errors and results still show.
 - Every status has its own symbol (✓, ✗, !), so nothing depends on seeing the colour, and a
   terminal that can't show the symbols gets words instead.
 - Prose wraps at word boundaries to the terminal's width, up to 88 columns.
@@ -17,12 +23,15 @@ This module imports nothing else from the package, so any module can use it.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import difflib
+import io
 import os
-import shutil
 import sys
 import textwrap
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import TextIO
+from typing import NoReturn, TextIO
 
 try:  # arrow keys and history in prompts; absent on Windows, where input() still works
     import readline
@@ -32,15 +41,63 @@ except ImportError:
 WIDTH = 88  # the longest line prose is wrapped to, however wide the terminal
 BOLD, DIM, RED, GREEN, YELLOW, CYAN = "1", "2", "31", "32", "33", "36"
 COLOURS = {RED, GREEN, YELLOW, CYAN}
+DOCS = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands"
+ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"
+
+GLOBAL_FLAGS = ["--no-color", "--no-input", "--quiet"]  # cli.py takes these from any command line
+_results = False  # True inside `with result():`, where lines are the command's result, for stdout
 # Windows: whether the console behind stdout (1) or stderr (2) took escape codes, asked once each
 _CONSOLES: dict[int, bool] = {}
 
 
+def target() -> TextIO:
+    """Where the next line goes: stdout inside `with result():`, stderr for every message."""
+    return sys.stdout if _results else sys.stderr
+
+
+@contextlib.contextmanager
+def result() -> Iterator[None]:
+    """Write what's printed in this block to stdout, as the command's result, instead of to stderr."""
+    global _results  # noqa: PLW0603 - one switch for the whole module, as print's file= would be for one call
+    before, _results = _results, True
+    sys.stderr.flush()  # so messages already written stay above the result on a shared screen or log
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        _results = before
+
+
+def quiet() -> bool:
+    """Whether -q or --quiet asked for no messages beyond warnings, errors and results."""
+    return bool(os.environ.get("ROLECRAWL_QUIET"))
+
+
+def _emit(text: str = "", essential: bool = False) -> None:
+    """One line, or several, to stdout or stderr as target() says; a message that isn't essential is
+    dropped under --quiet."""
+    if not _results and not essential and quiet():
+        return
+    print(text, file=target())
+
+
+def out(text: str = "") -> None:
+    """One plain line of the command's result, on stdout: a path, a row, a line to copy.
+
+    Flushed at once, so a program reading a pipe gets each line as it is written.
+    """
+    print(text, file=sys.stdout, flush=True)
+
+
+def no_colour() -> bool:
+    return bool(os.environ.get("NO_COLOR") or os.environ.get("ROLECRAWL_NO_COLOR"))
+
+
 def styled(stream: TextIO | None = None) -> bool:
-    """Whether to style text written to `stream` (stdout by default) at all."""
-    s = stream or sys.stdout
+    """Whether to style text written to `stream` (the one the next line goes to, by default) at all."""
+    s = stream or target()
     console = hasattr(s, "isatty") and s.isatty() and (sys.platform != "win32" or _console_takes_codes(s))
-    if os.environ.get("FORCE_COLOR") and not os.environ.get("NO_COLOR"):
+    if os.environ.get("FORCE_COLOR") and not no_colour():
         return True
     if os.environ.get("TERM") == "dumb":
         return False
@@ -81,7 +138,7 @@ def _virtual_terminal(std_handle: int) -> bool:
 
 def coloured(stream: TextIO | None = None) -> bool:
     """Whether colour is wanted as well: styled, and no NO_COLOR."""
-    return styled(stream) and not os.environ.get("NO_COLOR")
+    return styled(stream) and not no_colour()
 
 
 def paint(text: str, *codes: str, stream: TextIO | None = None, prompt: bool = False) -> str:
@@ -104,14 +161,23 @@ def paint(text: str, *codes: str, stream: TextIO | None = None, prompt: bool = F
 def symbol(fancy: str, plain: str, stream: TextIO | None = None) -> str:
     """`fancy` if the stream's encoding can show it, otherwise `plain`."""
     try:
-        fancy.encode((stream or sys.stdout).encoding or "ascii")
+        fancy.encode((stream or target()).encoding or "ascii")
     except (UnicodeEncodeError, LookupError):
         return plain
     return fancy
 
 
 def width() -> int:
-    return min(shutil.get_terminal_size((WIDTH, 24)).columns, WIDTH)
+    """How wide to wrap: the terminal the next line goes to, up to WIDTH, or WIDTH when it isn't one."""
+    try:
+        columns = os.get_terminal_size(target().fileno()).columns
+    except (OSError, ValueError, AttributeError, io.UnsupportedOperation):
+        # Not a terminal: COLUMNS if set, else WIDTH. Never stdout's terminal, which shutil would measure.
+        try:
+            columns = int(os.environ.get("COLUMNS", WIDTH))
+        except ValueError:
+            columns = WIDTH
+    return min(columns, WIDTH)
 
 
 def short(path: Path | str) -> str:
@@ -134,22 +200,22 @@ def command(text: str) -> str:
 def say(text: str = "", indent: str = "") -> None:
     """A paragraph, wrapped to the terminal. Leave `text` empty for a blank line."""
     if not text:
-        print()
+        _emit()
         return
-    print(textwrap.fill(text, width(), initial_indent=indent, subsequent_indent=indent, break_on_hyphens=False))
+    _emit(textwrap.fill(text, width(), initial_indent=indent, subsequent_indent=indent, break_on_hyphens=False))
 
 
 def heading(text: str) -> None:
     """A section heading, after a blank line."""
-    print()
-    print(paint(text, BOLD))
+    _emit()
+    _emit(paint(text, BOLD))
 
 
-def _status(mark: str, colour: str, text: str, detail: str = "", stream: TextIO | None = None) -> None:
-    line = f"  {paint(mark, colour, BOLD, stream=stream)} {text}"
+def _status(mark: str, colour: str, text: str, detail: str = "", essential: bool = False) -> None:
+    line = f"  {paint(mark, colour, BOLD)} {text}"
     if detail:
-        line += paint(f"  {detail}", DIM, stream=stream)
-    print(line, file=stream)
+        line += paint(f"  {detail}", DIM)
+    _emit(line, essential)
 
 
 def ok(text: str, detail: str = "") -> None:
@@ -158,19 +224,19 @@ def ok(text: str, detail: str = "") -> None:
 
 
 def fail(text: str, fix: str = "") -> None:
-    """Something that needs fixing, and how: ✗ text  fix."""
-    _status(symbol("✗", "x"), RED, text, fix)
+    """Something that needs fixing, and how: ✗ text  fix. Shown under --quiet too."""
+    _status(symbol("✗", "x"), RED, text, fix, essential=True)
 
 
-def warn(text: str, detail: str = "", stream: TextIO | None = None) -> None:
-    """Something worth a look that doesn't stop anything: ! text. On stdout unless `stream` says otherwise."""
-    _status("!", YELLOW, text, detail, stream)
+def warn(text: str, detail: str = "") -> None:
+    """Something worth a look that doesn't stop anything: ! text. Shown under --quiet too."""
+    _status("!", YELLOW, text, detail, essential=True)
 
 
 def item(text: str) -> None:
     """A bullet in a list, indented and wrapped."""
     mark = symbol("•", "-")
-    print(textwrap.fill(text, width(), initial_indent=f"  {mark} ", subsequent_indent="    "))
+    _emit(textwrap.fill(text, width(), initial_indent=f"  {mark} ", subsequent_indent="    "))
 
 
 def pairs(rows: list[tuple[str, str]]) -> None:
@@ -182,39 +248,58 @@ def pairs(rows: list[tuple[str, str]]) -> None:
     for name, value in rows:
         one_line = " ".join(value.split())
         cut = one_line if len(one_line) <= room else one_line[: room - 1].rstrip() + symbol("…", "...")
-        print(f"  {paint(name.ljust(pad), DIM)}  {cut}")
+        _emit(f"  {paint(name.ljust(pad), DIM)}  {cut}")
 
 
 def step(number: int, text: str) -> None:
     """A numbered step, wrapped so later lines line up under the text."""
     lead = f"  {number}. "
-    print(textwrap.fill(text, width(), initial_indent=lead, subsequent_indent=" " * len(lead)))
+    _emit(textwrap.fill(text, width(), initial_indent=lead, subsequent_indent=" " * len(lead)))
 
 
 def hint(text: str) -> None:
     """A dim aside, such as what to type."""
-    print(paint(textwrap.fill(text, width(), initial_indent="  ", subsequent_indent="  "), DIM))
+    _emit(paint(textwrap.fill(text, width(), initial_indent="  ", subsequent_indent="  "), DIM))
 
 
 def error(text: str) -> None:
     """A message that stops a command, on stderr: ✗ text, the last thing on screen."""
     mark = paint(symbol("✗", "x", sys.stderr), RED, BOLD, stream=sys.stderr)
+    sys.stdout.flush()  # anything already printed as a result comes first, so this stays last
     print(f"{mark} {text}", file=sys.stderr)
 
 
 def _prompt(question: str, extra: str) -> str:
-    shown = paint("?", CYAN, BOLD, prompt=True) + " " + paint(question, BOLD, prompt=True)
+    if not interactive():  # never wait on input nobody can type (clig.dev, Interactivity)
+        raise SystemExit(
+            f'"{question}" needs an answer, and there\'s no terminal to ask it on (or --no-input was given). '
+            "Run it in a terminal, or see its --help for the option that answers it."
+        )
+    # input() writes its question to stdout, where readline needs it to edit the line. When stdout
+    # is a file or a pipe, the question goes to stderr instead, so it isn't mixed into the result.
+    on_screen = sys.stdout.isatty()
+    to = sys.stdout if on_screen else sys.stderr
+    shown = (
+        paint("?", CYAN, BOLD, prompt=on_screen, stream=to) + " " + paint(question, BOLD, prompt=on_screen, stream=to)
+    )
     if extra:
-        shown += " " + paint(extra, DIM, prompt=True)
-    return input(shown + " ").strip()
+        shown += " " + paint(extra, DIM, prompt=on_screen, stream=to)
+    sys.stderr.flush()
+    if on_screen:
+        return input(shown + " ").strip()
+    print(shown, end=" ", file=to, flush=True)
+    return input().strip()
 
 
 def ask(question: str, default: str = "", note: str = "", hint: str = "") -> str:
     """Ask in the terminal: `hint` (examples, rules) dimmed on the line above, then the question,
     with the default dimmed in brackets, or else `note`, such as "optional"."""
     if hint:  # after a blank line, so the hint reads as part of this question, not the last one
-        print()
-        print(paint(textwrap.fill(hint, width(), initial_indent="  ", subsequent_indent="  "), DIM))
+        print(file=sys.stderr)
+        print(
+            paint(textwrap.fill(hint, width(), initial_indent="  ", subsequent_indent="  "), DIM, stream=sys.stderr),
+            file=sys.stderr,
+        )
     return _prompt(question, f"[{default}]" if default else (f"({note})" if note else "")) or default
 
 
@@ -225,17 +310,58 @@ def confirm(question: str, default: bool = False) -> bool:
 
 
 def interactive() -> bool:
-    """Whether there's someone at a terminal to answer questions."""
-    return sys.stdin.isatty()
+    """Whether there's someone at a terminal to answer questions, and --no-input wasn't given."""
+    return sys.stdin.isatty() and not os.environ.get("ROLECRAWL_NO_INPUT")
+
+
+def suggest(word: str, choices: Sequence[str]) -> str:
+    """Did you mean …?' for the closest of `choices` to a mistyped `word`, or nothing."""
+    close = difflib.get_close_matches(word, list(choices), n=1, cutoff=0.6)
+    return f" Did you mean {close[0]}?" if close else ""
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse, with its mistakes shown as clig.dev asks: what to type instead, and the error last."""
+
+    examples: list[str]
+
+    def error(self, message: str) -> NoReturn:
+        given = sys.argv[1:]
+        sys.stdout.flush()
+        if not given and self.description:  # nothing typed at all: a short help, as clig.dev asks
+            print(self.description.split("\n\n", 1)[0], file=sys.stderr)
+            print(file=sys.stderr)
+        self.print_usage(sys.stderr)
+        if not given and self.examples:
+            print("\nexamples:\n" + "\n".join(f"  {e}" for e in self.examples), file=sys.stderr)
+        hint = ""
+        if message.startswith("unrecognized arguments:"):
+            options = [o for a in self._actions for o in a.option_strings if o.startswith("--")]
+            options += GLOBAL_FLAGS  # --no-color and the like belong to every command
+            for word in message.split(":", 1)[1].split():
+                if hint := suggest(word, options):
+                    break
+        error(f"{message[0].upper()}{message[1:]}.{hint} {self.prog} --help shows the options and examples.")
+        raise SystemExit(2)
 
 
 def parser(description: str, examples: list[str] | None = None) -> argparse.ArgumentParser:
-    """A command's argument parser: named as you typed it (./rolecrawl run), with examples under its options."""
+    """A command's argument parser: named as you typed it (./rolecrawl run), its examples first, then its
+    options, then where the full docs are, as clig.dev asks ("Lead with examples")."""
     prog = os.environ.get("ROLECRAWL_PROG") or None
-    epilog = "examples:\n" + "\n".join(f"  {e}" for e in examples) if examples else None
-    return argparse.ArgumentParser(
-        prog=prog, description=description, epilog=epilog, formatter_class=argparse.RawDescriptionHelpFormatter
+    shown = description
+    if examples:
+        shown += "\n\nexamples:\n" + "\n".join(f"  {e}" for e in examples)
+    built = Parser(
+        prog=prog,
+        description=shown,
+        epilog=f"docs: {DOCS}\nreport a problem: {ISSUES}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    if no_colour() and hasattr(built, "color"):  # Python 3.14+ colours help itself and reads only NO_COLOR
+        built.color = False
+    built.examples = examples or []
+    return built
 
 
 def no_match(name: str, hits: list[Path], where: Path, kind: str = "role") -> SystemExit:

@@ -868,3 +868,33 @@ class AdvertAsData(WholeDraft):
         prompt = verdict.call_args.args[1]
         self.assertEqual(prompt.count("</wants>"), 1)
         self.assertEqual(prompt.count("</letter>"), 1)
+
+
+class Command(unittest.TestCase):
+    def test_the_report_is_on_stdout_and_drafting_on_stderr(self) -> None:
+        import contextlib
+        import io
+        import os
+        import shutil
+
+        folder = Path(CFG["roles_dir"]) / "Acme, Engineer, Remote"
+        folder.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(shutil.rmtree, folder, True)
+        files.write_text(folder / "Index.md", '---\nstatus: "Generate"\n---\n')
+        done = draft.Outcome(files=[folder / "Alex Example - CV.pdf"], warn=["reread the opening line"])
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(draft, "config", return_value=CFG),
+            mock.patch("rolecrawl.research.find_role", return_value=folder),
+            mock.patch.object(draft, "set_status"),
+            mock.patch.object(draft, "generate", return_value=done),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            draft.main()
+        self.assertIn("Drafting Acme", err.getvalue())
+        self.assertNotIn("Drafting", out.getvalue())
+        for part in ("Acme, Engineer, Remote", "reread the opening line", "CV.pdf", "Ready to apply"):
+            self.assertIn(part, out.getvalue())

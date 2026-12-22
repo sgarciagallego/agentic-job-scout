@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import io
+import json
 import os
 import socket
 import tempfile
@@ -382,17 +384,17 @@ class PipelineSteps(unittest.TestCase):
                 collected(5, "would review 5"),
                 "print Claude would review these 5, best match first:",
                 (
-                    "print   Match  Company                  Role                                                 Days open  "
+                    "out   Match  Company                  Role                                                 Days open  "
                     "Skills you lack"
                 ),
-                "print       3  Acme                     Frontend Engineer                                            2  ",
+                "out       3  Acme                     Frontend Engineer                                            2  ",
                 (
-                    "print       3  Bolt                     Frontend Engineer                                               "
+                    "out       3  Bolt                     Frontend Engineer                                               "
                     "Vue, Go"
                 ),
-                "print       3  Core                     Frontend Engineer                                            2  ",
-                "print       3  Dyno                     Frontend Engineer                                            2  ",
-                "print       3  Echo                     Frontend Engineer                                            2  ",
+                "out       3  Core                     Frontend Engineer                                            2  ",
+                "out       3  Dyno                     Frontend Engineer                                            2  ",
+                "out       3  Echo                     Frontend Engineer                                            2  ",
                 "print   Match counts your boost_keywords in the advert. Run without --no-review to have Claude",
                 "print   review them.",
             ],
@@ -468,6 +470,21 @@ class PipelineSteps(unittest.TestCase):
                 if runs:
                     at = p.trace.events.index("call discover")
                     self.assertEqual(p.trace.events[at + 1], "call collect_listings")
+
+    def test_discovery_s_two_streams_both_go_to_discover_log(self) -> None:
+        import subprocess
+
+        with (
+            tempfile.TemporaryDirectory() as logs,
+            mock.patch.object(run, "LOGS", Path(logs)),
+            mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)) as started,
+            mock.patch.dict(os.environ, {"ROLECRAWL_QUIET": "1"}),
+        ):
+            run.discover()
+        # Its log lines and anything it says are on stderr (decision 0003): the log keeps both.
+        self.assertEqual(started.call_args.kwargs["stderr"], subprocess.STDOUT)
+        self.assertEqual(Path(started.call_args.kwargs["stdout"].name), Path(logs) / "discover.log")
+        self.assertNotIn("ROLECRAWL_QUIET", started.call_args.kwargs["env"])  # -q never thins discover.log
 
     def test_a_run_with_no_claude_credit_stops_before_adding_any_role(self) -> None:
         def setup(p: Pipeline) -> None:
@@ -593,6 +610,55 @@ class WatchlistBoards(unittest.TestCase):
             run.watchlist_boards(CFG | {"watchlist": [{"name": "Edge", "careers_url": url}]}),
             [{"ats": "careers", "slug": url, "name": "Edge"}],
         )
+
+
+class Output(unittest.TestCase):
+    def run_main(self, *argv: str, stdin: str = "") -> tuple[str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(run, "config", return_value=CFG),
+            mock.patch.object(run, "setup_logging"),
+            mock.patch("sys.argv", ["run", *argv]),
+            mock.patch("sys.stdin", io.StringIO(stdin)),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            run.run()
+        return out.getvalue(), err.getvalue()
+
+    def test_no_review_prints_only_the_table_on_stdout_from_listings_on_stdin(self) -> None:
+        jobs = [listing(title="Frontend Engineer, Acme Remote", url="https://example.com/stdin-1")]
+        out, err = self.run_main("--from", "-", "--no-review", stdin=json.dumps(jobs))
+        lines = out.splitlines()
+        self.assertTrue(lines, err)
+        self.assertIn("Company", lines[0])
+        self.assertTrue(all("Acme" in line for line in lines[1:]))
+        self.assertIn("Claude would review", err)
+
+    def test_it_says_it_is_reading_the_boards_before_it_does(self) -> None:
+        def collect(_boards: object) -> tuple[list[object], dict[str, object]]:
+            self.assertTrue(said.output)  # already said
+            return [], {}
+
+        with (
+            mock.patch.object(run, "collect", side_effect=collect),
+            mock.patch.object(run, "tracked_boards", return_value=[]),
+            mock.patch.object(run, "watchlist_boards", return_value=[]),
+            self.assertLogs("rolecrawl.run", "INFO") as said,
+            self.assertRaises(SystemExit),  # no listings: it stops, as it should with no network
+        ):
+            run.collect_listings(CFG, None)
+        self.assertIn("reading today's job boards", said.output[0])
+
+    def test_a_stop_at_a_terminal_is_not_reported_as_unattended_when_stdin_is_a_file(self) -> None:
+        with (
+            mock.patch("sys.stdin.isatty", return_value=False),
+            mock.patch("sys.stderr.isatty", return_value=True),
+            mock.patch.object(run, "write_status") as status,
+        ):
+            run.report_stop("stopped")
+        status.assert_not_called()
 
 
 class CsvCopyAfterARun(unittest.TestCase):

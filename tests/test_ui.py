@@ -73,7 +73,12 @@ class TerminalOutput(unittest.TestCase):
     def test_prompts_show_the_default_and_take_it_on_enter(self) -> None:
         from rolecrawl import ui
 
-        with self.env(), mock.patch("builtins.input", return_value="") as typed:
+        with (
+            self.env(TERM="dumb"),
+            mock.patch("builtins.input", return_value="") as typed,
+            mock.patch.object(ui, "interactive", return_value=True),
+            mock.patch("sys.stdout", self.Tty()),  # at a terminal, readline shows the question
+        ):
             self.assertEqual(ui.ask("Which days", "daily"), "daily")
             self.assertEqual(typed.call_args.args[0], "? Which days [daily] ")
             self.assertTrue(ui.confirm("Go on?", default=True))
@@ -156,6 +161,306 @@ class TerminalOutput(unittest.TestCase):
             cli.main(["init"])
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("--defaults", err.getvalue())
+
+
+class Streams(unittest.TestCase):
+    """A command's result goes to stdout and everything else to stderr (clig.dev, The Basics)."""
+
+    def capture(self, show: Any, **env: str) -> tuple[str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        clean = {k: v for k, v in os.environ.items() if k not in ("ROLECRAWL_QUIET", "NO_COLOR", "FORCE_COLOR")}
+        with (
+            mock.patch.dict(os.environ, clean | env, clear=True),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            show()
+        return out.getvalue(), err.getvalue()
+
+    @staticmethod
+    def every_kind() -> None:
+        from rolecrawl import ui
+
+        ui.heading("Tools")
+        ui.say("A paragraph.")
+        ui.ok("fine", "detail")
+        ui.warn("a look")
+        ui.fail("broken", "fix it")
+        ui.item("a bullet")
+        ui.step(1, "a step")
+        ui.pairs([("name", "value")])
+        ui.hint("an aside")
+
+    def test_messages_go_to_stderr_and_nothing_to_stdout(self) -> None:
+        out, err = self.capture(self.every_kind)
+        self.assertEqual(out, "")
+        for text in ("Tools", "A paragraph.", "fine", "a look", "broken", "a bullet", "a step", "value", "an aside"):
+            self.assertIn(text, err)
+
+    def test_a_result_goes_to_stdout_and_nothing_to_stderr(self) -> None:
+        from rolecrawl import ui
+
+        def result() -> None:
+            with ui.result():
+                self.every_kind()
+            ui.out("/a/path")
+
+        out, err = self.capture(result)
+        self.assertEqual(err, "")
+        self.assertIn("broken", out)
+        self.assertTrue(out.endswith("/a/path\n"))
+
+    def test_quiet_keeps_warnings_errors_and_results_only(self) -> None:
+        from rolecrawl import ui
+
+        def both() -> None:
+            self.every_kind()
+            with ui.result():
+                ui.ok("the result")
+
+        out, err = self.capture(both, ROLECRAWL_QUIET="1")
+        self.assertEqual(out.splitlines(), ["  ok the result"])  # StringIO has no encoding, so the word for ✓
+        self.assertIn("a look", err)
+        self.assertIn("broken", err)
+        for text in ("Tools", "A paragraph.", "fine", "a bullet", "a step", "an aside"):
+            self.assertNotIn(text, err)
+
+    def test_styling_follows_the_stream_each_line_goes_to(self) -> None:
+        from rolecrawl import ui
+
+        out, err = TerminalOutput.Tty(), io.StringIO()  # stdout at a terminal, stderr redirected
+        clean = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR", "TERM")}
+        with (
+            mock.patch.dict(os.environ, clean, clear=True),
+            mock.patch("sys.stdout", out),
+            mock.patch("sys.stderr", err),
+        ):
+            ui.ok("message")
+            with ui.result():
+                ui.ok("result")
+        self.assertNotIn("\033[", err.getvalue())
+        self.assertIn("\033[", out.getvalue())
+
+    def test_a_prompt_goes_to_stderr_when_stdout_is_redirected(self) -> None:
+        from rolecrawl import ui
+
+        with (
+            mock.patch.object(ui, "interactive", return_value=True),
+            mock.patch("builtins.input", return_value="") as typed,
+        ):
+            out, err = self.capture(lambda: ui.ask("Which days", "daily", hint="Such as Mon."), NO_COLOR="1")
+        self.assertEqual(out, "")
+        self.assertIn("Such as Mon.", err)
+        self.assertIn("? Which days [daily] ", err)
+        self.assertEqual(typed.call_args.args, ())
+
+    def test_a_question_with_no_terminal_stops_instead_of_waiting(self) -> None:
+        from rolecrawl import ui
+
+        with mock.patch("sys.stdin.isatty", return_value=False), self.assertRaises(SystemExit) as stop:
+            ui.confirm("Move your data now?")
+        self.assertIn("no terminal", str(stop.exception.code))
+
+    def test_no_input_anywhere_on_the_line_turns_questions_off(self) -> None:
+        from rolecrawl import cli, ui
+
+        with (
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch.object(cli, "run") as run,
+            mock.patch("sys.stdin.isatty", return_value=True),
+        ):
+            os.environ.pop("ROLECRAWL_NO_INPUT", None)
+            os.environ.pop("ROLECRAWL_QUIET", None)
+            cli.main(["init", "--no-input", "-q"])
+            self.assertFalse(ui.interactive())
+            self.assertTrue(ui.quiet())
+        self.assertEqual(run.call_args.args[3], [])  # the global options aren't passed on to the command
+
+    def test_a_terminal_log_line_has_a_mark_but_no_time_or_level(self) -> None:
+        import logging
+
+        from rolecrawl import common
+
+        line = logging.LogRecord("rolecrawl.run", logging.WARNING, "", 0, "two sources down", None, None)
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1", "TERM": "dumb"}):
+            self.assertEqual(common.TerminalFormatter().format(line), "! two sources down")
+
+    def test_rolecrawl_no_color_turns_colour_off_here_and_in_argparse_s_help(self) -> None:
+        from rolecrawl import ui
+
+        with mock.patch.dict(os.environ, {"ROLECRAWL_NO_COLOR": "1"}):
+            self.assertEqual(ui.paint("x", ui.RED, stream=TerminalOutput.Tty()), "x")
+            parser = ui.parser("Do a thing.")
+            self.assertFalse(getattr(parser, "color", False))
+
+    def test_quiet_logs_only_warnings_and_errors_on_stderr_and_every_line_to_the_log_file(self) -> None:
+        import logging
+        import tempfile
+
+        from rolecrawl import common
+
+        root = logging.getLogger()
+        before = root.level, root.handlers[:]
+        err = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "pipeline.log"
+            try:
+                root.handlers.clear()
+                with mock.patch.dict(os.environ, {"ROLECRAWL_QUIET": "1"}), contextlib.redirect_stderr(err):
+                    common.setup_logging(log)
+                    logging.getLogger("rolecrawl.run").info("collected 5 adverts")
+                    logging.getLogger("rolecrawl.run").warning("two sources down")
+                for handler in root.handlers:
+                    handler.close()
+            finally:
+                root.setLevel(before[0])
+                root.handlers[:] = before[1]
+            kept = log.read_text(encoding="utf-8")
+        self.assertNotIn("collected 5 adverts", err.getvalue())
+        self.assertIn("two sources down", err.getvalue())
+        self.assertIn("collected 5 adverts", kept)  # the log file is a record: -q never thins it
+
+    def test_quiet_keeps_every_line_when_stderr_is_the_log_file_itself(self) -> None:
+        import logging
+        import tempfile
+
+        from rolecrawl import common
+
+        root = logging.getLogger()
+        before = root.level, root.handlers[:]
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "pipeline.log"
+            with log.open("a", encoding="utf-8") as stderr:  # as the systemd unit and the cron line give it
+                try:
+                    root.handlers.clear()
+                    with mock.patch.dict(os.environ, {"ROLECRAWL_QUIET": "1"}), mock.patch("sys.stderr", stderr):
+                        common.setup_logging(log)
+                        logging.getLogger("rolecrawl.run").info("collected 5 adverts")
+                    for handler in root.handlers:
+                        handler.flush()
+                finally:
+                    root.setLevel(before[0])
+                    root.handlers[:] = before[1]
+            kept = log.read_text(encoding="utf-8")
+        self.assertEqual(kept.count("collected 5 adverts"), 1)  # kept, and once
+
+    def test_wrapping_follows_a_redirected_stderr_not_the_terminal_on_stdout(self) -> None:
+        from rolecrawl import ui
+
+        clean = {k: v for k, v in os.environ.items() if k != "COLUMNS"}
+        with (
+            mock.patch.dict(os.environ, clean, clear=True),
+            mock.patch("sys.stderr", io.StringIO()),
+            mock.patch("shutil.get_terminal_size", side_effect=AssertionError("measured stdout's terminal")),
+        ):
+            self.assertEqual(ui.width(), ui.WIDTH)
+
+
+class Help(unittest.TestCase):
+    """Help as clig.dev describes it: examples first, the docs linked, and mistakes answered with a fix."""
+
+    def run_cli(self, *argv: str) -> tuple[int, str, str]:
+        from rolecrawl import cli
+
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+        ):
+            try:
+                cli.main(list(argv))
+            except SystemExit as e:
+                code = int(e.code or 0)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_help_and_the_version_go_to_stdout(self) -> None:
+        code, out, err = self.run_cli("--help")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("commands:", out)
+        self.assertIn("--no-input", out)
+        self.assertIn("report a problem: https://github.com/", out)
+
+    def test_help_with_a_command_shows_that_command_s_help(self) -> None:
+        from rolecrawl import cli
+
+        with mock.patch.object(cli, "run") as run:
+            cli.main(["help", "calibrate"])
+        self.assertEqual(run.call_args.args[0], "calibrate")
+        self.assertEqual(run.call_args.args[3], ["--help"])
+
+    def test_a_mistyped_command_is_answered_with_the_one_meant_last(self) -> None:
+        code, out, err = self.run_cli("colect")
+        self.assertEqual((code, out), (2, ""))
+        last = err.strip().splitlines()[-1]
+        self.assertIn("There's no command 'colect'. Did you mean collect?", last)
+
+    def test_a_mistyped_option_for_every_command_is_answered_too(self) -> None:
+        code, _, err = self.run_cli("--quite", "run")
+        self.assertEqual(code, 2)
+        self.assertIn("Did you mean --quiet?", err)
+
+    def test_an_unknown_command_lists_the_commands_before_the_error(self) -> None:
+        code, _, err = self.run_cli("zzzz")
+        self.assertEqual(code, 2)
+        self.assertLess(err.index("commands:"), err.index("There's no command 'zzzz'"))
+
+    def test_a_mistyped_option_is_answered_with_the_one_meant(self) -> None:
+        from rolecrawl import ui
+
+        parser = ui.parser("Do a thing.", ["./rolecrawl thing --dry-run"])
+        parser.add_argument("--dry-run", action="store_true")
+        err = io.StringIO()
+        with (
+            contextlib.redirect_stderr(err),
+            mock.patch("sys.argv", ["thing", "--dry-rn"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            parser.parse_args()
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("Did you mean --dry-run?", err.getvalue().strip().splitlines()[-1])
+
+    def test_a_command_missing_its_argument_shows_a_short_help(self) -> None:
+        from rolecrawl import ui
+
+        parser = ui.parser("Draft a role's CV.", ['./rolecrawl draft "Acme"'])
+        parser.add_argument("role")
+        err = io.StringIO()
+        with (
+            contextlib.redirect_stderr(err),
+            mock.patch("sys.argv", ["draft"]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            self.assertRaises(SystemExit),
+        ):
+            parser.parse_args()
+        text = err.getvalue()
+        for part in ("Draft a role's CV.", "usage:", './rolecrawl draft "Acme"', "--help shows"):
+            self.assertIn(part, text)
+
+    def test_a_command_s_help_leads_with_examples_and_links_the_docs(self) -> None:
+        from rolecrawl import ui
+
+        parser = ui.parser("Do a thing.", ["./rolecrawl thing --dry-run"])
+        parser.add_argument("--dry-run", action="store_true", help="change nothing")
+        shown = parser.format_help()
+        self.assertLess(shown.index("examples:"), shown.index("--dry-run  "))
+        self.assertIn(f"docs: {ui.DOCS}", shown)
+
+    def test_a_crash_points_at_a_bug_form_with_the_version_filled_in(self) -> None:
+        from urllib.parse import parse_qs, urlparse
+
+        from rolecrawl import cli
+
+        url = urlparse(cli.bug_report("run"))
+        query = parse_qs(url.query)
+        self.assertEqual(query["template"], ["bug-report.yml"])
+        self.assertEqual(query["version"], [f"rolecrawl {cli.version()}"])
+        self.assertTrue(query["command"][0].endswith(" run"))
+        form = (files.ROOT / ".github/ISSUE_TEMPLATE/bug-report.yml").read_text(encoding="utf-8")
+        for field in ("version", "command"):  # the ids GitHub fills from the query
+            self.assertIn(f"id: {field}\n", form)
 
 
 class HelpOnly(unittest.TestCase):
@@ -424,7 +729,7 @@ class OnEverySystem(unittest.TestCase):
         from rolecrawl import ui
 
         marked = "\001\033[1m\002Go on?\001\033[0m\002"
-        with mock.patch("sys.stdout", self.Console()):
+        with mock.patch("sys.stderr", self.Console()):  # where a message goes, and so what paint styles for
             with mock.patch.object(ui, "readline", mock.Mock(backend="readline")):  # GNU readline, as on Linux
                 self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
             libedit = mock.Mock(backend="editline")  # macOS's Python: section 13 of note 0012 leaves it unproven

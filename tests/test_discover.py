@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import subprocess
 import tempfile
@@ -10,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from rolecrawl import discover
+from tests.support import CFG
 
 
 class Registry(unittest.TestCase):
@@ -64,3 +67,35 @@ class Registry(unittest.TestCase):
         get_json.assert_not_called()
         board.assert_not_called()
         search.assert_not_called()
+
+
+class Preview(unittest.TestCase):
+    def test_dry_run_lists_each_board_it_would_add_on_stdout_and_saves_nothing(self) -> None:
+        rows = [{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "quiet"}]
+        found = {"acme": [{"title": "Frontend Engineer", "loc": "United Kingdom (Remote)"}], "quiet": []}
+        out, err = io.StringIO(), io.StringIO()
+        registry_read_after: list[bool] = []
+
+        def registry() -> list[dict[str, str]]:  # what had been said before the registry was read
+            registry_read_after.append(any("looking for new companies" in m for m in said.output))
+            return rows
+
+        with (
+            self.assertLogs("rolecrawl.discover", "INFO") as said,
+            mock.patch.object(discover, "config", return_value=CFG),
+            mock.patch.object(discover, "setup_logging"),
+            mock.patch.object(discover, "cached_registry", side_effect=registry),
+            mock.patch.object(discover, "load_companies", return_value=[]),
+            mock.patch.object(discover, "load_state", return_value={}),
+            mock.patch.object(discover, "light", side_effect=lambda r, _cfg: found[r["slug"]]),
+            mock.patch.object(discover, "save_state") as saved,
+            mock.patch.object(discover, "add_companies") as added,
+            mock.patch("sys.argv", ["discover", "--dry-run"]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            discover.main()
+        self.assertEqual(out.getvalue(), "ashby\tacme\tFrontend Engineer\n")
+        self.assertEqual(registry_read_after, [True])
+        saved.assert_not_called()
+        added.assert_not_called()

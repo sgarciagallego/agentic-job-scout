@@ -7,16 +7,55 @@ The commands, the board, the notes each role gets, every file rolecrawl reads or
 
 In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way.
 
-`./rolecrawl` on its own lists the commands, `./rolecrawl <command> --help` shows a command's options, and `./rolecrawl --version` shows which version you have.
+`./rolecrawl` on its own lists the commands, and `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion.
 
-In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention. `FORCE_COLOR=1` keeps colour on when output goes somewhere other than a terminal.
+In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text, judged for stdout and stderr separately.
 
 A Windows console that refuses colour gets plain text. Output in an encoding other than UTF-8, such as a Windows code page, shows `?` for a character it cannot hold. Set `PYTHONIOENCODING=utf-8` to keep every character.
+
+### Options for every command
+
+Put these before or after the command.
+
+| Option | What it does |
+|---|---|
+| `--no-color` | No colour, as `NO_COLOR=1` does for every tool that follows the [NO_COLOR](https://no-color.org/) convention. `ROLECRAWL_NO_COLOR=1` turns it off for rolecrawl only. `FORCE_COLOR=1` keeps colour on when output goes somewhere other than a terminal |
+| `--no-input` | Never ask a question. `init` takes every default, as with `--defaults`. A command that needs an answer stops and says which option gives it |
+| `-q`, `--quiet` | Only warnings, errors and results: no progress or confirmations |
+
+### Output and exit codes
+
+A command's result goes to standard output (stdout), on its own, so you can pipe it or save it to a file. Everything else goes to standard error (stderr): progress, questions, confirmations, warnings, errors and log lines. A scheduled run sends both to `pipeline.log`, so the log has every line.
+
+| Command | Its result, on stdout |
+|---|---|
+| `--help`, `help <command>`, `--version` | The help, or `rolecrawl` and the version |
+| `add` | One line for each link: the outcome, a tab, then the role's note or the link ([Adding an advert by hand](#adding-an-advert-by-hand)) |
+| `check`, `check --claims`, `claims`, `draft` | The report for each role |
+| `collect` | How many listings, and how many sources were down |
+| `run --no-review` | The table of adverts Claude would review |
+| `schedule --show` | When it runs, and whether the board is watched |
+| `schedule`, `init`, with no systemd | The cron lines to add |
+| `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
+| `migrate`, `tracker --dry-run` | What would change |
+| `research`, `calibrate` | The path of the note written |
+| `export` | The CSV, or with `--output` the path of the file written |
+| `run`, `watch`, `restore`, `tracker`, `init` | Nothing: what they did is on stderr |
+
+| Exit code | Means |
+|---|---|
+| 0 | Done. For `check`, every document passed |
+| 1 | Stopped with a message saying why. For `check`, a document needs fixing. For `add`, a link could not be added |
+| 2 | The command line was wrong, such as an unknown command or option |
+| 130 | Stopped with Ctrl+C |
+
+### Commands
 
 | Command | What it does |
 |---|---|
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
 | `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. For a machine with no terminal |
+| `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
 | `./rolecrawl run --discover` | A run that looks for new companies first, even when discovery is not due |
@@ -28,7 +67,7 @@ A Windows console that refuses colour gets plain text. Output in an encoding oth
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
-| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting |
+| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
 | `./rolecrawl watch` | Act on the board: add for To add, draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged |
@@ -39,9 +78,9 @@ A Windows console that refuses colour gets plain text. Output in an encoding oth
 | `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
 | `./rolecrawl calibrate` | The calibration report now |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
-| `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone |
-| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
-| `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
+| `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
+| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types. `--dry-run` lists the files without writing them |
+| `./rolecrawl migrate` | Show how role notes in the older one-file layout would move into folders (`--dry-run` says the same); `--apply` moves them |
 
 A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
 
@@ -247,7 +286,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 
-Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. [Alerts](alerts.md) says how to receive them on your phone.
+Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
 ## Where your files live
 
@@ -441,6 +480,8 @@ rolecrawl/                 a clone of the repository
 | `ROLECRAWL_NO_ALERTS` | Set to anything: no desktop notification, nothing sent to `notify_url` and no `heartbeat_url` fetch. The tests set it |
 | `http_proxy`, `https_proxy` | Ignored, in either case, when rolecrawl reads job boards, feeds, careers pages and pay: those reads connect directly. `notify_url`, `heartbeat_url`, the registry download and Claude still use them |
 | `NO_COLOR`, `FORCE_COLOR` | Turn colour off, or keep it on when output goes somewhere other than a terminal ([Commands](#commands)) |
+| `ROLECRAWL_NO_COLOR` | Set to anything: no colour from rolecrawl, whatever other tools do ([Options for every command](#options-for-every-command)) |
+| `ROLECRAWL_NO_INPUT`, `ROLECRAWL_QUIET` | Set to anything: the same as `--no-input` and `--quiet`. Those options set them, so a command rolecrawl starts follows them too |
 | `TERM` | `dumb` turns colour off |
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |

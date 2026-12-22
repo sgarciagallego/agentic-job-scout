@@ -123,7 +123,7 @@ COLUMN_NAMES = {
     names.DRAFT_WHEN_ADDED.column: names.DRAFT_WHEN_ADDED.label,
 }
 
-# The labels these columns had before 5.1.0, for a base file that still has them (relabelled).
+# The labels these columns had before 5.2.0, for a base file that still has them (relabelled).
 EARLIER_LABELS = {"formula.listing_pill": "Listing", "formula.due": "Due", "formula.advert_link": "Advert"}
 
 PROPERTY_TYPES = {
@@ -331,8 +331,8 @@ def relabelled(text: str) -> str:
     """A base file with each earlier label changed to today's, and every other line as it was, your own labels too."""
     column, lines = "", []
     for line in text.splitlines(keepends=True):
-        if m := re.fullmatch(r"  ([\w.]+):", line.rstrip()):
-            column = m[1]
+        if re.match(r" {0,2}\S", line):  # any key at this level, one of your own too, ends the column before it
+            column = line.strip().removesuffix(":")
         earlier = EARLIER_LABELS.get(column)
         if earlier and _plain(line.strip()) == f"displayName: {earlier}":
             lead, end = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]

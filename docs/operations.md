@@ -537,7 +537,7 @@ Each advert you add costs one review and one light research by Claude. `max_revi
 
 This does what `./rolecrawl add` does, from the board in Obsidian. It needs `./rolecrawl watch` running, which `./rolecrawl schedule` starts. It was tested in Obsidian 1.15.1 on a desktop. The mobile app is untested.
 
-You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date. If yours has labels from before 5.1.0, it offers to change only those, and keeps your own views.
+You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date. If yours has labels from before 5.2.0, it offers to change only those, and keeps your own views.
 
 1. Open the tracker's **Pipeline** view, and click the plus at the top of the **To add** column. Obsidian makes a new card, called "Untitled", and opens it.
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
@@ -691,6 +691,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl init` says "A card reached an old status while this ran" | Another device set a card to Generate before it synced the new views of the board. The watcher renames it, or run `./rolecrawl init` again |
 | A card shows under Generate, outside the board's columns, or the watcher's log says a role "was at Generate, from a device that has not synced the board since the update" | A device with the views from before 5.0.0 moved it. The board has no Generate column now, so the card sits apart under that name until the watcher renames it To draft, within seconds. Let that device sync |
 | `./rolecrawl init` or `tracker` says a base file "is not used" | You have both `Tracker.base` and `Job search tracker.base`. The first is the tracker. Delete the other in Obsidian if you do not want it |
+| `./rolecrawl init` says the tracker "cannot be read now, so it is left as it is" | The file moved or could not be opened while the question about its labels waited. Check that it is there, then run it again |
 | `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted, or a run kept the shared files busy for a minute. So their titles stay. Run it again later |
 | `./rolecrawl init` stops with "… of your notes … only in the cloud" | You said yes to taking the titles out, and it changes notes only once they are all downloaded. Keep the vault downloaded, then run it again, or say no to carry on without it |
 | `./rolecrawl init` stops with "A folder for the copies could not be made", "could not be copied to the backups folder" or "could not be written" | The disk is full, over its quota or failing. No further note was changed. If it says the text could not be put back, copy the file it names over the note. Free some space, then run it again |

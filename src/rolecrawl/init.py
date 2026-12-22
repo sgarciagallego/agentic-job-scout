@@ -1117,8 +1117,8 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     if shown := tracker.misses_roles(text, cfg):
         offer_board_folder(cfg, base, shown, d)
         return
-    if (renamed := tracker.relabelled(text)) != text:
-        offer_labels(base, renamed, d)
+    if tracker.relabelled(text) != text:
+        offer_labels(base, d)
         return
     ui.heading("Tracker views")
     ui.say(
@@ -1142,17 +1142,25 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     write_tracker_views()
 
 
-def offer_labels(base: Path, renamed: str, d: bool) -> None:
-    """Offer to change the labels an earlier version wrote, keeping a copy, and every view and label of your own."""
+def offer_labels(base: Path, d: bool) -> None:
+    """Offer to change the labels an earlier version wrote, keeping a copy, and every view and label of your own.
+
+    The file is read again after the answer, so what Obsidian or a sync wrote meanwhile is kept too.
+    """
     ui.heading("Tracker views")
     ui.say(f"{base.name} has labels from an earlier version, such as Due, which is now Closes.")
     if d or not yes("Change the labels?", d, default=True):
         ui.hint(f"Left as it is. {files.program()} tracker writes every view again with the new labels.")
         return
+    try:
+        text = base.read_text(encoding="utf-8")
+    except (OSError, ValueError) as e:
+        ui.warn(f"{base.name} cannot be read now, so it is left as it is", str(e))
+        return
     kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
     files.make_dir(kept)
-    shutil.copy2(base, kept / base.name)
-    files.write_text(base, renamed)
+    files.write_text(kept / base.name, text)
+    files.write_text(base, tracker.relabelled(text))
     ui.ok(f"{base.name} has the new labels", f"a copy of it as it was is in {ui.short(kept)}")
 
 

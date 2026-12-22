@@ -64,6 +64,12 @@ class Labels(unittest.TestCase):
         }
         self.assertEqual(writers, {"init", "rename"})  # rename.py is init's step for the statuses
 
+    def test_a_column_of_your_own_after_one_of_ours_keeps_its_label(self) -> None:
+        for key in ("note.pay-day", "note.Pay day", '"note.pay: day"', "formula.mine"):
+            with self.subTest(key):
+                mine = f'properties:\n  formula.due:\n    width: 90\n  {key}:\n    displayName: "Due"\n'
+                self.assertEqual(tracker.relabelled(mine), mine)
+
     def test_your_own_label_views_and_columns_stay_as_they_are(self) -> None:
         mine = with_earlier_labels(tracker.base_for(CFG)).replace('displayName: "Due"', 'displayName: "Deadline"')
         mine += '  - type: table\n    name: "Mine"\n    order:\n      - formula.due\n'

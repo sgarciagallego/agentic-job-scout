@@ -1764,6 +1764,39 @@ class OutOfDateTrackerViews(unittest.TestCase):
         kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
         self.assertEqual(kept, [with_earlier_labels(ours) + mine])
 
+    def test_an_edit_made_during_the_question_is_kept_and_is_in_the_copy(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import with_earlier_labels
+
+        ours = self.tracker.base_for(self.cfg)
+        before = with_earlier_labels(ours)
+        self.base.write_text(before, encoding="utf-8")
+        mine = '  - type: table\n    name: "Added meanwhile"\n'
+
+        def answer(*_: object, **__: object) -> bool:
+            self.base.write_text(before + mine, encoding="utf-8")
+            return True
+
+        with mock.patch.object(init, "yes", side_effect=answer), contextlib.redirect_stderr(io.StringIO()):
+            init.offer_tracker_views(self.cfg, False)
+        self.assertEqual(self.base.read_text(encoding="utf-8"), ours + mine)
+        kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
+        self.assertEqual(kept, [before + mine])
+
+    def test_a_base_that_goes_during_the_question_is_not_written_again(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import with_earlier_labels
+
+        self.base.write_text(with_earlier_labels(self.tracker.base_for(self.cfg)), encoding="utf-8")
+
+        def answer(*_: object, **__: object) -> bool:
+            self.base.unlink()
+            return True
+
+        with mock.patch.object(init, "yes", side_effect=answer), contextlib.redirect_stderr(io.StringIO()):
+            init.offer_tracker_views(self.cfg, False)
+        self.assertFalse(self.base.exists())
+
     def test_earlier_labels_stay_on_no_or_with_defaults(self) -> None:
         from tests.test_tracker import with_earlier_labels
 

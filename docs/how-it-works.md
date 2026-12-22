@@ -56,7 +56,9 @@ Each advert's posting date is kept as a calendar date, whatever form its job boa
 
 Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB, or one that takes over two minutes to arrive, is cut off. A proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review. The first 200,000 characters of an advert's text are kept, over ten times what Claude is shown.
 
-An advert with no title or no link is left out. So is one with a part in a form rolecrawl cannot read. The log says how many were left out and from which source, and the rest are kept. A role you track on that job board is not marked closed that day, as the advert left out may be its own. Control characters are removed from every advert, as a note or a terminal could read them as commands. Text in any language stays, and so do emoji.
+An advert with no title or no link is left out. So is one with a part in a form rolecrawl cannot read. The log says how many were left out and from which source, and the rest are kept. A role you track on that job board is not marked closed that day, as the advert left out may be its own. Control characters are removed from every advert, as a note or a terminal could read them as commands. Text in any language stays, and so do emoji. The one loss is in the advert's own text. Two characters no one can see are removed there, U+200C and U+200D, as hidden text can use them. Persian and some Indian languages spell words with them, and a joined emoji can come apart.
+
+A company, a title, the pay or the employment is cut at 500 characters, and a place at 5,000. An advert with a cut part is read like any other. One whose link is over 5,000 characters is left out.
 
 <a id="2-gate"></a>
 

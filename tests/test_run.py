@@ -131,6 +131,8 @@ class Pipeline:
         self.health = {"ashby:acme": {"count": 5, "ok": True}}
         self.due, self.network, self.flat, self.placeholders = False, "", list[Path](), list[str]()
         self.review_error: Exception | None = None
+        self.refused: dict[str, OSError] = {}  # by company: what the system says when its note is written
+        self.fakes: dict[str, mock.Mock] = {}
         self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
         self.discards = ""
         self.stop: SystemExit | None = None
@@ -154,6 +156,11 @@ class Pipeline:
             if self.reviews is not None:
                 raise llm.LimitError("your plan's usage limit is reached.")
 
+        def write(j: dict[str, Any], _cfg: Any) -> str | None:
+            if error := self.refused.get(j["co"]):
+                raise error
+            return f"{j['co']}.md" if j["co"] == "Acme" else None
+
         def load_state(name: str, _default: Any) -> Any:
             return {"seen.json": ["https://example.com/old"], "board_only.json": {"Acme": 1}}[name]
 
@@ -175,7 +182,7 @@ class Pipeline:
             "pay": t.fake("pay", {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"}),
             "save_verdicts": t.fake("save_verdicts"),
             "note_name": t.fake("note_name", effect=lambda j: j["co"]),
-            "publish": t.fake("publish", effect=lambda j, _cfg: f"{j['co']}.md" if j["co"] == "Acme" else None),
+            "publish": t.fake("publish", effect=write),
             "update_state": t.fake("update_state"),
             "source_health": t.fake("source_health", {"boards": 1}),
             "check_live": t.fake("check_live", (1, [])),
@@ -200,6 +207,7 @@ class Pipeline:
             "llm.spent": (llm, "spent", t.fake("llm.spent", 1.25)),
             "alerts.heartbeat": (notify, "heartbeat", t.fake("alerts.heartbeat")),
         }
+        self.fakes = fakes | {name: fake for name, (_, _, fake) in modules.items()}
         with contextlib.ExitStack() as stack:
             for name, fake in fakes.items():
                 stack.enter_context(mock.patch.object(run, name, fake))
@@ -224,7 +232,7 @@ class Pipeline:
                 self.trace.events = [e.replace(os.sep, "/") for e in self.trace.events]
             discards = self.tmp / "listings" / "2026-12-21_discards.jsonl"
             self.discards = discards.read_text(encoding="utf-8") if discards.exists() else ""
-        return fakes | {name: fake for name, (_, _, fake) in modules.items()}
+        return self.fakes
 
 
 START = ["call setup_logging", "call config", "call make_dir", "call make_dir", "call make_dir", "call flat_notes"]
@@ -523,6 +531,24 @@ class PipelineSteps(unittest.TestCase):
         stats = fakes["write_run_note"].call_args.args[1]
         self.assertEqual((stats["reviewed"], stats["left_for_next"]), (3, 2))
         fakes["alerts.heartbeat"].assert_not_called()  # report_stop sends it, as a stop
+        # At a terminal nothing else would say so in Status.md
+        self.assertEqual(fakes["write_status"].call_args.kwargs, {"problem": p.stop.code})
+
+    def test_a_full_disk_keeps_the_reviews_that_need_no_note_and_those_of_roles_already_written(self) -> None:
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp)
+            p.refused = {"Echo": full}
+            with self.assertRaises(OSError) as raised:
+                p.run("--no-discover")
+        self.assertIs(raised.exception, full)
+        acme, bolt, core, dyno, echo = p.passed
+        seen = p.fakes["update_state"].call_args.args[1]([])
+        for kept in (acme, bolt, core):
+            self.assertIn(kept["url"], seen)
+        for again in (dyno, echo):  # one failed its review, and one has no note yet
+            self.assertNotIn(again["url"], seen)
+        p.fakes["changes.save"].assert_called_once()
 
     def test_a_run_whose_only_reviews_failed_before_claude_was_lost_adds_nothing(self) -> None:
         def setup(p: Pipeline) -> None:

@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -320,10 +321,10 @@ def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path
 
     On Windows its path can be too long while long paths are off (files.PathTooLong), and any system can refuse a
     name or a folder. The rest are still written, and that advert is not remembered, so the next run tries it again.
-    A full disk stops the run instead, as it would refuse them all.
+    A full disk stops the run instead, as it would refuse them all: this role and those after it are errors then too.
     """
     added = []
-    for j in to_add:
+    for n, j in enumerate(to_add):
         try:
             if index := publish(j, cfg):
                 added.append(index)
@@ -331,6 +332,9 @@ def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path
             log.error("%s", e.code)
         except OSError as e:
             if disk_full(e):
+                for unwritten in to_add[n:]:
+                    unwritten["verdict"]["decision"] = "error"
+                errors += to_add[n:]
                 raise
             log.error(
                 "could not write the role %s, %s: %s. The next run tries it again.", j["co"], j["title"], e.strerror
@@ -413,7 +417,7 @@ def report_other_run(why: str) -> None:
     try:
         cfg, when = config(), datetime.now().strftime("%Y-%m-%d %H:%M")
         if not tell_hung_run(cfg, when):
-            write_status(cfg, when, problem=why)
+            write_status(cfg, when, problem=why.splitlines()[0])
     except (Exception, SystemExit):
         log.exception("could not write in the status note that the run stopped")
 
@@ -512,7 +516,13 @@ def whole_run(args: argparse.Namespace) -> None:
         return
 
     to_add = research_new_roles(to_add, left_out, cfg)
-    added = publish_each(to_add, errors, cfg)
+    try:
+        added = publish_each(to_add, errors, cfg)
+    except OSError:  # the disk is full: what is written, or needs no note, is remembered, so it is not paid for again
+        with suppress(OSError, StateBusyError):  # the state folder can be on that disk
+            remember_reviewed(batch, fingerprints)
+            changes.save(fingerprints, loaded)
+        raise
     remember_reviewed(batch, fingerprints)
     changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
     changes.save(fingerprints, loaded)
@@ -536,7 +546,10 @@ def whole_run(args: argparse.Namespace) -> None:
         stats["left_for_next"] = asked - len(batch)
     report_run(cfg, stats, added, left_out, borderline, t0)
     if stopped:
-        sys.exit(stopped_partway(batch, asked, len(added), stopped))
+        why = stopped_partway(batch, asked, len(added), stopped)
+        # Here, as report_stop says nothing of a run at a terminal, and Status.md would show this one as whole
+        write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=why.splitlines()[0])
+        sys.exit(why)
 
 
 def at_least_one(typed: str) -> int:

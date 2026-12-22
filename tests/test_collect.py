@@ -1529,13 +1529,13 @@ class OddAdverts(unittest.TestCase):
         self.assertIn(f"left out 2 adverts from careers:{page}: ", said[0])
 
     def test_no_control_character_reaches_a_listing_and_every_language_does(self) -> None:
-        for char in ("\x00", "\x07", "\x1b", "\x7f", "\x80", "\x9b", "\ufffe", "\uffff", "\ud83d", "\udc00"):
+        for char in ("\x00", "\x07", "\x1b", "\x7f", "\x81", "\x9d", "\ufffe", "\uffff", "\ud83d", "\udc00"):
             with self.subTest(repr(char)):
                 odd = f"a{char}b"
                 j = collect.job("x", odd, odd, odd, "", odd, odd, odd, odd, [odd])
                 self.assertEqual({j[k] for k in ("co", "title", "loc", "url", "pay", "employment", "text")}, {"ab"})
                 self.assertEqual(j["based"], "ab")
-        for char in ("\r", "\v", "\f", "\x85"):  # these part two words, so a space takes their place
+        for char in ("\r", "\v", "\f"):  # these part two words, so a space takes their place
             with self.subTest(repr(char)):
                 self.assertEqual(collect.job("x", "", f"a{char}b", "", "", "")["title"], "a b")
         self.assertEqual(collect.job("x", "", "", "", "", "", text="a\r\nb\tc")["text"], "a\nb\tc")
@@ -1549,6 +1549,32 @@ class OddAdverts(unittest.TestCase):
         ):
             with self.subTest(kept):
                 self.assertEqual(collect.job("x", "", kept, "", "", "")["title"], kept)
+
+    def test_a_page_in_windows_1252_keeps_its_euro_signs_and_quotation_marks(self) -> None:
+        j = collect.job(
+            "x", "", "We\x92re hiring", "", "", "", "\x8060,000 \x96 \x8070,000", text="<p>\x93Go\x94\x85</p>"
+        )
+        self.assertEqual((j["title"], j["pay"], j["text"]), ("We’re hiring", "€60,000 – €70,000", "“Go”…"))
+
+    def test_a_title_a_company_or_a_place_of_any_length_never_holds_up_the_rules(self) -> None:
+        long = "Senior Frontend Engineer " + "(" * 80_000
+        for field in ("co", "title", "loc", "pay"):
+            parts = {"co": "Acme", "title": "Frontend Engineer", "loc": "UK", "pay": ""} | {field: long}
+            if field == "pay":
+                parts["pay"] = "1" * 80_000
+            with self.subTest(field):
+
+                def read(parts: dict[str, str] = parts) -> None:
+                    j = collect.job(
+                        "x", parts["co"], parts["title"], parts["loc"], "", "https://a.example/1", parts["pay"]
+                    )
+                    self.assertTrue(j["title"].startswith(("Frontend", "Senior")))  # cut, never left out
+                    common.key(j)
+                    gate.gate([j], CFG, set(), set(), [])
+
+                self.assertLess(seconds(read), 2)
+        with self.assertRaises(ValueError):  # a link that is cut leads nowhere, so read_each leaves that advert out
+            collect.job("x", "Acme", "Dev", "", "", "https://a.example/" + "a" * 5_000)
 
     def test_the_golden_adverts_read_as_they_did(self) -> None:
         for case in GOLDEN:

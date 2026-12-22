@@ -111,7 +111,9 @@ def job(
     """One listing in the shared shape; every value from a board is coerced to text, with no control characters.
 
     A company, title, link or advert text that is there and is not text raises TypeError: written out as text, a
-    list would name a role or a link that does not exist. `read_each` leaves that advert out and keeps the rest.
+    list would name a role or a link that does not exist. So does a link over MAX_FACT, which would lead nowhere cut
+    short. `read_each` leaves that advert out and keeps the rest. Any other part that is too long is cut, and the
+    advert goes on with its start.
 
     `based` is where the employer or its office is, when the board says so apart from the
     role's location. It never drops a listing: an office address isn't a hiring rule. Every reader passes the
@@ -119,29 +121,36 @@ def job(
     """
     if not all(isinstance(part or "", str) for part in (co, title, url, text)):
         raise TypeError("the company, title, link or text of an advert is not text")
+    if len(url or "") > MAX_FACT:
+        raise ValueError("the link of an advert is too long to be one")
     return {
         "src": src,
-        "co": printable(co).strip(),
-        "title": printable(title).strip(),
-        "loc": printable(loc),
+        "co": printable(co).strip()[:MAX_NAME].rstrip(),
+        "title": printable(title).strip()[:MAX_NAME].rstrip(),
+        "loc": printable(loc)[:MAX_FACT],
         "date": posted_on(date),
         "url": printable(url),
-        "pay": printable(pay),
-        "employment": printable(employment),
-        "text": printable(clean(text)),
-        "based": printable(based_in(based)),
+        "pay": printable(pay)[:MAX_NAME],
+        "employment": printable(employment)[:MAX_NAME],
+        "text": printable(clean((text or "").translate(WINDOWS_1252))),  # first, as clean would trim one as a space
+        "based": printable(based_in(based))[:MAX_FACT],
     }
 
 
+# Characters kept of a company, a title, the pay or the employment, and of a place: the rules search each of them with
+# patterns that take longer the longer it is. A place can honestly name every country, in about 3,000 characters.
+MAX_NAME, MAX_FACT = 500, 5_000
+# A page in Windows-1252 read as Latin-1 has these where its euro sign, quotation marks and dashes were.
+WINDOWS_1252 = {c: found for c in range(0x80, 0xA0) if (found := bytes([c]).decode("cp1252", "ignore"))}
 # What no note, screen or file name should hold: control characters but tab and newline, U+FFFE and U+FFFF, which YAML
 # 1.2 leaves out of its printable characters (5.1), and half of a surrogate pair, which cannot be written as UTF-8.
-UNPRINTABLE = re.compile("[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\ud800-\udfff\ufffe\uffff]")
+UNPRINTABLE = re.compile("[\x00-\x08\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]")
 
 
 def printable(value: Any) -> str:
     """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
-    text = str(value or "").replace("\r\n", "\n")
-    return UNPRINTABLE.sub("", re.sub("[\r\v\f\x85]", " ", text))
+    text = str(value or "").replace("\r\n", "\n").translate(WINDOWS_1252)
+    return UNPRINTABLE.sub("", re.sub("[\r\v\f]", " ", text))
 
 
 _unread = threading.local()  # `count`: adverts this thread's source gave that could not be read

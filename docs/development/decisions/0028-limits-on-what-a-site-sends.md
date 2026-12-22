@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Proposed
+Accepted, 2026-12-22
 
 ## 🧩 Context
 
@@ -22,13 +22,16 @@ Scrapy, an established crawler, limits both. Its defaults are 180 seconds for a 
 | Time for one answer's body, a robots.txt included | 120 seconds | A job board of 5 MB then needs 0.35 Mbit/s, so a slow home connection passes |
 | Size of one answer | 50 MB, as before | It is well above a whole job board |
 | Text of one advert, without its tags | 200,000 characters | The review shows Claude the first 14,000 of them |
+| A company, a title, the pay or the employment | 500 characters, then it is cut | Several rules take longer the longer these are. No honest one comes near |
+| A place | 5,000 characters, then it is cut | One that names every country takes about 3,000 |
+| A link | 5,000 characters. An advert with a longer one is left out | A link that is cut leads nowhere |
 | Folder or file name | 255 bytes. A longer one is cut to 240 | Linux file systems stop at [255](https://raw.githubusercontent.com/torvalds/linux/master/include/uapi/linux/limits.h). The rest is room for a suffix |
 
 An answer over its limit counts as no answer. The log names the site, and the next run asks again. Markup is read in one pass, so the time it takes grows only with its length.
 
-**We will leave out an advert that cannot be read, and keep the others.** The log says how many were left out and from which source. A source with none that can be read counts as down. A job board with one left out closes no tracked role that day, as that advert may be the role's own. Control characters are removed, as YAML does not count them as printable ([YAML 1.2.2](https://raw.githubusercontent.com/yaml/yaml-spec/main/spec/1.2.2/spec.md)). Text in any language stays.
+**We will leave out an advert that cannot be read, and keep the others.** The log says how many were left out and from which source. A source with none that can be read counts as down. A job board with one left out closes no tracked role that day, as that advert may be the role's own. Control characters are removed, as YAML does not count them as printable ([YAML 1.2.2](https://raw.githubusercontent.com/yaml/yaml-spec/main/spec/1.2.2/spec.md)). The bytes that Windows-1252 uses for the euro sign, quotation marks and dashes are put right first. Text in any language stays, but for U+200C and U+200D in an advert's text. Hidden text can use those two. Keeping them would make adverts already reviewed look edited, and each would be paid for again.
 
-**We will keep what a run has paid for.** When Claude goes out of reach, no other review starts and those under way are waited for. The run adds the roles found and remembers only the adverts it reviewed. Then it stops with the reason, exit code 1 and the alert.
+**We will keep what a run has paid for.** When Claude goes out of reach, no other review starts and those under way are waited for. The run adds the roles found and remembers only the adverts it reviewed. Then it stops with the reason, exit code 1 and the alert, and `Status.md` says so. On a full disk, the reviews of roles already written and of adverts that need no note are remembered too.
 
 We rejected:
 
@@ -46,7 +49,7 @@ This was checked against the [fetching](../checklists/fetching.md), [prompts](..
 - Nothing is breaking, and a user has nothing to do.
 - On a very slow connection, a large job board can count as no answer every day. The log names it.
 - The time limit is for each answer. A slow site that a run asks several times takes that long each time.
-- The headers before an answer's body have only the limit on each read. The watcher stops a run it started after 150 minutes, which covers them there.
+- The headers before an answer's body have only the limit on each read. So have the lines between the parts of a body sent in chunks, and those after it, as Python's `http.client` reads them by itself. The watcher stops a run it started after 150 minutes, which covers all of these there.
 - A run that stops partway ends by itself, so the watcher does not start it again that day. Only a run that was cut off is repeated.
 - A run that is killed while it reviews still loses that run's reviews.
 - A run can now add roles and still end as a stop. A script that reads the exit code must allow for that.

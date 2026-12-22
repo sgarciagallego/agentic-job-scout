@@ -118,7 +118,7 @@ A fix that Debian or Python publishes after a release reaches the image only whe
 |---|---|
 | Dependabot's pull request for the base image's digest is open | Merge it with `Release-As: <next patch>` in its body. The body becomes the commit's, so release-please opens a release for it |
 | That pull request is merged, but no release has followed | Release a patch: merge a pull request with `Release-As: <next patch>` in its body. Rebuilding the old tag would keep the old base image |
-| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v4.1.0`. It updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
+| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v5.0.1`. Tags before that cannot be rebuilt this way: they lack `scripts/check_image.sh`, so the run fails. It updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
 
 Done once, by the maintainer:
 

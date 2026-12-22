@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release tag to build, such as v4.1.0
+        description: The release tag to build, such as v5.0.1; not an earlier one
         required: true
 
 permissions: {} # none by default; the one job asks for what it needs (zizmor: excessive-permissions)

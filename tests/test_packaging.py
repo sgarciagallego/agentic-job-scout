@@ -245,3 +245,10 @@ class ImageRuns(unittest.TestCase):
                 check = text.index(f"run: scripts/check_image.sh {image}\n")
                 self.assertLess(text.index(f"tags: {image}\n"), check)
                 self.assertLess(check, text.index(f"image-ref: {image}\n"))
+
+    def test_a_pull_request_that_changes_the_image_runs_it_after_the_build(self) -> None:
+        text = (WORKFLOWS / "image.yml").read_text(encoding="utf-8")
+        built, check = "tags: rolecrawl:check\n", "run: scripts/check_image.sh rolecrawl:check\n"
+        self.assertIn(built, text)
+        self.assertIn(check, text)
+        self.assertLess(text.index(built), text.index(check))

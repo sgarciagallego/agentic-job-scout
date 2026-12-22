@@ -4,6 +4,44 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.0.0](https://github.com/sgarciagallego/rolecrawl/compare/v4.4.0...v5.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **llm:** on claude_backend = "claude-code", rolecrawl no longer passes ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to Claude Code, wherever they were set. If you used that backend on an API key with no Claude login, runs that worked now stop with "Claude is signed out". To keep using the key, follow "Switch Claude backend" in docs/operations.md: install the anthropic package, run rolecrawl with that Python, set claude_backend = "api", then run rolecrawl schedule. To use your plan instead, run claude once and sign in. The api backend is supported against Anthropic's API; with a gateway token it is untested.
+* **tracker:** the status Generate is now To draft. Stop the services with rolecrawl schedule --off before updating. Then run rolecrawl init: it backs up the Roles folder and the tracker's views, asks, renames each card at Generate to To draft and writes the views again. Then run rolecrawl schedule. Until init has run, other commands stop and the watcher waits. After that, a card that a device which has not synced sets to Generate is renamed and drafted once by the watcher, and nothing stops.
+* **cli:** rolecrawl claims is removed. Type rolecrawl check --claims "<Company>" instead, in scripts too: it prints the same and exits with the same code.
+* **cli:** progress, confirmations, headings and hints that were on stdout are on stderr, including init's questions, tracker's, restore's and export --output's confirmations, schedule's "Runs ..." line and run --no-review's line above its table. export --output prints the file's path on stdout. A script that reads rolecrawl's messages from stdout must add 2>&1. A run whose stderr is a terminal no longer writes Status.md or sends alerts when it stops, even with stdin redirected. Nothing moves: there is nothing to run, init included.
+
+### Added
+
+* **cli:** read the API key file and keep log files without systemd ([#138](https://github.com/sgarciagallego/rolecrawl/issues/138)) ([76a3419](https://github.com/sgarciagallego/rolecrawl/commit/76a3419865bf1d2bb386cce18df0a39f16633afa))
+* **cli:** remove the claims command, replaced by check --claims since 4.4.0 ([#159](https://github.com/sgarciagallego/rolecrawl/issues/159)) ([aa71bbb](https://github.com/sgarciagallego/rolecrawl/commit/aa71bbbc40157cb2f4c39dc7e78dd98cc0aaa147))
+* **cli:** send messages to stderr and only each command's result to stdout, as clig.dev asks ([#155](https://github.com/sgarciagallego/rolecrawl/issues/155)) ([f5425e7](https://github.com/sgarciagallego/rolecrawl/commit/f5425e79383dd33d49379ade2b45bc9f596c55b1))
+* **export:** write every role to a CSV file for a spreadsheet ([#144](https://github.com/sgarciagallego/rolecrawl/issues/144)) ([bfa7483](https://github.com/sgarciagallego/rolecrawl/commit/bfa7483b6087fb25a911492bf0d2d8ba4fe71a92))
+* **files:** keep rolecrawl's files in Windows' standard folders ([#153](https://github.com/sgarciagallego/rolecrawl/issues/153)) ([ea18c87](https://github.com/sgarciagallego/rolecrawl/commit/ea18c87583eae517c4e075f590a32cbb2559a2b6))
+* **llm:** find Claude Code on Windows and read its answers as UTF-8 ([#180](https://github.com/sgarciagallego/rolecrawl/issues/180)) ([76f5c62](https://github.com/sgarciagallego/rolecrawl/commit/76f5c62696bf9ed5a94f21b0f32daa05d21f5577))
+* **notify:** desktop alerts on macOS ([#186](https://github.com/sgarciagallego/rolecrawl/issues/186)) ([7a23c6b](https://github.com/sgarciagallego/rolecrawl/commit/7a23c6bacfabfa67cf6b0dfedfefabe9c4df4cf5))
+* **render:** find a browser and count pages on macOS and Windows ([#178](https://github.com/sgarciagallego/rolecrawl/issues/178)) ([aba758f](https://github.com/sgarciagallego/rolecrawl/commit/aba758f891f2292b62b8ac5400a9ce6f3f316c08))
+* **run:** keep a CSV copy of every role after each run ([#148](https://github.com/sgarciagallego/rolecrawl/issues/148)) ([33078cb](https://github.com/sgarciagallego/rolecrawl/commit/33078cb66bfe0467a0ebea7c9fbecbf4bc691640))
+* **schedule:** run and watch the board on macOS ([#182](https://github.com/sgarciagallego/rolecrawl/issues/182)) ([cd43695](https://github.com/sgarciagallego/rolecrawl/commit/cd43695f10ba7cea2165704e6b9239de2b4ebc20))
+* **schedule:** run and watch the board on Windows ([#184](https://github.com/sgarciagallego/rolecrawl/issues/184)) ([5a6ccb0](https://github.com/sgarciagallego/rolecrawl/commit/5a6ccb08b827a3c0cd98c13f0c6d4378634a6b66))
+* **tracker:** rename the Generate column To draft, and have init rename it in your notes ([#163](https://github.com/sgarciagallego/rolecrawl/issues/163)) ([4fb4194](https://github.com/sgarciagallego/rolecrawl/commit/4fb41945d8ef5847e796c45a196041da7574a861))
+* **watch:** alert when Windows refuses to archive a card for 2 hours ([#190](https://github.com/sgarciagallego/rolecrawl/issues/190)) ([af38362](https://github.com/sgarciagallego/rolecrawl/commit/af3836240c0213b5829586e8ef28a445254b1f27))
+* **watch:** leave notes that are only in the cloud until they are downloaded ([#188](https://github.com/sgarciagallego/rolecrawl/issues/188)) ([f824bfd](https://github.com/sgarciagallego/rolecrawl/commit/f824bfd705d7594347607969b2dacda89dc2dacc))
+
+
+### Fixed
+
+* **files:** name a clone's command as python rolecrawl on Windows ([#192](https://github.com/sgarciagallego/rolecrawl/issues/192)) ([da5740c](https://github.com/sgarciagallego/rolecrawl/commit/da5740c473dbfadcb354c0009ae3a93d9c2efec6))
+* **gate:** call a job site a job board in the location doubt a role's note shows ([#130](https://github.com/sgarciagallego/rolecrawl/issues/130)) ([244926d](https://github.com/sgarciagallego/rolecrawl/commit/244926de5d808a844de25fa0ab90c01632843319))
+* **init:** name your own copy of the old research-deep.md prompt and what replaced it ([#132](https://github.com/sgarciagallego/rolecrawl/issues/132)) ([5e30d00](https://github.com/sgarciagallego/rolecrawl/commit/5e30d00ab9a71ae06ef9ea4b5c065d8fe5baa3fc))
+* **llm:** never give Claude Code an API key, so its calls use your plan ([#200](https://github.com/sgarciagallego/rolecrawl/issues/200)) ([dd3a903](https://github.com/sgarciagallego/rolecrawl/commit/dd3a903e14b4af2cf452c6d2f37f0f2d6c52bfaa))
+* **llm:** stop your own Claude Code setup reaching rolecrawl's calls to Claude ([#111](https://github.com/sgarciagallego/rolecrawl/issues/111)) ([1707b45](https://github.com/sgarciagallego/rolecrawl/commit/1707b45f3c6934d0cb3d2480d64502a6bf71d6fc))
+* **review:** keep a role whose advert only says Remote, marked to check ([1707b45](https://github.com/sgarciagallego/rolecrawl/commit/1707b45f3c6934d0cb3d2480d64502a6bf71d6fc))
+* **ui:** show colour, prompts and names correctly on the Windows console ([#122](https://github.com/sgarciagallego/rolecrawl/issues/122)) ([433ffc2](https://github.com/sgarciagallego/rolecrawl/commit/433ffc224923d83e88271753cfbd5af65228b360))
+
 ## [4.4.0](https://github.com/sgarciagallego/rolecrawl/compare/v4.3.6...v4.4.0) (2026-12-22)
 
 

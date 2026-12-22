@@ -75,7 +75,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
-| `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
+| `./rolecrawl check --claims "Acme"` | The claim check on its own: every number, tool and WCAG standard against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
 | `./rolecrawl calibrate` | The calibration report now |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
 | `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |

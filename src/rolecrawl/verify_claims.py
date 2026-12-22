@@ -2,14 +2,14 @@
 
   ./rolecrawl check --claims "Acme"    any unique part of a role's folder name in documents_dir
 
-Three checks, all on the HTML (what you'll render), sentence by sentence:
+Four checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
    appear in Evidence.md or the master CV. A number that makes a claim is always checked,
    however small: one with a % or "per cent", a multiplier ("3x"), money ("£50"), a size
    ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by" ("cut it by 12
    minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years, dates, phone
-   numbers and WCAG versions are allowed. Numbers written as words ("seven sites") aren't
+   numbers and WCAG versions (which check 3 reads) are allowed. Numbers written as words ("seven sites") aren't
    checked. A number only the role's Ad note holds is the employer's, never yours: it fails
    on the CV and in a letter's sentence that says "I", "me" or "my", and is a warning in any
    other sentence of a letter ("your 300 staff").
@@ -18,7 +18,11 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
    you haven't used something ("new to", "haven't", "not yet") are skipped, because naming a
    gap honestly is fine.
-3. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
+3. Accessibility standard: a WCAG version or level ("WCAG 2.2 AA") claimed as yours must be
+   in Evidence.md or the master CV, or be covered by one that is: 2.2 covers 2.1, and AA
+   covers A. The employer's own requirement is no claim, and a sentence that could be either
+   is a warning.
+4. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
    you must never use, and so on).
 
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
@@ -98,6 +102,20 @@ SIZE = {"k": 1000, "m": 1000_000, "bn": 1000_000_000}
 # A letter's sentence about you, in the words decision 0010 gives: "I" (with "I'm", "I've"...), "me", "my", "mine",
 # "myself". Case matters for "I", so the "i" of "i.e." isn't it. A CV needs none: every line of it is about you.
 FIRST_PERSON = re.compile(r"\bI\b|\b(?i:me|my|mine|myself)\b")
+
+
+# WCAG with the versions after it ("WCAG 2.2", "WCAG 2.1 and 2.2"). "WCAG 1.4.3" is a success criterion, not a version.
+WCAG = re.compile(
+    r"\b(?:WCAG|Web Content Accessibility Guidelines(?:\s*\(WCAG\))?)"
+    r"(?:[\s-]*(?:version\s*|v\.?\s*)?(?P<versions>\d(?:\.\d)?(?!\.?\d)(?:\s*(?:,|/|and|or|to)\s*\d\.\d(?!\.?\d))*))?",
+    re.I,
+)
+WCAG_LEVEL = re.compile(r"\b(AAA?)\b|\b(?i:level)\s+(A)\b")
+# Ways to say no that NEGATED leaves out, for this check only: NEGATED also excuses tools, so it is not widened.
+SAYS_NO = re.compile(
+    r"\b(?:(?:is|are|was|were|am|has|had|do|does|did|have)(?:\s+not|n[’']t))\b(?!\s+(?:only|just)\b)", re.I
+)
+EMPLOYERS = r"\b(?:you|your|yours)\b|\badvert\b|\b(?:the|this)\s+(?:role|job)\b"
 
 
 def text_of(path: Path) -> list[str]:
@@ -191,6 +209,68 @@ def number_problems(s: str, own: set[str], known: set[str], about_you: bool) -> 
     return fails, warns
 
 
+def wcag_missing(claim: str, m: re.Match[str], supported: str) -> str:
+    """What a mention of WCAG names that the evidence does not cover, such as "WCAG 2.2 AA", or "" for nothing.
+
+    Content that conforms to WCAG 2.2 also conforms to 2.1 and 2.0, and a page at AA satisfies level A
+    (https://www.w3.org/TR/WCAG22/), so only a version or level above every one in the evidence is missing.
+    """
+
+    def versions(found: re.Match[str]) -> list[str]:
+        return re.findall(r"\d(?:\.\d)?", found["versions"] or "")
+
+    def levels(text: str) -> list[str]:
+        return [a or b for a, b in WCAG_LEVEL.findall(text)]
+
+    held = max((float(v) for found in WCAG.finditer(supported) for v in versions(found)), default=0.0)
+    held_level = max((len(level) for level in levels(supported)), default=0)
+    above = [v for v in versions(m) if float(v) > held]
+    level = max(levels(claim), key=len, default="")
+    parts = [" and ".join(above)] if above else []
+    if len(level) > held_level:
+        parts.append(level)
+    return f"WCAG {' '.join(parts)}" if parts else ""
+
+
+def wcag_problems(s: str, supported: str, cv: bool, employer: str) -> tuple[list[str], list[str]]:
+    """Failures and warnings for the WCAG versions and levels a sentence names that the evidence does not cover.
+
+    Whose standard it is comes from the nearest words before it, or after it when none come before: "I" or
+    "my" makes it yours, "you", "the role" or the employer's name makes it theirs. Yours fails, as an
+    unsupported number or tool does. Theirs is no claim, unless the sentence goes on to speak of you. That,
+    and a sentence that names neither, is a warning, since the words alone cannot tell. Every CV line is yours.
+    """
+    fails: list[str] = []
+    warns: list[str] = []
+    if NEGATED.search(s) or SAYS_NO.search(s):
+        return fails, warns
+    name = rf"|(?<!\w){re.escape(employer)}(?!\w)" if employer else ""
+    people = [
+        (m.start(), bool(m["mine"]))
+        for m in re.finditer(rf"(?P<mine>{FIRST_PERSON.pattern})|(?i:{EMPLOYERS}{name})", s)
+    ]
+    mentions = list(WCAG.finditer(s))
+    for i, m in enumerate(mentions):
+        end = mentions[i + 1].start() if i + 1 < len(mentions) else len(s)
+        missing = wcag_missing(s[m.start() if i else 0 : end], m, supported)
+        if not missing:
+            continue
+        before = [mine for at, mine in people if at < m.start()]
+        after = [mine for at, mine in people if at > m.start()]
+        yours = before[-1] if before else after[0] if after else None
+        if cv or yours:
+            fails.append(
+                f"{missing} is in neither Evidence.md nor the master CV: "
+                f'remove it, or name only the standard your evidence does: "{s[:110]}"'
+            )
+        elif yours is None or any(after):
+            warns.append(
+                f"{missing} is in neither Evidence.md nor the master CV: "
+                f'reread that this sentence claims nothing for you: "{s[:110]}"'
+            )
+    return fails, warns
+
+
 def tool_re(name: str) -> re.Pattern[str]:
     # Case-sensitive: tool names have fixed capitals, and "remix" or "express" in prose aren't tools.
     return re.compile(
@@ -229,7 +309,11 @@ def check_file(
                     fails.append(
                         f'names {tool}, which your evidence never mentions{" (it is in the advert)" if in_ad else ""}: "{s[:110]}"'
                     )
-        # 3. rules
+        # 3. the accessibility standard
+        wcag_fails, wcag_warns = wcag_problems(s, supported, cv, employer)
+        fails += wcag_fails
+        warns += wcag_warns
+        # 4. rules
         for r in rules:
             if r.get("skip_if_gap") and NEGATED.search(s):
                 continue

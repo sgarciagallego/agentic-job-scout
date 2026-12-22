@@ -3,7 +3,7 @@
 
 Every standard the checklists and development pages cite, in the form an agent reads fastest, with the ordinary page beside it for people. Link the readable form in an agent's instructions and the ordinary page in user-facing docs.
 
-Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. A source that changes is caught by the scheduled link check and the quarterly audit ([Workflow](workflow.md#keeping-the-standard)).
+Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. A source that changes is to be caught by the monthly links audit and the quarterly review that [decision 0015](decisions/0015-scheduled-audits.md) plans.
 
 For a source not listed here, look for a readable form before falling back to HTML. That can be an `llms.txt`, or a `.md` or `.md.txt` form of the page. It can also be a `_sources/` text file, or the raw file in the project's own repository.
 
@@ -267,11 +267,61 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Claude Code, setup (native Windows installer) | <https://code.claude.com/docs/en/setup.md> | <https://code.claude.com/docs/en/setup> | 2026-12-21 |
 | python-dotenv (existing variables win) | <https://raw.githubusercontent.com/theskumar/python-dotenv/main/README.md> | <https://github.com/theskumar/python-dotenv> | 2026-12-21 |
 
+## Scheduled audits
+
+Read for [decision 0015](decisions/0015-scheduled-audits.md): what drifts with no change, and how other projects check it on a timer. Scorecard's checks, the Best Practices passing criteria, Claude Code's best practices and the GitHub secure use reference are listed above.
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| GitHub Actions, events that trigger workflows (`schedule`: delays, dropped jobs, the 60-day rule) | <https://docs.github.com/api/article/body?pathname=/en/actions/reference/workflows-and-actions/events-that-trigger-workflows> | <https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows> | 2026-12-22 |
+| GitHub Actions, disabling and enabling a workflow (forks, inactivity) | <https://docs.github.com/api/article/body?pathname=/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows> | <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows> | 2026-12-22 |
+| GitHub Actions, notifications for workflow runs (who a scheduled run notifies) | <https://docs.github.com/api/article/body?pathname=/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs> | <https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs> | 2026-12-22 |
+| GitHub, about notifications (default subscriptions) | <https://docs.github.com/api/article/body?pathname=/en/subscriptions-and-notifications/concepts/about-notifications> | <https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications> | 2026-12-22 |
+| GitHub Actions, workflow syntax (`permissions`) | <https://docs.github.com/api/article/body?pathname=/en/actions/reference/workflows-and-actions/workflow-syntax> | <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax> | 2026-12-22 |
+| GitHub Actions, billing (free in public repositories) | <https://docs.github.com/api/article/body?pathname=/en/billing/concepts/product-billing/github-actions> | <https://docs.github.com/en/billing/concepts/product-billing/github-actions> | 2026-12-22 |
+| GitHub REST API, rules (rulesets) | <https://docs.github.com/api/article/body?pathname=/en/rest/repos/rules> | <https://docs.github.com/en/rest/repos/rules> | 2026-12-22 |
+| GitHub REST API, repositories (`security_and_analysis` needs admin) | <https://docs.github.com/api/article/body?pathname=/en/rest/repos/repos> | <https://docs.github.com/en/rest/repos/repos> | 2026-12-22 |
+| GitHub REST API, workflows (`disabled_inactivity`) | <https://docs.github.com/api/article/body?pathname=/en/rest/actions/workflows> | <https://docs.github.com/en/rest/actions/workflows> | 2026-12-22 |
+| GitHub REST API, workflow runs | <https://docs.github.com/api/article/body?pathname=/en/rest/actions/workflow-runs> | <https://docs.github.com/en/rest/actions/workflow-runs> | 2026-12-22 |
+| GitHub REST API, code scanning | <https://docs.github.com/api/article/body?pathname=/en/rest/code-scanning/code-scanning> | <https://docs.github.com/en/rest/code-scanning/code-scanning> | 2026-12-22 |
+| GitHub REST API, issues | <https://docs.github.com/api/article/body?pathname=/en/rest/issues/issues> | <https://docs.github.com/en/rest/issues/issues> | 2026-12-22 |
+| GitHub REST API, pull requests | <https://docs.github.com/api/article/body?pathname=/en/rest/pulls/pulls> | <https://docs.github.com/en/rest/pulls/pulls> | 2026-12-22 |
+| PEP 740, index support for digital attestations | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0740.rst> | <https://peps.python.org/pep-0740/> | 2026-12-22 |
+| pip, Flask and Requests, workflows that lock closed threads | <https://raw.githubusercontent.com/pypa/pip/main/.github/workflows/lock-threads.yml>, <https://raw.githubusercontent.com/pallets/flask/main/.github/workflows/lock.yaml>, <https://raw.githubusercontent.com/psf/requests/main/.github/workflows/lock-issues.yml> | <https://github.com/pallets/flask/blob/main/.github/workflows/lock.yaml> | 2026-12-22 |
+| pytest, workflow that closes issues waiting for information | <https://raw.githubusercontent.com/pytest-dev/pytest/main/.github/workflows/stale.yml> | <https://github.com/pytest-dev/pytest/blob/main/.github/workflows/stale.yml> | 2026-12-22 |
+| GitHub CLI, `gh attestation verify` | None found: HTML only | <https://cli.github.com/manual/gh_attestation_verify> | 2026-12-22 |
+| OpenSSF Best Practices, silver and gold criteria (`dependency_monitoring`, `documentation_current`, `security_review`) | <https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/other.md> | <https://www.bestpractices.dev/en/criteria/1> | 2026-12-22 |
+| OpenSSF Scorecard, README (its REST API) | <https://raw.githubusercontent.com/ossf/scorecard/main/README.md> | <https://api.scorecard.dev/> | 2026-12-22 |
+| SLSA, verifying artifacts | <https://raw.githubusercontent.com/slsa-framework/slsa/main/spec/verifying-artifacts.md> | <https://slsa.dev/spec/v1.0/verifying-artifacts> | 2026-12-22 |
+| Software Engineering at Google, chapter 10, documentation (freshness dates) | None found: HTML only | <https://abseil.io/resources/swe-book/html/ch10.html> | 2026-12-22 |
+| Software Engineering at Google, chapter 15, deprecation (actionable and relevant warnings, owners) | None found: HTML only | <https://abseil.io/resources/swe-book/html/ch15.html> | 2026-12-22 |
+| Software Engineering at Google, chapter 20, static analysis (effective false positives) | None found: HTML only | <https://abseil.io/resources/swe-book/html/ch20.html> | 2026-12-22 |
+| Software Engineering at Google, chapter 22, large-scale changes | None found: HTML only | <https://abseil.io/resources/swe-book/html/ch22.html> | 2026-12-22 |
+| Google Research, State of Mutation Testing at Google (the abstract only) | None found: HTML only | <https://research.google/pubs/state-of-mutation-testing-at-google/> | 2026-12-22 |
+| DORA, 2024 report (the summary page's key findings, not the report) | None found: HTML only | <https://dora.dev/research/2024/dora-report/> | 2026-12-22 |
+| GOV.UK, manage existing GOV.UK content | None found: HTML only | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/plan-manage-content/manage-existing-govuk-content/> | 2026-12-22 |
+| Diátaxis, how to use Diátaxis (small iterations) | <https://diataxis.fr/_sources/how-to-use-diataxis.rst.txt> | <https://diataxis.fr/how-to-use-diataxis/> | 2026-12-22 |
+| Renovate, Dependency Dashboard | <https://raw.githubusercontent.com/renovatebot/renovate/main/docs/usage/key-concepts/dashboard.md> | <https://docs.renovatebot.com/key-concepts/dashboard/> | 2026-12-22 |
+| Python, release cycle as JSON | <https://peps.python.org/api/release-cycle.json> | <https://devguide.python.org/versions/> | 2026-12-22 |
+| npm registry API (`dist-tags` and `time`) | <https://raw.githubusercontent.com/npm/registry/main/docs/REGISTRY-API.md> | <https://github.com/npm/registry> | 2026-12-22 |
+| Fedora package API (mdapi), which returned a build still in testing | Not looked for: the JSON was read | <https://mdapi.fedoraproject.org/> | 2026-12-22 |
+| Claude Code, model configuration (what each alias gives) | <https://code.claude.com/docs/en/model-config.md> | <https://code.claude.com/docs/en/model-config> | 2026-12-22 |
+| Anthropic, model deprecations | <https://platform.claude.com/docs/en/about-claude/model-deprecations.md> | <https://platform.claude.com/docs/en/about-claude/model-deprecations> | 2026-12-22 |
+| Trivy action, inputs | <https://raw.githubusercontent.com/aquasecurity/trivy-action/master/README.md> | <https://github.com/aquasecurity/trivy-action> | 2026-12-22 |
+| release-please, `Release-As` | <https://raw.githubusercontent.com/googleapis/release-please/main/README.md> | <https://github.com/googleapis/release-please> | 2026-12-22 |
+| Python, `urllib.robotparser` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/urllib.robotparser.rst> | <https://docs.python.org/3/library/urllib.robotparser.html> | 2026-12-22 |
+| mutmut, README | <https://raw.githubusercontent.com/boxed/mutmut/main/README.rst> | <https://github.com/boxed/mutmut> | 2026-12-22 |
+| vulture, README | <https://raw.githubusercontent.com/jendrikseipp/vulture/main/README.md> | <https://github.com/jendrikseipp/vulture> | 2026-12-22 |
+| lychee, README | <https://raw.githubusercontent.com/lycheeverse/lychee/master/README.md> | <https://github.com/lycheeverse/lychee> | 2026-12-22 |
+| pip, CI workflow (weekly run) | <https://raw.githubusercontent.com/pypa/pip/main/.github/workflows/ci.yml> | <https://github.com/pypa/pip/blob/main/.github/workflows/ci.yml> | 2026-12-22 |
+| pytest, link check workflow | <https://raw.githubusercontent.com/pytest-dev/pytest/main/.github/workflows/doc-check-links.yml> | <https://github.com/pytest-dev/pytest/blob/main/.github/workflows/doc-check-links.yml> | 2026-12-22 |
+| urllib3, Scorecard workflow | <https://raw.githubusercontent.com/urllib3/urllib3/main/.github/workflows/scorecards.yml> | <https://github.com/urllib3/urllib3/blob/main/.github/workflows/scorecards.yml> | 2026-12-22 |
+| pipx, tests workflow (daily run) | <https://raw.githubusercontent.com/pypa/pipx/main/.github/workflows/tests.yml> | <https://github.com/pypa/pipx/blob/main/.github/workflows/tests.yml> | 2026-12-22 |
+
 ## Not yet found in a readable form
 
 | Source | Where it was looked for |
 |---|---|
-| SLSA | `slsa.dev/llms.txt` and the raw spec in `slsa-framework/slsa` both answered 404. No checklist cites it yet |
 | Teal, job tracker | Every page answered 403 or 404, so its stage names in decision 0009 are from search snippets and unverified |
 | Material Design 3 (m3.material.io) | Renders only in JavaScript, and `llms.txt` answered 404. Android's pages stand in |
 | Microsoft, which app data belongs in `%APPDATA%` and which in `%LOCALAPPDATA%` for an unpackaged program | Microsoft Learn and the MicrosoftDocs repositories: only the packaged-app page was found. Decision 0012 relies on the known-folder descriptions |

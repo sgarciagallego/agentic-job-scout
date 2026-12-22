@@ -1108,8 +1108,6 @@ def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:
     ours, others, cloud = headings.find(cfg)
     if not ours:
         return
-    if cloud:
-        stop_for_cloud_notes(cfg, cloud)
     ui.heading("Title headings")
     ui.say(
         f"{count(len(ours), 'note starts', 'notes start')} with a title rolecrawl wrote, such as "
@@ -1124,13 +1122,35 @@ def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:
     if not yes("Take those titles out?", d, default=True):
         ui.hint(f"Nothing changed. {files.program()} init asks again.")
         return
-    done = headings.apply(cfg, ours)
+    if cloud:
+        stop_for_cloud_notes(cfg, cloud)
+    try:
+        done = headings.apply(cfg, ours)
+    except headings.DiskError as e:
+        sys.exit(disk_stop(e))
     ui.ok(f"Took the title out of {count(len(done.changed), 'note', 'notes')}", f"copies in {ui.short(done.backup)}")
     if done.left:
         ui.warn(
             f"Left {count(len(done.left), 'note', 'notes')} as before",
             f"changed a moment ago, moved, being drafted, or another rolecrawl program is busy: run {files.program()} init again later",
         )
+
+
+def disk_stop(e: headings.DiskError) -> str:
+    """What to say when a note or its copy could not be written: which note, what state it is in, and what to do."""
+    why, note = e.why.strerror or type(e.why).__name__, ui.short(e.note)
+    before = f"{count(e.changed, 'note', 'notes')} before it had the title taken out, and no other was changed."
+    again = f"Check the disk has space and can be written to, then run {files.program()} init again."
+    if e.kept is None:
+        return f"{note} could not be copied to the backups folder ({why}), so it was not changed. {before} {again}"
+    if e.whole:
+        return (
+            f"{note} could not be written ({why}). It is as it was, with a copy in {ui.short(e.kept)}. {before} {again}"
+        )
+    return (
+        f"{note} could not be written ({why}), and its text could not be put back: it may be empty or cut short. "
+        f"Its whole text is in {ui.short(e.kept)}: copy that over it. {before} {again}"
+    )
 
 
 def count(n: int, one: str, many: str) -> str:

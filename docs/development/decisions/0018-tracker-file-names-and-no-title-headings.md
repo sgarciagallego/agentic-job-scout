@@ -114,7 +114,7 @@ A heading is rolecrawl's only when both are true:
 
 Anything else stays: a heading you changed, one on a role whose company, title or folder you renamed, and one from an older layout. `init` says how many it left. This proves the line is ours, not that the note is unedited, so only that line and one blank line after it go. Every other byte stays, My notes and the Log included.
 
-For each note, `init` copies it to `backups/remove-headings-<date>-<time>/`. It then reads it again and checks the line again just before writing. A note changed in the last three seconds (`watch.SETTLE`) is left for the next `init`. As with the other steps, `init` stops first if a note is only in the cloud. Cards you add are never touched.
+For each note, `init` copies it to `backups/remove-headings-<date>-<time>/`. It then reads it again and checks the line again just before writing. A note changed in the last three seconds (`watch.SETTLE`) is left for the next `init`. If a note is only in the cloud, `init` stops once you say yes, before it changes any. Cards you add are never touched.
 
 ### Checked against
 

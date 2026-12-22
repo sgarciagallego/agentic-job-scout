@@ -78,7 +78,7 @@ Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../referenc
 
 A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser.
 
-A preview is called `--dry-run`. It shows on stdout what would change, and changes nothing. `add`, `discover` and `tracker` have one, and `migrate` previews unless given `--apply`. `run --dry-run` is the exception: it reviews for real, writes nothing, and reports on stderr. Its preview on stdout is `run --no-review`. `schedule --show` says what is set up. The other commands that change things are explicit, small requests: `restore`, `draft`, `research` and `calibrate`. That is clig.dev's "mild" level, listed in decision 0003. Something that is hard to undo is confirmed first, with a flag that confirms it for a script: `init --force`.
+A preview is called `--dry-run`. It shows on stdout what would change, and changes nothing. `add`, `discover` and `tracker` have one, and `migrate` previews unless given `--apply`. `run --dry-run` is the exception: it reviews for real, writes nothing, and reports on stderr. Its preview on stdout is `run --no-review`. `schedule --show` says what is set up. The other commands that change things are explicit, small requests: `restore`, `draft` and `research`. That is clig.dev's "mild" level, listed in decision 0003. Something that is hard to undo is confirmed first, with a flag that confirms it for a script: `init --force`.
 
 ## Deprecating a command or option
 

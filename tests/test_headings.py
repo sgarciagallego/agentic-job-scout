@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import os
 import tempfile
@@ -288,19 +289,75 @@ class TheOffer(OldNotes):
         self.write(self.acme / "Company.md", "# Acme, my view\n")
         self.assertIn("1 note starts with another heading", self.offer(answer=False)[1])
 
-    def test_it_stops_while_a_note_is_only_in_the_cloud_with_nothing_changed(self) -> None:
+    def test_it_asks_first_and_stops_on_yes_while_a_note_is_only_in_the_cloud_with_nothing_changed(self) -> None:
         before = self.hashes()
         with (
             mock.patch.object(files, "in_cloud", side_effect=lambda p: p == self.quote / "Company.md"),
-            self.assertRaises(SystemExit) as stop,
         ):
-            self.offer()
+            self.assertIn("Nothing changed", self.offer(answer=False)[1])  # no: the rest of init carries on
+            with self.assertRaises(SystemExit) as stop:
+                self.offer()
         self.assertIn("1 of your notes", str(stop.exception.code))
         self.assertEqual(self.hashes(), before)
+        self.assertFalse(self.backups.exists())
 
     def test_notes_in_an_older_layout_wait_for_their_own_step(self) -> None:
         with mock.patch.object(restructure, "pending", return_value=[self.acme]):
             self.offer()[0].assert_not_called()
+
+
+class AFailingDisk(OldNotes):
+    """A write that fails stops the clean-up there, and says which note it was and where its whole text is."""
+
+    def stopped(self, fails: Callable[[Path, int], bool]) -> tuple[str, dict[str, str], dict[str, str]]:
+        """What init says when the writes `fails` picks (by path, and count of writes to it) empty the file and fail."""
+        real, writes = Path.write_bytes, dict[Path, int]()
+
+        def write(target: Path, data: bytes) -> int:
+            writes[target] = writes.get(target, 0) + 1
+            if fails(target, writes[target]):
+                real(target, b"")
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(target, data)
+
+        before = self.hashes()
+        with mock.patch.object(Path, "write_bytes", write), self.assertRaises(SystemExit) as stop:
+            self.offer()
+        return str(stop.exception.code), before, self.hashes()
+
+    def second(self) -> Path:
+        return headings.find(self.cfg)[0][1]
+
+    def changed(self, before: dict[str, str], after: dict[str, str]) -> int:
+        self.assertEqual(before.keys(), after.keys())
+        return sum(before[k] != after[k] for k in before)
+
+    def test_a_copy_that_fails_leaves_its_note_and_every_later_one(self) -> None:
+        note = self.second()
+        text = note.read_bytes()
+        said, before, after = self.stopped(lambda p, _: p.name == note.name and self.backups in p.parents)
+        self.assertIn(
+            "could not be copied to the backups folder (No space left on device), so it was not changed", said
+        )
+        self.assertIn("1 note before it had the title taken out, and no other was changed", said)
+        self.assertEqual((self.changed(before, after), note.read_bytes()), (1, text))
+
+    def test_a_write_that_fails_has_the_text_put_back_and_stops(self) -> None:
+        note = self.second()
+        text = note.read_bytes()
+        said, before, after = self.stopped(lambda p, n: p == note and n == 1)
+        self.assertIn("could not be written (No space left on device). It is as it was", said)
+        self.assertEqual((self.changed(before, after), note.read_bytes()), (1, text))
+
+    def test_a_text_that_cannot_be_put_back_is_said_with_where_its_copy_is(self) -> None:
+        note = self.second()
+        text = note.read_bytes()
+        said, before, after = self.stopped(lambda p, _: p == note)
+        self.assertIn("could not be put back: it may be empty or cut short", said)
+        copy = next(self.backups.glob(f"*/{note.relative_to(self.tracker)}"))
+        self.assertIn(str(copy), said)
+        self.assertEqual((note.read_bytes(), copy.read_bytes()), (b"", text))
+        self.assertEqual(self.changed(before, after), 2)  # that note, and the one before it
 
 
 class TheTitleLine(unittest.TestCase):

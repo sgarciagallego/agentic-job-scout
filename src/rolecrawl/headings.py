@@ -86,11 +86,21 @@ class Done:
     left: list[Path] = field(default_factory=list)
 
 
+class DiskError(Exception):
+    """A copy or a note could not be written, so the clean-up stopped there and changed no further note."""
+
+    def __init__(self, note: Path, kept: Path | None, whole: bool, why: OSError) -> None:
+        super().__init__(f"{note}: {why}")
+        self.note, self.kept, self.whole, self.why = note, kept, whole, why  # kept: its copy; whole: note as it was
+        self.changed = 0  # how many notes had their title taken out before it
+
+
 def apply(cfg: Config, todo: list[Path]) -> Done:
     """Copy each note into backups/, then take its title out, one note at a time.
 
     Each is changed under the state lock the watcher and the runs write notes under, from the text it has then.
     One changed in the last few seconds, or while it was copied, or whose role is being drafted, is left.
+    A write that fails, as on a full disk, stops it all with DiskError: the next note would fail the same way.
     """
     stamp = f"remove-headings-{datetime.now():%Y-%m-%d-%H%M%S}"
     backup, n = BACKUPS / stamp, 1
@@ -105,6 +115,9 @@ def apply(cfg: Config, todo: list[Path]) -> Done:
         except StateBusyError:  # each of the rest would wait as long: all are for the next init
             done.left += todo[i:]
             break
+        except DiskError as e:
+            e.changed = len(done.changed)
+            raise
         except (OSError, ValueError):  # moved or archived meanwhile: found at its new place by the next init
             changed = False
         (done.changed if changed else done.left).append(note)
@@ -122,9 +135,27 @@ def take_out(cfg: Config, note: Path, backup: Path) -> bool:
     if after == text:
         return False
     kept = backup / note.relative_to(cfg["tracker_dir"])
-    files.make_dir(kept.parent)
-    kept.write_bytes(before)
+    try:
+        files.make_dir(kept.parent)
+        kept.write_bytes(before)
+    except OSError as e:
+        raise DiskError(note, None, True, e) from e
     if note.read_bytes() != before:  # Obsidian or a sync tool wrote it while it was copied: theirs wins
         return False
-    note.write_bytes(after.encode("utf-8"))
+    try:
+        note.write_bytes(after.encode("utf-8"))
+    except OSError as e:  # writing empties the note first, so it may be empty or cut short now
+        if not note.exists():  # moved at that moment, so nothing was written to it
+            raise
+        raise DiskError(note, kept, put_back(note, before), e) from e
     return True
+
+
+def put_back(note: Path, before: bytes) -> bool:
+    """Write a note's own bytes back after a failed write, unless they are still there. Whether it is whole again."""
+    try:
+        if note.read_bytes() != before:
+            note.write_bytes(before)
+        return note.read_bytes() == before
+    except OSError:
+        return False

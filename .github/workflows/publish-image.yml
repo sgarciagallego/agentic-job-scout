@@ -4,9 +4,9 @@
 #   ghcr.io/<owner>/rolecrawl:<version>              for the Anthropic API
 #   ghcr.io/<owner>/rolecrawl:<version>-claude-code  with the Claude Code CLI, for a Claude subscription
 #
-# plus <major>.<minor>, <major> and latest of each, for amd64 and arm64. Each is scanned for known
-# vulnerabilities before it's pushed, each architecture separately, and carries an SBOM and signed build
-# provenance. It runs when a release is published. A release made
+# plus <major>.<minor>, <major> and latest of each, for amd64 and arm64. Each is run by
+# scripts/check_image.sh and scanned for known vulnerabilities before it's pushed, each architecture
+# separately, and carries an SBOM and signed build provenance. It runs when a release is published. A release made
 # with the default token starts no workflows (see release-please.yml), so it can also be run by hand
 # for a version that's already tagged.
 name: publish image
@@ -47,8 +47,8 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Each architecture is built and scanned before anything is published. The push below then comes
-      # from the same build cache, as Docker's "test before push" pattern describes, so both images it
+      # Each architecture is built, run and scanned before anything is published. The push below then
+      # comes from the same build cache, as Docker's "test before push" pattern describes, so both images it
       # publishes are the ones scanned here. arm64 is built under QEMU.
       - name: Build amd64 for the scan
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -58,6 +58,8 @@ jobs:
           platforms: linux/amd64
           build-args: CLAUDE_CODE=${{ matrix.claude_code }}
           tags: rolecrawl:scan-amd64
+      - name: Check that the amd64 image runs
+        run: scripts/check_image.sh rolecrawl:scan-amd64
       - name: Scan amd64 for known vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -73,6 +75,8 @@ jobs:
           platforms: linux/arm64
           build-args: CLAUDE_CODE=${{ matrix.claude_code }}
           tags: rolecrawl:scan-arm64
+      - name: Check that the arm64 image runs
+        run: scripts/check_image.sh rolecrawl:scan-arm64
       - name: Scan arm64 for known vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

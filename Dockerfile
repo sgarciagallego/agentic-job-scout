@@ -8,10 +8,11 @@ LABEL org.opencontainers.image.title="rolecrawl" \
       org.opencontainers.image.source="https://github.com/sgarciagallego/rolecrawl" \
       org.opencontainers.image.licenses="MIT"
 
-# chromium prints CVs and letters to PDF, poppler-utils counts their pages, and nodejs runs the
-# optional prose check. Versions follow Debian's security updates: rebuild to pick them up.
+# chromium prints CVs and letters to PDF, poppler-utils counts their pages, nodejs runs the optional
+# prose check, and git downloads the employer registry that `discover` reads. Versions follow
+# Debian's security updates: rebuild to pick them up.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium poppler-utils nodejs \
+    && apt-get install -y --no-install-recommends chromium poppler-utils nodejs git \
     && rm -rf /var/lib/apt/lists/*
 
 # The same user and group IDs as the person who owns the mounted folders, so files written to
@@ -29,11 +30,12 @@ COPY src ./src
 # that setuptools: pip can't hash a local folder, and an isolated build would fetch setuptools unchecked.
 # Once rolecrawl is installed, pip and the packaging tools it carries are removed: nothing runs them,
 # and their own vendored copies of libraries would otherwise ship, and need patching, with the image.
+# pip removes setuptools by its own record of what it installed, so no file of it is left to break
+# Python's start. ensurepip is part of Python, not a package, so it is deleted by name.
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements/image.txt \
     && pip install --no-cache-dir --no-deps --no-build-isolation . \
-    && pip uninstall --yes pip \
-    && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/site-packages/setuptools* \
-       /usr/local/lib/python3.13/site-packages/pkg_resources /usr/local/lib/python3.13/site-packages/_distutils_hack
+    && pip uninstall --yes setuptools pip \
+    && rm -rf /usr/local/lib/python3.13/ensurepip
 
 # Optional: the Claude Code CLI, for claude_backend = "claude-code" on a Claude subscription
 # (CLAUDE_CODE_OAUTH_TOKEN, made by `claude setup-token`). Left out by default, for the API backend.

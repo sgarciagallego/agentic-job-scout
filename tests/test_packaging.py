@@ -216,3 +216,32 @@ class PinnedEverywhere(unittest.TestCase):
                 loaded = text.index(f"platforms: {platform}\n")
                 scan = text.index("trivy-action", loaded)
                 self.assertLess(scan, push)
+
+
+class ImageRuns(unittest.TestCase):
+    """The image has what rolecrawl runs, starts Python cleanly, and is run before it is published (decision 0017)."""
+
+    dockerfile = re.sub(r"\\\n", " ", (files.ROOT / "Dockerfile").read_text(encoding="utf-8"))
+    steps = tuple(ln for ln in dockerfile.splitlines() if ln.startswith("RUN "))
+
+    def test_the_image_installs_git_for_the_registry(self) -> None:
+        installs = [m[1].split() for ln in self.steps for m in re.finditer(r"apt-get install ([^&]*)", ln)]
+        self.assertIn("git", [word for words in installs for word in words])
+
+    def test_setuptools_is_removed_by_pip_and_not_file_by_file(self) -> None:
+        removed = [m[1].split() for ln in self.steps for m in re.finditer(r"pip uninstall ([^&]*)", ln)]
+        self.assertIn("setuptools", [word for words in removed for word in words])
+        for ln in self.steps:
+            for deleted in re.findall(r"rm -rf ([^&]*)", ln):
+                self.assertNotIn("site-packages", deleted)
+
+    def test_each_image_is_run_between_its_build_and_its_scan(self) -> None:
+        text = (WORKFLOWS / "publish-image.yml").read_text(encoding="utf-8")
+        built = re.findall(r"tags: (rolecrawl:scan-\S+)", text)
+        self.assertEqual(len(built), 2)
+        for image in built:
+            with self.subTest(image):
+                self.assertIn(f"run: scripts/check_image.sh {image}\n", text)
+                check = text.index(f"run: scripts/check_image.sh {image}\n")
+                self.assertLess(text.index(f"tags: {image}\n"), check)
+                self.assertLess(check, text.index(f"image-ref: {image}\n"))

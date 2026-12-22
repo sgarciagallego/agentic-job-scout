@@ -9,7 +9,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 | What | Why |
 |---|---|
-| Docker with Compose, or Podman with `podman compose` | The image carries Python, Chromium (for PDFs), poppler and Node. With Podman, use `podman` and `podman compose` wherever this page says `docker` and `docker compose` |
+| Docker with Compose, or Podman with `podman compose` | The image carries Python, Chromium (for PDFs), poppler, Node and git (to find new companies). With Podman, use `podman` and `podman compose` wherever this page says `docker` and `docker compose` |
 | Claude | An Anthropic API key, or a token for your Claude subscription. See [Claude on a server](#claude-on-a-server) |
 | Your vault as real files on the server | rolecrawl reads and writes Markdown files. See [The vault](#the-vault) |
 

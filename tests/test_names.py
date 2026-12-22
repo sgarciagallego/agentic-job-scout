@@ -87,7 +87,7 @@ def alerts(roles: Path) -> list[list[str]]:
             w.finished()
             index = roles / "Bolt, Engineer" / "Index.md"
             index.parent.mkdir(parents=True)
-            index.write_text("---\nstatus: Shortlisted\n---\n")
+            index.write_text("---\nstatus: Shortlisted\n---\n", encoding="utf-8")
             os.utime(index, (time.time() - 60, time.time() - 60))
             with mock.patch.object(watch, "frontmatter", side_effect=ValueError("broken")):
                 w.look()
@@ -110,7 +110,9 @@ def watcher_line(tracker_dir: Path) -> str:
     publish.write_watcher_status(
         CFG | {"tracker_dir": tracker_dir}, "2026-12-21 10:00", [], "Claude cannot be reached."
     )
-    return next(line for line in (tracker_dir / "Status.md").read_text().splitlines() if "Watcher" in line)
+    return next(
+        line for line in (tracker_dir / "Status.md").read_text(encoding="utf-8").splitlines() if "Watcher" in line
+    )
 
 
 def fixed_words() -> dict[str, str]:
@@ -136,27 +138,31 @@ def everything(where: Path) -> dict[str, Any]:
 def pin() -> None:
     """Write the pinned copies from the code as it is: python3 -c 'import tests.test_names as t; t.pin()'."""
     PINNED.mkdir(exist_ok=True)
-    (PINNED / "base-pounds.base").write_text(tracker.base_for(CFG))
-    (PINNED / "base-dollars.base").write_text(tracker.base_yaml("Jobs/Roles", "$"))
-    (PINNED / "job-tracker.css").write_text(files.find("templates/job-tracker.css").read_text())
+    (PINNED / "base-pounds.base").write_text(tracker.base_for(CFG), encoding="utf-8")
+    (PINNED / "base-dollars.base").write_text(tracker.base_yaml("Jobs/Roles", "$"), encoding="utf-8")
+    (PINNED / "job-tracker.css").write_text(
+        files.find("templates/job-tracker.css").read_text(encoding="utf-8"), encoding="utf-8"
+    )
     with tempfile.TemporaryDirectory() as tmp:
         text = json.dumps(everything(Path(tmp)), indent=2, ensure_ascii=False)
-    (PINNED / "what-a-user-sees.json").write_text(text + "\n")
+    (PINNED / "what-a-user-sees.json").write_text(text + "\n", encoding="utf-8")
 
 
 class WhatAUserSees(unittest.TestCase):
     """The base file, the CSS, the help, the result lines and the alerts are as they were pinned."""
 
     def test_the_base_file_is_byte_for_byte_as_pinned(self) -> None:
-        self.assertEqual(tracker.base_for(CFG), (PINNED / "base-pounds.base").read_text())
-        self.assertEqual(tracker.base_yaml("Jobs/Roles", "$"), (PINNED / "base-dollars.base").read_text())
+        self.assertEqual(tracker.base_for(CFG), (PINNED / "base-pounds.base").read_text(encoding="utf-8"))
+        self.assertEqual(
+            tracker.base_yaml("Jobs/Roles", "$"), (PINNED / "base-dollars.base").read_text(encoding="utf-8")
+        )
 
     def test_the_css_snippet_is_byte_for_byte_as_pinned(self) -> None:
         css = files.find("templates/job-tracker.css").read_bytes()
         self.assertEqual(css, (PINNED / "job-tracker.css").read_bytes())
 
     def test_help_results_alerts_and_fixed_words_are_as_pinned(self) -> None:
-        pinned = json.loads((PINNED / "what-a-user-sees.json").read_text())
+        pinned = json.loads((PINNED / "what-a-user-sees.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             now = json.loads(json.dumps(everything(Path(tmp))))
         for part in pinned:

@@ -26,7 +26,7 @@ class Printing(unittest.TestCase):
             assets = Path(tmp) / "Profile"
             (assets / "fonts").mkdir(parents=True)
             (assets / "fonts" / "a.woff2").write_bytes(b"font")
-            (assets / "notes.txt").write_text("private")
+            (assets / "notes.txt").write_text("private", encoding="utf-8")
             (Path(tmp) / "secret.png").write_bytes(b"outside")
             page = (
                 '<style>@font-face { src: url("fonts/a.woff2") }</style><img src="../secret.png"><img src="notes.txt">'
@@ -39,7 +39,7 @@ class Printing(unittest.TestCase):
     def test_secrets_come_from_the_private_file_and_none_is_fine(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             secret = Path(tmp) / "secrets.toml"
-            secret.write_text('password = "hunter2"\n')
+            secret.write_text('password = "hunter2"\n', encoding="utf-8")
             self.assertEqual(render.secrets({"secrets_file": str(secret)}), {"password": "hunter2"})
         self.assertEqual(render.secrets({"secrets_file": ""}), {})
 
@@ -80,7 +80,7 @@ class PrintingAnywhere(unittest.TestCase):
             mock.patch("subprocess.run", side_effect=fake_browser) as run,
         ):
             page = Path(tmp) / "Alex Example - Acme.html"
-            page.write_text("<p>Experience at Acme.</p>")
+            page.write_text("<p>Experience at Acme.</p>", encoding="utf-8")
             pdf = render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""})
             self.assertEqual(pdf.read_bytes(), b"%PDF-1.4 printed")
         return list(run.call_args.args[0]), run.call_args.kwargs["env"]
@@ -150,7 +150,7 @@ class UntrustedDrafts(unittest.TestCase):
         self.assertIn("<p>Experience at Acme.</p>", out)
 
     def test_the_documents_server_sends_a_policy_that_runs_nothing_from_a_draft(self) -> None:
-        conf = (files.ROOT / "deploy" / "documents.conf").read_text()
+        conf = (files.ROOT / "deploy" / "documents.conf").read_text(encoding="utf-8")
         policy = re.search(r'location ~\* \\\.html\?\$ \{[^}]*Content-Security-Policy "([^"]+)" always;', conf)
         self.assertIsNotNone(policy, "documents.conf sends no Content-Security-Policy with the drafts' HTML")
         assert policy is not None
@@ -171,11 +171,18 @@ class UntrustedDrafts(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             secret = Path(tmp) / "SECRET"
-            secret.write_text("PRIVATE-VALUE-1234")
+            secret.write_text("PRIVATE-VALUE-1234", encoding="utf-8")
             page = Path(tmp) / "Alex Example - Acme.html"
-            page.write_text(HOSTILE.replace("file:///SECRET", secret.as_uri()))
+            page.write_text(HOSTILE.replace("file:///SECRET", secret.as_uri()), encoding="utf-8")
             pdf = render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""})
-            text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
+            text = subprocess.run(
+                ["pdftotext", "-enc", "UTF-8", str(pdf), "-"],
+                capture_output=True,
+                text=True,
+                check=True,
+                encoding="utf-8",
+                errors="replace",
+            ).stdout
         self.assertIn("Experience at Acme.", text)
         self.assertNotIn("PRIVATE-VALUE-1234", text)
         self.assertNotIn("SCRIPT RAN", text)

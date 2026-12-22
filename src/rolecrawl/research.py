@@ -313,8 +313,8 @@ def deep(name: str) -> Path:
     folder = find_role(cfg, name)
     note = folder / f"{roles.INDEX}.md"
     ad = folder / f"{roles.AD}.md"
-    advert = ad.read_text() if ad.exists() else ""
-    index = note.read_text()
+    advert = ad.read_text(encoding="utf-8") if ad.exists() else ""
+    index = note.read_text(encoding="utf-8")
     url = frontmatter(index, names.ADVERT.key)
     if not advert and not url:
         raise SystemExit(f"No saved advert or advert link for {folder.name}")
@@ -330,20 +330,20 @@ def deep(name: str) -> Path:
         roles.company_note(company, {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}, "deep"),
     )
     application = folder / f"{roles.APPLICATION}.md"
-    old = application.read_text() if application.exists() else ""
+    old = application.read_text(encoding="utf-8") if application.exists() else ""
     prepared = {h: found[h] for h in roles.PREPARED if h in found}
     write_if_changed(
         application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
     )
     # Read again: research can take 25 minutes, and you may have moved the card or edited the note meanwhile.
-    write_if_changed(note, set_field(note.read_text(), "research", True))
+    write_if_changed(note, set_field(note.read_text(encoding="utf-8"), "research", True))
     return application
 
 
 def write_if_changed(path: Path, text: str) -> None:
     """Write a note only when its text differs: every write is a new revision for sync tools such as LiveSync."""
-    if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        files.write_text(path, text)
 
 
 def main() -> None:

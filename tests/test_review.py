@@ -46,8 +46,8 @@ class GoldenCasesStayFictional(unittest.TestCase):
             # A settings file where yours would be, naming an evidence file of its own.
             own = Path(tmp, "rolecrawl", "config.toml")
             own.parent.mkdir()
-            Path(tmp, "mine.md").write_text("# Someone's real evidence\n")
-            own.write_text(f'evidence_file = "{Path(tmp, "mine.md")}"\n')
+            Path(tmp, "mine.md").write_text("# Someone's real evidence\n", encoding="utf-8")
+            own.write_text(f'evidence_file = "{Path(tmp, "mine.md")}"\n', encoding="utf-8")
             with (
                 mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}),
                 mock.patch.object(review, "review", side_effect=judged),
@@ -140,9 +140,11 @@ class UntrustedAdverts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp, "Roles", "Acme")
             folder.mkdir(parents=True)
-            (folder / "Index.md").write_text('---\ncompany: "Acme"\nadvert: "https://example.com/1"\n---\n')
-            (folder / "Ad.md").write_text(self.HOSTILE)
-            Path(tmp, "Evidence.md").write_text("# Evidence\n")
+            (folder / "Index.md").write_text(
+                '---\ncompany: "Acme"\nadvert: "https://example.com/1"\n---\n', encoding="utf-8"
+            )
+            (folder / "Ad.md").write_text(self.HOSTILE, encoding="utf-8")
+            Path(tmp, "Evidence.md").write_text("# Evidence\n", encoding="utf-8")
             cfg = CFG | {"roles_dir": Path(tmp, "Roles"), "evidence_file": str(Path(tmp, "Evidence.md"))}
             with (
                 mock.patch.object(research, "config", return_value=cfg),
@@ -197,6 +199,26 @@ class SchemaInPrompt(unittest.TestCase):
         self.assertEqual(set(SCHEMA["required"]), set(SCHEMA["properties"]))  # every field is asked for
 
 
+class RemoteNotStatedRule(unittest.TestCase):
+    """A role whose advert never says where it hires stays eligible, kept and marked to check (decision 0013)."""
+
+    def test_the_review_prompt_keeps_a_not_stated_role_eligible_on_location(self) -> None:
+        body = " ".join(files.prompt_file("review", shipped=True)[1].split())
+        rule = (
+            "A role that is No is not eligible. A role that is Not stated is still eligible on location: never exclude "
+            "it for that alone, because it is kept and marked for them to check."
+        )
+        self.assertIn(rule, body)
+        self.assertIn('including when the only location is the word "Remote"', body)
+
+    def test_the_code_keeps_a_not_stated_role_the_way_the_prompt_says(self) -> None:
+        from rolecrawl.review import settle_location
+
+        v = settle_location({"decision": "include", "open_to_home": "Not stated", "would_change": ""}, "Utopia")
+        self.assertEqual(v["decision"], "include")
+        self.assertTrue(v["needs_check"])
+
+
 class PromptLanguage(unittest.TestCase):
     """The review and research prompts ask for the language your `locale` setting names."""
 
@@ -241,10 +263,10 @@ class PromptLanguage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp}):
             Path(tmp, "prompts").mkdir()
             for name in ("review", "research"):
-                text = (files.SHIPPED / "prompts" / f"{name}.md").read_text()
+                text = (files.SHIPPED / "prompts" / f"{name}.md").read_text(encoding="utf-8")
                 text = text.replace("{{language}}", "British English")  # a copy made before the placeholder
                 text = "".join(line for line in text.splitlines(keepends=True) if not line.startswith("language ="))
-                Path(tmp, "prompts", f"{name}.md").write_text(text)
+                Path(tmp, "prompts", f"{name}.md").write_text(text, encoding="utf-8")
                 self.assertEqual(files.prompt_problems(name), [])
             review_rules, research_rules = self.sent("en-US")
         self.assertIn("British English, no dashes.", review_rules)  # your copy's own words are kept

@@ -163,7 +163,7 @@ def crash_report(command: str) -> Path:
 
     files.make_dir(LOGS)
     report = LOGS / f"crash-{datetime.now():%Y-%m-%d-%H%M%S}.log"
-    report.write_text(f"{program()} {command}, version {version()}\n\n{traceback.format_exc()}")
+    files.write_text(report, f"{program()} {command}, version {version()}\n\n{traceback.format_exc()}")
     return report
 
 

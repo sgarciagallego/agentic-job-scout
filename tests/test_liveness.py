@@ -97,7 +97,9 @@ def index(folder: Path, advert: str, status: str = "Shortlisted", listing: str =
     """A role's Index note with these properties, in its own folder under `folder`."""
     note = folder / advert.rsplit("/", 1)[-1] / "Index.md"
     note.parent.mkdir(parents=True)
-    note.write_text(f'---\nstatus: "{status}"\nadvert: "{advert}"\nlisting: "{listing}"\n---\n\n# Role\n')
+    note.write_text(
+        f'---\nstatus: "{status}"\nadvert: "{advert}"\nlisting: "{listing}"\n---\n\n# Role\n', encoding="utf-8"
+    )
     return note
 
 
@@ -132,15 +134,15 @@ class NewBoardsInLiveness(unittest.TestCase):
             liveness.check(self.cfg, [], health)
             checked, closed = liveness.check(self.cfg, [], health)
         self.assertEqual((checked, len(closed)), (1, 1))
-        self.assertIn('listing: "Closed"', self.tt.read_text())
+        self.assertIn('listing: "Closed"', self.tt.read_text(encoding="utf-8"))
         # SmartRecruiters' reader skips titles outside job_titles, so a role missing from it proves nothing
-        self.assertIn('listing: "Open"', self.sr.read_text())
+        self.assertIn('listing: "Open"', self.sr.read_text(encoding="utf-8"))
         # This Breezy id mixes letters and digits with no long number in it, so job_ids reads none
-        self.assertIn('listing: "Open"', self.br.read_text())
+        self.assertIn('listing: "Open"', self.br.read_text(encoding="utf-8"))
 
     def test_a_role_still_on_its_board_stays_open(self) -> None:
         live = [{"url": "https://acme.teamtailor.com/jobs/3681317-frontend-engineer"}]
         with mock.patch.object(liveness, "load_state", return_value={}), mock.patch.object(liveness, "save_state"):
             for _ in range(2):
                 liveness.check(self.cfg, live, {"teamtailor:acme": {"ok": True}})
-        self.assertIn('listing: "Open"', self.tt.read_text())
+        self.assertIn('listing: "Open"', self.tt.read_text(encoding="utf-8"))

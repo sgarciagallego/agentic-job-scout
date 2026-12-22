@@ -25,14 +25,25 @@ For a source not listed here, look for a readable form before falling back to HT
 |---|---|---|---|
 | AGENTS.md | <https://raw.githubusercontent.com/agentsmd/agents.md/main/README.md> | <https://agents.md/> | 2026-12-21 |
 | Claude Code docs index | <https://code.claude.com/docs/llms.txt> | <https://code.claude.com/docs> | 2026-12-21 |
-| Claude Code, memory and CLAUDE.md size | <https://code.claude.com/docs/en/memory.md> | <https://code.claude.com/docs/en/memory> | 2026-12-21 |
+| Claude Code, memory, CLAUDE.md size, AGENTS.md and auto memory | <https://code.claude.com/docs/en/memory.md> | <https://code.claude.com/docs/en/memory> | 2026-12-21 |
 | Claude Code, subagents | <https://code.claude.com/docs/en/sub-agents.md> | <https://code.claude.com/docs/en/sub-agents> | 2026-12-21 |
 | Claude Code, skills | <https://code.claude.com/docs/en/skills.md> | <https://code.claude.com/docs/en/skills> | 2026-12-21 |
 | Claude Code, hooks | <https://code.claude.com/docs/en/hooks.md> | <https://code.claude.com/docs/en/hooks> | 2026-12-21 |
 | Claude Code, best practices | <https://code.claude.com/docs/en/best-practices.md> | <https://code.claude.com/docs/en/best-practices> | 2026-12-21 |
 | Claude Code, GitHub Actions | <https://code.claude.com/docs/en/github-actions.md> | <https://code.claude.com/docs/en/github-actions> | 2026-12-21 |
-| Claude Code, CLI reference (`--tools`, `--max-turns`, `--max-budget-usd`) | <https://code.claude.com/docs/en/cli-reference.md> | <https://code.claude.com/docs/en/cli-reference> | 2026-12-21 |
-| Claude Code, permissions (`WebFetch(domain:…)`, `dontAsk`) | <https://code.claude.com/docs/en/permissions.md> | <https://code.claude.com/docs/en/permissions> | 2026-12-21 |
+| Claude Code, CLI reference (`--tools`, `--max-turns`, `--max-budget-usd`, `--bare`, `--setting-sources`, `--settings`, `--disable-slash-commands`, `--strict-mcp-config`) | <https://code.claude.com/docs/en/cli-reference.md> | <https://code.claude.com/docs/en/cli-reference> | 2026-12-21 |
+| Claude Code, permissions (`WebFetch(domain:…)`, `dontAsk`, workspace trust in print mode) | <https://code.claude.com/docs/en/permissions.md> | <https://code.claude.com/docs/en/permissions> | 2026-12-21 |
+| Claude Code, headless mode and bare mode | <https://code.claude.com/docs/en/headless.md> | <https://code.claude.com/docs/en/headless> | 2026-12-21 |
+| Claude Code, environment variables | <https://code.claude.com/docs/en/env-vars.md> | <https://code.claude.com/docs/en/env-vars> | 2026-12-21 |
+| Claude Code, settings and their precedence | <https://code.claude.com/docs/en/settings.md> | <https://code.claude.com/docs/en/settings> | 2026-12-21 |
+| Claude Code, settings reference (`disableAllHooks`) | <https://code.claude.com/docs/en/settings-reference.md> | <https://code.claude.com/docs/en/settings-reference> | 2026-12-21 |
+| Claude Code, authentication and where credentials live | <https://code.claude.com/docs/en/authentication.md> | <https://code.claude.com/docs/en/authentication> | 2026-12-21 |
+| Claude Code, MCP and claude.ai connectors | <https://code.claude.com/docs/en/mcp.md> | <https://code.claude.com/docs/en/mcp> | 2026-12-21 |
+| Claude Code, debug your configuration (`--safe-mode`) | <https://code.claude.com/docs/en/debug-your-config.md> | <https://code.claude.com/docs/en/debug-your-config> | 2026-12-21 |
+| Claude Code, the `.claude` directory | <https://code.claude.com/docs/en/claude-directory.md> | <https://code.claude.com/docs/en/claude-directory> | 2026-12-21 |
+| Claude Agent SDK, Claude Code features and setting sources | <https://code.claude.com/docs/en/agent-sdk/claude-code-features.md> | <https://code.claude.com/docs/en/agent-sdk/claude-code-features> | 2026-12-21 |
+| Claude Agent SDK, modifying system prompts | <https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts.md> | <https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts> | 2026-12-21 |
+| Claude Agent SDK, secure deployment | <https://code.claude.com/docs/en/agent-sdk/secure-deployment.md> | <https://code.claude.com/docs/en/agent-sdk/secure-deployment> | 2026-12-21 |
 | Anthropic API, web fetch tool | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool.md> | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool> | 2026-12-21 |
 | Anthropic API, web search tool | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool.md> | <https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool> | 2026-12-21 |
 | Obsidian help, HTML content, embeds and external images | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/HTML%20content.md>, and `Embed web pages.md`, `Basic formatting syntax.md` in the same folder | <https://obsidian.md/help/Editing+and+formatting/HTML+content> | 2026-12-21 |
@@ -114,6 +125,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | Python, `urllib.request` (redirects, default handlers) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/urllib.request.rst> | <https://docs.python.org/3/library/urllib.request.html> | 2026-12-21 |
 | Python, `fcntl.flock` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/fcntl.rst> | <https://docs.python.org/3/library/fcntl.html> | 2026-12-21 |
 | Python, `msvcrt.locking` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/msvcrt.rst> | <https://docs.python.org/3/library/msvcrt.html> | 2026-12-21 |
+| Python, `tempfile.mkdtemp` (a folder readable by its creator alone) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/tempfile.rst> | <https://docs.python.org/3/library/tempfile.html#tempfile.mkdtemp> | 2026-12-21 |
 | Linux man page, flock(2) | Not looked for: the ordinary page was read | <https://man7.org/linux/man-pages/man2/flock.2.html> | 2026-12-21 |
 | Microsoft, LockFileEx (locks released when a process ends) | Not looked for: the ordinary page was read | <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex> | 2026-12-21 |
 | Greenhouse, job board API | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/job-board.html> | 2026-12-21 |

@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from . import names, roles
+from . import files, names, roles
 from .common import Config, Job, load_state, today, update_state
 from .liveness import frontmatter, job_ids, set_field
 
@@ -93,7 +93,7 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
                 by_id.setdefault(i, []).append(j)
     changed = []
     for p in roles.index_notes(cfg):
-        text = p.read_text()
+        text = p.read_text(encoding="utf-8")
         if frontmatter(text, "status") in SKIP_STATUS:
             continue
         url = frontmatter(text, names.ADVERT.key)
@@ -107,6 +107,6 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
             continue
         fps[slot] = {"fp": fingerprint(copies[0]), "date": today()}
         if old:
-            p.write_text(set_field(text, "advert_changed", today()))
+            files.write_text(p, set_field(text, "advert_changed", today()))
             changed.append(roles.name_of(p))
     return changed

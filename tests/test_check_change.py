@@ -333,7 +333,9 @@ def git_in(tmp: str) -> Callable[..., str]:
 
     def git(*args: str) -> str:
         command = ["git", "-C", tmp, "-c", "commit.gpgsign=false", *args]
-        return subprocess.run(command, capture_output=True, text=True, check=True, env=clean).stdout.strip()
+        return subprocess.run(
+            command, capture_output=True, text=True, check=True, env=clean, encoding="utf-8", errors="replace"
+        ).stdout.strip()
 
     git("init", "-q", "-b", "main")
     git("config", "user.email", "test@example.com")
@@ -351,6 +353,8 @@ def run_script(tmp: str, base: str, head: str, title: str, body: str) -> subproc
         capture_output=True,
         text=True,
         check=False,
+        encoding="utf-8",
+        errors="replace",
     )
 
 
@@ -375,11 +379,11 @@ class FromGit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = Path(tmp), git_in(tmp)
             (repo / "src" / "rolecrawl").mkdir(parents=True)
-            (repo / "src" / "rolecrawl" / "gate.py").write_text("X = 1\n")
+            (repo / "src" / "rolecrawl" / "gate.py").write_text("X = 1\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-q", "-m", "chore: start")
             base = git("rev-parse", "HEAD")
-            (repo / "src" / "rolecrawl" / "gate.py").write_text("X = 2\n")
+            (repo / "src" / "rolecrawl" / "gate.py").write_text("X = 2\n", encoding="utf-8")
             git("commit", "-qam", "feat(gate): x")
             head = git("rev-parse", "HEAD")
 
@@ -389,8 +393,8 @@ class FromGit(unittest.TestCase):
             self.assertIn("needs its docs", bad.stdout)
 
             (repo / "tests").mkdir()
-            (repo / "tests" / "test_gate.py").write_text("")
-            (repo / "README.md").write_text("X is 2.\n")
+            (repo / "tests" / "test_gate.py").write_text("", encoding="utf-8")
+            (repo / "README.md").write_text("X is 2.\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-q", "-m", "test(gate): x")
             head = git("rev-parse", "HEAD")
@@ -402,14 +406,14 @@ class FromGit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = Path(tmp), git_in(tmp)
             (repo / ".github" / "workflows").mkdir(parents=True)
-            (repo / ".github" / "workflows" / "ci.yml").write_text("on: push\n" * 20)
+            (repo / ".github" / "workflows" / "ci.yml").write_text("on: push\n" * 20, encoding="utf-8")
             (repo / "docs").mkdir()
-            (repo / "docs" / "a page.md").write_text("x\n")
+            (repo / "docs" / "a page.md").write_text("x\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-q", "-m", "chore: start")
             base = git("rev-parse", "HEAD")
             git("mv", ".github/workflows/ci.yml", "docs/ci.yml")
-            (repo / "docs" / "a page.md").write_text("y\n")
+            (repo / "docs" / "a page.md").write_text("y\n", encoding="utf-8")
             git("commit", "-qam", "docs: move")
             head = git("rev-parse", "HEAD")
             out = run_script(tmp, base, head, "docs: move", "Tier: Ship").stdout
@@ -424,15 +428,15 @@ class FromGit(unittest.TestCase):
             repo, git = Path(tmp), git_in(tmp)
             (repo / "src" / "rolecrawl").mkdir(parents=True)
             settings = repo / "src" / "rolecrawl" / "settings.py"
-            settings.write_text('SETTINGS = {"a": S("text", "x", "a")}\n')
-            (repo / "README.md").write_text("x\n")
+            settings.write_text('SETTINGS = {"a": S("text", "x", "a")}\n', encoding="utf-8")
+            (repo / "README.md").write_text("x\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-q", "-m", "chore: start")
             git("checkout", "-q", "-b", "topic")
-            (repo / "README.md").write_text("y\n")
+            (repo / "README.md").write_text("y\n", encoding="utf-8")
             git("commit", "-qam", "docs: reword")
             git("checkout", "-q", "main")
-            settings.write_text('SETTINGS = {"a": S("text", "x", "a"), "b": S("text", "y", "b")}\n')
+            settings.write_text('SETTINGS = {"a": S("text", "x", "a"), "b": S("text", "y", "b")}\n', encoding="utf-8")
             git("commit", "-qam", "feat: add b")
             out = run_script(tmp, git("rev-parse", "main"), git("rev-parse", "topic"), "docs: reword", "Tier: Ship")
             self.assertEqual(out.returncode, 0, out.stdout)
@@ -450,23 +454,23 @@ class FromGit(unittest.TestCase):
             for script in ("check_change.py", "check_commit_msg.py"):
                 shutil.copy(files.ROOT / "scripts" / script, origin / "scripts" / script)
             (origin / NOTE).parent.mkdir(parents=True)
-            (origin / NOTE).write_text(PROPOSED)
-            (origin / "AGENTS.md").write_text("x\n")
+            (origin / NOTE).write_text(PROPOSED, encoding="utf-8")
+            (origin / "AGENTS.md").write_text("x\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-q", "-m", "chore: start")
             stale = git("rev-parse", "HEAD")
             git("checkout", "-q", "-b", "topic")
-            (origin / "AGENTS.md").write_text("y\n")
+            (origin / "AGENTS.md").write_text("y\n", encoding="utf-8")
             git("commit", "-qam", "docs: x")
             head = git("rev-parse", "HEAD")
             git("checkout", "-q", "main")
             subprocess.run(["git", "clone", "-q", str(origin), str(pr)], check=True, env=clean)
-            (origin / NOTE).write_text(ACCEPTED)
+            (origin / NOTE).write_text(ACCEPTED, encoding="utf-8")
             git("commit", "-qam", "docs: accept the note")
             subprocess.run(["git", "clone", "-q", "-b", "main", str(origin), str(judge)], check=True, env=clean)
 
             step = Path(tmp) / "step.sh"
-            step.write_text(workflow_step("Check the tier and what it owes"))
+            step.write_text(workflow_step("Check the tier and what it owes"), encoding="utf-8")
             env = clean | {
                 "PR_TITLE": "docs: x",
                 "PR_BODY": ASK_BODY,
@@ -481,6 +485,8 @@ class FromGit(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                encoding="utf-8",
+                errors="replace",
             )
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("Tier: Ask", out.stdout)
@@ -489,12 +495,12 @@ class FromGit(unittest.TestCase):
     def test_a_path_cant_print_a_workflow_command(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = Path(tmp), git_in(tmp)
-            (repo / "README.md").write_text("x\n")
+            (repo / "README.md").write_text("x\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-q", "-m", "chore: start")
             base = git("rev-parse", "HEAD")
             (repo / "scripts").mkdir()
-            (repo / "scripts" / "a\n::warning::injected").write_text("x\n")
+            (repo / "scripts" / "a\n::warning::injected").write_text("x\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-q", "-m", "chore: x")
             out = run_script(tmp, base, git("rev-parse", "HEAD"), "chore: x", "Tier: Ship").stdout

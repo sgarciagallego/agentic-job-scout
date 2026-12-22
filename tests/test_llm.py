@@ -76,16 +76,26 @@ class ClaudeBackends(unittest.TestCase):
             # git init would then reinitialise that one (in a worktree, setting core.bare = true in its config).
             clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
             subprocess.run(["git", "init", "-q", str(repo)], check=True, env=clean)
-            (repo / "dirty.txt").write_text("x")
+            (repo / "dirty.txt").write_text("x", encoding="utf-8")
             fake = bin_dir / "pre-commit"
-            fake.write_text(f"#!/bin/sh\ntouch {Path(tmp, 'ran')}\n")
+            fake.write_text(f"#!/bin/sh\ntouch {Path(tmp, 'ran')}\n", encoding="utf-8")
             fake.chmod(0o755)
             env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "CLAUDE_PROJECT_DIR": str(repo)}
             hook = ["bash", str(files.ROOT / ".claude/hooks/check-before-stop.sh")]
             for marked in (True, False):
                 Path(tmp, "ran").unlink(missing_ok=True)
                 run_env = env | {"ROLECRAWL_HEADLESS": "1"} if marked else env
-                subprocess.run(hook, input="{}", capture_output=True, text=True, env=run_env, timeout=10, check=False)
+                subprocess.run(
+                    hook,
+                    input="{}",
+                    capture_output=True,
+                    text=True,
+                    env=run_env,
+                    timeout=10,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
+                )
                 with self.subTest(marked=marked):
                     self.assertEqual(Path(tmp, "ran").exists(), not marked)
 
@@ -170,7 +180,7 @@ class Budget(unittest.TestCase):
                 llm.create(model="claude-sonnet-5-5")
         self.assertEqual(client.beta.messages.create.call_count, 2)
         self.assertIn("monthly_budget ($3.00)", str(stop.exception))
-        usage = json.loads((Path(tmp.name) / "usage.json").read_text())
+        usage = json.loads((Path(tmp.name) / "usage.json").read_text(encoding="utf-8"))
         self.assertEqual(usage[llm.month()]["calls"], 2)
 
     def test_claude_is_called_without_the_state_lock_and_its_cost_is_recorded(self) -> None:
@@ -196,7 +206,9 @@ class Budget(unittest.TestCase):
         ):
             llm.create(model="claude-sonnet-5-5")
         self.assertEqual(held, [False])
-        self.assertEqual(json.loads((Path(tmp.name) / "usage.json").read_text())[llm.month()]["calls"], 1)
+        self.assertEqual(
+            json.loads((Path(tmp.name) / "usage.json").read_text(encoding="utf-8"))[llm.month()]["calls"], 1
+        )
 
     def test_a_busy_lock_keeps_a_paid_answer_and_logs_the_cost_left_out(self) -> None:
         from types import SimpleNamespace
@@ -384,7 +396,9 @@ class WritingWithNoTools(unittest.TestCase):
             with self.subTest(key):
                 self.assertNotIn(key, sent)
         self.assertEqual(sent["messages"], [{"role": "user", "content": "evidence and findings"}])
-        self.assertEqual(json.loads((Path(tmp.name) / "usage.json").read_text())[llm.month()]["calls"], 1)
+        self.assertEqual(
+            json.loads((Path(tmp.name) / "usage.json").read_text(encoding="utf-8"))[llm.month()]["calls"], 1
+        )
 
     def test_api_writing_that_runs_out_of_tokens_is_an_error(self) -> None:
         from types import SimpleNamespace
@@ -401,6 +415,144 @@ class WritingWithNoTools(unittest.TestCase):
             self.assertRaises(llm.ClaudeError),
         ):
             llm.writing("rules", "evidence", model="sonnet")
+
+
+class OnlyWhatRolecrawlSends(unittest.TestCase):
+    """Each claude -p carries only what rolecrawl sends: no CLAUDE.md, memory, hooks or plugins of yours.
+
+    Decision 0011 lists what Claude Code adds by itself and what turns each off.
+    """
+
+    ISOLATION: ClassVar[list[str]] = [
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project",
+        "--disable-slash-commands",
+        "--settings",
+        json.dumps(
+            {
+                "disableAllHooks": True,
+                "disableClaudeAiConnectors": True,
+                "pluginConfigs": {
+                    "cc-plugin-agents-md@builtin": {"options": {"instructionFiles": "managed-only"}},
+                    "agents-md@builtin": {"options": {"instructionFiles": "managed-only"}},
+                },
+            }
+        ),
+    ]
+
+    def call(self, kind: str, effect: Any = None) -> tuple[list[str], dict[str, str], Path, dict[str, Any]]:
+        """One faked call of `kind`: its command, its environment, its working folder, and what was in that folder."""
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        seen: dict[str, Any] = {}
+
+        def run(cmd: list[str], **kwargs: Any) -> Any:
+            folder = Path(kwargs["cwd"])
+            seen.update(cmd=cmd, env=kwargs["env"], cwd=folder, during=folder.is_dir())
+            if folder.is_dir():
+                seen.update(contents=sorted(folder.iterdir()), mode=folder.stat().st_mode & 0o777)
+            if effect:
+                raise effect
+            return SimpleNamespace(stdout=json.dumps({"result": "notes", "structured_output": {"a": {}}}), stderr="")
+
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", side_effect=run),
+            mock.patch.object(
+                llm, "CC_ENV", llm.claude_env(llm.ENV | {"CLAUDE_CODE_PLUGIN_DIRS": "/somewhere/plugins"})
+            ),
+        ):
+            try:
+                if kind == "verdict":
+                    llm.verdict("RULES", "advert", ClaudeBackends.SCHEMA, model="sonnet")
+                elif kind == "writing":
+                    llm.writing("RULES", "evidence", model="sonnet")
+                else:
+                    llm.research("RULES", "research Acme", model="sonnet")
+            except llm.ClaudeError:
+                if not effect:
+                    raise
+        return seen["cmd"], seen["env"], seen["cwd"], seen
+
+    def test_a_verdict_is_given_the_exact_command_with_no_tools_and_nothing_of_yours(self) -> None:
+        cmd, _, _, _ = self.call("verdict")
+        expected = ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", "", "--system-prompt"]
+        expected += ["RULES", *self.ISOLATION, "--json-schema", json.dumps(ClaudeBackends.SCHEMA)]
+        self.assertEqual(cmd, expected)
+
+    def test_research_is_given_the_exact_command_with_only_web_tools_and_nothing_of_yours(self) -> None:
+        from rolecrawl import llm
+
+        cmd, _, _, _ = self.call("research")
+        start = ["claude", "-p", "--output-format", "json", "--model", "sonnet"]
+        limit = ["--max-turns", str(llm.MAX_TURNS)]
+        self.assertEqual(cmd, [*start, *llm.CC_WEB, *limit, "--append-system-prompt", "RULES", *self.ISOLATION])
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch")
+
+    def test_writing_is_given_the_exact_command_with_no_tools_and_nothing_of_yours(self) -> None:
+        cmd, _, _, _ = self.call("writing")
+        start = ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", ""]
+        self.assertEqual(cmd, [*start, "--system-prompt", "RULES", *self.ISOLATION])
+
+    def test_every_call_turns_off_memory_and_instruction_files_and_keeps_the_headless_mark(self) -> None:
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                _, env, _, _ = self.call(kind)
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1")
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"], "1")
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_ATTACHMENTS"], "1")
+                self.assertEqual(env["ROLECRAWL_HEADLESS"], "1")
+                self.assertNotIn("CLAUDE_CODE_PLUGIN_DIRS", env)
+
+    def test_sign_in_is_left_where_claude_code_looks_for_it(self) -> None:
+        from rolecrawl import llm
+
+        signed_in = {"HOME": "/home/someone", "CLAUDE_CODE_OAUTH_TOKEN": "token", "CLAUDE_CONFIG_DIR": "/elsewhere"}
+        env = llm.claude_env(llm.ENV | signed_in)
+        for name, value in signed_in.items():
+            self.assertEqual(env[name], value)
+        self.assertNotIn("--bare", self.ISOLATION)
+
+    def test_every_call_runs_in_a_new_empty_private_folder_outside_your_own(self) -> None:
+        from tests.support import CFG
+
+        project = Path(files.__file__).resolve().parents[2]
+        mine = [project, Path(CFG["vault"]).resolve(), Path.home().resolve()]
+        folders = []
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                _, _, cwd, seen = self.call(kind)
+                self.assertTrue(seen["during"])
+                self.assertEqual(seen["contents"], [])
+                self.assertEqual(seen["mode"], 0o700)
+                for own in mine:
+                    self.assertFalse(cwd.resolve().is_relative_to(own), f"{cwd} is inside {own}")
+                self.assertFalse(cwd.exists())
+                folders.append(cwd)
+        self.assertEqual(len(set(folders)), 3)
+
+    def test_the_folder_is_removed_when_claude_times_out(self) -> None:
+        import subprocess
+
+        _, _, cwd, seen = self.call("verdict", effect=subprocess.TimeoutExpired(["claude"], 1))
+        self.assertTrue(seen["during"])
+        self.assertFalse(cwd.exists())
+
+    def test_the_prose_check_keeps_the_environment_it_had(self) -> None:
+        from rolecrawl import llm
+
+        self.assertNotIn("CLAUDE_CODE_DISABLE_CLAUDE_MDS", llm.ENV)
+
+    def test_the_environment_every_call_gets_is_built_from_the_pipeline_s_own(self) -> None:
+        from rolecrawl import llm
+
+        self.assertEqual(llm.CC_ENV, llm.claude_env(llm.ENV))
 
 
 class NodeForHooks(unittest.TestCase):
@@ -458,11 +610,11 @@ class DailyCallLimit(unittest.TestCase):
 
     def usage(self) -> dict[str, Any]:
         path = self.state / "usage.json"
-        found: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {}
+        found: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         return found
 
     def save(self, log: dict[str, Any]) -> None:
-        (self.state / "usage.json").write_text(json.dumps(log))
+        (self.state / "usage.json").write_text(json.dumps(log), encoding="utf-8")
 
     def counted(self) -> int:
         from rolecrawl import llm
@@ -507,6 +659,22 @@ class DailyCallLimit(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         return fake.beta.messages.create
+
+    def test_a_call_the_day_limit_stops_leaves_no_folder_behind(self) -> None:
+        import tempfile
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        self.claude_code()
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        llm.research("rules", "Acme", model="sonnet")
+        with (
+            mock.patch("rolecrawl.llm.tempfile.mkdtemp", wraps=tempfile.mkdtemp) as made,
+            self.assertRaises(llm.CallLimitError),
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        made.assert_not_called()
 
     def test_a_call_past_the_day_limit_is_refused_before_claude_is_reached(self) -> None:
         from rolecrawl import llm
@@ -556,7 +724,7 @@ class DailyCallLimit(unittest.TestCase):
         problems = [
             problem
             for path in sorted((files.ROOT / "src/rolecrawl").rglob("*.py"))
-            for problem in paths_to_claude(path.read_text(), path.name)
+            for problem in paths_to_claude(path.read_text(encoding="utf-8"), path.name)
         ]
         self.assertEqual(problems, [])
 
@@ -577,7 +745,7 @@ class DailyCallLimit(unittest.TestCase):
         for name, source in samples.items():
             with self.subTest(name):
                 self.assertNotEqual(paths_to_claude(source, "other.py"), [])
-        llm_source = (files.ROOT / "src/rolecrawl/llm.py").read_text()
+        llm_source = (files.ROOT / "src/rolecrawl/llm.py").read_text(encoding="utf-8")
         for name, before, after in (
             (
                 "a second run in _claude_code outside the count",
@@ -774,7 +942,7 @@ class DailyCallLimit(unittest.TestCase):
     def test_a_usage_file_that_cannot_be_read_stops_calls_and_names_it(self) -> None:
         from rolecrawl import llm
 
-        (self.state / "usage.json").write_text("{not json")
+        (self.state / "usage.json").write_text("{not json", encoding="utf-8")
         run = self.claude_code()
         with self.assertRaises(llm.UnavailableError) as stop:
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")

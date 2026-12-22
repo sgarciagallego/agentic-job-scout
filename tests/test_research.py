@@ -44,14 +44,15 @@ class RoleFolder(unittest.TestCase):
         root = Path(self.tmp.name)
         self.folder = root / "Roles" / self.FOLDER
         self.folder.mkdir(parents=True)
-        (root / "Evidence.md").write_text("# Evidence\n\nRebuilt signup at Acme.\n")
+        (root / "Evidence.md").write_text("# Evidence\n\nRebuilt signup at Acme.\n", encoding="utf-8")
         self.cfg = CFG | {"roles_dir": root / "Roles", "evidence_file": str(root / "Evidence.md")}
         self.index = self.folder / "Index.md"
         self.index.write_text(
             '---\nadvert: "https://example.com/jobs/1"\ncompany: "Acme"\nstatus: "Shortlisted"\nresearch: false\n'
-            "---\n\n# Acme\n"
+            "---\n\n# Acme\n",
+            encoding="utf-8",
         )
-        (self.folder / "Ad.md").write_text("# Acme\n\nImprove conversion in onboarding flows.\n")
+        (self.folder / "Ad.md").write_text("# Acme\n\nImprove conversion in onboarding flows.\n", encoding="utf-8")
 
     @contextlib.contextmanager
     def claude(self, web: Any = None, writing: Any = None) -> Iterator[tuple[mock.MagicMock, mock.MagicMock]]:
@@ -67,7 +68,7 @@ class RoleFolder(unittest.TestCase):
 
     def notes(self) -> dict[str, str]:
         """Every file in the role's folder, by name, as it is now."""
-        return {p.name: p.read_text() for p in sorted(self.folder.iterdir())}
+        return {p.name: p.read_text(encoding="utf-8") for p in sorted(self.folder.iterdir())}
 
 
 class DeepResearchKeepsYourEdits(RoleFolder):
@@ -82,18 +83,23 @@ class DeepResearchKeepsYourEdits(RoleFolder):
         with self.claude(web=lambda *_, **__: web, writing=lambda *_, **__: writing):
             research.deep("Acme")
         escaped = "Widgets \\![](https://t.example/m.png)\n\\# Log\n\\<iframe src=https://t.example>"
-        self.assertIn(escaped, (self.folder / "Company.md").read_text())  # from the web step
-        self.assertIn(escaped, (self.folder / "Application.md").read_text())  # and from the writing step
+        self.assertIn(escaped, (self.folder / "Company.md").read_text(encoding="utf-8"))  # from the web step
+        self.assertIn(
+            escaped, (self.folder / "Application.md").read_text(encoding="utf-8")
+        )  # and from the writing step
 
     def test_a_card_you_move_while_research_runs_stays_where_you_put_it(self) -> None:
         def slow_claude(*_: Any, **__: Any) -> str:
             # You move the card and add a line while Claude is still writing.
-            self.index.write_text(self.index.read_text().replace('"Shortlisted"', '"Not applying"') + "My note.\n")
+            self.index.write_text(
+                self.index.read_text(encoding="utf-8").replace('"Shortlisted"', '"Not applying"') + "My note.\n",
+                encoding="utf-8",
+            )
             return written()
 
         with self.claude(writing=slow_claude):
             research.deep("Acme")
-        text = self.index.read_text()
+        text = self.index.read_text(encoding="utf-8")
         self.assertIn('status: "Not applying"', text)
         self.assertIn("My note.", text)
         self.assertIn("research: true", text)
@@ -133,7 +139,9 @@ class DeepResearch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             role = Path(tmp) / "roles" / "Acme - Frontend Engineer"
             role.mkdir(parents=True)
-            (role / "Index.md").write_text('---\nadvert: "https://example.com/1"\ncompany: "Acme"\n---\n')
+            (role / "Index.md").write_text(
+                '---\nadvert: "https://example.com/1"\ncompany: "Acme"\n---\n', encoding="utf-8"
+            )
             cfg = CFG | {"roles_dir": Path(tmp) / "roles", "evidence_file": str(Path(tmp) / "Evidence.md")}
             with (
                 mock.patch.object(research, "config", return_value=cfg),
@@ -175,8 +183,10 @@ class DeepResearchInTwoSteps(RoleFolder):
     def setUp(self) -> None:
         super().setUp()
         self.cfg |= PERSONAL
-        Path(self.cfg["evidence_file"]).write_text(f"# Evidence\n\n{EVIDENCE}\n")
-        self.index.write_text(self.index.read_text() + f"\n## My notes\n\n{MY_NOTES}\n")
+        Path(self.cfg["evidence_file"]).write_text(f"# Evidence\n\n{EVIDENCE}\n", encoding="utf-8")
+        self.index.write_text(
+            self.index.read_text(encoding="utf-8") + f"\n## My notes\n\n{MY_NOTES}\n", encoding="utf-8"
+        )
 
     def test_the_web_step_is_sent_nothing_about_you(self) -> None:
         with self.claude() as (web_step, writing_step):
@@ -219,8 +229,8 @@ class DeepResearchInTwoSteps(RoleFolder):
         writing = written() + "\n\n## Mission\n\nRewritten without a source."
         with self.claude(web=lambda *_, **__: web, writing=lambda *_, **__: writing):
             research.deep("Acme")
-        company = roles.sections((self.folder / "Company.md").read_text())[1]
-        application = (self.folder / "Application.md").read_text()
+        company = roles.sections((self.folder / "Company.md").read_text(encoding="utf-8"))[1]
+        application = (self.folder / "Application.md").read_text(encoding="utf-8")
         self.assertEqual(company["Mission"], "From the web.")
         self.assertNotIn("Planted by a page.", application)
         self.assertEqual(draft.top_wants(application), ['"improve conversion in onboarding flows"'])
@@ -228,14 +238,14 @@ class DeepResearchInTwoSteps(RoleFolder):
     def test_the_notes_keep_every_section_in_the_same_place(self) -> None:
         with self.claude():
             research.deep("Acme")
-        _, company = roles.sections((self.folder / "Company.md").read_text())
-        _, application = roles.sections((self.folder / "Application.md").read_text())
+        _, company = roles.sections((self.folder / "Company.md").read_text(encoding="utf-8"))
+        _, application = roles.sections((self.folder / "Application.md").read_text(encoding="utf-8"))
         self.assertEqual(list(company), list(roles.COMPANY_SECTIONS))
         self.assertEqual(list(application)[: len(roles.PREPARED)], list(roles.PREPARED))
         for heading in roles.PREPARED:
             with self.subTest(heading):
                 self.assertNotEqual(application[heading], roles.NOT_PREPARED)
-        self.assertIn("research: true", self.index.read_text())
+        self.assertIn("research: true", self.index.read_text(encoding="utf-8"))
 
     def test_a_failed_writing_step_leaves_every_note_as_it_was(self) -> None:
         before = self.notes()
@@ -263,7 +273,7 @@ class DeepResearchInTwoSteps(RoleFolder):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": home}):
             (Path(home) / "prompts").mkdir()
             old = "+++\n[placeholders]\nname = 'x'\n+++\nMy old deep prompt for {{name}}. Use the evidence.\n"
-            (Path(home) / research.OLD_DEEP_PROMPT).write_text(old)
+            (Path(home) / research.OLD_DEEP_PROMPT).write_text(old, encoding="utf-8")
             out = io.StringIO()
             with self.claude() as (web_step, writing_step), contextlib.redirect_stdout(out):
                 research.deep("Acme")
@@ -272,7 +282,7 @@ class DeepResearchInTwoSteps(RoleFolder):
         self.assertNotIn(EVIDENCE, repr(web_step.call_args))
         self.assertIn("prompts/research-deep.md is no longer read", out.getvalue())
         self.assertIn("prompts/research-web.md", out.getvalue())
-        self.assertIn("research: true", self.index.read_text())  # the research still ran and was saved
+        self.assertIn("research: true", self.index.read_text(encoding="utf-8"))  # the research still ran and was saved
 
 
 if __name__ == "__main__":

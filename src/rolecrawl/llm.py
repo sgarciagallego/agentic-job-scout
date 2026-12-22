@@ -38,7 +38,9 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -424,7 +426,47 @@ ENV = dict(
     PATH=os.pathsep.join([*_node, os.environ.get("PATH", "/usr/bin:/bin")]),
     ROLECRAWL_HEADLESS="1",
 )
-CC_COMMON = ["--strict-mcp-config", "--no-session-persistence"]
+
+
+def claude_env(env: dict[str, str]) -> dict[str, str]:
+    """`env` for a claude -p: your memory, CLAUDE.md files, git status and @file expansion off, and sign-in as it was.
+
+    What each variable turns off, and where Claude Code documents it, is in
+    docs/development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md.
+    """
+    kept = {k: v for k, v in env.items() if k != "CLAUDE_CODE_PLUGIN_DIRS"}  # plugins named in your environment
+    off = (
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+        "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS",
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS",  # an @path in an advert stays text, never a file's contents
+    )
+    return kept | dict.fromkeys(off, "1")
+
+
+CC_ENV = claude_env(ENV)  # ENV itself is unchanged: the prose check runs with it too
+# Your own Claude Code setup stays out of rolecrawl's calls (decision 0011). User settings are left out,
+# with their hooks, plugins, output style and synced skills; the project source is the call's empty
+# folder. The settings below turn off hooks and claude.ai connectors, and every AGENTS.md and rule file.
+# Sign-in is untouched: --bare would drop it, and so would moving CLAUDE_CONFIG_DIR.
+CC_SETTINGS = {
+    "disableAllHooks": True,
+    "disableClaudeAiConnectors": True,
+    # The plugin's ID from Claude Code 2.1.285, and the one before it, which those versions still read
+    "pluginConfigs": {
+        plugin: {"options": {"instructionFiles": "managed-only"}}
+        for plugin in ("cc-plugin-agents-md@builtin", "agents-md@builtin")
+    },
+}
+CC_COMMON = [
+    "--strict-mcp-config",
+    "--no-session-persistence",
+    "--setting-sources",
+    "project",
+    "--disable-slash-commands",
+    "--settings",
+    json.dumps(CC_SETTINGS),
+]
 # Claude Code reads the blocked sites' pages only through WebFetch, so each is denied there, the site and
 # every subdomain (https://code.claude.com/docs/en/permissions). A deny wins over the allow before it.
 # Its WebSearch takes no domain filter, so a blocked site can still appear in results; it can't be read.
@@ -457,9 +499,15 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
         cmd += ["--json-schema", json.dumps(schema)]
     # The answer is read inside the count too: a refusal found there gives the count back (counted_request).
     with counted_request():
+        # A new, empty folder readable by you alone, in the system's temporary folder: no CLAUDE.md, AGENTS.md,
+        # hooks or memory of the folder rolecrawl started in, or of any folder above it, reaches Claude. Made
+        # only once the call is counted, so a call the day's limit stops leaves no folder behind.
+        cwd = tempfile.mkdtemp(prefix="rolecrawl-claude-")
         # check=False: a failure is read from the JSON on stdout, which has the useful message.
         try:
-            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=ENV, check=False)
+            r = subprocess.run(
+                cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=CC_ENV, cwd=cwd, check=False
+            )
         except subprocess.TimeoutExpired:
             # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
             raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
@@ -467,6 +515,8 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
             raise SignInError(
                 'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
             ) from None
+        finally:  # after a timeout too: subprocess.run has ended the call by then
+            shutil.rmtree(cwd, ignore_errors=True)
         out = _read_answer(r)
     if schema:
         found: dict[str, Any] = out.get("structured_output") or json.loads(out.get("result") or "{}")

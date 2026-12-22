@@ -57,11 +57,14 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
+| Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off, and so is `@` file expansion | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
 
 Gaps:
 
 - Deep research sends your evidence and your about-you text to Claude with web search and fetch turned on. A hostile advert could ask Claude to put them in an address it fetches. Only the four never-read sites are blocked (`llm.BLOCKED`). On the API, web fetch reads only addresses already in the conversation, which narrows this; Claude Code's documentation states no such rule. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
 - `llm.ENV` passes rolecrawl's whole environment, API key included, to each `claude -p`. Claude has no shell or file tools there, so it cannot read them.
+- On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research with web fetch included. Real calls on 2026-12-21 showed it, in a block tagged `userEmail`. No documented setting removes it without signing you out. The `api` backend sends only what `llm.create` is given.
+- Claude Code still adds its own system prompt, its tool descriptions, the working folder's path, and the platform and OS version. Managed and server-managed settings still apply. A credential in Claude Code's user settings is no longer read, so it stops working for rolecrawl.
 
 ### Supply chain (LLM03)
 
@@ -197,6 +200,8 @@ Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-
 | Gap | Risk | Where to fix it | State |
 |---|---|---|---|
 | Deep research sends evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Proposed: decision 0010 |
+| Every `claude -p` also carried your CLAUDE.md files, Claude's memory of you, your hooks and your plugins, from the folder rolecrawl started in and from `~/.claude` | Disclosure, the web step included | `llm._claude_code` | Mitigated: `llm._claude_code`, `llm.claude_env` (decision 0011) |
+| Every `claude -p` on a claude.ai sign-in carries the account's email address | Disclosure, the web step included | Claude Code itself; no documented switch | Open: use the `api` backend to avoid it (decision 0011) |
 | Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Mitigated: `roles.inert` |
 | Claude's text in `Index` can pass for your notes | An advert's words followed as yours in a draft | `draft.my_notes` | Mitigated: `draft.my_notes`, `roles.inert` |
 | Research in a draft's prompt can close its block | An advert's or a page's words read as instructions | `draft.brief` | Mitigated: `draft.outside`, `draft.unblocked` |

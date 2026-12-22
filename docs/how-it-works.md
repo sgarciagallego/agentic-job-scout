@@ -267,7 +267,7 @@ The same advert can appear more than once in a run with slightly different text.
 
 - **Light (automatic):** each role a run adds gets its `Company` note.
   - It covers the mission, values, culture, benefits, and what employees say on Hacker News, Reddit and blogs.
-  - It lists certifications such as B Corp, checked against the B Lab directory.
+  - It lists independent certifications, such as B Corp or ISO 27001, checked in the certifier's own directory.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles a day, within `research_minutes`.

@@ -557,6 +557,15 @@ class Prompts(unittest.TestCase):
         both = [*research.WEB_SECTIONS, *research.WRITING_SECTIONS]
         self.assertEqual(sorted(both), sorted([*roles.COMPANY_SECTIONS, *roles.PREPARED]))
 
+    def test_no_shipped_prompt_takes_its_examples_from_one_field_or_one_country(self) -> None:
+        for path in sorted((files.SHIPPED / "prompts").glob("*.md")):
+            body = files.prompt_file(path.stem, shipped=True)[1]
+            for words in (
+                "London", "Leeds", "GraphQL", "A/B testing", "design tokens", "content model", "Companies House", "ClickHouse",
+            ):  # fmt: skip
+                with self.subTest(path.stem, words=words):
+                    self.assertNotIn(words, body)
+
     def test_the_drafting_prompts_fill_in(self) -> None:
         from rolecrawl import files
 

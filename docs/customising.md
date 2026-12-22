@@ -59,18 +59,18 @@ A prompt file starts with front matter between `+++` lines, written in TOML. It 
 
 ```markdown
 +++
-description = "The rules for all company research, light and deep: which sources to use and how to cite them. The web step of the deep research adds prompts/research-web.md after this. That step fills name and candidate with neutral words, never with your settings, so write nothing about yourself here."
+description = "The rules for all company research, light and deep: which sources to use and how to cite them. The web step of the deep research adds prompts/research-web.md after this. Both can read the web, so name and candidate are filled with neutral words, never with your settings. Write nothing about yourself here."
 used_by = "research.py, for the light research on each new role and for ./rolecrawl research"
 
 [placeholders]
-name = "your first name (first_name)"
-candidate = "you in one line (candidate)"
+name = "neutral words, never your name: a candidate"
+candidate = "neutral words, never your settings: someone"
 +++
 
 You research an employer for {{name}}, {{candidate}} deciding whether to apply.
 ```
 
-A placeholder in double braces, such as `{{name}}`, is filled in from your settings when the prompt is sent. Claude never sees the front matter.
+A placeholder in double braces, such as `{{language}}`, is filled in when the prompt is sent, mostly from your settings. In a prompt that can read the web, `{{name}}` and `{{candidate}}` get neutral words instead. Claude never sees the front matter.
 
 To change a prompt:
 
@@ -86,6 +86,8 @@ To change a prompt:
 The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`. A copy made before it existed still works and keeps its own wording. To follow `locale`, put `{{language}}` where the copy names a language, and list it under `[placeholders]`.
 
 The review prompt also gained a sentence on location, after "A role that is No is not eligible.". It reads: "A role that is Not stated is still eligible on location: never exclude it for that alone, because it is kept and marked for them to check." Without it, Claude can leave out a role whose advert only says "Remote". A copy of `review.md` made before this lacks the sentence. Add it to your copy in the same place.
+
+The review prompt also says when to give each kind of employment, such as "Contract" or "Part-time". A copy made before still gets the kinds you accept, through `{{employment}}`. It lacks the new values, so a note may say "Not stated". To name them, replace the paragraph that starts `employment:` in your copy with the shipped one.
 
 In 5.0.0, the `used_by` line of `draft-cv.md` and `draft-letter.md` says To draft where it said Generate. That line only describes the prompt, and Claude never sees it. A copy made before keeps working, and you can change the word in your copy.
 

@@ -43,7 +43,7 @@ The letter, in this order:
    employer's order of importance, using the advert's own terms for skills and duties so the
    reader recognises their job. For each: what {{name}} did, where, and what it changed, in
    one or two sentences, from the evidence file only. Say it at the level of the role and
-   the outcome ("rebuilt the site's content model so editors publish without a developer"),
+   the outcome ("cut the monthly report from two days to an hour"),
    never as a list of implementation details. Where the evidence gives a result, give it;
    where it gives none, say what the work made possible, and never invent a number.
 4. Gaps. Only what "Gaps for the letter" says to name. A top-three item that is a gap is

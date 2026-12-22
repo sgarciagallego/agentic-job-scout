@@ -47,7 +47,8 @@ LIGHT_SCHEMA = {
         },
         "certifications": {
             "type": "string",
-            "description": "B Corp, carbon, accessibility or similar, with status checked; 'None found' if none",
+            "description": "independent certifications, such as B Corp or ISO 27001, with status checked; "
+            "'None found' if none",
         },
         "news": {
             "type": "string",

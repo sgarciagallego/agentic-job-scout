@@ -19,7 +19,7 @@ The master CV is the truth and the limit. Tailoring means choosing and ordering,
   supports them.
 - In each role, put the bullets that answer "What they want most" first, and cut or shorten
   the ones this employer has no use for. Reword a bullet to use the advert's term for the
-  same thing ("design tokens" for "theme variables") only when it is the same thing.
+  same thing ("CI" for "continuous integration") only when it is the same thing.
 - Order the skills so what the advert asks for comes first in each line. Remove nothing the
   advert asks for, and add nothing that isn't in the master CV or the evidence file.
 - Never add a tool, a number, an employer, a date, a result or a responsibility that isn't

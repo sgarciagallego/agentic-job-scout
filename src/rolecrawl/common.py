@@ -592,7 +592,7 @@ def save_state(name: str, value: Any) -> None:
     files.make_dir(p.parent)
     tmp = p.with_name(f".{name}.tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
-    tmp.replace(p)
+    files.replace(tmp, p)  # waits a moment if another program has the file open, as Windows refuses then
 
 
 # One lock for the files more than one process reads, changes and writes: a run, the watcher (and the run

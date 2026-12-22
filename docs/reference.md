@@ -156,7 +156,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 
 ## CSV export
 
-`./rolecrawl export` writes a copy of every role's properties as one CSV file. It is a copy at one moment, and rolecrawl never reads it back. Change a role on the board, then export again.
+`./rolecrawl export` writes a copy of every role's properties as one CSV file. It is a copy at one moment, and rolecrawl never reads it back. Change a role on the board, then export again. With `tracker_csv_file` set, each run also rewrites that file in the same way.
 
 | Part | What it holds |
 |---|---|
@@ -171,7 +171,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 
 The file follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), in Python's `excel` dialect. Fields are separated by commas. A field holding a comma, a quote or a line break is put in double quotes, and a quote inside is doubled. Every record ends in CRLF, the last included, on every system. The text is UTF-8.
 
-A file written with `--output` starts with the UTF-8 byte order mark, so Excel reads its accents and symbols right. Stdout never has one, as another program may not expect it.
+A file written with `--output` or by `tracker_csv_file` starts with the UTF-8 byte order mark, so Excel reads its accents and symbols right. Stdout never has one, as another program may not expect it.
 
 Advert text and Claude's answers are in the file, and a spreadsheet runs a cell that starts like a formula. So a value that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` in front. So do the full-width `＝`, `＋`, `－` and `＠`. A plain number such as `-5` or `2.5` is left as it is. A title such as `@Home Engineer` is written `'@Home Engineer`: a spreadsheet shows it as text, and a script reading the file sees the `'`.
 
@@ -279,6 +279,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `env` | Optional: your API key or Claude token, such as `ANTHROPIC_API_KEY=...`, readable by you alone (`chmod 600`). Every command reads it, and so do the systemd services; see [The key file](#the-key-file) |
 | `prompts/`, `data/`, `templates/` | Your own copies of shipped files, which win over the shipped ones ([Customising](customising.md)) |
 | The file `secrets_file` names | Optional, anywhere you choose: private values for PDFs, such as `password = "..."`. Keep it readable by you alone |
+| The file `tracker_csv_file` names | Optional, anywhere outside rolecrawl's own folder: a [CSV export](#csv-export) of every role, rewritten after each run. On Linux and macOS it is readable only by you |
 
 ### Worth backing up: `~/.local/share/rolecrawl/`
 

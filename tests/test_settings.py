@@ -9,6 +9,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from rolecrawl import files, settings
 
@@ -388,3 +389,64 @@ class TrackerFolder(unittest.TestCase):
                 settings.keep_old_tracker({"vault": vault, "tracker_folder": "Mine"})["tracker_folder"], "Mine"
             )
         self.assertEqual(settings.SETTINGS["tracker_folder"].default, "Job search")
+
+
+class CsvCopySetting(unittest.TestCase):
+    """tracker_csv_file: a full path to a .csv file outside rolecrawl's own folder, or empty for none."""
+
+    def found(self, value: object) -> list[str]:
+        raw = files.read_toml(TEST_CONFIG) | {"tracker_csv_file": value}
+        return [p for p in settings.problems(raw) if p.startswith("tracker_csv_file")]
+
+    def test_it_is_an_optional_path_in_files_and_folders(self) -> None:
+        s = settings.SETTINGS["tracker_csv_file"]
+        self.assertEqual((s.kind, s.default), ("path", ""))
+        self.assertEqual(settings.SECTIONS[settings._section_of("tracker_csv_file")][0], "Files and folders")
+
+    def test_empty_or_a_full_path_to_a_csv_file_is_fine(self) -> None:
+        for value in ("", "~/Documents/roles.csv", "/srv/share/Roles.CSV"):
+            with self.subTest(value=value):
+                self.assertEqual(self.found(value), [])
+
+    def test_a_relative_path_is_refused(self) -> None:
+        self.assertEqual(
+            self.found("Documents/roles.csv"),
+            [
+                (
+                    "tracker_csv_file: give a full path, such as ~/Documents/roles.csv. "
+                    "A timed run starts in a folder you do not choose."
+                )
+            ],
+        )
+
+    def test_a_name_that_does_not_end_in_csv_is_refused(self) -> None:
+        self.assertEqual(
+            self.found("~/Documents/roles.txt"),
+            ["tracker_csv_file: give a file name that ends in .csv, such as ~/Documents/roles.csv."],
+        )
+
+    def test_a_path_inside_rolecrawls_own_folder_is_refused(self) -> None:
+        for inside in (files.SHIPPED / "roles.csv", files.ROOT / "roles.csv"):
+            with self.subTest(path=str(inside)):
+                self.assertEqual(
+                    self.found(str(inside)),
+                    [
+                        (
+                            "tracker_csv_file: this is inside rolecrawl's own folder, which holds only its code. "
+                            "Give a path outside it, such as ~/Documents/roles.csv."
+                        )
+                    ],
+                )
+
+    def test_a_value_that_cannot_be_resolved_is_left_to_the_run_to_report(self) -> None:
+        with mock.patch.object(Path, "resolve", side_effect=RuntimeError("Symlink loop")):
+            self.assertEqual(self.found("/srv/loop.csv"), [])
+        self.assertEqual(self.found("/srv/a\x00b.csv"), [])
+
+    def test_home_of_a_user_that_does_not_exist_is_not_a_full_path(self) -> None:
+        self.assertEqual(len(self.found("~nosuchuser-rolecrawl/roles.csv")), 1)
+        self.assertIn("give a full path", self.found("~nosuchuser-rolecrawl/roles.csv")[0])
+
+    def test_the_path_is_expanded_from_your_home_folder(self) -> None:
+        raw = files.read_toml(TEST_CONFIG) | {"tracker_csv_file": "~/Documents/roles.csv"}
+        self.assertEqual(settings.load(raw)["tracker_csv_file"], str(Path.home() / "Documents" / "roles.csv"))

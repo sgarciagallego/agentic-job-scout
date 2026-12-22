@@ -148,6 +148,12 @@ SETTINGS: dict[str, Setting] = {
         "",
         "the web address documents_dir is served at, if it is; a role's Application note then links there",
     ),
+    "tracker_csv_file": S(
+        "path",
+        "",
+        "a CSV copy of every role, for a spreadsheet, rewritten after each run, such as ~/Documents/roles.csv; "
+        "empty for none",
+    ),
     # When it runs
     "run_days": S("days", "daily", '"daily", "weekdays", or a list of days such as ["Mon", "Thu"]'),
     "run_times": S("times", ["07:00"], 'times of day to run, 24-hour, such as ["07:00"] or ["07:00", "13:00"]'),
@@ -513,10 +519,44 @@ def problems(raw: dict[str, Any]) -> list[str]:
     for k in ("notify_url", "heartbeat_url", "documents_url"):
         if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
             out.append(f"{k}: {raw[k]!r} should be a web address starting with http:// or https://")
+    out += csv_file_problems(raw.get("tracker_csv_file"))
     cur = raw.get("currency") or ""
     if cur and str(cur).upper() not in places.CURRENCIES:
         out.append(f"currency: {cur!r} is unknown: use one of {', '.join(places.CURRENCIES)}")
     return out
+
+
+def csv_file_problems(value: Any) -> list[str]:
+    """What is wrong with tracker_csv_file: it must be a full path to a .csv file outside rolecrawl's own folder."""
+    from .export import own_folder  # here: export imports publish, which imports this module
+
+    if not value or not isinstance(value, str):
+        return []
+    try:
+        path = Path(value).expanduser()
+    except RuntimeError:  # ~name for a user this system has not got: no full path
+        path = Path(value)
+    if not path.is_absolute():
+        return [
+            (
+                "tracker_csv_file: give a full path, such as ~/Documents/roles.csv. "
+                "A timed run starts in a folder you do not choose."
+            )
+        ]
+    if path.suffix.lower() != ".csv":
+        return ["tracker_csv_file: give a file name that ends in .csv, such as ~/Documents/roles.csv."]
+    try:
+        inside = own_folder(path)
+    except (OSError, RuntimeError, ValueError):  # a link loop, a null byte: each run's export logs why it failed
+        inside = False
+    if inside:
+        return [
+            (
+                "tracker_csv_file: this is inside rolecrawl's own folder, which holds only its code. "
+                "Give a path outside it, such as ~/Documents/roles.csv."
+            )
+        ]
+    return []
 
 
 def with_defaults(raw: dict[str, Any]) -> dict[str, Any]:
@@ -534,7 +574,15 @@ def expand(p: str) -> str:
 
 def resolve(c: dict[str, Any]) -> dict[str, Any]:
     """Add the absolute paths the stages use."""
-    for k in ("evidence_file", "vault", "master_cv", "documents_dir", "secrets_file", "prose_check"):
+    for k in (
+        "evidence_file",
+        "vault",
+        "master_cv",
+        "documents_dir",
+        "secrets_file",
+        "prose_check",
+        "tracker_csv_file",
+    ):
         c[k] = expand(c[k])
     folder = c["tracker_folder"].strip("/")
     c["tracker_dir"] = Path(c["vault"]) / folder if folder else Path(c["vault"])

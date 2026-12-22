@@ -106,7 +106,7 @@ The images:
 
 The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile`, which Dependabot cannot see. So the weekly dependencies audit compares the pin with npm's `time` field. It reports a pin published over 30 days before the newest version that is at least 7 days old, on both architectures. To move it, follow the `Dockerfile`'s comment.
 
-Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, the image is scanned with [Trivy](https://github.com/aquasecurity/trivy-action), and a critical or high vulnerability with a fix available stops the release. What is pushed carries an SBOM and signed build provenance, which anyone can check:
+Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It fails if a program rolecrawl needs is missing, or if Python prints anything on stderr as it starts. The image is then scanned with [Trivy](https://github.com/aquasecurity/trivy-action), and a critical or high vulnerability with a fix available stops the release. What is pushed carries an SBOM and signed build provenance, which anyone can check:
 
 ```sh
 gh attestation verify oci://ghcr.io/sgarciagallego/rolecrawl:<version> --owner sgarciagallego
@@ -118,7 +118,7 @@ A fix that Debian or Python publishes after a release reaches the image only whe
 |---|---|
 | Dependabot's pull request for the base image's digest is open | Merge it with `Release-As: <next patch>` in its body. The body becomes the commit's, so release-please opens a release for it |
 | That pull request is merged, but no release has followed | Release a patch: merge a pull request with `Release-As: <next patch>` in its body. Rebuilding the old tag would keep the old base image |
-| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v4.1.0`. It updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
+| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v5.0.1`. Tags before that cannot be rebuilt this way: they lack `scripts/check_image.sh`, so the run fails. It updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
 
 Done once, by the maintainer:
 
@@ -136,6 +136,7 @@ A major version means you have to do something, such as run `./rolecrawl init` t
 |---|---|---|
 | `ci.yml` | Every pull request and push to `main`, and weekly | Lint and types, and the tests on Python 3.12 to 3.15 with coverage, failing under the floor in `pyproject.toml`. The tests on macOS and Windows on Python 3.12 and 3.15. The wheel installed outside the clone, on Linux and Windows, the hashed requirements, and every commit message |
 | `change-rules.yml` | Every pull request, and each edit to one | The tier, and what it owes: tests, docs, an issue, an accepted design note, a golden run; no hand edits to generated files |
+| `image.yml` | A pull request that changes the `Dockerfile`, `.dockerignore`, `requirements/image.txt`, `deploy/install-claude-code.py`, `scripts/check_image.sh` or this workflow | Both images build for amd64 and pass `scripts/check_image.sh`. It is not a required check: one that a path filter skips would block every other pull request |
 | `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
 | `audit.yml` | Weekly, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
@@ -229,4 +230,4 @@ Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/
 - **Keep actions current** with [Dependabot](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/auto-update-actions): `.github/dependabot.yml` opens one grouped pull request a week, titled `ci(deps): bump …`, and updates both the SHA and the version comment. It also watches `requirements/` (`build(deps)`), the `Dockerfile` and `deploy/compose.yaml`, whose images are pinned to digests.
 - **Wait a week for a new release.** Every Dependabot entry has `cooldown: default-days: 7`, as zizmor's `dependabot-cooldown` audit recommends, so a compromised release has time to be caught and pulled. Security updates are never delayed.
 - **Pass values through `env:`.** No `${{ }}` expression goes inside a `run:` script, even one GitHub sets, such as a commit SHA (zizmor: `template-injection`).
-- **Scan what is pushed.** `publish-image.yml` builds and scans amd64 and arm64 separately before the multi-architecture push, which reuses those builds.
+- **Run and scan what is pushed.** `publish-image.yml` builds, runs and scans amd64 and arm64 separately before the multi-architecture push, which reuses those builds.

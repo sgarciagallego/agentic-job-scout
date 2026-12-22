@@ -83,6 +83,8 @@ To change a prompt:
 
 The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`. A copy made before it existed still works and keeps its own wording. To follow `locale`, put `{{language}}` where the copy names a language, and list it under `[placeholders]`.
 
+The review prompt also gained a sentence on location, after "A role that is No is not eligible.". It reads: "A role that is Not stated is still eligible on location: never exclude it for that alone, because it is kept and marked for them to check." Without it, Claude can leave out a role whose advert only says "Remote". A copy of `review.md` made before this lacks the sentence. Add it to your copy in the same place.
+
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
 
 To change how your letters sound, start with `writing_guides` in `config.toml` rather than the drafting prompts. The guides are your voice, and the prompts are the shape of a letter.

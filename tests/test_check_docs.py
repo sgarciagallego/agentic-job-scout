@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import os
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from .support import CFG
 
@@ -122,16 +129,23 @@ class ApplicationRules(unittest.TestCase):
 class MissingTools(unittest.TestCase):
     """A tool the check needs that isn't installed is a stop that says how to install it, not a crash."""
 
-    def test_a_missing_pdf_tool_stops_with_how_to_install_poppler(self) -> None:
+    def test_missing_node_names_this_systems_way_to_install_it(self) -> None:
+        import sys
         from unittest import mock
 
-        from rolecrawl import check_docs
+        from rolecrawl import check_docs, init
 
-        gone = FileNotFoundError(2, "No such file or directory", "pdfinfo")
-        with mock.patch("subprocess.run", side_effect=gone), self.assertRaises(SystemExit) as stop:
-            check_docs.pdf("CV.pdf")
-        self.assertIsInstance(stop.exception.code, str)
-        self.assertIn("poppler", str(stop.exception.code))
+        gone = FileNotFoundError(2, "No such file or directory", "node")
+        for platform in ("linux", "darwin", "win32"):
+            with (
+                self.subTest(platform),
+                mock.patch.object(sys, "platform", platform),
+                mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+                mock.patch("subprocess.run", side_effect=gone),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                check_docs.prose_check(["Dear Acme,"])
+            self.assertIn(init.HINTS[platform]["node"], str(stop.exception.code))
 
     def test_missing_node_stops_with_how_to_install_it_and_leaves_no_letter_text_behind(self) -> None:
         import tempfile
@@ -335,3 +349,266 @@ class Command(unittest.TestCase):
         self.assertIn("9 years of Rust", out.getvalue())
         self.assertNotIn("other users", out.getvalue())
         self.assertIn("other users", err.getvalue())
+
+
+PDFS = Path(__file__).parent / "pdfs"
+# Twelve fictional pages printed by Chromium (Skia/PDF m153): a page tree of 8 and 4 under a root of 12.
+CHROMIUM_PDF = PDFS / "chromium-twelve-pages.pdf"
+# Two pages, made by hand, with the catalogue and page tree in an object stream and a cross-reference stream.
+OBJECT_STREAMS_PDF = PDFS / "object-streams.pdf"
+
+
+def pdfinfo_pages(path: Path) -> int:
+    """The page count poppler's pdfinfo gives."""
+    out = subprocess.run(
+        ["pdfinfo", str(path)], capture_output=True, check=True, timeout=60, encoding="utf-8", errors="replace"
+    ).stdout
+    m = re.search(r"Pages:\s+(\d+)", out)
+    assert m, out
+    return int(m.group(1))
+
+
+def updated(data: bytes, count: int, loop: bool = False) -> bytes:
+    """The Chromium PDF with an incremental update replacing its page tree's root by one of `count` pages.
+
+    With `loop`, the new table's /Prev names itself instead of the table before it.
+    """
+    from rolecrawl import check_docs
+
+    before = int(check_docs.XREF_START.findall(data[-2048:])[-1])
+    root = re.search(rb"/Root (\d+)", data[data.rindex(b"trailer") :])
+    assert root
+    catalogue = re.search(rb"\n%s 0 obj\n(.*?)endobj" % root.group(1), data, re.S)
+    assert catalogue
+    pages = re.search(rb"/Pages (\d+) 0 R", catalogue.group(1))
+    assert pages
+    body = b"%s 0 obj\n<</Type /Pages /Count %d /Kids []>>\nendobj\n" % (pages.group(1), count)
+    table = len(data) + len(body)
+    xref = b"xref\n%s 1\n%010d 00000 n \n" % (pages.group(1), len(data))
+    prev = table if loop else before
+    tail = b"trailer\n<</Size 43 /Root %s 0 R /Prev %d>>\nstartxref\n%d\n%%%%EOF\n" % (root.group(1), prev, table)
+    return data + body + xref + tail
+
+
+class PageCount(unittest.TestCase):
+    """Pages are counted built in, from the PDF's page tree, on every system (decision 0012, section 6)."""
+
+    def count(self, data: bytes) -> int | None:
+        from rolecrawl import check_docs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "CV.pdf"
+            path.write_bytes(data)
+            return check_docs.page_count(path)
+
+    def test_a_pdf_chromium_printed_is_counted_from_the_root_of_its_page_tree(self) -> None:
+        from rolecrawl import check_docs
+
+        self.assertEqual(check_docs.page_count(CHROMIUM_PDF), 12)  # not the 8 or the 4 of the nodes below it
+
+    def test_a_pdf_with_object_streams_is_not_counted_built_in(self) -> None:
+        from rolecrawl import check_docs
+
+        self.assertIsNone(check_docs.page_count(OBJECT_STREAMS_PDF))
+
+    @unittest.skipUnless(shutil.which("pdfinfo"), "needs pdfinfo, from poppler")
+    def test_the_count_agrees_with_pdfinfo_on_the_committed_pdfs(self) -> None:
+        from rolecrawl import check_docs
+
+        self.assertEqual(check_docs.page_count(CHROMIUM_PDF), pdfinfo_pages(CHROMIUM_PDF))
+        with mock.patch.object(shutil, "which", side_effect=lambda name: name if name == "pdfinfo" else None):
+            self.assertEqual(check_docs.pdf(str(OBJECT_STREAMS_PDF)), (pdfinfo_pages(OBJECT_STREAMS_PDF), None))
+
+    def test_an_incremental_update_is_read_through_prev_and_its_newest_count_wins(self) -> None:
+        self.assertEqual(self.count(updated(CHROMIUM_PDF.read_bytes(), 3)), 3)
+
+    def test_a_cut_short_or_damaged_pdf_cannot_be_counted_and_raises_nothing(self) -> None:
+        data = CHROMIUM_PDF.read_bytes()
+        broken = {
+            "empty": b"",
+            "not a PDF": b"<html>CV</html>",
+            "no startxref": data.replace(b"startxref", b"startxrex"),
+            "startxref past the end": re.sub(rb"startxref\n\d+", b"startxref\n9999999999", data),
+            "startxref into a font": re.sub(rb"startxref\n\d+", b"startxref\n100", data),
+            "a table that claims too many entries": re.sub(rb"xref\n0 \d+", b"xref\n0 999999999", data),
+            "a damaged entry": data.replace(b" 00000 n \n", b" 0000x n \n", 1),
+            "no trailer": data.replace(b"trailer", b"trailor"),
+            "no root": data.replace(b"/Root", b"/Rout"),
+            "a root that is no page tree": data.replace(b"/Type /Pages", b"/Type /Pagez"),
+            "a page tree with no count": data.replace(b"/Count 12", b"/Cnt 12"),
+            "a cross-reference stream": OBJECT_STREAMS_PDF.read_bytes().replace(b"/ObjStm", b"/ObjStn"),
+        }
+        broken |= {f"cut at byte {n}": data[:n] for n in range(0, len(data), 1499)}
+        for name, bytes_ in broken.items():
+            with self.subTest(name):
+                self.assertIsNone(self.count(bytes_))
+
+    def test_a_prev_that_loops_back_is_followed_once_and_gives_no_count(self) -> None:
+        # The table names itself as the one before it, so the catalogue in the older table is never found.
+        self.assertIsNone(self.count(updated(CHROMIUM_PDF.read_bytes(), 5, loop=True)))
+
+    def test_a_pdf_over_the_limit_is_not_read(self) -> None:
+        from rolecrawl import check_docs
+
+        with mock.patch.object(check_docs, "MAX_PDF", 1000):
+            self.assertIsNone(check_docs.page_count(CHROMIUM_PDF))
+
+    def test_a_missing_file_or_a_folder_cannot_be_counted(self) -> None:
+        from rolecrawl import check_docs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(check_docs.page_count(Path(tmp) / "gone.pdf"))
+            self.assertIsNone(check_docs.page_count(Path(tmp)))
+
+
+def found_only(**programs: str) -> mock._patch[mock.MagicMock]:
+    """shutil.which finding only `programs`, by name, at the path given."""
+    return mock.patch.object(shutil, "which", side_effect=programs.get)
+
+
+class PdfTools(unittest.TestCase):
+    """poppler is optional: pdftotext gives the text, pdfinfo counts what the built-in count cannot."""
+
+    def test_without_poppler_the_pages_are_still_counted_and_the_text_is_unknown(self) -> None:
+        from rolecrawl import check_docs
+
+        with found_only(), mock.patch("subprocess.run") as run:
+            self.assertEqual(check_docs.pdf(str(CHROMIUM_PDF)), (12, None))
+        run.assert_not_called()
+
+    def test_poppler_is_started_by_its_full_path_with_a_list_of_arguments(self) -> None:
+        from rolecrawl import check_docs
+
+        done = subprocess.CompletedProcess([], 0, "Pages:          2\n", "")
+        tools = {"pdfinfo": "/opt/poppler/pdfinfo", "pdftotext": "/opt/poppler/pdftotext"}
+        with found_only(**tools), mock.patch("subprocess.run", return_value=done) as run:
+            pages, _ = check_docs.pdf(str(OBJECT_STREAMS_PDF))
+        self.assertEqual(pages, 2)
+        commands = [c.args[0] for c in run.call_args_list]
+        self.assertEqual(
+            commands,
+            [
+                ["/opt/poppler/pdfinfo", str(OBJECT_STREAMS_PDF)],
+                ["/opt/poppler/pdftotext", "-enc", "UTF-8", str(OBJECT_STREAMS_PDF), "-"],
+            ],
+        )
+        for c in run.call_args_list:
+            self.assertNotIn("shell", c.kwargs)
+            self.assertTrue(c.kwargs["timeout"])
+
+    def test_a_poppler_tool_that_hangs_fails_to_start_or_reports_an_error_gives_nothing(self) -> None:
+        from rolecrawl import check_docs
+
+        failed = subprocess.CompletedProcess([], 1, "Pages: 2\nsome text", "Syntax Error")
+        for outcome in (subprocess.TimeoutExpired(["pdfinfo"], 60), PermissionError(13, "denied"), failed):
+            with (
+                self.subTest(type(outcome).__name__),
+                found_only(pdfinfo="/opt/pdfinfo", pdftotext="/opt/pdftotext"),
+                mock.patch("subprocess.run", side_effect=[outcome, outcome]),
+            ):
+                self.assertEqual(check_docs.pdf(str(OBJECT_STREAMS_PDF)), (None, None))
+
+
+class TextFromTheHtml(unittest.TestCase):
+    """Without pdftotext the text checks read the HTML the PDF was printed from, and say so (owner's choice 4)."""
+
+    LETTER = (
+        "<html><head><title>Could I work remotely?</title><style>.x { color: red }</style></head><body>"
+        "<!-- Could I relocate? --><p>Dear Acme,</p><p>I build <strong>calm</strong> software.</p>"
+        '<p style="display: none">Could I work from the office in Leeds?</p>'
+        '<p>password: <span class="todo">[password]</span></p></body></html>'
+    )
+
+    def check(
+        self,
+        letter: str,
+        cv: str,
+        pdf: tuple[int | None, str | None] = (1, None),
+        bans: list[dict[str, str]] | None = None,
+    ) -> tuple[list[str], list[str]]:
+        from rolecrawl import check_docs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = Path(tmp) / "secrets.toml"
+            secret.write_text('password = "hunter2-fake"\n', encoding="utf-8")
+            for name, page in ((f"{check_docs.NAME} - Acme", cv), (f"{check_docs.NAME} - Cover letter (Acme)", letter)):
+                (Path(tmp) / f"{name}.html").write_text(page, encoding="utf-8")
+                (Path(tmp) / f"{name}.pdf").write_bytes(b"%PDF-1.4")
+                os.utime(Path(tmp) / f"{name}.html", (0, 0))  # older than its PDF
+            with (
+                mock.patch.object(check_docs, "pdf", return_value=pdf),
+                mock.patch.object(check_docs, "check_folder", return_value={}),
+                mock.patch.object(check_docs, "PROSE", None),
+                mock.patch.dict(
+                    check_docs._cfg,
+                    {
+                        "cv_pages": 1,
+                        "letter_pages": 1,
+                        "secrets_file": str(secret),
+                        "right_to_work": "Full right to work in the UK",
+                        "doc_bans": bans or [{"pattern": "Vitest", "message": "names Vitest, which you only tried"}],
+                    },
+                ),
+            ):
+                return check_docs.check(Path(tmp))
+
+    def test_without_pdftotext_the_checks_read_the_html_and_the_warning_says_what_that_misses(self) -> None:
+        cv = "<p>Tested with <b>Vitest</b>.</p><p>Full right to <em>work</em> in the UK.</p>"
+        bad, warn = self.check(self.LETTER, cv)
+        self.assertIn("CV: names Vitest, which you only tried (in the HTML)", bad)
+        self.assertNotIn("never states your right to work", " ".join(warn))
+        self.assertIn("pdftotext (poppler) is missing or failed", warn[0])
+        for missed in ("a style hides", "(in the HTML)", "secrets_file", "install poppler"):
+            self.assertIn(missed, warn[0])
+        self.assertEqual(sum("pdftotext" in w for w in warn), 1)  # one warning, however many documents
+
+    def test_text_a_style_hides_fails_marked_as_read_from_the_html(self) -> None:
+        bad, _ = self.check(self.LETTER, "<p>Full right to work in the UK.</p>")
+        asks = [b for b in bad if "asks about location" in b]
+        self.assertEqual(len(asks), 1, bad)  # the hidden paragraph; not the title, nor the comment
+        self.assertIn("office in Leeds", asks[0])
+        self.assertTrue(asks[0].endswith("(in the HTML)"))
+
+    def test_no_secret_value_reaches_any_message(self) -> None:
+        bad, warn = self.check(self.LETTER, "<p>Tested with Vitest.</p>")
+        self.assertNotIn("hunter2-fake", " ".join(bad + warn))
+
+    def test_a_placeholder_with_a_value_reads_as_its_name_and_one_without_stays_for_the_bans(self) -> None:
+        from rolecrawl import check_docs
+
+        cv = '<p>password: <span class="todo">[password]</span>, phone: [phone]</p><p>Full right to work in the UK.</p>'
+        ban = {"pattern": r"\[[a-z]+\]", "message": "a placeholder is left unfilled"}
+        bad, _ = self.check("<p>Dear Acme,</p>", cv, bans=[ban])
+        unfilled = [b for b in bad if "unfilled" in b]
+        self.assertEqual(unfilled, ["CV: a placeholder is left unfilled (in the HTML)"])  # [phone], never [password]
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "cv.html"
+            page.write_text(cv, encoding="utf-8")
+            text = check_docs.html_text(page, ["password"])
+        self.assertIn("password: password,", text)
+        self.assertIn("[phone]", text)
+
+    def test_with_pdftotext_the_pdfs_text_is_read_and_nothing_is_marked(self) -> None:
+        bad, warn = self.check(self.LETTER, "<p>Vitest</p>", pdf=(1, "Dear Acme, I build calm software."))
+        self.assertEqual(bad, [])
+        self.assertFalse(any("pdftotext" in w or "(in the HTML)" in w for w in warn), warn)
+
+    def test_a_pdf_that_cannot_be_counted_fails_plainly(self) -> None:
+        from rolecrawl.common import Plain
+
+        bad, _ = self.check("<p>Dear Acme,</p>", "<p>Full right to work in the UK.</p>", pdf=(None, ""))
+        cannot = [b for b in bad if "cannot count the pages" in b]
+        self.assertEqual(len(cannot), 2, bad)
+        self.assertTrue(all(isinstance(b, Plain) for b in cannot))
+
+    def test_the_html_text_leaves_out_what_never_prints_and_joins_inline_tags(self) -> None:
+        from rolecrawl import check_docs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "letter.html"
+            page.write_text(
+                "<head><title>T</title></head><script>x()</script><p>Ac<b>me</b> &amp; Co</p><li>Leeds</li>",
+                encoding="utf-8",
+            )
+            text = check_docs.html_text(page)
+        self.assertEqual(text.split(), ["Acme", "&", "Co", "Leeds"])

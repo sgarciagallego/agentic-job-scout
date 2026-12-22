@@ -328,6 +328,8 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | A warning when the key file can be read by other users | Yes | Yes | No: Windows keeps no such permission |
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
+| Where the browser that prints PDFs is looked for | `CHROME_PATH`, then `PATH`, then Playwright's copy | `CHROME_PATH`, then `PATH`, then Chrome, Chromium or Edge in `/Applications`, then Playwright's copy | `CHROME_PATH`, then Chrome, Chromium or Edge where their installers put them, then Playwright's copy |
+| The text `check` reads from a PDF | `pdftotext` (`poppler-utils`), else the HTML | `pdftotext` (`brew install poppler`), else the HTML | `pdftotext` (poppler from conda-forge or Scoop), else the HTML |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 
 ## Files
@@ -489,6 +491,8 @@ rolecrawl/                 a clone of the repository
 | `ROLECRAWL_NO_INPUT`, `ROLECRAWL_QUIET` | Set to anything: the same as `--no-input` and `--quiet`. Those options set them, so a command rolecrawl starts follows them too |
 | `TERM` | `dumb` turns colour off |
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
+| `CHROME_PATH` | The browser that prints PDFs, by its full path. It is tried before any other, on every system ([Finding the browser](applications.md#finding-the-browser)). A path that is not a file stops the print |
+| `PLAYWRIGHT_BROWSERS_PATH` | Where Playwright keeps the browsers it downloads, read to find its Chromium, as Playwright reads it |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |
 
 `ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.

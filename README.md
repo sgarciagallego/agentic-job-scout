@@ -49,7 +49,7 @@ What you need depends on how far you take it:
 |---|---|---|---|
 | Find and review roles | Python 3.12 or later, Git, and Claude (below) | `sudo dnf install python3 git` | `sudo apt install python3 git` |
 | See them on the board | [Obsidian](https://obsidian.md) 1.14 or later, for its Kanban view. Without it the notes are plain Markdown in a folder | from obsidian.md | from obsidian.md |
-| Have CVs and cover letters drafted | Chromium or Chrome, which prints them to PDF, and poppler, which counts their pages. Your master CV as an HTML file: setup gives you a template | `sudo dnf install chromium poppler-utils` | `sudo apt install chromium poppler-utils` |
+| Have CVs and cover letters drafted | Chromium or Chrome, which prints them to PDF, and optionally poppler, which gives the checks the PDFs' text. Your master CV as an HTML file: setup gives you a template | `sudo dnf install chromium poppler-utils` | `sudo apt install chromium poppler-utils` |
 | Run every day and act on the board | systemd. Without it, `./rolecrawl schedule` prints a cron line, and you run `./rolecrawl watch` yourself | included | included |
 
 Claude, one of two ways:

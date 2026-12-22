@@ -8,9 +8,52 @@ How to have a role's CV and cover letter drafted, read them, and change them. Fo
 | What | Setting | Why |
 |---|---|---|
 | A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its `<h2>` headings mark where the header ends |
-| Chromium or Chrome | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing |
+| Chrome, Chromium or Edge | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing. To use one it cannot find, set `CHROME_PATH` ([Finding the browser](#finding-the-browser)) |
+| poppler | none | Optional. Its `pdftotext` gives the checks the PDFs' own text. Without it they read the HTML ([Where the text comes from](application-rules.md#where-the-text-comes-from)). Fedora: `sudo dnf install poppler-utils`. Debian: `sudo apt install poppler-utils`. macOS: `brew install poppler`. Windows: `conda install -c conda-forge poppler`, or `scoop install poppler` |
 | Your writing guides | `writing_guides` | A voice profile and samples of your own writing. Without them a letter is correct and sounds like nobody |
 | A file of private values | `secrets_file` | Optional. Keeps a value out of the HTML: write one lower-case word in square brackets, such as `[password]`. The PDF gets the value from the file's `password = "..."` line. A draft with a placeholder that has no value fails its checks, so it's never sent as written |
+
+### Finding the browser
+
+rolecrawl prints with the first browser it finds, in this order. Edge comes last of the installed browsers:
+
+| System | Where it looks, in order |
+|---|---|
+| Linux | `CHROME_PATH`, then `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable` and `chrome` on `PATH`, then Playwright's Chromium |
+| macOS | `CHROME_PATH`, then the same names on `PATH`, then Google Chrome, Chromium and Microsoft Edge in `/Applications`, then Playwright's Chromium |
+| Windows | `CHROME_PATH`, then `Google\Chrome`, `Chromium` and `Microsoft\Edge` under `%LOCALAPPDATA%`, `%PROGRAMFILES%` and `%PROGRAMFILES(X86)%`, then Playwright's Chromium |
+
+Playwright's Chromium is the copy `npx playwright install chromium` downloads. It is found in Playwright's own cache, or in `PLAYWRIGHT_BROWSERS_PATH` when that is set.
+
+Edge prints with the options Chromium uses. Microsoft does not document them for Edge, so Chrome is tried before it.
+
+### Using a browser it cannot find
+
+`CHROME_PATH` names the browser's program. A command reads it from its own environment, so set it where the command runs:
+
+1. For commands you type, set it in your shell. On Linux and macOS, add it to your shell's startup file, such as `~/.bashrc` or `~/.zshrc`:
+
+   ```sh
+   export CHROME_PATH="/opt/google/chrome/chrome"
+   ```
+
+   On Windows, set it for your account in PowerShell, then open a new terminal:
+
+   ```powershell
+   setx CHROME_PATH "C:\Apps\Chrome\chrome.exe"
+   ```
+
+2. For the watcher and scheduled runs on Linux, give the systemd services the same value. Run `systemctl --user edit rolecrawl-watch.service`, and add these lines:
+
+   ```ini
+   [Service]
+   Environment=CHROME_PATH=/opt/google/chrome/chrome
+   ```
+
+   Do the same for `rolecrawl.service`, then run `systemctl --user restart rolecrawl-watch.service`.
+3. Run `./rolecrawl init`. Its check of the tools shows the browser as found, or says what is wrong with `CHROME_PATH`.
+
+Commands ignore a `CHROME_PATH` line in the `env` file in your settings folder, which is for the API keys only.
 
 ## Drafting
 

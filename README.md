@@ -225,7 +225,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - requests to one site are spaced out, more where a site asks (Lever, one a second)
   - a site that answers "too many requests" is given the time it asks for, once, by every request to it
   - it is left alone for the rest of the run if it answers so again, asks for over a minute, or names no time
-  - the job feeds are read at most every six hours, inside what each publishes (Remotive: four calls a day)
+  - runs read the job feeds at most every six hours, inside what each publishes (Remotive: four calls a day); `./rolecrawl collect` alone is not counted
   - only public addresses are read, over `http` or `https`: a link or a redirect cannot reach a private or local address, such as your router's
   - a proxy set in `http_proxy` or `https_proxy` is not used for these reads
   - an answer over 50 MB is cut off and treated as no answer

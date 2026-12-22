@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import unittest
 from typing import Any
@@ -12,7 +13,7 @@ from urllib.parse import urlsplit
 from rolecrawl import changes, collect, common, gate
 from rolecrawl.common import Job
 
-from .support import CFG
+from .support import CFG, own_state_folder
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -1071,6 +1072,22 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
         self.assertEqual([j["url"] for j in jobs], ["https://u"])
         self.assertEqual([n for n, h in health.items() if not h["ok"]], ["arbeitnow:None"])
         self.assertEqual(health["arbeitnow:None"]["count"], 1)
+
+    def test_the_collect_command_leaves_the_feeds_for_the_next_run(self) -> None:
+        own_state_folder(self)
+        with contextlib.ExitStack() as stack:
+            for name in collect.JOB_FEEDS:
+                fake = mock.Mock(return_value=[], __name__=name)
+                stack.enter_context(mock.patch.object(collect, name, fake))
+            stack.enter_context(mock.patch.object(collect, "load_companies", return_value=[]))
+            stack.enter_context(mock.patch.object(collect, "setup_logging"))
+            stack.enter_context(mock.patch("sys.argv", ["collect"]))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+            collect.main()
+            fake.assert_called()  # the command read them
+            self.assertTrue(collect.feeds_due())  # and a run reads them too
+            self.assertFalse(collect.feeds_due())
 
 
 # ---------- one advert from its address (collect.advert) ----------

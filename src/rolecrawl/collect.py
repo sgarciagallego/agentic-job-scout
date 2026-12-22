@@ -1185,26 +1185,31 @@ Task = tuple[Callable[[Any], list[Job]], Any]
 JOB_FEEDS = ("himalayas", "jobicy", "remotive", "wwr", "remoteok", "arbeitnow", "hn_hiring", "workable_search")
 
 
-def feeds_due() -> bool:
+def feeds_due(record: bool = True) -> bool:
     """Whether the job feeds may be read again: not within data/hosts.toml's min_hours of the last time.
 
-    Saying yes records the time, so a run that reads them counts as reading them.
+    Saying yes records the time, so a run that reads them counts as reading them. `record` is off for the
+    `collect` command, which saves nothing: the next run still reads the feeds.
     """
     last = float(load_state("feeds.json", {}).get("read", 0))
     if time.time() - last < files.reference("hosts")["feeds"]["min_hours"] * 3600:
         return False
-    save_state("feeds.json", {"read": time.time()})
+    if record:
+        save_state("feeds.json", {"read": time.time()})
     return True
 
 
-def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, dict[str, Any]]]:
-    """Every listing from the company boards, feeds and search sites, and each source's health."""
+def collect(extra: Iterable[dict[str, str]] = (), record: bool = True) -> tuple[list[Job], dict[str, dict[str, Any]]]:
+    """Every listing from the company boards, feeds and search sites, and each source's health.
+
+    `record` is feeds_due's: whether this counts as reading the feeds.
+    """
     _load()
     companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
     tasks: list[Task] = [(board, c) for c in companies]
-    if feeds_due():
+    if feeds_due(record):
         # Job feeds publish how often they may be read (data/hosts.toml), so a second run the same day leaves them out.
         tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
         tasks += [(jobicy, t) for t in ("", *QUERIES[:5])]
@@ -1248,7 +1253,7 @@ def main() -> None:
     _load()  # a mistake in config.toml stops it before anything is printed
     setup_logging()
     ui.say("Reading every job board and feed. This takes a few minutes.")
-    jobs, health = collect()
+    jobs, health = collect(record=False)
     down = sum(not h["ok"] for h in health.values())
     with ui.result():  # the count is what was asked for: stdout
         ui.ok(

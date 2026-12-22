@@ -3,7 +3,9 @@
 
 Use this for every change a user or contributor can see. The reasons and sources for each item are in [Documentation](../documentation.md); the sources are also listed in [Sources](../sources.md).
 
-## What the change owes
+<a id="what-the-change-owes"></a>
+
+## 🧾 What the change owes
 
 - [ ] **Everything new or changed that a user can meet has its reference entry.** That means each command, option, setting, status, role property, file location and error message. Commands, statuses, role properties and files go in [Reference](../../reference.md), settings in [Configuration](../../configuration.md), and errors in [Running and fixing it](../../operations.md#fixing-it) or their area's page.
   Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); Diátaxis, reference "describes the machinery" ([Diátaxis](https://diataxis.fr/_sources/reference.rst.txt)).
@@ -16,14 +18,24 @@ Use this for every change a user or contributor can see. The reasons and sources
 - [ ] **A `feat` or `fix` summary is written for someone using the tool,** since it becomes the changelog line.
   Source: Keep a Changelog, "Changelogs are for humans, not machines" ([Keep a Changelog](https://raw.githubusercontent.com/olivierlacan/keep-a-changelog/main/source/en/1.1.0/index.html.haml)).
 
-## Each page
+<a id="each-page"></a>
 
+## 📄 Each page
+
+- [ ] **Someone who has only the repository can follow it.** It says what is true now and why. It names no conversation, private plan, one-off event or one person's setup. A lesson from a failure is written as a general risk, and an example suits anyone who might use the tool.
+  Source: project rule, [decision 0019](../decisions/0019-documentation-that-stands-on-its-own.md).
+- [ ] **A rule, a limit or a lasting fact is on the page for its area,** and a design note links to it.
+  Source: project rule, [Workflow](../workflow.md#design-notes).
 - [ ] **A new page in `docs/` starts with `<!-- Diátaxis: <kind> -->` and is one kind only:** tutorial, how-to, reference or explanation.
   Source: Diátaxis, "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)).
 - [ ] **A new page is linked from the README's Learn more, or from the page it belongs under.**
   Source: project rule; OpenSSF Best Practices `documentation_basics` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
+- [ ] **An install command names a package that exists.** Check the name at its source before you write it: the package index, or the system's own package list.
+  Source: project rule.
 
-## Words
+<a id="words"></a>
+
+## 📝 Words
 
 - [ ] **Plain British English,** with a term explained the first time it's used.
   Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/) and the [A to Z style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/) ("Use UK English spelling and grammar").
@@ -31,16 +43,20 @@ Use this for every change a user or contributor can see. The reasons and sources
   Source: GOV.UK, use clear language: "Try to split up sentences that are over 25 words long".
 - [ ] **No negative contractions ("can't", "don't", "isn't"), and no "should've", "could've", "would've" or "they've".** Reword so it reads naturally ("never", "only", "cannot"); "it's" and "you'll" are fine. A test checks.
   Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/), "Be careful with contractions": "Use contractions like 'you'll', but avoid negative contractions like 'can't' or 'don't'"; A to Z style guide, "Contractions".
+- [ ] **One emoji before each `##` heading, with an anchor above it, and none in other headings.** No existing anchor is removed. `AGENTS.md` and the design notes have no anchors.
+  Source: project rule, [Documentation](../documentation.md#emojis-in-headings).
 - [ ] **Sentence case for headings; short sections; tables where the content is a table.**
   Source: GOV.UK, A to Z style guide, "Capitalisation"; project rule, AGENTS.md.
 - [ ] **One name for each action and thing,** the same word the board, the command line, messages and the other pages use. An advert's address is its "link", as in "Advert link". A new action on both routes gets a row in `NAMES` in `names.py`, which writes [Names](../../reference.md#names) in the reference.
-  Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, set by the owner on 2026-12-21.
+  Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, [Documentation](../documentation.md#names).
 - [ ] **No em dashes.**
-  Source: project rule, set by the owner.
+  Source: project rule, [Documentation](../documentation.md#style).
 - [ ] **Commands, file names, paths, settings and values in code font; placeholders as `<name>`, explained where used.**
   Source: Google developer documentation style guide, [code in text](https://developers.google.com/style/code-in-text.md.txt) and [placeholders](https://developers.google.com/style/placeholders.md.txt).
 
-## Accessibility
+<a id="accessibility"></a>
+
+## 👀 Accessibility
 
 - [ ] **Link text says where it goes.** Never "click here" or "more".
   Source: WCAG 2.2, 2.4.4 Link Purpose ([WCAG data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)); GOV.UK, [add links](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/).
@@ -51,7 +67,9 @@ Use this for every change a user or contributor can see. The reasons and sources
 - [ ] **No meaning is carried by colour or an emoji alone.**
   Source: WCAG 2.2, 1.4.1 "Use of Color".
 
-## Agent instructions
+<a id="agent-instructions"></a>
+
+## 🤖 Agent instructions
 
 - [ ] **`AGENTS.md` stays under 200 lines and holds only what every session needs;** detail for one area goes in its page under `docs/development/`. A test checks the length and that every command and file it names exists.
   Source: Claude Code, memory: "target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence" ([Claude Code](https://code.claude.com/docs/en/memory.md)); Codex reads at most 32 KiB of instructions by default ([Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md)).

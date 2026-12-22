@@ -172,12 +172,15 @@ def width() -> int:
     try:
         columns = os.get_terminal_size(target().fileno()).columns
     except (OSError, ValueError, AttributeError, io.UnsupportedOperation):
-        # Not a terminal: COLUMNS if set, else WIDTH. Never stdout's terminal, which shutil would measure.
+        columns = 0
+    if columns <= 0:
+        # Not a terminal, or one that does not know its size, such as some serial lines and containers: COLUMNS if
+        # set, else WIDTH. Never stdout's terminal, which shutil would measure.
         try:
             columns = int(os.environ.get("COLUMNS", WIDTH))
         except ValueError:
             columns = WIDTH
-    return min(columns, WIDTH)
+    return min(columns, WIDTH) if columns > 0 else WIDTH
 
 
 def short(path: Path | str) -> str:

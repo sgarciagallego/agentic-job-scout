@@ -508,7 +508,7 @@ You need the advert's link. rolecrawl reads only links to public `http` and `htt
 2. Read the line it prints. `added` gives the path of the role's `Index` note. `already tracked` means the tracker has the role already, and gives where.
 3. Open the role on the board. If a run would have left it out, "Before you apply" says why, with the setting behind each rule and threshold.
 
-If the page cannot be read, for example on LinkedIn, save the advert's text to a file, with its title on the first line. Then:
+If the page cannot be read, for example on LinkedIn, save the advert's text to a file, with its title on the first line. Leave out anything about yourself, as deep research sends the text to a step that can read the web. Then:
 
 ```sh
 ./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
@@ -528,7 +528,7 @@ You need the board's To add column. If your board has none, run `./rolecrawl tra
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
 3. Paste the advert's link into **Advert link** (`advert`). It is required, even when you paste the text.
 4. To have the CV and cover letter drafted once the advert is added, tick **Draft when added** (`draft_when_added`). It does what `--draft` does on the command line.
-5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line.
+5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line. Leave out anything about yourself, such as a message that greets you by name. Deep research sends the text to a step that can read the web.
 6. Close the card and leave it. The watcher waits until the card has been unchanged for 30 seconds, so you can finish typing.
 
 Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:
@@ -662,6 +662,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A card stays in To add | The watcher waits until a card has been unchanged for 30 seconds. Check it is running, as for a card in To draft below. If drafting or adding is waiting, an alert said why, and the card is tried again after 30 minutes. For the day's limit of calls, it is tried again after midnight |
 | A card is in Add failed with "Paste the advert's link into Advert link" | Paste the advert's link into **Advert link**, then drag the card back to To add |
 | A card is in Add failed, and `why_failed` asks for the advert's text | rolecrawl could not read the page. Paste the advert's text into the card's body, title first, then drag the card back to To add |
+| `./rolecrawl add`, or a card in Add failed, says "The tracker has a role with this company and title already" | You pasted text without giving the employer's name, so the advert is known by its link's host. If it is the role the message links to, there is nothing to do. If not, give the employer's name with `--company`, or as the card's title, and add it again |
 | A card is in Add failed with "Something unexpected stopped it" | The watcher's log has the details: the end of `watch.log`, or on Linux `journalctl --user -u rolecrawl-watch.service -n 50`. Drag the card back to To add to try again. If it fails again, report it as a bug |
 | A card is in Add failed with another reason | `why_failed` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then drag the card back to To add |
 | "Adding is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in To add are added within 30 minutes |

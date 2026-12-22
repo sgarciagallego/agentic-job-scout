@@ -87,6 +87,9 @@ def pasted_advert(url: str = PAGE_URL) -> Advert:
     )
 
 
+REAL_ADVERT = collect.advert  # kept before the tests stand in for it
+
+
 class Added(unittest.TestCase):
     """A temporary vault, state folder and verdicts folder, with the page, Claude and the pay faked."""
 
@@ -390,6 +393,29 @@ class Duplicates(Added):
         r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
         self.assertEqual(self.reviewed, [BOARD_URL])
+
+    def test_a_pasted_advert_that_names_no_employer_is_refused_with_what_to_do_and_added_once_you_name_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            text = Path(tmp) / "advert.txt"
+            text.write_text(f"Frontend Engineer\n{TEXT}", encoding="utf-8")
+            first, second = "https://jobs.example/1", "https://jobs.example/2"
+            self.verdict["company_name"] = ""
+            with mock.patch.object(collect, "advert", REAL_ADVERT):
+                self.assertTrue(self.command("--text", str(text), first)[1].startswith("added\t"))
+                code, out, err = self.command("--text", str(text), second)
+                self.assertEqual((code, out.split("\t")[0], len(self.reviewed)), (0, "already tracked", 1))
+                self.assertIn("jobs.example, Frontend Engineer", err)
+                self.assertIn("give that employer's name (--company, or the card's title)", " ".join(err.split()))
+                same = self.command("--text", str(text), first)[2]  # its own link: nothing to doubt
+                self.assertNotIn("another employer", same)
+                self.assertTrue(self.command("--text", str(text), "--company", "Bolt", second)[1].startswith("added\t"))
+                Path(self.cfg["roles_dir"] / "jobs.example, Frontend Engineer - UK").rename(
+                    self.cfg["roles_dir"] / "A role read before Bolt's"
+                )
+                again = add.add_advert(self.cfg, second, text.read_text(encoding="utf-8"))
+                assert again.index is not None
+                self.assertEqual((again.outcome, again.problem), (add.TRACKED, ""))
+                self.assertIn("Bolt", again.index.parent.name)  # by its own link, not the first role with its title
 
     def test_the_same_address_twice_is_added_then_tracked(self) -> None:
         code, out, _ = self.command(BOARD_URL, BOARD_URL)

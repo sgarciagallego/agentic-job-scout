@@ -641,6 +641,25 @@ class StubCards(StubBoard):
             stub.read_text(encoding="utf-8"),
         )
 
+    def test_a_pasted_advert_that_may_be_another_employer_s_goes_to_add_failed_and_is_added_once_titled(self) -> None:
+        stub = self.stub("Untitled", body="Engineer\n\nWe build things.")
+        self.add_advert(outcome=self.add.TRACKED, index=self.role(), problem=self.add.SAME_TITLE)
+        w = self.watcher()
+        self.settled(w)
+        self.done(w)
+        text = stub.read_text(encoding="utf-8")
+        self.assertIn('status: "Add failed"', text)
+        self.assertIn(f'why_failed: "{self.add.SAME_TITLE} The link in added opens the role it has."', text)
+        self.assertIn('added: "[[Job Search/Roles/Acme, Engineer - UK/Index|Acme, Engineer - UK]]"', text)
+        self.send.assert_called_once()
+        stub = stub.rename(stub.with_name("Bolt.md"))
+        stub.write_text(text.replace('"Add failed"', '"To add"'), encoding="utf-8")
+        adding = self.add_advert(outcome=self.add.FAILED, problem="Another reason.")
+        self.settled(w)
+        self.done(w)
+        self.assertEqual(adding.call_args.args[3], "Bolt")
+        self.assertNotIn("[[", stub.read_text(encoding="utf-8"))  # no link left from the first try
+
     def test_an_untitled_stub_gives_no_company_and_the_body_is_the_pasted_text(self) -> None:
         self.stub("Untitled 2")
         adding = self.add_advert(index=self.role())

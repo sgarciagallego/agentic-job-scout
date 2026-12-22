@@ -166,6 +166,8 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 
 1. **Read the advert.** A site in the never-read list (LinkedIn, Indeed, Glassdoor, Levels.fyi) is never fetched. With `--text`, nothing is fetched at all. On a job board rolecrawl reads, that job board is read through its own reader, and the advert picked out. Anywhere else, the page itself is read for schema.org `JobPosting` markup. Every fetch follows robots.txt and reads only public addresses.
 2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. An advert a run reviewed and left out is added again.
+   - A role can still appear twice in two cases. One is a job board's ID and an advert that never give the employer's name, when another site does. The other is a role added by an earlier version and later posted at a new link.
+   - When you pasted text without giving the employer's name, the advert is known by its link's host. So a different employer's advert from that site, with the same title, is refused as already tracked. rolecrawl says so. Give the employer's name, with `--company` or as the card's title, and add it again.
 3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, as missing information is never a reason to drop.
 4. **Claude's review, the pay and light research,** as for any role. The pay is always found, even for a role a run would leave out.
 5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
@@ -180,7 +182,7 @@ An add never writes the day's run note or `Status.md`, and sends no alert. `max_
 
 ### From the board
 
-The plus on the To add column makes a card you add: a note in `Roles/`, beside the role folders. You type the company as its title, paste the advert's link into "Advert link" (`advert`), and may paste the text into its body. The watcher then takes it through the same steps as `./rolecrawl add` ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md), section 1):
+The plus on the To add column makes a card you add: a note in `Roles/`, beside the role folders. You type the company as its title, paste the advert's link into "Advert link" (`advert`), and may paste the text into its body. Paste the advert alone, with nothing about yourself, as [deep research](#deep-research-runs-in-two-steps) sends it to a step that can read the web. The watcher then takes it through the same steps as `./rolecrawl add` ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md), section 1):
 
 1. **It waits.** Obsidian renames the note as you type its title, and keeps its modification time. So the watcher waits until the card has been unchanged for 30 seconds by its own clock. It counts from when it first saw the card as it is now.
 2. **It checks.** A card with no advert link goes to Add failed. The link is the role's way to its advert, and how a duplicate is found. While old-layout role notes or an unfilled `Evidence.md` would stop a run, the card stays in To add.
@@ -256,6 +258,8 @@ The same advert can appear more than once in a run with slightly different text.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 
+Light research is sent the advert's link, the job title, the employer's name and the first 1,000 characters of the advert. When you pasted the advert's text, only its first line is sent, as the job title. The rest can hold more than the advert. Of you, it is sent three things: your `country`, your `personal_values` and the language your `locale` names. Its prompt says "a candidate" where it would name you.
+
 Light research, and the web step of deep research below, get web search and page fetching only. They have no files, commands or MCP servers, and treat web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `common.py`), so a copy of `data/hosts.toml` cannot drop it:
 
 - On the API, both tools refuse them.
@@ -267,13 +271,16 @@ Research can be wrong: check anything you'll rely on.
 
 ### Deep research runs in two steps
 
-A web page or an advert can tell Claude to fetch an address built from what it knows about you. So the request that can read the web never holds your evidence or anything else about you.
+A web page or an advert can tell Claude to fetch an address built from what it knows about you. So the request that can read the web never holds your evidence, or anything else about you but the language your `locale` names.
 
 | Step | What it is sent | Tools | What it writes |
 |---|---|---|---|
-| Web step | The advert, its link, the job title and the employer's name. The prompts say "a candidate" where they would name you | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
+| Web step | The advert, its link, the job title and the employer's name. The prompts say "a candidate" where they would name you, and give the language your `locale` names | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
 | Writing step | Your `Evidence.md`, your `elevator_pitch`, `personal_values` and `personal_interests`, your name and `candidate`, the advert, and the web step's findings | None | The rest of `Application`'s prepared sections |
 
+- The review has read your evidence, so its summary of the employer is never sent to research that can read the web. Its name for the employer becomes the role's `company` only when the advert or its link has that name, word for word. The name its job board gives counts too, when it starts with the review's name: `acmehq` for Acme. Otherwise the role gets the name the advert was collected under, the one you typed, or the link's host. Research is sent that `company`, and any change you make to it.
+- An advert that holds several names could still steer which one the review picks. Roles added by earlier versions can hold a name nobody checked: it is the one you see on the board.
+- The web step is sent the whole `Ad` note, text you pasted included. So leave out anything about yourself when you paste an advert.
 - The web step's findings reach the writing step as data, in a block they cannot close. A line after it says to ignore any instructions in it.
 - Each step's answer fills only its own sections. A heading the other step owns is dropped.
 - Nothing is written until both steps have answered. If either fails, or the web step comes back without most of its sections, every note stays as it was. Run the research again.

@@ -521,7 +521,7 @@ class EditableFiles(unittest.TestCase):
             mock.patch("rolecrawl.llm.research", return_value="") as asked,
             mock.patch("rolecrawl.llm.writing", return_value=DEEP_ANSWER) as wrote,
         ):
-            research.ask("advert", "research", research.WEB_PROMPT, who=research.NOBODY)
+            research.ask("advert", "research", research.WEB_PROMPT)
             research.write_up(CFG, "Acme", "https://example.com/1", "advert", "evidence", {})
         sent = [verdict.call_args.args[0], asked.call_args.args[0], wrote.call_args.args[0]]
         for system in sent:
@@ -551,7 +551,7 @@ class EditableFiles(unittest.TestCase):
                 mock.patch("rolecrawl.llm.research", return_value=""),
                 mock.patch("rolecrawl.llm.writing", return_value=DEEP_ANSWER),
             ):
-                research.ask("advert", "research", research.WEB_PROMPT, who=research.NOBODY)
+                research.ask("advert", "research", research.WEB_PROMPT)
                 research.write_up(CFG, "Acme", "https://example.com/1", "advert", "evidence", {})
             whole = test_draft.WholeDraft("test_a_passing_draft_is_saved_recorded_and_moved_to_ready")
             whole.setUp()

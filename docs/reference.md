@@ -172,7 +172,7 @@ Each action has one name on the board and on the command line, so the words you 
 | The advert's text, when the page cannot be read | The card's body, below the properties | `--text` |
 | Apply the rules only, writing nothing | Not on the board | `--dry-run` |
 | The role was written | The card goes to Added, with a link in `added` | `added` |
-| The tracker has the role already | The card goes to Added, with a link to that role | `already tracked` |
+| The tracker has the role already | The card goes to Added, with a link to that role. It goes to Add failed instead when you pasted text without giving the employer's name, as it may be another employer's role | `already tracked` |
 | It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
 | Draft the CV and cover letter | Drag the card to To draft | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
@@ -184,7 +184,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 
 | Group | Property | Values |
 |---|---|---|
-| The role | `company`, `role`, `advert`, `source` | The company's own name (from Claude's review), the advert's title and link, and the job board. `source` is `by hand` for a role you added with `./rolecrawl add` |
+| The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added with `./rolecrawl add` |
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
 | | `employment` | Permanent full-time or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
@@ -230,7 +230,7 @@ The plus on the To add column makes a card: a note in `Roles/`, beside the role 
 |---|---|---|
 | `advert` | You | The advert's link, shown as "Advert link". Required |
 | `draft_when_added` | You | A checkbox, shown as "Draft when added": tick it to have the role drafted once added. A new role is added at To draft instead of Shortlisted. A role the tracker has already keeps its status |
-| `why_failed` | The watcher | Why it failed, in fixed words. It is emptied when the card is added again |
+| `why_failed` | The watcher | Why it failed, in fixed words. It and `added` are emptied when the card is added again |
 | `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
 
 The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card set to Added can be deleted at any time. A card you add that you drag to any other column is left alone, and leaves the board.

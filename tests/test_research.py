@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import os
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, files, llm, research, roles
+from rolecrawl import collect, draft, files, llm, research, roles
 
 from .support import CFG
 
@@ -143,7 +144,9 @@ class TheJobTitleReachesTheWebStep(RoleFolder):
             encoding="utf-8",
         )
         for heading in ('# Acme: Lead "Web" Dev: React\n\n', ""):
-            (self.folder / "Ad.md").write_text(f"---\nsource: x\n---\n\n{heading}We build widgets.\n", encoding="utf-8")
+            (self.folder / "Ad.md").write_text(
+                f"---\nsource: x\n---\n\n{heading}Acme builds widgets.\n", encoding="utf-8"
+            )
             with self.subTest(heading), self.claude() as (web, _):
                 research.deep("Acme")
             sent = web.call_args.args[1]
@@ -157,6 +160,14 @@ class TheJobTitleReachesTheWebStep(RoleFolder):
             research.deep("Acme")
         self.assertNotIn(self.folder.name, web.call_args.args[1])
         self.assertIn("Company: not recorded\n", web.call_args.args[1])
+
+    def test_the_company_on_the_board_is_sent_though_the_advert_never_names_it(self) -> None:
+        self.index.write_text(
+            '---\nadvert: "https://example.com/jobs/1"\ncompany: "Acme Labs"\nrole: "Engineer"\n---\n', encoding="utf-8"
+        )
+        with self.claude() as (web, _):
+            research.deep("Acme")
+        self.assertIn("Company: Acme Labs\n", web.call_args.args[1])
 
 
 class DeepResearch(unittest.TestCase):
@@ -195,8 +206,106 @@ PERSONAL = {
     "home": "Little Snoring",
     "commutable": ["Great Snoring"],
 }
+# What light research is sent of you, on purpose: it rates the employer against them.
+SENT_BY_LIGHT = ("country", "personal_values")
 EVIDENCE = "Cut checkout drop-off by 37% at Plumtree Logistics."
 MY_NOTES = "Recruiter said the salary band is flexible."
+
+
+class CallsWithWebTools(unittest.TestCase):
+    """No call that can search or read the web is sent anything about you but what the docs name."""
+
+    def users(self, *wanted: str) -> set[str]:
+        """Every top-level statement in the package that names one of `wanted`, as "module.name", called or not.
+
+        A name is a variable, the end of a dotted name, an imported name, or the start of a word in a string.
+        """
+        found = set()
+        for path in sorted(files.SHIPPED.rglob("*.py")):
+            for part in ast.parse(path.read_text(encoding="utf-8")).body:
+                said: set[str] = set()
+                for n in ast.walk(part):
+                    if isinstance(n, ast.Name):
+                        said.add(n.id)
+                    elif isinstance(n, ast.Attribute):
+                        said.add(ast.unparse(n))
+                    elif isinstance(n, ast.ImportFrom):
+                        said |= {f"{n.module or ''}.{a.name}".lstrip(".") for a in n.names}
+                        said |= {f"{a.name} as" for a in n.names if a.asname}
+                    elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+                        said |= {f"'{w}" for w in n.value.replace(",", " ").split()}
+                name = getattr(part, "name", "") or ast.unparse(getattr(part, "targets", [part])[0]).split("\n")[0]
+                found |= {
+                    f"{path.stem}.{name}" for s in said for w in wanted if s == w or (w[0] == "'" and s.startswith(w))
+                }
+        return found
+
+    def test_every_such_call_is_one_these_tests_check(self) -> None:
+        """A new one fails here until it goes through ask() and has a test of what it sends."""
+        web = self.users("CC_WEB", "llm.CC_WEB", "'WebSearch", "'WebFetch", "'web_search_2", "'web_fetch_2")
+        self.assertEqual(web, {"llm.CC_BLOCKED", "llm.CC_WEB", "llm.research"})  # two lists of options, and the call
+        self.assertEqual(self.users("llm.research"), {"research.ask"})
+        self.assertEqual(self.users("llm as", "research as"), set())  # another name would hide a call from this test
+        asks = {f for f in self.users("ask") if f.startswith("research.")} | self.users("research.ask")
+        self.assertEqual(asks, {"research.light", "research.find_out"})
+
+    def test_what_the_review_wrote_is_not_sent_as_it_has_read_your_evidence(self) -> None:
+        advert = "Acme Labs makes widgets.\n\nWe need an engineer."
+        for claimed, sent_as in [
+            ("Plumtree 37%", "Acme"),
+            ("Acme Labs", "Acme Labs"),
+            ("acme  labs", "acme  labs"),
+            ("Acme Lab", "Acme"),
+            ("", "Acme"),
+        ]:
+            job = {
+                "co": "Acme",
+                "title": "Engineer",
+                "url": "https://example.com/1",
+                "text": advert,
+                "verdict": {"company_name": claimed, "what_they_do": f"Widgets. {EVIDENCE}"},
+            }
+            with (
+                self.subTest(claimed),
+                mock.patch.object(research, "config", return_value=CFG),
+                mock.patch("rolecrawl.llm.research", return_value={}) as asked,
+            ):
+                self.assertEqual(research.research_jobs([job], CFG), [])
+            sent = asked.call_args.args[1]
+            self.assertIn(f"Company: {sent_as}\n", sent)
+            self.assertIn("Acme Labs makes widgets.", sent)
+            self.assertNotIn("Plumtree", sent)
+
+    def test_text_you_pasted_is_not_sent_to_light_research(self) -> None:
+        job = collect.job(
+            "pasted", "Acme", "Engineer", "", "", "https://example.com/1", text="Hi Alex, I saw your work."
+        )
+        job["verdict"] = {"company_name": "Acme"}
+        with (
+            mock.patch.object(research, "config", return_value=CFG),
+            mock.patch("rolecrawl.llm.research", return_value={}) as asked,
+        ):
+            self.assertEqual(research.research_jobs([job], CFG), [])
+        self.assertNotIn("Alex", asked.call_args.args[1])
+
+    def test_light_research_is_sent_your_country_and_values_and_nothing_else_of_yours(self) -> None:
+        cfg = CFG | PERSONAL | {"country": "Ireland"}
+        job = {"co": "Acme", "title": "Engineer", "url": "https://example.com/1", "verdict": {}}
+        with (
+            mock.patch.object(research, "config", return_value=cfg),
+            mock.patch("rolecrawl.llm.research", return_value={}) as asked,
+        ):
+            self.assertEqual(research.research_jobs([job], cfg), [])
+        asked.assert_called_once()
+        sent = repr(asked.call_args)
+        self.assertIn("Ireland", sent)
+        self.assertIn("radical candour about kerning", sent)
+        self.assertIn("a candidate, someone deciding whether to apply", sent)
+        for setting, value in PERSONAL.items():
+            for one in value if isinstance(value, list) else [value]:
+                if setting not in SENT_BY_LIGHT:
+                    with self.subTest(setting):
+                        self.assertNotIn(one, sent)
 
 
 class DeepResearchInTwoSteps(RoleFolder):

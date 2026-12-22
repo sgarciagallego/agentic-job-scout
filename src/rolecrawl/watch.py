@@ -494,7 +494,7 @@ class Watcher:
         except SystemExit as e:
             self.wait_to_add(str(e.code))
             return
-        clear = {names.WHY_FAILED.key: ""} if frontmatter(text, names.WHY_FAILED.key) else {}
+        clear = {k: "" for k in (names.WHY_FAILED.key, names.ADDED_LINK.key) if frontmatter(text, k)}
         if not draft.set_status(stub, ADDING, only_from=TO_ADD, fields=clear):
             return
         card = Card(
@@ -703,7 +703,10 @@ def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEn
     if r.outcome in (add.ADDED, add.TRACKED) and r.index is not None:
         try:
             link = roles.index_link(cfg, r.index)
-            return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {names.ADDED_LINK.key: link})
+            status, why = ADDED, f"{r.outcome}: {r.index.parent.name}"
+            if r.problem:  # it may be another employer's, so the card stays on the board and says what to do
+                status, why = ADD_FAILED, f"{r.problem} The link in {names.ADDED_LINK.key} opens the role it has."
+            return end(stub, status, why, {names.ADDED_LINK.key: link})
         except (OSError, ValueError):
             log.exception("%s: the role is written, and the card could not be set to %s", stub.name, ADDED)
             return end(stub, ADD_FAILED, UNEXPECTED)
@@ -714,9 +717,9 @@ def add_card(cfg: Config, stub: Path, card: Card, busy_before: int = 0) -> AddEn
 
 
 def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | None = None) -> AddEnded:
-    """Move a stub from Adding to `status`, with `fields`, or to Add failed with `why` as its problem."""
+    """Move a stub from Adding to `status`, with `fields`, or to Add failed with `why` as its problem too."""
     if status == ADD_FAILED:
-        fields = {names.WHY_FAILED.key: why}
+        fields = {**(fields or {}), names.WHY_FAILED.key: why}
     try:
         if draft.set_status(stub, status, only_from=ADDING, fields=fields):
             return AddEnded(status, why)

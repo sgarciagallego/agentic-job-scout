@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, llm, render, schedule, settings, systems, ui, watch
+from rolecrawl import files, llm, notify, render, schedule, settings, systems, ui, watch
 
 from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, scheduling_on
 
@@ -127,6 +127,22 @@ def colour(platform: str) -> str:
         ):
             seen.append(ui.styled(terminal))
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
+
+
+def desktop_alerts(platform: str) -> str:
+    env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_NO_ALERTS"}  # the tests mute alerts: faked here
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(notify, "_said", set()),
+        mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"),
+        mock.patch("subprocess.run") as shown,
+    ):
+        notify.desktop("rolecrawl: a draft needs you", "Acme")
+    if not shown.called:
+        return "None: alerts go to `notify_url`"
+    program = Path(shown.call_args.args[0][0]).name
+    return {"notify-send": "Through `notify-send`, where it is installed", "osascript": "Through `osascript`"}[program]
 
 
 def scheduled(platform: str, systemctl: bool) -> tuple[str, Any]:
@@ -350,6 +366,7 @@ CHECKS: dict[str, Check] = {
     "tested": tested,
     "claude_code": claude_code,
     "colour": colour,
+    "desktop_alerts": desktop_alerts,
     "browser": browser,
     "pdf_text": pdf_text,
 }

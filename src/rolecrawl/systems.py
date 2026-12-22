@@ -149,4 +149,11 @@ DIFFERENCES = (
         "At a terminal",
         "At a console that takes escape codes",
     ),
+    Difference(
+        "desktop_alerts",
+        "Desktop alerts",
+        "Through `notify-send`, where it is installed",
+        "Through `osascript`",
+        "None: alerts go to `notify_url`",
+    ),
 )

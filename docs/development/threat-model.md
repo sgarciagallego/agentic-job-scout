@@ -88,6 +88,7 @@ Gaps:
 | Mitigation today | Where |
 |---|---|
 | A draft's HTML loses scripts, forms, frames, event attributes and unsafe links | `render.cleaned` |
+| A company or a title in an alert reaches a desktop notification as an argument only, never inside a script or a shell command. On macOS the AppleScript is fixed and reads the title and message from its arguments | `notify.desktop` (`APPLESCRIPT`) |
 | A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
 | The browser is started by its full path, with a list of arguments and no shell, with the same options on every system | `render.browser`, `render.to_pdf` |
 | A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |

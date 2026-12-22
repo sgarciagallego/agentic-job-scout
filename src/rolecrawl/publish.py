@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import files, names, roles
+from . import files, names, roles, settings
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import frontmatter
 from .notify import desktop
@@ -595,7 +595,10 @@ def write_run_note(
         lines += ["## Tracked roles", "", f"Checked {checked} roles not yet applied for."]
         lines += [f"- Closed: {roles.link(cfg, c)}" for c in closed] or ["All still open."]
         lines += [""]
-    lines += source_lines(stats.get("health") or {})
+    if sources := source_lines(stats.get("health") or {}):
+        lines += sources
+        if skipped := [md_text(t) for t in settings.corrections(cfg) if t.startswith("watchlist:")]:
+            lines += ["**To correct in config.toml:**", "", *[f"- {t}" for t in skipped], ""]
     if stats["dropped"]:
         lines += (
             ["## Dropped by the rules", ""]

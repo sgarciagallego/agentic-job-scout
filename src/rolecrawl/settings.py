@@ -539,6 +539,18 @@ def problems(raw: dict[str, Any]) -> list[str]:
     return out
 
 
+def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
+    """What to correct in the settings that stops nothing, as sentences. Without `quote`, for a log, no name of yours."""
+    from .common import never_read  # here: common imports this module
+
+    return [
+        f"watchlist: entry {i}{f' ({p["name"]})' if quote else ''} is skipped, as its careers_url is on a site whose "
+        "terms ban automated reading. Give the company's own careers page, or move the entry to manual_check"
+        for i, p in enumerate(c.get("watchlist") or [], 1)
+        if never_read(str(p["careers_url"]))
+    ]
+
+
 # How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.
 KIND_WORDS = {
     "permanent": re.compile(r"\bperm(?:anent)?\b"),

@@ -401,6 +401,9 @@ def _watchlist(answer: str) -> list[dict[str, str]]:
         if not url:
             ui.warn(f"Skipped {item!r}", "it needs a careers page starting with http")
             continue
+        if common.never_read(url):
+            ui.warn(f"Skipped {item!r}", "rolecrawl never reads that site: give the company's own careers page")
+            continue
         name = item.replace(url, "").strip() or urlparse(url).hostname.removeprefix("www.").split(".")[0].title()  # type: ignore[union-attr]
         out.append({"name": name, "careers_url": url})
     return out
@@ -767,8 +770,10 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         ui.say()
         write(path, raw, changes, legacy or whole)
         ui.ok(f"Updated {ui.short(path)}")
-    else:
+    elif not settings.corrections(raw):
         ui.ok("Every setting checks out")
+    for text in settings.corrections(raw):
+        ui.warn(text)
     if legacy:
         moved = LEGACY_CONFIG.with_name(f"config.json.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
         LEGACY_CONFIG.rename(moved)

@@ -93,7 +93,9 @@ class WhereYouWork(unittest.TestCase):
         from rolecrawl import init
 
         with mock.patch("builtins.print"):
-            watch = init._watchlist("Acme https://acme.com/careers, https://www.example.org/jobs, no link")
+            watch = init._watchlist(
+                "Acme https://acme.com/careers, https://www.example.org/jobs, no link, Bolt https://www.linkedin.com/company/bolt"
+            )
         self.assertEqual(
             watch,
             [
@@ -174,6 +176,17 @@ class SettingsStep(unittest.TestCase):
 
     def assert_original_kept(self) -> None:
         self.assertEqual([p.read_bytes() for p in self.root.glob("config.toml.*.bak")], [self.before])
+
+
+class EntriesToCorrect(SettingsStep):
+    """What to correct that stops nothing is named, and the file is left as it is."""
+
+    def test_a_watchlist_page_on_a_site_never_read_is_named(self) -> None:
+        page = {"name": "Edge", "careers_url": "https://www.linkedin.com/company/edge"}
+        said = " ".join(self.run_setup(files.read_toml(TEST_CONFIG) | {"watchlist": [page]}, True).split())
+        self.assertIn("entry 1 (Edge) is skipped", said)
+        self.assertNotIn("Every setting checks out", said)
+        self.assertNotIn("exit", said)
 
 
 class EntriesAgainstYourEmployment(SettingsStep):

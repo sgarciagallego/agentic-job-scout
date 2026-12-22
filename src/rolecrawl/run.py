@@ -43,6 +43,7 @@ from .common import (
     key,
     load_state,
     locked,
+    never_read,
     save_state,
     setup_logging,
     slug_ok,
@@ -189,10 +190,15 @@ def network_problem(patient: bool) -> str:
 
 
 def watchlist_boards(cfg: Config) -> list[dict[str, str]]:
-    """Boards for the companies in config "watchlist", checked every run whatever they use."""
+    """Boards for the companies in config "watchlist", checked every run whatever they use.
+
+    One on a site never read is left out: settings.corrections names it.
+    """
     out = []
     for w in cfg.get("watchlist", []):
         url = w.get("careers_url", "")
+        if never_read(url):
+            continue
         entry = direct.ats_of(url)
         # A board's slug that its ATS could never have is read as the careers page it is, never as a board.
         out.append(entry if entry and slug_ok(entry) else {"ats": "careers", "slug": url, "name": w.get("name", "")})

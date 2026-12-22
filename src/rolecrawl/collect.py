@@ -681,6 +681,9 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     Reads the page itself, then up to `max_pages` job links on the same site, since many
     careers pages only put the markup on each job's own page.
     """
+    if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
+        log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
+        raise SourceDownError(url)
     html = must(url)
     jobs = [posting_job(p, url, company) for p in job_postings(html)]
     if jobs:

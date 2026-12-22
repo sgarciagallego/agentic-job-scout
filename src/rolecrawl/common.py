@@ -103,6 +103,7 @@ def config() -> Config:
         raise SystemExit(f"No {path}: run {files.program()} init to make one")
     loaded = settings.load(files.read_toml(path), str(path))
     say_overlaps(loaded)
+    say_corrections(loaded)
     return loaded
 
 
@@ -125,6 +126,21 @@ def say_overlaps(cfg: Config) -> None:
         return
     for o in new:
         ui.warn(overlap_text(o), overlap_hint(o))
+
+
+_said_corrections: set[str] = set()
+
+
+def say_corrections(cfg: Config) -> None:
+    """Say, once in each process, what to correct in the settings that stops nothing."""
+    shown = sys.stderr.isatty()
+    for text in settings.corrections(cfg, quote=shown):
+        if text not in _said_corrections:
+            _said_corrections.add(text)
+            if shown:
+                ui.warn(text)
+            else:
+                logging.getLogger(__name__).warning("%s", text)
 
 
 def overlap_text(o: settings.Overlap) -> str:
@@ -241,7 +257,10 @@ NEVER_READ = (
 
 def never_read(url: str) -> bool:
     """Whether an address is on a site in NEVER_READ, or on one of its subdomains."""
-    host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
+    try:
+        host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
+    except ValueError:  # no address at all, such as http://[: nothing can fetch it
+        return False
     return any(host == site or host.endswith("." + site) for site in NEVER_READ)
 
 

@@ -1460,6 +1460,12 @@ class OneAdvertNeverFetched(unittest.TestCase):
                 self.assertEqual(asked, [])
                 fetch.assert_not_called()
 
+    def test_a_careers_page_on_a_never_read_site_is_never_fetched(self) -> None:
+        entry = {"ats": "careers", "slug": "https://www.glassdoor.co.uk/Jobs/acme", "name": "Acme"}
+        with mock.patch.object(collect, "get") as fetch, self.assertRaises(collect.SourceDownError):
+            collect.board(entry)
+        fetch.assert_not_called()
+
     def test_a_site_whose_name_only_ends_like_a_never_read_one_is_read(self) -> None:
         found, _, fetch = read_advert("https://notlinkedin.com/jobs/1", {}, ld_json({"title": "Frontend Engineer"}))
         fetch.assert_called_once()

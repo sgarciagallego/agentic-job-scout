@@ -168,6 +168,9 @@ CHECKS: list[tuple[str, Any, list[str]]] = [
             "watchlist: entry 3 needs a name and a careers_url starting with http",
         ],
     ),
+    ("watchlist", [{"name": "Bolt", "careers_url": "https://www.linkedin.com/company/bolt"}], []),  # a warning
+    ("watchlist", [{"name": "Acme", "careers_url": "http://["}], []),
+    ("manual_check", [{"name": "Bolt", "url": "https://www.linkedin.com/company/bolt/jobs"}], []),  # you open it
     (
         "manual_check",
         [{"name": "A", "url": "https://a"}, {"name": "B", "url": "ftp://b"}, {"name": "C", "careers_url": "https://c"}],
@@ -491,6 +494,23 @@ class Settings(unittest.TestCase):
         ):
             common.say_overlaps(cfg)
         self.assertIn('title_exclude has "contract*"', said.call_args.args[0])
+
+    def test_a_watchlist_page_on_a_site_never_read_is_named_once_and_stops_nothing(self) -> None:
+        pages = (
+            "https://acme.com/careers",
+            "https://uk.linkedin.com/company/bolt/jobs",
+            "https://notlinkedin.com/jobs",
+        )
+        cfg = CFG_RAW | {"watchlist": [{"name": f"Firm {n}", "careers_url": u} for n, u in enumerate(pages, 1)]}
+        self.assertEqual(settings.problems(cfg), [])
+        (said,) = settings.corrections(cfg)
+        self.assertIn("watchlist: entry 2 (Firm 2) is skipped", said)
+        with mock.patch.object(common, "_said_corrections", set()), self.assertLogs("rolecrawl.common") as logs:
+            common.say_corrections(cfg)
+            common.say_corrections(cfg)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("watchlist: entry 2 is skipped", logs.output[0])
+        self.assertNotIn("Firm", logs.output[0])  # a log never quotes an entry
 
     def test_only_titles_in_plain_words_are_offered_as_searches(self) -> None:
         for titles, plain in (

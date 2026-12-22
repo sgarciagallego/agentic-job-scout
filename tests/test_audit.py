@@ -1357,8 +1357,8 @@ class RatchetsAudit(unittest.TestCase):
             run_.return_value.returncode, run_.return_value.stdout = 0, "88"
             self.assertEqual(audit.tool_output(["coverage", "report"]), (0, "88"))
         env = run_.call_args.kwargs["env"]
-        self.assertNotIn("GITHUB_TOKEN", env)
-        self.assertNotIn("GH_TOKEN", env)
+        self.assertFalse("GITHUB_TOKEN" in env)  # never assertNotIn: it would print the environment
+        self.assertFalse("GH_TOKEN" in env)
 
     def test_every_limit_the_audit_reads_is_set_in_pyproject(self) -> None:
         limits = tomllib.loads((files.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]

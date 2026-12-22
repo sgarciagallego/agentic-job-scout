@@ -604,7 +604,8 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
 
     # The pipeline's environment without any credential of the machine running the tests. What a test asserts on
     # is built from it, so a failure can never print a real key.
-    BASE: ClassVar[dict[str, str]] = {k: v for k, v in llm.ENV.items() if k not in files.ENV_NAMES}
+    # A gateway of the machine's is left out too, so whether Claude Code would get it plays no part.
+    BASE: ClassVar[dict[str, str]] = {k: v for k, v in llm.ENV.items() if k not in (*files.ENV_NAMES, *llm.GATEWAY)}
     LOADED: ClassVar[dict[str, str]] = {
         "ANTHROPIC_API_KEY": FAKE_KEY,
         "ANTHROPIC_AUTH_TOKEN": FAKE_BEARER,
@@ -630,10 +631,13 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
                 self.assert_no_api_credential(env)
                 self.assertEqual(env.get("CLAUDE_CODE_OAUTH_TOKEN"), FAKE_SIGN_IN)  # the server's sign-in
 
-    def test_only_the_api_credentials_are_left_out_and_every_other_variable_is_unchanged(self) -> None:
-        without = llm.claude_env(self.BASE | self.LOADED)
+    def test_only_the_api_credentials_and_their_gateway_are_left_out_and_every_other_variable_is_unchanged(
+        self,
+    ) -> None:
+        gateway = {"ANTHROPIC_BASE_URL": "https://gateway.example.test", "ANTHROPIC_CUSTOM_HEADERS": "X-Team: fake"}
+        without = llm.claude_env(self.BASE | self.LOADED | gateway)
         expected = llm.claude_env(self.BASE | {"CLAUDE_CODE_OAUTH_TOKEN": FAKE_SIGN_IN})
-        self.assertTrue(without == expected, "a variable other than the API credentials changed")
+        self.assertTrue(without == expected, "a variable other than the API credentials and their gateway changed")
         self.assertTrue(list(without) == list(expected), "the variables changed order")
 
     def test_a_key_exported_in_your_shell_with_no_key_file_never_reaches_claude_code(self) -> None:
@@ -763,6 +767,24 @@ class KeyLeftUnused(unittest.TestCase):
             said = self.signed_out("api")
         self.assertNotIn(llm.KEY_UNUSED, said)
         self.assertNotIn(FAKE_KEY, said)
+
+    def test_signed_out_on_the_api_names_both_credentials_it_takes(self) -> None:
+        said = self.signed_out("api")
+        self.assertIn("set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN where rolecrawl runs", said)
+
+    def test_the_api_client_with_neither_credential_set_names_both(self) -> None:
+        from types import SimpleNamespace
+
+        llm.client.cache_clear()
+        self.addCleanup(llm.client.cache_clear)
+        with (
+            mock.patch.dict(sys.modules, {"anthropic": SimpleNamespace(Anthropic=lambda **_: None)}),
+            self.assertRaises(llm.ClaudeError) as stop,
+        ):
+            llm.client()
+        self.assertEqual(
+            str(stop.exception), 'claude_backend is "api" but neither ANTHROPIC_API_KEY nor ANTHROPIC_AUTH_TOKEN is set'
+        )
 
     def test_the_line_says_how_to_use_the_key(self) -> None:
         self.assertEqual(

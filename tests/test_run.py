@@ -486,7 +486,7 @@ class PipelineSteps(unittest.TestCase):
         # Its log lines and anything it says are on stderr (decision 0003): the log keeps both.
         self.assertEqual(started.call_args.kwargs["stderr"], subprocess.STDOUT)
         self.assertEqual(Path(started.call_args.kwargs["stdout"].name), Path(logs) / "discover.log")
-        self.assertNotIn("ROLECRAWL_QUIET", started.call_args.kwargs["env"])  # -q never thins discover.log
+        self.assertFalse("ROLECRAWL_QUIET" in started.call_args.kwargs["env"])  # -q never thins discover.log
 
     def test_a_run_with_no_claude_credit_stops_before_adding_any_role(self) -> None:
         def setup(p: Pipeline) -> None:

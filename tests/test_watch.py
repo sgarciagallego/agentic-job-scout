@@ -262,7 +262,7 @@ class MovedCards(RoleBoard):
         # Messages are on stderr and a result on stdout (decision 0003): the log keeps both, in order.
         self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
         self.assertEqual(Path(popen.call_args.kwargs["stdout"].name), Path(logs) / "pipeline.log")
-        self.assertNotIn("ROLECRAWL_QUIET", popen.call_args.kwargs["env"])  # -q never thins pipeline.log
+        self.assertFalse("ROLECRAWL_QUIET" in popen.call_args.kwargs["env"])  # -q never thins pipeline.log
 
 
 class EditedDrafts(MovedCards):

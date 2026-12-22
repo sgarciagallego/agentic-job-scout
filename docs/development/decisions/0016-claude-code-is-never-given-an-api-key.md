@@ -45,6 +45,7 @@ When either credential is set on `claude-code`, `./rolecrawl init` says so in on
 ### What this does not cover
 
 - **A cloud provider in your environment.** `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`, with their credentials, are passed on. Claude Code ranks them first. Withholding them was outside what the owner decided, and is put to them separately.
+- **A cloud provider that authenticates through `ANTHROPIC_AUTH_TOKEN`.** If such a setup exists, the token is withheld while the provider settings pass, so it would stop working. Nobody has confirmed that Claude Code uses the token that way, and it is untested.
 - **Managed settings.** They apply whatever rolecrawl passes, an `apiKeyHelper` there included.
 - **User settings** are already excluded. `--setting-sources project`, with an empty working folder, keeps out any `apiKeyHelper` or `env` block in `~/.claude/settings.json` ([decision 0011](0011-claude-code-carries-only-what-rolecrawl-sends.md)).
 

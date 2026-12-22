@@ -113,7 +113,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `strengths` | required | Your proven strengths. High fit means the core of the job is these. |
 | `adjacent_stack` | none | Tools close to your stack. Requiring one is a soft gap (Medium), not a hard one. |
 | `mission_rule` | mission only breaks ties | How much the company's mission and values count. |
-| `claude_backend` | `claude-code` | `claude-code` runs `claude -p` on your Claude plan, with no key. `api` uses the Anthropic API with `ANTHROPIC_API_KEY`, billed per token (see the README). |
+| `claude_backend` | `claude-code` | `claude-code` runs `claude -p` on your Claude plan, with no key. [The key file](reference.md#the-key-file) says when another account can still be billed. `api` uses the Anthropic API with `ANTHROPIC_API_KEY`, billed per token (see the README). |
 | `review_model` | `sonnet` | `sonnet`, `opus`, `haiku` or a full model ID. |
 | `review_effort` | model default | API only: `low`, `medium`, `high`, `xhigh` or `max`. |
 | `max_reviews_per_run` | `100` | Reviews in one run, about 5 minutes. Adverts over the cap are reviewed first next time. |

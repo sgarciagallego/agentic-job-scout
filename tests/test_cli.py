@@ -22,9 +22,14 @@ FAKE_SIGN_IN = "fake-oauth-0000-never-shown"
 SRC = Path(__file__).resolve().parent.parent / "src"
 
 
+# Where a gateway the machine's environment names would send Claude Code: llm.GATEWAY, written out so this
+# module never imports llm, whose import the tests here time.
+GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS")
+
+
 def without_keys() -> dict[str, str]:
-    """This environment without the three names the key file sets, so a key you exported plays no part."""
-    return {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
+    """This environment without the key file's three names or a gateway, so nothing you exported plays a part."""
+    return {k: v for k, v in os.environ.items() if k not in (*files.ENV_NAMES, *GATEWAY)}
 
 
 class KeyFileBeforeAnyCommand(unittest.TestCase):
@@ -92,12 +97,13 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
         "cli.load_env()\n"
         "from rolecrawl import llm\n"
         "names = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN')\n"
-        "rest = llm.claude_env({k: v for k, v in llm.ENV.items() if k not in names})\n"
+        "gone = names + (llm.GATEWAY if any(llm.ENV.get(n) for n in names[:2]) else ())\n"
+        "rest = llm.claude_env({k: v for k, v in llm.ENV.items() if k not in gone})\n"
         "print(json.dumps({\n"
         "    'pipeline': [n for n in names if n in llm.ENV],\n"
         "    'claude_code': [n for n in names if n in llm.CC_ENV],\n"
         "    'oauth_intact': llm.CC_ENV.get('CLAUDE_CODE_OAUTH_TOKEN') == llm.ENV.get('CLAUDE_CODE_OAUTH_TOKEN'),\n"
-        "    'rest_unchanged': {k: v for k, v in llm.CC_ENV.items() if k not in names} == rest,\n"
+        "    'rest_unchanged': {k: v for k, v in llm.CC_ENV.items() if k not in gone} == rest,\n"
         "}))\n"
     )
 

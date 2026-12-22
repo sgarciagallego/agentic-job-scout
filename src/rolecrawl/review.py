@@ -13,6 +13,7 @@ from typing import Any
 
 from . import files, llm, places
 from .common import Config, Job
+from .settings import OLD_EMPLOYMENT
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -87,11 +88,9 @@ def employment_terms(cfg: Config) -> str:
     kinds = [k for k in cfg["employment_types"] if k != "part-time"]
     part_time = "part-time" in cfg["employment_types"]
     own: str = cfg["employment"].strip()
-    if own and kinds == ["permanent"] and not part_time:
-        return own  # your words say it all, as they did before employment_types
+    if own in OLD_EMPLOYMENT and cfg["employment_types"] == ["permanent"]:
+        return own  # what rolecrawl shipped before employment_types: it says the same
     terms = f"{' or '.join(kinds)}, full-time {'or part-time' if part_time else 'only'}"
-    if kinds == ["permanent"] and not part_time:
-        terms = "permanent full-time only"
     return f"{terms}; {own}" if own else terms
 
 
@@ -143,7 +142,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         region_terms=" or ".join(places.region_terms(home)),
         name=cfg["first_name"],
         candidate=cfg["candidate"],
-        never="; ".join(cfg["never"]),
+        never="; ".join(cfg["never"]) or "nothing listed",
         off=", ".join(cfg["off_stack_must_haves"]) or "a skill their evidence lists as a gap",
         strengths="; ".join(cfg["strengths"]),
         adjacent=", ".join(cfg["adjacent_stack"]) or "none listed",

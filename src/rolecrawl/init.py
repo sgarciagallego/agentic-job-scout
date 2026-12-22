@@ -363,7 +363,7 @@ def offer_overlaps(raw: dict[str, Any], d: bool) -> dict[str, Any]:
     for o in found:
         ui.warn(common.overlap_text(o))
         if not o.removable:
-            ui.hint(f"It says more than that, so change it in config.toml yourself: it is in {o.setting}.")
+            ui.hint(f"It may say more than that, so change it in config.toml yourself: it is in {o.setting}.")
         elif d:
             ui.hint(f"It stays. Run {files.program()} init without --defaults to be asked about it.")
         elif yes(f"Take it out of {o.setting}?", d, default=True):

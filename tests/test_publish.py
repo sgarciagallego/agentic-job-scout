@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import itertools
 import tempfile
 import unittest
@@ -9,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, common, draft, gate, liveness, llm, names, publish, review, roles, run
+from rolecrawl import changes, common, draft, export, gate, liveness, llm, names, publish, review, roles, run, tracker
 from rolecrawl.pay import pay
 from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
 
@@ -71,15 +73,30 @@ class NoteWithResearch(unittest.TestCase):
 
 
 class NoteProperties(unittest.TestCase):
-    def test_each_kind_of_employment_reaches_the_note_as_the_verdict_gives_it(self) -> None:
-        for kind in review.SCHEMA["properties"]["employment"]["enum"]:
-            with self.subTest(kind), tempfile.TemporaryDirectory() as tmp:
-                cfg = fixture_vault(Path(tmp))
+    def test_each_kind_of_employment_reaches_the_note_and_the_csv_and_no_older_note_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = fixture_vault(Path(tmp))
+            before = vault_hashes(Path(tmp))
+            kinds = review.SCHEMA["properties"]["employment"]["enum"]
+            for n, kind in enumerate(kinds):
                 verdict = {"skills_fit": "High", "employment": kind, "what_they_do": "", "reason": "", "gaps": ""}
-                job = listing(co="Newco", verdict=verdict, pay_info=pay(listing(), [], None))
+                job = listing(co=f"Newco {n}", verdict=verdict, pay_info=pay(listing(), [], None))
                 note = write_note(job, cfg)
                 assert note is not None
                 self.assertEqual(Role(note, False, note.read_text(encoding="utf-8")).value("employment"), kind)
+                self.assertIsNone(write_note(job | {"verdict": verdict | {"employment": "Not stated"}}, cfg))
+            after = vault_hashes(Path(tmp))
+            self.assertEqual({k: after[k] for k in before}, before)
+            with tempfile.TemporaryDirectory() as elsewhere:
+                saved = Path(elsewhere) / "tracker.csv"
+                export.export(cfg, saved)
+                header, *rows = csv.reader(io.StringIO(saved.read_text(encoding="utf-8").lstrip("\ufeff")))
+            held = {r[header.index("company")]: r[header.index("employment")] for r in rows}
+            self.assertEqual([held[f"Newco {n}"] for n in range(len(kinds))], kinds)
+
+    def test_the_board_shows_employment_as_text_and_filters_on_nothing_in_it(self) -> None:
+        lines = [line.strip() for line in tracker.base_yaml("Jobs/Roles").splitlines() if "employment" in line]
+        self.assertEqual(lines, ["note.employment:", "- note.employment", "- note.employment"])
 
     def test_written_note_is_in_standard_form(self) -> None:
         verdict = {

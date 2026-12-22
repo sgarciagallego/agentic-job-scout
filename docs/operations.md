@@ -476,7 +476,7 @@ rolecrawl looks for permanent work until you say otherwise.
    employment_types = ["permanent", "contract"]
    ```
 
-2. Run `./rolecrawl init`. It names each entry that still leaves out a kind you accept, such as `contract*` in `title_exclude`. It offers to take the entry out. Without a yes, the entry stays and still drops adverts.
+2. Run `./rolecrawl init`. It names each entry that still leaves out a kind you accept, such as `contract*` in `title_exclude`. It offers to take the entry out when it says nothing else. Without a yes, the entry stays and still drops adverts.
 3. Run `./rolecrawl run`. Adverts a rule dropped before are read again if they are still open. One that Claude has already left out is reviewed again only if its text changes.
 
 A day rate is shown as advertised. The market estimate beside it is for permanent pay.

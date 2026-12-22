@@ -63,10 +63,12 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 3. **Location:** it must name an acceptable place, and more than a blocked one alone.
 4. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it fails for the UK.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
-6. **Employment type:** the advert names a kind of employment, and none of your `employment_types`.
-   - The job board's own field and the title are read first. "Contract or permanent" passes if you accept either.
-   - The text is read only when they name no kind of contract. It counts wording such as "contract role", "fixed-term", "day rate" and "part-time". If you accept permanent work, a text that says "permanent" passes.
-   - Pay by the hour counts as contract or part-time work.
+6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
+   - The job board's own field is read first. "Contract or permanent" passes if you accept either.
+   - The text is read only when the field names no kind of contract. It counts wording such as "contract role", "fixed-term contract", "day rate" and "part-time role". If you accept permanent work, a text that says "permanent" passes.
+   - An advert that says "full-time" too is never dropped for "part-time" in its text.
+   - Pay by the hour, such as "£60 per hour" or "hourly rate", counts as contract or part-time work.
+   - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship, a "Remote (US)" label or US working hours.
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.

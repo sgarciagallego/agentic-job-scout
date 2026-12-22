@@ -386,30 +386,56 @@ class Settings(unittest.TestCase):
                 self.assertIn(said, "".join(settings.problems(CFG_RAW | {"employment_types": value})))
         self.assertEqual(settings.problems(CFG_RAW | {"employment_types": ["contract", "part-time"]}), [])
 
-    def test_an_entry_against_employment_you_accept_is_found_and_no_other(self) -> None:
-        def found(accepted: list[str], **mine: Any) -> list[tuple[str, str, bool]]:
-            return [(o.entry, o.kind, o.removable) for o in settings.overlaps({"employment_types": accepted} | mine)]
+    @staticmethod
+    def against(accepted: list[str], **mine: Any) -> list[tuple[str, str, bool]]:
+        return [(o.entry, o.kind, o.removable) for o in settings.overlaps({"employment_types": accepted} | mine)]
 
-        words = ["contract*", "Freelance", "part time", "intern", "contract manager", "lead", "re:contract|lead"]
-        self.assertEqual(found(["permanent"], title_exclude=words), [])
-        self.assertEqual(
-            found(["contract"], title_exclude=words),
-            [("contract*", "contract", True), ("Freelance", "contract", True), ("re:contract|lead", "contract", False)],
-        )
-        self.assertEqual(found(["internship"], core_title_exclude=words), [("intern", "internship", True)])
-        self.assertEqual(
-            found(
-                ["contract"], never=["contract, freelance or part-time work", "gambling or contract roles", "defence"]
-            ),
-            [
-                ("contract, freelance or part-time work", "contract", True),
-                ("gambling or contract roles", "contract", False),
-            ],
-        )
-        old = settings.OLD_EMPLOYMENT[1]
-        self.assertEqual(found(["permanent"], employment=old), [])
-        self.assertEqual(found(["contract"], employment=old), [(old, "contract", True)])
-        self.assertEqual(found(["contract"], employment="at least 6 months"), [])
+    def test_an_entry_against_employment_you_accept_is_found_and_no_other(self) -> None:
+        words = ["contract*", "Contractors", "part time", "interns", "temp", "fixed-term contract", "contract manager",
+                 "smart contract", "internal", "lead", "re:\\bcontract|lead", "re:\\bintern\\b"]  # fmt: skip
+        self.assertEqual(self.against([], title_exclude=words), [])
+        for kind, found in (
+            ("contract", [("contract*", True), ("Contractors", True), ("re:\\bcontract|lead", False)]),
+            ("internship", [("interns", True), ("re:\\bintern\\b", False)]),
+            ("fixed-term", [("temp", True), ("fixed-term contract", True)]),
+            ("part-time", [("part time", True)]),
+            ("permanent", []),
+        ):
+            with self.subTest(kind):
+                got = self.against([kind], title_exclude=words, core_title_exclude=["lead"])
+                self.assertEqual(got, [(entry, kind, removable) for entry, removable in found])
+
+    def test_an_entry_in_never_goes_only_when_nothing_else_is_left_of_it(self) -> None:
+        for entry, removable in (
+            ("contract or freelance work", True),
+            ("contract, freelance or part-time roles", True),
+            ("contract work of any kind", True),
+            ("no contract work", True),
+            ("contractors and freelancers", True),
+            ("gambling or contract roles", False),
+            ("contract work in defence", False),
+        ):
+            with self.subTest(entry):
+                self.assertEqual(self.against(["contract"], never=[entry, "defence"]), [(entry, "contract", removable)])
+
+    def test_words_in_employment_that_rule_out_a_kind_you_accept_are_named(self) -> None:
+        old, example = settings.OLD_EMPLOYMENT
+        for accepted, words, found in (
+            (["permanent"], old, []),
+            (["permanent"], example, []),
+            (["permanent", "contract"], old, [(old, "contract", True)]),
+            (["permanent", "contract"], example, [(example, "contract", True)]),
+            (["permanent", "contract"], "permanent only", [("permanent only", "contract", False)]),
+            (["permanent"], "contract only", [("contract only", "permanent", False)]),
+            (["contract"], "no freelance", [("no freelance", "contract", False)]),
+            (["permanent", "part-time"], "full-time only", [("full-time only", "part-time", False)]),
+            (["permanent", "contract"], "full-time only", []),
+            (["contract"], "at least 6 months", []),
+            (["permanent", "contract"], "permanent or contract only", []),
+            (["permanent", "contract"], "no part-time; permanent or contract", []),
+        ):
+            with self.subTest(words, accepted=accepted):
+                self.assertEqual(self.against(accepted, employment=words), found)
 
     def test_a_command_says_it_once_and_a_log_never_quotes_the_entry(self) -> None:
         cfg = CFG | {"employment_types": ["contract"], "title_exclude": ["contract*"], "employment": ""}

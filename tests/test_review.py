@@ -223,6 +223,17 @@ class EmploymentInTheVerdict(unittest.TestCase):
             review.review_one(listing(), cfg, "evidence")
         self.assertIn("fit what they accept (contract, full-time only)", asked.call_args.args[0])
 
+    def test_an_empty_never_list_says_that_nothing_is_listed(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import review
+
+        from .support import listing
+
+        with mock.patch("rolecrawl.llm.verdict", return_value={"decision": "exclude"}) as asked:
+            review.review_one(listing(), CFG | {"never": []}, "evidence")
+        self.assertIn("It is not one of these: nothing listed.", asked.call_args.args[0])
+
 
 class RemoteNotStatedRule(unittest.TestCase):
     """A role whose advert never says where it hires stays eligible, kept and marked to check (decision 0013)."""
@@ -303,13 +314,21 @@ class EmploymentTerms(unittest.TestCase):
 
     def test_claude_is_told_the_kinds_then_your_own_words(self) -> None:
         from rolecrawl.review import employment_terms
+        from rolecrawl.settings import OLD_EMPLOYMENT
 
         for kinds, own, sent in (
-            (["permanent"], "", "permanent full-time only"),
-            (["permanent"], "permanent, 30 hours or more", "permanent, 30 hours or more"),
+            (["permanent"], "", "permanent, full-time only"),
+            (["permanent"], "at least 30 hours a week", "permanent, full-time only; at least 30 hours a week"),
+            (["permanent"], "permanent, full-time only", "permanent, full-time only; permanent, full-time only"),
+            (["permanent"], "permanent full-time only", "permanent full-time only"),
+            (["permanent"], OLD_EMPLOYMENT[1], OLD_EMPLOYMENT[1]),
             (["permanent", "contract"], "", "permanent or contract, full-time only"),
+            (
+                ["permanent", "contract"],
+                OLD_EMPLOYMENT[0],
+                f"permanent or contract, full-time only; {OLD_EMPLOYMENT[0]}",
+            ),
             (["contract", "part-time"], "", "contract, full-time or part-time"),
-            (["permanent", "part-time"], "", "permanent, full-time or part-time"),
             (["contract"], "at least 6 months", "contract, full-time only; at least 6 months"),
         ):
             with self.subTest(kinds, own=own):

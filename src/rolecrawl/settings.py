@@ -539,14 +539,21 @@ def problems(raw: dict[str, Any]) -> list[str]:
     return out
 
 
-# The words an entry in title_exclude, core_title_exclude or never uses for each kind in employment_types.
+# How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.
 KIND_WORDS = {
-    "permanent": ("permanent",),
-    "fixed-term": ("fixed term", "temporary"),
-    "contract": ("contract", "contractor", "freelance", "freelancer"),
-    "part-time": ("part time",),
-    "internship": ("intern", "internship"),
+    "permanent": re.compile(r"\bpermanent\b"),
+    "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temps?)\b"),
+    # Not a smart contract, a "permanent contract", or work on contracts themselves.
+    "contract": re.compile(
+        r"(?<!smart )(?<!permanent )(?<!fixed term )\b(?:(?:sub)?contract\w*|freelanc\w*)\b(?! (?:lifecycle|manage))"
+    ),
+    "part-time": re.compile(r"\bpart ?time\b"),
+    "internship": re.compile(r"\bintern(?:s|ships?)?\b"),
 }
+# What an entry can say beside a kind of employment and still be about nothing else: "no contract work of any kind".
+FILLER = re.compile(
+    r"\b(?:no|not|or|and|of|any|all|kinds?|types?|contracts?|work|roles?|jobs?|positions?|basis)\b|[\s|]+"
+)
 # What `employment` said before employment_types: the old default, and the old example's text.
 OLD_EMPLOYMENT = (
     "permanent full-time only",
@@ -564,6 +571,19 @@ class Overlap:
     removable: bool  # it says nothing else, so init can offer to take it out
 
 
+def plain(field: str) -> str:
+    """Words without their marks: "fulltime_permanent" and "['Part-Time']" lose them, and a choice is split by " | "."""
+    parts = re.split(
+        r"[,;/|&+]|\s[-\u2013\u2014]\s", field.lower()
+    )  # kept apart: "Permanent, Contract" is two kinds, not one
+    return " | ".join(" ".join(re.sub(r"[\W_]", " ", part).split()) for part in parts)
+
+
+def kinds_named(words: str) -> set[str]:
+    """The kinds in employment_types that plain() words name."""
+    return {kind for kind, pattern in KIND_WORDS.items() if pattern.search(words)}
+
+
 def overlaps(c: dict[str, Any]) -> list[Overlap]:
     """The entries of a checked config that go against its employment_types, for a person to settle."""
     accepted = c.get("employment_types", SETTINGS["employment_types"].default)
@@ -571,25 +591,33 @@ def overlaps(c: dict[str, Any]) -> list[Overlap]:
     for setting in ("title_exclude", "core_title_exclude", "never"):
         entries = c.get(setting) or []
         for entry in [entries] if isinstance(entries, str) else entries:
-            parts = _kinds_in_entry(entry)
-            if kind := next((k for k in accepted if any(k in kinds for kinds in parts)), None):
-                removable = all(parts) and not entry.strip().lower().startswith("re:")
-                found.append(Overlap(setting, entry, kind, removable))
-    if c.get("employment") in OLD_EMPLOYMENT and (kind := next((k for k in accepted if k != "permanent"), None)):
-        found.append(Overlap("employment", c["employment"], kind, True))
+            regex = entry.strip().lower().startswith("re:")
+            words = plain(re.sub(r"\\[a-zA-Z]", " ", entry) if regex else entry)
+            named = kinds_named(words)
+            if kind := next((k for k in accepted if k in named), None):
+                for pattern in (*KIND_WORDS.values(), FILLER):
+                    words = pattern.sub("", words)
+                found.append(Overlap(setting, entry, kind, not regex and not words))
+    own = c.get("employment") or ""
+    if kind := _ruled_out(own, accepted):
+        found.append(Overlap("employment", own, kind, own in OLD_EMPLOYMENT))
     return found
 
 
-def _kinds_in_entry(entry: str) -> list[set[str]]:
-    """The kinds of employment each part of an entry names: [{"contract"}, {"contract"}] for "contract or freelance work"."""
-    if entry.strip().lower().startswith("re:"):
-        parts = [entry]
-    else:
-        bare = re.sub(r"\b(?:work|roles?|jobs?|positions?)\b", " ", entry, flags=re.I)
-        parts = [p for p in re.split(r",|/|\bor\b|\band\b", bare, flags=re.I) if p.strip()]
-    return [
-        {kind for kind, words in KIND_WORDS.items() if any(re.search(phrase(p), w, re.I) for w in words)} for p in parts
-    ]
+def _ruled_out(own: str, accepted: list[str]) -> str | None:
+    """The first kind you accept that your words in `employment` leave out: contract, for "permanent only"."""
+    words = plain(own)
+    named = kinds_named(words)
+    if re.search(r"\bonly\b", words):
+        if named and (others := [k for k in accepted if k not in named and k != "part-time"]):
+            return others[0]
+        if "part-time" in accepted and "part-time" not in named and re.search(r"\bfull ?time\b", words):
+            return "part-time"
+    refusals = re.findall(
+        r"\b(?:no|not|never|without)\b[^.;]*", own, re.I
+    )  # to the end of the clause: "no contract, freelance"
+    refused = {kind for clause in refusals for kind in kinds_named(plain(clause))}
+    return next((k for k in accepted if k in refused), None)
 
 
 def csv_file_problems(value: Any) -> list[str]:

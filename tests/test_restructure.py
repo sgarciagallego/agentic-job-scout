@@ -224,6 +224,18 @@ class OlderRoleFolders(unittest.TestCase):
         )
         self.assertEqual(self.relinked, 1)
 
+    def test_a_note_whose_links_change_keeps_its_own_line_endings(self) -> None:
+        from rolecrawl import migrate, restructure
+
+        note = self.vault / "Daily.md"
+        note.write_bytes(b"Mine\r\n[[J/Roles/Acme, Frontend Engineer/Research]] [[Old]]\r\n")
+        restructure.relink(self.cfg)
+        migrate.relink(self.vault, self.cfg, {"Old": "New"}, apply=True)
+        self.assertEqual(
+            note.read_bytes(),
+            b"Mine\r\n[[J/Roles/Acme, Frontend Engineer/Company]] [[J/Roles/New/Index|Old]]\r\n",
+        )
+
     def test_a_folder_already_converted_is_left_alone(self) -> None:
         first = self.convert()
         self.assertEqual(self.convert(), first)

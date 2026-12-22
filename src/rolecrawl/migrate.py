@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from . import changes, files, restructure, roles, ui
-from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state
+from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, note_lock, write_note
 from .liveness import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
@@ -134,18 +134,19 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
     for note in vault.rglob("*.md"):
         if ".obsidian" in note.parts or ".trash" in note.parts:
             continue
-        t = note.read_text(encoding="utf-8")
-        new = pattern.sub(
-            lambda m: (
-                f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
-                f"{m.group(2) or ''}{m.group(3) or '|' + m.group(1)}]]"
-            ),
-            t,
-        )
-        if new != t:
-            changed += 1
-            if apply:
-                files.write_text(note, new)
+        with note_lock():
+            t = note.read_bytes().decode("utf-8")  # with its own line endings: it can be any note of yours
+            new = pattern.sub(
+                lambda m: (
+                    f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
+                    f"{m.group(2) or ''}{m.group(3) or '|' + m.group(1)}]]"
+                ),
+                t,
+            )
+            if new != t:
+                changed += 1
+                if apply:
+                    write_note(note, new)
     return changed
 
 
@@ -217,12 +218,12 @@ def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done
     docs = m["docs_old"]
     ad_file = docs / "Job advert.md" if docs else None
     deep_file = docs / "Company research.md" if docs else None
-    files.write_text(folder / f"{roles.AD}.md", advert(ad_file, url))
+    write_note(folder / f"{roles.AD}.md", advert(ad_file, url))
     light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
-    files.write_text(folder / f"{RESEARCH}.md", research_note(light, deep_research(deep_file)))
+    write_note(folder / f"{RESEARCH}.md", research_note(light, deep_research(deep_file)))
     # A note with no body keeps one blank line after its properties, not two.
     kept = keep.rstrip() + "\n\n" if keep.strip() else "\n"
-    files.write_text(folder / f"{roles.INDEX}.md", head + sep + kept + "\n".join(footer(cfg, m["name"])))
+    write_note(folder / f"{roles.INDEX}.md", head + sep + kept + "\n".join(footer(cfg, m["name"])))
 
     if docs:
         moved = backup / "Documents" / docs.name

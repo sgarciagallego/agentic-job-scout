@@ -186,17 +186,17 @@ class WhileOthersWrite(OldNotes):
 
     def at_the_last_moment(self, path: Path, write: Callable[[], object]) -> None:
         """Clean `path` while another thread starts `write` just before the clean-up's own write."""
-        real, started = Path.write_bytes, []
+        real, started = files.write_text, []
 
-        def late(target: Path, data: bytes) -> int:
+        def late(target: Path, text: str, **how: bool) -> None:
             if target == path:
                 other = threading.Thread(target=write)
                 other.start()
                 other.join(0.3)  # time to write, if nothing holds it back
                 started.append(other)
-            return real(target, data)
+            real(target, text, **how)
 
-        with mock.patch.object(Path, "write_bytes", late):
+        with mock.patch.object(files, "write_text", late):
             done = headings.apply(self.cfg, [path])
         started[0].join()
         self.assertEqual(done.changed, [path])
@@ -322,7 +322,11 @@ class AFailingDisk(OldNotes):
             return real(target, data)
 
         before = self.hashes()
-        with mock.patch.object(Path, "write_bytes", write), self.assertRaises(SystemExit) as stop:
+        with (
+            mock.patch.object(Path, "write_bytes", write),  # the copies, and a text put back
+            mock.patch.object(files, "write_text", lambda p, text, **_: write(p, text.encode())),  # the notes
+            self.assertRaises(SystemExit) as stop,
+        ):
             self.offer()
         return str(stop.exception.code), before, self.hashes()
 
@@ -351,16 +355,16 @@ class AFailingDisk(OldNotes):
         self.assertEqual((self.changed(before, after), note.read_bytes()), (1, text))
 
     def test_a_disk_that_goes_away_during_the_write_is_never_called_a_moved_note(self) -> None:
-        note, real = self.second(), Path.write_bytes
+        note, real = self.second(), files.write_text
         text, folder, away = note.read_bytes(), note.parent, self.root / "away"
 
-        def write(target: Path, data: bytes) -> int:
+        def write(target: Path, data: str, **how: bool) -> None:
             if target == note:
                 folder.rename(away)  # as when the vault's disk is unplugged: nothing is there any more
                 raise OSError(errno.EIO, "Input/output error")
-            return real(target, data)
+            real(target, data, **how)
 
-        with mock.patch.object(Path, "write_bytes", write), self.assertRaises(SystemExit) as stop:
+        with mock.patch.object(files, "write_text", write), self.assertRaises(SystemExit) as stop:
             self.offer()
         said = str(stop.exception.code)
         self.assertIn("could not be written (Input/output error), and its text could not be put back", said)

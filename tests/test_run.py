@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, direct, export, files, llm, notify, publish, research, roles, run, ui
+from rolecrawl import changes, common, direct, export, files, llm, notify, publish, research, roles, run, ui
 
 from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
 
@@ -153,6 +153,8 @@ class Pipeline:
             return {"seen.json": ["https://example.com/old"], "board_only.json": {"Acme": 1}}[name]
 
         fakes = {
+            "start_work": mock.Mock(return_value=7),
+            "end_work": mock.Mock(),
             "setup_logging": t.fake("setup_logging"),
             "config": t.fake("config", self.cfg),
             "unfilled_evidence": t.fake("unfilled_evidence", self.placeholders),
@@ -546,6 +548,26 @@ class PipelineSteps(unittest.TestCase):
         p, why = self.stopped("--no-discover", setup=setup)
         self.assertEqual(why, "No network: try again.")
         self.assertEqual(p.trace.events[-1], "call network_problem")
+
+
+class OneRunAtATime(unittest.TestCase):
+    def test_a_second_run_stops_with_a_message_and_no_alert(self) -> None:
+        own_state_folder(self)
+        work = common.start_work("run")
+        assert work is not None
+        with (
+            mock.patch("sys.argv", ["run"]),
+            mock.patch.object(run, "whole_run") as whole,
+            mock.patch.object(run, "report_stop") as report,
+        ):
+            with self.assertRaisesRegex(SystemExit, "A run is already going"):
+                run.main()
+            whole.assert_not_called()
+            report.assert_not_called()
+            common.end_work(work)
+            run.main()
+            run.main()  # a run that ended leaves nothing in the way
+        self.assertEqual(whole.call_count, 2)
 
 
 class SharedFilesInARun(unittest.TestCase):

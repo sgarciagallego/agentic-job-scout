@@ -17,7 +17,7 @@ A temporary file and a rename is the usual answer. What a rename does to a note 
 
 ## 🎯 Decision
 
-We will keep writing in place, and save the text in the state folder first. Every write in the vault goes through `common.write_note`. The steps of `init` are the exception, because they copy each note to the backups folder before they change it.
+We will keep writing in place, and save the text in the state folder first. Every write of a note goes through `common.write_note`, the steps of `init` included. Some of those change notes anywhere in the vault, to correct their links.
 
 1. The note's new text, and the text it replaces, are saved in a file that only the user can read.
 2. The note is written.
@@ -26,13 +26,17 @@ We will keep writing in place, and save the text in the state folder first. Ever
 
 A program stopped between these steps leaves the saved file. `common.finish_writes` deals with it when the next command starts, or at the watcher's next look. It writes only where all three of these are true:
 
-- the note is empty, or holds only the start of either text
-- nobody has changed it since
+- the note is there
+- it is empty, or holds only the start of either text
 - it is in the vault that the settings name now, with no link leading out
 
-In every other case the note stays as it is. If it is not whole, the saved text moves to the backups folder, and a warning and an alert name both files.
+In every other case nothing is written. If the note is not whole, the saved text moves to the backups folder, and a warning and an alert name both files.
 
 The new text is what finishes a note, because each caller builds it from the note as it is. So it holds everything the user typed. It also finishes a new note, which has no old text.
+
+How long ago the stop was does not count. A repair can be cut off too, and it gives the note a new time. What is left of a cut note stands in the saved text word for word, so finishing it loses nothing.
+
+A note that is not there is never made. It may have been deleted since, and nothing tells that from a stop just before it was made.
 
 We rejected:
 
@@ -44,8 +48,8 @@ We rejected:
 
 - A full disk or a stopped program costs no text, and the user does nothing to get it back.
 - Each note is written twice and flushed to the disk, which takes some milliseconds more.
+- Lines that somebody deleted from the end of a note after the stop, and before the repair, come back once. The message says so.
 - For that moment, the state folder holds a role's private text.
 - A full state folder stops the writing of notes, even when the vault has room.
 - Another program can still read half a note, and a sync tool can send it. It sends the whole note after the repair.
 - A line typed between the last read and the write can still be lost.
-- `init` can stop between emptying a note and filling it. That note is in the backups folder.

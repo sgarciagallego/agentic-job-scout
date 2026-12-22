@@ -1170,7 +1170,7 @@ def offer_labels(base: Path, d: bool) -> None:
     kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
     files.make_dir(kept)
     files.write_text(kept / base.name, text)
-    files.write_text(base, tracker.relabelled(text))
+    common.write_note(base, tracker.relabelled(text))
     ui.ok(f"{base.name} has the new labels", f"a copy of it as it was is in {ui.short(kept)}")
 
 
@@ -1187,7 +1187,7 @@ def offer_board_folder(cfg: dict[str, Any], base: Path, shown: str, d: bool) -> 
     kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
     files.make_dir(kept)
     shutil.copy2(base, kept / base.name)
-    files.write_text(base, tracker.showing(base.read_text(encoding="utf-8"), cfg))
+    common.write_note(base, tracker.showing(base.read_text(encoding="utf-8"), cfg))
     ui.ok(f"{base.name} shows {cfg['roles_folder']}", f"a copy of it as it was is in {ui.short(kept)}")
 
 

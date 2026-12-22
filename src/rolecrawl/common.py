@@ -1081,14 +1081,21 @@ def work_on(name: str) -> str:
     return "cut" if cut else ""
 
 
+def forget_work(name: str) -> None:
+    """Take away the mark of work on `name` that was cut off, once nothing waits for it any more."""
+    try:
+        cut = _work_file(name).stat().st_size > 0
+    except FileNotFoundError:
+        return
+    if cut and (fd := start_work(name)) is not None:  # None: the work is going on
+        end_work(fd)
+
+
 # ---------- writing a note ----------
 
 # In STATE: the text of each note being written, and the text it replaces, for as long as the write takes (decision
 # 0023). It is a role's private text, so only you can read it.
 WRITING = "writing"
-# A note cut off by a write was last changed within this many seconds of its saved text. One changed later was
-# changed by somebody, even when what is left is the start of the text.
-CUT_WITHIN = 60.0
 RETRY_AFTER = 60.0  # seconds before a note the disk refused is tried again: each try is a revision for a sync tool
 _refused: dict[str, float] = {}  # saved texts that could not be dealt with, by file name, and when
 
@@ -1115,7 +1122,7 @@ class _Saved:
     def cut(self, now: bytes) -> bool:
         """Whether `now` is what a write that was cut off leaves: nothing, or the start of either text.
 
-        NULs at the end are left out, as a file system can put them there when the power goes.
+        However old it is: every word in it stands in the saved text, so finishing it loses none. NULs at the end are left out, as a file system can put them there when the power goes.
         """
         left = now.rstrip(b"\0")
         return now not in (self.old, self.new) and (self.new.startswith(left) or (self.old or b"").startswith(left))
@@ -1220,13 +1227,27 @@ def _finish_or_log(copy: Path, vault: Path) -> str:
         return ""
     try:
         told = _finish(copy, vault)
-    except Exception:  # noqa: BLE001 - one bad file must never stop a command
+    except Exception as e:  # noqa: BLE001 - one bad file must never stop a command
         if copy.name not in _refused:
-            _log.exception("a note that was cut short could not be finished yet: %s", copy)
+            _tell(ui.warn, logging.WARNING, _waits(copy, e))
+            _log.debug("why", exc_info=e)
         _refused[copy.name] = time.monotonic()
         return ""
     _refused.pop(copy.name, None)
     return told
+
+
+def _waits(copy: Path, e: Exception) -> str:
+    """One line for a note that cannot be finished yet, naming it, or its saved text when that cannot be read."""
+    saved = None
+    with suppress(OSError):
+        saved = _Saved.read(copy)
+    name = f"{saved.note.parent.name}/{saved.note.name}" if saved else ui.short(copy)
+    why = getattr(e, "strerror", None) or type(e).__name__
+    return (
+        f"{name} was being written when rolecrawl stopped, and cannot be finished yet ({why}). Its text is safe, and "
+        "rolecrawl tries again at its next start"
+    )
 
 
 def _finish(copy: Path, vault: Path) -> str:
@@ -1240,20 +1261,20 @@ def _finish(copy: Path, vault: Path) -> str:
         return ""
     target = note.resolve()  # so a link that leads out of the vault is never written through
     if not target.is_relative_to(vault.resolve()):
-        return _keep(copy, saved, f"{name} was cut short when rolecrawl stopped, and is not in your vault now")
+        return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not in your vault now")
     try:
         now = target.read_bytes()
-    except (FileNotFoundError, NotADirectoryError):
-        if saved.old is not None or not target.parent.is_dir():
-            return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not there now")
-        now = b""  # a new note, stopped before it was made: its folder waits for it
+    except (FileNotFoundError, NotADirectoryError):  # deleted or moved since, or stopped before it was made
+        return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not there now")
     if now not in (saved.old, saved.new):
-        late = bool(now.strip(b"\0")) and target.stat().st_mtime > copy.stat().st_mtime + CUT_WITHIN
-        if late or not saved.cut(now):
-            why = f"{name} was cut short when rolecrawl stopped, and has changed since, so it was left as it is"
+        if not saved.cut(now):
+            why = f"{name} was being written when rolecrawl stopped, and has changed since, so it was left as it is"
             return _keep(copy, saved, why)
         files.write_text(target, saved.new.decode("utf-8"), flush=True)
-        _tell(ui.say, logging.INFO, f"{name} was cut short when rolecrawl stopped, and is whole again")
+        text = "was being written when rolecrawl stopped, and has its full text now"
+        if now.strip(b"\0"):
+            text += ". If you deleted lines from its end since then, they are back"
+        _tell(ui.say, logging.INFO, f"{name} {text}")
     copy.unlink(missing_ok=True)
     return ""
 

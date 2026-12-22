@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import files, names, roles
-from .common import BACKUPS, Config, StateBusyError, locked
+from .common import BACKUPS, Config, StateBusyError, locked, write_note
 from .publish import Role
 from .watch import SETTLE
 
@@ -127,6 +127,13 @@ def apply(cfg: Config, todo: list[Path]) -> Done:
     return done
 
 
+def unchanged(note: Path, before: bytes) -> bool:
+    try:
+        return note.read_bytes() == before
+    except OSError:
+        return False
+
+
 def take_out(cfg: Config, note: Path, backup: Path) -> bool:
     """Copy one note to `backup` and write it without its title. False, and nothing written, if it is in use."""
     if time.time() - note.stat().st_mtime < SETTLE or being_drafted(cfg, note):
@@ -146,9 +153,9 @@ def take_out(cfg: Config, note: Path, backup: Path) -> bool:
     if note.read_bytes() != before:  # Obsidian or a sync tool wrote it while it was copied: theirs wins
         return False
     try:
-        note.write_bytes(after.encode("utf-8"))
+        write_note(note, after)
     except FileNotFoundError:  # its folder moved at that moment, so nothing was written
         raise
-    except OSError as e:  # writing empties the note first, so it may be empty or cut short now
-        raise DiskError(note, kept, files.put_back(note, before), e) from e
+    except OSError as e:  # write_note has put the text back, unless the disk refused that too
+        raise DiskError(note, kept, unchanged(note, before), e) from e
     return True

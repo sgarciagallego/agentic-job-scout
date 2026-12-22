@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import files, roles
-from .common import BACKUPS, Config, config
+from .common import BACKUPS, Config, config, note_lock, write_note
 from .liveness import frontmatter
 
 OLD_RESEARCH, OLD_DOCUMENTS = "Research", "Application Documents"
@@ -239,18 +239,18 @@ def convert(folder: Path, cfg: Config) -> None:
         note = roles.company_note(company, depth, when)
         if earlier:
             note += f"\n## {roles.EARLIER}\n\nFrom before the company notes had fixed sections.\n\n{earlier}\n"
-        files.write_text(company_path, note)
+        write_note(company_path, note)
     application_path = folder / f"{roles.APPLICATION}.md"
     if not application_path.exists():
-        files.write_text(
+        write_note(
             application_path,
             roles.log_line(roles.application_note(cfg, name, application), "moved to the current note layout."),
         )
     ad = folder / f"{roles.AD}.md"
     if ad.exists() and not ad.read_text(encoding="utf-8").startswith("---\nadvert:"):
-        files.write_text(ad, new_ad(ad.read_text(encoding="utf-8"), index))
+        write_note(ad, new_ad(ad.read_text(encoding="utf-8"), index))
     if OLD_PROPERTIES.search(index.split("\n---", 1)[0]) or "## In this folder" in index:
-        files.write_text(index_path, new_index(index, links))
+        write_note(index_path, new_index(index, links))
     for old in (research, folder / f"{OLD_DOCUMENTS}.md"):
         old.unlink(missing_ok=True)
 
@@ -270,13 +270,14 @@ def relink(cfg: Config) -> int:
     for note in Path(cfg["vault"]).rglob("*.md"):
         if ".obsidian" in note.parts or ".trash" in note.parts:
             continue
-        text = note.read_text(encoding="utf-8")
-        new = pattern.sub(
-            lambda m: m.group(1) + (roles.COMPANY if m.group(2) == OLD_RESEARCH else roles.APPLICATION), text
-        )
-        if new != text:
-            files.write_text(note, new)
-            changed += 1
+        with note_lock():
+            text = note.read_bytes().decode("utf-8")  # with its own line endings: it can be any note of yours
+            new = pattern.sub(
+                lambda m: m.group(1) + (roles.COMPANY if m.group(2) == OLD_RESEARCH else roles.APPLICATION), text
+            )
+            if new != text:
+                write_note(note, new)
+                changed += 1
     return changed
 
 

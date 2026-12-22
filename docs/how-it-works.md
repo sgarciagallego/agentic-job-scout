@@ -255,7 +255,7 @@ The watcher can still repeat Claude's work on a card by itself when:
 - it stops after the review, before `watch.json` could be saved
 - the shared files stay busy, or a check stops the add. Each try can repeat the review and research, up to three tries in a row
 - the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
-- it stops during a draft, or `./rolecrawl draft` is killed. The card goes back to To draft, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
+- it stops during a draft, or `./rolecrawl draft` is killed. The card goes back to To draft once, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
 - Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 
 <a id="role-folders"></a>
@@ -400,7 +400,7 @@ Archived roles are off the board because the tracker only reads `Roles/`. They a
 
 On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)).
 
-With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. So is a run that was cut off because the watcher stopped, at most once a day. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. A run still going after 150 minutes is stopped, with an alert and a line in `Status.md`, so it never holds up the next one. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
+With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. So is a run that was cut off because the watcher stopped, at most once a day. A run that outlived its watcher is waited for. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. Only one run goes on at a time on a computer: a second stops with a message, as both would pay for the same reviews. The watcher stops a run it started that is still going after 150 minutes. An alert and a line in `Status.md` say so. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
 macOS and Windows can also start a program at a set time, and rolecrawl does not use that. The LaunchAgent and the Task Scheduler task only start the watcher when you log in, and the watcher starts each run. So each system has one thing to install, and both share one rule for a missed run. Both are set to run only while you are logged in, so no run starts while you are logged out.
 
@@ -475,7 +475,7 @@ The lock works between programs on one computer. Keep the state folder on a loca
 ### A draft that is cut off
 
 - **Ctrl+C on `./rolecrawl draft`** puts the card back where it was. A card that was in Drafting already goes to To draft.
-- **A draft that is killed,** or lost when the computer stops, leaves its card in Drafting. The watcher moves it to To draft, and drafts it again. With no watcher running, that waits until one starts. Or run `./rolecrawl draft` again.
+- **A draft that is killed,** or lost when the computer stops, leaves its card in Drafting. The watcher moves it to To draft, and drafts it again. That happens once, as each draft is paid for. Cut off a second time in a row, the card goes to Draft failed, with an alert. With no watcher running, that waits until one starts. Or run `./rolecrawl draft` again.
 - **A draft still going** is left alone. A second draft of the same role on that computer stops with a message.
 - **A draft on another computer** that shares the vault is left alone too, except when the watcher starts. It then takes every card in Drafting for its own.
 
@@ -487,10 +487,11 @@ A note is emptied before it is filled, so a full disk or a stopped program could
 
 - **A write that fails** leaves the note as it was.
 - **A note that was cut off** is finished when the next command starts, or at the watcher's next look. That takes a few seconds when the watcher starts again by itself.
-- **A note you changed in the meantime** is left as it is. So is one that was moved or deleted, or is no longer in the vault your settings name. A warning and an alert name the note, and the file in your backups folder that has its full text.
+- **A note you changed in the meantime** is left as it is. So is one that is no longer in the vault your settings name. One that is not there, because it was moved, deleted or never made, is not made again. A warning and an alert name the note, and the file in your backups folder that has its full text.
+- **Lines you deleted from the end of a cut note** come back once, as nothing tells them from lines the stop cut off. The message says so.
 - **A note that is only in the cloud** waits until it is downloaded. A vault on a drive that is not connected waits too.
 
-When the disk is still full, rolecrawl tries again a minute later at the earliest. The board's files and `.obsidian/types.json` are written the same way. The steps of `./rolecrawl init` are not, as they copy each note to your backups folder first. [Decision 0023](development/decisions/0023-a-note-is-never-lost-to-a-cut-write.md) says why it works this way.
+When the disk is still full, rolecrawl tries again a minute later at the earliest. The board's files and `.obsidian/types.json` are written the same way. So is each note `./rolecrawl init` changes, such as one whose links it corrects. [Decision 0023](development/decisions/0023-a-note-is-never-lost-to-a-cut-write.md) says why it works this way.
 
 Notes are written with LF line endings on every system, Windows included. Obsidian's editor joins lines with LF when it saves. So opening a note there makes no new revision for your sync tool over line endings alone.
 

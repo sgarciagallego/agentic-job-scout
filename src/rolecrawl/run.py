@@ -40,6 +40,7 @@ from .common import (
     Job,
     StateBusyError,
     config,
+    end_work,
     key,
     load_state,
     locked,
@@ -48,6 +49,7 @@ from .common import (
     save_state,
     setup_logging,
     slug_ok,
+    start_work,
     today,
     update_state,
 )
@@ -358,6 +360,10 @@ def unfilled_evidence(cfg: Config) -> list[str]:
     return sorted(p for p in template if p in evidence.read_text(encoding="utf-8"))
 
 
+class AlreadyRunning(SystemExit):
+    """A stop because another run is going on: that one reports for the day, so this one sends no alert."""
+
+
 def main() -> None:
     """A run, with any stop reported where you'll see it.
 
@@ -368,6 +374,8 @@ def main() -> None:
     preview = {"--dry-run", "--no-review", "-h", "--help"} & set(sys.argv[1:])
     try:
         run()
+    except AlreadyRunning:
+        raise
     except SystemExit as e:
         if isinstance(e.code, str) and not preview:
             report_stop(getattr(e, "summary", e.code))  # a settings error's summary leaves out your values
@@ -404,6 +412,18 @@ def report_stop(why: str) -> None:
 
 def run() -> None:
     args = options()
+    if (work := start_work("run")) is None:  # both would review the same adverts, and pay for them
+        raise AlreadyRunning(
+            "A run is already going on this computer, so this one stopped. Try again when it has ended."
+        )
+    try:
+        whole_run(args)
+    finally:
+        end_work(work)
+
+
+def whole_run(args: argparse.Namespace) -> None:
+    """Every step of a run, in order."""
     setup_logging(LOGS / "pipeline.log")
     cfg, t0 = config(), time.time()
     for folder in (LISTINGS, REVIEWS, LOGS):

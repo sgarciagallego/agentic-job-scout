@@ -806,9 +806,11 @@ class NotesAreWrittenWhole(VaultWrites):
         self.assertEqual(self.saved()[0].parent.stat().st_mode & 0o777, 0o700)
 
     def test_every_writer_of_a_note_leaves_it_as_it_was_on_a_full_disk(self) -> None:
-        from rolecrawl import draft, liveness, publish, research, roles, tracker
+        from rolecrawl import draft, liveness, migrate, publish, research, restructure, roles, tracker
 
         cfg = CFG | {"vault": str(self.vault), "tracker_dir": self.vault, "roles_dir": self.vault / "Roles"}
+        cfg["roles_folder"] = "Roles"
+        files.write_text(self.vault / "Daily.md", "Mine. [[Roles/Acme, Engineer - UK/Research]] [[Acme]]\n")
         index = self.folder / "Index.md"
         files.write_text(index, '---\nstatus: "To draft"\nlisting: "Open"\n---\n\n## My notes\n\nMine.\n')
         obsidian = self.vault / ".obsidian"
@@ -823,6 +825,8 @@ class NotesAreWrittenWhole(VaultWrites):
             "draft": lambda: draft.set_status(index, "Drafting", only_from="To draft"),
             "publish": lambda: publish.save_status(cfg, {"Last run": "today"}),
             "tracker": lambda: tracker.write(cfg),
+            "init, links to older notes": lambda: restructure.relink(cfg),
+            "init, links to moved notes": lambda: migrate.relink(self.vault, cfg, {"Acme": "Acme - UK"}, apply=True),
         }
         for name, write in writers.items():
             with self.subTest(name), self.disk(b"---\n"), self.assertRaises(OSError):
@@ -925,18 +929,44 @@ class CutNotesAreFinished(VaultWrites):
                 self.assertEqual((self.text(), self.note.stat().st_mtime), (text, 1_000_000))
                 self.assertEqual((self.saved(), self.kept()), ([], []))
 
-    def test_a_new_note_that_was_cut_short_or_not_yet_made_is_whole(self) -> None:
-        index = self.folder / "Index.md"
-        for made in (True, False):
-            with self.subTest(made=made):
-                self.cut(b"", index)
-                if not made:
-                    index.unlink()
+    def test_a_repair_that_is_cut_off_itself_is_finished_however_much_later(self) -> None:
+        self.cut()
+        later = time.time() + 30 * 24 * 3600
+        for left in (NEW.encode()[:20], OLD.encode()[:20]):
+            self.note.write_bytes(left)  # by the repair, which gives the note a new time
+            os.utime(self.note, (later, later))
+            with self.disk(left, KeyboardInterrupt()), self.assertRaises(KeyboardInterrupt):
                 common.finish_writes()
-                self.assertEqual(self.text(index), NEW)
-                index.unlink()
+            os.utime(self.note, (later, later))
+        common.finish_writes()
+        self.assertEqual((self.text(), self.saved(), self.kept()), (NEW, [], []))
+        self.alert.assert_not_called()
 
-    def told(self, *words: str) -> None:
+    def test_a_new_note_that_was_cut_short_is_whole(self) -> None:
+        index = self.folder / "Index.md"
+        self.cut(b"", index)
+        common.finish_writes()
+        self.assertEqual(self.text(index), NEW)
+
+    def test_a_new_note_that_is_not_there_is_kept_in_the_backups_and_never_made(self) -> None:
+        index = self.folder / "Index.md"  # stopped before it was made, or deleted since: nothing tells which
+        self.cut(b"", index)
+        index.unlink()
+        common.finish_writes()
+        self.assertFalse(index.exists())
+        self.told("not there now", note="Index")
+
+    def test_a_note_that_cannot_be_read_is_one_line_that_names_it(self) -> None:
+        self.cut()
+        self.note.unlink()
+        self.note.mkdir()
+        common.finish_writes()
+        (line,) = [x for x in self.log.output if "WARNING" in x]
+        self.assertIn("Acme, Engineer - UK/Application.md was being written", line)
+        self.assertNotIn("\n", line)
+        self.assertEqual(len(self.saved()), 1)
+
+    def told(self, *words: str, note: str = "Application") -> None:
         """That one text was kept in the backups folder, and that the warning and the alert name it and the note."""
         (kept,) = self.kept()
         self.assertEqual(kept.read_bytes(), NEW.encode())
@@ -945,7 +975,7 @@ class CutNotesAreFinished(VaultWrites):
         title, message = self.alert.call_args.args[1:]
         self.assertEqual(title, names.ALERT + names.NOTE_KEPT)
         for said in (message, "\n".join(self.log.output)):
-            for word in (*words, str(kept), "Acme, Engineer - UK/Application.md"):
+            for word in (*words, str(kept), f"Acme, Engineer - UK/{note}.md was being written"):
                 self.assertIn(word, said)
 
     def test_a_note_somebody_typed_in_since_is_left_as_it_is(self) -> None:
@@ -955,14 +985,15 @@ class CutNotesAreFinished(VaultWrites):
         self.assertEqual(self.text(), "I typed this since.\n")
         self.told("changed since")
 
-    def test_lines_somebody_took_from_the_end_since_stay_out(self) -> None:
+    def test_lines_somebody_took_from_the_end_since_come_back_once_and_that_is_said(self) -> None:
         self.cut(NEW.encode())  # whole: stopped just before the saved text was removed
         files.write_text(self.note, NEW[:-14])
-        later = time.time() + 3600
-        os.utime(self.note, (later, later))
+        common.finish_writes()
+        self.assertEqual(self.text(), NEW)
+        self.assertIn("If you deleted lines from its end since then, they are back", "\n".join(self.log.output))
+        files.write_text(self.note, NEW[:-14])
         common.finish_writes()
         self.assertEqual(self.text(), NEW[:-14])
-        self.told("changed since")
 
     def test_a_note_that_has_gone_is_not_made_again(self) -> None:
         self.cut()
@@ -1065,7 +1096,7 @@ class CutNotesAreFinished(VaultWrites):
             for _ in range(3):  # the watcher looks every two seconds: each try is a revision for a sync tool
                 common.finish_writes()
             write.assert_called_once()
-            self.assertEqual(sum("could not be finished yet" in line for line in self.log.output), 1)
+            self.assertEqual(sum("cannot be finished yet" in line for line in self.log.output), 1)
         with mock.patch.object(common, "RETRY_AFTER", 0.0):
             common.finish_writes()
         self.assertEqual((self.text(), self.saved()), (NEW, []))

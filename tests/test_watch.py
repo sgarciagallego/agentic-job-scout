@@ -290,6 +290,23 @@ class RunsThatNeverEnded(RoleBoard):
             w.daily_run()
             self.assertEqual(self.popen.call_count, started)
 
+    def test_a_run_that_outlived_its_watcher_is_waited_for_and_not_started_again(self) -> None:
+        self.watcher().daily_run()
+        w = self.watcher()
+        work = common.start_work("run")
+        assert work is not None
+        w.daily_run()
+        common.end_work(work)
+        w.daily_run()
+        self.popen.assert_called_once()
+
+    def test_a_slot_in_the_hour_that_comes_twice_runs_once(self) -> None:
+        self.cfg["run_times"] = ["00:30", "01:30"]
+        w = self.watcher()
+        with mock.patch.object(watch, "load_state", return_value={"last_run": "2026-10-25 01:30"}):
+            for minute in (0, 29, 30, 59):  # the clocks went back at 02:00, to 01:00
+                self.assertIsNone(w.due(datetime(2026, 10, 25, 1, minute)))
+
     def test_a_run_that_ended_is_not_started_again(self) -> None:
         for code in (0, 1):
             with self.subTest(code):
@@ -376,6 +393,56 @@ class DraftsCutOff(RoleBoard):
         w.look()
         self.assertEqual(self.status(index), "To draft")
 
+    def cut_off(self, name: str) -> None:
+        """Leave the mark of a draft whose program was killed."""
+        p = self.another_program(f"draft {name}")
+        p.kill()
+        p.wait()
+
+    def test_a_draft_that_brings_the_watcher_down_is_tried_twice_and_then_fails(self) -> None:
+        index = self.role("Acme", "To draft")
+        with (
+            mock.patch.object(draft, "generate") as generate,
+            mock.patch.object(notify, "send") as send,
+            mock.patch.object(watch.Watcher, "finished"),  # each watcher is stopped before it hears of the draft
+        ):
+            for _ in range(5):
+                w = self.watcher()
+                w.recover()
+                self.settle(index)
+                w.look()
+                w.pool.shutdown(wait=True)
+        self.assertEqual(generate.call_count, 2)
+        self.assertEqual(self.status(index), "Draft failed")
+        send.assert_called_once()
+        self.assertIn("cut off twice", (index.parent / "Application.md").read_text(encoding="utf-8"))
+
+    def test_a_draft_that_ended_or_a_card_you_moved_has_its_second_try_again(self) -> None:
+        for how in ("ended", "moved"):
+            with self.subTest(how), mock.patch.object(draft, "generate", return_value=draft.Outcome()):
+                common.save_state("watch.json", {"cut_drafts": [how]})
+                index = self.role(how, "To draft" if how == "ended" else "Applied")
+                w = self.watcher()
+                w.look()
+                w.pool.shutdown(wait=True)
+                w.finished()
+                self.assertEqual(watch.watch_state()["cut_drafts"], [])
+                index.unlink()
+
+    def test_an_old_mark_never_takes_a_draft_another_computer_starts_later(self) -> None:
+        self.cut_off("Acme")
+        index = self.role("Acme", "Applied")
+        w = self.watcher()
+        w.look()
+        self.assertTrue(draft.set_status(index, "Drafting", only_from="Applied"))  # synced from the other computer
+        self.settle(index)
+        w.look()
+        self.assertEqual(self.status(index), "Drafting")
+
+    def settle(self, index: Path) -> None:
+        long_ago = time.time() - 60
+        os.utime(index, (long_ago, long_ago))
+
     def test_a_card_another_computer_is_drafting_is_left_alone(self) -> None:
         w = self.watcher()
         w.recover()
@@ -446,6 +513,29 @@ class DraftsCutOff(RoleBoard):
         ):
             watch.main()
         look.assert_not_called()
+
+
+class NotesLeftCutShort(RoleBoard):
+    def test_each_look_finishes_them_before_it_reads_a_card(self) -> None:
+        index = self.role("Acme", "To draft", settled=False)
+        whole = index.read_text(encoding="utf-8")
+        index.write_bytes(b"")
+
+        def finish() -> None:
+            if not index.stat().st_size:
+                index.write_text(whole, encoding="utf-8")
+                os.utime(index, (time.time() - 60,) * 2)
+
+        w = self.watcher()
+        with (
+            mock.patch.object(watch, "finish_writes", side_effect=finish) as finished,
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
+        ):
+            w.look()
+            w.look()
+            w.pool.shutdown(wait=True)
+        self.assertEqual(finished.call_count, 2)
+        generate.assert_called_once()
 
 
 class NotesFromAWrongClock(RoleBoard):

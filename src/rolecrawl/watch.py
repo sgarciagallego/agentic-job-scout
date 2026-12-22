@@ -47,7 +47,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +62,7 @@ from .common import (
     end_work,
     finish_writes,
     forget_closed_sites,
+    forget_work,
     load_state,
     save_state,
     setup_logging,
@@ -143,8 +144,12 @@ class Watcher:
         self.rechecked: dict[Path, float] = {}
         self.run: subprocess.Popen[bytes] | None = None
         self.run_began = 0.0  # when it was started, by self.clock
+        self.other_run = False  # whether a run this watcher did not start was going on at the last look
         # The slot of a run that was still going when an earlier watcher stopped, and so was cut off with it.
         self.cut_run = str(watch_state().get("run_started") or "")
+        # Roles whose draft was cut off once and queued again: a second time in a row, the card goes to Draft failed.
+        cut = watch_state().get("cut_drafts")
+        self.cut_drafts = {str(name) for name in cut} if isinstance(cut, list) else set()
         self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
         self.day_paused = False  # whether that pause is for the day's limit of calls, which a raised limit ends
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
@@ -208,9 +213,8 @@ class Watcher:
                 if (
                     frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING
                     and work_on(draft.work_name(index.parent)) != "going"  # ./rolecrawl draft is at it now
-                    and draft.set_status(index, TO_DRAFT, DRAFTING)
                 ):
-                    log.info("%s was left in %s; queued again", roles.name_of(index), DRAFTING)
+                    self.draft_again(index)
             except (OSError, ValueError):
                 continue  # look() reports a note that can't be read
         for stub in roles.stubs(self.cfg):
@@ -309,15 +313,14 @@ class Watcher:
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
         if self.from_old.get(name) and status not in (*names.RENAMED, TO_DRAFT, DRAFTING, self.from_old[name]):
             self.remember(name, status)  # you moved it on: an old name written again brings it back here
-        if status != NOT_APPLYING:
-            self.let_go(name)  # moved out of Not applying: a later move back there waits afresh
+        self.forget_past(index, name, status)
         if index in self.unrecovered:
             self.unrecovered.discard(index)
             left = (
                 st.st_mtime <= self.started and work_on(draft.work_name(index.parent)) != "going"
             )  # left by a stopped watcher, not set since by a draft running elsewhere
-            if status == DRAFTING and left and draft.set_status(index, TO_DRAFT, only_from=DRAFTING):
-                log.info("%s was left in %s; queued again", name, DRAFTING)
+            if status == DRAFTING and left:
+                self.draft_again(index)
                 return
         if status in names.RENAMED:
             self.repair(index, name, status)
@@ -325,13 +328,53 @@ class Watcher:
             if now >= self.paused_until:
                 self.start_draft(index, name)
         elif status == DRAFTING:
-            if work_on(draft.work_name(index.parent)) == "cut" and draft.set_status(index, TO_DRAFT, DRAFTING):
-                log.warning("%s: its draft was stopped partway; queued again", name)
+            if work_on(draft.work_name(index.parent)) == "cut":
+                self.draft_again(index)
         elif status == NOT_APPLYING:
             if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
                 self.archive(index.parent)
         else:
             self.edited_drafts(index.parent, now)
+
+    def forget_past(self, index: Path, name: str, status: str) -> None:
+        """Drop what was kept about a card for a column it has left."""
+        if status != DRAFTING:  # an old mark must never take the draft another computer starts later for this one's
+            forget_work(draft.work_name(index.parent))
+        if status not in (TO_DRAFT, DRAFTING) and name in self.cut_drafts:
+            self.count_cut(name, False)  # you moved it on, so a later draft has its second try
+        if status != NOT_APPLYING:
+            self.let_go(name)  # moved out of Not applying: a later move back there waits afresh
+
+    def draft_again(self, index: Path) -> None:
+        """Queue a card whose draft was cut off, once. The second time in a row it goes to Draft failed.
+
+        Each try is paid for, and a draft that brings the watcher or the computer down would do so at every start.
+        """
+        name = roles.name_of(index)
+        if name not in self.cut_drafts:
+            self.count_cut(name, True)  # saved first, so a stop just after this still counts it
+            if draft.set_status(index, TO_DRAFT, only_from=DRAFTING):
+                log.warning("%s was left in %s; queued again", name, DRAFTING)
+            return
+        if draft.set_status(index, names.DRAFT_FAILED, only_from=DRAFTING):
+            why = f"the draft was cut off twice, so it is not tried again by itself. Move the card to {TO_DRAFT} to try again"
+            log.warning("%s: %s", name, why)
+            forget_work(draft.work_name(index.parent))
+            with suppress(OSError, ValueError):
+                draft.log(self.cfg, index.parent, f"{why}.")
+            notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {why}.")
+        self.count_cut(name, False)
+
+    def count_cut(self, name: str, cut: bool) -> None:
+        """Keep in watch.json that a role's draft was cut off, or, with `cut` false, forget it."""
+        names_cut = self.cut_drafts | {name} if cut else self.cut_drafts - {name}
+        try:
+            self.save(cut_drafts=sorted(names_cut))
+        except OSError:
+            if cut:  # not queued again uncounted, as each draft is paid for: the next look tries
+                raise
+            log.exception("cannot save that the draft of %s has ended", name)
+        self.cut_drafts = names_cut
 
     def start_draft(self, index: Path, name: str) -> None:
         """Move a card to Drafting and draft it in the pool, unless ./rolecrawl draft is still at work on it."""
@@ -478,6 +521,8 @@ class Watcher:
             if not future.done():
                 continue
             del self.drafting[name]
+            if name in self.cut_drafts:
+                self.count_cut(name, False)
             try:
                 out = future.result()
             except BaseException:
@@ -705,6 +750,14 @@ class Watcher:
         """Start the daily run when one is due. The run reports its own failure (see run.py), so this only logs."""
         if not self.run_ended():
             return
+        if work_on("run") == "going":  # yours, or one that outlived its watcher: a second would stop at once
+            if not self.other_run:
+                log.info("a run this watcher did not start is going on, so none is started until it ends")
+            self.other_run = True
+            return
+        if self.other_run and work_on("run") != "cut":
+            self.cut_run = ""  # it outlived its watcher and ended by itself, so there is nothing to start again
+        self.other_run = False
         # Not while init has work: the run would stop at once, and the day's slot would count as run.
         now = datetime.now()
         if (slot := self.due(now)) and not init_first(self.cfg):
@@ -775,9 +828,12 @@ def watch_state() -> dict[str, Any]:
 
 
 def last_run(state: dict[str, Any], now: datetime) -> str:
-    """The slot of the last run that was started, or "" for one still to come, saved while the clock was ahead."""
+    """The slot of the last run that was started, or "" for one far ahead, saved while the clock was wrong.
+
+    One up to two hours ahead still counts: the clocks went back after it, and it has run.
+    """
     done = str(state.get("last_run") or "")
-    return done if done <= f"{now:%Y-%m-%d %H:%M}" else ""
+    return done if done <= f"{now + timedelta(hours=2):%Y-%m-%d %H:%M}" else ""
 
 
 def saved(name: str, sound: Callable[[Any], bool]) -> dict[str, Any]:

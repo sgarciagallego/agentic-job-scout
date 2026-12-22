@@ -16,7 +16,7 @@
             "--draft"
           ],
           null,
-          "draft each role once it is added: it is added at Generate, the column whose cards the watcher drafts",
+          "draft each role once it is added: it is added at To draft, the column whose cards the watcher drafts",
           "0"
         ],
         [
@@ -92,7 +92,7 @@
   "alerts": [
     [
       "rolecrawl: drafting and adding are waiting",
-      "Claude cannot be reached. Cards in Generate and To add stay there and are handled once that's fixed."
+      "Claude cannot be reached. Cards in To draft and To add stay there and are handled once that's fixed."
     ],
     [
       "rolecrawl: adding is waiting",
@@ -126,7 +126,7 @@
     "Adding",
     "Add failed",
     "Shortlisted",
-    "Generate",
+    "To draft",
     "Drafting",
     "Draft failed",
     "Ready to apply",

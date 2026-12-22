@@ -2,7 +2,7 @@
 """Watch the board and act when you move a card.
 
 Usage:
-  ./rolecrawl watch           react to cards added to To add or moved to Generate or Not applying, until stopped
+  ./rolecrawl watch           react to cards added to To add or moved to To draft or Not applying, until stopped
   ./rolecrawl watch --runs    also start the daily run at run_times, for a machine with no systemd timer
   ./rolecrawl watch --once    look once, wait for the work that starts, and stop
 
@@ -15,7 +15,7 @@ Index note. This reads every Index note's status every couple of seconds and act
   moves to Added, with a link to the new role, or to Add failed with the reason in
   `why_failed`. It stays where it is, and leaves the board (decision 0008, section 1).
 
-- Generate: the card moves to Drafting, the CV and cover letter are drafted and checked
+- To draft: the card moves to Drafting, the CV and cover letter are drafted and checked
   (draft.py), and it moves to Ready to apply, or to Draft failed with the reason in the role's
   Application note. Several cards are drafted at once, up to `draft_workers`.
 - Not applying: after a minute, so a slip can be dragged back, the role's folder moves to
@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import sys
 import time
 from collections.abc import Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -46,7 +47,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import add, draft, files, llm, names, notify, roles, run, ui
+from . import add, draft, files, llm, names, notify, rename, restructure, roles, run, ui
 from .collect import Outcome
 from .common import LOGS, Config, Plain, StateBusyError, config, load_state, save_state, setup_logging
 from .liveness import frontmatter
@@ -63,10 +64,13 @@ PAUSE = 30 * 60
 STATUS_EVERY = (
     10 * 60
 )  # how often Status.md's Watcher line is refreshed while nothing else changes  # how long to hold new drafts after Claude couldn't be reached, before trying one again
-GENERATE, DRAFTING, NOT_APPLYING = names.GENERATE, names.DRAFTING, names.NOT_APPLYING
+TO_DRAFT, DRAFTING, NOT_APPLYING = names.TO_DRAFT, names.DRAFTING, names.NOT_APPLYING
 # A card you add unchanged this long, by the watcher's own clock, is one you have finished typing into. Measured
 # from when the watcher first saw it as it is now, as Obsidian keeps a file's modification time when it renames it.
 STUB_SETTLE = 30.0
+# While init has notes to convert or statuses to rename, the watcher looks this often, by its own clock, to see
+# whether it has run. It acts on no card meanwhile, and never exits: a service manager would only start it again.
+INIT_EVERY = 60.0
 TO_ADD, ADDING, ADD_FAILED, ADDED = names.TO_ADD, names.ADDING, names.ADD_FAILED, names.ADDED
 
 # What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
@@ -121,6 +125,9 @@ class Watcher:
         # which allows at most BUSY_LIMIT more tries, as a busy lock never stops the watcher.
         self.busy: dict[Path, int] = {}
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
+        self.recover_owed = False  # recover() waits for init, when the watcher started while init had work
+        self.for_init = ""  # what init must do first, while the watcher waits for it (decision 0012, section 16)
+        self.init_checked = float("-inf")  # when, by self.clock, the watcher last looked whether init has run
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -128,6 +135,7 @@ class Watcher:
         A watcher started while today's limit of calls is reached starts paused until midnight, without
         an alert: the one that stopped already sent it, and no card is moved to be refused again.
         """
+        self.recover_owed = False
         if resume := calls_resume_at():
             self.paused_until, self.day_paused = resume, True
             self.waiting = day_limit_reached()
@@ -135,7 +143,7 @@ class Watcher:
         for index in roles.index_notes(self.cfg):
             try:
                 if frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING and draft.set_status(
-                    index, GENERATE, DRAFTING
+                    index, TO_DRAFT, DRAFTING
                 ):
                     log.info("%s was left in %s; queued again", roles.name_of(index), DRAFTING)
             except (OSError, ValueError):
@@ -155,6 +163,15 @@ class Watcher:
         Each card is handled on its own, so one note that can't be read never stops the
         others, the drafts in progress or the daily run. Returns whether every card was read.
         """
+        if self.waiting_for_init():
+            # Work already started still ends and is reported, and --once can stop; nothing new starts.
+            self.finished()
+            self.finished_adding()
+            self.run_ended()
+            self.show()
+            return True
+        if self.recover_owed:
+            self.recover()
         now, clean = time.time(), True
         self.limit_raised(now)
         for index in roles.index_notes(self.cfg):
@@ -189,11 +206,28 @@ class Watcher:
         It's written when what's drafting changes, and otherwise every ten minutes, so a stopped
         watcher shows as a time that has gone stale, without a write on every look.
         """
-        waiting = self.waiting if time.time() < self.paused_until else ""
+        waiting = self.for_init or (self.waiting if time.time() < self.paused_until else "")
         now = (tuple(sorted(self.drafting)), waiting)
         if now != self.shown or time.time() - self.shown_at >= STATUS_EVERY:
             self.shown, self.shown_at = now, time.time()
             write_watcher_status(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), list(now[0]), waiting)
+
+    def waiting_for_init(self) -> bool:
+        """Whether init must convert notes or rename statuses first. Looked at once every INIT_EVERY, said once each way.
+
+        Until then no card is acted on and no run started, as every other command stops. The watcher
+        carries on by itself once init has run, so a service never restarts it in a loop.
+        """
+        if self.clock() - self.init_checked < INIT_EVERY:
+            return bool(self.for_init)
+        self.init_checked = self.clock()
+        why = init_first(self.cfg)
+        if why and why != self.for_init:
+            log.warning("waiting, acting on no card: %s", why)
+        elif self.for_init and not why:
+            log.info("init has run, so the board is watched again")
+        self.for_init = why
+        return bool(why)
 
     def card(self, index: Path, now: float) -> None:
         """Act on one card: draft it, archive it, or check a draft you edited."""
@@ -201,8 +235,8 @@ class Watcher:
         if now - index.stat().st_mtime < SETTLE or name in self.drafting:
             return
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
-        if status == GENERATE:
-            if now >= self.paused_until and draft.set_status(index, DRAFTING, only_from=GENERATE):
+        if status == TO_DRAFT:
+            if now >= self.paused_until and draft.set_status(index, DRAFTING, only_from=TO_DRAFT):
                 log.info("drafting %s", name)
                 self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
         elif status == NOT_APPLYING:
@@ -271,7 +305,7 @@ class Watcher:
             notify.send(
                 self.cfg,
                 names.ALERT + names.WAITING,
-                f"{why} Cards in {GENERATE} and {TO_ADD} stay there and are handled once that's fixed.",
+                f"{why} Cards in {TO_DRAFT} and {TO_ADD} stay there and are handled once that's fixed.",
             )
         self.paused_until, self.day_paused = until, for_the_day
         self.waiting = why
@@ -405,16 +439,10 @@ class Watcher:
 
     def daily_run(self) -> None:
         """Start the daily run when one is due. The run reports its own failure (see run.py), so this only logs."""
-        if self.run is not None:
-            code = self.run.poll()
-            if code is None:
-                return
-            self.run = None
-            if code:
-                log.error("the run stopped with exit code %d", code)
-            else:
-                log.info("the run finished")
-        if slot := self.due(datetime.now()):
+        if not self.run_ended():
+            return
+        # Not while init has work: the run would stop at once, and the day's slot would count as run.
+        if (slot := self.due(datetime.now())) and not init_first(self.cfg):
             save_state("watch.json", load_state("watch.json", {}) | {"last_run": slot})
             cmd, env = files.command("run")
             env.pop("ROLECRAWL_QUIET", None)  # pipeline.log is a record: -q on the watcher never thins it
@@ -423,8 +451,35 @@ class Watcher:
             with (LOGS / "pipeline.log").open("ab") as out:
                 self.run = subprocess.Popen(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
 
+    def run_ended(self) -> bool:
+        """Whether no run is in progress, logging how the last one ended once it has."""
+        if self.run is None:
+            return True
+        code = self.run.poll()
+        if code is None:
+            return False
+        self.run = None
+        if code:
+            log.error("the run stopped with exit code %d", code)
+        else:
+            log.info("the run finished")
+        return True
+
     def idle(self) -> bool:
         return not self.drafting and self.run is None and self.adding is None
+
+
+def init_first(cfg: Config) -> str:
+    """What init must do before the board is acted on, in the words every other command stops with, or ""."""
+    try:
+        older = restructure.pending(cfg)
+    except (OSError, ValueError):  # a note that cannot be read is reported by the look that meets it
+        older = []
+    if older:
+        return f"Run {files.program()} init to convert your role notes to the current layout (it backs them up and asks first)."
+    if rename.pending(cfg):
+        return rename.message()
+    return ""
 
 
 def calls_resume_at() -> float | None:
@@ -570,7 +625,10 @@ def main() -> None:
     cfg = config()
     files.make_dir(LOGS)
     watcher = Watcher(cfg, runs=args.runs)
-    watcher.recover()
+    if watcher.waiting_for_init():  # what a stopped watcher left waits too, until init has run
+        watcher.recover_owed = True
+    else:
+        watcher.recover()
     log.info("watching %s", cfg["roles_dir"])
     last_beat = 0.0
     while True:
@@ -580,6 +638,8 @@ def main() -> None:
             log.exception("a look at the board failed; trying again")
             clean = False
         if args.once and watcher.idle():
+            if watcher.for_init:  # typed by hand, so a stop that says what to run, not a wait
+                sys.exit(watcher.for_init)
             return
         # Alive means the board is being read: a watcher that fails every look must show as unhealthy.
         if clean and time.time() - last_beat > 30:

@@ -173,7 +173,7 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 
 # ---- Drafting ----
 
-# The CV and cover letter written when you move a card to Generate, or run the draft command.
+# The CV and cover letter written when you move a card to To draft, or run the draft command.
 
 # The model that drafts CVs and cover letters; empty means review_model.
 # draft_model = ""
@@ -184,7 +184,7 @@ strengths = ["[Something you're proven at, such as: building accessible web apps
 # Files that say how you write (a voice profile, samples, rules), given to Claude with every draft.
 # writing_guides = []
 
-# Roles drafted at the same time when you move several cards to Generate.
+# Roles drafted at the same time when you move several cards to To draft.
 # draft_workers = 3
 
 

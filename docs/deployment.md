@@ -43,7 +43,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    docker compose up -d
    ```
 
-6. **Move one card to Generate** in Obsidian and watch it go through Drafting to Ready to apply. `docker compose logs -f` shows each thing the watcher does, from both stdout and stderr. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
+6. **Move one card to To draft** in Obsidian and watch it go through Drafting to Ready to apply. `docker compose logs -f` shows each thing the watcher does, from both stdout and stderr. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
 
 ## Folders
 
@@ -85,7 +85,7 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 | Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
 | Lasts | Until you revoke the key | A year ([Claude Code authentication](https://code.claude.com/docs/en/authentication)): renew it with `claude setup-token` |
 
-`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. Claude can be out of reach: a token that has expired, a usage limit, a spent budget. Then the run stops with the reason, cards wait in Generate, and you get one alert.
+`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it: `docker compose build`. The published image whose tag ends in `-claude-code` already has it. Claude can be out of reach: a token that has expired, a usage limit, a spent budget. Then the run stops with the reason, cards wait in To draft, and you get one alert.
 
 On a subscription, rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
 
@@ -161,4 +161,4 @@ docker compose build # or: docker compose pull, with ROLECRAWL_IMAGE set
 docker compose up -d
 ```
 
-Read the [release notes](../CHANGELOG.md) first. When an update changes the board, such as the To add column for adding an advert from the board, rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker`. Without a shell, the board is the way to add an advert by hand, so it needs those views. After a breaking change (a new major version), run `docker compose run --rm rolecrawl init` before `up`: it shows what it will convert, backs it up and asks.
+Read the [release notes](../CHANGELOG.md) first. When an update changes the board, such as the To add column for adding an advert from the board, rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker`. Without a shell, the board is the way to add an advert by hand, so it needs those views. After a breaking change (a new major version), run `docker compose run --rm rolecrawl init` before `up`: it shows what it will convert, backs it up and asks. Stop the old container first with `docker compose stop`. In 5.0.0 `init` renames the Generate column to To draft. Until it has run, the watcher waits and says why in `Status.md`.

@@ -50,7 +50,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | Exit code | Means |
 |---|---|
 | 0 | Done. For `check`, every document passed |
-| 1 | Stopped with a message saying why. For `check`, a document needs fixing. For `add`, a link could not be added. `export` also exits with 1, and says nothing, when the program reading its output closes the pipe early, as `head` does |
+| 1 | Stopped with a message saying why. For `check`, a document needs fixing. For `add`, a link could not be added. For `export`, the program reading its result closed it early, as `head` does, and no message is shown |
 | 2 | The command line was wrong, such as an unknown command or option |
 | 130 | Stopped with Ctrl+C |
 

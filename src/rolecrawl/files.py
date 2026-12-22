@@ -439,9 +439,9 @@ def long_paths() -> bool:
 
 
 # What a file or folder name built from outside text (a company, a title, your name) must never hold:
-# control characters, the characters Windows reserves, and Obsidian's link characters # ^ [ ]. Microsoft's
+# control characters, the characters Windows reserves, and what breaks an Obsidian link: # ^ [ ] and %%. Microsoft's
 # "Naming Files, Paths, and Namespaces" lists the reserved characters and names.
-UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]]')
+UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]]|%{2,}')
 # Windows' device names, which it refuses as a name in any case, even with an extension after them.
 RESERVED = frozenset(
     ["CON", "PRN", "AUX", "NUL"] + [f"{dev}{n}" for dev in ("COM", "LPT") for n in [*"0123456789", "¹", "²", "³"]]

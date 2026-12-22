@@ -881,7 +881,7 @@ def load_state(name: str, default: Any) -> Any:
 
 
 def save_state(name: str, value: Any) -> None:
-    """Write a saved file through a temporary file and a rename, so a crash can't corrupt it.
+    """Write a saved file through a temporary file and a rename, so a crash of rolecrawl can't corrupt it.
 
     A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
     """

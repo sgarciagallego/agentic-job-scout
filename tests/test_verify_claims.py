@@ -6,6 +6,7 @@ import html
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from rolecrawl import verify_claims
@@ -149,6 +150,30 @@ class Claims(unittest.TestCase):
         self.assertEqual(len(fails), 1, fails)
         self.assertIn("number 1200", fails[0])
         self.assertEqual(self.check(letter, "Moved 1,200 product pages to the new templates.")[0], [])
+
+    def test_a_number_in_billions_is_not_backed_by_the_same_number_in_millions(self) -> None:
+        page = "<p>I built the site for a company that turns over £2bn.</p>"
+        self.assertEqual(len(self.check(page, "Built the site for a company that turns over £2m.")[0]), 1)
+        self.assertEqual(self.check(page, "Built the site for a company that turns over £2bn.")[0], [])
+
+    def ruled(self, text: str, **rule: Any) -> tuple[list[str], list[str]]:
+        """What one claim rule about Zebra makes of a letter's sentence."""
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "Sam Lee - Cover letter.html"
+            page.write_text(f"<p>{text}</p>", encoding="utf-8")
+            rules = [{"pattern": "Zebra", "message": "claims Zebra"} | rule]
+            return verify_claims.check_file(page, "", "", rules)
+
+    def test_a_rule_that_skips_gaps_fails_a_claim_and_passes_a_sentence_that_admits_the_gap(self) -> None:
+        self.assertEqual(len(self.ruled("I used Zebra daily.", skip_if_gap=True)[0]), 1)
+        self.assertEqual(self.ruled("I have not used Zebra yet.", skip_if_gap=True), ([], []))
+        self.assertEqual(len(self.ruled("I have not used Zebra yet.")[0]), 1)  # a rule that does not skip them
+
+    def test_a_rule_with_no_level_is_a_failure_and_one_set_to_warn_is_a_warning(self) -> None:
+        fails, warns = self.ruled("I used Zebra daily.")
+        self.assertEqual((len(fails), warns), (1, []))
+        fails, warns = self.ruled("I used Zebra daily.", level="warn")
+        self.assertEqual((fails, len(warns)), ([], 1))
 
     def test_a_tool_the_evidence_does_not_hold_fails_even_when_the_advert_names_it(self) -> None:
         letter = "<p>I built the design system in Svelte.</p>"

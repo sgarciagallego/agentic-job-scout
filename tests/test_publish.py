@@ -443,6 +443,14 @@ class StatusNoteWriters(unittest.TestCase):
         self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:00", text)
         self.assertIn("**Drafting now:** Acme.", text)
 
+    def test_the_status_note_is_not_written_again_when_nothing_in_it_changed(self) -> None:
+        publish.save_status(self.cfg, {"Last run": "today"})
+        with mock.patch("rolecrawl.files.write_text") as write:
+            publish.save_status(self.cfg, {"Last run": "today"})
+            write.assert_not_called()
+            publish.save_status(self.cfg, {"Last run": "tomorrow"})
+            write.assert_called_once()
+
     def test_a_run_write_between_the_watchers_read_and_write_is_kept(self) -> None:
         with second_writer_after(
             publish, "status_lines", lambda: publish.write_status(self.cfg, "2026-12-21 10:01", added=2)

@@ -666,6 +666,23 @@ class TextFromTheHtml(unittest.TestCase):
             self.assertIn(missed, warn[0])
         self.assertEqual(sum("pdftotext" in w for w in warn), 1)  # one warning, however many documents
 
+    def test_a_document_with_too_few_pages_fails_as_one_with_too_many_does(self) -> None:
+        for pages in (0, 2):
+            with self.subTest(pages):
+                bad, _ = self.check(self.LETTER, "<p>CV</p>", pdf=(pages, "Full right to work in the UK"))
+                self.assertIn(f"CV: {pages} pages, expected 1", bad)
+
+    def test_a_ban_for_the_cv_leaves_the_letter_alone(self) -> None:
+        ban = {"pattern": "Vitest", "message": "names Vitest"}
+        for where, failed in (
+            ({"in": "CV"}, ["CV"]),
+            ({"in": "Cover letter"}, ["Cover letter"]),
+            ({}, ["CV", "Cover letter"]),
+        ):
+            with self.subTest(where):
+                bad, _ = self.check(self.LETTER, "<p>CV</p>", pdf=(1, "Tested with Vitest."), bans=[ban | where])
+                self.assertEqual([b.partition(":")[0] for b in bad if "names Vitest" in b], failed)
+
     def test_text_a_style_hides_fails_marked_as_read_from_the_html(self) -> None:
         bad, _ = self.check(self.LETTER, "<p>Full right to work in the UK.</p>")
         asks = [b for b in bad if "asks about location" in b]

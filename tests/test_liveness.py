@@ -22,6 +22,21 @@ class Notes(unittest.TestCase):
         self.assertIn("research: true", note)
         self.assertTrue(note.endswith("---\n\n# Role\n"))
 
+    def test_setting_a_property_never_changes_your_text_below_a_line_of_dashes(self) -> None:
+        yours = "\n# Role\n\nstatus: what I asked them\n\n---\n\nMore of mine\n"
+        note = set_field('---\nstatus: "Shortlisted"\n---\n' + yours, "status", "Applied")
+        self.assertEqual(note, '---\nstatus: "Applied"\n---\n' + yours)
+
+    def test_setting_a_property_to_the_value_it_has_writes_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Index.md"
+            note.write_text('---\nstatus: "Applied"\n---\n', encoding="utf-8")
+            with mock.patch("rolecrawl.files.write_text") as write:
+                liveness.change_field(note, "status", "Applied")
+                write.assert_not_called()
+                liveness.change_field(note, "status", "Rejected")
+                write.assert_called_once()
+
     def test_workday_slug_from_advert_url(self) -> None:
         url = "https://astrazeneca.wd3.myworkdayjobs.com/en-US/Careers/job/UK---Cambridge/Frontend_R-1"
         slugs = [slug_of(m, ats) for pattern, ats in BOARD if (m := re.search(pattern, url, re.I))]

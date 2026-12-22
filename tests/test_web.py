@@ -348,6 +348,8 @@ class Feeds(unittest.TestCase):
         ):
             self.assertTrue(collect.feeds_due())
             self.assertFalse(collect.feeds_due())
+            saved["feeds.json"] = {"read": time.time() - 5 * 3600}
+            self.assertFalse(collect.feeds_due())
             saved["feeds.json"] = {"read": time.time() - 7 * 3600}
             self.assertTrue(collect.feeds_due())
 

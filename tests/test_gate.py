@@ -123,7 +123,7 @@ GOLDEN_GATE: dict[str, tuple[str | None, object, object, object]] = {
     "Canonical": ("pay under floor", "-", "-", "-"),
     "tether": ("remote elsewhere", "-", "-", "-"),
     "Global {M}": ("restricted elsewhere", "-", "-", "-"),
-    "gridverify": (None, [], 5, "the board gives the employer's place as United States"),
+    "gridverify": (None, [], 5, "the job board gives the employer's place as United States"),
     "rarecandy": (None, [], 5, "the benefits include a 401(k), a US pension"),
 }
 
@@ -349,6 +349,14 @@ class WhereDoubt(unittest.TestCase):
         passed, dropped = gate([job], CFG, set(), set())
         self.assertEqual(dropped, {})
         self.assertIn("United States", passed[0]["where_doubt"])
+
+    def test_the_doubt_calls_the_job_site_a_job_board(self) -> None:
+        # The doubt reaches the role's note, so it is held to the one vocabulary (decision 0009) here.
+        from .test_documentation import board_words
+
+        doubt = where_doubt(listing(loc="Remote", based="United States"), Rules(CFG))
+        self.assertIn("job board", doubt)
+        self.assertEqual(board_words(doubt), [])
 
     def test_us_pension_flags_a_bare_remote_location(self) -> None:
         job = listing(loc="Remote", text="React. Fully remote. Benefits: 401(k) match.")

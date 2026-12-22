@@ -15,7 +15,7 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
 - **Failures:** a run that stops says why in `Status.md` beside the tracker, and in a desktop alert. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). A crash also triggers `rolecrawl-failed.service`.
-- **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`, and on Linux the journal has the same lines. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
+- **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
 - **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
 
@@ -26,7 +26,7 @@ systemctl --user start rolecrawl.service             # run now in the background
 ./rolecrawl schedule --off                           # stop the scheduled runs and the watcher (without systemd, remove the cron lines)
 journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with your cards
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did
-tail -50 ~/.local/state/rolecrawl/logs/watch.log     # the same as the journal, on any system
+tail -50 ~/.local/state/rolecrawl/logs/watch.log     # what the watcher did, on any system
 ```
 
 ## Upgrade
@@ -266,8 +266,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
 | "… can be read by other users: run chmod 600 …" | The key file or your `secrets_file` is readable by others on this machine. Run the `chmod` it gives. The command carries on meanwhile |
-| "…/env sets …, which rolecrawl ignores" | The key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
-| "…/env: line … is not NAME=value" | That line of the key file has no `=`, or starts with something other than a name, such as `export`. Write it as `ANTHROPIC_API_KEY=<your key>`. The message gives the line's number, never its text |
+| "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
+| "…/env: rolecrawl skipped line …, which is not NAME=value" | That line of the key file has no `=`, or starts with something other than a name, such as `export`. Write it as `ANTHROPIC_API_KEY=<your key>`. The message gives the line's number, never its text |
 | "…/env could not be read as UTF-8 text" | The key file is unreadable, or saved in another encoding. Save it again as UTF-8, readable by you (`chmod 600`) |
 | "No …/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
 | "Your settings are still in …/config.json" | An older version's settings. Run `./rolecrawl init` to move them |

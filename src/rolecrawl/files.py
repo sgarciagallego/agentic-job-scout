@@ -119,18 +119,18 @@ def load_env(path: Path | None = None) -> list[str]:
     line, blank lines and lines starting with # skipped, and one pair of matching quotes around a value
     removed. It is read as data, never by a shell. Only ENV_NAMES are taken; a variable already set wins,
     as python-dotenv does by default, so a key you export, or the one systemd loaded, is never replaced.
-    A warning names the file, a line number or a name it ignored, and never a value.
+    A warning names the file and line numbers only: never a value, nor a name, which a pasted token can look like.
     """
     path = path or env_file()
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8").removeprefix("\ufeff")  # the BOM Windows PowerShell writes
     except FileNotFoundError:
         return []
     except (OSError, UnicodeDecodeError):  # the error's own text is left out: it can quote the file's bytes
         return [f"{path} could not be read as UTF-8 text, so no key or token was taken from it"]
     warnings = [shared] if (shared := shared_warning(path)) else []
     found: dict[str, str] = {}
-    ignored: list[str] = []
+    ignored: list[int] = []
     broken: list[int] = []
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
@@ -141,20 +141,29 @@ def load_env(path: Path | None = None) -> list[str]:
         if not equals or not ENV_NAME.fullmatch(name):
             broken.append(number)
         elif name not in ENV_NAMES:
-            ignored += [name] if name not in ignored else []
+            ignored.append(number)
         else:
             found[name] = unquoted(value.strip())  # a later line wins, as in systemd
     for name, value in found.items():
         os.environ.setdefault(name, value)
     if broken:
-        one = len(broken) == 1
-        which = f"line {broken[0]} is" if one else f"lines {', '.join(map(str, broken))} are"
-        warnings.append(f"{path}: {which} not NAME=value, so rolecrawl skipped {'it' if one else 'them'}")
+        warnings.append(f"{path}: rolecrawl skipped {numbered(broken)}, {each(broken)} not NAME=value")
     if ignored:
         warnings.append(
-            f"{path} sets {', '.join(ignored)}, which rolecrawl ignores: it takes only {', '.join(ENV_NAMES)}"
+            f"{path}: rolecrawl skipped {numbered(ignored)}, {each(ignored, 'sets')} a name it ignores. "
+            f"It takes only {', '.join(ENV_NAMES)}"
         )
     return warnings
+
+
+def numbered(numbers: list[int]) -> str:
+    """'line 3' or 'lines 2, 5': where a warning about the env file points, never what is there."""
+    return f"line {numbers[0]}" if len(numbers) == 1 else f"lines {', '.join(map(str, numbers))}"
+
+
+def each(numbers: list[int], verb: str = "is") -> str:
+    """'which is' for one line, 'each of which is' for more, so the warning reads well either way."""
+    return f"which {verb}" if len(numbers) == 1 else f"each of which {verb}"
 
 
 def unquoted(value: str) -> str:

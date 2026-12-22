@@ -285,7 +285,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
-| `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same lines |
+| `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too |
 | `logs/discover.log` | What each discovery sweep did |
 | `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
@@ -400,7 +400,7 @@ rolecrawl/                 a clone of the repository
 
 ### The key file
 
-Every command reads the `env` file in your own folder (`~/.config/rolecrawl/`, or `ROLECRAWL_HOME`) before it starts. The systemd services load the same file. So a command you type at a terminal sees the key too, with nothing to load first.
+Every command reads the `env` file in your settings folder before it starts. That is `~/.config/rolecrawl/`, moved by `XDG_CONFIG_HOME` or `ROLECRAWL_HOME` ([Where your files live](#where-your-files-live)). The systemd services load the same file. So a command you type at a terminal sees the key too, with nothing to load first.
 
 ```sh
 # The api backend
@@ -409,8 +409,8 @@ ANTHROPIC_API_KEY=<your key>
 
 | Rule | What it means |
 |---|---|
-| One `NAME=value` a line | Blank lines and lines starting with `#` are skipped. One pair of matching quotes around a value is removed |
-| Three names only | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl ignores any other name and names it in a warning, so a command cannot have `PATH` or a proxy changed by the file. The systemd services read the file themselves, and still load every name in it |
+| One `NAME=value` a line | Blank lines and lines starting with `#` are skipped. One pair of matching quotes around a value is removed. Save it as UTF-8 |
+| Three names only | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl skips any other name, with a warning that gives the line's number. So the file cannot change `PATH` or a proxy for a command. The systemd services read the file themselves, and still load every name in it |
 | Your environment wins | A variable you exported, or one systemd loaded, is never replaced by the file |
 | Read as data | No shell reads it, so `$(...)`, `$VAR` and `export` mean nothing there |
 | Kept private | On Linux and macOS, a file other users can read gives a warning: run `chmod 600` on it. Windows has no such mode: keep the file in your own settings folder, never in a shared or synced one |

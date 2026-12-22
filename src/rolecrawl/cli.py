@@ -84,11 +84,11 @@ def usage() -> str:
 def main(argv: list[str] | None = None) -> None:
     replace_missing()
     replace_unshowable()
-    load_env()
     args = sys.argv[1:] if argv is None else argv
     if "--no-color" in args:  # anywhere on the line; as NO_COLOR, so argparse's own help honours it too
         args = [a for a in args if a != "--no-color"]
         os.environ["NO_COLOR"] = "1"
+    load_env()  # before any command is imported: llm.ENV copies the environment once, when llm loads
     if not args or args[0] in ("-h", "--help", "help"):
         print(usage())
         return

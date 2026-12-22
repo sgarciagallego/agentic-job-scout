@@ -706,6 +706,7 @@ class Encoding(unittest.TestCase):
 # A fake key and token: no test may hold real ones. They must never appear in a warning.
 FAKE_KEY = "fake-key-1111-never-shown"
 FAKE_SIGN_IN = "fake-sign-in-2222-never-shown"
+PASTED = "QWxhZGRpbjpvcGVuIHNlc2FtZQ0fakeOnly"  # a fake bearer value with only letters and digits
 
 
 class KeyFile(unittest.TestCase):
@@ -747,20 +748,32 @@ class KeyFile(unittest.TestCase):
         self.load(f"ANTHROPIC_API_KEY=first\nANTHROPIC_API_KEY={FAKE_KEY}\n")
         self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)
 
-    def test_any_other_name_is_ignored_and_named_once_without_its_value(self) -> None:
+    def test_any_other_name_is_ignored_and_pointed_to_by_line_number_once(self) -> None:
         before = os.environ.get("PATH")
         warnings = self.load(f"PATH={FAKE_KEY}\nhttps_proxy={FAKE_KEY}\nPATH={FAKE_KEY}\n")
         self.assertEqual(os.environ.get("PATH"), before)
         self.assertNotIn("https_proxy", os.environ)
-        self.assertEqual(len(warnings), 1)
-        self.assertEqual(warnings[0].count("PATH"), 1)
-        self.assertIn("https_proxy", warnings[0])
-        self.assertNotIn(FAKE_KEY, warnings[0])
+        self.assertEqual(
+            warnings,
+            [
+                (
+                    f"{self.file}: rolecrawl skipped lines 1, 2, 3, each of which sets a name it ignores. "
+                    "It takes only ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN"
+                )
+            ],
+        )
 
-    def test_a_line_that_is_not_a_pair_is_named_by_its_number_never_its_text(self) -> None:
-        warnings = self.load(f"{FAKE_KEY}\nexport ANTHROPIC_API_KEY={FAKE_KEY}\n")
-        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
-        self.assertEqual(warnings, [f"{self.file}: lines 1, 2 are not NAME=value, so rolecrawl skipped them"])
+    def test_a_token_pasted_alone_on_its_line_is_never_shown_though_it_looks_like_a_name(self) -> None:
+        warnings = self.load(f"{PASTED}==\n")  # base64 with = padding reads as NAME= to the parser
+        self.assertEqual(len(warnings), 1)
+        self.assertNotIn(PASTED, warnings[0])
+        self.assertNotIn(PASTED, os.environ)
+
+    def test_a_file_saved_with_a_byte_order_mark_is_read(self) -> None:
+        self.file.write_bytes(b"\xef\xbb\xbfANTHROPIC_API_KEY=" + FAKE_KEY.encode() + b"\r\n")
+        self.file.chmod(0o600)
+        self.assertEqual(files.load_env(self.file), [])
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)
 
     def test_a_file_that_is_not_utf8_is_named_and_none_of_its_bytes_shown(self) -> None:
         self.file.write_bytes(b"ANTHROPIC_API_KEY=" + FAKE_KEY.encode() + b"\xff\n")

@@ -63,9 +63,23 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
             cli.main(["calibrate"])
         self.assertNotIn(FAKE_KEY, out.getvalue() + err.getvalue())
         self.assertEqual(out.getvalue(), "")
-        self.assertIn("PATH", err.getvalue())
-        self.assertIn("lines 2, 3", err.getvalue())
+        self.assertIn("skipped line 1, which sets a name it ignores", err.getvalue())
+        self.assertIn("skipped lines 2, 3, each of which is not NAME=value", err.getvalue())
         self.assertNotIn(FAKE_KEY, os.environ.get("PATH", ""))
+
+    def test_no_color_turns_colour_off_for_the_key_file_warnings_too(self) -> None:
+        files.write_text(self.home / "env", "PATH=/nowhere\n")
+        (self.home / "env").chmod(0o600)
+        err = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"FORCE_COLOR": "1"}),
+            mock.patch.object(cli, "run"),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(err),
+        ):
+            cli.main(["--no-color", "calibrate"])
+        self.assertIn("skipped line 1", err.getvalue())
+        self.assertNotIn("\x1b", err.getvalue())
 
     def test_loading_the_command_line_leaves_llm_unloaded_so_claude_code_gets_the_key(self) -> None:
         # llm.ENV, which every claude -p gets, copies os.environ when llm is first imported. So the file must be

@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Proposed
+Accepted, 2026-12-22
 
 ## 🧩 Context
 
@@ -24,7 +24,8 @@ We will hold every rule to one test: it drops an advert only when it is sure. An
 
 - **Places.** A state of your own country, or its code where an address has one, is in your country. A town on no list passes with a doubt when the advert plainly says it is remote. Without that wording it is still dropped, and the run note names the place.
 - **Two adverts for one role.** Only an advert that passes can stand in for another, and the other is recorded.
-- **Pay.** One module, `figures.py`, reads pay for both the floor and the note. A plain "$" is your own dollar only when the role is surely in your country.
+- **Living in another country.** "You must be based in Germany" is a doubt for someone elsewhere in the region. The wording can be about other applicants, or a time zone.
+- **Pay.** One module, `figures.py`, reads pay for both the floor and the note. A figure in the text counts only when words beside it say it is pay. A plain "$" is your own dollar only when the role is surely in your country.
 - **Rates.** This changes decision 0020 in one way. A day, hour or month rate in the pay field is under `salary_floor` when a full year of it is. A full year is 260 days, 2,080 hours or 14 months, so it errs towards keeping the advert. The note's yearly figure takes 12 months, and gives none for a day or an hour.
 - **Contracts and titles.** Someone who takes contract work also sees roles called only fixed-term. The words of a job title are found in any order.
 

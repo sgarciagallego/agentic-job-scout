@@ -30,7 +30,7 @@ _WORDS = {"EUR": "euros?"}  # a currency's everyday name after a number
 _PER = r"(?:per|an?|each|every|pro|par|je|p|/)[ /]?"
 # The words straight after a figure that say what it is for.
 _AFTER = re.compile(
-    r"\s?\+?\s?(?:(?:gross|brutto|brut)\s)?(?:"
+    r"\s?(?:/-)?\s?[+(]?\s?(?:(?:gross|brutto|brut)\s)?(?:"
     rf"(?P<year>{_PER}(?:annum|year|yr|jahr|an)\b|p\.?\s?a\b|annually\b|yearly\b|a year\b|lpa\b|ctc\b)|"
     rf"(?P<month>{_PER}(?:month|mth|mo|monat|mois)\b|pcm\b|monthly\b)|"
     rf"(?P<day>{_PER}(?:day|tag|jour|d)\b|daily\b|tagessatz\b)|"
@@ -44,9 +44,9 @@ _BEFORE = re.compile(
     re.I,
 )
 # A word that makes a figure beside it pay, even one that cannot be read as a year's.
-_ABOUT_PAY = re.compile(
-    r"\b(?:salary|pay|rate|compensation|remuneration|ctc|stipend|gehalt|salaire)\b[^.;\n]{0,30}$", re.I
-)
+_PAY_WORD = r"\b(?:salary|pay|rate|compensation|remuneration|ctc|stipend|gehalt|salaire)\b"
+_ABOUT_PAY = re.compile(_PAY_WORD + r"(?:[^.;,]|,(?=\d)){0,60}$", re.I)
+_PAY_AFTER = re.compile(r"\s(?:\w+ )?" + _PAY_WORD, re.I)
 # Lever's own way: "30-45 per hour (USD)".
 _CODE_LAST = re.compile(r"(\d)( per [\w-]+) \(([A-Z]{3})\)")
 
@@ -90,7 +90,7 @@ class Reading:
     """An advert's pay in your currency: the range for one `per`, and what the advert says word for word.
 
     `low` and `high` are None when the advert states pay that could not be read, and `words` then quotes it.
-    `converted` says another currency was read, and `in_text` that the figure is not from the pay field.
+    `converted` says another currency was read, and `sure` that the figure can only be the pay, so the floor may use it.
     """
 
     low: int | None = None
@@ -98,7 +98,7 @@ class Reading:
     per: str = "year"
     words: str = ""
     converted: bool = False
-    in_text: bool = False
+    sure: bool = True
 
     @property
     def yearly(self) -> tuple[int | None, int | None]:
@@ -111,7 +111,7 @@ class Reading:
     @property
     def most(self) -> int | None:
         """The most the top of the range can come to in a year, for the floor. None when it is not sure to be the pay."""
-        if self.high is None or (self.in_text and self.per != "year"):  # a rate in the text can be for on-call or gym
+        if self.high is None or not self.sure:
             return None
         return self.high * (MOST_MONTHS if self.per == "month" else IN_A_YEAR[self.per])
 
@@ -143,7 +143,8 @@ def figures(text: str, dollar: str = "USD") -> list[Figure]:
         said = after or _BEFORE.search(text[max(0, m.start() - 40) : m.start()])
         per = "year" if "lpa" in scales else (said.lastgroup or "") if said else ""
         end = after.end() if after else m.end()
-        about = bool(per or _ABOUT_PAY.search(text[max(0, m.start() - 50) : m.start()]))
+        pay_word = _ABOUT_PAY.search(text[max(0, m.start() - 80) : m.start()]) or _PAY_AFTER.match(text, m.end())
+        about = bool(pay_word or "lpa" in scales or (per and any(codes)))
         found.append(Figure(tuple(ends), per, text[m.start() : end].strip(), about))
     return found
 
@@ -195,7 +196,8 @@ def unnamed_dollar(job: dict[str, Any]) -> bool:
 def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: bool = False) -> Reading:
     """What the advert says the job pays, in `currency`.
 
-    Amounts in your own currency are read from the pay field and the start of the advert. Other currencies are read
+    Amounts in your own currency are read from the pay field, and from the start of the advert where a word beside one
+    says it is pay. Other currencies are read
     from the pay field alone, as adverts often quote US pay in the text, and converted at the rates in `usd`. With
     `own_dollar`, a "$" that names no dollar is yours, and otherwise it is the US one. A yearly figure comes before a
     rate, unless the rate is in the pay field and the yearly figure is not. A single figure gives no low end.
@@ -205,10 +207,10 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
     in_field = figures(stated, currency if mine else field_dollar(stated))
     in_text = figures(job["text"][:6000], currency if mine and not stated else "USD")
 
-    def reading(found: list[tuple[float, str]], per: str, words: str, from_text: bool) -> Reading:
+    def reading(found: list[tuple[float, str]], per: str, words: str, sure: bool) -> Reading:
         ends = sorted({round(places.convert(n, code, currency, usd)) for n, code in found})
         low = ends[0] if len(ends) > 1 else None
-        return Reading(low, ends[-1], per, words, any(code != currency for _, code in found), from_text)
+        return Reading(low, ends[-1], per, words, any(code != currency for _, code in found), sure)
 
     def pick(found: list[tuple[float, str]]) -> list[tuple[float, str]]:
         """The ends in your currency, or else in the first other one."""
@@ -218,20 +220,24 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
         return []
 
     yearly = pick([e for f in in_field for e in _yearly(f, usd, in_text=False)])
-    own_text = [e for f in in_text for e in _yearly(f, usd, in_text=True) if e[1] == currency]
+    own_text = [e for f in in_text if f.about_pay for e in _yearly(f, usd, in_text=True) if e[1] == currency]
+    other_sums = [n for f in in_text for n, code in _yearly(f, usd, in_text=True) if code == currency]
     rates = [(f, ends) for f in in_field if (ends := pick(_rate(f, usd)))]
     if own_text and not rates and (not yearly or yearly[0][1] == currency):
         yearly += own_text
     elif own_text and not rates:  # yours in the text wins over another currency in the field, as it needs no rate
         yearly = own_text
     if yearly:
-        return reading(yearly, "year", stated, not stated)
+        # A higher sum in the text may be the pay for another place, so a figure from the text alone is not sure then.
+        sure = bool(in_field) or max(other_sums, default=0) <= max(n for n, _ in yearly)
+        return reading(yearly, "year", stated, sure)
     if rates:
         same = [e for f, ends in rates if f.per == rates[0][0].per for e in ends if e[1] == rates[0][1][0][1]]
-        return reading(same, rates[0][0].per, stated, from_text=False)
+        return reading(same, rates[0][0].per, stated, sure=True)
     for f in in_text:
-        if ends := [e for e in _rate(f, usd) if e[1] == currency]:
-            return reading(ends, f.per, f.words, from_text=True)
+        if f.about_pay and (ends := [e for e in _rate(f, usd) if e[1] == currency]):
+            # A rate in the text can be for being on call, or for a gym.
+            return reading(ends, f.per, f.words, sure=False)
     if re.search(r"\d", stated):
         return Reading(words=stated)
-    return Reading(words=next((f.words for f in in_text if f.about_pay and f.ends[0][1] == currency), ""), in_text=True)
+    return Reading(words=next((f.words for f in in_text if f.about_pay and f.ends[0][1] == currency), ""))

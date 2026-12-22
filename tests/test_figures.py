@@ -79,6 +79,12 @@ class YearlyPay(unittest.TestCase):
         for text, currency in (
             ("Two-year service bond of ₹1,00,000.", "INR"),
             ("Health cover of ₹5 lakh.", "INR"),
+            ("We serve 20 lakh customers.", "INR"),
+            ("Insurance cover of ₹20 lakhs.", "INR"),
+            ("Insurance cover of 20 lakhs.", "INR"),
+            ("Competitive salary, $50,000 life insurance.", "USD"),
+            ("Wir spenden 50.000 € an Vereine.", "EUR"),
+            ("We gave £50,000 to charity.", "GBP"),
             ("We raised £200m and have 50k users.", "GBP"),
             ("A gym allowance of €50 a month.", "EUR"),
             ("Serve 40000 people with CAD tools.", "CAD"),
@@ -90,7 +96,25 @@ class YearlyPay(unittest.TestCase):
         self.assertEqual(read("Band 3 £40,000", "GBP").yearly, (None, 40000))
 
     def test_a_bonus_paid_by_the_month_leaves_the_salary_a_years(self) -> None:
-        self.assertEqual(read("", "GBP", "£50,000 plus monthly bonus.").yearly, (None, 50000))
+        self.assertEqual(read("", "GBP", "Salary of £50,000 plus monthly bonus.").yearly, (None, 50000))
+
+
+class SalariesInTheText(unittest.TestCase):
+    """A figure in the text counts when the words beside it say it is pay."""
+
+    def test_the_words_beside_a_figure_say_it_is_pay(self) -> None:
+        for text in (
+            "The base salary range for this role is £50,000 to £60,000.",
+            "Salary\n£50,000 - £60,000",
+            "£50,000 - £60,000 basic salary",
+            "£50,000 - £60,000 per annum",
+        ):
+            with self.subTest(text):
+                self.assertEqual(read("", "GBP", text).yearly, (50000, 60000))
+
+    def test_a_higher_sum_elsewhere_in_the_text_leaves_the_floor_unsure(self) -> None:
+        said = read("", "GBP", "Salary: £45,000 in Leeds, £60,000 in London.")
+        self.assertEqual((said.high, said.most), (45000, None))
 
 
 class Rates(unittest.TestCase):
@@ -107,6 +131,8 @@ class Rates(unittest.TestCase):
             ("€9,000 per month", "EUR", None, 9000, "month"),
             ("15000-18000 per month (CHF)", "CHF", 15000, 18000, "month"),
             ("₹25,000 per month", "INR", None, 25000, "month"),
+            ("Rs. 4,00,000/- per month", "INR", None, 400000, "month"),
+            ("₹4,00,000 (monthly)", "INR", None, 400000, "month"),
         ):
             with self.subTest(pay):
                 said = read(pay, currency)

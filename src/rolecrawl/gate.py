@@ -124,6 +124,8 @@ class Rules:
         self.home_town = towns_matcher([c["home"]] if c["home"].strip() else [])
         self.own_code = places.state_code(places.own_codes(home))
         self.other_code = places.state_code(places.other_codes(home))
+        self.country_named = places.place_pattern([home["name"], home["short"]], longer=places.beyond(home))
+        self.country_code = places.state_code([home["code"]])
         # Places an advert can limit a role to that leave you out: everywhere blocked, and the EU from outside it.
         self.restricted = restriction_pattern([*blocked, *([] if home["eu"] else places.EU_TERMS)])
         # With a list of your own, what the text rules out stays as it was too.
@@ -148,10 +150,20 @@ def towns_matcher(entries: list[str]) -> re.Pattern[str]:
     return matcher([*entries, *also])
 
 
+def abroad(loc: str, r: Rules) -> bool:
+    """Whether a location names a place known to be abroad, or another country's state by its code.
+
+    Your own country, by name or code, wins over a state's code: TN is Tamil Nadu in "Chennai, TN, IN".
+    """
+    if r.elsewhere.search(loc):
+        return True
+    return bool(r.other_code.search(loc)) and not (r.country_named.search(loc) or r.country_code.search(loc))
+
+
 def in_your_country(loc: str, r: Rules) -> bool:
     """Whether a location surely is in your own country: it names it, a town or state of it or your home, and none abroad."""
     here = r.home.search(loc) or r.own_code.search(loc) or r.home_town.search(loc)
-    return bool(here) and not r.elsewhere.search(loc) and not r.other_code.search(loc)
+    return bool(here) and not abroad(loc, r)
 
 
 def unknown_place(loc: str, r: Rules) -> bool:
@@ -159,7 +171,7 @@ def unknown_place(loc: str, r: Rules) -> bool:
 
     Such a place may be one you could reach, under a name the lists lack. A state alone is known.
     """
-    if r.elsewhere.search(loc) or r.other_code.search(loc) or ANY_PLACE.search(loc):
+    if abroad(loc, r) or ANY_PLACE.search(loc):
         return False
     for known in (r.own_code, r.reachable, r.near, NOT_A_PLACE):
         loc = known.sub(" ", loc)
@@ -211,17 +223,15 @@ def restriction_pattern(names: list[str]) -> re.Pattern[str]:
 
 
 def residence_pattern(names: list[str]) -> re.Pattern[str]:
-    """Wording that asks you to live in one of these places, and in no other: "You must be based in Germany".
+    """Wording that asks you to live in one of these places: "must be based in Germany". A doubt, never a reason to drop.
 
-    For the countries of your own region, where a right to work may be yours. An "or" after the place leaves it open.
+    It cannot tell a rule for you from one for other applicants, or a country from its time zones.
     """
     place = rf"(?:the )?(?:{'|'.join(map(re.escape, names))})(?!\w)"
     return re.compile(
-        rf"must (?:currently )?(?:be (?:based|located|resident)|reside|live)(?: and work)? (?:in|within) {place}"
-        rf"(?!\s*(?:,|/|or\b|and\b))|"
+        rf"must (?:currently )?(?:be (?:based|located|resident)|reside|live)(?: and work)? (?:in|within) {place}|"
         rf"(?:based|located|residing|resident) in {place} only|"
-        rf"only (?:open|available) to (?:candidates|applicants|people|those) (?:based |located |residing |living )?in {place}"
-        rf"(?!\s*(?:,|/|or\b|and\b))",
+        rf"only (?:open|available) to (?:candidates|applicants|people|those) (?:based |located |residing |living )?in {place}",
         re.I,
     )
 
@@ -233,7 +243,7 @@ def restricted_elsewhere(text: str, r: Rules) -> bool:
     passed over: the advert is listing where it hires, and you're on the list.
     """
     for sentence in SENTENCE_END.split(text):
-        for m in (*r.restricted.finditer(sentence), *r.lives_elsewhere.finditer(sentence)):
+        for m in r.restricted.finditer(sentence):
             rest = sentence[: m.start()] + " " + sentence[m.end() :]
             if not r.reachable.search(rest):
                 return True
@@ -248,9 +258,11 @@ def where_doubt(j: Job, r: Rules) -> str:
     and the tracker.
     """
     loc = j["loc"]
-    if r.reachable.search(loc) or (not r.own_places and in_your_country(loc, r)):
-        return ""
     signs = []
+    if asked := r.lives_elsewhere.search(j["text"]):
+        signs.append(f'the advert says "{asked.group(0)}"')
+    if r.reachable.search(loc) or (not r.own_places and in_your_country(loc, r)):
+        return "; ".join(signs)
     known = r.own_places or r.near.search(loc) or ANY_PLACE.search(loc)
     if not known and names_a_place(loc):
         signs.append("rolecrawl cannot tell which country the location is in")

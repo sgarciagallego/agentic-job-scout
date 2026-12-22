@@ -140,7 +140,7 @@ GOLDEN_GATE: dict[str, tuple[str | None, object, object, object]] = {
     "wayflyer": (None, [], 5, ""),
     "Newsweek": (None, [], None, ""),
     "givedirectly": ("missing a must-mention word", "-", "-", "-"),
-    "Civica": ("pay under floor", "-", "-", "-"),
+    "Civica": (None, ["Angular"], None, ""),
     "Reedsy": ("missing a must-mention word", "-", "-", "-"),
     "plentific": ("remote elsewhere", "-", "-", "-"),
     "Much Better Adventures": (None, [], None, ""),
@@ -440,25 +440,41 @@ class PlacesAtHome(unittest.TestCase):
         text = "React. You must be based in New Zealand. Remote."
         self.assertIsNone(self.why("Australia", "Remote", text, locations_ok=["Sydney", "Remote"]))
 
-    def test_an_advert_that_asks_you_to_live_in_another_country_of_your_region_drops(self) -> None:
-        for text, dropped in (
-            ("You must be based in Germany.", True),
-            ("You must live in Austria.", True),
-            ("Only open to candidates based in France.", True),
-            ("You must be based in Germany or Ireland.", False),
-            ("You must be based in Germany or a nearby time zone.", False),
-            ("You must be based in the EU.", False),
-            ("You need the right to work in Germany.", False),
-            ("If you are based in Germany, read our privacy notice.", False),
-            ("We are based in Berlin.", False),
+    def test_an_advert_that_asks_you_to_live_in_another_country_of_your_region_is_a_doubt(self) -> None:
+        for country, loc, text, doubted in (
+            ("Ireland", "Remote", "You must be based in Germany.", True),
+            ("Ireland", "Remote", "You must live in Austria.", True),
+            ("Ireland", "Remote", "Only open to candidates based in France.", True),
+            ("Ireland", "Remote", "You must be based in UK&I.", True),
+            ("Ireland", "Remote", "Must be based in Germany. If you live in another EU country, we hire you.", True),
+            ("Canada", "Remote", "You must be located within US time zones.", True),
+            ("Canada", "Remote (US or Canada)", "US candidates must live in the US.", True),
+            ("Ireland", "Remote", "You must be based in the EU.", False),
+            ("Ireland", "Remote", "You need the right to work in Germany.", False),
+            ("Ireland", "Remote", "If you are based in Germany, read our privacy notice.", False),
+            ("Ireland", "Remote", "We are based in Berlin.", False),
         ):
             with self.subTest(text):
-                why = self.why("Ireland", "Remote", f"React. Remote. {text}")
-                self.assertEqual(why, "restricted elsewhere" if dropped else None)
+                cfg = CFG | {"country": country, "currency": "", "locations_ok": [], "locations_blocked": []}
+                job = listing(loc=loc, text=f"React. Remote. {text}")
+                self.assertIsNone(drop_reason(job, Rules(cfg)))
+                self.assertEqual("the advert says" in where_doubt(job, Rules(cfg)), doubted)
 
-    def test_a_country_with_a_town_in_reach_is_no_restriction(self) -> None:
+    def test_your_own_country_wins_over_a_states_code(self) -> None:
+        for country, loc in (
+            ("India", "Chennai, TN, IN"),
+            ("Germany", "Halle, SA, DE"),
+            ("Germany", "Halle, SA, Germany"),
+        ):
+            with self.subTest(loc):
+                self.assertIsNone(self.why(country, loc))
+        self.assertEqual(self.why("United Kingdom", "Chennai, TN, IN"), "location")
+
+    def test_a_country_with_a_town_in_reach_raises_no_doubt(self) -> None:
         reach = {"commutable": ["Zurich"], "work_setup": ["remote", "hybrid"]}
-        self.assertIsNone(self.why("Germany", "Remote", "React. Remote. You must be based in Switzerland.", **reach))
+        cfg = CFG | {"country": "Germany", "currency": "", "locations_ok": [], "locations_blocked": []} | reach
+        job = listing(loc="Remote", text="React. Remote. You must be based in Switzerland.")
+        self.assertEqual(where_doubt(job, Rules(cfg)), "")
 
     def test_us_hours_are_no_doubt_in_north_america(self) -> None:
         for country, doubted in (("Canada", False), ("Ireland", True)):

@@ -75,7 +75,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
    - A state of your own country passes when the advert plainly says it is remote. So does its code, as in "Perth, WA".
    - A town on no list passes too when the advert plainly says it is remote, with a doubt for the review. "Leipzig" with "up to 100% remote" is one.
-   - A town known to be abroad is dropped, and so is one with another country's state code, such as "Denver, CO".
+   - A town known to be abroad is dropped, and so is one with another country's state code, such as "Denver, CO". Your own country's name or code wins over a state's, as in "Chennai, TN, IN".
 4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.
    - The location must name a country, a state or a town that `data/places.toml` lists, and nothing in your country, its region or anywhere.
    - A place on no list is only unknown. "Galway (Remote)" goes on to the review with a doubt.
@@ -98,7 +98,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - That covers residence, right to work, citizenship or a "Remote (US)" label.
    - Working hours never drop an advert. US hours are passed on to the review as a doubt, unless you live in North America.
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
-   - A country in your own region counts only when you must live there ("You must be based in Germany"). A right to work there does not, as you may have it. Neither does a country with one of your `commutable` places, or one followed by "or".
+   - Another country in your own region never drops an advert here. Words such as "must be based in Germany" go to the review as a doubt.
    - A sentence that also names a place you can work from ("based in the US or the UK") passes.
    - So does a company that is only based abroad.
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
@@ -199,6 +199,8 @@ Pay comes from the first of these that gives a figure:
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
 Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA".
+
+A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
 
 | The advert gives | The note says |
 |---|---|

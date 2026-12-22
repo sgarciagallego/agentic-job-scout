@@ -436,7 +436,7 @@ class RobotsCache(unittest.TestCase):
             # Another process caches another site meanwhile, as a run and an add both may.
             common.update_state("robots.json", lambda now: now | {"https://other.example": {"fetched": 1.0}}, {})
             page = mock.MagicMock(status=200)
-            page.read.return_value = b"User-agent: *\nDisallow: /private\n"
+            page.read1.side_effect = [b"User-agent: *\nDisallow: /private\n", b""]
             page.__enter__.return_value = page
             return page
 
@@ -454,7 +454,7 @@ class BusyCaches(unittest.TestCase):
     def test_a_busy_lock_leaves_robots_txt_uncached_and_the_rules_still_apply(self) -> None:
         own_state_folder(self)
         page = mock.MagicMock(status=200)
-        page.read.return_value = b"User-agent: *\nDisallow: /private\n"
+        page.read1.side_effect = [b"User-agent: *\nDisallow: /private\n", b""]
         page.__enter__.return_value = page
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(common._robots, clear=True))

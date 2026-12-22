@@ -13,6 +13,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -20,11 +21,13 @@ from unittest import mock
 
 from rolecrawl import common, robots
 
+from .support import own_state_folder
+
 
 def answer(body: str = "ok", status: int = 200) -> Any:
     resp = mock.MagicMock()
     resp.__enter__.return_value = resp
-    resp.read.side_effect = io.BytesIO(body.encode()).read
+    resp.read1.side_effect = io.BytesIO(body.encode()).read1
     resp.status = status
     return resp
 
@@ -377,8 +380,11 @@ CEILING = 1024 * 1024  # a fake endless body refuses to serve more than this
 class Stream(io.RawIOBase):
     """A server's side of a connection: `head`, then `body`, then `endless` bytes of padding when asked for."""
 
-    def __init__(self, head: bytes, body: bytes = b"", endless: bool = False) -> None:
+    def __init__(
+        self, head: bytes, body: bytes = b"", endless: bool = False, drip: Callable[[], None] | None = None
+    ) -> None:
         self.data = io.BytesIO(head + body)
+        self.head, self.drip = len(head), drip
         self.endless = endless
         self.served = 0
 
@@ -386,6 +392,11 @@ class Stream(io.RawIOBase):
         return True
 
     def readinto(self, buffer: Any) -> int:
+        if self.drip and self.data.tell() < self.head:
+            buffer = memoryview(buffer)[: self.head - self.data.tell()]
+        elif self.drip:  # one byte of the body at a time
+            self.drip()
+            buffer = memoryview(buffer)[:1]
         n = self.data.readinto(buffer)
         if not n and self.endless:
             if self.served > CEILING:
@@ -410,6 +421,7 @@ class FakeNet:
         self.connected: list[str] = []
         self.streams: list[Stream] = []
         self.endless = False
+        self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
 
     def getaddrinfo(self, host: str, port: int, *_: Any) -> list[Any]:
         self.looked_up.append(host)
@@ -451,7 +463,7 @@ class FakeNet:
                     head += "Connection: close\r\n\r\n"  # no length: read until the server stops
                 else:
                     head += f"Content-Length: {len(body)}\r\n\r\n"
-                stream = Stream(head.encode(), body, endless=net.endless)
+                stream = Stream(head.encode(), body, endless=net.endless, drip=net.drip)
                 net.streams.append(stream)
                 return io.BufferedReader(stream)
 
@@ -698,6 +710,46 @@ class BodySize(unittest.TestCase):
         body = json.dumps(board)
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/jobs": (200, {}, body.encode())}):
             self.assertEqual(common.get_json("http://jobs.example/jobs"), board)
+
+
+class SlowAnswers(unittest.TestCase):
+    """A site that sends its answer a little at a time is given up on, so it never holds a run."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        forget_hosts()
+        self.addCleanup(forget_hosts)
+
+    def test_an_answer_that_drips_in_is_given_up_on_after_two_minutes(self) -> None:
+        for slow, answered in ((1.0, False), (0.01, True)):  # seconds a byte: 500 bytes in 500 seconds, or in 5
+            common._robots["http://jobs.example"] = (None, 0.0)
+            clock = Clock()
+            with (
+                self.subTest(slow=slow),
+                FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/apply/jane": page("x" * 500)}) as net,
+                mock.patch("time.monotonic", side_effect=lambda: clock.now),  # noqa: B023 - used at once
+                self.assertLogs("rolecrawl.common", "WARNING") as logged,
+            ):
+                common._log.warning("nothing else")  # assertLogs fails when nothing is logged
+                net.drip = lambda: clock.sleep(slow)  # noqa: B023 - used at once
+                self.assertEqual(common.get("http://jobs.example/apply/jane") is not None, answered)
+                self.assertLess(clock.now - 1000, 125)
+            said = [r.getMessage() for r in logged.records[1:]]
+            self.assertEqual(
+                said, [] if answered else ["Stopped reading jobs.example: its answer took over 120 seconds"]
+            )
+
+    def test_a_robots_txt_that_drips_in_closes_the_site_for_the_run(self) -> None:
+        clock = Clock()
+        rules = page("User-agent: *\nAllow: /\n" + "# padding\n" * 50)
+        with (
+            FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/robots.txt": rules}) as net,
+            mock.patch("time.monotonic", side_effect=lambda: clock.now),
+            mock.patch.object(common._log, "disabled", True),
+        ):
+            net.drip = lambda: clock.sleep(1)
+            self.assertFalse(common.allowed("http://jobs.example/jobs"))
+        self.assertLess(clock.now - 1000, 125)
 
 
 class RefusalLog(unittest.TestCase):

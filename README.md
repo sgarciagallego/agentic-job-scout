@@ -230,7 +230,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - `./rolecrawl collect` does not read them, so that each reading is kept for a run
   - only public addresses are read, over `http` or `https`: a link or a redirect cannot reach a private or local address, such as your router's
   - a proxy set in `http_proxy` or `https_proxy` is not used for these reads
-  - an answer over 50 MB is cut off and treated as no answer
+  - an answer over 50 MB, or one that takes over two minutes, is cut off and treated as no answer
 
   The limits are in `data/hosts.toml`. The robots.txt of Remotive and of Himalayas covers an API that each publishes for others to use. So those two paths are read under [Remotive's API terms](https://github.com/remotive-com/remote-jobs-api) and [Himalayas' API terms](https://himalayas.app/api). SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped.
 - **An advert you add by hand:** `./rolecrawl add` reads the one advert link you give, with the same rules. On a job board rolecrawl reads, it reads that job board as a run does. Anywhere else, it reads the page itself. LinkedIn, Indeed, Glassdoor and Levels.fyi are never read: give the advert's text with `--text` instead. With `--text`, nothing is fetched.

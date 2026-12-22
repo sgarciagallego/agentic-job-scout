@@ -316,6 +316,7 @@ def user_agent() -> str:
 _log = logging.getLogger(__name__)
 MAX_BODY = 50 * 1024 * 1024  # bytes: well above a whole board with every advert's text; past it, no answer
 MAX_REDIRECTS = 5
+ANSWER_SECONDS = 120  # for one whole answer: MAX_BODY needs 3.5 Mbit/s, and a board of 5 MB a tenth of that
 READ_CHUNK = 64 * 1024  # bytes read at a time, so a body is cut off within one chunk of MAX_BODY
 # Named because Python judges them differently from version to version: NAT64 and 6to4 reach IPv4 hosts,
 # a private one included, through a gateway (OWASP's SSRF cheat sheet lists NAT64).
@@ -493,11 +494,26 @@ OPENER = _guarded_opener(_WebRedirects())
 NO_REDIRECT_OPENER = _guarded_opener(_NoRedirects())  # for direct.status, where a redirect means "no such company"
 
 
-def read_capped(r: IO[bytes], url: str) -> bytes | None:
+def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:
+    """A response's body as it arrives, or TimeoutError once it has taken ANSWER_SECONDS.
+
+    `read1` hands over what has arrived. `read` waits for a whole piece, so a site that sends a byte a second
+    would keep the clock from ever being looked at.
+    """
+    end = time.monotonic() + ANSWER_SECONDS
+    while piece := r.read1(READ_CHUNK):
+        yield piece
+        if time.monotonic() > end:
+            host = urllib.parse.urlsplit(url).hostname
+            _log.warning("Stopped reading %s: its answer took over %d seconds", host, ANSWER_SECONDS)
+            raise TimeoutError
+
+
+def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
     """A response's body, read a piece at a time, or None once it passes MAX_BODY, so it never fills the memory."""
     pieces: list[bytes] = []
     size = 0
-    while piece := r.read(READ_CHUNK):
+    for piece in in_time(r, url):
         size += len(piece)
         if size > MAX_BODY:
             _log.warning(
@@ -536,10 +552,15 @@ class _PrivateSite(_ClosedSite):
     """The rules for a site on a private or local network, never connected to: nothing on it may be read."""
 
 
-def _robots_text(body: bytes) -> str:
+def _robots_text(r: http.client.HTTPResponse, origin: str) -> str:
     """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
-    if len(body) > robots.LIMIT:
-        body = body[: max(body.rfind(b"\n"), body.rfind(b"\r")) + 1]
+    body = b""
+    for piece in in_time(r, origin):
+        body += piece
+        if len(body) > robots.LIMIT:
+            body = body[: robots.LIMIT + 1]
+            body = body[: max(body.rfind(b"\n"), body.rfind(b"\r")) + 1]
+            break
     return body.decode("utf-8", "replace")
 
 
@@ -572,7 +593,7 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
     try:
         with OPENER.open(req, timeout=10) as r:
-            return _robots_text(r.read(robots.LIMIT + 1)), r.status
+            return _robots_text(r, origin), r.status
     except urllib.error.HTTPError as e:
         if note_refusal(req.full_url, e):
             _robots_until[origin] = time.time() + (retry_after(e) or 0.0)

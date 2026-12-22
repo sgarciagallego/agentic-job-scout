@@ -90,7 +90,7 @@ A command or option a user may have typed into a script is an interface. Renamin
 4. **Hide the old name, but document it.** It is left off the list `./rolecrawl` shows. Its `--help` gives the same line under its usage line, and prints no warning on stderr as well. [Reference](../reference.md#deprecated-commands) lists it once, under Deprecated commands, with what replaces it and when it goes.
 5. **Remove it in the next major release,** as [Releases and CI](releases-and-ci.md#versions) asks for a change of name. Typing the old name then gets the error for an unknown command, which suggests the new name.
 
-For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and the release that removes it. `cli.py` prints the warning, and `cli.deprecation(name)` gives the line for its `--help`. A test holds each entry to its row in Reference. To remove one, move it from `DEPRECATED` to `REMOVED`, with what to type instead, and say so in Reference. The first was `claims`, now `check --claims` ([decision 0009](decisions/0009-one-vocabulary.md)), removed in 5.0.0 ([decision 0012](decisions/0012-linux-macos-and-windows.md#16-the-500-release)).
+For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and the release that removes it. `cli.py` prints the warning, and `cli.deprecation(name)` gives the line for its `--help`. A test holds each entry to its row in Reference. To remove one, move it from `DEPRECATED` to `REMOVED`, with what to type instead, and say so in Reference. The first was `claims`, now `check --claims` ([decision 0009](decisions/0009-one-vocabulary.md)), removed in 5.0.0 ([decision 0012](decisions/0012-linux-macos-and-windows.md)).
 
 ## Questions
 

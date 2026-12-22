@@ -62,7 +62,7 @@ Gap: the company research Claude wrote goes back into the draft's prompt. So a p
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
 | The CSV export is written only when asked, by `export` or by `tracker_csv_file`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder`, `settings.problems` |
 | Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off, and so is `@` file expansion | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
-| `claude` is started by the full path `shutil.which` finds, never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `llm.claude_program` (decision 0012, section 6) |
+| `claude` is started by the full path `files.program_path` finds, never one from the current folder, and never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `llm.claude_program` (decision 0012, section 6) |
 
 Gaps:
 

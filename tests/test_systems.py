@@ -410,12 +410,13 @@ def claude_code(platform: str) -> str:
         Path(nvm, "versions", "node", "v22.1.0", "bin").mkdir(parents=True)
         with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, {"NVM_DIR": nvm}):
             from_nvm = bool(llm.node_dirs())
-            with mock.patch("rolecrawl.llm.shutil.which", return_value=str(Path(nvm, "claude.cmd"))):
+            npm = {"claude.cmd": str(Path(nvm, "claude.cmd"))}
+            with mock.patch("rolecrawl.llm.shutil.which", side_effect=lambda name, **_: npm.get(name)):
                 try:
                     llm.claude_program()
                     refused = False
-                except llm.SignInError:
-                    refused = True
+                except llm.SignInError as stop:  # elsewhere nothing is found: a claude.cmd is no program there
+                    refused = "claude.cmd" in str(stop)
     return {
         (True, False): "On `PATH`, and in the newest Node that nvm installed",
         (False, True): "`claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe`",

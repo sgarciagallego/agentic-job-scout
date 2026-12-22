@@ -795,7 +795,7 @@ class KeyLeftUnused(unittest.TestCase):
 
 
 class FindingClaudeCode(unittest.TestCase):
-    """Claude Code is started by the full path shutil.which finds, never by bare name (decision 0012, section 6)."""
+    """Claude Code is started by the full path files.program_path finds, never by bare name (decision 0012)."""
 
     @posix_only("nvm's own layout, which rolecrawl searches on Linux and macOS only")
     def test_claude_code_only_in_an_nvm_folder_is_started_by_its_full_path(self) -> None:
@@ -843,39 +843,55 @@ class FindingClaudeCode(unittest.TestCase):
                 ):
                     self.assertEqual(len(llm.node_dirs()), expected)
 
+    def test_a_claude_exe_in_the_folder_you_started_in_is_passed_over_on_windows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            on_path = str(Path(tmp, "claude.exe"))
+
+            def which(name: str, **_: object) -> str | None:  # as Windows does: here first, then PATH
+                return {"claude": "claude.EXE", "claude.exe": "claude.exe", on_path: on_path}.get(name)
+
+            with (
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch("rolecrawl.llm.shutil.which", side_effect=which),
+                mock.patch.dict(llm.ENV, {"PATH": tmp}),
+            ):
+                self.assertEqual(FIND_CLAUDE(), on_path)
+
     def test_an_npm_install_on_windows_stops_with_how_to_install_claude_exe(self) -> None:
-        for name in ("claude.cmd", "CLAUDE.BAT"):
+        for name in ("claude.cmd", "claude.bat"):
+            there = {name: str(Path(tempfile.gettempdir(), name))}
             with (
                 self.subTest(name),
                 mock.patch.object(sys, "platform", "win32"),
-                mock.patch("rolecrawl.llm.shutil.which", return_value=str(Path(tempfile.gettempdir(), name))),
+                mock.patch("rolecrawl.llm.shutil.which", side_effect=lambda asked, there=there, **_: there.get(asked)),
                 self.assertRaises(llm.SignInError) as stop,
             ):
                 FIND_CLAUDE()
             self.assertEqual(
                 str(stop.exception),
-                f"Claude Code here is an npm install ({name.lower()}), which rolecrawl cannot start safely on Windows. "
-                "Install Claude Code with its Windows installer, which gives claude.exe: "
+                f"Claude Code here is an npm install. Only {name} is here, which rolecrawl cannot start safely: "
+                "it needs claude.exe. Install Claude Code with its Windows installer, which gives claude.exe: "
                 "irm https://claude.ai/install.ps1 | iex",
             )
         native = str(Path(tempfile.gettempdir(), "claude.exe"))
         with mock.patch.object(sys, "platform", "win32"), mock.patch("rolecrawl.llm.shutil.which", return_value=native):
             self.assertEqual(FIND_CLAUDE(), native)
 
-    @windows_only("PATHEXT, which finds claude.cmd and claude.exe by the bare name, is Windows' own")
+    @windows_only("the real search, with the current folder first, is Windows' own")
     def test_on_windows_the_real_search_refuses_claude_cmd_and_takes_claude_exe(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(llm.ENV, {"PATH": tmp}):
             files.write_text(Path(tmp, "claude.cmd"), "@echo off\n")
             with self.assertRaises(llm.SignInError) as stop:
                 FIND_CLAUDE()
-            self.assertIn("(claude.cmd)", str(stop.exception))
+            self.assertIn("Only claude.cmd is here", str(stop.exception))
             Path(tmp, "claude.exe").write_bytes(b"MZ")
             self.assertEqual(Path(FIND_CLAUDE()).name.lower(), "claude.exe")
 
     def test_the_search_uses_the_path_claude_code_is_given(self) -> None:
         with mock.patch("rolecrawl.llm.shutil.which", return_value=CLAUDE) as which:
             self.assertEqual(FIND_CLAUDE(), CLAUDE)
-        which.assert_called_once_with("claude", path=llm.ENV["PATH"])
+        name = "claude.exe" if sys.platform == "win32" else "claude"
+        which.assert_called_once_with(name, path=llm.ENV["PATH"])
         self.assertEqual(llm.CC_ENV["PATH"], llm.ENV["PATH"])
 
     def test_claude_code_found_nowhere_stops_before_it_is_started_and_gives_its_count_back(self) -> None:

@@ -83,7 +83,18 @@ sudo chown -R <user ID>:<group ID> config profile data documents
 
 Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`. Point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
-**What the container may do.** `compose.yaml` starts the `rolecrawl` service with no Linux capabilities, and no program in it can gain more rights than it started with. It can run 512 processes and threads at once. The browser that makes the PDFs has no sandbox of its own there, so the container is what holds it. If you copied `compose.yaml` before they were in it, add its `cap_drop`, `security_opt` and `pids_limit` lines to yours, then run `docker compose up -d`.
+**What the container may do.** `compose.yaml` starts the `rolecrawl` service with no Linux capabilities, and no program in it can gain more rights than it started with. The browser that makes the PDFs has no sandbox of its own there, so the container is what holds it. If you copied `compose.yaml` before they were in it, add its `init`, `cap_drop`, `security_opt` and `pids_limit` lines to yours. Then run `docker compose up -d`. Never add `pids_limit` without `init`: each PDF would leave processes behind until no more could start.
+
+`pids_limit` stops a program that starts others without end. It counts threads too, and 2048 leaves about twice the room the default settings need:
+
+| At the same time | Processes and threads |
+|---|---|
+| Three PDFs, one for each of the three `draft_workers` | 500, measured on 16 processor cores |
+| Four Claude Code processes: three for the daily run's reviews or research, one for an advert you add | 180, allowing 45 each |
+| The watcher and the daily run, with the job boards read in parallel | About 30 |
+| A draft you start by hand | 170 |
+
+That is about 900. A browser starts about one more thread for each extra core, which adds about 200 with 64 cores. If you set `draft_workers` above 6, raise `pids_limit` by 250 for each one more.
 
 <a id="settings-on-a-server"></a>
 

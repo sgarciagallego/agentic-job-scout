@@ -16,9 +16,11 @@ services:
     restart: unless-stopped
     env_file: .env
     # No more rights than it needs: no capabilities, none gained by a program it starts, and a limit on processes.
+    # docs/deployment.md, Folders, says how the limit was chosen and when to raise it.
+    init: true # clears away the processes each printed PDF leaves, or they add up until the limit stops the next one
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    pids_limit: 512
+    pids_limit: 2048
     environment:
       - TZ=${TZ:-UTC}
     volumes:

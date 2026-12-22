@@ -318,6 +318,13 @@ class ImageRuns(unittest.TestCase):
             for deleted in re.findall(r"rm -rf ([^&]*)", ln):
                 self.assertNotIn("site-packages", deleted)
 
+    def test_a_limit_on_processes_comes_with_an_init_that_clears_ended_ones_away(self) -> None:
+        compose = (files.ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
+        limited = [s for s in re.split(r"(?m)^  (?=\w+:$)", compose) if "pids_limit:" in s]
+        self.assertTrue(limited)
+        for service in limited:  # without one, ended browser processes add up to the limit
+            self.assertRegex(service, r"(?m)^    init: true\b")
+
     def test_each_published_image_is_labelled_with_the_licences_of_what_it_holds(self) -> None:
         text = (WORKFLOWS / "publish-image.yml").read_text(encoding="utf-8")
         own = re.search(r'image\.licenses="([^"]+)"', self.dockerfile)

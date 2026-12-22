@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import draft, roles
+from rolecrawl import common, draft, roles
 
-from .support import CFG
+from .support import CFG, held_files
 
 
 class Restore(unittest.TestCase):
@@ -33,6 +33,76 @@ class Restore(unittest.TestCase):
         with mock.patch.object(draft, "set_status", return_value=False), self.assertRaises(SystemExit):
             roles.restore(self.cfg, "acme")
         self.assertTrue(self.folder.exists())
+
+    def test_a_role_held_open_by_another_program_stays_archived_as_it_was(self) -> None:
+        index = self.folder / "Index.md"
+        with held_files(None), self.assertRaises(SystemExit) as stop:
+            roles.restore(self.cfg, "acme")
+        self.assertIn("Acme could not be moved back: a file in it is open in another program.", str(stop.exception))
+        self.assertIn("restore again", str(stop.exception))
+        self.assertIn('status: "Not applying"', index.read_text())  # the status it had, put back
+        self.assertEqual(list((self.folder.parent.parent / "Roles").iterdir()), [])
+
+    def test_off_windows_a_refused_restore_is_a_real_permission_error(self) -> None:
+        with held_files(None, windows=False), self.assertRaises(PermissionError):
+            roles.restore(self.cfg, "acme")
+        self.assertTrue(self.folder.exists())
+
+    def test_a_role_held_for_a_moment_is_restored_once_it_is_let_go(self) -> None:
+        with held_files(3):
+            back = roles.restore(self.cfg, "acme")
+        self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text())
+        self.assertFalse(self.folder.exists())
+
+
+class Archive(unittest.TestCase):
+    """A role moved to Not applying goes to Archive/ whole, or stays where it is while a file in it is held."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cfg = CFG | {"roles_dir": Path(tmp.name) / "Roles"}
+        self.folder = self.cfg["roles_dir"] / "Acme"
+        self.folder.mkdir(parents=True)
+        (self.folder / "Index.md").write_text('---\ncompany: "Acme"\nstatus: "Not applying"\n---\n')
+
+    def test_a_folder_held_for_good_raises_busy_and_moves_nothing(self) -> None:
+        with held_files(None), self.assertRaises(roles.BusyError) as stop:
+            roles.archive(self.cfg, self.folder)
+        self.assertIn("Acme", str(stop.exception))
+        self.assertIsInstance(stop.exception.__cause__, PermissionError)
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["Index.md"])
+
+    def test_a_folder_held_for_a_moment_is_archived(self) -> None:
+        with held_files(2):
+            target = roles.archive(self.cfg, self.folder)
+        self.assertEqual(target, roles.archive_dir(self.cfg) / "Acme")
+        self.assertTrue((target / "Index.md").exists())
+        self.assertFalse(self.folder.exists())
+
+    def test_off_windows_a_refused_move_is_a_real_permission_error_never_a_busy_folder(self) -> None:
+        with held_files(None, windows=False), self.assertRaises(PermissionError) as stop:
+            roles.archive(self.cfg, self.folder)
+        self.assertNotIsInstance(stop.exception, roles.BusyError)
+        self.assertTrue((self.folder / "Index.md").exists())
+
+    def test_a_refused_move_onto_a_folder_that_exists_is_a_name_clash_never_a_busy_folder(self) -> None:
+        archive = roles.archive_dir(self.cfg)
+        (archive / "Acme" / "x").mkdir(parents=True)
+        (archive / f"Acme ({common.today()})" / "x").mkdir(parents=True)
+        with held_files(None) as clock, self.assertRaises(PermissionError) as stop:
+            roles.archive(self.cfg, self.folder)
+        self.assertNotIsInstance(stop.exception, roles.BusyError)
+        self.assertTrue((self.folder / "Index.md").exists())
+        self.assertTrue(clock.slept)  # files.replace still waited, as it cannot tell either
+
+    def test_an_error_other_than_a_held_file_is_never_taken_for_one(self) -> None:
+        with (
+            mock.patch.object(Path, "replace", side_effect=OSError(39, "Directory not empty")),
+            self.assertRaises(OSError) as stop,
+        ):
+            roles.archive(self.cfg, self.folder)
+        self.assertNotIsInstance(stop.exception, roles.BusyError)
 
 
 if __name__ == "__main__":

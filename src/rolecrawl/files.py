@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import time
 import tomllib
 from collections.abc import Callable
 from datetime import date
@@ -113,6 +114,37 @@ def make_dir(path: Path) -> Path:
     if (path == cache or cache in path.parents) and not (cache / "CACHEDIR.TAG").exists():
         (cache / "CACHEDIR.TAG").write_text(CACHEDIR_TAG)
     return path
+
+
+# How long a rename waits while another program holds the file, and how often it tries. On Windows a file
+# open elsewhere (a PDF viewer, a sync tool, antivirus) refuses a rename with PermissionError for a moment:
+# CPython issue 90161, and pip retries the same way (decision 0012, section 8). Elsewhere the first try works.
+REPLACE_WAIT = 2.0
+REPLACE_POLL = 0.25
+
+
+def replace(src: Path, dst: Path) -> None:
+    """Rename `src` to `dst` (os.replace), trying again for REPLACE_WAIT seconds while it's refused.
+
+    Only on Windows, and only PermissionError, which it raises for a file another program holds, is tried
+    again; it is raised as it came once the wait is over. Elsewhere a held file never refuses a rename, so a
+    PermissionError there is a real one and is raised at once, as is any other error. A folder is renamed
+    whole or not at all, so a refused rename never leaves anything half moved.
+    """
+    deadline = time.monotonic() + REPLACE_WAIT
+    while True:
+        try:
+            src.replace(dst)
+            return
+        except PermissionError:
+            if not held_here() or time.monotonic() >= deadline:
+                raise
+        time.sleep(REPLACE_POLL)
+
+
+def held_here() -> bool:
+    """Whether a PermissionError from a rename can mean another program holds the file: on Windows only."""
+    return sys.platform == "win32"
 
 
 # What a file or folder name built from outside text (a company, a title, your name) must never hold:

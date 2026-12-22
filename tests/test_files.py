@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -13,7 +15,7 @@ from unittest import mock
 
 from rolecrawl import calibrate, common, files, places, roles
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, listing
+from .support import CFG, EXAMPLE, TEST_CONFIG, held_files, listing, own_state_folder
 
 # What the writing step of deep research answers, as far as these tests need: every section it may write.
 DEEP_ANSWER = "\n\n".join(f"## {h}\n\nSomething." for h in roles.PREPARED)
@@ -338,6 +340,61 @@ class ReadingToml(unittest.TestCase):
                 files.read_toml(path)
         self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
         self.assertIn("UTF-8", str(stop.exception.code))
+
+
+class HeldFiles(unittest.TestCase):
+    """A rename another program's open file refuses for a moment is tried again (decision 0012, section 8)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.src, self.dst = Path(tmp.name) / "new", Path(tmp.name) / "old"
+        self.src.write_text("new")
+        self.dst.write_text("old")
+
+    def test_a_rename_refused_for_a_moment_is_tried_again_and_succeeds(self) -> None:
+        with held_files(2) as clock:
+            files.replace(self.src, self.dst)
+        self.assertEqual(self.dst.read_text(), "new")
+        self.assertFalse(self.src.exists())
+        self.assertEqual(clock.slept, [files.REPLACE_POLL] * 2)
+
+    def test_a_rename_refused_for_good_raises_the_error_once_the_wait_is_over(self) -> None:
+        with held_files(None) as clock, self.assertRaises(PermissionError) as stop:
+            files.replace(self.src, self.dst)
+        self.assertEqual(stop.exception.filename, str(self.src))
+        self.assertEqual(stop.exception.errno, 13)
+        self.assertGreaterEqual(clock.now, files.REPLACE_WAIT)
+        self.assertLess(clock.now, files.REPLACE_WAIT + files.REPLACE_POLL)
+        self.assertEqual((self.src.read_text(), self.dst.read_text()), ("new", "old"))  # nothing half moved
+
+    def test_off_windows_a_refused_rename_is_a_real_error_raised_at_once(self) -> None:
+        with held_files(None, windows=False) as clock, self.assertRaises(PermissionError):
+            files.replace(self.src, self.dst)
+        self.assertEqual(clock.slept, [])
+
+    def test_any_other_error_is_raised_at_once_without_waiting(self) -> None:
+        with held_files(0) as clock, self.assertRaises(FileNotFoundError):
+            files.replace(self.src.with_name("missing"), self.dst)
+        self.assertEqual(clock.slept, [])
+
+    def test_saved_state_is_written_through_the_retrying_rename(self) -> None:
+        own_state_folder(self)
+        with held_files(1) as clock:
+            common.save_state("calibration.json", {"a": 1})
+        self.assertEqual(common.load_state("calibration.json", None), {"a": 1})
+        self.assertEqual(clock.slept, [files.REPLACE_POLL])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows only (decision 0012): only Windows refuses a held file")
+    def test_a_file_another_process_holds_open_is_replaced_once_it_lets_go(self) -> None:
+        hold = "import sys, time\nf = open(sys.argv[1])\nprint('held', flush=True)\ntime.sleep(0.5)\nf.close()\n"
+        child = subprocess.Popen([sys.executable, "-c", hold, str(self.dst)], stdout=subprocess.PIPE, text=True)
+        assert child.stdout is not None
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.wait)
+        self.assertEqual(child.stdout.readline().strip(), "held")
+        files.replace(self.src, self.dst)
+        self.assertEqual(self.dst.read_text(), "new")
 
 
 def old_folder_name_rule(text: str) -> str:

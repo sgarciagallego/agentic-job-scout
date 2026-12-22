@@ -28,7 +28,6 @@ from __future__ import annotations
 import html
 import logging
 import re
-import shutil
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -386,7 +385,15 @@ def set_aside(folder: Path, name: str) -> None:
         aside = folder / ".earlier-drafts" / datetime.now().strftime("%Y-%m-%d-%H%M%S")
         aside.mkdir(parents=True)
         for p in old:
-            shutil.move(str(p), aside / p.name)
+            try:
+                files.replace(p, aside / p.name)  # in the same folder, so a rename: it waits if a viewer has it open
+            except PermissionError as e:
+                if not files.held_here():
+                    raise
+                raise DraftError(
+                    f"{p.name} is open in another program, so the earlier draft could not be set aside. "
+                    "Close it and draft the role again."
+                ) from e
 
 
 def draft(cfg: Config, folder: Path) -> Outcome:

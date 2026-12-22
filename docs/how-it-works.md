@@ -407,6 +407,14 @@ Each run rewrites `Calibration.md` in the tracker folder. It compares Claude's r
 
 Rates are only shown from five roles up. It never changes a rule by itself.
 
+## The CSV export
+
+`./rolecrawl export` writes every role's properties as a CSV file, for a spreadsheet or another program. The vault stays the only record of your search. The CSV is a copy of it at one moment, and nothing ever reads it back.
+
+So a card you move afterwards is not in the file until you export again. Editing the file changes nothing in the vault. A spreadsheet that saves the file can also drop the `'` that keeps a formula from running. That is one more reason it is never read back.
+
+The export reads each role's `Index` note and writes nothing in the vault. Adding another file format later is one class in `export.py`, with no change to the pipeline ([decision 0014](development/decisions/0014-tracker-interface-and-csv-export.md)).
+
 ## Closed roles
 
 Each run looks for every Shortlisted or Ready to apply role on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a network blip cannot close a role.

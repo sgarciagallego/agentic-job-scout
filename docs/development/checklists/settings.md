@@ -3,10 +3,14 @@
 
 Use this for a new or changed setting, or a change to what `./rolecrawl init` asks. Use it too for anything that changes how saved settings, data or notes are laid out. A new setting is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
 
-## A new setting
+<a id="a-new-setting"></a>
+
+## 🔧 A new setting
 
 - [ ] **Anything specific to one person is a setting, never a value in the code.** Names, places, skills, rules and preferences all count.
   Source: project rule, AGENTS.md's Always and Never lists.
+- [ ] **A value that suits everyone is a constant in the code, not a setting.** `watch.STUB_SETTLE`, `common.LOCK_WAIT` and `common.MAX_BODY` are examples.
+  Source: project rule, so that a setting is always a choice someone has a reason to make.
 - [ ] **The setting is added to `SETTINGS` in `settings.py`,** with its type, its default (or `REQUIRED`) and a description, which becomes its comment in the template.
   Source: project rule, the docstring of `settings.py`.
 - [ ] **A setting only the user can answer has a question in `init.py`,** in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a second `./rolecrawl init` asks it.
@@ -18,23 +22,31 @@ Use this for a new or changed setting, or a change to what `./rolecrawl init` as
 - [ ] **`config.example.toml` and `config.schema.json` are rebuilt with `python3 scripts/build_reference.py`, never edited by hand.** A test compares them with `SETTINGS`, and a Claude Code hook refuses an edit to either.
   Source: project rule, AGENTS.md's Never list.
 - [ ] **A wrong value stops with a message that names the file, the setting and how to fix it.** Add the check to `settings.problems()`, and test it on the file's raw contents. Test it not on `config()`'s result, which adds derived paths.
-  Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); the second half is a project gotcha in AGENTS.md.
+  Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); the second half is a project rule, AGENTS.md's Gotchas.
 
-## Files the program writes
+<a id="files-the-program-writes"></a>
+
+## 📁 Files the program writes
 
 - [ ] **TOML is for files people edit and JSON for files the program writes.**
   Source: project convention, AGENTS.md; TOML "aims to be a minimal configuration file format that's easy to read" ([TOML](https://raw.githubusercontent.com/toml-lang/toml/main/toml.md)).
-- [ ] **Nothing is written into the project folder at runtime.** State goes through `common.load_state` and `common.save_state`, folders through `files.make_dir`, into the XDG folders described in [Where your files live](../../reference.md#where-your-files-live).
+- [ ] **Nothing is written into the project folder at runtime.** State goes through `common.load_state` and `common.save_state`. A state file that a run and the watcher both write (`common.SHARED_STATE`) is changed through `common.update_state` instead, or one process loses the other's entries. A test fails if `save_state` is given one. Folders go through `files.make_dir`. All of it goes into the folders described in [Where your files live](../../reference.md#where-your-files-live).
   Source: project rule, AGENTS.md; the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir/latest/) defines a separate base folder for configuration, data, state and cache.
 - [ ] **Shipped prompts, lists and templates are read through `files.find()`, `files.prompt()` or `files.reference()`,** so a user's own copy in `~/.config/rolecrawl/` wins.
   Source: project rule, AGENTS.md's Always list.
 
-## A breaking change
+<a id="a-breaking-change"></a>
+
+## 💥 A breaking change
 
 - [ ] **Ask the maintainer first.** A change that makes a user do something is a major version.
   Source: project rule, AGENTS.md's Ask first list; Semantic Versioning, "Major version X ... MUST be incremented if any backward incompatible changes are introduced" ([SemVer](https://raw.githubusercontent.com/semver/semver/master/semver.md)).
-- [ ] **`./rolecrawl init` moves the user's settings and data across.** It never writes over a file, keeps the original, and asks first. Every other command stops until it's done, as they do today while an old `state/` or `runs/` folder exists.
+- [ ] **`./rolecrawl init` moves the user's settings and data across.** It never writes over a file, keeps the original, and asks first. Every other command stops until it's done, as they do while an old `state/` or `runs/` folder exists.
   Source: project rule, AGENTS.md's Ask first list and Gotchas.
+- [ ] **While `init` has a step to do, the watcher waits and never exits.** systemd, launchd and Task Scheduler would start it again every 30 to 60 seconds. It looks again by itself, and carries on once `init` has run (`watch.Watcher.waiting_for_init`).
+  Source: project rule, [Running and fixing it](../../operations.md#upgrading-from-an-older-version).
+- [ ] **Moving a line of output between stdout and stderr is a breaking change too,** as a script would notice.
+  Source: project rule, [Terminal output and prompts](../terminal-output.md#which-stream).
 - [ ] **The commit has `!` after its type or scope and a `BREAKING CHANGE:` footer saying what the user must run.**
   Source: Conventional Commits 1.0, whose summary says a `BREAKING CHANGE:` footer or a `!` after the type or scope "introduces a breaking API change (correlating with MAJOR in Semantic Versioning)" ([Conventional Commits](https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md)).
 - [ ] **Prefer a deprecation in a minor release, and gather breaking changes into one major release.**

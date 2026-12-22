@@ -238,8 +238,24 @@ def from_html_warning() -> str:
     )
 
 
-# Logistics are for the interview: a letter never asks about them.
-LOGISTICS = re.compile(r"locat|remote|relocat|visa|sponsor|time ?zone|hybrid|office|based\b|right to work|commut", re.I)
+# Logistics are for the interview: a letter never asks where, when or with what permit you would work. These
+# phrases surely ask it, so they fail. Any other question with one of the words is only a warning to reread.
+ASKS_LOGISTICS = re.compile(
+    r"\b(?:I|you|we|it|team|role|job|position) (?:be |fully |also )*(?:(?:remote|hybrid|located|on[- ]?site)\b|based\b(?! (?:up)?on\b))"
+    r"|\b(?:I|you|we|team) work(?:ing)? (?:remotely|from home|on[- ]?site)\b"
+    r"|\b(?:remote|hybrid)[- ](?:work|working|roles?|engineers?|first)\b|-based (?:engineer|developer|candidate)\b"
+    r"|\b(?:I|we) [^?]{0,20}\b(?:(?:in|from|at) the office|relocate)\b|\byour office\?|\bis there an office\b"
+    r"|\byou sponsor\b|\bmy (?:visa|location|time ?zone|commute)\b"
+    r"|\btime ?zones? (?:does|do|is|are) (?:the team|the role|you|we)\b"
+    r"|\bquestion (?:about|on) (?:the |my )?location\b(?! \w)",
+    re.I,
+)
+LOGISTICS = re.compile(
+    r"\b(?:re)?locat|\bremote|\bvisas?\b|\bsponsor|\btime ?zone|\bhybrid|\boffices?\b|\bbased\b|\bright to work\b"
+    r"|\bcommut(?:e|ing)\b|\b(?:work|residence) permit|\bfrom home\b|\bon[- ]site\b",
+    re.I,
+)
+ANNOUNCED = re.compile(r"\bquestion (?:about|on) ", re.I)  # a question that needs no question mark
 
 
 def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str], list[str]]:
@@ -247,9 +263,13 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
     bad, warn = [], []
     flat = re.sub(r"\s+", " ", text)
     if label == "Cover letter":
-        asks = [q.strip() for q in re.findall(r"[^.?!]*\?", flat) if LOGISTICS.search(q)]
-        asks += re.findall(r"[^.?!]*\bquestion (?:about|on) (?:the )?(?:location|remote)[^.?!]*", flat, re.I)
-        bad += [f'asks about location or logistics; leave that for the interview: "…{q.strip()[-100:]}"' for q in asks]
+        for s in re.findall(r"[^.?!]+[.?!]?", flat):
+            if (s.endswith("?") or ANNOUNCED.search(s)) and LOGISTICS.search(s):
+                quote = f'"…{s.strip()[-100:]}"'
+                if ASKS_LOGISTICS.search(s):
+                    bad.append(f"asks about location or logistics; leave that for the interview: {quote}")
+                else:
+                    warn.append(f"may ask about location or logistics: read it again: {quote}")
     if label == "CV" and right_to_work and re.sub(r"\s+", " ", right_to_work).lower() not in flat.lower():
         warn.append("never states your right to work as right_to_work in config.toml words it")
     return bad, warn

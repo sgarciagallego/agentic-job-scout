@@ -22,7 +22,7 @@ One page, three to five short paragraphs, in this order:
    - Where you have the same kind of experience, such as another CMS where the advert says "ideally WordPress", say what you've done, as a strength.
 5. **Close:** where to see your work, availability and a thank-you. Your right to work goes on the CV, not here.
 
-A letter never asks about location, remote work, visas or the office. Those are questions for the interview, and the research lists them under "Questions to ask them". The check fails a letter that asks.
+A letter never asks about location, remote work, visas or the office. Those are questions for the interview, and the research lists them under "Questions to ask them". The check fails a letter that surely asks, and points out one that may.
 
 ## What goes on the CV
 
@@ -40,9 +40,11 @@ A letter never asks about location, remote work, visas or the office. Those are 
 - Every private value the document holds is one your own files ask for ([What a draft may hold](applications.md#what-a-draft-may-hold)).
 - The PDF has the value, not its placeholder. This needs `pdftotext`.
 - No placeholder with a private value, such as `[password]`, is inside a link's address or another attribute. One your master CV has there is fine ([What a draft may hold](applications.md#what-a-draft-may-hold)).
-- The cover letter asks nothing about location, remote work, visas or the office.
+- The cover letter asks nothing about location, remote work, visas or the office. A question that surely asks about your own terms fails, such as "Is the role remote?". Any other question with one of those words is a warning: "may ask about location or logistics: read it again".
 - The CV states your `right_to_work`, if you set one (a warning).
 - The cover letter passes the technical-storyteller prose check, when the script is there (`prose_check`). Long sentences show as a warning (`~`), not a failure.
+
+A warning never fails a draft or starts a new one. The card still moves to Ready to apply, and the Log in the role's `Application` note lists what to reread.
 
 ### Where the text comes from
 

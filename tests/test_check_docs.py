@@ -29,6 +29,78 @@ class ApplicationRules(unittest.TestCase):
         self.assertEqual(own_rules("Cover letter", fine), ([], []))
         self.assertEqual(own_rules("CV", asks), ([], []))  # the rule is for letters
 
+    ASKED = (
+        "Could I work remotely from Leeds?",
+        "Is the role remote?",
+        "Is this role fully remote, or are there office days?",
+        "Is it remote?",
+        "Would the position be remote within Europe?",
+        "Do you hire remote engineers?",
+        "Do you have a remote work policy?",
+        "Is the team remote-first?",
+        "Is hybrid working an option?",
+        "Is the job hybrid or remote?",
+        "Could I work from home?",
+        "How many days a week would I be in the office?",
+        "Is there an office in Leeds?",
+        "Where is your office?",
+        "Where is the team based?",
+        "Where are you based?",
+        "Where would I be based day to day?",
+        "Is the role based out of London?",
+        "Would a UK-based engineer be possible?",
+        "Where is the team located?",
+        "Is my location a problem?",
+        "Would I need to relocate?",
+        "Do you sponsor visas?",
+        "Do you sponsor?",
+        "Which time zone does the team work in?",
+        "Is my time zone a problem?",
+    )
+    UNSURE = (
+        # about the writer's own terms, in words the phrases do not cover
+        "Is the role London based?",
+        "Is the position open to people located outside the UK?",
+        "Are you flexible about location?",
+        "Would remote be possible?",
+        "Do you require being on site?",
+        "Can the role be done remotely?",
+        "Do you help with relocation?",
+        "Could we talk about the commute?",
+        "Is sponsorship available?",
+        "Do I need a work permit?",
+        "Do you check the right to work before the interview?",
+        "How many hours of overlap do you need across time zones?",
+        "How remote is the team?",
+        # about the work itself
+        "Which framework is the design system based on?",
+        "Is the role based on a real project?",
+        "Do you use token-based authentication?",
+        "How does the app help nurses working remotely?",
+        "Does the team use remote caching for builds?",
+        "Is the app hybrid or native?",
+        "Do people still export to Microsoft Office?",
+        "How do you handle visa payments?",
+        "How does the calendar handle time zones?",
+    )
+
+    def test_a_question_about_your_own_terms_fails_and_one_that_only_may_be_is_a_warning(self) -> None:
+        from rolecrawl.check_docs import own_rules
+
+        for asked, counts in ((self.ASKED, (1, 0)), (self.UNSURE, (0, 1))):
+            for asks in asked:
+                with self.subTest(asks):
+                    bad, warn = own_rules("Cover letter", f"I build calm software. {asks}")
+                    self.assertEqual((len(bad), len(warn)), counts)
+        self.assertIn("read it again", own_rules("Cover letter", self.UNSURE[0])[1][0])
+
+    def test_a_question_with_none_of_the_words_is_not_mentioned(self) -> None:
+        from rolecrawl.check_docs import own_rules
+
+        for asks in ("How do you allocate time for testing?", "Is the operation commutative?"):
+            with self.subTest(asks):
+                self.assertEqual(own_rules("Cover letter", asks), ([], []))
+
     def test_the_cv_states_your_right_to_work(self) -> None:
         from rolecrawl.check_docs import own_rules
 

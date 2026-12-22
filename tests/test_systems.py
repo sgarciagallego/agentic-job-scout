@@ -11,6 +11,7 @@ import contextlib
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -19,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import files, llm, settings, systems, ui
+from rolecrawl import files, llm, render, settings, systems, ui
 
 from .support import TEST_CONFIG, FakeClock, on_system
 
@@ -124,6 +125,74 @@ def colour(platform: str) -> str:
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
 
 
+def installed_words(home: Path, installed: list[Path]) -> str | None:
+    """How the row words the installers' folders the search tries, or None when there are none."""
+    kinds = [next(k for k in ("Edge", "Chromium", "Chrome") if k in p.parts[-3] + p.parts[-4]) for p in installed]
+    if list(dict.fromkeys(kinds)) != ["Chrome", "Chromium", "Edge"]:
+        return None
+    if all(p.is_relative_to(home / "Applications") for p in installed):  # where the tests put /Applications
+        return "Chrome, Chromium or Edge in `/Applications`"
+    return "Chrome, Chromium or Edge where their installers put them"
+
+
+def browser(platform: str) -> str:
+    """Each place the search looks, in order, each found by making a browser there and nowhere else."""
+    from .test_render import searching
+
+    stages = []
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        roots = {name: str(home / f"root-{n}") for n, name in enumerate(render.WINDOWS_ROOTS)}
+
+        def finds(present: Path, **variables: str) -> bool:
+            with searching(platform, home, present, **roots, **variables):
+                found = Path(render.browser()) == present
+            present.unlink()
+            return found
+
+        if finds(home / "given", CHROME_PATH=str(home / "given")):
+            stages.append("`CHROME_PATH`")
+        with (
+            searching(platform, home, **roots),
+            mock.patch("shutil.which", side_effect={"chromium": "/x"}.get),
+            contextlib.suppress(render.RenderError),
+        ):
+            if render.browser() == "/x":
+                stages.append("`PATH`")
+        with searching(platform, home, **roots):
+            installed, cache = render.installed(), render.playwright_caches()[-1]
+            pattern = render.PLAYWRIGHT[render.system()]
+        words = installed_words(home, installed)
+        if installed and words and all(finds(p) for p in installed):
+            stages.append(words)
+        if finds(cache / pattern.replace("*", "1")):
+            stages.append("Playwright's copy")
+    return ", then ".join(stages)
+
+
+def pdf_text(platform: str) -> str:
+    """pdftotext's text when it is found, and else none, which check answers by reading the HTML."""
+    from rolecrawl import check_docs, init
+
+    pdf = str(ROOT / "tests" / "pdfs" / "chromium-twelve-pages.pdf")
+    done = subprocess.CompletedProcess([], 0, "text", "")
+    with mock.patch.object(sys, "platform", platform), mock.patch("subprocess.run", return_value=done):
+        with mock.patch("shutil.which", return_value="/x/pdftotext"):
+            given = check_docs.pdf(pdf)[1]
+        with mock.patch("shutil.which", return_value=None):
+            missing = check_docs.pdf(pdf)[1]
+        hint = init.hint("poppler")
+    if (given, missing) != ("text", None):
+        return "something else"
+    if "poppler-utils" in hint:
+        source = "`poppler-utils`"
+    elif "brew install poppler" in hint:
+        source = "`brew install poppler`"
+    else:
+        source = "poppler from conda-forge or Scoop" if "conda-forge" in hint and "scoop" in hint else hint
+    return f"`pdftotext` ({source}), else the HTML"
+
+
 def claude_code(platform: str) -> str:
     """Whether nvm's newest Node folder is searched, and whether an npm install's claude.cmd is refused."""
     with tempfile.TemporaryDirectory() as nvm:
@@ -170,6 +239,8 @@ CHECKS: dict[str, Check] = {
     "tested": tested,
     "claude_code": claude_code,
     "colour": colour,
+    "browser": browser,
+    "pdf_text": pdf_text,
 }
 
 

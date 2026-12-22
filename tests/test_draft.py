@@ -177,6 +177,15 @@ class WholeDraft(unittest.TestCase):
         second = [a for a in self.asked if a.startswith("letter")][1]
         self.assertIn("The last draft failed these checks:\n- Cover letter: asks about location", second)
 
+    def test_a_pdf_whose_pages_cannot_be_counted_fails_the_draft_without_writing_it_again(self) -> None:
+        from rolecrawl import check_docs
+        from rolecrawl.common import plain
+
+        uncounted = plain("CV", check_docs.UNCOUNTED)
+        out = self.run_draft([([uncounted], [])])
+        self.assertFalse(out.ok)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage"])
+
     def test_an_adverts_number_in_the_cv_redrafts_it_and_one_the_letter_quotes_never_does(self) -> None:
         cv_fail = "CV: number 47 comes only from the advert, so it is the employer's, not yours: remove it"
         letter_warn = "Cover letter: number 300 comes only from the advert: reread that this sentence quotes"

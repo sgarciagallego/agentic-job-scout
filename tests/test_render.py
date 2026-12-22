@@ -8,14 +8,20 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from rolecrawl import files, render
+from rolecrawl import check_docs, files, init, render
 
-from .support import posix_only
+from .support import FOLDER_VARIABLES, on_system, posix_only
+
+# The variables that point the search at a browser, cleared so a developer's own never reaches a test.
+BROWSER_VARIABLES = ("CHROME_PATH", "PLAYWRIGHT_BROWSERS_PATH")
 
 
 class Printing(unittest.TestCase):
@@ -62,22 +68,143 @@ class Printing(unittest.TestCase):
         self.assertEqual(err.getvalue().count(f"{secret} can be read by other users: run chmod 600 {secret}"), 1)
         self.assertNotIn("hunter2", err.getvalue())
 
-    def test_no_browser_says_what_to_install(self) -> None:
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch("shutil.which", return_value=None),
-            mock.patch.object(Path, "home", return_value=Path(tmp)),
-            self.assertRaises(render.RenderError) as stop,
-        ):
-            render.browser()
-        self.assertIn("install the chromium package", str(stop.exception))
-
 
 def fake_browser(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
     """Write a PDF where the command asks for one, as the browser would."""
     out = next(arg.removeprefix("--print-to-pdf=") for arg in cmd if arg.startswith("--print-to-pdf="))
     Path(out).write_bytes(b"%PDF-1.4 printed")
     return subprocess.CompletedProcess(cmd, 0, "", "")
+
+
+@contextlib.contextmanager
+def searching(platform: str, home: Path, *present: Path, **variables: str) -> Iterator[None]:
+    """A search for a browser as on `platform`, that finds only what a test makes.
+
+    Home is `home`, nothing is on PATH, macOS's /Applications is under `home`, and of the variables the
+    search reads only `variables` are set, so a browser installed on the machine running the tests is never
+    found. Each of `present` is made first.
+    """
+    for path in present:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"browser")
+    folders = {k: v for k, v in variables.items() if k in FOLDER_VARIABLES}
+    others = {k: v for k, v in variables.items() if k not in FOLDER_VARIABLES}
+    with (
+        on_system(platform, **folders),
+        mock.patch.dict(os.environ, others),
+        mock.patch("shutil.which", return_value=None),
+        mock.patch.object(Path, "home", return_value=home),
+        mock.patch.object(render, "MAC_APPS", tuple(str(home / app.lstrip("/")) for app in render.MAC_APPS)),
+    ):
+        for name in (*BROWSER_VARIABLES, *render.WINDOWS_ROOTS):
+            if name not in variables:
+                os.environ.pop(name, None)
+        yield
+
+
+class FindingABrowser(unittest.TestCase):
+    """Each system's browser is looked for where it is installed (decision 0012, section 6)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+
+    def found(self, platform: str, *present: Path, **variables: str) -> str:
+        with searching(platform, self.home, *present, **variables):
+            return render.browser()
+
+    def test_chrome_path_wins_on_every_system(self) -> None:
+        given = self.home / "my browser" / "chrome"
+        cache = self.home / ".cache" / "ms-playwright" / "chromium-1" / "chrome-linux64" / "chrome"
+        for platform in ("linux", "darwin", "win32"):
+            with self.subTest(platform):
+                self.assertEqual(self.found(platform, given, cache, CHROME_PATH=str(given)), str(given))
+
+    def test_a_chrome_path_that_is_no_file_stops_naming_it(self) -> None:
+        with self.assertRaises(render.RenderError) as stop:
+            self.found("linux", CHROME_PATH=str(self.home / "gone"))
+        self.assertIn(f"CHROME_PATH is {self.home / 'gone'}, which is not a file", str(stop.exception))
+
+    def test_on_linux_and_macos_a_browser_on_path_comes_before_any_installed_copy(self) -> None:
+        on_path = {"google-chrome": "/usr/bin/google-chrome"}
+        mac = self.home / "Applications" / "Google Chrome.app" / "Contents" / "MacOS" / "Google Chrome"
+        for platform in ("linux", "darwin"):
+            with (
+                self.subTest(platform),
+                searching(platform, self.home, mac),
+                mock.patch("shutil.which", side_effect=on_path.get),
+            ):
+                self.assertEqual(render.browser(), "/usr/bin/google-chrome")
+
+    def test_on_linux_playwrights_copy_is_found_under_the_cache_folder(self) -> None:
+        old = self.home / ".cache" / "ms-playwright" / "chromium-1100" / "chrome-linux" / "chrome"
+        new = self.home / ".cache" / "ms-playwright" / "chromium-1243" / "chrome-linux64" / "chrome"
+        self.assertEqual(self.found("linux", old, new), str(new))  # the newest of those downloaded
+        moved = self.home / "cache" / "ms-playwright" / "chromium-1243" / "chrome-linux64" / "chrome"
+        self.assertEqual(self.found("linux", moved, XDG_CACHE_HOME=str(self.home / "cache")), str(moved))
+
+    def test_on_macos_chrome_chromium_and_edge_in_applications_are_found_in_that_order(self) -> None:
+        self.assertEqual(
+            render.MAC_APPS,
+            (
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            ),
+        )
+        apps = [self.home / app.lstrip("/") for app in render.MAC_APPS]
+        for n, app in enumerate(apps):
+            with self.subTest(app.name):
+                self.assertEqual(Path(self.found("darwin", *apps[n:])), app)
+                app.unlink()
+
+    def test_on_macos_playwrights_copy_is_found_in_library_caches(self) -> None:
+        app = "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+        cached = self.home / "Library" / "Caches" / "ms-playwright" / "chromium-1243" / "chrome-mac-arm64" / app
+        self.assertEqual(self.found("darwin", cached), str(cached))
+        cached.unlink()
+        linux = self.home / ".cache" / "ms-playwright" / "chromium-1243" / "chrome-linux64" / "chrome"
+        with self.assertRaises(render.RenderError):
+            self.found("darwin", linux)  # Linux's copy is no use on a Mac
+
+    def test_on_windows_each_install_folder_is_searched_chrome_first_and_path_is_not(self) -> None:
+        roots = {name: self.home / name.replace("(", "").replace(")", "") for name in render.WINDOWS_ROOTS}
+        chrome = roots["PROGRAMFILES"] / "Google" / "Chrome" / "Application" / "chrome.exe"
+        chromium = roots["LOCALAPPDATA"] / "Chromium" / "Application" / "chrome.exe"
+        edge = roots["PROGRAMFILES(X86)"] / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        variables = {name: str(path) for name, path in roots.items()}
+        with searching("win32", self.home, chrome, chromium, edge, **variables), mock.patch("shutil.which") as which:
+            self.assertEqual(Path(render.browser()), chrome)
+        which.assert_not_called()
+        chrome.unlink()
+        self.assertEqual(Path(self.found("win32", **variables)), chromium)
+        chromium.unlink()
+        self.assertEqual(Path(self.found("win32", **variables)), edge)
+
+    def test_on_windows_playwrights_copy_is_found_in_local_app_data(self) -> None:
+        local = self.home / "Local"
+        cached = local / "ms-playwright" / "chromium-1243" / "chrome-win64" / "chrome.exe"
+        self.assertEqual(Path(self.found("win32", cached, LOCALAPPDATA=str(local))), cached)
+
+    def test_playwright_browsers_path_moves_playwrights_copy_on_every_system(self) -> None:
+        shared = self.home / "browsers"
+        for platform, inside in render.PLAYWRIGHT.items():
+            with self.subTest(platform):
+                cached = shared / inside.replace("*", "1243", 1).replace("*", "64")
+                found = self.found(platform, cached, PLAYWRIGHT_BROWSERS_PATH=str(shared))
+                self.assertEqual(Path(found), cached)
+
+    def test_no_browser_names_this_systems_way_to_install_one(self) -> None:
+        for platform, names in (
+            ("linux", "no Chromium or Chrome found"),
+            ("darwin", "no Chrome, Chromium or Edge found"),
+            ("win32", "no Chrome, Chromium or Edge found"),
+        ):
+            with self.subTest(platform), self.assertRaises(render.RenderError) as stop:
+                self.found(platform)
+            self.assertIn(names, str(stop.exception))
+            self.assertIn(init.HINTS[platform]["browser"], str(stop.exception))
 
 
 class PrintingAnywhere(unittest.TestCase):
@@ -123,6 +250,23 @@ class PrintingAnywhere(unittest.TestCase):
     def test_running_as_root_still_turns_off_the_browser_sandbox(self) -> None:
         with mock.patch.object(os, "geteuid", return_value=0, create=True):
             self.assert_sandbox(*self.print_page(), off=True)
+
+    def test_every_system_prints_the_cleaned_page_with_the_same_options_and_no_shell(self) -> None:
+        commands = {}
+        for platform in ("linux", "darwin", "win32"):
+            with (
+                self.subTest(platform),
+                mock.patch.object(sys, "platform", platform),
+                mock.patch.object(os, "geteuid", return_value=1000, create=True),  # not root, as on a desktop
+            ):
+                with mock.patch.object(render, "safe_page", wraps=render.safe_page) as cleaned:
+                    cmd, _ = self.print_page()
+                cleaned.assert_called_once()
+                commands[platform] = [a for a in cmd if not a.startswith(("--print-to-pdf=", "file:"))]
+                self.assertTrue(cmd[-1].startswith("file:"))
+        self.assertEqual(commands["darwin"], commands["linux"])
+        self.assertEqual(commands["win32"], commands["linux"])
+        self.assertEqual(commands["linux"], ["chromium", "--headless", "--disable-gpu", "--no-pdf-header-footer"])
 
     def test_a_container_turns_off_the_sandbox_and_a_desktop_keeps_it(self) -> None:
         with mock.patch.object(os, "geteuid", return_value=1000, create=True):
@@ -206,3 +350,49 @@ class UntrustedDrafts(unittest.TestCase):
         self.assertIn("Experience at Acme.", text)
         self.assertNotIn("PRIVATE-VALUE-1234", text)
         self.assertNotIn("SCRIPT RAN", text)
+
+
+class PrintingForReal(unittest.TestCase):
+    """The first real evidence on each system: the browser found prints a page, and its pages are counted."""
+
+    def test_a_small_page_prints_to_a_pdf_whose_pages_are_counted_built_in(self) -> None:
+        try:
+            found = render.browser()
+        except render.RenderError:
+            self.skipTest("needs Chrome, Chromium or Edge")
+        # Ubuntu 24.04, GitHub's Linux runner included, stops a browser with no AppArmor profile of its own from
+        # making its sandbox, and the browser aborts. A packaged Chrome or Chromium brings its profile, so this
+        # is the machine's set-up, not rolecrawl's printing.
+        userns = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+        if sys.platform == "linux" and userns.is_file() and userns.read_text(encoding="utf-8").strip() == "1":
+            self.skipTest("this Linux restricts the browser's sandbox (apparmor_restrict_unprivileged_userns)")
+        results: list[subprocess.CompletedProcess[str]] = []
+        real = subprocess.run
+
+        def run(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            results.append(real(*args, **kwargs))
+            return results[-1]
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("subprocess.run", side_effect=run):
+            page = Path(tmp) / "Alex Example - Acme.html"
+            page.write_text(
+                "<!doctype html><html><head><title>CV</title></head><body><p>Experience at Acme.</p></body></html>",
+                encoding="utf-8",
+            )
+            try:
+                pdf = render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""})
+            except render.RenderError as e:
+                code = results[-1].returncode if results else "none: it did not start"
+                self.fail(f"{found} printed no PDF (exit code {code}): {e}")
+            pages = check_docs.page_count(pdf)
+            self.assertEqual(pages, 1, f"{found} printed a PDF of {pdf.stat().st_size} bytes")
+            if shutil.which("pdfinfo"):
+                info = real(
+                    ["pdfinfo", str(pdf)],
+                    capture_output=True,
+                    check=True,
+                    timeout=60,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                self.assertRegex(info.stdout, r"Pages:\s+1\b")

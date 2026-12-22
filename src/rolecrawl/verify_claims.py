@@ -8,9 +8,8 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    appear in Evidence.md or the master CV. A number that makes a claim is always checked,
    however small: one with a % or "per cent", a multiplier ("3x"), money ("£50"), a size
    ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by" ("cut it by 12
-   minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years, dates, phone
-   numbers and WCAG versions are allowed. Numbers written as words ("seven sites") aren't
-   checked. A number only the role's Ad note holds is the employer's, never yours: it fails
+   minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years, dates and
+   phone numbers are allowed. Numbers written as words ("seven sites") aren't checked. A number only the role's Ad note holds is the employer's, never yours: it fails
    on the CV and in a letter's sentence that says "I", "me" or "my", and is a warning in any
    other sentence of a letter ("your 300 staff").
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
@@ -81,8 +80,8 @@ NEGATED = re.compile(
     r"would be new|gap|unfamiliar|not used|isn't something",
     re.I,
 )
-# Years, WCAG 2.x, and plain counts of one or two digits ("3 years", "2 teams"), which are ordinary prose.
-ALLOWED_NUMBER = re.compile(r"^(19|20)\d\d$|^2\.[0-2]$|^[0-9]{1,2}$")
+# Years, and plain counts of one or two digits ("3 years", "2 teams"), which are ordinary prose.
+ALLOWED_NUMBER = re.compile(r"^(19|20)\d\d$|^[0-9]{1,2}$")
 # A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it.
 NUMBER = re.compile(
     r"(?<![\w.])(?P<money>[£$€]\s?)?(?P<n>\d[\d,]*(?:\.\d+)?)"

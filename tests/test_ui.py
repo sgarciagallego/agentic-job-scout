@@ -538,7 +538,8 @@ class HelpOnly(unittest.TestCase):
                     errors="replace",
                 )
                 self.assertEqual(r.returncode, 0, r.stderr[-300:])
-                self.assertIn(f"usage: ./rolecrawl {name}", r.stdout)
+                typed = "python rolecrawl" if sys.platform == "win32" else "./rolecrawl"  # the launcher, as typed
+                self.assertIn(f"usage: {typed} {name}", r.stdout)
                 after = sorted(p for p in Path(home).rglob("*") if p.is_file())
                 self.assertEqual(after, before, "help must write nothing")
 

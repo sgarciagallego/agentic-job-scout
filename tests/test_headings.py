@@ -349,6 +349,32 @@ class AFailingDisk(OldNotes):
         self.assertIn("could not be written (No space left on device). It is as it was", said)
         self.assertEqual((self.changed(before, after), note.read_bytes()), (1, text))
 
+    def test_a_disk_that_goes_away_during_the_write_is_never_called_a_moved_note(self) -> None:
+        note, real = self.second(), Path.write_bytes
+        text, folder, away = note.read_bytes(), note.parent, self.root / "away"
+
+        def write(target: Path, data: bytes) -> int:
+            if target == note:
+                folder.rename(away)  # as when the vault's disk is unplugged: nothing is there any more
+                raise OSError(errno.EIO, "Input/output error")
+            return real(target, data)
+
+        with mock.patch.object(Path, "write_bytes", write), self.assertRaises(SystemExit) as stop:
+            self.offer()
+        said = str(stop.exception.code)
+        self.assertIn("could not be written (Input/output error), and its text could not be put back", said)
+        self.assertEqual(next(self.backups.glob(f"*/{note.relative_to(self.tracker)}")).read_bytes(), text)
+
+    def test_a_backups_folder_that_cannot_be_made_stops_before_any_note(self) -> None:
+        before = self.hashes()
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(files, "make_dir", side_effect=full), self.assertRaises(SystemExit) as stop:
+            self.offer()
+        said = str(stop.exception.code)
+        self.assertIn("could not be made", said)
+        self.assertIn("(No space left on device), so no note was changed", said)
+        self.assertEqual(self.hashes(), before)
+
     def test_a_text_that_cannot_be_put_back_is_said_with_where_its_copy_is(self) -> None:
         note = self.second()
         text = note.read_bytes()

@@ -89,8 +89,8 @@ class Done:
 class DiskError(Exception):
     """A copy or a note could not be written, so the clean-up stopped there and changed no further note."""
 
-    def __init__(self, note: Path, kept: Path | None, whole: bool, why: OSError) -> None:
-        super().__init__(f"{note}: {why}")
+    def __init__(self, note: Path | None, kept: Path | None, whole: bool, why: OSError) -> None:
+        super().__init__(f"{note or BACKUPS}: {why}")  # no note: the folder for the copies could not be made
         self.note, self.kept, self.whole, self.why = note, kept, whole, why  # kept: its copy; whole: note as it was
         self.changed = 0  # how many notes had their title taken out before it
 
@@ -104,10 +104,13 @@ def apply(cfg: Config, todo: list[Path]) -> Done:
     """
     stamp = f"remove-headings-{datetime.now():%Y-%m-%d-%H%M%S}"
     backup, n = BACKUPS / stamp, 1
-    while backup.exists():  # a second run in the same second keeps the first copies
-        n += 1
-        backup = BACKUPS / f"{stamp}-{n}"
-    done = Done(files.make_dir(backup))
+    try:
+        while backup.exists():  # a second run in the same second keeps the first copies
+            n += 1
+            backup = BACKUPS / f"{stamp}-{n}"
+        done = Done(files.make_dir(backup))
+    except OSError as e:
+        raise DiskError(None, None, True, e) from e
     for i, note in enumerate(todo):
         try:
             with locked():
@@ -144,9 +147,9 @@ def take_out(cfg: Config, note: Path, backup: Path) -> bool:
         return False
     try:
         note.write_bytes(after.encode("utf-8"))
+    except FileNotFoundError:  # its folder moved at that moment, so nothing was written
+        raise
     except OSError as e:  # writing empties the note first, so it may be empty or cut short now
-        if not note.exists():  # moved at that moment, so nothing was written to it
-            raise
         raise DiskError(note, kept, put_back(note, before), e) from e
     return True
 

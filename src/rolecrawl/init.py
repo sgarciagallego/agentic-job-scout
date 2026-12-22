@@ -1138,9 +1138,12 @@ def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:
 
 def disk_stop(e: headings.DiskError) -> str:
     """What to say when a note or its copy could not be written: which note, what state it is in, and what to do."""
-    why, note = e.why.strerror or type(e.why).__name__, ui.short(e.note)
+    why = e.why.strerror or type(e.why).__name__
     before = f"{count(e.changed, 'note', 'notes')} before it had the title taken out, and no other was changed."
     again = f"Check the disk has space and can be written to, then run {files.program()} init again."
+    if e.note is None:
+        return f"A folder for the copies could not be made in {ui.short(common.BACKUPS)} ({why}), so no note was changed. {again}"
+    note = ui.short(e.note)
     if e.kept is None:
         return f"{note} could not be copied to the backups folder ({why}), so it was not changed. {before} {again}"
     if e.whole:

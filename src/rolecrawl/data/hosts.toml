@@ -16,7 +16,8 @@ max_gap = 10
 
 # Job feeds that publish how often they may be read, in hours. A run more often than this leaves the
 # feed out and reads it next time. Remotive allows at most four calls a day; Jobicy one pass an hour;
-# Himalayas caches for an hour or more. Six hours keeps within all of them.
+# Himalayas caches for an hour or more; We Work Remotely's feeds say they hold for an hour (their ttl). Six hours
+# keeps within all of them.
 [feeds]
 min_hours = 6
 

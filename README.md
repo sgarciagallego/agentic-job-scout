@@ -157,7 +157,7 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 - **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
 - **Tracked adverts that changed,** and adverts **reviewed again after an edit**.
 - **Tracked roles:** which roles you're yet to apply for have closed.
-- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named.
+- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is a job feed that gave no answer.
 - **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
 
 ### Following up
@@ -227,7 +227,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 
   The limits are in `data/hosts.toml`. Remotive's robots.txt covers its API, which it publishes for others to use under [Remotive's API terms](https://github.com/remotive-com/remote-jobs-api). So that path is read under those terms. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped.
 - **An advert you add by hand:** `./rolecrawl add` reads the one advert link you give, with the same rules. On a job board rolecrawl reads, it reads that job board as a run does. Anywhere else, it reads the page itself. LinkedIn, Indeed, Glassdoor and Levels.fyi are never read: give the advert's text with `--text` instead. With `--text`, nothing is fetched.
-- **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. Himalayas, Remotive, RemoteOK and Jobicy ask for that.
+- **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. Himalayas, Remotive, RemoteOK, Jobicy and [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed) ask for that.
 - **Unofficial endpoints:** Workday job boards and Workable's search are read through the addresses their own careers pages use, which neither publishes as an API. They can change or stop working without notice.
 - **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. Your evidence and your name go only to requests that cannot search or read the web. Of you, those that can are sent only your country, your `personal_values` and your language. An advert you paste is sent to deep research as you pasted it, and its first line, the job title, to light research. So leave out anything about yourself. On the `claude-code` backend, each call starts in an empty folder of its own. Your own Claude Code setup is left out: your CLAUDE.md files, Claude's memory of you, your hooks, skills, plugins and MCP servers ([How it works](docs/how-it-works.md#what-claude-code-is-given)). On a claude.ai sign-in, Claude Code still adds your account's email address to every call, research that reads the web included. The `api` backend sends no such block. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK marks its content as not for AI training, so turn model improvement off if that matters to you.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.

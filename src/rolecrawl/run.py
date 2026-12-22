@@ -31,7 +31,7 @@ from typing import Any
 
 from . import changes, direct, export, files, llm, names, places, research, roles, ui
 from . import notify as alerts
-from .collect import collect
+from .collect import JOB_FEEDS, collect
 from .common import (
     LISTINGS,
     LOGS,
@@ -86,7 +86,12 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
     prev = load_state("source_health.json", {})
     feeds = {n: h for n, h in health.items() if n.split(":")[0] not in ATS_TYPES}
     boards = {n: h for n, h in health.items() if n not in feeds}
-    went_empty = sorted(n for n, h in health.items() if h["count"] == 0 and prev.get(n, {}).get("count", 0) > 0)
+    feeds_down = sorted(n for n, h in health.items() if n.split(":")[0] in JOB_FEEDS and not h["ok"])
+    went_empty = sorted(
+        n
+        for n, h in health.items()
+        if h["count"] == 0 and prev.get(n, {}).get("count", 0) > 0 and n not in feeds_down  # named once
+    )
     down = sorted(n for n, h in boards.items() if not h["ok"])
     save_state("source_health.json", health)
     by_kind: dict[str, list[int]] = {}
@@ -95,7 +100,13 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
         counts[0] += 1
         counts[1] += h["count"]
         counts[2] += not h["ok"]
-    return {"by_kind": by_kind, "went_empty": went_empty, "down": down, "boards": len(boards)}
+    return {
+        "by_kind": by_kind,
+        "went_empty": went_empty,
+        "down": down,
+        "feeds_down": feeds_down,
+        "boards": len(boards),
+    }
 
 
 def prune(days: int) -> list[str]:

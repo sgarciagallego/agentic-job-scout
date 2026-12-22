@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, direct, export, files, llm, notify, research, roles, run, ui
+from rolecrawl import changes, direct, export, files, llm, notify, publish, research, roles, run, ui
 
 from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
 
@@ -747,3 +747,28 @@ class CsvCopyAfterARun(unittest.TestCase):
             self.assertEqual(target.read_bytes(), first)
             self.assertTrue(first.startswith(b"\xef\xbb\xbfcompany,role,"))
             self.assertEqual(vault_hashes(Path(tmp) / "vault"), before)
+
+
+class SourceHealth(unittest.TestCase):
+    """The run note says which sources gave nothing, and tells a failure from an empty answer."""
+
+    def test_a_feed_down_from_its_first_run_is_named_in_the_run_note(self) -> None:
+        health = {
+            "wwr:devops-sysadmin": {"count": 0, "ok": False},
+            "wwr:back-end-programming": {"count": 3, "ok": True},
+            "remotive:None": {"count": 0, "ok": False},
+            "greenhouse:acme": {"count": 0, "ok": False},
+            "careers:https://acme.test/jobs": {"count": 0, "ok": False},
+        }
+        last = {"remotive:None": {"count": 9, "ok": True}}
+        with mock.patch.object(run, "load_state", return_value=last), mock.patch.object(run, "save_state"):
+            found = run.source_health(health)
+        self.assertEqual(found["feeds_down"], ["remotive:None", "wwr:devops-sysadmin"])
+        self.assertEqual(found["went_empty"], [])  # said once, as no answer
+        lines = publish.source_lines(found)
+        self.assertIn("- wwr:devops-sysadmin", lines)
+        self.assertIn("- remotive", lines)
+        self.assertIn("**These job feeds gave no answer today** (they are tried again in a later run):", lines)
+        with mock.patch.object(publish, "desktop") as told:
+            publish.notify([], {"health": found})
+        self.assertIn("Some sources or reviews failed", told.call_args.args[1])

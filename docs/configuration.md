@@ -142,7 +142,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | Key | Default | What it does |
 |---|---|---|
 | `vault` | required | Your Obsidian vault, or any folder for the notes. |
-| `tracker_folder` | `Job Scout` | The tracker's folder inside the vault. It holds the tracker, `Calibration.md`, `Roles/` and `Runs/`. Separate folders with `/`, as Obsidian does. On Windows a `\` separates them too; on Linux and macOS it is part of a folder's name. |
+| `tracker_folder` | `Job Scout` | The tracker's folder inside the vault. It holds the tracker, `Roles/`, `Archive/` and `Runs/`. Separate folders with `/`, as Obsidian does. On Windows a `\` separates them too; on Linux and macOS it is part of a folder's name. |
 | `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. |
 | `master_cv` | none | Your full master CV, which tailored CVs start from. The claim check trusts what's in it. |
 | `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. Keep it readable by you alone: `chmod 600` on Linux and macOS, your own profile's folders on Windows. |

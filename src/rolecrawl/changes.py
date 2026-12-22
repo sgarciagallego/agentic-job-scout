@@ -13,7 +13,7 @@ import re
 
 from . import files, names, roles
 from .common import Config, Job, load_state, today, update_state
-from .liveness import frontmatter, job_ids, set_field
+from .liveness import change_field, frontmatter, job_ids
 
 SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)
 
@@ -107,6 +107,6 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
             continue
         fps[slot] = {"fp": fingerprint(copies[0]), "date": today()}
         if old:
-            files.write_text(p, set_field(text, "advert_changed", today()))
+            change_field(p, "advert_changed", today())
             changed.append(roles.name_of(p))
     return changed

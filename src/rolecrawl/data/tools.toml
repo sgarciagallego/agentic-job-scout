@@ -1,5 +1,5 @@
 # Technologies the claim check looks for in your CV and cover letter: each one named must be in
-# Evidence.md or your master CV. Calibration counts them as gaps too. Add any your field uses,
+# Evidence.md or your master CV. ./rolecrawl calibrate counts them as gaps too. Add any your field uses,
 # spelt as adverts spell them.
 
 tools = [

@@ -444,11 +444,11 @@ class Setup(unittest.TestCase):
 
             real, calls = migrate.research_note, []
 
-            def research_note(name: str, *parts: Any) -> str:
-                calls.append(name)
+            def research_note(*parts: Any) -> str:
+                calls.append(parts)
                 if len(calls) == 2:  # the second note fails partway
                     raise OSError("disk full")
-                return real(name, *parts)
+                return real(*parts)
 
             with (
                 mock.patch.object(migrate, "config", return_value=cfg),
@@ -931,6 +931,14 @@ class SetupSteps(unittest.TestCase):
         self.assertIn("print   x The schedule is not on  launchd did not load it.", s.trace.events)
         self.assertEqual(s.trace.events[-len(NEXT) :], NEXT)
 
+    def test_neither_defaults_nor_force_takes_the_titles_out_of_your_notes(self) -> None:
+        from rolecrawl import init
+
+        for options, unasked in ((("--force",), True), (("--defaults",), True), ((), False)):
+            with self.subTest(options=options), mock.patch.object(init, "offer_remove_headings") as offer:
+                self.setup(*options)
+                self.assertIs(bool(offer.call_args.args[1]), unasked)
+
     def test_on_macos_setup_with_every_default_installs_nothing(self) -> None:
         for options in (("--defaults",), ("--defaults", "--force")):
             with self.subTest(options=options):
@@ -1114,8 +1122,8 @@ NEXT = [
     "print      docs/configuration.md says more.",
     "print   4. Try it with rolecrawl run --no-discover --limit 10, which reviews 10 adverts and",
     "print      writes their notes.",
-    "print   5. Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under",
-    "print      Settings, Appearance.",
+    "print   5. Open Tracker.base in Obsidian, and turn on the job-tracker snippet under Settings,",
+    "print      Appearance.",
     "print   6. Drag a card to To draft to have its CV and cover letter drafted. That needs the",
     "print      board watched: rolecrawl schedule starts the daily run and the watcher, or run",
     "print      rolecrawl watch yourself.",
@@ -1287,12 +1295,12 @@ class TidyMovedNotes(unittest.TestCase):
     """The notes migrate writes have one blank line between parts, however little the old note held."""
 
     def test_an_advert_file_with_only_a_title_leaves_no_run_of_blank_lines(self) -> None:
-        ad = migrate.ad_from_file("# Old title\n", "Acme", "Engineer", "https://example.com/acme")
+        ad = migrate.ad_from_file("# Old title\n", "https://example.com/acme")
         self.assertEqual(
             ad,
-            "---\ntags:\n  - job-advert\n---\n\n# Acme: Engineer\n\nSource: [https://example.com/acme](https://example.com/acme)\n",
+            "---\ntags:\n  - job-advert\n---\n\nSource: [https://example.com/acme](https://example.com/acme)\n",
         )
-        self.assertNotIn("\n\n\n", migrate.ad_from_file("# Old title\n", "Acme", "Engineer", ""))
+        self.assertNotIn("\n\n\n", migrate.ad_from_file("# Old title\n", ""))
 
     def test_a_note_with_only_properties_gives_an_index_with_one_blank_line_before_the_links(self) -> None:
         v = OldVault(self.enterContext(tempfile.TemporaryDirectory()))
@@ -1311,8 +1319,6 @@ MOVED: dict[str, str] = {
     "tags:\n"
     "  - job-advert\n"
     "---\n"
-    "\n"
-    "# Acme: Engineer\n"
     "\n"
     "We build rockets.\n"
     "\n"
@@ -1344,8 +1350,6 @@ MOVED: dict[str, str] = {
     "  - job-research\n"
     "---\n"
     "\n"
-    "# Acme, Engineer - UK: company research\n"
-    "\n"
     "## Overview\n"
     "\n"
     "Acme makes rockets.\n"
@@ -1364,8 +1368,6 @@ MOVED: dict[str, str] = {
     "tags:\n"
     "  - job-advert\n"
     "---\n"
-    "\n"
-    "# Bolt: Engineer\n"
     "\n"
     "We use React and TypeScript. Fully remote within the UK.\n",
     "J/Roles/Bolt, Engineer - UK/Index.md": "---\n"
@@ -1393,8 +1395,6 @@ MOVED: dict[str, str] = {
     "  - job-research\n"
     "---\n"
     "\n"
-    "# Bolt, Engineer - UK: company research\n"
-    "\n"
     "## Overview\n"
     "\n"
     "Bolt makes rockets.\n",
@@ -1402,8 +1402,6 @@ MOVED: dict[str, str] = {
     "tags:\n"
     "  - job-advert\n"
     "---\n"
-    "\n"
-    "# Core: Engineer\n"
     "\n"
     "No copy of the advert was saved. Source: "
     "[https://example.com/core](https://example.com/core)\n",
@@ -1420,12 +1418,7 @@ MOVED: dict[str, str] = {
     "- [[J/Roles/Core, Engineer - UK/Research|Company research]]\n"
     "- [[J/Roles/Core, Engineer - UK/Application Documents|Application "
     "documents]]\n",
-    "J/Roles/Core, Engineer - UK/Research.md": "---\n"
-    "tags:\n"
-    "  - job-research\n"
-    "---\n"
-    "\n"
-    "# Core, Engineer - UK: company research\n",
+    "J/Roles/Core, Engineer - UK/Research.md": "---\ntags:\n  - job-research\n---\n",
     "backups/migrate-roles-2026-12-21-093000/Documents/Acme, Engineer/Company research.md": "# Acme research\n"
     "\n"
     "## Funding\n"
@@ -1547,6 +1540,70 @@ class OutOfDateTrackerViews(unittest.TestCase):
         init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
         self.assertEqual(self.base.read_text(encoding="utf-8"), "my own views\n")
         self.assertFalse(self.backups.exists())
+
+    def test_a_board_obsidian_has_saved_again_is_not_called_out_of_date(self) -> None:
+        from tests.test_tracker import as_obsidian_saves
+
+        self.base.write_text(as_obsidian_saves(self.tracker.base_for(self.cfg)), encoding="utf-8")
+        self.offer(True).assert_not_called()
+
+    def test_a_board_under_its_earlier_name_is_the_one_checked_and_copied(self) -> None:
+        old = self.cfg["tracker_dir"] / self.tracker.EARLIER_BASE
+        old.write_text("my own views\n", encoding="utf-8")
+        self.offer(True).assert_called_once()
+        self.assertEqual(len(list(self.backups.glob(f"tracker-*/{self.tracker.EARLIER_BASE}"))), 1)
+        self.assertFalse(self.base.exists())
+
+    def test_init_says_how_to_rename_a_board_only_while_it_has_its_earlier_name(self) -> None:
+        from rolecrawl import init
+
+        def said() -> str:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                init.say_earlier_files(self.cfg)
+            return " ".join(err.getvalue().split())
+
+        self.assertEqual(said(), "")
+        old = self.cfg["tracker_dir"] / self.tracker.EARLIER_BASE
+        old.write_text("x", encoding="utf-8")
+        self.assertIn("rename it in Obsidian", said())
+        old.rename(self.base)
+        self.assertEqual(said(), "")
+        note = self.cfg["tracker_dir"] / "Calibration.md"
+        note.write_text("# Pipeline calibration\n\n## TODO\n\n- mine\n", encoding="utf-8")
+        self.assertEqual(said().count("no longer updates Calibration.md"), 1)
+        self.assertIn("- mine\n", note.read_text(encoding="utf-8"))  # said, never touched
+
+    def test_a_board_that_shows_a_renamed_folder_is_offered_the_right_one_and_keeps_your_views(self) -> None:
+        from tests.test_tracker import as_obsidian_saves
+
+        was = self.cfg | {"roles_folder": "\N{BRIEFCASE} Work (old)/Jobs/Roles"}
+        mine = self.tracker.base_for(was).replace("name: Applied", "name: Sent")
+        for text in (mine, as_obsidian_saves(mine)):
+            with self.subTest(text=text[:40]):
+                self.base.write_text(text, encoding="utf-8")
+                self.offer(False)
+                self.assertEqual(self.base.read_text(encoding="utf-8"), text)
+                self.offer(True, defaults=True)
+                self.assertEqual(self.base.read_text(encoding="utf-8"), text)
+                self.offer(True).assert_called_once()
+                now = self.base.read_text(encoding="utf-8")
+                self.assertEqual(self.tracker.folder_shown(now), self.cfg["roles_folder"])
+                changed = [b for a, b in zip(text.splitlines(), now.splitlines(), strict=True) if a != b]
+                self.assertEqual(len(changed), 1)  # the filter, and none of your own views
+
+    def test_a_board_you_pointed_at_a_folder_above_the_roles_is_not_said_to_miss_them(self) -> None:
+        for shown, missed in (
+            ("Job Search", ""),
+            ("/", ""),
+            ("Job Search/Roles", ""),
+            ("Job Search/Rol", "Job Search/Rol"),
+        ):
+            text = self.tracker.base_for(self.cfg | {"roles_folder": shown})
+            with self.subTest(shown):
+                self.assertEqual(
+                    self.tracker.misses_roles(text, self.cfg | {"roles_folder": "Job Search/Roles"}), missed
+                )
 
     def test_no_base_file_means_no_offer(self) -> None:
         yes = self.offer(True)

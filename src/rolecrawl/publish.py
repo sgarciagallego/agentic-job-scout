@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, names, roles
-from .common import Config, Job, key, locked, today
+from .common import Config, Job, key, locked, note_lock, today
 from .liveness import frontmatter
 from .notify import desktop
 from .settings import matcher
@@ -333,17 +333,14 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
         f"[[{cfg['roles_folder']}/{name}/{note}|{label}]]"
         for note, label in ((roles.AD, "Advert"), (roles.COMPANY, "Company"), (roles.APPLICATION, "Application"))
     )
-    heading = f"# {roles.inline(company_of(job))}: {roles.inline(job['title'])}"
-    top = "\n".join([*frontmatter_block(props), heading, "", links, ""])
+    top = "\n".join([*frontmatter_block(props), links, ""])
     index = folder / f"{roles.INDEX}.md"
     if index.exists():
         return None
     folder.mkdir(parents=True, exist_ok=True)
-    files.write_text(folder / f"{roles.AD}.md", roles.ad_note(job, company_of(job)))
+    files.write_text(folder / f"{roles.AD}.md", roles.ad_note(job))
     light = roles.light_sections(job["research"]) if job.get("research") else None
-    files.write_text(
-        folder / f"{roles.COMPANY}.md", roles.company_note(company_of(job), light, "light" if light else "")
-    )
+    files.write_text(folder / f"{roles.COMPANY}.md", roles.company_note(light, "light" if light else ""))
     files.write_text(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
     files.write_text(index, roles.with_sections(top, index_body(job)))
     return index
@@ -450,8 +447,6 @@ def write_run_note(
         "  - job-run",
         "---",
         "",
-        f"# Job search run, {today()}",
-        "",
         f"- Adverts collected: {stats['collected']}",
         f"- Passed the rules: {stats['gated']}",
         f"- Reviewed by Claude: {stats['reviewed']}",
@@ -548,7 +543,8 @@ def write_run_note(
         lines += [f"- {d['rule']}: [{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})" for d in risky[:25]]
         lines += [""]
     p: Path = cfg["runs_dir"] / f"{today()}.md"
-    files.write_text(p, "\n".join(lines))
+    with note_lock():  # never between `init` reading the note and writing it without its title
+        files.write_text(p, "\n".join(lines))
     return p
 
 
@@ -575,7 +571,7 @@ def status_lines(path: Path) -> dict[str, str]:
 def save_status(cfg: Config, lines: dict[str, str]) -> Path:
     """Write Status.md from its lines, in a fixed order, only when something in it changed."""
     path: Path = cfg["tracker_dir"] / "Status.md"
-    out = ["---", "tags:", "  - job-status", "---", "", "# Job search status", ""]
+    out = ["---", "tags:", "  - job-status", "---", ""]
     out += [f"- **{label}:** {lines[label]}" for label in STATUS_LINES if lines.get(label)]
     out += [
         "",

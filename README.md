@@ -109,7 +109,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Open the board.** In Obsidian, open `Job search tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
+6. **Open the board.** In Obsidian, open `Tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
 
 7. **Start the daily run and the watcher,** if setup did not:
 

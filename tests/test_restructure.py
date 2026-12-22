@@ -162,6 +162,11 @@ class OlderRoleFolders(unittest.TestCase):
         )
         self.assertEqual(restructure.pending(self.cfg), [])
 
+    def test_a_title_in_an_older_note_is_carried_across_and_none_is_made_up(self) -> None:
+        self.assertIn("\n# Acme: Frontend Engineer\n", self.convert()["Index"])
+        for name in ("Company", "Application"):
+            self.assertNotRegex((self.folder / f"{name}.md").read_text(encoding="utf-8"), r"(?m)^# ")
+
     def test_index_properties_are_renamed_and_your_own_values_kept_as_typed(self) -> None:
         index = self.convert()["Index"]
         head = index.split("\n---\n")[0]

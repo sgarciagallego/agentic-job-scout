@@ -134,6 +134,31 @@ class DeepResearchKeepsYourEdits(RoleFolder):
         writing_step.assert_not_called()
 
 
+class TheJobTitleReachesTheWebStep(RoleFolder):
+    """The web step is told the title, from the Index, whether or not the Ad note opens with it (decision 0018)."""
+
+    def test_once_with_or_without_a_heading_and_never_the_folder_s_name(self) -> None:
+        self.index.write_text(
+            '---\nadvert: "https://example.com/jobs/1"\ncompany: "Acme"\nrole: "Lead \\"Web\\" Dev: React"\nresearch: false\n---\n',
+            encoding="utf-8",
+        )
+        for heading in ('# Acme: Lead "Web" Dev: React\n\n', ""):
+            (self.folder / "Ad.md").write_text(f"---\nsource: x\n---\n\n{heading}We build widgets.\n", encoding="utf-8")
+            with self.subTest(heading), self.claude() as (web, _):
+                research.deep("Acme")
+            sent = web.call_args.args[1]
+            self.assertIn('Company: Acme\nJob title: Lead "Web" Dev: React\n', sent)
+            self.assertEqual(sent.count("Dev: React"), 1)
+            self.assertNotIn(self.FOLDER, sent)
+
+    def test_the_folder_s_name_is_not_sent_when_the_index_has_no_company(self) -> None:
+        self.index.write_text('---\nadvert: "https://example.com/jobs/1"\ncompany:\nrole:\n---\n', encoding="utf-8")
+        with self.claude() as (web, _):
+            research.deep("Acme")
+        self.assertNotIn(self.folder.name, web.call_args.args[1])
+        self.assertIn("Company: not recorded\n", web.call_args.args[1])
+
+
 class DeepResearch(unittest.TestCase):
     def test_a_missing_evidence_file_stops_with_how_to_make_one_before_asking_claude(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

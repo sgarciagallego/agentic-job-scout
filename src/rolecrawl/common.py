@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 import urllib.robotparser
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -716,14 +716,15 @@ def _lock_file(deadline: float) -> int:
 
 
 @contextmanager
-def locked() -> Iterator[None]:
-    """Hold the state lock: other threads and processes wait up to LOCK_WAIT seconds, then get StateBusyError.
+def locked(wait: float | None = None) -> Iterator[None]:
+    """Hold the state lock: others wait up to `wait` seconds (LOCK_WAIT unless given), then get StateBusyError.
 
     Re-entrant: a thread already holding it can take it again, and the file stays locked until its
     outermost locked() ends. Never fetch or call Claude inside it.
     """
-    deadline = time.monotonic() + LOCK_WAIT
-    if not _state_lock.acquire(timeout=LOCK_WAIT):
+    wait = LOCK_WAIT if wait is None else wait
+    deadline = time.monotonic() + wait
+    if not _state_lock.acquire(timeout=wait):
         raise busy()
     try:
         if _holder["depth"] == 0:
@@ -741,6 +742,22 @@ def locked() -> Iterator[None]:
                     os.close(fd)  # closing releases it too, should giving it back fail
     finally:
         _state_lock.release()
+
+
+NOTE_LOCK_WAIT = 10.0  # seconds: many times what `init` needs to clean one note
+
+
+@contextmanager
+def note_lock() -> Iterator[None]:
+    """Hold the state lock from reading a note to writing it, so `init` cleaning the notes loses nothing (headings.py).
+
+    `init` holds it for one note at a time. A lock held for longer is something else, such as a hung run, and must
+    not stop a card's status, a finished draft or its Log from being written. So the work goes on without it then.
+    """
+    with ExitStack() as held:
+        with suppress(StateBusyError):
+            held.enter_context(locked(NOTE_LOCK_WAIT))
+        yield
 
 
 def holding_lock() -> bool:

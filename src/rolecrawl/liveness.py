@@ -8,10 +8,11 @@ network blip can't close a role. Only the `listing` property of a note is change
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from . import files, names, roles
-from .common import Config, Job, load_state, save_state
+from .common import Config, Job, load_state, note_lock, save_state
 
 # Every status before you apply: these are the roles worth knowing have closed.
 CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
@@ -78,6 +79,15 @@ def set_field(text: str, field: str, value: str | bool) -> str:
     return head + sep + body
 
 
+def change_field(note: Path, field: str, value: str | bool) -> None:
+    """Set one property in a note as it is now, under the lock, so no other change to it is lost."""
+    with note_lock():
+        before = note.read_text(encoding="utf-8")
+        after = set_field(before, field, value)
+        if after != before:  # every write is a new revision for a sync tool
+            files.write_text(note, after)
+
+
 def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
@@ -111,7 +121,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
             misses[url] = misses.get(url, 0) + 1
             state = "Closed" if misses[url] >= 2 else "Open"
         if frontmatter(text, "listing") != state:
-            files.write_text(p, set_field(text, "listing", state))
+            change_field(p, "listing", state)
             if state == "Closed":
                 closed.append(roles.name_of(p))
     save_state("missing.json", misses)

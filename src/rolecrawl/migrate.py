@@ -42,9 +42,9 @@ RESEARCH, DOCUMENTS = restructure.OLD_RESEARCH, restructure.OLD_DOCUMENTS
 DEEP_START = restructure.DEEP_START
 
 
-def research_note(name: str, light: list[str] | None = None, deep: str | None = None) -> str:
+def research_note(light: list[str] | None = None, deep: str | None = None) -> str:
     """The older Research.md: the light research, then the deep research if there is any."""
-    lines = ["---", "tags:", "  - job-research", "---", "", f"# {name}: company research", ""]
+    lines = ["---", "tags:", "  - job-research", "---", ""]
     if light:
         lines += light
     if deep:
@@ -80,12 +80,12 @@ def saved_listing(url: str) -> dict[str, Any] | None:
     return None
 
 
-def ad_from_file(text: str, company: str, title: str, url: str) -> str:
+def ad_from_file(text: str, url: str) -> str:
     """Ad.md from an older "Job advert.md" (its own title dropped), ending with the source link."""
     body = re.sub(r"\A# .*\n+", "", text.strip() + "\n").strip()
     # An advert with nothing but its title leaves no blank lines where its text would be.
     body = "\n\n---\n\n".join(p for p in (body, f"Source: [{url}]({url})" if url else "") if p)
-    return f"---\ntags:\n  - job-advert\n---\n\n# {company}: {title}\n" + (f"\n{body}\n" if body else "")
+    return "---\ntags:\n  - job-advert\n---\n" + (f"\n{body}\n" if body else "")
 
 
 def plan(cfg: Config) -> list[dict[str, Any]]:
@@ -217,9 +217,9 @@ def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done
     docs = m["docs_old"]
     ad_file = docs / "Job advert.md" if docs else None
     deep_file = docs / "Company research.md" if docs else None
-    files.write_text(folder / f"{roles.AD}.md", advert(m, ad_file, url))
+    files.write_text(folder / f"{roles.AD}.md", advert(ad_file, url))
     light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
-    files.write_text(folder / f"{RESEARCH}.md", research_note(m["name"], light, deep_research(deep_file)))
+    files.write_text(folder / f"{RESEARCH}.md", research_note(light, deep_research(deep_file)))
     # A note with no body keeps one blank line after its properties, not two.
     kept = keep.rstrip() + "\n\n" if keep.strip() else "\n"
     files.write_text(folder / f"{roles.INDEX}.md", head + sep + kept + "\n".join(footer(cfg, m["name"])))
@@ -239,16 +239,13 @@ def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done
     ui.ok(f"Moved {m['name']}")
 
 
-def advert(m: dict[str, Any], ad_file: Path | None, url: str) -> str:
+def advert(ad_file: Path | None, url: str) -> str:
     """Ad.md: from the documents folder's "Job advert.md", or else a saved run, or else a link to the advert."""
     if ad_file and ad_file.exists():
-        return ad_from_file(ad_file.read_text(encoding="utf-8"), m["company"], m["title"], url)
+        return ad_from_file(ad_file.read_text(encoding="utf-8"), url)
     if job := saved_listing(url):
-        return roles.ad_note(job, m["company"])
-    return (
-        f"---\ntags:\n  - job-advert\n---\n\n# {m['company']}: {m['title']}\n\n"
-        f"No copy of the advert was saved. Source: [{url}]({url})\n"
-    )
+        return roles.ad_note(job)
+    return f"---\ntags:\n  - job-advert\n---\n\nNo copy of the advert was saved. Source: [{url}]({url})\n"
 
 
 def deep_research(deep_file: Path | None) -> str | None:

@@ -252,7 +252,7 @@ A command's result goes to stdout, and every message goes to stderr. That covers
 
 | To | Do |
 |---|---|
-| Keep only the result | `./rolecrawl calibrate > path.txt`, or pipe it: `./rolecrawl discover --dry-run \| cut -f2` |
+| Keep only the result | `./rolecrawl calibrate > report.md`, or pipe it: `./rolecrawl discover --dry-run \| cut -f2` |
 | Keep every line, messages too | Add `2>&1`, as the cron line does: `./rolecrawl run >> run.log 2>&1` |
 | Hide progress, keeping warnings and errors | Add `-q` or `--quiet` |
 | Never wait for an answer | Add `--no-input`. `init` takes every default, and a command that needs an answer stops and says which option gives it |
@@ -323,6 +323,37 @@ After that, another device may set a card to Generate before it has synced the n
 
 Until a move is done, every other command stops. That's deliberate: a run from empty folders would review every advert again.
 
+### Rename the board
+
+From 5.1.0, the board of a new tracker is `Tracker.base`. Yours keeps the name it has, and works as before. To change it, do it in Obsidian, which updates your links to it. rolecrawl finds it under either name, and never makes another.
+
+1. In Obsidian's file explorer, right-click `Job search tracker`, choose **Rename**, and type `Tracker`.
+2. If the vault syncs, wait until the server or your other devices have the change.
+
+`Calibration.md` is no longer written. Delete yours once you have kept anything you added to it. `./rolecrawl calibrate` prints the same report.
+
+### Rename or move the tracker folder
+
+Obsidian updates links when you rename a folder, but not the folder the board reads. So the board goes empty until you change both.
+
+1. Stop the runs and the watcher, so nothing is written to the old place: `./rolecrawl schedule --off`, or `docker compose stop` on a server.
+2. Rename or move the folder in Obsidian, and wait for any sync to finish.
+3. Set `vault` and `tracker_folder` in `config.toml` to match.
+4. Run `./rolecrawl init`, and say yes when it offers to point the board at the new folder. It keeps a copy of the board, and any view you changed. `./rolecrawl tracker` does it too, but writes every view again.
+5. Start them again with `./rolecrawl schedule`, or `docker compose up -d`.
+
+### Take the titles out of older notes
+
+From 5.1.0, rolecrawl's notes have no title heading, such as "# Acme: Frontend Engineer". Older notes keep theirs unless you take them out. Nothing needs it done.
+
+1. If the vault syncs, wait until it has finished.
+2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
+3. Say yes to "Take those titles out?". It first says how many notes would change.
+
+It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title and the blank line after it, and changes nothing else. A title goes only when it is exactly the one rolecrawl wrote, so one you changed stays. Each note is copied to `backups/remove-headings-<date>-<time>/` in your data folder first. Each change is a new revision for a sync tool. `--defaults` and `--force` never do it.
+
+A note that changed a moment ago, or whose role is being drafted, is left for the next `init`.
+
 ### Go back to an older version
 
 An older version stops on a setting it has never heard of, so it needs the older `config.toml` too. Whenever `init` changes `config.toml`, it first keeps a copy in the same folder, named `config.toml.<date>-<time>.bak`. On macOS and Windows, 5.0.0 is the oldest version to go back to.
@@ -344,6 +375,8 @@ An older version stops on a setting it has never heard of, so it needs the older
    | With pipx | `pipx install --force rolecrawl==4.3.3`. PyPI has 4.3.1 and later |
    | On a server, from a published image | Set `ROLECRAWL_IMAGE=ghcr.io/sgarciagallego/rolecrawl:4.3.3` in `.env`, with `-claude-code` on the end for a Claude subscription. Then `docker compose pull`. There are images for 4.3.0, and from 4.3.2 on |
    | On a server that builds its own image, as it must when `PUID` is not 1000 | `git -C src checkout v4.3.3`, then `docker compose build` |
+
+   Going from 5.1.0 or later to an earlier version, first rename `Tracker.base` to `Job search tracker.base` in Obsidian. An earlier version knows only that name, so it would write the board again beside yours. Its runs also write `Calibration.md` again.
 
 5. Write the older tracker views with `./rolecrawl tracker`. On a server, run `docker compose run --rm rolecrawl tracker`. If it stops and lists settings as "not a setting", delete those lines from `config.toml` and run it again.
 6. Start the services with `./rolecrawl schedule`. On a server, run `docker compose up -d`.
@@ -640,6 +673,12 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl init` says it left a role as it is | You moved that card while `init` renamed the statuses, so it stays where you put it |
 | `./rolecrawl init` says "A card reached an old status while this ran" | Another device set a card to Generate before it synced the new views of the board. The watcher renames it, or run `./rolecrawl init` again |
 | A card shows under Generate, outside the board's columns, or the watcher's log says a role "was at Generate, from a device that has not synced the board since the update" | A device with the views from before 5.0.0 moved it. The board has no Generate column now, so the card sits apart under that name until the watcher renames it To draft, within seconds. Let that device sync |
+| `./rolecrawl init` or `tracker` says a base file "is not used" | You have both `Tracker.base` and `Job search tracker.base`. The first is the board. Delete the other in Obsidian if you do not want it |
+| `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted, or a run kept the shared files busy for a minute. So their titles stay. Run it again later |
+| `./rolecrawl init` stops with "… of your notes … only in the cloud" | You said yes to taking the titles out, and it changes notes only once they are all downloaded. Keep the vault downloaded, then run it again, or say no to carry on without it |
+| `./rolecrawl init` stops with "A folder for the copies could not be made", "could not be copied to the backups folder" or "could not be written" | The disk is full, over its quota or failing. No further note was changed. If it says the text could not be put back, copy the file it names over the note. Free some space, then run it again |
+| The board is empty, or `./rolecrawl init` or `tracker` says it shows the roles in another folder | You renamed the tracker's folder, or one above it. See [Rename or move the tracker folder](#rename-or-move-the-tracker-folder) |
+| `./rolecrawl init` says it no longer updates `Calibration.md` | Runs wrote it before 5.1.0. rolecrawl never touches yours: delete it when you like |
 | `./rolecrawl init` says the tracker's views differ from this version's | Your views are from an older version, or you edited them. Say yes to rewrite them. A copy of the old views, CSS snippet and `types.json` is kept in `~/.local/share/rolecrawl/backups/` |
 | `./rolecrawl add` stops with "the text is over 50 MB" | The file given to `--text` is too big to be an advert. Save only the advert's own text |
 | `./rolecrawl add` stops with "--text describes one advert", or "--text and --company describe one advert" | Give `--text` and `--company` with one link, typed on the command line rather than read with `-` |

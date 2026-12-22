@@ -190,6 +190,12 @@ COVERAGE_MARGIN = 1  # the floor is set this far under the total, for small diff
 TESTS_SECONDS = 900
 SECRETS = ("GITHUB_TOKEN", "GH_TOKEN")  # kept from Ruff and the tests, which need neither
 
+# The quarterly review (section 7 of the note).
+REVIEW_BODY = ROOT / ".github" / "audit" / "quarterly-review.md"
+LAST_REVIEW = "{last_review}"  # where the body names the day the previous review was opened
+QUARTER_LINE = re.compile(r"^<!-- quarter: (\d{4} Q[1-4]) -->\r?$", re.MULTILINE)
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
 # The settings only an admin can read, checked with --admin. The rest are read on every run above.
 ADMIN_SETTINGS = (
     Setting("Squash merging only", "allow_squash_merge", True),
@@ -407,18 +413,25 @@ class Audit:
     check: Callable[[Context], list[Finding]]
     admin_option: bool = False
     image_refs_option: bool = False
+    review: bool = False  # opens a review issue each quarter, not a rolling issue of findings
 
 
 AUDITS: dict[str, Audit] = {}
 
 
 def audit(
-    name: str, title: str, cron: str, about: str, admin_option: bool = False, image_refs_option: bool = False
+    name: str,
+    title: str,
+    cron: str,
+    about: str,
+    admin_option: bool = False,
+    image_refs_option: bool = False,
+    review: bool = False,
 ) -> Callable[[Callable[[Context], list[Finding]]], Callable[[Context], list[Finding]]]:
     """Register an audit: its subcommand, issue title and schedule."""
 
     def register(check: Callable[[Context], list[Finding]]) -> Callable[[Context], list[Finding]]:
-        AUDITS[name] = Audit(name, title, cron, about, check, admin_option, image_refs_option)
+        AUDITS[name] = Audit(name, title, cron, about, check, admin_option, image_refs_option, review)
         return check
 
     return register
@@ -1474,6 +1487,60 @@ def ratchets(ctx: Context) -> list[Finding]:
     return check_limits(ctx) + check_coverage(ctx)
 
 
+# The quarterly review
+
+
+def quarter(now: datetime) -> str:
+    """The quarter a day is in, as the review's title names it: 2027 Q1."""
+    return f"{now.year} Q{(now.month - 1) // 3 + 1}"
+
+
+def open_review(ctx: Context) -> list[str]:
+    """Open this quarter's review issue, unless one exists, open or closed. It never edits or closes one."""
+    path = f"/repos/{ctx.repo}/issues"
+    reviews = [i for i in ctx.gh.get_all(path, labels=LABEL["name"], state="all") if ours(i, "quarterly", ctx.owner)]
+    this = quarter(ctx.now)
+    same = [i for i in reviews if this in QUARTER_LINE.findall(i.get("body") or "")]
+    if same:
+        return [f"The review for {this} is #{int(same[0]['number'])}: nothing to do."]
+    previous = max(reviews, key=lambda i: int(i["number"]), default=None)
+    opened = DAY.match(str(previous.get("created_at", ""))) if previous else None
+    template = (ctx.root / REVIEW_BODY.relative_to(ROOT)).read_text(encoding="utf-8")
+    if LAST_REVIEW not in template:
+        raise AuditError(f"{REVIEW_BODY.name} has no {LAST_REVIEW} to fill in")
+    lines = [
+        marker("quarterly"),
+        f"<!-- quarter: {this} -->",
+        template.replace(LAST_REVIEW, opened[0] if opened else "none"),
+    ]
+    if previous and previous.get("state") == "open":
+        lines.append(f"The previous review, #{int(previous['number'])}, is still open.\n")
+    ensure_label(ctx)
+    made = ctx.gh.post(
+        path,
+        {
+            "title": f"Quarterly review, {this}",
+            "body": "\n".join(lines),
+            "labels": [LABEL["name"]],
+            "assignees": [ctx.owner],
+        },
+    )
+    if isinstance(ctx.gh, DryRun):
+        return [f"Would open: Quarterly review, {this}."]
+    return [f"Opened #{int(made['number'])}: Quarterly review, {this}."]
+
+
+@audit(
+    "quarterly",
+    "Quarterly review",
+    "53 7 3 1,4,7,10 *",
+    "Open this quarter's review issue, for what needs a reader, unless one is open or closed already.",
+    review=True,
+)
+def quarterly(_ctx: Context) -> list[Finding]:
+    return []  # it opens a review issue (open_review), and finds nothing itself
+
+
 # The rolling issue
 
 
@@ -1624,6 +1691,12 @@ def run(args: argparse.Namespace, gh: Client, repo: str, now: datetime, out: Cal
     if args.issue and not args.dry_run and not gh.token:
         raise AuditError("--issue needs GITHUB_TOKEN; add --dry-run to see what it would do")
     ctx = Context(repo, DryRun(gh, out) if args.dry_run else gh, now, admin=admin)
+    if spec.review:
+        # By hand without --issue, it says what it would open and writes nothing.
+        reviewing = ctx if args.issue else Context(repo, DryRun(gh, out), now)
+        for line in open_review(reviewing):
+            out(line)
+        return 0
     if getattr(args, "image_refs", False):
         # Lines of name=ghcr.io/<repository>@sha256:<hex> for $GITHUB_OUTPUT; each digest was checked.
         for name, ref in image_refs(ctx)[0].items():

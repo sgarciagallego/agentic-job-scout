@@ -87,6 +87,6 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every `module.name` in code font in the threat model, Standards, `SECURITY.md` and the checklists exists in that module | `tests/test_documentation.py`, `NamesInTheRules` |
 | Reference's section "Linux, macOS and Windows" is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
 | A `feat` changes `docs/` or the README; a new command, setting or status appears in the docs in the same pull request | `scripts/check_change.py`, in CI |
-| Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the owner, in the quarterly audit |
+| Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the owner, in the quarterly review that `scripts/audit.py` opens as an issue ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
 
 The spelling test knows a list of common American spellings, not every word. A prose linter would check more; it is a new development tool, so it is proposed to the owner rather than added.

@@ -257,39 +257,63 @@ class AccessibilityStandard(unittest.TestCase):
             self.assert_fails(line, "WCAG 2.2 AA", name=self.CV)
         self.assert_passes("Brought the product pages to WCAG 2.2 AA.", self.FULL, self.CV)
 
-    def test_a_negative_word_about_something_else_excuses_nothing(self) -> None:
-        for sentence in [
-            "The checkout was not accessible, so I rebuilt it to WCAG 2.2 AA.",
-            "I closed the accessibility gaps and took the pages to WCAG 2.2 AA.",
-            "My work was not only tested but met WCAG 2.2 AA.",
-        ]:
-            self.assert_fails(sentence, "WCAG 2.2 AA")
+    def test_every_sentence_two_reviews_found_misjudged(self) -> None:
+        rows = [  # what the check must say, and the sentence; none may pass in silence
+            ("fail", "I closed the accessibility gaps and took the pages to WCAG 2.2 AA."),
+            ("reread", "The checkout was not accessible, so I rebuilt it to WCAG 2.2 AA."),
+            ("reread", "I would bring your team WCAG 2.2 AA experience."),
+            ("reread", "I took the role of accessibility lead and brought the pages to WCAG 2.2 AA."),
+            ("reread", "I like that you hold every page to WCAG 2.2 AA."),
+            ("reread", "I have worked on accessibility, but not to WCAG 2.2 AA."),
+            ("reread", "I have no WCAG 2.2 AA experience."),
+            ("reread", "I read that the team works to WCAG 2.2 AA."),
+            ("reread", "The pages did not meet WCAG 2.2 AA until I rebuilt them."),
+            ("reread", "I rebuilt pages that did not meet WCAG 2.2 AA."),
+            (
+                "reread",
+                "I inherited a site that had never been tested against WCAG 2.2 AA and brought it up to standard.",
+            ),
+            ("reread", "The fixes took the product pages to WCAG 2.2 AA, the standard your advert asks for."),
+            ("reread", "At Northwind we took every page to WCAG 2.2 AA, as you ask."),
+            ("reread", "I cannot claim WCAG 2.2 AA."),
+            ("reread", "I lack WCAG 2.2 AA experience."),
+            ("reread", "I admire the organisation's commitment to WCAG 2.2 AA."),
+        ]
+        for result, sentence in rows:
+            if result == "fail":
+                self.assert_fails(sentence, "WCAG 2.2 AA")
+            else:
+                self.assert_reread(sentence)
 
-    def test_a_negative_word_in_the_same_clause_that_is_not_plain_is_reread(self) -> None:
+    def test_the_employers_requirement_and_an_honest_gap_are_reread(self) -> None:
         for sentence in [
-            "The checkout was not accessible before I rebuilt it to WCAG 2.2 AA.",
-            "I never shipped a page below WCAG 2.2 AA.",
-            "I left no WCAG 2.2 AA faults on the pages.",
-            "I have no doubt the pages meet WCAG 2.2 AA.",
-            "WCAG 2.2 AA is not new to me.",
-            "The pages did not meet WCAG 2.2 AA until I rebuilt them.",
-            "The pages did not meet WCAG 2.2 AA, so I rebuilt them.",
+            "You ask for WCAG 2.2 AA.",
+            "Your advert asks for WCAG 2.2 level AA.",
+            "Acme holds its sites to WCAG 2.2 AA.",
+            "The role needs someone who knows WCAG 2.2 AA.",
+            "You ask for WCAG 2.2 AA, which I have met before.",
+            "I would bring WCAG 2.2 AA experience to your team.",
+            "The fixes took the product pages towards WCAG 2.2 AA.",
+            "I didn\u2019t test against WCAG 2.2 AA.",
+            "WCAG 2.2 AA would be new to me.",
+            "I am learning WCAG 2.2 AA.",
+            "My work is yet to be audited against level AA of WCAG 2.2.",
         ]:
             self.assert_reread(sentence)
         self.assert_reread("Rebuilt pages that did not meet WCAG 2.2 AA.", name=self.CV)
 
-    def test_saying_you_have_not_worked_to_it_is_not_a_claim(self) -> None:
-        for sentence in [
-            "I have not worked to WCAG 2.2 AA.",
-            "I haven't worked to WCAG 2.2 AA.",
-            "I didn\u2019t test against WCAG 2.2 AA.",
-            "I have worked on accessibility, but not to WCAG 2.2 AA.",
-            "I have no WCAG 2.2 AA experience.",
-            "I have no experience of WCAG 2.2 AA.",
-            "My work has not been audited against level AA of WCAG 2.2.",
-            "WCAG 2.2 AA would be new to me.",
+    def test_the_employer_is_known_by_the_first_word_of_its_name(self) -> None:
+        from rolecrawl.verify_claims import wcag_problems
+
+        for sentence, employer, fails in [
+            ("I like that Acme holds every page to WCAG 2.2 AA.", "Acme Software", False),
+            ("I like that Acme Software meets WCAG 2.2 AA.", "Acme Software", False),
+            ("The pages I built met WCAG 2.2 AA.", "The Acme Company", True),
+            ("My pages met WCAG 2.2 AA.", "My Acme", True),
+            ("My pages met WCAG 2.2 AA.", "", True),
         ]:
-            self.assert_passes(sentence)
+            with self.subTest(sentence, employer=employer):
+                self.assertEqual(bool(wcag_problems(sentence, self.NONE, False, employer)[0]), fails)
 
     def test_only_the_part_the_evidence_leaves_out_is_named(self) -> None:
         self.assert_fails("I worked to WCAG 2.2 AA.", "WCAG AA", "Worked to WCAG 2.2 at Northwind.")
@@ -309,35 +333,19 @@ class AccessibilityStandard(unittest.TestCase):
             for evidence in (self.FULL, "Components meet WCAG AA 2.2.", "Components meet level AA of WCAG 2.2."):
                 self.assert_passes(sentence, evidence)
 
-    def test_a_version_and_a_level_the_evidence_never_puts_together_are_reread(self) -> None:
-        self.assert_reread("I worked to WCAG 2.2 AA.", "One site met WCAG 2.2 A. Another met WCAG 2.1 AA.")
-        self.assert_reread("I worked to WCAG 2.2 AA.", "Standards: WCAG 2.2\nTested to level AA")
+    def test_a_version_and_a_level_the_evidence_never_puts_together_are_not_covered(self) -> None:
+        self.assert_fails("I worked to WCAG 2.2 AA.", "WCAG 2.2 AA", "One met WCAG 2.2 A. Another met WCAG 2.1 AA.")
 
-    def test_a_success_criterion_is_not_taken_for_a_version(self) -> None:
+    def test_a_version_covers_only_earlier_ones_of_the_same_standard(self) -> None:
+        self.assert_fails("I worked to WCAG 2.2.", "WCAG 2.2", "Read the draft of WCAG 3.0.")
+        self.assert_fails("I worked to WCAG 1.0.", "WCAG 1.0", "Worked to WCAG 2.0, not 1.0.")
+        self.assert_passes("I read the draft of WCAG 3.", "Read the draft of WCAG 3.0.")
+
+    def test_a_success_criterion_or_a_contrast_ratio_is_not_a_version(self) -> None:
         self.assert_passes("I fixed contrast under WCAG 1.4.3.", "Fixed contrast (1.4.3).")
-
-    def test_a_sentence_about_the_employer_alone_is_not_reported(self) -> None:
-        for sentence in [
-            "You ask for WCAG 2.2 AA.",
-            "Your advert asks for WCAG 2.2 level AA.",
-            "Acme holds its sites to WCAG 2.2 AA.",
-            "WCAG 2.2 AA is what you ask for.",
-        ]:
-            self.assert_passes(sentence)
-
-    def test_a_sentence_in_doubt_is_a_warning_to_reread(self) -> None:
-        for sentence in [
-            "You ask for WCAG 2.2 AA, which I have met before.",
-            "I would bring your team WCAG 2.2 AA experience.",
-            "I would bring WCAG 2.2 AA experience to your team.",
-            "I took the role of accessibility lead and brought the pages to WCAG 2.2 AA.",
-            "I like that you hold every page to WCAG 2.2 AA.",
-            "I read that the team works to WCAG 2.2 AA.",
-            "At Northwind the team took every page to WCAG 2.2 AA.",
-            "The role needs someone who knows WCAG 2.2 AA.",
-            "The fixes took the product pages towards WCAG 2.2 AA.",
-        ]:
-            self.assert_reread(sentence)
+        self.assert_passes("I raised contrast to WCAG AA (4.5:1).", "Met WCAG 2.2 AA, with 4.5:1 contrast.")
+        self.assert_passes("I raised contrast to WCAG AA 3:1.", "Met WCAG 2.2 AA, with 3:1 contrast.")
+        self.assert_fails("I worked to WCAG 2.2 AA.", "WCAG 2.2", "Raised contrast to WCAG AA (4.5:1).")
 
 
 class Command(unittest.TestCase):

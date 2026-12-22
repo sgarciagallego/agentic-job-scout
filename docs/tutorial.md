@@ -24,7 +24,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 ## 📦 Before you begin
 
 - Linux or macOS, with Python 3.12 or later and Git (`python3 --version`, `git --version`)
-- On Windows, these steps work only in WSL, which gives you a Linux system. That is not yet tried. Without WSL, skip to the README's [quick start](../README.md#quick-start)
+- On Windows, these steps need WSL, which gives you a Linux system. They are untested there. Without WSL, skip to the README's [quick start](../README.md#quick-start)
 - A network connection for step 1 only
 
 <a id="steps"></a>

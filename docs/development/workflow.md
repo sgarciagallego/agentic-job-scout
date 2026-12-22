@@ -39,7 +39,7 @@ Why those tests: `test_check_change.py`, `test_documentation.py`, `test_agent_se
 To see the tier of your own branch before opening a pull request:
 
 ```sh
-PR_TITLE="fix(gate): keep remote roles that a board tags Hybrid" PR_BODY="Tier: Show" \
+PR_TITLE="fix(gate): keep remote roles that a job board tags Hybrid" PR_BODY="Tier: Show" \
   python3 scripts/check_change.py --base origin/main --head HEAD
 ```
 
@@ -77,7 +77,7 @@ Everything in Show, and:
 - [ ] A design note in `docs/development/decisions/`, written from the [template](decisions/template.md), was accepted by the maintainer **before any code was written**. The pull request links it. CI checks it says Accepted. It also checks the note is either added in this pull request or already accepted on the base branch. So a pull request cannot accept an earlier note for itself. CI cannot tell whether an earlier pull request already used the note: one decision may take several pull requests.
 - [ ] A change to the review prompt, `review.py`, `llm.py`, a `*_model` setting, `tests/evidence.md` or `tests/golden.json` has a golden run on its pushed branch. It's pasted in the body under `Golden run on <commit>:`. CI checks the commit is the pull request's last, or comes after its last change to those files ([prompts checklist](checklists/prompts.md#testing-it)).
 - [ ] A new check is shown failing on a deliberately bad sample, then passing.
-- [ ] A breaking change has `!` and a `BREAKING CHANGE:` footer saying what the user must run. It also has an `./rolecrawl init` step that moves their settings and data ([settings checklist](checklists/settings.md#a-breaking-change)).
+- [ ] A breaking change has `!` and a `BREAKING CHANGE:` footer saying what the user must run. It also has a step in `./rolecrawl init` that moves their settings and data ([settings checklist](checklists/settings.md#a-breaking-change)).
 
 <a id="steps"></a>
 
@@ -145,7 +145,7 @@ Ask changes start with a design note. It keeps the reason for a decision in the 
 - **Checks only get stricter.** To loosen one is an Ask change that says why.
 - **Every source is cited in the form an agent reads fastest,** listed in [Sources](sources.md) with the date it was read. When a source changes, the checklist items that cite it are read again. The monthly links audit reports a link that broke or moved, and a quotation no longer in its source's words. Fix the quotation to the source's words, or the rule when the source no longer supports it.
 - **Ruff's limits on complexity only go down,** as the coverage floor only goes up. Lower one in `pyproject.toml` when a refactor brings the worst case under it, and name the new worst functions in the comment there. The numbers are in that file alone, so no page repeats them. A function over a limit is split before it merges; the limit never goes up for it. The monthly ratchets audit reports a limit above the worst function, and a floor 2 points or more under the total.
-- **What needs a reader is a quarterly review.** On the 3rd of January, April, July and October, an issue opens with a checklist for the maintainer. It covers the golden cases, the admin settings, the tool versions and a newcomer's reading. Ruff, mypy and coverage are pinned to the versions in Fedora's packages, so CI and hooks that run those packages agree. The review also covers the threat model, the checklists, AGENTS.md, the design notes and old audit issues. The maintainer may hand the reading items to a fresh agent session, and read what it reports. The golden cases, the admin settings and the newcomer's reading stay with the maintainer.
+- **What needs a reader is a quarterly review.** On the 3rd of January, April, July and October, an issue opens with a checklist for the maintainer. It covers the golden cases, the admin settings, the tool versions and a newcomer's reading. The review also covers the threat model, the checklists, AGENTS.md, the design notes and old audit issues. The maintainer may hand the reading items to a fresh agent session, and read what it reports. The golden cases, the admin settings and the newcomer's reading stay with the maintainer.
 - **Drift with no commit is reported by an audit.** A scheduled audit opens an issue labelled `audit` and assigned to the maintainer ([Scheduled audits](releases-and-ci.md#scheduled-audits)). There is no ignore list: a finding is fixed, or its rule is changed in an Ask change that says why.
 
 ### From a finding to a change

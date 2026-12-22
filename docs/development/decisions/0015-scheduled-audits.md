@@ -47,7 +47,7 @@ We rejected:
 - **Bots that close or lock quiet issues.** They would hide the audits' findings.
 - **A commit to keep the schedules awake.** It needs an empty commit or a token that can write.
 - **A licence scan on a timer.** A release's licence does not change, so it is checked when a pin moves.
-- **Fedora's versions read by machine.** Its package API returned a build that was still in testing.
+- **Fedora's versions read by machine.** Its package API can list a build that is still in testing.
 
 ## 📈 Consequences
 

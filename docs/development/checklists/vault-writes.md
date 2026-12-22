@@ -28,7 +28,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **Every path of a set is checked with `files.stop_if_too_long` before the first is written,** so Windows never leaves half a role.
   Source: project rule, [Running and fixing it](../../operations.md#fixing-it).
 - [ ] **Before any read of a note on the watcher's path, `files.placeholder` or `files.in_cloud` is asked.** That covers its start and each look at the board. Reading a note that is only in the cloud would download it behind the user's back. Adding a card and drafting one may download what they need, as the user asked for them.
-  Source: project rule, [Syncing a LiveSync vault](../../vault-sync.md#a-vault-in-icloud-drive-or-onedrive).
+  Source: project rule, [Syncing your vault](../../vault-sync.md#a-vault-in-icloud-drive-or-onedrive).
 - [ ] **A new kind of note has no title heading, and no code depends on one.** Obsidian shows the file's name as the title. Notes are split at their `##` headings (`roles.sections`). A title made up while converting an older note is left out too.
   Source: project rule, [How it works](../../how-it-works.md#role-folders).
 - [ ] **A change to a note's template applies to new notes only.** An existing `Application` note keeps everything above its first `##` heading. Otherwise the first run after an update would rewrite every role, unasked.
@@ -58,7 +58,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 ## 🚚 Moving and deleting
 
 - [ ] **Nothing in the vault is deleted.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored.
-  Source: project rule; [Syncing a LiveSync vault](../../vault-sync.md) warns that "deletions sync too". A note deleted here while it is edited elsewhere can come back as a conflict.
+  Source: project rule; [Syncing your vault](../../vault-sync.md) warns that "deletions sync too". A note deleted here while it is edited elsewhere can come back as a conflict.
 - [ ] **A change moves no note where setting a property would do.** To a sync tool, a move is a delete and a new file.
   Source: project rule, [decision 0008](../decisions/0008-add-an-advert-by-hand.md).
 - [ ] **A file or folder a person may have open is renamed with `files.replace`,** which waits for Windows to let go of it.

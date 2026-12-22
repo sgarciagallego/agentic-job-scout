@@ -7,11 +7,11 @@ Accepted, 2026-12-22
 
 ## 🧩 Context
 
-Three things in the tracker said more than they needed to:
+Three things in a tracker can say more than they need to:
 
-- **The board's file had a long name,** `Job search tracker.base`.
-- **A calibration note repeated what belongs elsewhere.** The ratings come from the evidence and the settings, so those are where a user changes them.
-- **Each note opened with a title** that Obsidian already shows. Its inline title "acts as a heading within Obsidian but does not add a heading to your note" ([Settings](https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/User%20interface/Settings.md)).
+- **A long name for the board's file,** such as `Job search tracker.base`.
+- **A calibration note that repeats what belongs elsewhere.** The ratings come from the evidence and the settings, so those are where a user changes them.
+- **A title at the top of each note,** which Obsidian already shows. Its inline title "acts as a heading within Obsidian but does not add a heading to your note" ([Settings](https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/User%20interface/Settings.md)).
 
 Practice on titles is divided. Obsidian's own Web Clipper writes no title heading, while Readwise's export writes one. WCAG asks for clear headings where there are any, but "does not require headings or labels" ([Understanding 2.4.6](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html)).
 

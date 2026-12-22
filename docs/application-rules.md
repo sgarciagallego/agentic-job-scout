@@ -57,7 +57,7 @@ The contact details are copied from your master CV as they are. So the last two 
 - No placeholder with a private value, such as `[password]`, is inside a link's address or another attribute. One your master CV has there is fine ([What a draft may hold](applications.md#what-a-draft-may-hold)).
 - The cover letter asks nothing about location, remote work, visas or the office. A question that surely asks about your own terms fails, such as "Is the role remote?". Any other question with one of those words is a warning: "may ask about location or logistics: read it again".
 - The CV states your `right_to_work`, if you set one (a warning).
-- The cover letter passes the prose check, when there is one. That is a script from technical-storyteller, an optional Claude Code plugin. rolecrawl finds the plugin's copy, or uses the one `prose_check` names. More than one sentence over 30 words shows as a warning (`~`), not a failure.
+- The cover letter passes the prose check, when there is one. That is a script from technical-storyteller, an optional Claude Code plugin by rolecrawl's author. rolecrawl finds the plugin's copy, or uses the one `prose_check` names. More than one sentence over 30 words shows as a warning (`~`), not a failure.
 
 A warning never fails a draft or starts a new one. The card still moves to Ready to apply, and the Log in the role's `Application` note lists what to reread.
 

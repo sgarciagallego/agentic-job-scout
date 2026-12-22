@@ -40,8 +40,8 @@ You will see some terms here again and again. The watcher is the part of rolecra
    pipx install rolecrawl
    ```
 
-   After `pipx ensurepath`, open a new terminal, so `rolecrawl` is found. Take version 5.0.0 or later, the first made for macOS: `rolecrawl --version` says which you have.
-5. Run the setup, then carry on from step 2 of the quick start: `./rolecrawl init` in a clone, or `rolecrawl init` with pipx.
+   After `pipx ensurepath`, open a new terminal, so `rolecrawl` is found.
+5. Run the setup, then carry on from step 3 of the quick start: `./rolecrawl init` in a clone, or `rolecrawl init` with pipx.
 
 `./rolecrawl schedule` writes a LaunchAgent, which macOS lists under Login Items ([Schedule it on macOS](#schedule-it-on-macos)). Desktop alerts need nothing more.
 
@@ -70,8 +70,6 @@ rolecrawl runs on Windows, but developing it there is not supported. Install it 
    pipx install rolecrawl
    ```
 
-   Windows needs version 5.0.0 or later, the first to run there. `rolecrawl --version` says which you have.
-
 4. Install Claude Code with its Windows installer, which gives `claude.exe`. Then run `claude` once and sign in ([Claude Code's setup](https://code.claude.com/docs/en/setup)):
 
    ```powershell
@@ -86,7 +84,7 @@ rolecrawl runs on Windows, but developing it there is not supported. Install it 
    ```
 
    poppler is optional: `scoop install poppler`, or `conda install -c conda-forge poppler`. Without it, the checks read the HTML ([Where the text comes from](application-rules.md#where-the-text-comes-from)).
-6. Run the setup, then carry on from step 2 of the README's [quick start](../README.md#quick-start), typing `rolecrawl` for `./rolecrawl`:
+6. Run the setup, then carry on from step 3 of the README's [quick start](../README.md#quick-start), typing `rolecrawl` for `./rolecrawl`:
 
    ```powershell
    rolecrawl init
@@ -146,7 +144,7 @@ Tried on a real Mac or Windows machine: nothing yet.
 - **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS and Windows it works differently: see [Schedule it on macOS](#schedule-it-on-macos) and [Schedule it on Windows](#schedule-it-on-windows). Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
 - **The watcher:** on Linux, `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
 - **Node:** a scheduled run and the watcher start with a bare `PATH`. So they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. That is for a Claude Code installed with npm, and for the cover letter's prose check. Node installed another way is found on the `PATH` as usual. On Windows, nvm's folder is not searched.
-- **Off or asleep at those times:** on Linux, the run starts as soon as the PC wakes or you log in. On macOS and Windows, it runs on waking only if that is the same day. It first waits up to 10 minutes for the network, and logs that it's waiting.
+- **Off or asleep at those times:** on Linux, the run starts as soon as the computer wakes or you log in. On macOS and Windows, it runs on waking only if that is the same day. It first waits up to 10 minutes for the network, and logs that it's waiting.
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
 - **Failures:** a run you start at a terminal says there why it stopped, and nowhere else. Any other run says why in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`.
@@ -318,14 +316,15 @@ On a server, follow [Updating](deployment.md#updating) instead.
 | Older versions | What `./rolecrawl init` does |
 |---|---|
 | Settings in `config.json`, in the project folder | Moves them into `config.toml`, adds the comments, and keeps the old file as `config.json.<date>-<time>.bak` |
-| Older setting names: `salary_floor_gbp`, `title_include`, `frontend_title`, `title_exclude_frontend`, `fx_to_gbp`, `roles_folder`, `runs_folder`, `career_dir` and `applications_folder` | Lists each change, keeps a dated copy of the old file, and writes the new one. Old regular expressions are kept as `re:` entries, so your filters match what they did. Swap them for plain words whenever you like. It asks for `search_terms` if the file has none, and offers your job titles that are plain words |
 | Data in the project's `state/` and `runs/` folders | Moves each file to the folders in [Where your files live](reference.md#where-your-files-live). A file it would write over stays where it is, for you to sort out |
 | Before version 3, folders named `agentic-job-scout`, such as `~/.config/agentic-job-scout/` | Renames them. Where a `rolecrawl` folder already exists, the files move across one by one. Any it already has stay in the old folder for you to sort out. It also replaces the old systemd timer, and keeps your schedule on if it was on. It keeps a copy of any unit file you had edited |
 | Before version 4, `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | Converts each role to `Company` and `Application` notes, and `skills`, `location` and `values`, after copying the Roles folder to `backups/` in your data folder. Anything you wrote in an `Index` under "My notes" is kept. Roles reviewed before `values` existed keep it empty |
 | Before version 5, the status Generate | Renames it To draft in each role's `Index` at Generate, and nothing else in the note. It writes the tracker's views again with the new column. It copies the Roles folder and the views to `backups/` in your data folder first. A card you move while it runs stays where you put it |
-| One note per role, before role folders | Nothing: run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`. It copies the Roles folder to `backups/` in your data folder first |
+| Role notes in the older one-file layout | Offers to move each into a folder of its own. To do it yourself, run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`. It copies the Roles folder to `backups/` in your data folder first |
 
 `init` never moves your own copies of shipped files. If you have a copy of the prompt `research-deep.md`, it is no longer read, and `init` says so. [The deep research prompts](customising.md#the-deep-research-prompts) says how to keep your changes.
+
+If you already run 5.0.0 or later, skip to [Rename the board](#rename-the-board).
 
 Version 5.0.0 sends every message to stderr, keeping only each command's result on stdout. Nothing moves, so `init` has nothing to do for it. A script that read rolecrawl's messages from stdout should add `2>&1`. The scheduled run, the watcher and the container already keep both streams.
 
@@ -588,7 +587,7 @@ Each advert you add costs one review and one light research by Claude. `max_revi
 
 ## ➕ Add an advert from the board
 
-This does what `./rolecrawl add` does, from the board in Obsidian. It needs `./rolecrawl watch` running, which `./rolecrawl schedule` starts. It was tested in Obsidian 1.15.1 on a desktop. The mobile app is untested.
+This does what `./rolecrawl add` does, from the board in Obsidian. It needs `./rolecrawl watch` running, which `./rolecrawl schedule` starts. It is tested in Obsidian on a desktop. The mobile app is untested.
 
 You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date. If yours has labels from before 5.2.0, it offers to change only those, and keeps your own views. Until the column is there, `./rolecrawl add` works, and adding from the board does not.
 
@@ -705,7 +704,7 @@ Search this page for a few words of the message you see. Where a message names a
 | "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
 | `./rolecrawl schedule --show` says "The watcher is not answering" | The watcher has not read every card in the last two minutes. It may have stopped, or a card's note cannot be read. The end of `watch.log` says which |
-| "Your crontab runs rolecrawl too, so each run would happen twice" | On macOS, a cron line from before still runs rolecrawl. Remove its lines with `crontab -e`. The LaunchAgent's watcher starts the runs now |
+| "Your crontab runs rolecrawl too, so each run would happen twice" | On macOS, an older cron line still runs rolecrawl. Remove its lines with `crontab -e`. The LaunchAgent's watcher starts the runs now |
 | "systemd refused part of the schedule", or "systemd did not turn off …" | systemd would not take a step of `./rolecrawl schedule`, so the runs or the watcher may not be as you asked. The reason is in systemd's own words, in the warnings or the brackets. "Failed to connect to … bus" means there is no login session to use: log in as yourself, without `sudo` or `su`. Then run the command again. `./rolecrawl init` says the same and carries on |
 | "Task Scheduler did not register rolecrawl\watch" | Windows refused the task. The warning before it gives the reason from `schtasks`. Nothing was changed. Run `rolecrawl schedule` again from your own account, at a terminal you opened yourself |
 | "Task Scheduler registered rolecrawl\watch but did not start it" | The watcher starts when you next log on, and until then nothing watches the board. The warning before it gives the reason. Run `rolecrawl schedule` again to start it now |
@@ -779,8 +778,8 @@ Search this page for a few words of the message you see. Where a message names a
 | "No network after 10 minutes" | A scheduled run started while the computer was offline, and the network never came back. Nothing was changed, and the next run tries again |
 | "No network: … gave no answer" | The computer was offline when you started the run, or started a preview. Check your connection, then run it again. Nothing was changed |
 | "… no network connection to wait for" | An unattended run found no network connection at all, only loopback. That happens in a container with networking off, or a sandbox. Nothing was changed |
-| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off. The run happens when it wakes, on macOS and Windows the same day only |
-| "Job search failed" alert | The end of `pipeline.log` in the logs folder: `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log` on Linux and macOS. "no network" or "sources down" means it changed nothing and tries again tomorrow |
+| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The computer may have been off. The run happens when it wakes, on macOS and Windows the same day only |
+| "Job search failed" alert | The end of `pipeline.log` in the logs folder: `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log` on Linux and macOS. "no network" or "sources down" means it changed nothing and tries again at the next run |
 | "Claude Code (the `claude` command) is missing where rolecrawl runs" | rolecrawl looked for `claude` on the `PATH` and in nvm's newest Node, and found neither. Install Claude Code, or set `claude_backend = "api"`. For a scheduled run, install it where that run's `PATH` reaches. `./rolecrawl init` looks for it the same way, and says the same |
 | "Claude Code here is an npm install (claude.cmd)" | On Windows, rolecrawl refuses to start `claude.cmd` or `claude.bat`, because Windows would read its arguments by shell rules. Install Claude Code with its Windows installer, which gives `claude.exe`: `irm https://claude.ai/install.ps1 \| iex`. If you have both, put the folder with `claude.exe` first on your `PATH`. `rolecrawl init` checks for this too |
 | "Claude is signed out" | Run `claude` once in a terminal and sign in. On the `api` backend, check `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in `~/.config/rolecrawl/env`, and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |

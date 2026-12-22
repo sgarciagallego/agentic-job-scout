@@ -216,7 +216,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | Group | Property | Values |
 |---|---|---|
 | The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added yourself, on the board or with `./rolecrawl add`. The board does not show it |
-| Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
+| Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
 | | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
 | | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
@@ -330,7 +330,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Location | `location` | "Remote, UK" |
 | Advert | `listing` | Open or Closed |
 | Closes | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
-| Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
+| Pay | `pay_min`, `pay_max` | "€60k to €85k", "(market)" after a market estimate, or "Pay unknown" |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
@@ -432,7 +432,6 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `companies.json` | The job boards your runs found, added to the shipped list |
 | `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
-| `standardise_overrides.json` | Only there if you used rolecrawl before version 1.0.0. Nothing reads it, so you can delete it |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
 | `backups/rename-statuses-<date>-<time>/` | A copy of the Roles folder, the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it renamed Generate to To draft |

@@ -25,7 +25,7 @@ doc_bans = [
 ]
 ```
 
-In VS Code, the recommended Even Better TOML extension completes setting names and shows each one's help as you type, from `config.schema.json`.
+In VS Code, the Even Better TOML extension completes setting names and shows each one's help as you type, from `config.schema.json`.
 
 <a id="mistakes-are-caught-not-ignored"></a>
 
@@ -42,7 +42,7 @@ Every setting is described in docs/configuration.md.
 
 `./rolecrawl init` runs the same check without starting a run. Leave a setting out, or commented out, and it takes the default shown in its table.
 
-After changing a search rule, run `python3 -m unittest` if you've changed the code too, and read the next run note's "Check the rules" list.
+After changing a search rule, read the next run note's "Check the rules" list.
 
 <a id="word-lists"></a>
 
@@ -69,9 +69,9 @@ Case never matters. Write a regular expression in 'single quotes', so its backsl
 |---|---|---|
 | `applicant_name` | required | Your full name, as on your CV. CV and cover letter file names start with it. |
 | `first_name` | first word of `applicant_name` | How the prompts address you. |
-| `candidate` | required | You in one line, for Claude: "a software engineer in Leeds". |
+| `candidate` | required | You in one line, for Claude: "a data engineer in Lyon". |
 | `field` | `software engineering` | The kind of work you do. A job whose core is something else is rated Low. |
-| `outside_field` | none | Disciplines outside your field, such as "native mobile" or "data engineering". A must-have in one of them is a hard gap, and `./rolecrawl calibrate` counts how often each comes up in adverts Claude left out. It looks for the words as you wrote them, so a short entry such as "backend" counts more adverts than "backend services". |
+| `outside_field` | none | Disciplines outside your field, such as "embedded" if you build websites, or "front end" if you build data pipelines. A must-have in one of them is a hard gap, and `./rolecrawl calibrate` counts how often each comes up in adverts Claude left out. It looks for the words as you wrote them, so a short entry such as "backend" counts more adverts than "backend services". |
 
 ### In your own words
 
@@ -82,7 +82,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `elevator_pitch` | empty | Who you are in two or three sentences, as you'd say it to someone you've just met. The deep research writes letter openings in its voice. |
 | `personal_values` | none | What matters to you in work, such as "mentoring" or "open source". The review and the research rate each employer against them (the `values` property), and the research looks for what a company shares with them. |
 | `personal_interests` | none | Interests outside work you'd happily talk about. Used the same way, and only where there's a true connection. |
-| `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the UK, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./rolecrawl check` warns when a CV leaves it out. Empty leaves it out. |
+| `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the country, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./rolecrawl check` warns when a CV leaves it out. Empty leaves it out. |
 
 <a id="where-you-live-and-what-youll-take"></a>
 
@@ -90,10 +90,10 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 
 | Key | Default | What it does |
 |---|---|---|
-| `country` | `United Kingdom` | Where you live. It sets which places count as reachable and the job feeds' country filters. The countries known are in `data/places.toml` (inside `src/rolecrawl/`); [Customising](customising.md) says how to add one. |
-| `home` | empty | Where you live, as a town or area, such as `"Leeds"`. `./rolecrawl init` offers it as the first of your `commutable` places. |
+| `country` | `United Kingdom` | Where you live. It sets which places count as reachable, the job feeds' country filters and the usual currency. `./rolecrawl init` asks for it when it first writes your settings. The default is a project choice, and applies only with `init --defaults` or when the setting is missing. With the wrong country, adverts you could take are dropped, and ones you could not are kept. The countries known are in `data/places.toml` (inside `src/rolecrawl/`); [Customising](customising.md) says how to add one. |
+| `home` | empty | Where you live, as a town or area, such as `"Lyon"`. `./rolecrawl init` offers it as the first of your `commutable` places. |
 | `work_setup` | `["remote"]` | The kinds of work you'd take: any of `"remote"`, `"hybrid"` and `"on-site"`. |
-| `commutable` | none | A word list of places you could reach for office days, such as `["Leeds", "York"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. |
+| `commutable` | none | A word list of places you could reach for office days, such as `["Lyon", "Grenoble"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. |
 | `office_days_max` | `5` | For hybrid roles, the most office days a week you'd do, 1 to 5. A hybrid advert that asks for more ("3 days a week in the office") is dropped, and Claude is told the limit. |
 | `currency` | your country's own | The currency for pay, such as `GBP` or `EUR`. |
 | `salary_floor` | `0` (no floor) | Drops adverts whose stated pay tops out below this, a year, in your currency. Adverts with no pay pass. Only an amount worth 15,000 to 750,000 US dollars is read as pay for a year. The lower end is about ₹14 lakh in India and PLN 62,000 in Poland, so a floor under that drops nothing. So pay by the hour, day or month passes, unless its figure is that large. A part-time salary given "pro rata" is compared as it is written, for full-time hours. Foreign pay is converted at rough built-in rates. |
@@ -196,7 +196,7 @@ After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the sche
 |---|---|---|
 | `cv_pages`, `letter_pages` | `2`, `1` | Pages each document must have. |
 | `locale` | `en-GB` | Your language and spelling, such as `en-GB` or `en-US`. The review, the company research and the cover letter are written in the language it names, such as British English. A tailored CV keeps the master CV's language. The cover letter prose check uses it too. The names are under `[languages]` in `data/places.toml`. A code missing there is sent as its language and the code, such as "English (en-ZA)". |
-| `prose_check` | none | Optional: the path to `prose-check.mjs`, a script that looks for signs of AI writing and wrong spelling in the cover letter. It comes with [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller), a plugin whose page says how to install it, and needs Node.js. Left empty, the copy Claude Code has installed is used. With no copy, the check is skipped. |
+| `prose_check` | none | Optional: the path to `prose-check.mjs`, a script that looks for signs of AI writing and wrong spelling in the cover letter. It comes with [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller), a plugin by rolecrawl's author. Its page says how to install it, and it needs Node.js. Left empty, the copy Claude Code has installed is used. With no copy, the check is skipped. |
 | `signature_phrases` | none | Phrases you use on purpose, so the prose check leaves them alone. |
 | `doc_bans` | none | Things a CV or letter must never contain. The file `./rolecrawl init` writes for you starts with one: a `[TODO` left in. |
 | `claim_rules` | none | Claims a CV or letter must never make. |
@@ -229,7 +229,7 @@ watchlist = [
 ]
 ```
 
-A `careers_url` on a supported ATS is read as that job board. They are Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A SmartRecruiters or Pinpoint job board is skipped while its robots.txt turns readers away. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, its jobs are out of the pipeline's sight. A `careers_url` on LinkedIn, Indeed, Glassdoor or Levels.fyi is skipped with a warning, as rolecrawl never reads those sites.
+A `careers_url` on a supported ATS (the software an employer takes applications with) is read as that job board. They are Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A SmartRecruiters or Pinpoint job board is skipped while its robots.txt turns readers away. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, its jobs are out of the pipeline's sight. A `careers_url` on LinkedIn, Indeed, Glassdoor or Levels.fyi is skipped with a warning, as rolecrawl never reads those sites.
 
 `manual_check` lists careers pages the pipeline cannot read. The run note links them every day so they're checked on purpose:
 
@@ -253,7 +253,7 @@ manual_check = [
 
 ## 🔄 Updating from an older version
 
-Older versions used `config.json` and some other setting names. A run stops if it finds them, and `./rolecrawl init` moves them across. [Upgrading from an older version](operations.md#upgrading-from-an-older-version) lists each change.
+Version 1 kept its settings in `config.json`. A run stops if it finds that file, and `./rolecrawl init` moves them across. [Upgrading from an older version](operations.md#upgrading-from-an-older-version) lists each change.
 
 <a id="company-lists"></a>
 

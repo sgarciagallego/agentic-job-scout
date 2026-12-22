@@ -145,7 +145,7 @@ Do these in order, so no advert is reviewed twice and two machines never write t
 
 1. On your computer, stop the schedule and the watcher: `./rolecrawl schedule --off`.
 2. Follow the [quick start](#quick-start) on the server as far as building the image. Instead of running the setup, copy your `config.toml` to `config/rolecrawl/`. Change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
-3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen.
+3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen. On Windows they are elsewhere: see [Where your files live](reference.md#where-your-files-live).
 4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
 5. Start the container with `docker compose up -d`. After the next time in `run_times`, `Status.md`, beside the tracker, shows that run.
 
@@ -163,7 +163,7 @@ rolecrawl needs the vault as a folder of Markdown files on the server. How it ge
 | Obsidian Sync | Obsidian's headless client keeps a folder in step ([Obsidian Sync headless help](https://obsidian.md/help/sync/headless)) |
 | Self-hosted LiveSync | The notes are in CouchDB as chunks, not files, so something must mirror them to a folder. See below |
 
-For Self-hosted LiveSync, [Syncing a LiveSync vault to a server](vault-sync.md) has the steps. It also has the checks to make against a copy of your database before a second writer goes near the real one.
+For Self-hosted LiveSync, [Syncing your vault](vault-sync.md) has the steps. It also has the checks to make against a copy of your database before a second writer goes near the real one.
 
 <a id="documents"></a>
 
@@ -231,7 +231,7 @@ What a month costs depends on the model, how many adverts pass the rules and how
 
 Anthropic's prices are on [its pricing page](https://platform.claude.com/docs/en/about-claude/pricing). rolecrawl counts with its own copy of them, in `data/models.toml`, which says when it was read.
 
-If your Claude plan includes monthly API credit, claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
+If your Claude plan includes [monthly API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
 
 <a id="alerts"></a>
 

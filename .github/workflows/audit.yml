@@ -3,7 +3,7 @@
 # A finding is an issue, never a red run: a run is red only when its audit could not run.
 #
 # Each audit is a job here, a subcommand of scripts/audit.py and a line of the schedule, which its
-# job's `if:` names. A later audit adds all three, and its option in the dispatch input. The times
+# job's `if:` names. To add an audit, add all three, and its option in the dispatch input. The times
 # are off the hour, as GitHub advises, in UTC.
 #
 # It never runs on a fork (`if: github.repository == ...`), uses no secret beyond the job's own

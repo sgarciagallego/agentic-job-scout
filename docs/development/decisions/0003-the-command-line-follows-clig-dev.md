@@ -40,6 +40,6 @@ This was checked against the [terminal output](../checklists/terminal-output.md)
 ## 📈 Consequences
 
 - A result can be piped or saved on its own.
-- Moving messages to stderr was a breaking change for scripts, released in a major version. A script that wants both streams together uses `2>&1`.
-- The logs lose nothing, because everything that runs unattended captures both streams. Lines are also in order there. stdout to a file used to be buffered while stderr was not, so messages landed out of order.
+- Moving messages to stderr breaks scripts that read them from stdout, so it needs a major version. A script that wants both streams together uses `2>&1`.
+- The logs lose nothing, because everything that runs unattended captures both streams. Lines are also in order there.
 - Each new command must decide what its result is, and wrap it in `ui.result()`. The [terminal output checklist](../checklists/terminal-output.md) asks for it.

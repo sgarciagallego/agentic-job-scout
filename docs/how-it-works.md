@@ -79,7 +79,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
    - The job board's own field is read first. "Contract or permanent" passes if you accept either.
    - "Perm", "unlimited", "indefinite" and "open-ended" in the field mean permanent. "Full-time, Contract" can be either, so the field alone never drops it. "Full-time contract" is a contract.
-   - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35".
+   - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35", the UK's tax terms for contract work.
    - "This is not a contract role" is ignored. If you accept permanent work, a text that says "permanent" passes.
    - An advert that says "full-time" too is never dropped for "part-time" in its text.
    - Pay by the day or the hour never drops an advert here.
@@ -94,7 +94,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
 10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. US working hours and a US pension in the benefits are two more.
+The rules look for English words. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, US working hours and a US pension in the benefits are two more.
 
 It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any languages you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
@@ -123,6 +123,8 @@ By default it goes through your Claude Code login (`claude -p`). With `claude_ba
   - work that is mostly outside your `field`, or more than 1 year short overall
 
 When Claude is unsure, it rates the gap soft and sets `needs_check`. So the role reaches you with a yellow "Needs a look" pill instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
+
+The review is tested on saved adverts with known verdicts, all for web jobs. So it is less tested for other kinds of work.
 
 ### Eligibility
 
@@ -187,7 +189,7 @@ Other currencies are converted to yours at rough built-in rates. A plain "$" is 
 
 When your own currency is another dollar, an advert's plain "$" may be either. If the role is in your country, the note reads it as yours. If not, it reads US dollars. Either way it says so and asks you to check. The gate never makes that guess: it reads US dollars, which are worth more, so it drops nothing by mistake.
 
-The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
+The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures.
 
 <a id="5-publish"></a>
 
@@ -335,7 +337,7 @@ The same advert can appear more than once in a run with slightly different text.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
-  - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
+  - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it.
 - **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
@@ -419,7 +421,7 @@ A letter can be well written and still miss the job. Requirements lists name too
 
 ### Where the letter's shape comes from
 
-The letter's shape is the one UK careers services mostly agree on, and the defaults follow it. Conventions differ elsewhere: length, formality, what goes in the header. Change `prompts/draft-letter.md` to suit where you apply (see [Customising](customising.md)). Each point below comes from at least one of these sources:
+The letter's shape follows advice from careers services in the UK and the US, and from some charities, recruiters and careers sites. Conventions differ between countries: length, formality, what goes in the header. Change `prompts/draft-letter.md` to suit where you apply (see [Customising](customising.md)). Each point below comes from at least one of these sources:
 
 | Point | Sources |
 |---|---|
@@ -435,7 +437,7 @@ The letter's shape is the one UK careers services mostly agree on, and the defau
 | What you can do for them, with examples, rather than what you want from the job | [Illinois Gies](https://giesgroups.illinois.edu/bcs/cover-letters/), [Illinois Grainger](https://ecs.grainger.illinois.edu/student-resources/resumes-letters/cover-letters), [Dartmouth](https://graduate.dartmouth.edu/node/2926) |
 | Right to work in a line on the CV, without nationality, and on the form when it asks | [CV Genius](https://cvgenius.com/blog/career-advice/right-to-work-in-uk), [Manchester](https://www.careers.manchester.ac.uk/applicationsinterviews/faqs/right-to-work/) |
 
-Career advisers also mostly agree on the gaps. Lead with what you bring, and never apologise. Name a missing requirement only when it's one the reader will check for, and then with what makes up for it. The order of the middle paragraphs varies from one service to the next ([St Andrews](https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/)).
+Career advisers also mostly agree on the gaps. Lead with what you bring, and never apologise. Name a missing requirement only when it's one the reader will check for, and then with what makes up for it. The limit of 330 words a page is this project's own choice. It is what fits under a name and contact block at the master CV's type size. The order of the middle paragraphs varies from one service to the next ([St Andrews](https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/)).
 
 <a id="shared-files-and-the-lock"></a>
 
@@ -550,6 +552,6 @@ CSV is the only format. To add another, without touching the pipeline ([decision
 
 ## 🚪 Closed roles
 
-Each run looks for every role you have not applied for yet on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a network blip cannot close a role.
+Each run looks for every role you have not applied for yet on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a short network fault cannot close a role.
 
 Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. Workday job boards are searched rather than listed in full. For both, rolecrawl reads an advert's details only when its title passes your `job_titles`. So a missing role proves nothing there. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed.

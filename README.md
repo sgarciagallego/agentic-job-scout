@@ -2,11 +2,11 @@
 
 Finds jobs that fit your skills, adds them to an Obsidian tracker, and checks each application before you send it.
 
-It is for people looking for a software job, remote, hybrid or on-site. If your country is not on its list, [you can add it](docs/customising.md#reference-lists). The rules read adverts in English.
+It is for people looking for a software job, remote, hybrid or on-site. It knows these countries: Australia, Canada, France, Germany, India, Ireland, the Netherlands, New Zealand, Poland, Portugal, Singapore, Spain, Sweden, Switzerland, the UK and the US. For another country, [add it](docs/customising.md#reference-lists) before the setup. Its rules look for English words, so they can misjudge an advert in another language.
 
 You still choose which roles to apply for, and you still press Submit. The pipeline never applies for you.
 
-To see what it does before setting it up, [try it on sample adverts](docs/tutorial.md): 15 minutes, with a made-up job seeker and no Claude.
+On Linux or macOS, you can first [try it on sample adverts](docs/tutorial.md): 15 minutes, with a made-up job seeker and no Claude.
 
 - [How it works](#how-it-works)
 - [Prerequisites](#prerequisites)
@@ -28,9 +28,9 @@ To see what it does before setting it up, [try it on sample adverts](docs/tutori
 |---|---|---|---|
 | 0 | Discover | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list, `companies.json` in your data folder. |
 | 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (over 1,300 to start, more as discovery finds them) and eight job feeds. |
-| 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, stack) or were already reviewed. |
+| 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, languages you lack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
-| 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
+| 4 | Pay | `pay.py` | Advertised pay, or an estimate from the company's other adverts. In the UK, the market rate comes next. Otherwise Unknown. |
 | 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, and writes a run note. The folder holds its `Index`, the advert, a company profile and an application note. |
 | 6 | Choose | You | Drag each card to To draft or Not applying. |
 | 7 | Draft | Claude (`watch.py`, `draft.py`) | Deep company research, then the CV and cover letter, as soon as the card moves. |
@@ -43,7 +43,7 @@ Stages 0 to 5 run on their own, on the days and at the times you choose. See [Ho
 
 ## 📦️ Prerequisites
 
-rolecrawl runs on Linux, macOS and Windows. Linux is tested in CI and by hand. macOS and Windows are tested in CI only, so please [report](https://github.com/sgarciagallego/rolecrawl/issues) anything that fails. [Tested on](docs/operations.md#tested-on) lists what is still to be tried on a real Mac or Windows machine. On Windows, install it with `pipx install rolecrawl`: version 5.0.0 or later, the first to run there. Developing rolecrawl itself needs Linux or macOS (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+rolecrawl runs on Linux, macOS and Windows. Linux is tested in CI and by hand. macOS and Windows are tested in CI only, so please [report](https://github.com/sgarciagallego/rolecrawl/issues) anything that fails. [Tested on](docs/operations.md#tested-on) lists what is still to be tried on a real Mac or Windows machine. On Windows, install it with `pipx install rolecrawl`. Developing rolecrawl itself needs Linux or macOS (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 What you need depends on how far you take it:
 
@@ -61,7 +61,7 @@ Claude, one of two ways:
 - **Claude Code, logged in** (the default). Reviews, research and drafts run on your Claude plan (Pro, Max or Team), with no API key and no extra bill. Install it as [its setup page](https://code.claude.com/docs/en/setup) says. Then run `claude` once and sign in on the page it opens in your browser. The free claude.ai plan does not include it. On Windows, install it with its Windows installer, which gives `claude.exe`. rolecrawl cannot start an npm install's `claude.cmd` there.
 - **An Anthropic API key**, billed per token through the Claude Console, separately from any claude.ai plan.
 
-Optional: desktop alerts, through `libnotify` (`notify-send`) on Linux, and built into macOS. Windows has none: set `notify_url` instead ([Alerts](docs/alerts.md)). Also optional: Node.js and the [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller) plugin, for one extra check on cover letters. Without them, that check is skipped (`prose_check` in [Configuration](docs/configuration.md#checks-on-your-cv-and-cover-letter)).
+Optional: desktop alerts, through `libnotify` (`notify-send`) on Linux, and built into macOS. Windows has none: set `notify_url` instead ([Alerts](docs/alerts.md)). Also optional: Node.js and the [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller) plugin, by rolecrawl's author, for one extra check on cover letters. Without them, that check is skipped (`prose_check` in [Configuration](docs/configuration.md#checks-on-your-cv-and-cover-letter)).
 
 The [Linux, macOS and Windows](docs/reference.md#linux-macos-and-windows) table lists everything else that differs between the three.
 
@@ -80,7 +80,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works: this one is only an example. You can also install it from PyPI with `pipx install rolecrawl`, version 5.0.0 or later on a Mac. Then type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
+   Any folder works: this one is only an example. You can also install it from PyPI with `pipx install rolecrawl`. Then type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
 
    On Windows, install it with pipx, as [Install on Windows](docs/operations.md#install-on-windows) says. Then type `rolecrawl` wherever these steps say `./rolecrawl`. From a clone, type `python rolecrawl` instead, or `py rolecrawl` if `python` is not found.
 
@@ -113,7 +113,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Open the tracker.** In Obsidian, [open your notes folder as a vault](https://obsidian.md/help/manage-vaults), if it is not one yet: `~/Notes`, unless you chose another in setup. Then open `Tracker.base`, which is in the tracker folder inside it, `Job search` by default. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
+6. **Open the tracker.** Obsidian calls a folder of notes a vault. [Open your notes folder as one](https://obsidian.md/help/manage-vaults), if it is not one yet: `~/Notes`, unless you chose another in setup. Then open `Tracker.base`, which is in the tracker folder inside it, `Job search` by default. For colour, turn on `job-tracker` under Settings, Appearance, CSS snippets.
 
 7. **Start the daily run and the watcher,** if setup did not:
 
@@ -141,7 +141,7 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
    | You move a card to | What happens |
    |---|---|
    | To draft | It moves to Drafting. The role is researched in depth, and its CV and cover letter are drafted and checked. Then it moves to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time. If one still fails, it moves to Draft failed, with the reason in the role's `Application` note |
-   | Not applying | After a minute, the role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason. `./rolecrawl restore "<Company>"` brings it back |
+   | Not applying | After a minute, the role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want `./rolecrawl calibrate` to count your reason. `./rolecrawl restore "<Company>"` brings it back |
 
 4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
 5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
@@ -180,7 +180,7 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 | Keep it running, upgrade, back up, uninstall, or fix something that went wrong | [Running and fixing it](docs/operations.md) |
 | Use a command's output in a script: the result on stdout, messages on stderr | [Use rolecrawl in a script](docs/operations.md#use-rolecrawl-in-a-script) |
 | Draft and check an application | [Drafting and checking an application](docs/applications.md), and [The rules for CVs and cover letters](docs/application-rules.md) |
-| Run it on a server that's always on | [Running on a server](docs/deployment.md), with [Syncing a LiveSync vault](docs/vault-sync.md) and [Alerts](docs/alerts.md) |
+| Run it on a server that's always on | [Running on a server](docs/deployment.md), with [Syncing your vault](docs/vault-sync.md) and [Alerts](docs/alerts.md) |
 | Understand why it works the way it does | [How the pipeline works](docs/how-it-works.md) |
 | Change the prompts and reference lists for yourself | [Customising](docs/customising.md) |
 
@@ -258,7 +258,7 @@ rolecrawl is a tool you run for your own job search, not a service.
 - **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and keep your vault private.
 - **No warranty,** as the [MIT licence](LICENCE) says.
 
-Your application PDFs may hold something private, such as your home address or a password to your work samples. Share those only with the application itself.
+Your application PDFs may hold something private, such as your home address or a password. Share those only with the application itself.
 
 <a id="licence"></a>
 

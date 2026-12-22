@@ -14,7 +14,7 @@ It describes the current code. Each mitigation names the function or file that d
 | Advert text, from a job board, a feed or a careers page | No | A stranger writes it, and it reaches Claude, your notes and your drafts |
 | Any page or feed a fetch returns | No | The site, or anything between, chooses what comes back |
 | A redirect, a link on a page, a JobPosting `url`, SmartRecruiters' `ref` | No | Each is an address a site chose |
-| The career-ops registry | No | Anyone can propose a row, and its slugs become addresses |
+| The career-ops registry of employers' job boards, which `discover` reads | No | Anyone can propose a row, and its slugs become addresses |
 | Claude's answers | No | An advert can steer them |
 | Notes in the vault that start work | Partly | You write them, but so can any device or sync server with access to the vault |
 | `config.toml`, your evidence, your master CV | Yes | Only you edit them, in your own folders |
@@ -88,7 +88,7 @@ What these mitigations leave in place:
 - **A folder below your home folder.** On Windows, each call's temporary folder is inside your profile. The same is true wherever `TMPDIR` is inside your home folder. The environment variables and the `managed-only` setting still keep your CLAUDE.md, AGENTS.md and rule files out. Python 3.12.4 and later make the folder readable by you alone. A folder outside the profile, such as under `C:\ProgramData`, would be readable by other users, and they could plant instruction files above it.
 - **Mods.** Claude Code's documentation does not say whether `disableAllHooks` stops the code of a mod, which a plugin can carry. Plugins themselves are off.
 
-The switches were seen to work on Claude Code 2.1.353, the version the `Dockerfile` pins: your own instructions stopped reaching a call. No test calls Claude, so check them again when that version moves.
+The switches keep your own instructions out of a call. That is checked by hand on Claude Code 2.1.353, the version the `Dockerfile` pins. No test calls Claude, so check again when that version moves.
 
 ### Supply chain (LLM03)
 

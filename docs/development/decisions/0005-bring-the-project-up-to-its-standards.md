@@ -7,7 +7,7 @@ Accepted, 2026-12-21
 
 ## 🧩 Context
 
-[Decision 0001](0001-a-tiered-workflow-for-every-change.md) gave every change a tier, checklists and checks. Those rules came after most of the code, so the project did not yet meet them. A rule that applies only to new work leaves the old gaps in place. Every later change then has to work around them.
+[Decision 0001](0001-a-tiered-workflow-for-every-change.md) gave every change a tier, checklists and checks. Code written before a rule may not meet it. A rule that applies only to new work leaves the old gaps in place. Every later change then has to work around them.
 
 Reading the whole project against its checklists and [Standards](../standards.md) finds such gaps. Most of the fixes are small and settle no design question. Many are Ask tier all the same, because they touch `llm.py`, a checklist or a check. Ask tier needs a design note, and one for each fix would say the same thing every time.
 

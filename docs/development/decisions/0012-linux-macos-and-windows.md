@@ -7,12 +7,12 @@ Accepted, 2026-12-21
 
 ## 🧩 Context
 
-rolecrawl was written for Linux. Its folders, its schedule, its way of printing a PDF, its text encoding and its file names all assumed it. People on macOS and Windows could use only the container.
+Folders, schedules, ways of printing a PDF, text encoding and file names differ between systems. Code that assumes Linux leaves people on macOS and Windows with only the container.
 
 What limits the design:
 
 - **The standard library only.** A PDF library or a notification library would be a dependency.
-- **Nobody on the project has a Mac or a Windows machine to hand.** So CI is the proof. [Tested on](../../operations.md#tested-on) says what it cannot show.
+- **The project has no Mac or Windows machine to test on.** So CI is the proof. [Tested on](../../operations.md#tested-on) says what it cannot show.
 - **A vault may be synced between systems.** So a note must have the same name and the same bytes on each.
 
 Other tools split on where files belong on macOS ([Sources](../sources.md#linux-macos-and-windows)). Ruff and jj both moved theirs from `~/Library` to `~/.config`, and no tool was found that moved the other way. Syncthing describes one process that starts at login on every system, with no timer.
@@ -51,7 +51,7 @@ Some details in the code rest on these facts:
 - **systemd:** units always go in `~/.config/systemd/user`. systemd may not see the `XDG_CONFIG_HOME` that a shell sets, so it might never read units written there.
 - **PDFs:** Chromium puts at most 8 pages under each node of the page tree, and outlines have a `Count` too. Only the root's `Count` is the total, so the code never searches for one.
 - **Windows:** most programs do not share the right to delete a file they have open, so a rename is tried again for a moment.
-- **Encoding:** Ruff's rule found only 26 of 131 calls when it was tried, so a test checks the rest.
+- **Encoding:** Ruff's rule misses many calls, so a test checks the rest.
 
 ## 📈 Consequences
 

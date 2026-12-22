@@ -41,7 +41,7 @@ Stages 0 to 5 run on their own, on the days and at the times you choose. See [Ho
 
 ## 📦️ Prerequisites
 
-rolecrawl runs on Linux, macOS and Windows. Linux is where it is used every day. macOS and Windows are tested by the project's automatic checks on every change. Nobody working on rolecrawl uses them day to day yet, so please [report](https://github.com/sgarciagallego/rolecrawl/issues) anything that fails. [Tested on](docs/operations.md#tested-on) lists what is still to be tried on a real Mac or Windows machine. On Windows, install it with `pipx install rolecrawl`. Developing rolecrawl itself needs Linux or macOS (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+rolecrawl runs on Linux, macOS and Windows. Linux is where it is used every day. macOS and Windows are tested by the project's automatic checks on every change. Nobody working on rolecrawl uses them day to day yet, so please [report](https://github.com/sgarciagallego/rolecrawl/issues) anything that fails. [Tested on](docs/operations.md#tested-on) lists what is still to be tried on a real Mac or Windows machine. On Windows, install it with `pipx install rolecrawl`: version 5.0.0 or later, the first to run there. Developing rolecrawl itself needs Linux or macOS (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 What you need depends on how far you take it:
 

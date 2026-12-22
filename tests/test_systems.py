@@ -191,6 +191,26 @@ def schedule_row(platform: str) -> str:
     return said[0] if len(said) == 1 else f"{said[0]}, or {said[1][0].lower()}{said[1][1:]} without systemd"
 
 
+def logged_out(platform: str) -> str:
+    """Whether what `schedule` sets up runs with nobody logged in: systemd's user manager does only with lingering,
+    cron always, a LaunchAgent never, and a task with InteractiveToken only in that user's session."""
+    said = []
+    for kind, wrote in kinds(platform):
+        if kind == "systemd":
+            assert "WantedBy=default.target" in wrote[schedule.WATCHER], "a user service, started with your session"
+            said.append("With `loginctl enable-linger`, run once")
+        elif kind == "cron":
+            said.append("yes")
+        elif kind == "launchd":
+            assert "UserName" not in wrote, "a LaunchAgent of your own, not a daemon"
+            said.append("No: a LaunchAgent runs only while you are logged in")
+        else:
+            logon = next(e.text for e in wrote.iter() if e.tag.endswith("LogonType"))
+            assert logon == "InteractiveToken", logon
+            said.append("No: the task runs only in your own session, while you are logged on")
+    return "; with cron, ".join(said)
+
+
 def caught_up_the_same_day_only() -> bool:
     """Whether Watcher.due runs a slot missed earlier today, and leaves one missed yesterday."""
     w = watch.Watcher(CFG | {"run_days": "daily", "run_times": ["07:00"], "draft_workers": 1})
@@ -362,6 +382,7 @@ CHECKS: dict[str, Check] = {
     "held_file": held_file,
     "long_paths": long_paths,
     "schedule": schedule_row,
+    "logged_out": logged_out,
     "missed_run": missed_run,
     "watcher_restart": watcher_restart,
     "tested": tested,

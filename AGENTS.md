@@ -20,7 +20,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 | The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |
-| Try a command in a throwaway home, offline, without Claude | `scripts/sandboxed.sh <command>` |
+| Try a command in a throwaway home, offline, without Claude (Linux only: it needs `unshare`) | `scripts/sandboxed.sh <command>` |
 
 ## Every change has a tier
 

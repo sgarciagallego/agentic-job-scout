@@ -36,7 +36,7 @@ Paths are written as they are on Linux and macOS. On Windows, each folder is the
    pipx install rolecrawl
    ```
 
-   After `pipx ensurepath`, open a new terminal, so `rolecrawl` is found.
+   After `pipx ensurepath`, open a new terminal, so `rolecrawl` is found. Take version 5.0.0 or later, the first made for macOS: `rolecrawl --version` says which you have.
 5. Run the setup, then carry on from step 2 of the quick start: `./rolecrawl init` in a clone, or `rolecrawl init` with pipx.
 
 `./rolecrawl schedule` writes a LaunchAgent, which macOS lists under Login Items ([Schedule it on macOS](#schedule-it-on-macos)). Desktop alerts need nothing more.
@@ -63,6 +63,8 @@ rolecrawl runs on Windows, but developing it there is not supported. Install it 
    ```powershell
    pipx install rolecrawl
    ```
+
+   Windows needs version 5.0.0 or later, the first to run there. `rolecrawl --version` says which you have. Until it is on PyPI, use a clone, as the table below says.
 
 4. Install Claude Code with its Windows installer, which gives `claude.exe`. Then run `claude` once and sign in ([Claude Code's setup](https://code.claude.com/docs/en/setup)):
 
@@ -96,11 +98,11 @@ What to know:
 
 ## Tested on
 
-Linux is where rolecrawl is used every day. macOS and Windows are tested by the project's automatic checks (CI) on every change, and nobody has tried them on a real machine yet. So this is what is proved, and what is still to be tried. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms a row, it moves to "Tested in CI" with a note of who tried it.
+Linux is where rolecrawl is used every day. macOS and Windows are tested by the project's automatic checks (CI) on every change, and nobody has tried them on a real machine yet. So this is what is proved, and what is still to be tried. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
 
 What CI ran for real on macOS and Windows:
 
-- the whole test suite, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15, with any text read or written in another encoding failing
+- the whole test suite, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
 - the built package, installed on Windows and run as `rolecrawl.exe --help`, with every shipped file read from it
 - one page printed to PDF by the runner's own browser, and its pages counted, on both
 - two processes sharing the lock, a file held open while it is moved, and a file made for every name Windows reserves, on both
@@ -125,13 +127,15 @@ The rest of the tests fake what each system's own programs would answer.
 | Notes only in the cloud | That a note marked as a placeholder is left unread, faked | That the watcher leaves a real iCloud Drive or OneDrive placeholder in the cloud, and the marks a real one carries |
 | The container | | Docker Desktop on a Mac or Windows machine |
 
+Tried on a real Mac or Windows machine: nothing yet.
+
 ## Running it
 
 - **On a server:** to run it on a machine that is always on, in a container, see [Running on a server](deployment.md).
 - **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS and Windows it works differently: see [Schedule it on macOS](#schedule-it-on-macos) and [Schedule it on Windows](#schedule-it-on-windows). Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
 - **The watcher:** on Linux, `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
 - **Node:** a scheduled run and the watcher start with a bare `PATH`. So they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. That is for a Claude Code installed with npm, and for the cover letter's prose check. Node installed another way is found on the `PATH` as usual. On Windows, nvm's folder is not searched.
-- **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network, and logs that it's waiting.
+- **Off or asleep at those times:** on Linux, the run starts as soon as the PC wakes or you log in. On macOS and Windows, it runs on waking only if that is the same day. It first waits up to 10 minutes for the network, and logs that it's waiting.
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
 - **Failures:** a run that stops says why in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`.
@@ -144,9 +148,11 @@ On every system:
 ```sh
 ./rolecrawl schedule --show                          # when it runs
 ./rolecrawl schedule --off                           # stop the scheduled runs and the watcher (without systemd, remove the cron lines)
-tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did (on Windows, open the file in its folder)
+tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did
 tail -50 ~/.local/state/rolecrawl/logs/watch.log     # what the watcher did
 ```
+
+On Windows, read the logs in PowerShell with `Get-Content -Tail 50 $env:LOCALAPPDATA\rolecrawl\state\logs\pipeline.log`, and the same for `watch.log`.
 
 On Linux:
 
@@ -545,7 +551,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "… can be read by other users: run chmod 600 …" | The key file or your `secrets_file` is readable by others on this machine. Run the `chmod` it gives. The command carries on meanwhile |
 | "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
 | "…/env: rolecrawl skipped line …, which is not NAME=value" | That line of the key file has no `=`, or starts with something other than a name, such as `export`. Write it as `ANTHROPIC_API_KEY=<your key>`. The message gives the line's number, never its text |
-| "…/env could not be read as UTF-8 text" | The key file is unreadable, or saved in another encoding. Save it again as UTF-8, readable by you (`chmod 600`) |
+| "…/env could not be read as UTF-8 text" | The key file is unreadable, or saved in another encoding. Save it again as UTF-8, readable by you (`chmod 600` on Linux and macOS) |
 | "… characters long, over Windows' limit of 260" | On Windows, a role's folder or a document would have a path too long for Windows. Move the vault, or `documents_dir`, to a shorter path. Or turn on long paths: choose Disable path length limit in the Python installer. A run still writes the other roles, and tries this one again next time. A card goes to Add failed with this message |
 | "rolecrawl cannot tell where to keep its files" | On Windows, `APPDATA` or `LOCALAPPDATA` is unset or relative, and so is your profile folder. Set the variable it names to a full path, such as `C:\Users\<you>\AppData\Local` ([Where your files live](reference.md#where-your-files-live)) |
 | "No …/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
@@ -596,8 +602,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "No network after 10 minutes" | A scheduled run started while the computer was offline, and the network never came back. Nothing was changed, and the next run tries again |
 | "No network: … gave no answer" | The computer was offline when you started the run, or started a preview. Check your connection, then run it again. Nothing was changed |
 | "… no network connection to wait for" | An unattended run found no network connection at all, only loopback. That happens in a container with networking off, or a sandbox. Nothing was changed |
-| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off; the run happens when it wakes |
-| "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and tries again tomorrow |
+| No notification after a scheduled run | Open `Status.md` beside the tracker: it shows the last run and, if the last attempt stopped, why. Then `./rolecrawl schedule --show`. The PC may have been off. The run happens when it wakes, on macOS and Windows the same day only |
+| "Job search failed" alert | The end of `pipeline.log` in the logs folder: `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log` on Linux and macOS. "no network" or "sources down" means it changed nothing and tries again tomorrow |
 | "Claude Code (the `claude` command) is missing where rolecrawl runs" | rolecrawl looked for `claude` on the `PATH` and in nvm's newest Node, and found neither. Install Claude Code, or set `claude_backend = "api"`. For a scheduled run, install it where that run's `PATH` reaches. `./rolecrawl init` looks for it the same way, and says the same |
 | "Claude Code here is an npm install (claude.cmd)" | On Windows, rolecrawl refuses to start `claude.cmd` or `claude.bat`, because Windows would read its arguments by shell rules. Install Claude Code with its Windows installer, which gives `claude.exe`: `irm https://claude.ai/install.ps1 \| iex`. If you have both, put the folder with `claude.exe` first on your `PATH`. `rolecrawl init` checks for this too |
 | "Claude is signed out" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |

@@ -108,7 +108,7 @@ Before the two steps, one prompt did both: `prompts/research-deep.md`. Your own 
 
 1. Copy the shipped `research-web.md` and `research-writing.md`, as in [Change a file for yourself](#change-a-file-for-yourself).
 2. Move each change to the prompt that now holds its section. The company's sections and "Their words" are in `research-web.md`, and the rest are in `research-writing.md`.
-3. Delete `~/.config/rolecrawl/prompts/research-deep.md`.
+3. Delete `prompts/research-deep.md` in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows.
 
 ## Reference lists
 

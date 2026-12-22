@@ -56,7 +56,7 @@ You only need Claude Code or an API key to run the golden review cases, after ch
    sudo dnf install ruff python3-mypy pre-commit
    ```
 
-   The project uses the versions Fedora ships, pinned in `.github/workflows/ci.yml` so CI agrees. On another distribution, install them from its packages. Only where one is missing, use `pipx install` for that tool, at the version CI pins. On macOS, install all three with pipx (`brew install pipx` first), at the versions CI pins, so your results match CI's.
+   The project uses the versions Fedora ships. CI installs ruff and mypy at the versions pinned in `requirements/lint.txt`, so it agrees. On another distribution, install them from its packages. Only where one is missing, use `pipx install` for that tool, at the version CI pins. On macOS, install ruff and mypy with pipx (`brew install pipx` first), at the versions in `requirements/lint.txt`, so your results match CI's. Install pre-commit with pipx too.
 
 3. Set up the Git hooks once:
 
@@ -75,7 +75,7 @@ You only need Claude Code or an API key to run the golden review cases, after ch
 Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the import path. `.venv/` is untracked, and nothing you or the pipeline write lives in the project. Your settings and data are in the folders described under [Where your files live](docs/reference.md#where-your-files-live), and tests save to a temporary folder.
 
 - **VS Code:** open the folder and accept the recommended extensions (Ruff and Mypy Type Checker). `.vscode/settings.json` turns off Pylance's own type checks. So the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
-- **Trying a command safely:** `scripts/sandboxed.sh <command>` runs it in a throwaway home, with no network and no Claude. It uses the fictional user in `tests/config.toml` and lists the files the command wrote.
+- **Trying a command safely,** on Linux only, since it needs `unshare`: `scripts/sandboxed.sh <command>` runs it in a throwaway home, with no network and no Claude. It uses the fictional user in `tests/config.toml` and lists the files the command wrote.
 
 ### Troubleshoot
 
@@ -86,7 +86,7 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 | The `unit tests` hook fails | Run `python3 -m unittest` to see which test failed and why |
 | A test fails only when you run its file directly | Run tests through `python3 -m unittest`. `tests/__init__.py` sets the test settings and folders, and running a file with `python3` skips it |
 | The commit message is refused | Write it as a Conventional Commit: `type(scope): summary`, a header of at most 100 characters, and body lines of at most 100 |
-| A Ruff or mypy result differs from CI | Compare your versions (`ruff --version`, `mypy --version`) with those pinned in `.github/workflows/ci.yml` |
+| A Ruff or mypy result differs from CI | Compare your versions (`ruff --version`, `mypy --version`) with those pinned in `requirements/lint.txt` |
 
 ## Best practices
 

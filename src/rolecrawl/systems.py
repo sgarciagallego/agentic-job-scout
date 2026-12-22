@@ -108,6 +108,13 @@ DIFFERENCES = (
         "A Task Scheduler task that starts the watcher at logon, and the watcher starts the runs",
     ),
     Difference(
+        "logged_out",
+        "Runs and the watcher while you are logged out",
+        "With `loginctl enable-linger`, run once; with cron, yes",
+        "No: a LaunchAgent runs only while you are logged in",
+        "No: the task runs only in your own session, while you are logged on",
+    ),
+    Difference(
         "missed_run",
         "A run missed while the computer was off or asleep",
         "Run at the next start or login; skipped with cron",

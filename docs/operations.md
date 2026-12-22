@@ -323,6 +323,23 @@ After that, another device may set a card to Generate before it has synced the n
 
 Until a move is done, every other command stops. That's deliberate: a run from empty folders would review every advert again.
 
+### Go back to an older version
+
+An older version stops on a setting it has never heard of. For example, 4.3.3 stops on a `config.toml` from 5.0.0 with "max_calls_per_day: not a setting". So the older version needs the older `config.toml` too.
+
+`init` keeps a copy of `config.toml` before it changes it, in the same folder, named `config.toml.<date>-<time>.bak`. Before it renames or converts notes, it copies them to `backups/` in your data folder. To go back:
+
+1. Stop the services with `./rolecrawl schedule --off`. On a server, run `docker compose stop`.
+2. Keep a copy of your current `config.toml`. Then replace it with the `.bak` file from just before you updated. If there is none, delete each line the older version says is "not a setting".
+3. If you are going from 5.0.0 to 4.x, put your notes back too. 4.x has no To draft column, so it never drafts a card there. Do one of these:
+
+   - Move each card at To draft to another column before you go back. Then set it to Generate on the older version.
+   - Replace the Roles folder with the one in `backups/rename-statuses-<date>-<time>/`. This loses every role and change since the update, and later runs skip those adverts as already seen.
+
+4. Get the older version. In a clone, run `git checkout v<version>`, such as `v4.3.3`, and `git switch main` when you want to update again. With pipx, run `pipx install --force rolecrawl==<version>`. On a server, set `ROLECRAWL_IMAGE` in `.env` to the older image, and run `docker compose pull`.
+5. Write the older tracker views with `./rolecrawl tracker`. On a server, run `docker compose run --rm rolecrawl tracker`.
+6. Start the services with `./rolecrawl schedule`. On a server, run `docker compose up -d`.
+
 ## Back up and restore
 
 Your vault is backed up by however you sync or back it up already. The rest is in three folders, plus any files your settings name outside the vault.
@@ -567,6 +584,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "… characters long, over Windows' limit of 260" | On Windows, a role's folder or a document would have a path too long for Windows. Move the vault, or `documents_dir`, to a shorter path. Or turn on long paths: choose Disable path length limit in the Python installer. A run still writes the other roles, and tries this one again next time. A card goes to Add failed with this message |
 | "rolecrawl cannot tell where to keep its files" | On Windows, `APPDATA` or `LOCALAPPDATA` is unset or relative, and so is your profile folder. Set the variable it names to a full path, such as `C:\Users\<you>\AppData\Local` ([Where your files live](reference.md#where-your-files-live)) |
 | "No …/config.toml: run ./rolecrawl init to make one" | There are no settings yet. Run `./rolecrawl init` |
+| "…: not a setting" for a setting you never misspelt | A newer version wrote your `config.toml`. Update rolecrawl, or see [Go back to an older version](#go-back-to-an-older-version) |
 | "Your settings are still in …/config.json" | An older version's settings. Run `./rolecrawl init` to move them |
 | "Your settings or data are still in the project's state/ and runs/ folders", or "in the folders named agentic-job-scout" | Run `./rolecrawl init`. It shows where each file goes and asks first. See [Upgrading from an older version](#upgrading-from-an-older-version) |
 | "Your role notes use an older layout" | Run `./rolecrawl init`. It backs up the Roles folder, then converts the notes |

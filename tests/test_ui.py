@@ -12,6 +12,8 @@ from unittest import mock
 
 from rolecrawl import files
 
+from .support import windows_only
+
 
 class TerminalOutput(unittest.TestCase):
     """Styling follows clig.dev, NO_COLOR and FORCE_COLOR: plain text wherever a person isn't watching."""
@@ -89,7 +91,7 @@ class TerminalOutput(unittest.TestCase):
     def test_paths_under_home_are_shown_with_a_tilde(self) -> None:
         from rolecrawl import ui
 
-        self.assertEqual(ui.short(Path.home() / "Career" / "Evidence.md"), "~/Career/Evidence.md")
+        self.assertEqual(ui.short(Path.home() / "Career" / "Evidence.md"), str(Path("~", "Career", "Evidence.md")))
         self.assertEqual(ui.short("/etc/hosts"), "/etc/hosts")
 
     def test_commands_name_the_clone_launcher_and_the_installed_command_apart(self) -> None:
@@ -504,6 +506,8 @@ class HelpOnly(unittest.TestCase):
                     "XDG_STATE_HOME": str(Path(home) / "state"),
                     "XDG_CACHE_HOME": str(Path(home) / "cache"),
                 }
+                if sys.platform == "win32":  # Windows finds the home folder here, and a child needs SYSTEMROOT
+                    env |= {"USERPROFILE": home, "SYSTEMROOT": os.environ["SYSTEMROOT"]}
                 r = subprocess.run(
                     [sys.executable, str(files.ROOT / "rolecrawl"), name, "--help"],
                     capture_output=True,
@@ -789,3 +793,20 @@ class OnEverySystem(unittest.TestCase):
         with mock.patch("sys.stdout", out), mock.patch.object(cli, "run"):
             cli.main(["run"])
         self.assertEqual(out.errors, "strict")
+
+
+class RealWindowsConsole(unittest.TestCase):
+    """The console calls against the real kernel32, on the Windows runners (decision 0012, section 11)."""
+
+    @windows_only("kernel32 is Windows' own")
+    def test_the_real_console_is_switched_only_when_windows_says_it_is_a_console(self) -> None:
+        import ctypes
+
+        from rolecrawl import ui
+
+        kernel32 = getattr(ctypes, "windll").kernel32  # noqa: B009, windll exists only on Windows (mypy on Linux)
+        for handle in (-11, -12):  # stdout and stderr: pipes in CI, which are no console, so False there
+            with self.subTest(handle=handle):
+                mode = ctypes.c_uint32()
+                console = bool(kernel32.GetConsoleMode(kernel32.GetStdHandle(handle), ctypes.byref(mode)))
+                self.assertIs(ui._virtual_terminal(handle), console)

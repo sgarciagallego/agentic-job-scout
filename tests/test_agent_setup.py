@@ -14,6 +14,8 @@ from pathlib import Path
 
 from rolecrawl import files
 
+from .support import posix_only
+
 ROOT = files.ROOT
 SKILLS = ROOT / ".agents" / "skills"
 CLAUDE = ROOT / ".claude"
@@ -43,6 +45,7 @@ class Skills(unittest.TestCase):
                 self.assertLessEqual(len(meta["name"]), 64)
                 self.assertTrue(0 < len(meta["description"]) <= 1024)
 
+    @posix_only("contributor tooling: Git for Windows checks links out as plain files")
     def test_claude_code_sees_every_skill_through_a_link_and_nothing_else(self) -> None:
         linked = {p.name for p in (CLAUDE / "skills").iterdir()}
         self.assertEqual(linked, {p.name for p in SKILLS.iterdir()})
@@ -76,6 +79,9 @@ class Subagents(unittest.TestCase):
         text = (CLAUDE / "agents" / "verifier.md").read_text(encoding="utf-8")
         head = text.split("\n---\n", 1)[0]
         self.assertRegex(head, r"(?s)hooks:\n  PreToolUse:\n    - matcher: \"?Bash\"?\n.*only-the-sandbox\.py")
+
+    @posix_only("Windows has no file modes")
+    def test_the_sandbox_can_be_run(self) -> None:
         self.assertTrue((ROOT / "scripts" / "sandboxed.sh").stat().st_mode & 0o111)
 
 
@@ -101,7 +107,7 @@ class OnlyTheSandbox(unittest.TestCase):
         for command in (
             "scripts/sandboxed.sh run --dry-run --no-review",
             "./scripts/sandboxed.sh calibrate --help",
-            f"{ROOT}/scripts/sandboxed.sh init",
+            f"{ROOT.as_posix()}/scripts/sandboxed.sh init",  # as a shell command writes it, on any system
             "SANDBOX_SECONDS=60 scripts/sandboxed.sh run --source 'Acme Ltd'",
         ):
             with self.subTest(command):
@@ -249,8 +255,14 @@ exec "$@"
     "systemctl": "#!/bin/sh\necho degraded\nexit 1\n",
     "timeout": '#!/bin/sh\necho "timeout $1" >>"$LOG"\nshift\nexec "$@"\n',
 }
-PRE_COMMIT = """import os, pathlib, sys
-parent = pathlib.Path(f"/proc/{os.getppid()}/cmdline").read_bytes().replace(b"\\0", b" ").decode()
+# Who started it: from /proc on Linux, and from ps where there is no /proc, as on macOS.
+PRE_COMMIT = """import os, pathlib, subprocess, sys
+proc = pathlib.Path(f"/proc/{os.getppid()}/cmdline")
+if proc.exists():
+    parent = proc.read_bytes().replace(b"\\0", b" ").decode()
+else:
+    ps = [@PS@, "-ww", "-o", "args=", "-p", str(os.getppid())]
+    parent = subprocess.run(ps, capture_output=True, text=True, encoding="utf-8", check=False).stdout
 with open(os.environ["LOG"], "a", encoding="utf-8") as log:
     log.write(f"pre-commit, started by: {parent}\\n")
 print("ruff check.....Failed")
@@ -258,6 +270,7 @@ sys.exit(1)
 """
 
 
+@posix_only("contributor tooling: the bash Stop hook")
 class StopHook(unittest.TestCase):
     """The Stop hook runs the checks under a time limit on every path, capped where systemd can cap it."""
 
@@ -276,7 +289,8 @@ class StopHook(unittest.TestCase):
             ]
             for name in names:
                 (stubs / name).write_text(STUBS[name], encoding="utf-8")
-            (stubs / "pre-commit").write_text(f"#!{sys.executable}\n{PRE_COMMIT}", encoding="utf-8")
+            script = PRE_COMMIT.replace("@PS@", repr(shutil.which("ps") or "ps"))
+            (stubs / "pre-commit").write_text(f"#!{sys.executable}\n{script}", encoding="utf-8")
             for stub in stubs.iterdir():
                 stub.chmod(0o755)
             # Only the tools the hook needs, so a real timeout or systemd-run on this machine can't stand in.

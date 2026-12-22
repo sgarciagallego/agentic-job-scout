@@ -19,9 +19,7 @@ from rolecrawl import cli, export, files, names, relocate, restructure, ui
 from rolecrawl.export import safe_cell
 from rolecrawl.publish import PROPERTIES, Role
 
-from .support import fixture_vault, held_files, index_note, vault_hashes
-
-POSIX = os.name == "posix"
+from .support import fixture_vault, held_files, index_note, posix_only, vault_hashes
 
 # One export of the fixture vault (support.fixture_vault) to stdout, byte for byte. A file has the BOM first.
 FIXTURE_CSV = (
@@ -58,7 +56,7 @@ class ExportCase(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()  # as export shows it: macOS's /var is /private/var
         self.cfg = fixture_vault(self.root / "vault")
         self.out = self.root / "out"
         self.out.mkdir()
@@ -154,7 +152,7 @@ class Exporting(ExportCase):
     def test_the_file_is_named_by_its_short_path(self) -> None:
         with mock.patch.object(Path, "home", return_value=self.root):
             _, _, err = self.command("-o", str(self.out / "roles.csv"))
-        self.assertEqual(err, "  ok Wrote 3 roles to ~/out/roles.csv\n")
+        self.assertEqual(err, f"  ok Wrote 3 roles to {Path('~', 'out', 'roles.csv')}\n")
 
     def test_a_value_that_cannot_be_utf_8_becomes_a_question_mark_and_the_rest_is_exported(self) -> None:
         note = self.cfg["roles_dir"] / "Acme, Frontend Engineer - UK" / "Index.md"
@@ -177,7 +175,7 @@ class Exporting(ExportCase):
         self.assertEqual(out.decode(), f"{target}\n")
         self.assertEqual(err, f"  ok {target} is already up to date\n")
 
-    @unittest.skipUnless(POSIX, "permissions are POSIX modes")
+    @posix_only("Windows has no file modes")
     def test_the_file_is_readable_only_by_you_new_replacing_one_or_left_alone(self) -> None:
         target = self.out / "roles.csv"
         self.command("-o", str(target))
@@ -322,7 +320,11 @@ class RefusedOrFailed(ExportCase):
         self.assertEqual(target.read_bytes(), b"old")
 
     def test_a_write_that_fails_says_why(self) -> None:
-        with mock.patch.object(os, "fdopen", side_effect=OSError(28, "No space left on device")):
+        def full(fd: int, *_args: Any, **_kwargs: Any) -> Any:
+            os.close(fd)  # as a real failed write leaves it: Windows deletes no file that is still open
+            raise OSError(28, "No space left on device")
+
+        with mock.patch.object(os, "fdopen", side_effect=full):
             self.refused(
                 self.out / "roles.csv", f"{self.out / 'roles.csv'} could not be written: No space left on device."
             )

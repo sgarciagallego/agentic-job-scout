@@ -88,7 +88,7 @@ class PrintingAnywhere(unittest.TestCase):
         real_exists = Path.exists
 
         def exists(path: Path) -> bool:
-            if str(path) in ("/.dockerenv", "/run/.containerenv"):
+            if path.as_posix() in ("/.dockerenv", "/run/.containerenv"):
                 return container
             return real_exists(path)
 

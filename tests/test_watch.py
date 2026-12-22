@@ -912,9 +912,8 @@ class StubCards(StubBoard):
 
     def test_a_role_written_whose_link_cannot_be_a_property_fails_the_card_in_fixed_words(self) -> None:
         stub = self.stub()
+        # Never made on disk: Windows refuses a line break in a folder's name, and only the name is read.
         index = self.tracker / "Roles" / "Acme\nEngineer" / "Index.md"
-        index.parent.mkdir(parents=True)
-        index.write_text("---\nstatus: Shortlisted\n---\n", encoding="utf-8")
         self.add_advert(index=index)
         w = self.watcher()
         with self.assertLogs("watch", "ERROR"):

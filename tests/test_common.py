@@ -291,7 +291,9 @@ class StateLock(unittest.TestCase):
         child = self.other_process(KILLED_MIDWAY)
         child.kill()
         child.wait()
-        with mock.patch.object(common, "LOCK_WAIT", 0), common.locked():  # no wait: free at once
+        # Free at once. Windows frees a killed process's locked region only when "system resources" allow
+        # (Microsoft's LockFileEx), so there it may take a moment.
+        with mock.patch.object(common, "LOCK_WAIT", 5 if sys.platform == "win32" else 0), common.locked():
             self.assertEqual(common.load_state("seen.json", None), ["kept"])  # the old file, whole
         self.assertTrue((self.state / "state.lock").exists())  # never deleted, so every process locks this one
         self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["seen.json", "state.lock"])

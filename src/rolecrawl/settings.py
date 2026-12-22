@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from . import files, names, places
+from . import files, names, places, ui
 
 REQUIRED = object()  # marks a setting with no default
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -364,6 +364,12 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
     """Mistakes in one setting's value."""
     check = _CHECKS.get(s.kind)
     return check(key, value, s) if check else []
+
+
+def check(key: str, value: Any) -> list[str]:
+    """Mistakes in one setting's value, as init says them: without the setting's name and what it is for."""
+    s = SETTINGS[key]
+    return [p.removeprefix(f"{key}: ").removesuffix(f" ({s.help})") for p in _check(key, value, s)]
 
 
 def _bad(key: str, s: Setting, why: str) -> list[str]:
@@ -812,7 +818,7 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
         raise ConfigError(
             f"{where} needs fixing before the pipeline can run:\n"
             + "\n".join(f"  - {p}" for p in found)
-            + "\nEvery setting is described in docs/configuration.md.",
+            + f"\nEvery setting is described in {ui.page('configuration.md')}.",
             summary=f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
             f"Run {files.program()} init at a terminal to see what is wrong with each.",
         )

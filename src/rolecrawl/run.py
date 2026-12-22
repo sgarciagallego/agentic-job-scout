@@ -436,7 +436,10 @@ def report_stop(why: str) -> None:
     except ConfigError as e:  # the settings themselves are wrong: name them, never the values they quote
         log.error("could not report that the run stopped: %s", e.summary)
         return
-    except (Exception, SystemExit):
+    except SystemExit as e:  # no settings, or a mistake in their TOML: one line, as the command itself says it
+        log.error("could not report that the run stopped: %s", e.code)
+        return
+    except Exception:
         log.exception("could not report that the run stopped")
         return
     when, first = datetime.now().strftime("%Y-%m-%d %H:%M"), why.splitlines()[0]

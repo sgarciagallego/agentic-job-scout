@@ -864,6 +864,16 @@ class Output(unittest.TestCase):
             run.report_stop("stopped")
         status.assert_not_called()
 
+    def test_a_stop_for_missing_settings_is_one_line_in_the_log_with_no_traceback(self) -> None:
+        with (
+            mock.patch.object(run, "attended", return_value=False),
+            mock.patch.object(run, "config", side_effect=SystemExit("No config.toml: run rolecrawl init")),
+            self.assertLogs("rolecrawl.run", "ERROR") as said,
+        ):
+            run.report_stop("No config.toml")
+        self.assertEqual([r.exc_info for r in said.records], [None])
+        self.assertIn("run rolecrawl init", said.output[0])
+
 
 class CsvCopyAfterARun(unittest.TestCase):
     """With tracker_csv_file set, each run that reaches report_run rewrites the CSV copy; a failure only warns."""

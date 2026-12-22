@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -14,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cli, files
+from rolecrawl import cli, common, files
 
 # A fake key: no test may hold a real one. It must never appear in any output, log or exception.
 FAKE_KEY = "fake-key-0000-never-shown"
@@ -30,6 +31,38 @@ GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS")
 def without_keys() -> dict[str, str]:
     """This environment without the key file's three names or a gateway, so nothing you exported plays a part."""
     return {k: v for k, v in os.environ.items() if k not in (*files.ENV_NAMES, *GATEWAY)}
+
+
+class AFolderItCannotWriteTo(unittest.TestCase):
+    """A folder with another owner stops a command with what to do, and is not called a bug."""
+
+    def stop(self, e: OSError) -> str:
+        err = io.StringIO()
+        with (
+            mock.patch.object(cli, "run", side_effect=e),
+            mock.patch.object(cli, "crash_report", return_value=Path("crash.log")),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["calibrate"])
+        self.assertEqual(stop.exception.code, 1)
+        return " ".join(err.getvalue().split())
+
+    def test_its_own_folders_and_those_above_them_are_named(self) -> None:
+        for path in (common.STATE / "logs", common.STATE.parent, common.DATA / "companies.json"):
+            for code in (errno.EACCES, errno.EROFS):
+                with self.subTest(path=path, code=code):
+                    said = self.stop(OSError(code, "no", str(path)))
+                    self.assertIn("cannot be written to", said)
+                    self.assertNotIn("a bug", said)
+
+    def test_any_other_file_or_fault_is_still_a_crash(self) -> None:
+        for e in (
+            PermissionError(errno.EACCES, "no", "/elsewhere/x"),
+            OSError(errno.ENOSPC, "full", str(common.STATE)),
+        ):
+            with self.subTest(e):
+                self.assertIn("a bug", self.stop(e))
 
 
 class KeyFileBeforeAnyCommand(unittest.TestCase):

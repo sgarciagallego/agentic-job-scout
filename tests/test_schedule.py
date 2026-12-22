@@ -155,7 +155,17 @@ class KeyFileComment(unittest.TestCase):
             with self.subTest(name):
                 self.assertNotIn("Only for", shipped)
                 self.assertIn("every command reads", shipped)
-                self.assertIn("bills a key it is given instead of your plan", shipped)
+                self.assertIn(schedule.KEY_KEPT_FROM_CLAUDE_CODE, shipped)
+
+    def test_a_unit_installed_with_the_comment_that_said_claude_code_bills_the_key_is_still_rolecrawls_own(
+        self,
+    ) -> None:
+        for name in ("rolecrawl.service", "rolecrawl-watch.service"):
+            shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+            before = shipped.replace(schedule.KEY_KEPT_FROM_CLAUDE_CODE, schedule.KEY_BILLED_BY_CLAUDE_CODE)
+            with self.subTest(name):
+                self.assertNotEqual(before, shipped)
+                self.assertIn(schedule.render_unit(before, common.ROOT, sys.executable), schedule.generated(name))
 
     def test_a_unit_installed_with_the_old_comment_is_still_rolecrawls_own(self) -> None:
         for name, old in (

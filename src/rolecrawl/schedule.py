@@ -249,6 +249,17 @@ WATCH_KEY_FOR_API_ONLY = (
     "Restart=on-failure\nRestartSec=30\nNice=10\n\n[Install]\nWantedBy=default.target\n"
 )
 
+# The units' comment on the key file, and the one before Claude Code stopped getting its key, which main shipped
+# before 5.0.0. A unit installed with that comment is still rolecrawl's own (generated).
+KEY_KEPT_FROM_CLAUDE_CODE = (
+    '# The key file every command reads too (chmod 600). Optional. On claude_backend "claude-code", rolecrawl\n'
+    "# never gives Claude Code an API key, so your plan is used.\n"
+)
+KEY_BILLED_BY_CLAUDE_CODE = (
+    '# The key file every command reads too (chmod 600). Optional. Keep an API key in it only on claude_backend "api":\n'
+    '# on "claude-code", Claude Code bills a key it is given instead of your plan.\n'
+)
+
 # Unit files earlier versions wrote, so updating from one isn't taken for a hand edit.
 PREVIOUS: dict[str, tuple[str, ...]] = {
     "rolecrawl.service": (SERVICE_KEY_FOR_API_ONLY,),
@@ -290,6 +301,7 @@ def generated(name: str, logs: Path = LOGS) -> set[str]:
     pythons = {sys.executable, "/usr/bin/python3", str(ROOT / ".venv" / "bin" / "python")}
     shipped = UNITS / name
     templates = {*([shipped.read_text(encoding="utf-8")] if shipped.exists() else []), *PREVIOUS.get(name, ())}
+    templates |= {t.replace(KEY_KEPT_FROM_CLAUDE_CODE, KEY_BILLED_BY_CLAUDE_CODE) for t in templates}
     # This clone, and where it was before the rename: a unit written there is still one of ours.
     clones = {(ROOT, files.SHIPPED.parent), (OLD_CLONE, OLD_CLONE / "src")}
     # The key file as it is now, and the fixed one units named before they followed ROLECRAWL_HOME.

@@ -17,6 +17,10 @@ from .support import posix_only, windows_only
 
 # Where every test here finds the faked Claude Code, so none depends on whether this machine has one.
 CLAUDE = str(Path(tempfile.gettempdir(), "bin", "claude"))
+# Fake credentials: no test may hold a real one, and none may appear in any message.
+FAKE_KEY = "fake-key-0000-never-shown"
+FAKE_BEARER = "fake-bearer-0000-never-shown"
+FAKE_SIGN_IN = "fake-oauth-0000-never-shown"
 FIND_CLAUDE = llm.claude_program  # the real search, for the tests of it
 
 
@@ -457,8 +461,13 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
         ),
     ]
 
-    def call(self, kind: str, effect: Any = None) -> tuple[list[str], dict[str, str], Path, dict[str, Any]]:
-        """One faked call of `kind`: its command, its environment, its working folder, and what was in that folder."""
+    def call(
+        self, kind: str, effect: Any = None, env: dict[str, str] | None = None
+    ) -> tuple[list[str], dict[str, str], Path, dict[str, Any]]:
+        """One faked call of `kind`: its command, its environment, its working folder, and what was in that folder.
+
+        `env` stands in for the pipeline's environment, llm.ENV, from which the call's own is built.
+        """
         from types import SimpleNamespace
         from unittest import mock
 
@@ -479,7 +488,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
             mock.patch.object(llm, "backend", return_value="claude-code"),
             mock.patch("rolecrawl.llm.subprocess.run", side_effect=run),
             mock.patch.object(
-                llm, "CC_ENV", llm.claude_env(llm.ENV | {"CLAUDE_CODE_PLUGIN_DIRS": "/somewhere/plugins"})
+                llm, "CC_ENV", llm.claude_env((env or llm.ENV) | {"CLAUDE_CODE_PLUGIN_DIRS": "/somewhere/plugins"})
             ),
         ):
             try:
@@ -592,6 +601,145 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
         from rolecrawl import llm
 
         self.assertEqual(llm.CC_ENV, llm.claude_env(llm.ENV))
+
+    # The pipeline's environment without any credential of the machine running the tests. What a test asserts on
+    # is built from it, so a failure can never print a real key.
+    BASE: ClassVar[dict[str, str]] = {k: v for k, v in llm.ENV.items() if k not in files.ENV_NAMES}
+    LOADED: ClassVar[dict[str, str]] = {
+        "ANTHROPIC_API_KEY": FAKE_KEY,
+        "ANTHROPIC_AUTH_TOKEN": FAKE_BEARER,
+        "CLAUDE_CODE_OAUTH_TOKEN": FAKE_SIGN_IN,
+    }
+
+    def settings_folder(self, env_file: bytes | None = None) -> Any:
+        """A settings folder of the test's own, with `env_file` as its key file: patch it in with `with`."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        if env_file is not None:
+            Path(tmp.name, "env").write_bytes(env_file)
+        return mock.patch.dict(os.environ, {"ROLECRAWL_HOME": tmp.name})
+
+    def assert_no_api_credential(self, env: dict[str, str]) -> None:
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+            self.assertFalse(name in env, f"{name} reaches Claude Code")
+
+    def test_no_api_key_or_bearer_token_ever_reaches_claude_code_and_the_oauth_token_does(self) -> None:
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                _, env, _, _ = self.call(kind, env=self.BASE | self.LOADED)
+                self.assert_no_api_credential(env)
+                self.assertEqual(env.get("CLAUDE_CODE_OAUTH_TOKEN"), FAKE_SIGN_IN)  # the server's sign-in
+
+    def test_only_the_api_credentials_are_left_out_and_every_other_variable_is_unchanged(self) -> None:
+        without = llm.claude_env(self.BASE | self.LOADED)
+        expected = llm.claude_env(self.BASE | {"CLAUDE_CODE_OAUTH_TOKEN": FAKE_SIGN_IN})
+        self.assertTrue(without == expected, "a variable other than the API credentials changed")
+        self.assertTrue(list(without) == list(expected), "the variables changed order")
+
+    def test_a_key_exported_in_your_shell_with_no_key_file_never_reaches_claude_code(self) -> None:
+        with self.settings_folder():
+            self.assert_no_api_credential(llm.claude_env(self.BASE | {"ANTHROPIC_API_KEY": "exported-0000"}))
+
+    def test_a_watcher_s_key_is_kept_out_after_the_key_file_changes_under_it(self) -> None:
+        # The watcher loaded the old key when it started; the file now holds another. Its commands inherit the old one.
+        with self.settings_folder(f"ANTHROPIC_API_KEY={FAKE_KEY}-new\n".encode()):
+            self.assert_no_api_credential(llm.claude_env(self.BASE | {"ANTHROPIC_API_KEY": FAKE_KEY}))
+
+    def test_a_key_systemd_loaded_from_a_key_file_rolecrawl_cannot_read_is_kept_out(self) -> None:
+        with self.settings_folder(b"ANTHROPIC_API_KEY=" + FAKE_KEY.encode() + b"\xff\n"):
+            self.assert_no_api_credential(llm.claude_env(self.BASE | {"ANTHROPIC_API_KEY": FAKE_KEY}))
+
+    def test_a_key_systemd_reads_differently_from_rolecrawl_is_kept_out(self) -> None:
+        # systemd joins quotes in the middle of a value: ab"cd" loads as abcd, which rolecrawl reads as ab"cd".
+        with self.settings_folder(b'ANTHROPIC_API_KEY=ab"cd"\n'):
+            self.assert_no_api_credential(llm.claude_env(self.BASE | {"ANTHROPIC_API_KEY": "abcd"}))
+
+    def test_a_key_from_a_key_file_in_another_settings_folder_is_kept_out(self) -> None:
+        # The unit names the folder schedule ran with; this process resolves another, with no key file in it.
+        with self.settings_folder():
+            self.assert_no_api_credential(llm.claude_env(self.BASE | {"ANTHROPIC_API_KEY": FAKE_KEY}))
+
+    def test_the_pipeline_s_own_environment_keeps_the_key_for_the_prose_check_and_every_other_program(self) -> None:
+        pipeline = self.BASE | {"ANTHROPIC_API_KEY": FAKE_KEY}
+        llm.claude_env(pipeline)
+        self.assertEqual(pipeline.get("ANTHROPIC_API_KEY"), FAKE_KEY)  # left as it was, not changed in place
+
+    def test_the_api_backend_s_client_still_gets_the_key_from_the_key_file(self) -> None:
+        from types import SimpleNamespace
+
+        seen: dict[str, str | None] = {}
+
+        def made(**_: Any) -> Any:
+            seen["key"] = os.environ.get("ANTHROPIC_API_KEY")  # where the anthropic package reads it
+            return SimpleNamespace()
+
+        with self.settings_folder(f"ANTHROPIC_API_KEY={FAKE_KEY}\n".encode()), mock.patch.dict(os.environ):
+            for name in files.ENV_NAMES:  # a key you exported plays no part
+                os.environ.pop(name, None)
+            files.load_env(files.env_file())
+            with mock.patch.dict(sys.modules, {"anthropic": SimpleNamespace(Anthropic=made)}):
+                llm.client.cache_clear()
+                self.addCleanup(llm.client.cache_clear)
+                llm.client()
+        self.assertEqual(seen.get("key"), FAKE_KEY)
+
+
+class KeyLeftUnused(unittest.TestCase):
+    """The one line that says an API key is set but unused on the claude-code backend, and how to use it."""
+
+    def setUp(self) -> None:
+        clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
+        patch = mock.patch.dict(os.environ, clean, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def signed_out(self, backend: str) -> str:
+        """The stop a signed-out answer gives on `backend`."""
+        with mock.patch.object(llm, "backend", return_value=backend):
+            return str(llm.unavailable("Not logged in · Please run /login"))
+
+    def signed_out_call(self) -> str:
+        """The stop a call to Claude Code gives when it answers that nobody is signed in."""
+        from types import SimpleNamespace
+
+        said = json.dumps({"is_error": True, "result": "Not logged in · Please run /login"})
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=SimpleNamespace(stdout=said, stderr="")),
+            self.assertRaises(llm.SignInError) as stop,
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        return str(stop.exception)
+
+    def test_a_key_or_bearer_token_from_anywhere_is_named_as_unused(self) -> None:
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+            with self.subTest(name), mock.patch.dict(os.environ, {name: FAKE_KEY}):
+                self.assertTrue(llm.key_unused())
+
+    def test_no_key_an_empty_one_or_only_the_oauth_token_is_not(self) -> None:
+        self.assertFalse(llm.key_unused())
+        for extra in ({"ANTHROPIC_API_KEY": ""}, {"CLAUDE_CODE_OAUTH_TOKEN": FAKE_SIGN_IN}):
+            with self.subTest(list(extra)), mock.patch.dict(os.environ, extra):
+                self.assertFalse(llm.key_unused())
+
+    def test_signed_out_on_claude_code_with_a_key_set_says_how_to_use_it_once_and_names_no_value(self) -> None:
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": FAKE_KEY}):
+            said = self.signed_out_call()
+        self.assertEqual(said.count(llm.KEY_UNUSED), 1)
+        self.assertTrue(said.endswith(llm.KEY_UNUSED))
+        self.assertNotIn(FAKE_KEY, said)
+
+    def test_signed_out_without_a_key_or_on_the_api_says_nothing_of_it(self) -> None:
+        self.assertNotIn(llm.KEY_UNUSED, self.signed_out("claude-code"))
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": FAKE_KEY}):
+            said = self.signed_out("api")
+        self.assertNotIn(llm.KEY_UNUSED, said)
+        self.assertNotIn(FAKE_KEY, said)
+
+    def test_the_line_says_how_to_use_the_key(self) -> None:
+        self.assertEqual(
+            llm.KEY_UNUSED, 'You have an API key set. To use it, set claude_backend = "api" in config.toml.'
+        )
 
 
 class FindingClaudeCode(unittest.TestCase):

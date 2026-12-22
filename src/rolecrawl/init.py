@@ -122,6 +122,8 @@ def check_tools(backend: str) -> list[str]:
         except llm.SignInError as e:
             line(False, "Claude Code (claude)", str(e))
             problems.append("Claude Code")
+        if llm.key_unused():  # Claude Code is never given an API key, so say where it would be used
+            ui.warn(llm.KEY_UNUSED)
     else:
         try:
             import anthropic  # noqa: F401

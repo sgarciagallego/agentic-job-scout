@@ -89,7 +89,7 @@ Files you edit from every device, such as `Evidence.md` and your writing guides,
 
 On a subscription, rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
 
-Keep the token in `.env`, as the table says. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
+Keep the token in `.env`, as the table says. On the subscription, leave `ANTHROPIC_API_KEY` out of `.env`. Claude Code is never given it, and `./rolecrawl init` says so. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
 
 ## Moving from your own computer
 

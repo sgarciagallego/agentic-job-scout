@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from rolecrawl import cli, files
 
 # A fake key: no test may hold a real one. It must never appear in any output, log or exception.
 FAKE_KEY = "fake-key-0000-never-shown"
+FAKE_SIGN_IN = "fake-oauth-0000-never-shown"
 SRC = Path(__file__).resolve().parent.parent / "src"
 
 
@@ -81,22 +83,29 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
         self.assertIn("skipped line 1", err.getvalue())
         self.assertNotIn("\x1b", err.getvalue())
 
-    def test_loading_the_command_line_leaves_llm_unloaded_so_claude_code_gets_the_key(self) -> None:
-        # llm.ENV, which every claude -p gets, copies os.environ when llm is first imported. So the file must be
-        # read before then: cli.main reads it before importing any command, and importing cli loads no llm.
-        files.write_text(self.home / "env", f"ANTHROPIC_API_KEY={FAKE_KEY}\n")
-        (self.home / "env").chmod(0o600)
-        code = (
-            "import sys\n"
-            "from rolecrawl import cli\n"
-            "assert 'rolecrawl.llm' not in sys.modules, 'cli loads llm before the key file is read'\n"
-            "cli.load_env()\n"
-            "from rolecrawl import llm\n"
-            f"print(llm.CC_ENV.get('ANTHROPIC_API_KEY') == {FAKE_KEY!r})\n"
-        )
+    # Run in a child process, as a real command is: llm.ENV and llm.CC_ENV are built when llm is first imported.
+    # It prints only whether each name is there, never a value, so a failure shows no key.
+    REPORT = (
+        "import json, sys\n"
+        "from rolecrawl import cli\n"
+        "assert 'rolecrawl.llm' not in sys.modules, 'cli loads llm before the key file is read'\n"
+        "cli.load_env()\n"
+        "from rolecrawl import llm\n"
+        "names = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN')\n"
+        "rest = llm.claude_env({k: v for k, v in llm.ENV.items() if k not in names})\n"
+        "print(json.dumps({\n"
+        "    'pipeline': [n for n in names if n in llm.ENV],\n"
+        "    'claude_code': [n for n in names if n in llm.CC_ENV],\n"
+        "    'oauth_intact': llm.CC_ENV.get('CLAUDE_CODE_OAUTH_TOKEN') == llm.ENV.get('CLAUDE_CODE_OAUTH_TOKEN'),\n"
+        "    'rest_unchanged': {k: v for k, v in llm.CC_ENV.items() if k not in names} == rest,\n"
+        "}))\n"
+    )
+
+    def child(self, exported: dict[str, str], code: str = REPORT) -> dict[str, Any]:
+        """What a command started with `exported` in its environment gives the pipeline and Claude Code."""
         child = subprocess.run(
             [sys.executable, "-c", code],
-            env=os.environ | {"PYTHONPATH": str(SRC)},
+            env=without_keys() | {"ROLECRAWL_HOME": str(self.home), "PYTHONPATH": str(SRC)} | exported,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -104,8 +113,54 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
             timeout=60,
             check=False,
         )
-        self.assertEqual((child.returncode, child.stdout.strip()), (0, "True"), child.stderr)
+        self.assertEqual(child.returncode, 0, child.stderr.replace(FAKE_KEY, "<key>"))
         self.assertNotIn(FAKE_KEY, child.stdout + child.stderr)
+        seen: dict[str, Any] = json.loads(child.stdout.strip().splitlines()[-1])
+        return seen
+
+    def save(self, text: str) -> None:
+        files.write_text(self.home / "env", text)
+        (self.home / "env").chmod(0o600)
+
+    def assert_kept_from_claude_code(self, seen: dict[str, Any]) -> None:
+        self.assertIn("ANTHROPIC_API_KEY", seen["pipeline"])  # the api backend and the prose check still have it
+        self.assertEqual(
+            seen["claude_code"], ["CLAUDE_CODE_OAUTH_TOKEN"] if "CLAUDE_CODE_OAUTH_TOKEN" in seen["pipeline"] else []
+        )
+        self.assertTrue(seen["oauth_intact"])
+        self.assertTrue(seen["rest_unchanged"])
+
+    def test_a_key_from_the_key_file_reaches_the_pipeline_and_never_claude_code_and_the_oauth_token_does(self) -> None:
+        self.save(f"ANTHROPIC_API_KEY={FAKE_KEY}\nCLAUDE_CODE_OAUTH_TOKEN={FAKE_SIGN_IN}\n")
+        seen = self.child({})
+        self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", seen["claude_code"])
+        self.assert_kept_from_claude_code(seen)
+
+    def test_a_key_the_systemd_unit_loaded_from_the_key_file_never_reaches_claude_code(self) -> None:
+        # EnvironmentFile= puts the file's values in the environment before Python starts, so they look exported.
+        self.save(f"ANTHROPIC_API_KEY={FAKE_KEY}\nANTHROPIC_AUTH_TOKEN={FAKE_KEY}-b\n")
+        seen = self.child({"ANTHROPIC_API_KEY": FAKE_KEY, "ANTHROPIC_AUTH_TOKEN": f"{FAKE_KEY}-b"})
+        self.assert_kept_from_claude_code(seen)
+
+    def test_a_key_exported_in_your_shell_never_reaches_claude_code(self) -> None:
+        self.save(f"ANTHROPIC_API_KEY={FAKE_KEY}-file\n")
+        self.assert_kept_from_claude_code(self.child({"ANTHROPIC_API_KEY": FAKE_KEY}))
+
+    def test_a_key_inherited_from_a_rolecrawl_command_whose_key_file_has_since_changed_never_reaches_claude_code(
+        self,
+    ) -> None:
+        # A long-running watcher loaded the key when it started; then the line went from the file. A command the
+        # watcher starts inherits the old key in its environment, as files.command() passes all of it.
+        self.save(f"ANTHROPIC_API_KEY={FAKE_KEY}\n")
+        parent = (
+            "import os, subprocess, sys\n"
+            "from rolecrawl import cli\n"
+            "cli.load_env()\n"
+            f"open(os.path.join({str(self.home)!r}, 'env'), 'w', encoding='utf-8').write('# emptied\\n')\n"
+            f"done = subprocess.run([sys.executable, '-c', {self.REPORT!r}], env=os.environ, timeout=60, check=False)\n"
+            "sys.exit(done.returncode)\n"
+        )
+        self.assert_kept_from_claude_code(self.child({}, code=parent))
 
 
 class NoConsole(unittest.TestCase):

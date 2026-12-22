@@ -1708,3 +1708,54 @@ class InstallHints(unittest.TestCase):
                 out, problems = setup(platform, found)
                 self.assertNotIn("Claude Code", problems)
                 self.assertIn("Claude Code (claude)", out)
+
+
+class SavedKeyOnClaudeCode(unittest.TestCase):
+    """Setup says in one line when an API key is set that the claude-code backend leaves unused."""
+
+    FAKE_KEY = "fake-key-0000-never-shown"
+
+    def setup(self, backend: str, saved: str = "", exported: dict[str, str] | None = None) -> str:
+        from rolecrawl import init, llm, render
+
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            if saved:
+                files.write_text(Path(tmp, "env"), saved)
+            clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
+            with (
+                mock.patch.dict(os.environ, clean | {"ROLECRAWL_HOME": tmp} | (exported or {}), clear=True),
+                mock.patch("shutil.which", return_value="/usr/bin/claude"),
+                mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
+                mock.patch.object(llm, "claude_program", return_value="/usr/bin/claude"),
+                contextlib.redirect_stderr(out),
+                contextlib.redirect_stdout(out),
+            ):
+                files.load_env(files.env_file())
+                init.check_tools(backend)
+        return out.getvalue()
+
+    def test_a_key_saved_on_claude_code_is_named_once_with_how_to_use_it_and_no_value(self) -> None:
+        from rolecrawl import llm
+
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+            with self.subTest(name):
+                out = self.setup("claude-code", f"{name}={self.FAKE_KEY}\n")
+                self.assertEqual(out.count(llm.KEY_UNUSED), 1)
+                self.assertNotIn(self.FAKE_KEY, out)
+
+    def test_a_key_exported_on_claude_code_is_named_once_too(self) -> None:
+        from rolecrawl import llm
+
+        out = self.setup("claude-code", exported={"ANTHROPIC_API_KEY": self.FAKE_KEY})
+        self.assertEqual(out.count(llm.KEY_UNUSED), 1)
+        self.assertNotIn(self.FAKE_KEY, out)
+
+    def test_nothing_is_said_on_the_api_or_with_no_key_set(self) -> None:
+        from rolecrawl import llm
+
+        for backend, saved in (("api", f"ANTHROPIC_API_KEY={self.FAKE_KEY}\n"), ("claude-code", "")):
+            with self.subTest(backend):
+                out = self.setup(backend, saved)
+                self.assertNotIn(llm.KEY_UNUSED, out)
+                self.assertNotIn(self.FAKE_KEY, out)

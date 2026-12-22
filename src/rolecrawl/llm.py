@@ -3,7 +3,8 @@
 `claude_backend` in config.toml picks it:
 
 - "claude-code" (default): headless Claude Code (`claude -p`) on your own login. Uses the
-  Claude plan you already have (Pro, Max, Team), with no API key and no extra bill.
+  Claude plan you already have (Pro, Max, Team), with no API key and no extra bill. No API key or
+  bearer token is ever passed to it, whatever set it (`claude_env`), so it is never billed to the API.
 - "api": the Anthropic API through the official `anthropic` SDK. Needs the SDK installed
   (`pip install anthropic`, or the `api` extra) and a key in `ANTHROPIC_API_KEY`, which
   every command loads from the `env` file in your settings folder (`files.load_env`) unless
@@ -110,7 +111,8 @@ def unavailable(message: str) -> UnavailableError | None:
             if backend() == "api"
             else "run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with `claude setup-token`"
         )
-        return SignInError(f"Claude is signed out. To fix it, {how}.")
+        unused = f" {KEY_UNUSED}" if backend() == "claude-code" and key_unused() else ""
+        return SignInError(f"Claude is signed out. To fix it, {how}.{unused}")
     if any(sign in low for sign in AT_LIMIT):
         return LimitError(
             f"Claude's usage limit is reached for now ({message[:120]}). Calls will work again when it resets."
@@ -435,13 +437,23 @@ ENV = dict(
 )
 
 
+# The credentials Claude Code bills to an API account ahead of your plan and CLAUDE_CODE_OAUTH_TOKEN: the
+# bearer token second and the key third, "In non-interactive mode (`-p`), the key is always used when present"
+# (https://code.claude.com/docs/en/authentication.md#authentication-precedence). The OAuth token is fifth.
+# Claude Code is never given either, whatever set it: claude_backend alone decides whether the API is used.
+API_CREDENTIALS = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
+KEY_UNUSED = 'You have an API key set. To use it, set claude_backend = "api" in config.toml.'
+
+
 def claude_env(env: dict[str, str]) -> dict[str, str]:
     """`env` for a claude -p: your memory, CLAUDE.md files, git status and @file expansion off, and sign-in as it was.
 
-    What each variable turns off, and where Claude Code documents it, is in
+    Any API key or bearer token is left out, so Claude Code uses your plan or CLAUDE_CODE_OAUTH_TOKEN, never
+    the API account. What each variable turns off, and where Claude Code documents it, is in
     docs/development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md.
     """
-    kept = {k: v for k, v in env.items() if k != "CLAUDE_CODE_PLUGIN_DIRS"}  # plugins named in your environment
+    left_out = {"CLAUDE_CODE_PLUGIN_DIRS", *API_CREDENTIALS}  # plugins named in your environment, and API credentials
+    kept = {k: v for k, v in env.items() if k not in left_out}
     off = (
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
@@ -449,6 +461,11 @@ def claude_env(env: dict[str, str]) -> dict[str, str]:
         "CLAUDE_CODE_DISABLE_ATTACHMENTS",  # an @path in an advert stays text, never a file's contents
     )
     return kept | dict.fromkeys(off, "1")
+
+
+def key_unused() -> bool:
+    """Whether an API key or bearer token is set, which the claude-code backend never uses: from the key file or not."""
+    return any(os.environ.get(name) for name in API_CREDENTIALS)
 
 
 CC_ENV = claude_env(ENV)  # ENV itself is unchanged: the prose check runs with it too

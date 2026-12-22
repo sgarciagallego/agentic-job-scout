@@ -290,7 +290,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 
-Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
+Alerts go to `notify_url`, and to a desktop notification: through `notify-send` on Linux, where it is installed, and through `osascript` on macOS. Windows shows no desktop alerts from rolecrawl, so set `notify_url` there. A run you start yourself at a terminal shows its stop on screen instead. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
 ## Where your files live
 
@@ -329,6 +329,7 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
+| Desktop alerts | Through `notify-send`, where it is installed | Through `osascript` | None: alerts go to `notify_url` |
 
 ## Files
 

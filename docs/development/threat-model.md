@@ -85,6 +85,7 @@ Gaps:
 | Mitigation today | Where |
 |---|---|
 | A draft's HTML loses scripts, forms, frames, event attributes and unsafe links | `render.cleaned` |
+| A company or a title in an alert reaches a desktop notification as an argument only, never inside a script or a shell command. On macOS the AppleScript is fixed and reads the title and message from its arguments | `notify.desktop` (`APPLESCRIPT`) |
 | A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
 | The documents server sends the same policy with every draft | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |

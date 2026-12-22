@@ -9,10 +9,7 @@ Existing notes are never overwritten, so statuses and notes you've edited stay a
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
-import subprocess
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +18,7 @@ from typing import Any
 from . import files, names, roles
 from .common import Config, Job, key, locked, today
 from .liveness import frontmatter
+from .notify import desktop
 from .settings import matcher
 
 # Every role note's properties, in this order. Notes from the older one-file layout are moved
@@ -633,9 +631,7 @@ def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: s
 
 
 def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
-    """A desktop notification summarising the run, if notify-send is available."""
-    if not shutil.which("notify-send") or os.environ.get("ROLECRAWL_NO_ALERTS"):
-        return
+    """A desktop notification summarising the run, where the system has one (notify.desktop)."""
     msg = f"{len(added)} new role{'s' if len(added) != 1 else ''} in your tracker" if added else "No new roles today"
     stats = stats or {}
     closed = stats.get("live", (0, []))[1]
@@ -644,4 +640,4 @@ def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
     empty = (stats.get("health") or {}).get("went_empty") or []
     if empty or stats.get("errors"):
         msg += ". Some sources or reviews failed: see the run note"
-    subprocess.run(["notify-send", "-a", "rolecrawl", "rolecrawl", msg], check=False, capture_output=True)
+    desktop("rolecrawl", msg, urgent=False)

@@ -18,7 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import files, settings, systems, ui
+from rolecrawl import files, notify, settings, systems, ui
 
 from .support import TEST_CONFIG, FakeClock, on_system
 
@@ -116,6 +116,22 @@ def colour(platform: str) -> str:
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
 
 
+def desktop_alerts(platform: str) -> str:
+    env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_NO_ALERTS"}  # the tests mute alerts: faked here
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(notify, "_said", set()),
+        mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"),
+        mock.patch("subprocess.run") as shown,
+    ):
+        notify.desktop("rolecrawl: a draft needs you", "Acme")
+    if not shown.called:
+        return "None: alerts go to `notify_url`"
+    program = Path(shown.call_args.args[0][0]).name
+    return {"notify-send": "Through `notify-send`, where it is installed", "osascript": "Through `osascript`"}[program]
+
+
 CHECKS: dict[str, Check] = {
     "supported": supported,
     **{kind: folder(kind) for kind in files.KINDS},
@@ -124,6 +140,7 @@ CHECKS: dict[str, Check] = {
     "held_file": held_file,
     "long_paths": long_paths,
     "colour": colour,
+    "desktop_alerts": desktop_alerts,
 }
 
 

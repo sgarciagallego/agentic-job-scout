@@ -62,15 +62,17 @@ Then the claim check, which `./rolecrawl check --claims "<Company>"` also runs o
 - **Numbers:** every number must appear in `Evidence.md` or the master CV. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May"), phone numbers and WCAG versions. WCAG has a check of its own below. Numbers written as words ("seven sites") are not checked.
 - **Numbers from the advert:** a number found only in the role's `Ad` note is the employer's figure, never yours. On the CV it fails, since every line there is about you. In the cover letter it fails when its sentence says "I", "me" or "my". In any other sentence of the letter it is a warning to reread, such as "your 300 staff". A warning never fails the draft or starts a new one.
 - **Tools:** every technology named must be in `Evidence.md` or the master CV, outside "Known gaps". Sentences that admit a gap ("I haven't used Express") are fine.
-- **Accessibility standard:** a WCAG version or level claimed as yours, such as "WCAG 2.2 AA", must be in `Evidence.md` or the master CV. One that is covered passes: [content that conforms to WCAG 2.2 also conforms to 2.1 and 2.0](https://www.w3.org/TR/WCAG22/), and AA covers A. On the CV, one that is missing fails. In the letter, the nearest words before it decide, or after it when none come before:
+- **Accessibility standard:** a WCAG version or level claimed as yours, such as "WCAG 2.2 AA", must be in `Evidence.md` or the master CV. One that is covered passes: [content that conforms to WCAG 2.2 also conforms to 2.1 and 2.0](https://www.w3.org/TR/WCAG22/), and AA covers A. One that is missing gets the first of these that fits:
 
-  | The words | The check |
+  | The sentence | The check |
   |---|---|
-  | "I", "me" or "my" | Fails: "I worked to WCAG 2.2 AA" |
-  | "You", "your", "the role", "advert" or the company's name | Passes: "You ask for WCAG 2.2 AA". If "I", "me" or "my" follows it, it is a warning to reread |
-  | None of these | A warning to reread: "The fixes took the pages to WCAG 2.2 AA" |
+  | A letter's sentence that says outright you have not worked to it: "I have no WCAG 2.2 AA experience" | Passes |
+  | One about the employer ("you", "your", "advert" or the company's name), without "I", "me" or "my": "You ask for WCAG 2.2 AA" | Passes |
+  | One in doubt, because it has another "not", "no", "never" or "without" beside the standard: "I never shipped a page below WCAG 2.2 AA" | A warning to reread |
+  | A CV line, or one with "I", "me" or "my" and nobody else: "I worked to WCAG 2.2 AA" | Fails |
+  | Any other: "I would bring your team WCAG 2.2 AA experience", "The team works to WCAG 2.2 AA" | A warning to reread |
 
-  Saying you have not worked to it is fine. The check cannot tell working towards a standard from meeting it, or read a level in a sentence that never says WCAG.
+  Evidence that names the version and the level, but never together, is a warning too. The check cannot tell working towards a standard from meeting it. It also cannot read a level in a sentence that never says WCAG.
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 
 If the check names something you really have done, add it to `Evidence.md` with its proof rather than loosening the check.

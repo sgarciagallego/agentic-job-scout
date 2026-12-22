@@ -20,8 +20,8 @@ Four checks, all on the HTML (what you'll render), sentence by sentence:
    gap honestly is fine.
 3. Accessibility standard: a WCAG version or level ("WCAG 2.2 AA") claimed as yours must be
    in Evidence.md or the master CV, or be covered by one that is: 2.2 covers 2.1, and AA
-   covers A. The employer's own requirement is no claim, and a sentence that could be either
-   is a warning.
+   covers A. It fails on the CV, and in a letter's sentence that says "I", "me" or "my" and
+   names nobody else. A sentence in doubt is a warning.
 4. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
    you must never use, and so on).
 
@@ -104,18 +104,30 @@ SIZE = {"k": 1000, "m": 1000_000, "bn": 1000_000_000}
 FIRST_PERSON = re.compile(r"\bI\b|\b(?i:me|my|mine|myself)\b")
 
 
-# WCAG with the versions after it ("WCAG 2.2", "WCAG 2.1 and 2.2"). "WCAG 1.4.3" is a success criterion, not a version.
+# WCAG with the versions and levels beside it, in either order: "WCAG 2.2 AA", "wcag AA 2.2", "level AA of WCAG 2.2".
+# A whole number counts only straight after the name, and "WCAG 1.4.3" is a success criterion, not a version.
 WCAG = re.compile(
+    r"(?P<head>(?:\b(?:version\s+\d(?:\.\d)?|level\s+A{1,3}|A{2,3})\s+(?:of|in|under)\s+(?:the\s+)?){0,2})"
     r"\b(?:WCAG|Web Content Accessibility Guidelines(?:\s*\(WCAG\))?)"
-    r"(?:[\s-]*(?:version\s*|v\.?\s*)?(?P<versions>\d(?:\.\d)?(?!\.?\d)(?:\s*(?:,|/|and|or|to)\s*\d\.\d(?!\.?\d))*))?",
+    r"(?P<tail>(?:[\s-]*(?:version\s*|v\.?\s*)?\d(?!\.?\d))?"
+    r"(?:[\s,/()-]*(?:(?:and|or|to|at)\s+)?(?:version\s*|v\.?\s*)?"
+    r"(?:\d\.\d(?!\.?\d)|level\s+A{1,3}\b|A{2,3}\b|(?-i:A)\b))*)",
     re.I,
 )
-WCAG_LEVEL = re.compile(r"\b(AAA?)\b|\b(?i:level)\s+(A)\b")
-# Ways to say no that NEGATED leaves out, for this check only: NEGATED also excuses tools, so it is not widened.
-SAYS_NO = re.compile(
-    r"\b(?:(?:is|are|was|were|am|has|had|do|does|did|have)(?:\s+not|n[’']t))\b(?!\s+(?:only|just)\b)", re.I
+WCAG_LEVEL = re.compile(r"\blevel\s+(A{1,3})\b|\b(A{2,3})\b", re.I)
+# Said outright: you have not worked to the standard named next, or it would be new to you.
+NOT_DONE = re.compile(
+    r"(?:\b(?:not|never|yet to|no (?:experience|knowledge)|learning|unfamiliar with|(?<!not )new to)|n[’']t)"
+    r"(?:\s+(?:yet|been|work|worked|test|tested|audit|audited|use|used|meet|met|reach|reached|to|against|with|of|in|the))*\s+$",
+    re.I,
 )
-EMPLOYERS = r"\b(?:you|your|yours)\b|\badvert\b|\b(?:the|this)\s+(?:role|job)\b"
+NO_EXPERIENCE = re.compile(r"\s*(?:experience|knowledge)\b", re.I)  # after "no WCAG 2.2 AA"
+NEW_TO_ME = re.compile(r"\s*(?:is|are|would be)\s+(?:still\s+)?new to me\b", re.I)
+NO = re.compile(r"(?:\b(?:not|never|no|without)|n[’']t)\b(?!\s+(?:only|just)\b)", re.I)
+CLAUSE = re.compile(r"[,;:()—]|\b(?:and|but|so)\b", re.I)
+# Words for the employer, and words that may mean them or a team you were in.
+EMPLOYER = re.compile(r"\b(?:you|your|yours|advert)\b", re.I)
+OTHERS = re.compile(r"\b(?:they|their|(?:the|this) (?:team|company|role|job))\b", re.I)
 
 
 def text_of(path: Path) -> list[str]:
@@ -209,64 +221,78 @@ def number_problems(s: str, own: set[str], known: set[str], about_you: bool) -> 
     return fails, warns
 
 
-def wcag_missing(claim: str, m: re.Match[str], supported: str) -> str:
-    """What a mention of WCAG names that the evidence does not cover, such as "WCAG 2.2 AA", or "" for nothing.
+def wcag_named(s: str) -> list[tuple[re.Match[str], list[str], str]]:
+    """Each mention of WCAG in a sentence, with the versions and the highest level it names ("" for none).
+
+    A level that stands apart from the name ("WCAG 2.2 checks, to level AA") goes with the mention before it.
+    """
+    out = []
+    mentions = list(WCAG.finditer(s))
+    for i, m in enumerate(mentions):
+        beside = f"{m['head']} {m['tail']}"
+        levels = re.findall(r"(?<![A-Z])A{1,3}\b", beside.upper())
+        if not levels:
+            end = mentions[i + 1].start() if i + 1 < len(mentions) else len(s)
+            levels = [(a or b).upper() for a, b in WCAG_LEVEL.findall(s[m.start() if i else 0 : end])]
+        out.append((m, re.findall(r"\d(?:\.\d)?", beside), max(levels, key=len, default="")))
+    return out
+
+
+def wcag_missing(versions: list[str], level: str, supported: str) -> tuple[str, bool]:
+    """What a mention names that the evidence does not cover, or "", and whether the evidence names no such thing.
 
     Content that conforms to WCAG 2.2 also conforms to 2.1 and 2.0, and a page at AA satisfies level A
-    (https://www.w3.org/TR/WCAG22/), so only a version or level above every one in the evidence is missing.
+    (https://www.w3.org/TR/WCAG22/), so a higher version or level covers a lower one. The second value is
+    False when the evidence has the version and the level, but never says they go together.
     """
-
-    def versions(found: re.Match[str]) -> list[str]:
-        return re.findall(r"\d(?:\.\d)?", found["versions"] or "")
-
-    def levels(text: str) -> list[str]:
-        return [a or b for a, b in WCAG_LEVEL.findall(text)]
-
-    held = max((float(v) for found in WCAG.finditer(supported) for v in versions(found)), default=0.0)
-    held_level = max((len(level) for level in levels(supported)), default=0)
-    above = [v for v in versions(m) if float(v) > held]
-    level = max(levels(claim), key=len, default="")
+    lines = re.split(r"\n|(?<=[.!?])\s+", supported)
+    held = [(max(map(float, v), default=0.0), len(lv)) for line in lines for _, v, lv in wcag_named(line)]
+    version = max(map(float, versions), default=0.0)
+    if (not versions and not level) or any(v >= version and lv >= len(level) for v, lv in held):
+        return "", False
+    top = max((v for v, _ in held), default=0.0)
+    top_level = max([lv for _, lv in held] + [len(a or b) for a, b in WCAG_LEVEL.findall(supported)], default=0)
+    above = [v for v in versions if float(v) > top]
     parts = [" and ".join(above)] if above else []
-    if len(level) > held_level:
+    if len(level) > top_level:
         parts.append(level)
-    return f"WCAG {' '.join(parts)}" if parts else ""
+    if parts:
+        return f"WCAG {' '.join(parts)}", True
+    return " ".join(["WCAG", " and ".join(versions), level]), False
 
 
 def wcag_problems(s: str, supported: str, cv: bool, employer: str) -> tuple[list[str], list[str]]:
     """Failures and warnings for the WCAG versions and levels a sentence names that the evidence does not cover.
 
-    Whose standard it is comes from the nearest words before it, or after it when none come before: "I" or
-    "my" makes it yours, "you", "the role" or the employer's name makes it theirs. Yours fails, as an
-    unsupported number or tool does. Theirs is no claim, unless the sentence goes on to speak of you. That,
-    and a sentence that names neither, is a warning, since the words alone cannot tell. Every CV line is yours.
+    Saying outright that you have not worked to it is no claim, nor is a sentence that names the employer
+    and never says "I", "me" or "my". A CV line fails, and so does a sentence that says "I", "me" or "my" and
+    names nobody else, as an unsupported number or tool does. Anything in doubt is a warning: a sentence
+    with nobody in it or with somebody else too, and a "not" in the same clause that is not that plain.
     """
     fails: list[str] = []
     warns: list[str] = []
-    if NEGATED.search(s) or SAYS_NO.search(s):
-        return fails, warns
-    name = rf"|(?<!\w){re.escape(employer)}(?!\w)" if employer else ""
-    people = [
-        (m.start(), bool(m["mine"]))
-        for m in re.finditer(rf"(?P<mine>{FIRST_PERSON.pattern})|(?i:{EMPLOYERS}{name})", s)
-    ]
-    mentions = list(WCAG.finditer(s))
-    for i, m in enumerate(mentions):
-        end = mentions[i + 1].start() if i + 1 < len(mentions) else len(s)
-        missing = wcag_missing(s[m.start() if i else 0 : end], m, supported)
-        if not missing:
+    theirs = bool(EMPLOYER.search(s)) or bool(employer and re.search(rf"(?<!\w){re.escape(employer)}(?!\w)", s, re.I))
+    mine = cv or bool(FIRST_PERSON.search(s))
+    for m, versions, level in wcag_named(s):
+        missing, sure = wcag_missing(versions, level, supported)
+        before, after = s[: m.start()], s[m.end() :]
+        said_no = NOT_DONE.search(before) or NEW_TO_ME.match(after)
+        said_no = said_no or (re.search(r"\bno\s+$", before, re.I) and NO_EXPERIENCE.match(after))
+        # "The pages did not meet it until I rebuilt them" claims it after all, and so may a "not" on the CV
+        plain_no = said_no and not cv and not re.search(r"\bI\b|\b(?:my|until)\b", after)
+        if not missing or plain_no or (theirs and not mine):
             continue
-        before = [mine for at, mine in people if at < m.start()]
-        after = [mine for at, mine in people if at > m.start()]
-        yours = before[-1] if before else after[0] if after else None
-        if cv or yours:
+        clause = f"{CLAUSE.split(before)[-1]} {CLAUSE.split(after)[0]}"
+        plain = cv or (mine and not theirs and not OTHERS.search(s))
+        if sure and plain and not said_no and not NO.search(clause):
             fails.append(
                 f"{missing} is in neither Evidence.md nor the master CV: "
                 f'remove it, or name only the standard your evidence does: "{s[:110]}"'
             )
-        elif yours is None or any(after):
+        else:
             warns.append(
                 f"{missing} is in neither Evidence.md nor the master CV: "
-                f'reread that this sentence claims nothing for you: "{s[:110]}"'
+                f'reread that this sentence claims no more than your evidence: "{s[:110]}"'
             )
     return fails, warns
 

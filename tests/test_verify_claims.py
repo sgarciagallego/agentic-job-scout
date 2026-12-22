@@ -418,6 +418,8 @@ class ContactLines(unittest.TestCase):
             ("+34 600 123 456 - 450 projects", "number 450"),
             ("Upgraded svelte@3.59.2 to svelte@4.2.1", "number 3.59"),
             ("React, Svelte, Socket.io, Kubernetes", "names Svelte"),
+            ("Built with socket.io/Svelte", "names Svelte"),
+            ("Built with asp.net/Svelte", "names Svelte"),
             ("React, Svelte, Socket.io, Kubernetes", "names Kubernetes"),
             ("Lead Engineer, Svelte and Kubernetes · acme.io · 450 Sites", "names Svelte"),
             ("Lead Engineer, Svelte and Kubernetes · acme.io · 450 Sites", "number 450"),
@@ -481,6 +483,13 @@ class KnownGaps(unittest.TestCase):
 
     def test_a_code_block_left_open_above_the_gaps_hides_none_of_them(self) -> None:
         self.assertNotIn("Svelte", self.supported("```\nReact.\n## Known gaps\n- Svelte.\n"))
+
+    def test_a_quoted_heading_starts_the_gaps_and_ends_only_quoted_ones(self) -> None:
+        for gaps in ("> ## Known gaps\n> - Svelte.\n> ## Work\n", "## Known gaps\n> ## Note\n- Svelte.\n## Work\n"):
+            with self.subTest(gaps):
+                found = self.supported(f"React.\n{gaps}Terraform.\n")
+                self.assertNotIn("Svelte", found)
+                self.assertIn("Terraform", found)
 
     def test_every_gaps_section_is_left_out_at_any_level(self) -> None:
         found = self.supported(

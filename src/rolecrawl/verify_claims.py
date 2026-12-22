@@ -132,10 +132,11 @@ def without_gaps(evidence: str) -> str:
     """Your evidence without its "Known gaps" section: that heading, and all below it up to one of its level or higher.
 
     A deeper heading belongs to the gaps. A # line in a code block never ends them, though it can start them, in case
-    the block was left open.
+    the block was left open. A heading in a quote (>) starts them too, and ends only gaps that began in one.
     """
     kept: list[str] = []
     gaps = 0  # the level of the Known gaps heading being left out, or 0 outside one
+    gaps_quoted = False
     fence = ""
     for line in evidence.splitlines():
         if mark := re.match(r" {0,3}(`{3,}|~{3,})", line):
@@ -143,11 +144,11 @@ def without_gaps(evidence: str) -> str:
                 fence = mark[1]
             elif mark[1].startswith(fence) and not line.strip(" \t`~"):
                 fence = ""
-        elif heading := re.match(r" {0,3}(#{1,6})[ \t]+(.*)", line):
-            level = len(heading[1])
-            named = re.match(r"known gaps\b", heading[2], re.I) is not None
-            if (named and not gaps) or (not fence and level <= gaps):
-                gaps = level if named else 0
+        elif heading := re.match(r"((?: {0,3}>)*) {0,3}(#{1,6})[ \t]+(.*)", line):
+            quoted, level = bool(heading[1]), len(heading[2])
+            named = re.match(r"known gaps\b", heading[3], re.I) is not None
+            if (named and not gaps) or (not fence and level <= gaps and (gaps_quoted or not quoted)):
+                gaps, gaps_quoted = (level if named else 0), quoted
         if not gaps:
             kept.append(line)
     return "\n".join(kept)
@@ -296,13 +297,16 @@ REACH = re.compile(
 # A web address with neither, such as github.com/you. Only in lower case and never ending in .js, since Socket.io,
 # ASP.NET and Next.js are tools.
 BARE = re.compile(r"(?<![\w@.-])(?:[a-z\d-]+\.)+(?!js\b)[a-z]{2,}\b(?:/[^\s|·•<>]*)?")
+# Tools named like a web address, beside those in TOOLS: "socket.io/Svelte" is two tools, not a page.
+ADDRESS_NAMES = frozenset({"socket.io"})
 # The words a contact line can hold in lower case.
 LABEL = re.compile(r"\b(?:e-?mail|phone|tel|mobile|web|website|portfolio|password|and|or|de|la)\b")
 
 
 def without_contacts(s: str) -> str:
     """A sentence without its addresses and phone numbers, which claim nothing."""
-    return BARE.sub(" ", REACH.sub(" ", s))
+    tools = ADDRESS_NAMES | {t.lower() for t in TOOLS}
+    return BARE.sub(lambda m: m[0] if m[0].partition("/")[0] in tools else " ", REACH.sub(" ", s))
 
 
 def contact_line(s: str) -> bool:

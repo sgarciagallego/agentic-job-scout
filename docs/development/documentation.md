@@ -117,7 +117,7 @@ The tests cover the names in `names.py`. Bring other text into line with this se
 - **A status says where a card is.** It never reads as an instruction. "Using a verb might make a user think that clicking on them will do something" ([GOV.UK, tag](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md)).
 - **A column that asks for work is "To" and the verb:** To add, To draft.
 - **An action that is over is in the past tense:** Added, Add failed, `skipped`. Atlassian: "Past tense can be used to communicate a completed action" ([language and grammar](https://atlassian.design/foundations/content/language-and-grammar)).
-- **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept because they pair with To add and To draft.
+- **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept: released versions have Drafting, and Adding matches it.
 - **Labels, columns and alerts are in sentence case,** as headings are.
 - **A checkbox label is a statement that ticking makes true,** such as "Draft when added". Microsoft: "Word the checkbox label as a statement that the check mark makes true" ([check boxes](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox)).
 - **Problems that stop different work get different alerts.** When Claude is out of reach, drafting and adding both wait. When a check before work fails, only adding waits. So each has its own alert.

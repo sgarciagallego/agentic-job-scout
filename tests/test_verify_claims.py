@@ -206,6 +206,9 @@ class Claims(unittest.TestCase):
     def test_only_the_word_that_opens_the_sentence_can_be_an_ordinary_one(self) -> None:
         self.assertIn("names Go,", "".join(self.letter("Go to market was rebuilt in Go.")[0]))
 
+    def test_a_name_with_a_version_is_never_an_ordinary_word(self) -> None:
+        self.assertIn("names Swift,", "".join(self.letter("Swift5 client for iOS.")[0]))
+
     def test_a_letters_sentence_fails_when_the_advert_names_the_tool(self) -> None:
         for sentence in ("Go and gRPC services.", "Swift client for iOS.", "Express for the public API."):
             with self.subTest(sentence):

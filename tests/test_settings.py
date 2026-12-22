@@ -357,6 +357,14 @@ class Settings(unittest.TestCase):
                     used,
                 )
 
+    def test_a_lone_runs_folder_stops_when_the_vault_is_not_there(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = str(Path(tmp) / "Notes")
+            with self.assertRaisesRegex(settings.ConfigError, "Notes, which is not there"):
+                settings.upgrade({"vault": vault, "runs_folder": "Diary/Runs"})
+            new, _ = settings.upgrade({"vault": vault, "runs_folder": "Diary/Runs", "tracker_folder": "Jobs"})
+            self.assertEqual(new["tracker_folder"], "Jobs")
+
     def test_an_old_folder_name_that_is_not_text_stops_and_says_what_to_do(self) -> None:
         for name in ("roles_folder", "runs_folder", "career_dir", "applications_folder"):
             with (

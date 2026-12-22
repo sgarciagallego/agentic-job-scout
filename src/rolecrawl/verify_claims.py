@@ -234,6 +234,7 @@ def may_be_a_word(name: str, s: str, hits: list[re.Match[str]]) -> bool:
     return (
         name in ALSO_WORDS
         and len(hits) == 1
+        and hits[0].group(0) == name  # "Swift5" is only the tool
         and re.fullmatch(r"\W*", s[: hits[0].start()]) is not None
         and re.match(r"\s+[a-z]", s[hits[0].end() :]) is not None
     )

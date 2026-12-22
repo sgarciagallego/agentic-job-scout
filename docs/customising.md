@@ -54,7 +54,7 @@ The catch is that you also miss any improvements to that file. After updating, c
 diff ~/.config/rolecrawl/prompts/research-writing.md src/rolecrawl/prompts/research-writing.md
 ```
 
-On Windows, `fc` compares two files in the same way.
+On Windows, `fc.exe` compares two files in the same way.
 
 Delete your copy to go back to the shipped version. For a change that should reach everyone who uses the tool, edit the shipped file instead and open a pull request.
 
@@ -171,3 +171,5 @@ python3 scripts/build_reference.py
 ```
 
 The tests fail while either file is out of date. A new setting that only the user can answer, such as their right to work, also belongs in the questions `./rolecrawl init` asks. Those are `where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`. Setup asks each of them once, for any config that lacks the setting.
+
+A column that asks for work, such as To draft, never exists without the watcher acting on it. So add the status and the watcher's part in one change. `STATUSES` and `WATCHED` in `names.py` hold them. The columns are in [Statuses](reference.md#statuses).

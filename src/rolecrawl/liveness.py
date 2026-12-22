@@ -111,7 +111,8 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
 def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tuple[int, list[str]]:
     """Mark tracked roles Closed after two misses on a board that answered. Returns (checked, closed)."""
     live = {i for j in jobs for i in job_ids(j["url"])}
-    ok_boards = {k.lower() for k, h in health.items() if h["ok"]}
+    # One advert that could not be read may be the role's own, so that board proves nothing today
+    ok_boards = {k.lower() for k, h in health.items() if h["ok"] and not h.get("left_out")}
     misses = load_state("missing.json", {})
     closed, checked = [], 0
     for p in roles.index_notes(cfg):

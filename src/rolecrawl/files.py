@@ -515,7 +515,11 @@ def long_paths() -> bool:
 # What a file or folder name built from outside text (a company, a title, your name) must never hold:
 # control characters, the characters Windows reserves, and Obsidian's link characters # ^ [ ]. _closed takes out %% too. Microsoft's
 # "Naming Files, Paths, and Namespaces" lists the reserved characters and names.
-UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]]')
+# Half of a surrogate pair goes too: no file system here takes it.
+UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]\ud800-\udfff]')
+# The longest name in bytes that Linux file systems take, and what a longer one is cut to, so that a suffix a sync
+# tool or a program adds still fits. A name that fits is never cut: it may be a role's folder already.
+NAME_BYTES, CUT_BYTES = 255, 240
 # Windows' device names, which it refuses as a name in any case, even with an extension after them.
 RESERVED = frozenset(
     ["CON", "PRN", "AUX", "NUL"] + [f"{dev}{n}" for dev in ("COM", "LPT") for n in [*"0123456789", "¹", "²", "³"]]
@@ -553,6 +557,8 @@ def name_part(text: str) -> str:
 def safe_name(text: str, limit: int = 120, empty: str = "Untitled", suffix: str = "") -> str:
     """`text` then `suffix` as a file or folder name every system can hold, at most `limit` characters.
 
+    One of more than NAME_BYTES bytes in UTF-8, as 120 Chinese characters are, is cut to CUT_BYTES.
+
     `empty` stands in when nothing of `text` is left. The same rule on Linux, macOS and Windows, so a vault
     synced to Windows never holds a name it can't open. A name that held none of the characters it removes
     comes back unchanged. `suffix` (".html") is kept whole, so a cut never reaches it and a dot before it stays.
@@ -565,7 +571,11 @@ def safe_name(text: str, limit: int = 120, empty: str = "Untitled", suffix: str 
         return body if suffix else body.rstrip(". ")
 
     body = trimmed(_closed(text)) or empty
-    return trimmed(_unreserved(body, body + suffix)) + suffix
+    name = trimmed(_unreserved(body, body + suffix)) + suffix
+    if len(name.encode()) > NAME_BYTES:
+        room = len(name.encode()[: CUT_BYTES - len(suffix.encode())].decode(errors="ignore"))
+        name = trimmed(name) + suffix
+    return name
 
 
 def named(folder: Path, name: str, rest: str) -> list[Path]:

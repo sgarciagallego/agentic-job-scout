@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import errno
 import importlib
 import json
 import os
@@ -462,6 +463,24 @@ class LongPaths(unittest.TestCase):
         self.assertEqual(run.decision(jobs[1]), "error")  # so remember_reviewed leaves it to be tried again
         self.assertIn("too long", logs.output[0])
 
+    def test_a_run_writes_the_other_roles_when_the_system_refuses_one_and_stops_when_the_disk_is_full(self) -> None:
+        from rolecrawl import run
+
+        jobs = [listing(url=f"https://example.com/{n}", verdict={"decision": "include"}) for n in range(3)]
+        written = Path("Index.md")
+        for code, stops in ((errno.ENAMETOOLONG, False), (errno.EACCES, False), (errno.ENOSPC, True)):
+            errors: list[dict[str, object]] = []
+            refused = OSError(code, os.strerror(code), "/vault/Acme")
+            with self.subTest(code), mock.patch.object(run, "publish", side_effect=[written, refused, written]):
+                if stops:
+                    with self.assertRaises(OSError):
+                        run.publish_each(jobs, errors, CFG)
+                    continue
+                with self.assertLogs("rolecrawl", "ERROR") as logs:
+                    self.assertEqual(run.publish_each(jobs, errors, CFG), [written, written])
+                self.assertEqual(errors, [jobs[1]])
+                self.assertIn(f"{jobs[1]['co']}, {jobs[1]['title']}: {os.strerror(code)}", logs.output[0])
+
     def test_a_card_too_long_for_windows_fails_at_once_with_the_reason(self) -> None:
         from rolecrawl import watch
 
@@ -811,9 +830,24 @@ class SafeNames(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(files.safe_name(name), old_folder_name_rule(name))
 
+    def test_a_name_of_over_255_bytes_is_cut_and_any_other_keeps_the_name_it_had(self) -> None:
+        for name in ("漢" * 85, "é" * 119 + "x", "a" * 120, "漢" * 60 + "é" * 37):  # 255, 239, 120 and 254 bytes
+            with self.subTest(name):
+                self.assertEqual(files.safe_name(name), name)
+        for name in ("漢" * 86, "漢" * 120, "👩\u200d💻" * 40, "x" + "漢" * 119):
+            with self.subTest(name):
+                made = files.safe_name(name)
+                self.assertLessEqual(len(made.encode()), 240)
+                self.assertGreater(len(made.encode()), 230)
+                self.assertTrue(name.startswith(made))
+        letter = files.safe_name("漢" * 200, 250, suffix=".html")
+        self.assertTrue(letter.endswith("漢.html"))
+        self.assertLessEqual(len(letter.encode()), 240)
+
     def test_every_safe_name_can_be_created_as_a_real_file(self) -> None:
         # On Windows (a job in ci.yml) this proves each name is one it accepts.
         names = [*sorted(files.RESERVED), *(f"{r.lower()}.txt" for r in sorted(files.RESERVED))]
+        names += ["漢" * 120, "Acme \ud83d Labs"]
         names += [f"Acme{chr(c)}Labs" for c in range(32)] + [f"Acme{c}Labs." for c in '<>:"/\\|?*#^[]']
         with tempfile.TemporaryDirectory() as tmp:
             for name in names:

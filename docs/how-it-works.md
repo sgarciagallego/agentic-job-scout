@@ -56,6 +56,8 @@ Each advert's posting date is kept as a calendar date, whatever form its job boa
 
 Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB is cut off, and a proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review. The first 200,000 characters of an advert's text are kept, over ten times what Claude is shown.
 
+An advert with no title or no link is left out. So is one with a part in a form rolecrawl cannot read. The log says how many were left out and from which source, and the rest are kept. A role you track on that job board is not marked closed that day, as the advert left out may be its own. Control characters are removed from every advert, as a note or a terminal could read them as commands. Text in any language stays, and so do emoji.
+
 <a id="2-gate"></a>
 
 ## 🚧 2. Gate

@@ -505,7 +505,7 @@ These folder and file names are made from the company, the role, the location an
 |---|---|
 | Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[`, `]` and `%%`, and control characters. A tab or line break becomes a space |
 | Spaces | Runs of spaces are closed up |
-| Length | A role's folder name is cut at 120 characters. Only the first 100 characters of a company go into a document's name |
+| Length | A role's folder name is cut at 120 characters. Only the first 100 characters of a company go into a document's name. A name of over 255 bytes is cut to 240, as most systems take no more: 85 Chinese characters are 255 bytes |
 | The end of a folder's name | Dots and spaces there are dropped, after the cut |
 | Names Windows keeps for devices | `CON`, `NUL` and the rest get a `_` after them, before a dot too: `NUL.txt` becomes `NUL_.txt` |
 | Nothing left | The name is `Untitled` |

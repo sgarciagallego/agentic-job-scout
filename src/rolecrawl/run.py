@@ -40,6 +40,7 @@ from .common import (
     Job,
     StateBusyError,
     config,
+    disk_full,
     end_work,
     key,
     load_state,
@@ -313,10 +314,11 @@ def save_verdicts(batch: list[Job]) -> None:
 
 
 def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path]:
-    """Write each role to the tracker, and the Index notes written. A role Windows cannot hold is an error.
+    """Write each role to the tracker, and the Index notes written. A role that cannot be written is an error.
 
-    Its path is too long while long paths are off (files.PathTooLong). The rest are still written, and that
-    advert is not remembered, so the next run tries it again once the vault has moved.
+    On Windows its path can be too long while long paths are off (files.PathTooLong), and any system can refuse a
+    name or a folder. The rest are still written, and that advert is not remembered, so the next run tries it again.
+    A full disk stops the run instead, as it would refuse them all.
     """
     added = []
     for j in to_add:
@@ -325,8 +327,16 @@ def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path
                 added.append(index)
         except files.PathTooLong as e:
             log.error("%s", e.code)
-            j["verdict"]["decision"] = "error"
-            errors.append(j)
+        except OSError as e:
+            if disk_full(e):
+                raise
+            log.error(
+                "could not write the role %s, %s: %s. The next run tries it again.", j["co"], j["title"], e.strerror
+            )
+        else:
+            continue
+        j["verdict"]["decision"] = "error"
+        errors.append(j)
     return added
 
 

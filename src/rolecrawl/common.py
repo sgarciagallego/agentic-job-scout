@@ -825,6 +825,11 @@ def get_json(url: str, **kw: Any) -> Any:
         return None
 
 
+def disk_full(e: BaseException) -> bool:
+    """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
+    return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
+
+
 MAX_ADVERT = 200_000  # characters kept of one advert's text: Claude is shown the first 14,000, or 16,000 in research
 INVISIBLE = re.compile(r"(?i)display:\s*none|visibility:\s*hidden|font-size:\s*0")
 INVISIBLE_CHARS = re.compile("[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]")

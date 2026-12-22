@@ -121,6 +121,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |
 | The documents server sends its own policy with each draft's HTML. It allows no script and no form, and loads nothing from another site | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
+| Control characters are removed from an advert before anything reads it, so none reaches a note's properties, a log or the terminal | `collect.printable`, in `collect.job` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
 | Advert text and Claude's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first. That is [OWASP's list](https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md) in full | `export.safe_cell` (`FORMULA_STARTS`) |
 | Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
@@ -155,6 +156,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Drafting and adding pause when Claude is out of reach, and until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
 | A body is read 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
+| One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `collect.read_each`, `run.publish_each` |
 | An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `common.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
 | A redirect's own body is closed unread | `common._WebRedirects` |
 

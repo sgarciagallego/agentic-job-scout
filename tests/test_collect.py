@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import logging
 import unittest
 from typing import Any
 from unittest import mock
@@ -13,7 +14,7 @@ from urllib.parse import urlsplit
 from rolecrawl import changes, collect, common, gate
 from rolecrawl.common import Job
 
-from .support import CFG, own_state_folder, seconds
+from .support import CFG, GOLDEN, own_state_folder, seconds
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -1443,6 +1444,102 @@ def ld_json(*postings: dict[str, Any]) -> str:
         f'<script type="application/ld+json">{json.dumps(p | {"@type": "JobPosting"})}</script>' for p in postings
     )
     return f"<html><head>{blocks}</head><body>Jobs</body></html>"
+
+
+class OddAdverts(unittest.TestCase):
+    """One advert that cannot be read costs neither the others nor the run, and a warning names its source."""
+
+    def collected(self, ats: str, pages: dict[str, Any], slug: str = "acme") -> tuple[list[Any], Any, list[str]]:
+        """What a run collects from one job board that answers with `pages`: the listings, its health, the warnings."""
+        _, get = answered(pages)
+        with (
+            mock.patch.object(collect, "get", side_effect=get),
+            mock.patch("rolecrawl.common.get", side_effect=get),
+            mock.patch.object(collect, "load_companies", return_value=[{"ats": ats, "slug": slug}]),
+            mock.patch.object(collect, "feeds_due", return_value=False),
+            self.assertLogs("rolecrawl", "WARNING") as logged,
+        ):
+            logging.getLogger("rolecrawl").warning("nothing else")  # assertLogs fails when nothing is logged
+            jobs, health = collect.collect()
+        return jobs, health[f"{ats}:{slug}"], [r.getMessage() for r in logged.records[1:]]
+
+    def test_an_advert_with_a_part_that_is_not_text_is_left_out_and_the_rest_are_kept(self) -> None:
+        good = {"title": "Dev", "absolute_url": "https://a.example/1", "content": "<p>Build.</p>"}
+        url = next(iter(BOARDS["greenhouse"]))
+        odd: tuple[Any, ...] = (
+            good | {"absolute_url": ["https://a.example/2"]},
+            good | {"absolute_url": {"@id": "x"}},
+            good | {"absolute_url": None},
+            good | {"title": 7},
+            good | {"title": ["Dev"]},
+            good | {"title": None},
+            good | {"content": ["Build."]},
+            {"absolute_url": "https://a.example/2"},
+            1,
+            None,
+            "x",
+        )
+        for advert in odd:
+            with self.subTest(advert=advert):
+                jobs, health, said = self.collected("greenhouse", {url: {"jobs": [good, advert]}})
+                self.assertEqual([j["url"] for j in jobs], ["https://a.example/1"])
+                self.assertTrue(health["ok"])
+                self.assertEqual(health["left_out"], 1)
+                self.assertEqual(len(said), 1)
+                self.assertTrue(said[0].startswith("left out 1 advert from greenhouse:acme: "), said)
+
+    def test_a_board_with_no_advert_that_can_be_read_counts_as_down(self) -> None:
+        url = next(iter(BOARDS["greenhouse"]))
+        jobs, health, said = self.collected("greenhouse", {url: {"jobs": [{"name": "Dev"}, {"name": "Ops"}]}})
+        self.assertEqual((jobs, health["ok"]), ([], False))
+        self.assertTrue(said[0].startswith("left out 2 adverts from greenhouse:acme: "), said)
+
+    def test_an_answer_in_an_unknown_form_names_its_board(self) -> None:
+        url = next(iter(BOARDS["greenhouse"]))
+        jobs, health, said = self.collected("greenhouse", {url: [1, 2]})
+        self.assertEqual((jobs, health), ([], {"count": 0, "ok": False}))
+        self.assertEqual(said, ["could not read greenhouse:acme: its answer was in a form rolecrawl does not know"])
+
+    def test_a_careers_page_keeps_its_other_adverts(self) -> None:
+        page = "https://careers.acme.example/jobs"
+        html = ld_json(
+            {"title": "A", "url": "https://careers.acme.example/1"},
+            {"title": "B", "url": ["https://careers.acme.example/2"]},
+            {"title": "C", "url": "https://careers.acme.example/3", "jobLocation": 7},
+        )
+        jobs, _, said = self.collected("careers", {page: html}, slug=page)
+        self.assertEqual([j["title"] for j in jobs], ["A"])
+        self.assertIn(f"left out 2 adverts from careers:{page}: ", said[0])
+
+    def test_no_control_character_reaches_a_listing_and_every_language_does(self) -> None:
+        for char in ("\x00", "\x07", "\x1b", "\x7f", "\x80", "\x9b", "\ufffe", "\uffff", "\ud83d", "\udc00"):
+            with self.subTest(repr(char)):
+                odd = f"a{char}b"
+                j = collect.job("x", odd, odd, odd, "", odd, odd, odd, odd, [odd])
+                self.assertEqual({j[k] for k in ("co", "title", "loc", "url", "pay", "employment", "text")}, {"ab"})
+                self.assertEqual(j["based"], "ab")
+        for char in ("\r", "\v", "\f", "\x85"):  # these part two words, so a space takes their place
+            with self.subTest(repr(char)):
+                self.assertEqual(collect.job("x", "", f"a{char}b", "", "", "")["title"], "a b")
+        self.assertEqual(collect.job("x", "", "", "", "", "", text="a\r\nb\tc")["text"], "a\nb\tc")
+        for kept in (
+            "Café, São Paulo",
+            "日本語",
+            "العربية",
+            "می\u200cخواهم",
+            "👩\U0001f3fd\u200d💻",
+            "£70,000 – €80,000",
+        ):
+            with self.subTest(kept):
+                self.assertEqual(collect.job("x", "", kept, "", "", "")["title"], kept)
+
+    def test_the_golden_adverts_read_as_they_did(self) -> None:
+        for case in GOLDEN:
+            j = case["job"]
+            with self.subTest(j["url"]):
+                for part in ("co", "title", "loc", "url", "pay", "employment", "text"):
+                    self.assertEqual(collect.printable(j.get(part)), j.get(part) or "")
+                self.assertEqual(common.clean(j["text"]), j["text"].strip())
 
 
 class HostilePages(unittest.TestCase):

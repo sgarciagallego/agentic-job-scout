@@ -219,7 +219,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
 | | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
-| | `pay_basis` | Advertised, Company's other adverts, Reported salaries, Market rate or Unknown |
+| | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
 | | `pay_advertised` | The advert's own wording, or empty |
 | Fit | `skills`, `values`, `confidence` | High, Medium or Low |
 | | `years_asked`, `needs_check`, `research` | A number, and two checkboxes. `research` is ticked once the role has been researched in depth |

@@ -114,10 +114,9 @@ def your_dollars(job: Job, home: dict[str, Any]) -> tuple[Job, str]:
 
 
 # The fixed values of a note's pay_basis property.
-ADVERTISED, COMPANY, REPORTED, MARKET, UNKNOWN = (
+ADVERTISED, COMPANY, MARKET, UNKNOWN = (
     "Advertised",
     "Company's other adverts",
-    "Reported salaries",
     "Market rate",
     "Unknown",
 )

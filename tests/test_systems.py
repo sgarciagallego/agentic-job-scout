@@ -129,6 +129,12 @@ def colour(platform: str) -> str:
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
 
 
+def cloud_notes(platform: str) -> str:
+    both = mock.Mock(st_flags=files.DATALESS, st_file_attributes=files.RECALL_ON_DATA_ACCESS | files.OFFLINE)
+    with mock.patch.object(sys, "platform", platform):
+        return "Left unread by the watcher until it is downloaded" if files.placeholder(both) else "Read as any note"
+
+
 def desktop_alerts(platform: str) -> str:
     env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_NO_ALERTS"}  # the tests mute alerts: faked here
     with (
@@ -366,6 +372,7 @@ CHECKS: dict[str, Check] = {
     "tested": tested,
     "claude_code": claude_code,
     "colour": colour,
+    "cloud_notes": cloud_notes,
     "desktop_alerts": desktop_alerts,
     "browser": browser,
     "pdf_text": pdf_text,

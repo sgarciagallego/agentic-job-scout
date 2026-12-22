@@ -162,3 +162,17 @@ docker compose up -d
 ```
 
 Read the [release notes](../CHANGELOG.md) first. When an update changes the board, such as the To add column for adding an advert from the board, rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker`. Without a shell, the board is the way to add an advert by hand, so it needs those views. After a breaking change (a new major version), run `docker compose run --rm rolecrawl init` before `up`: it shows what it will convert, backs it up and asks. Stop the old container first with `docker compose stop`. In 5.0.0 `init` renames the Generate column to To draft. Until it has run, the watcher waits and says why in `Status.md`.
+
+### Update from a script
+
+`init` needs a terminal to ask its questions. In a script, stop the old container first, then add `--defaults --force`:
+
+```sh
+docker compose run --rm -T rolecrawl init --defaults --force
+```
+
+Leave out `--force` and `init` takes every default, but never renames or converts your notes. It says "Nothing changed", which is not an error, so it still exits with code 0. After an update to 5.0.0, the watcher then waits and every other command stops, until you run it with `--force`. With `--force` it still backs up your notes first.
+
+### Go back to an older version
+
+An older image stops on settings it has never heard of, and never acts on a card at To draft. So put back the older `config.toml`, and move the cards at To draft first, as [Go back to an older version](operations.md#go-back-to-an-older-version) says.

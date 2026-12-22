@@ -246,6 +246,9 @@ class WhatEachTierOwes(unittest.TestCase):
             return errors(c)
 
         self.assertEqual(owes(None, added=True), "")
+        for emoji in ("🚦 ", "🏗️ "):
+            self.assertEqual(owes(ACCEPTED.replace("## Status", f"## {emoji}Status"), added=False), "")
+        self.assertNotEqual(owes(ACCEPTED.replace("## Status", "## Old Status"), added=False), "")
         self.assertEqual(owes(ACCEPTED, added=False), "")
         self.assertIn("design note", owes(PROPOSED, added=False, changed=True))  # accepted by the pull request itself
         self.assertIn("design note", owes(None, added=False))  # named, but not in the repository

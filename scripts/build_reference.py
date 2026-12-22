@@ -14,6 +14,7 @@ page keeps everything outside those two sections. The tests fail while any of th
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -24,9 +25,9 @@ PACKAGE = ROOT / "src" / "rolecrawl"
 from rolecrawl import files, names, settings, systems  # noqa: E402 - after the path is set
 
 REFERENCE = ROOT / "docs" / "reference.md"
-NAMES_HEADING = "\n## Names\n"
+NAMES_HEADING = "Names"
 INTRO = "Each action has one name on the board and on the command line, so the words you learn on one route find you the other."
-SYSTEMS_HEADING = "\n## Linux, macOS and Windows\n"
+SYSTEMS_HEADING = "Linux, macOS and Windows"
 # The README's prerequisites say the same (decision 0012, section 12), and tests/test_systems.py checks both.
 SYSTEMS_INTRO = (
     "rolecrawl runs on Linux, macOS and Windows. Linux is where it is used every day. "
@@ -88,10 +89,15 @@ def systems_section() -> str:
 
 
 def with_section(text: str, heading: str, body: str) -> str:
-    """`text` with the section under `heading` replaced by `body`, up to the next section of the same level."""
-    before, rest = text.split(heading, 1)
-    after = rest[rest.index("\n## ") :] if "\n## " in rest else ""
-    return before + heading + body + after.removeprefix("\n")
+    """`text` with the section under `heading` replaced by `body`, up to the next section of the same level.
+
+    `heading` is the words alone: an emoji before them stays, and so does the anchor above the next heading.
+    """
+    start = re.search(rf"^## (?:[^\w\s]+ )?{re.escape(heading)}\n", text, re.M)
+    if not start:
+        raise SystemExit(f"docs/reference.md has no section called {heading}: put its ## heading back")
+    end = re.compile(r'^(?:<a id="[^"]+"></a>\n+)*## ', re.M).search(text, start.end())
+    return text[: start.end()] + body + (text[end.start() :] if end else "")
 
 
 def reference_text() -> str:

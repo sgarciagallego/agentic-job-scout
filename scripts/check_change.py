@@ -302,7 +302,8 @@ def closes_an_issue(change: Change) -> bool:
 
 
 def accepted(text: str | None) -> bool:
-    return bool(text and re.search(r"^## Status\s+Accepted", text, re.M))
+    """Whether a design note's Status section starts with Accepted. The heading may have an emoji before its word."""
+    return bool(text and re.search(r"^## (?:[^\w\s]+ )?Status\s+Accepted", text, re.M))
 
 
 def note_holds(change: Change, note: str) -> bool:

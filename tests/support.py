@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -549,3 +550,14 @@ def scheduling_on(
         mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
     ):
         yield home or root / "home"
+
+
+def section(markdown: str, words: str) -> str:
+    """What a page says under the ## heading with these words, whether or not it has an emoji before them.
+
+    It ends at the next ## heading, or at the anchor above that.
+    """
+    start = re.search(rf"^## (?:[^\w\s]+ )?{re.escape(words)}$", markdown, re.M)
+    if not start:
+        raise AssertionError(f"no ## heading says {words!r}")
+    return re.split(r'^(?:<a id="[^"]+"></a>\n+)*## ', markdown[start.end() :], maxsplit=1, flags=re.M)[0]

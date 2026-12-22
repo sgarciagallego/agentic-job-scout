@@ -16,12 +16,17 @@ audit could not run: an API that failed after three tries, an answer it cannot r
 It reads GITHUB_REPOSITORY (owner/name) and GITHUB_TOKEN from the environment. Without a token it
 only reads, and skips the checks that need one, naming them. The workflow runs it with python3 -I.
 
-Text that GitHub or Scorecard returns (titles, names, paths) is untrusted. It reaches an issue only
+Text that GitHub, Scorecard, npm, Python's release cycle, Claude Code's docs or a Trivy report returns
+(titles, names, paths, versions, vulnerability IDs) is untrusted. It reaches an issue only
 through code(), which puts it in a code span on one line, so it cannot add a checkbox, hide a
 finding, link, or mention anyone. Keys are percent-encoded, so they cannot close their comment.
 
-A later audit adds itself with @audit(...) and its own checks, and a job in audit.yml; the
-findings, the issue handling and the command line stay as they are.
+The dependencies audit's --image-refs prints each published image and platform by digest, for the
+workflow's Trivy steps. Each digest is checked against sha256:<64 hex> first, so nothing else from the
+registry reaches the workflow.
+
+A later audit adds itself with @audit(...) and its own checks, and a job in audit.yml; the findings,
+the issue handling and the command line stay as they are.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ import re
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,6 +59,7 @@ TRIES = 3
 RETRY_SECONDS = 10
 TIMEOUT_SECONDS = 20
 MAX_PAGES = 10  # 1,000 items of any one kind, far more than this repository has
+MAX_BYTES = 8 * 1024 * 1024  # the most of one answer read; npm's answer for Claude Code is about 0.5 MB
 REPOSITORY_NAME = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 
 # Where findings go (section 6 of the note).
@@ -115,6 +122,34 @@ class Setting:
     expected: object
 
 
+# The dependencies audit's rules (section 3 of the note).
+USES = re.compile(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)", re.MULTILINE)
+NPM = "https://registry.npmjs.org"
+CLAUDE_CODE_PACKAGES = ("@anthropic-ai/claude-code-linux-x64", "@anthropic-ai/claude-code-linux-arm64")
+RELEASE = re.compile(r"\d+\.\d+\.\d+")  # a release, not a prerelease
+PIN_DAYS = 30
+COOLDOWN_DAYS = 7  # as Dependabot's cooldown
+RELEASE_CYCLE = "https://peps.python.org/api/release-cycle.json"
+SUPPORTED = ("bugfix", "security")
+MATRIX = re.compile(r"(?m)^\s+python:\s*\[(.*?)\]")
+MODEL_CONFIG = "https://code.claude.com/docs/en/model-config.md"
+ALIAS_ROW = "Anthropic API"
+MODEL_DEFAULT = re.compile(r'(?m)^# \w+_model = "([^"]*)"$')  # the generated template's `*_model` defaults
+# The model each alias gave when the golden cases last passed: 2026-12-22. Changed only by a pull request
+# whose body holds a golden run that passed on the new model.
+REVIEWED_MODELS = {"sonnet": "Sonnet 5.6"}
+REGISTRY = "https://ghcr.io"
+IMAGES = {"api": "latest", "claude_code": "latest-claude-code"}  # the output name and the tag
+PLATFORMS = ("amd64", "arm64")
+INDEX_TYPES = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+TOOL_SECONDS = 300
+STALE_IMAGE = (
+    "If Dependabot's pull request for the base image's digest is open, or merged with no release since, "
+    "release a patch with `Release-As: <next patch>` in a pull request's body. Otherwise run `publish image` "
+    "by hand with the latest release's tag, such as `v4.1.0`, which updates the packages the Dockerfile installs."
+)
+
 # The settings only an admin can read, checked with --admin. The rest are read on every run above.
 ADMIN_SETTINGS = (
     Setting("Squash merging only", "allow_squash_merge", True),
@@ -152,7 +187,7 @@ class Client(Protocol):
     def get_all(self, path: str, key: str | None = None, **params: object) -> list[Any]: ...
     def post(self, path: str, body: dict[str, Any]) -> Any: ...
     def patch(self, path: str, body: dict[str, Any]) -> Any: ...
-    def outside(self, url: str) -> Any: ...
+    def outside(self, url: str, headers: dict[str, str] | None = None, *, text: bool = False) -> Any: ...
 
 
 Opener = Callable[[urllib.request.Request, float], Any]
@@ -189,9 +224,14 @@ class GitHub:
     def patch(self, path: str, body: dict[str, Any]) -> Any:
         return self._call("PATCH", path, {}, body)
 
-    def outside(self, url: str) -> Any:
-        """A JSON answer from a public API other than GitHub's, sent without the token."""
-        return self._send(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), url)  # noqa: S310 - SCORECARD_API
+    def outside(self, url: str, headers: dict[str, str] | None = None, *, text: bool = False) -> Any:
+        """A JSON answer, or with `text` the page, from a public address other than GitHub's API.
+
+        It never carries the job's token. `headers` are kept off any redirect, as the token is."""
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 - fixed addresses only
+        for name, value in (headers or {}).items():
+            request.add_unredirected_header(name, value)
+        return self._send(request, url.split("?", 1)[0], text=text)
 
     def _call(self, method: str, path: str, params: dict[str, object], body: object = None) -> Any:
         query = f"?{urllib.parse.urlencode(params)}" if params else ""
@@ -208,11 +248,15 @@ class GitHub:
             request.add_unredirected_header("Authorization", f"Bearer {self._token}")
         return self._send(request, f"{method} {path}")
 
-    def _send(self, request: urllib.request.Request, what: str) -> Any:
+    def _send(self, request: urllib.request.Request, what: str, text: bool = False) -> Any:
         for attempt in range(1, TRIES + 1):
             try:
                 with self._opener(request, TIMEOUT_SECONDS) as answer:
-                    raw = answer.read()
+                    raw = answer.read(MAX_BYTES + 1)
+                if len(raw) > MAX_BYTES:
+                    raise AuditError(f"{what} answered with more than {MAX_BYTES} bytes")
+                if text:
+                    return raw.decode("utf-8", errors="replace")
                 return json.loads(raw.decode("utf-8")) if raw else None
             except urllib.error.HTTPError as e:
                 if e.code == 404:
@@ -241,8 +285,8 @@ class DryRun:
     def get_all(self, path: str, key: str | None = None, **params: object) -> list[Any]:
         return self._real.get_all(path, key, **params)
 
-    def outside(self, url: str) -> Any:
-        return self._real.outside(url)
+    def outside(self, url: str, headers: dict[str, str] | None = None, *, text: bool = False) -> Any:
+        return self._real.outside(url, headers, text=text)
 
     def post(self, path: str, body: dict[str, Any]) -> Any:
         self._out(f"Would POST {path}:\n{_shown(body)}")
@@ -302,7 +346,9 @@ class Context:
     now: datetime
     root: Path = ROOT
     admin: bool = False
-    skipped: list[str] = field(default_factory=list)  # checks that needed a token this run lacks
+    skipped: list[str] = field(default_factory=list)  # checks that needed a token or a tool this run lacks
+    env: dict[str, str] = field(default_factory=lambda: dict(os.environ))
+    command: Callable[[list[str]], int | None] = field(default_factory=lambda: run_tool)  # defined below
 
     @property
     def owner(self) -> str:
@@ -317,18 +363,19 @@ class Audit:
     about: str
     check: Callable[[Context], list[Finding]]
     admin_option: bool = False
+    image_refs_option: bool = False
 
 
 AUDITS: dict[str, Audit] = {}
 
 
 def audit(
-    name: str, title: str, cron: str, about: str, admin_option: bool = False
+    name: str, title: str, cron: str, about: str, admin_option: bool = False, image_refs_option: bool = False
 ) -> Callable[[Callable[[Context], list[Finding]]], Callable[[Context], list[Finding]]]:
     """Register an audit: its subcommand, issue title and schedule."""
 
     def register(check: Callable[[Context], list[Finding]]) -> Callable[[Context], list[Finding]]:
-        AUDITS[name] = Audit(name, title, cron, about, check, admin_option)
+        AUDITS[name] = Audit(name, title, cron, about, check, admin_option, image_refs_option)
         return check
 
     return register
@@ -685,6 +732,260 @@ def repository(ctx: Context) -> list[Finding]:
     return found + check_admin(ctx) if ctx.admin else found
 
 
+# The dependencies audit
+
+
+def versions(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in text.split("."))
+
+
+def check_archived_actions(ctx: Context) -> list[Finding]:
+    """Every action a workflow uses still has a repository, and it is not archived."""
+    repos: set[str] = set()
+    for path in sorted((ctx.root / ".github" / "workflows").glob("*.yml")):
+        for used in USES.findall(path.read_text(encoding="utf-8")):
+            if not used.startswith(("./", "docker://")):
+                repos.add("/".join(used.split("@", 1)[0].split("/")[:2]))
+    found = []
+    for repo in sorted(r for r in repos if REPOSITORY_NAME.fullmatch(r)):
+        try:
+            archived = ctx.gh.get(f"/repos/{repo}").get("archived") is True
+        except NotFoundError:
+            found.append(
+                Finding(key("action", repo, "missing"), f"The action {code(repo)} no longer exists. Replace it.")
+            )
+            continue
+        if archived:
+            found.append(
+                Finding(
+                    key("action", repo, "archived"),
+                    f"The action {code(repo)} is archived, so it gets no more fixes. Replace it, or remove the step.",
+                )
+            )
+    return found
+
+
+def published(ctx: Context, package: str) -> dict[str, datetime]:
+    """Each release of an npm package, and when it was published: its `time` field, prereleases left out."""
+    answer = ctx.gh.outside(f"{NPM}/{package}")
+    times = answer.get("time") if isinstance(answer, dict) else None
+    if not isinstance(times, dict):
+        raise AuditError(f"the npm registry's answer for {package} has no time field")
+    return {v: when(str(t)) for v, t in times.items() if RELEASE.fullmatch(v)}
+
+
+def check_claude_code_pin(ctx: Context) -> list[Finding]:
+    """CLAUDE_CODE_VERSION is no more than PIN_DAYS older than the newest release past its cooldown."""
+    pinned = re.search(r"^ARG CLAUDE_CODE_VERSION=(\S+)$", (ctx.root / "Dockerfile").read_text(encoding="utf-8"), re.M)
+    if not pinned:
+        raise AuditError("the Dockerfile has no ARG CLAUDE_CODE_VERSION")
+    amd64, arm64 = (published(ctx, package) for package in CLAUDE_CODE_PACKAGES)
+    if pinned[1] not in amd64:
+        return [
+            Finding(
+                key("claude-code", "unpublished"),
+                f"The Dockerfile pins Claude Code {code(pinned[1])}, which `{CLAUDE_CODE_PACKAGES[0]}` never published.",
+            )
+        ]
+    ready = [v for v, t in amd64.items() if v in arm64 and ctx.now - t >= timedelta(days=COOLDOWN_DAYS)]
+    if not ready:
+        return []
+    newest = max(ready, key=versions)
+    if amd64[newest] - amd64[pinned[1]] <= timedelta(days=PIN_DAYS):
+        return []
+    behind = (amd64[newest] - amd64[pinned[1]]).days
+    return [
+        Finding(
+            key("claude-code", "behind"),
+            f"The Dockerfile pins Claude Code {code(pinned[1])}, published {behind} days before {code(newest)}. "
+            "Set `CLAUDE_CODE_VERSION` and both hashes to the newer one, as the Dockerfile's comment says.",
+        )
+    ]
+
+
+def check_pythons(ctx: Context) -> list[Finding]:
+    """CI tests every supported Python that requires-python allows, and none past its end."""
+    matrix_line = re.search(MATRIX, (ctx.root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    project = tomllib.loads((ctx.root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    lowest = re.fullmatch(r">=\s*(\d+\.\d+)", str(project.get("requires-python", "")))
+    if not matrix_line or not lowest:
+        raise AuditError("ci.yml has no python matrix, or requires-python is not >=X.Y")
+    matrix = [v.strip().strip("\"'") for v in matrix_line[1].split(",") if v.strip()]
+    cycle = ctx.gh.outside(RELEASE_CYCLE)
+    if not isinstance(cycle, dict) or not cycle:
+        raise AuditError("Python's release cycle answered with no versions")
+    status = {v: str((info or {}).get("status")) for v, info in cycle.items() if re.fullmatch(r"\d+\.\d+", v)}
+    found = [
+        Finding(
+            key("python", v, "missing"),
+            f"Python {code(v)} is in {code(status[v])}, but CI's matrix lacks it. "
+            "Add it to the matrix, the classifiers and the test lock, as releases-and-ci.md says.",
+        )
+        for v in sorted(status, key=versions)
+        if status[v] in SUPPORTED and versions(v) >= versions(lowest[1]) and v not in matrix
+    ]
+    for v in sorted({*matrix, lowest[1]}, key=versions):
+        if status.get(v) == "end-of-life":
+            found.append(
+                Finding(
+                    key("python", v, "end-of-life"),
+                    f"Python {code(v)} has reached its end of life. Drop it from the matrix and the classifiers, "
+                    "and raise `requires-python` past it, in a change of its own.",
+                )
+            )
+    return found
+
+
+def alias_row(page: str) -> dict[str, str] | None:
+    """The `Anthropic API` row of the page's alias table, by alias, or None when it cannot be read."""
+    header: list[str] = []
+    for line in page.splitlines():
+        if not line.startswith("|"):
+            header = []
+            continue
+        cells = [cell.strip().strip("`").strip() for cell in line.strip().strip("|").split("|")]
+        if cells and cells[0] == "Provider":
+            header = cells
+        elif header and cells[0] == ALIAS_ROW and len(cells) == len(header):
+            return dict(zip(header[1:], cells[1:], strict=True))
+    return None
+
+
+def check_review_model(ctx: Context) -> list[Finding]:
+    """Each alias a `*_model` default uses still gives the model the golden cases last passed on."""
+    template = (ctx.root / "src" / "rolecrawl" / "config.example.toml").read_text(encoding="utf-8")
+    aliases = sorted({value for value in MODEL_DEFAULT.findall(template) if value})
+    page = ctx.gh.outside(MODEL_CONFIG, text=True)
+    row = alias_row(page if isinstance(page, str) else "")
+    found = []
+    for alias in aliases:
+        if row is None or alias not in row:
+            found.append(
+                Finding(
+                    key("model", alias, "unread"),
+                    f"The alias table in [Claude Code's model configuration]({MODEL_CONFIG}) has no "
+                    f"{code(ALIAS_ROW)} row for {code(alias)}. Read the page, and fix `alias_row` in scripts/audit.py.",
+                )
+            )
+        elif row[alias] != REVIEWED_MODELS.get(alias):
+            found.append(
+                Finding(
+                    key("model", alias, row[alias]),
+                    f"The alias {code(alias)} now gives {code(row[alias])}, not {code(REVIEWED_MODELS.get(alias))}, "
+                    "which the golden cases last passed on. Run them on main's tip, then open a pull request "
+                    "that updates `REVIEWED_MODELS` with the run in its body.",
+                )
+            )
+    return found
+
+
+def image_refs(ctx: Context) -> tuple[dict[str, str], list[Finding]]:
+    """Each published image and platform by its digest, read from the registry with its anonymous token."""
+    repo = ctx.repo.lower()
+    token = ctx.gh.outside(f"{REGISTRY}/token?scope=repository:{repo}:pull")
+    if not isinstance(token, dict) or not isinstance(token.get("token"), str):
+        raise AuditError("the registry gave no pull token")
+    headers = {"Authorization": f"Bearer {token['token']}", "Accept": INDEX_TYPES}
+    refs: dict[str, str] = {}
+    found = []
+    for name, tag in IMAGES.items():
+        index = ctx.gh.outside(f"{REGISTRY}/v2/{repo}/manifests/{tag}", headers=headers)
+        manifests = index.get("manifests", []) if isinstance(index, dict) else []
+        for arch in PLATFORMS:
+            digest = next(
+                (
+                    str(m.get("digest"))
+                    for m in manifests
+                    if isinstance(m, dict)
+                    and isinstance(m.get("platform"), dict)
+                    and (m["platform"].get("os"), m["platform"].get("architecture")) == ("linux", arch)
+                ),
+                "",
+            )
+            if DIGEST.fullmatch(digest):
+                refs[f"{name}_{arch}"] = f"ghcr.io/{repo}@{digest}"
+            else:
+                found.append(
+                    Finding(
+                        key("image", tag, arch, "missing"),
+                        f"`ghcr.io/{repo}:{tag}` has no image for linux/{arch}. {STALE_IMAGE}",
+                    )
+                )
+    return refs, found
+
+
+def check_vulnerabilities(ctx: Context, refs: dict[str, str]) -> list[Finding]:
+    """Trivy's reports, one per image and platform, each with every fixed critical or high vulnerability."""
+    folder = ctx.env.get("TRIVY_REPORTS")
+    if not folder:
+        ctx.skipped.append("the images' vulnerabilities, which Trivy scans in the workflow (TRIVY_REPORTS)")
+        return []
+    found = []
+    for name in refs:
+        report = json.loads((Path(folder) / f"{name}.json").read_text(encoding="utf-8"))
+        ids = sorted(
+            {
+                str(v.get("VulnerabilityID"))
+                for result in report.get("Results") or []
+                for v in result.get("Vulnerabilities") or []
+            }
+        )
+        if ids:
+            tag, arch = IMAGES[name.rsplit("_", 1)[0]], name.rsplit("_", 1)[1]
+            found.append(
+                Finding(
+                    key("image", tag, arch, "vulnerable"),
+                    f"`ghcr.io/{ctx.repo.lower()}:{tag}` for linux/{arch} has {len(ids)} critical or high "
+                    f"vulnerabilities with a fix: {code(', '.join(ids))}. {STALE_IMAGE}",
+                )
+            )
+    return found
+
+
+def check_provenance(ctx: Context) -> list[Finding]:
+    """`gh attestation verify` passes for each image, as SLSA asks a consumer to check."""
+    found = []
+    for tag in IMAGES.values():
+        image = f"oci://ghcr.io/{ctx.repo.lower()}:{tag}"
+        result = ctx.command(["gh", "attestation", "verify", image, "--owner", ctx.owner])
+        if result is None:
+            if ctx.env.get("GITHUB_ACTIONS") == "true":
+                raise AuditError("gh is missing from the runner")
+            ctx.skipped.append("the images' provenance, which needs gh")
+            return []
+        if result != 0:
+            found.append(
+                Finding(
+                    key("image", tag, "provenance"),
+                    f"`gh attestation verify {image} --owner {ctx.owner}` fails. Read its output, "
+                    "then run `publish image` by hand with the latest release's tag, such as `v4.1.0`.",
+                )
+            )
+    return found
+
+
+def run_tool(argv: list[str]) -> int | None:
+    """A tool's exit code, or None when it is missing. Its output is untrusted and never read."""
+    try:
+        return subprocess.run(argv, capture_output=True, timeout=TOOL_SECONDS, check=False).returncode
+    except FileNotFoundError:
+        return None
+
+
+@audit(
+    "dependencies",
+    "Audit: dependencies",
+    "37 7 * * 1",
+    "Archived actions, the Claude Code pin, Python versions, the review's model, and the images' "
+    "vulnerabilities and provenance.",
+    image_refs_option=True,
+)
+def dependencies(ctx: Context) -> list[Finding]:
+    found = check_archived_actions(ctx) + check_claude_code_pin(ctx) + check_pythons(ctx) + check_review_model(ctx)
+    refs, missing = image_refs(ctx)
+    return found + missing + check_vulnerabilities(ctx, refs) + check_provenance(ctx)
+
+
 # The rolling issue
 
 
@@ -820,6 +1121,10 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         )
         if spec.admin_option:
             one.add_argument("--admin", action="store_true", help="also check the settings only an admin can read")
+        if spec.image_refs_option:
+            one.add_argument(
+                "--image-refs", action="store_true", help="print each image and platform by digest, for Trivy, and stop"
+            )
     return parser.parse_args(argv)
 
 
@@ -831,9 +1136,14 @@ def run(args: argparse.Namespace, gh: Client, repo: str, now: datetime, out: Cal
     if args.issue and not args.dry_run and not gh.token:
         raise AuditError("--issue needs GITHUB_TOKEN; add --dry-run to see what it would do")
     ctx = Context(repo, DryRun(gh, out) if args.dry_run else gh, now, admin=admin)
+    if getattr(args, "image_refs", False):
+        # Lines of name=ghcr.io/<repository>@sha256:<hex> for $GITHUB_OUTPUT; each digest was checked.
+        for name, ref in image_refs(ctx)[0].items():
+            out(f"{name}={ref}")
+        return 0
     findings = spec.check(ctx)
     for skipped in ctx.skipped:
-        out(f"Skipped without a token: {skipped}.")
+        out(f"Skipped: {skipped}.")
     if not args.issue:
         out(f"The {spec.name} audit found {len(findings) or 'nothing'}{':' if findings else '.'}")
         if findings:

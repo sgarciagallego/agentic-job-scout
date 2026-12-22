@@ -171,7 +171,11 @@ SETTINGS: dict[str, Setting] = {
     # Checks on your CV and cover letter
     "cv_pages": S("number", 2, "pages a CV must have"),
     "letter_pages": S("number", 1, "pages a cover letter must have"),
-    "locale": S("text", "en-GB", "spelling for the cover letter prose check, such as en-GB or en-US"),
+    "locale": S(
+        "text",
+        "en-GB",
+        "the language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your master CV's language",
+    ),
     "prose_check": S(
         "path",
         "",

@@ -466,7 +466,7 @@
     },
     "locale": {
       "type": "string",
-      "description": "Spelling for the cover letter prose check, such as en-GB or en-US.",
+      "description": "The language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your master CV's language.",
       "default": "en-GB"
     },
     "prose_check": {

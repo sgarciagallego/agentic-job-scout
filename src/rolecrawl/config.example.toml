@@ -249,7 +249,8 @@ documents_dir = "~/Career/Applications"
 # Pages a cover letter must have.
 # letter_pages = 1
 
-# Spelling for the cover letter prose check, such as en-GB or en-US.
+# The language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your
+# master CV's language.
 # locale = "en-GB"
 
 # The technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code

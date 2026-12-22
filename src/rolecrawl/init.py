@@ -464,7 +464,13 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         _claims,
     ),
     ("doc_bans", "Your CV and letters", "What must your CV and letters never contain?", "Words or punctuation.", _bans),
-    ("locale", "Your CV and letters", "Which spelling should your letters use?", "Such as en-GB or en-US.", str.strip),
+    (
+        "locale",
+        "Your CV and letters",
+        "Which language and spelling should your letters use?",
+        "Such as en-GB or en-US.",
+        str.strip,
+    ),
     (
         "writing_guides",
         "Your CV and letters",

@@ -90,13 +90,14 @@ To change a prompt:
 5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
 6. Run `./rolecrawl init`, which checks your prompts' placeholders.
 
-The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`.
+The review, research and drafting prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`.
 
 A copy keeps working after an update, but can lack what the shipped prompt now has. Check yours for these:
 
 | Prompt | What a copy can lack | Without it | To add it |
 |---|---|---|---|
 | `review.md` and the research prompts | `{{language}}` | The copy keeps the language it names, whatever `locale` says | Put `{{language}}` where the copy names a language, and list it under `[placeholders]` |
+| `draft-letter.md` and `draft-cv.md` | `{{language}}` | A letter's language is left to Claude, whatever `locale` says | Copy the lines that hold `{{language}}` from the shipped prompt, its `[placeholders]` line included |
 | `review.md` | The sentence that starts "A role that is Not stated is still eligible on location" | Claude can leave out a role whose advert only says "Remote" | Copy the sentence in, after "A role that is No is not eligible." |
 | `review.md` | The sentence that starts "Working hours in another time zone are No only when" | Claude can leave out a role open to your country because of its hours | Copy the sentence in, and take working hours and "PST hours" out of the sentence before it |
 | `review.md` | When to give each kind of employment, such as "Contract" or "Part-time" | Claude still gets the kinds you accept, but a note may say "Not stated" | Replace the paragraph that starts `employment:` with the shipped one |

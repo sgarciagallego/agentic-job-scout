@@ -13,7 +13,7 @@ One page, at most 330 words, three to five short paragraphs. With a higher `lett
 
 1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"), otherwise the team. Match the company's tone. "Hi Priya" and a friendly sign-off suit an informal company. "Dear Priya" and "Kind regards" suit a formal or regulated one.
 2. **Who you are and why them.**
-   - A sentence or two on what you do now and the role you're applying for.
+   - A sentence or two on what you do now, or have just finished, and the role you're applying for.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
    - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words and joined to your own work or interest, so it reads as why it matters to you.
    - Never a quotation from their site, never their own description of themselves, never praise.
@@ -21,7 +21,7 @@ One page, at most 330 words, three to five short paragraphs. With a higher `lett
    - If no reason holds up, the letter leaves it out and says less.
 3. **What you'd bring.** The top three things under "What they want most". Each is answered with what you did, where, and what it changed, in the advert's own terms for skills and duties. It's told at the level of the role and its outcome, not as a list of implementation details.
 4. **Gaps,** only where the research's "Gaps for the letter" says so.
-   - One of the top three that you lack is always answered, in a sentence, with no apology. Give the nearest thing you've done and how you're closing the gap.
+   - One of the top three that you lack is always answered, in a sentence, with no apology. Give the nearest thing you've done, and how you're closing the gap if your evidence says so.
    - A nice-to-have you lack is left out.
    - Where you have the same kind of experience, such as another database where the advert says "ideally PostgreSQL", say what you've done, as a strength.
 5. **Close:** where to see your work, availability and a thank-you. Your right to work goes on the CV, not here.

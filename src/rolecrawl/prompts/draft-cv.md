@@ -5,6 +5,7 @@ used_by = "draft.py, for ./rolecrawl draft and for a role moved to To draft"
 [placeholders]
 name = "your first name (first_name)"
 candidate = "you in one line (candidate)"
+language = "the language your locale names (locale), such as British English for en-GB"
 pages = "how many pages the CV must have (cv_pages)"
 +++
 
@@ -29,9 +30,11 @@ The master CV is the truth and the limit. Tailoring means choosing and ordering,
   the PDF is made.
 - Keep the structure: the same sections in the same order, the same HTML elements and class
   names, the same dates and job titles. Don't add a section.
-- It must fill exactly {{pages}} pages when printed, as the master CV does, so keep the
-  length close to the master's: when you cut a bullet, the space goes to one that matters
-  more for this job, and when you add words, cut as many elsewhere.
+- It must fill exactly {{pages}} pages when printed. When the master CV is longer, cut what
+  this employer has least use for. When you cut a bullet, the space goes to one that matters
+  more for this job. Never pad.
+- Keep the master CV's language, and translate nothing. Where that is {{language}} or another
+  form of the same language, spell new words as {{language}} does.
 - If you are given a list of checks the last draft failed, fix every one.
 
 Return `body_html`: the HTML that goes inside <body>, starting at the first heading after

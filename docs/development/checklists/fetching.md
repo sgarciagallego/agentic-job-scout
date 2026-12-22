@@ -15,8 +15,10 @@ Use this for a new job source, a change to how a site is read, or any new outbou
   Source: project rule. RFC 9309 covers crawlers and says nothing of a page a person asks for. It says its rules "are not a form of access authorization" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)), so following them is a courtesy this project keeps.
 - [ ] **Every request has a time limit.** `common.get()` gives 15 seconds unless told otherwise. Anything else that waits on a network sets its own, such as `git` in `discover.py`.
   Source: clig.dev, "Allow network timeouts to be configured, and have a reasonable default so it doesn't hang forever" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
-- [ ] **When a server or network error keeps robots.txt out of reach, the whole site is off limits for that run.**
+- [ ] **When a server or network error keeps robots.txt out of reach, the whole site is off limits for that run.** Neither error is saved, so the next run asks again.
   Source: RFC 9309 section 2.3.1.4, "the crawler MUST assume complete disallow" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
+- [ ] **robots.txt is read by `robots.py`, never by `urllib.robotparser`,** whose answers differ from one Python to the next. The first 500 KiB are read.
+  Source: RFC 9309 sections 2.2 and 2.5, "The most specific match found MUST be used" and "The parsing limit MUST be at least 500 kibibytes" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)); [decision 0022](../decisions/0022-robots-txt-and-the-himalayas-api.md).
 - [ ] **A cached robots.txt is used for no more than 24 hours** (`ROBOTS_DAYS` in `common.py`).
   Source: RFC 9309 section 2.4, "Crawlers SHOULD NOT use the cached version for more than 24 hours, unless the robots.txt file is unreachable" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
 - [ ] **Requests to one site are spaced out, by the gaps in `data/hosts.toml` or the site's own Crawl-delay, whichever is longer.** A Crawl-delay counts up to `max_gap` seconds, in the same file. A site that answers "too many requests" gets the time it asks for, once, and is then left until the next run.

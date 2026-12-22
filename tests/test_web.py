@@ -12,11 +12,10 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-import urllib.robotparser
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common
+from rolecrawl import common, robots
 
 
 def answer(body: str = "ok", status: int = 200) -> Any:
@@ -69,6 +68,29 @@ class Robots(unittest.TestCase):
         with self.robots("User-agent: *\nDisallow: /api/\n"):
             self.assertEqual(common.get("https://remotive.com/api/remote-jobs?category=x"), "page")
             self.assertIsNone(common.get("https://remotive.com/api/other"))
+
+    def test_the_himalayas_api_is_read_and_its_pages_follow_robots_txt(self) -> None:
+        with self.robots("User-Agent: *\nAllow: /\nDisallow: /jobs*&page=\n"):
+            self.assertEqual(common.get("https://himalayas.app/jobs/api/search?q=dev&country=GB&page=1"), "page")
+            self.assertIsNone(common.get("https://himalayas.app/jobs?q=dev&page=1"))
+
+    def test_robots_txt_is_read_to_500_kib_and_a_rule_cut_in_half_is_dropped(self) -> None:
+        start = "User-agent: *\n" + "#" * 511_900 + "\nDisallow: /last\n"
+        cut = "Disallow: /".rjust(512_000 - len(start), "#")  # the limit falls just after the slash
+        cut = "\n" + cut[1:].replace("#Disallow", "\nDisallow")
+        with self.robots(start + cut + "only/this\n"):
+            self.assertIsNone(common.get("https://long.example/last"))
+            self.assertEqual(common.get("https://long.example/jobs"), "page")
+
+    def test_a_server_error_on_robots_txt_is_not_kept_for_the_next_run(self) -> None:
+        with self.robots(status=503):
+            self.assertIsNone(common.get("https://down.example/jobs"))
+        self.assertNotIn("https://down.example", common.load_state("robots.json", {}))
+        saved = {"https://down.example": {"text": "", "status": 503, "fetched": time.time()}}  # as an older version did
+        common.update_state("robots.json", lambda now: now | saved, {})
+        common._robots.clear()  # the next run
+        with self.robots():
+            self.assertEqual(common.get("https://down.example/jobs"), "page")
 
     def test_your_own_addresses_skip_robots_and_pacing(self) -> None:
         guarded_patch = self.robots("User-agent: *\nDisallow: /\n")
@@ -549,16 +571,16 @@ class WhyAFetchFailed(unittest.TestCase):
 
     def test_a_redirect_is_held_to_the_robots_txt_and_the_pace_of_where_it_leads(self) -> None:
         names = {"jobs.example": [PUBLIC], "www.apply.example": [PUBLIC]}
-        for robots, refused in (("Disallow: /private", common.Refusal.NONE), ("Disallow: /", common.Refusal.ROBOTS)):
+        for rule, refused in (("Disallow: /private", common.Refusal.NONE), ("Disallow: /", common.Refusal.ROBOTS)):
             common._robots.pop("http://www.apply.example", None)
             common._next_slot.clear()
             pages = {
                 "jobs.example/": page("", 302, Location="http://www.apply.example/1"),
-                "www.apply.example/robots.txt": page(f"User-agent: *\n{robots}\n"),
+                "www.apply.example/robots.txt": page(f"User-agent: *\n{rule}\n"),
                 "www.apply.example/1": page("advert"),
             }
             with (
-                self.subTest(robots),
+                self.subTest(rule),
                 FakeNet(names, pages) as net,
                 mock.patch.object(common, "load_state", return_value={}),
             ):
@@ -569,8 +591,7 @@ class WhyAFetchFailed(unittest.TestCase):
                 self.assertEqual("www.apply.example" in common._next_slot, not refused)
 
     def test_a_redirect_on_the_same_site_to_a_path_it_disallows_is_refused(self) -> None:
-        rules = urllib.robotparser.RobotFileParser()
-        rules.parse(["User-agent: *", "Disallow: /apply"])
+        rules = robots.Robots("User-agent: *\nDisallow: /apply", "rolecrawl")
         common._robots["http://jobs.example"] = (rules, 0.0)
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("", 302, Location="/apply/1")}) as net:
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.ROBOTS)
@@ -586,8 +607,7 @@ class WhyAFetchFailed(unittest.TestCase):
         self.assertEqual(net.connected, [PUBLIC])
 
     def test_a_redirected_robots_txt_and_a_documented_api_are_followed_without_asking(self) -> None:
-        rules = urllib.robotparser.RobotFileParser()
-        rules.parse(["User-agent: *", "Disallow: /"])
+        rules = robots.Robots("User-agent: *\nDisallow: /", "rolecrawl")
         common._robots["http://www.example"] = (rules, 0.0)
         names = {"new.example": [PUBLIC], "www.example": [PUBLIC], "api.example": [PUBLIC]}
         pages = {
@@ -611,8 +631,7 @@ class WhyAFetchFailed(unittest.TestCase):
             self.assertEqual(common.get("http://api.example/api"), "list")
 
     def test_robots_txt_saying_no_is_its_own_reason(self) -> None:
-        rules = urllib.robotparser.RobotFileParser()
-        rules.parse(["User-agent: *", "Disallow: /"])
+        rules = robots.Robots("User-agent: *\nDisallow: /", "rolecrawl")
         common._robots["http://jobs.example"] = (rules, 0.0)
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page()}) as net:
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.ROBOTS)

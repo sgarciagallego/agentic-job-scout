@@ -19,7 +19,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
@@ -28,7 +27,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any, ClassVar, Literal, LiteralString
 
-from . import files, settings, ui
+from . import files, robots, settings, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
@@ -484,24 +483,36 @@ _HOSTS = files.reference("hosts")
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}
 _robots_lock = threading.Lock()
-_robots: dict[str, tuple[urllib.robotparser.RobotFileParser | None, float]] = {}
+_robots: dict[str, tuple[robots.Robots | None, float]] = {}
 
 
-class _PrivateSite(urllib.robotparser.RobotFileParser):
+class _ClosedSite(robots.Robots):
+    """The rules for a site whose robots.txt is out of reach: nothing on it may be read (RFC 9309, 2.3.1.4)."""
+
+    def __init__(self) -> None:
+        super().__init__("User-agent: *\nDisallow: /\n", "rolecrawl")
+
+
+class _PrivateSite(_ClosedSite):
     """The rules for a site on a private or local network, never connected to: nothing on it may be read."""
 
-    def can_fetch(self, useragent: str, url: str) -> bool:  # noqa: ARG002 - the parser's own signature
-        return False
+
+def _robots_text(body: bytes) -> str:
+    """A robots.txt's text. One cut off at robots.LIMIT loses its last line, as half a rule could close too much."""
+    if len(body) >= robots.LIMIT:
+        body = body[: max(body.rfind(b"\n"), body.rfind(b"\r")) + 1]
+    return body.decode("utf-8", "replace")
 
 
-def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None, float]:
+def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
     """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed."""
     with _robots_lock:
         if origin in _robots:
             return _robots[origin]
         cache: dict[str, dict[str, Any]] = load_state("robots.json", {})
         hit = cache.get(origin)
-        if hit and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
+        # A server error is not kept in the file. One is asked again.
+        if hit and hit["status"] < 500 and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
             text, status = hit["text"], hit["status"]
         else:
             text, status = "", 0
@@ -509,7 +520,7 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
             req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
             try:
                 with OPENER.open(req, timeout=10) as r:
-                    text, status = r.read(500_000).decode("utf-8", "replace"), r.status
+                    text, status = _robots_text(r.read(robots.LIMIT)), r.status
             except urllib.error.HTTPError as e:
                 status = e.code
             except urllib.error.URLError as e:
@@ -519,24 +530,20 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
                     return _robots[origin]
             except Exception:  # noqa: BLE001 - unreachable: treated below as RFC 9309 says
                 status = 0
-            if status:  # an answer, cached for a day; a network failure is asked again next run
+            if 0 < status < 500:  # an answer, cached for a day; a network or server error is asked again next run
                 # Merged into the file as it is now, under the state lock, which the fetch above never holds.
                 entry = {"text": text, "status": status, "fetched": time.time()}
                 try:
                     update_state("robots.json", lambda now: now | {origin: entry}, {})
                 except StateBusyError:  # only a cache: use the answer now, and fetch it again next run
                     logging.getLogger(__name__).warning("robots.txt for %s was not cached: %s", origin, busy())
-        rules: urllib.robotparser.RobotFileParser | None = None
+        rules: robots.Robots | None = None
         delay = 0.0
         if 200 <= status < 300 and text.strip():
-            rules = urllib.robotparser.RobotFileParser()
-            rules.parse(text.splitlines())
-            found = rules.crawl_delay("rolecrawl")
-            delay = min(float(found or 0), float(_HOSTS["max_gap"]))
+            rules = robots.Robots(text, "rolecrawl")
+            delay = min(rules.delay, float(_HOSTS["max_gap"]))
         elif status == 0 or status >= 500:
-            # RFC 9309 2.3.1.4: an unreachable robots.txt means the site must be treated as disallowed.
-            rules = urllib.robotparser.RobotFileParser()
-            rules.parse(["User-agent: *", "Disallow: /"])
+            rules = _ClosedSite()
         _robots[origin] = (rules, delay)
         return _robots[origin]
 
@@ -562,7 +569,7 @@ def allowed(url: str) -> bool:
         return True
     parts = urllib.parse.urlsplit(url)
     rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
-    return rules is None or rules.can_fetch("rolecrawl", url)
+    return rules is None or rules.allows(url)
 
 
 def wait_turn(url: str) -> None:

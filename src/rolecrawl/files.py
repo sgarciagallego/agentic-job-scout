@@ -517,6 +517,13 @@ def long_paths() -> bool:
 # "Naming Files, Paths, and Namespaces" lists the reserved characters and names.
 # Half of a surrogate pair goes too: no file system here takes it.
 UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]\ud800-\udfff]')
+# Characters no one can see, which make two names look the same or show one backwards: zero-width spaces and joiners,
+# and the marks that set a direction. U+200C and U+200D stay between two characters outside ASCII, as Persian and
+# many Indian languages spell words with them, and an emoji such as a family is several joined.
+UNSEEN = re.compile(
+    "[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"
+    "|(?<![^\x00-\x7f])[\u200c\u200d]|[\u200c\u200d](?![^\x00-\x7f])"
+)
 # The longest name in bytes that Linux file systems take, and what a longer one is cut to, so that a suffix a sync
 # tool or a program adds still fits. A name that fits is never cut: it may be a role's folder already.
 NAME_BYTES, CUT_BYTES = 255, 240
@@ -532,7 +539,7 @@ def _closed(text: str) -> str:
     A tab or line break becomes a space first, so "Senior\tEngineer" keeps its two words apart. "%%", which starts
     a comment in Obsidian, goes last: taking out what stood between two "%" would make one.
     """
-    kept = UNSAFE.sub("", re.sub(r"[\t\n\v\f\r]", " ", text))
+    kept = UNSEEN.sub("", UNSAFE.sub("", re.sub(r"[\t\n\v\f\r]", " ", text)))
     return re.sub(r"\s{2,}", " ", re.sub("%{2,}", "", kept))
 
 

@@ -302,11 +302,12 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
         if d is None:
             continue
         ok = True
-        for j in d.get("jobPostings") or []:
-            found.setdefault(j.get("externalPath"), j)
+        for j in d.get("jobPostings") or []:  # one search can give a posting another gave; an odd one is kept to count
+            path = j.get("externalPath") if isinstance(j, dict) else None
+            found.setdefault(path if isinstance(path, str) else repr(j), j)
     if not ok:
         raise SourceDownError(url)
-    return [j for k, j in found.items() if k]
+    return list(found.values())
 
 
 def workday_date(posted: str | None) -> str:
@@ -497,6 +498,8 @@ def _workday(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job | None:
         if not title_ok(j["title"]):
             return None  # details need a call per job, so only fetch titles that could pass the gate
+        if not isinstance(j["externalPath"], str):
+            raise TypeError("a posting's path is not text")
         return _workday_job(s, j, _workday_detail(s, j["externalPath"]))
 
     return read_each(workday_search(s), one)

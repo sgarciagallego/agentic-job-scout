@@ -844,6 +844,25 @@ class SafeNames(unittest.TestCase):
         self.assertTrue(letter.endswith("漢.html"))
         self.assertLessEqual(len(letter.encode()), 240)
 
+    def test_characters_no_one_can_see_are_left_out_and_words_and_emoji_that_need_them_stay(self) -> None:
+        for char in "\u061c\u200b\u200c\u200d\u200e\u200f\u202a\u202e\u2060\u2066\u2069\ufeff":
+            with self.subTest(repr(char)):
+                self.assertEqual(files.safe_name(f"{char}Ac{char}me{char}"), "Acme")
+                self.assertEqual(files.name_part(f"{char}Ac{char}me{char}"), "Acme")
+        self.assertEqual(files.safe_name("Acme %\u200b% Labs"), "Acme Labs")  # never joined into Obsidian's "%%"
+        for kept in (
+            "👩\u200d💻 Labs",
+            "می\u200cخواهم",
+            "क्\u200dष",
+            "שלום Labs",
+            "شركة",
+            "Acme `Labs`",
+            "❤️ Labs",
+            "Café",
+        ):
+            with self.subTest(kept):
+                self.assertEqual(files.safe_name(kept), kept)
+
     def test_every_safe_name_can_be_created_as_a_real_file(self) -> None:
         # On Windows (a job in ci.yml) this proves each name is one it accepts.
         names = [*sorted(files.RESERVED), *(f"{r.lower()}.txt" for r in sorted(files.RESERVED))]

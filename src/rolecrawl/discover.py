@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, ui
-from .collect import SourceDownError, board, title_ok, workday_search
+from .collect import board, job, read_each, title_ok, workday_search
 from .common import (
     Config,
     add_companies,
@@ -137,20 +137,15 @@ def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]] | None:
     """
     if not slug_ok(entry):
         return None
-    if entry["ats"] == "workday":
-        try:
-            return [
-                {"title": j.get("title", ""), "loc": j.get("locationsText", "")}
-                for j in workday_search(entry["slug"], tuple(cfg["search_terms"][:4]))
-            ]
-        except (SourceDownError, ValueError):
-            return None
-    if entry["ats"] == "greenhouse":
-        d = get_json(f"https://boards-api.greenhouse.io/v1/boards/{entry['slug']}/jobs")
-        if d is None:
-            return None
-        return [{"title": j["title"], "loc": (j.get("location") or {}).get("name", "")} for j in d.get("jobs", [])]
     try:
+        if entry["ats"] == "workday":
+            found = workday_search(entry["slug"], tuple(cfg["search_terms"][:4]))
+            return read_each(found, lambda j: job("", "", j["title"], j.get("locationsText"), "", ""))
+        if entry["ats"] == "greenhouse":
+            d = get_json(f"https://boards-api.greenhouse.io/v1/boards/{entry['slug']}/jobs")
+            return read_each(
+                d["jobs"], lambda j: job("", "", j["title"], (j.get("location") or {}).get("name"), "", "")
+            )
         return board(entry)
     except Exception:  # noqa: BLE001 - any failure means the board didn't answer; it's retried in a week
         return None

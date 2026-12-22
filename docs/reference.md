@@ -503,7 +503,7 @@ These folder and file names are made from the company, the role, the location an
 
 | Rule | What it means |
 |---|---|
-| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[`, `]` and `%%`, and control characters. A tab or line break becomes a space |
+| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[`, `]` and `%%`, and control characters. So are characters no one can see: zero-width spaces and the marks that set a text's direction. Those that join an emoji, or the letters of a word in Persian or Hindi, stay. A tab or line break becomes a space |
 | Spaces | Runs of spaces are closed up |
 | Length | A role's folder name is cut at 120 characters. Only the first 100 characters of a company go into a document's name. A name of over 255 bytes is cut to 240, as most systems take no more: 85 Chinese characters are 255 bytes |
 | The end of a folder's name | Dots and spaces there are dropped, after the cut |

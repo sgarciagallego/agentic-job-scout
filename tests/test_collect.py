@@ -1488,6 +1488,23 @@ class OddAdverts(unittest.TestCase):
                 self.assertEqual(len(said), 1)
                 self.assertTrue(said[0].startswith("left out 1 advert from greenhouse:acme: "), said)
 
+    def test_a_workday_posting_that_is_odd_or_has_no_path_costs_only_itself(self) -> None:
+        good = {"title": "Frontend Engineer", "externalPath": "/job/Leeds/Frontend_R-1", "locationsText": "Leeds"}
+        odd = [None, 7, {"title": "Frontend Engineer"}, good | {"externalPath": ["x"]}]
+        with (
+            mock.patch.object(
+                collect, "get_json", side_effect=lambda _url, **k: {"jobPostings": [*odd, good]} if "data" in k else {}
+            ),
+            mock.patch.object(collect, "load_companies", return_value=[{"ats": "workday", "slug": "acme/wd5/Careers"}]),
+            mock.patch.object(collect, "feeds_due", return_value=False),
+            self.assertLogs("rolecrawl", "WARNING") as logged,
+        ):
+            jobs, _ = collect.collect()
+        self.assertEqual(
+            [j["url"] for j in jobs], ["https://acme.wd5.myworkdayjobs.com/Careers/job/Leeds/Frontend_R-1"]
+        )
+        self.assertIn("left out 4 adverts from workday:acme/wd5/Careers: ", logged.records[0].getMessage())
+
     def test_a_board_with_no_advert_that_can_be_read_counts_as_down(self) -> None:
         url = next(iter(BOARDS["greenhouse"]))
         jobs, health, said = self.collected("greenhouse", {url: {"jobs": [{"name": "Dev"}, {"name": "Ops"}]}})

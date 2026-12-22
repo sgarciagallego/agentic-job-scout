@@ -52,7 +52,17 @@ from typing import Any
 
 from . import add, draft, files, llm, names, notify, rename, restructure, roles, run, ui
 from .collect import Outcome
-from .common import LOGS, Config, Plain, StateBusyError, config, load_state, save_state, setup_logging
+from .common import (
+    LOGS,
+    Config,
+    Plain,
+    StateBusyError,
+    config,
+    forget_closed_sites,
+    load_state,
+    save_state,
+    setup_logging,
+)
 from .liveness import frontmatter
 from .publish import write_watcher_status
 from .schedule import slots
@@ -790,6 +800,7 @@ def add_card(
     is how many times in a row it met a busy lock or a stop: at BUSY_LIMIT it fails instead of going back.
     `reviewed` is called once Claude's review is paid for.
     """
+    forget_closed_sites()  # the watcher runs for weeks, and each add is a new try
     try:
         r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added, reviewed=reviewed)
     except llm.UnavailableError as e:

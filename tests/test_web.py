@@ -92,6 +92,34 @@ class Robots(unittest.TestCase):
         with self.robots():
             self.assertEqual(common.get("https://down.example/jobs"), "page")
 
+    def test_a_process_that_runs_for_weeks_reads_robots_txt_again_after_a_day(self) -> None:
+        now = time.time()
+        with self.robots("User-agent: *\nAllow: /\n"):
+            self.assertTrue(common.allowed("https://weeks.example/jobs"))
+        with self.robots("User-agent: *\nDisallow: /\n"), mock.patch("time.time") as clock:
+            clock.return_value = now + 23 * 3600
+            self.assertTrue(common.allowed("https://weeks.example/jobs"))
+            clock.return_value = now + 25 * 3600
+            self.assertFalse(common.allowed("https://weeks.example/jobs"))
+
+    def test_a_robots_txt_read_from_the_file_ages_from_when_it_was_fetched(self) -> None:
+        now = time.time()
+        saved = {"https://file.example": {"text": "", "status": 404, "fetched": now - 20 * 3600}}
+        common.update_state("robots.json", lambda kept: kept | saved, {})
+        with self.robots("User-agent: *\nDisallow: /\n"), mock.patch("time.time") as clock:
+            clock.return_value = now
+            self.assertTrue(common.allowed("https://file.example/jobs"))
+            clock.return_value = now + 5 * 3600
+            self.assertFalse(common.allowed("https://file.example/jobs"))
+
+    def test_a_site_out_of_reach_is_left_for_the_run_and_asked_again_at_the_watchers_next_add(self) -> None:
+        with self.robots(status=503):
+            self.assertFalse(common.allowed("https://back.example/jobs"))
+        with self.robots():
+            self.assertFalse(common.allowed("https://back.example/jobs"))
+            common.forget_closed_sites()
+            self.assertTrue(common.allowed("https://back.example/jobs"))
+
     def test_your_own_addresses_skip_robots_and_pacing(self) -> None:
         guarded_patch = self.robots("User-agent: *\nDisallow: /\n")
         with guarded_patch as guarded, mock.patch("urllib.request.urlopen", side_effect=self.opener) as system:

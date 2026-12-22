@@ -573,6 +573,16 @@ class StubCards(StubBoard):
         self.assertEqual(stub.read_text(encoding="utf-8"), before)
         self.set_status.assert_not_called()
 
+    def test_each_add_asks_again_a_site_that_was_out_of_reach(self) -> None:
+        self.stub("Acme")
+        order = mock.Mock()
+        order.attach_mock(self.add_advert(index=self.role()), "add")
+        order.attach_mock(self.enter(mock.patch.object(watch, "forget_closed_sites")), "forget")
+        w = self.watcher()
+        self.settled(w)
+        self.done(w)
+        self.assertEqual([c[0] for c in order.mock_calls], ["forget", "add"])
+
     def test_a_rename_restarts_the_wait_whatever_the_file_time_says(self) -> None:
         stub = self.stub("Untitled")
         adding = self.add_advert(index=self.role())

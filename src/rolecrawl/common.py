@@ -9,6 +9,7 @@ import http.client
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import socket
@@ -484,6 +485,7 @@ _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}
 _robots_lock = threading.Lock()
 _robots: dict[str, tuple[robots.Robots | None, float]] = {}
+_robots_until: dict[str, float] = {}  # when each answer above is a day old; a site out of reach has no time here
 
 
 class _ClosedSite(robots.Robots):
@@ -505,17 +507,21 @@ def _robots_text(body: bytes) -> str:
 
 
 def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
-    """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed."""
+    """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed.
+
+    A site out of reach is asked once in a process, unless forget_closed_sites is called.
+    """
     with _robots_lock:
-        if origin in _robots:
+        if origin in _robots and time.time() < _robots_until.get(origin, math.inf):
             return _robots[origin]
+        _robots_until.pop(origin, None)
         cache: dict[str, dict[str, Any]] = load_state("robots.json", {})
         hit = cache.get(origin)
         # A server error is not kept in the file. One is asked again.
         if hit and hit["status"] < 500 and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
-            text, status = hit["text"], hit["status"]
+            text, status, fetched = hit["text"], hit["status"], hit["fetched"]
         else:
-            text, status = "", 0
+            text, status, fetched = "", 0, time.time()
             host = urllib.parse.urlsplit(origin).hostname
             req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
             try:
@@ -532,7 +538,7 @@ def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
                 status = 0
             if 0 < status < 500:  # an answer, cached for a day; a network or server error is asked again next run
                 # Merged into the file as it is now, under the state lock, which the fetch above never holds.
-                entry = {"text": text, "status": status, "fetched": time.time()}
+                entry = {"text": text, "status": status, "fetched": fetched}
                 try:
                     update_state("robots.json", lambda now: now | {origin: entry}, {})
                 except StateBusyError:  # only a cache: use the answer now, and fetch it again next run
@@ -544,8 +550,20 @@ def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
             delay = min(rules.delay, float(_HOSTS["max_gap"]))
         elif status == 0 or status >= 500:
             rules = _ClosedSite()
+        if 0 < status < 500:
+            _robots_until[origin] = fetched + ROBOTS_DAYS * 86400
         _robots[origin] = (rules, delay)
         return _robots[origin]
+
+
+def forget_closed_sites() -> None:
+    """Let a process that runs for weeks ask again a site whose robots.txt was out of reach.
+
+    A run asks each site once and ends. The watcher calls this before each advert it adds.
+    """
+    with _robots_lock:
+        for origin in [o for o, (rules, _) in _robots.items() if isinstance(rules, _ClosedSite)]:
+            del _robots[origin]
 
 
 def documented_api(url: str) -> bool:

@@ -771,6 +771,8 @@ Search this page for a few words of the message you see. Where a message names a
 | `./rolecrawl add` stops with "the text is over 50 MB" | The file given to `--text` is too big to be an advert. Save only the advert's own text |
 | `./rolecrawl add` stops with "--text describes one advert", or "--text and --company describe one advert" | Give `--text` and `--company` with one link, typed on the command line rather than read with `-` |
 | "Another rolecrawl process or task held …/state.lock for 60 seconds, so this step stopped" | A run, the watcher or another command kept the shared files busy for a minute. Try again in a minute. If it keeps happening, look for a stuck `rolecrawl` process, and keep the state folder on a local disk ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)) |
+| "… is already being drafted, by the watcher or another command" | A draft of that role is still going on this computer. Wait until its card leaves Drafting |
+| "A watcher is already running on this computer, so this one stopped" | Usually the one that `./rolecrawl schedule` set up. There is nothing to do: it acts on every card. To watch in a terminal instead, stop that one first |
 | "evidence_file in config.toml names …, and there's no file there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
 | `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |
 | "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts. Claude judges every advert against this file |

@@ -1026,6 +1026,61 @@ def note_lock() -> Iterator[None]:
         yield
 
 
+# ---------- work that takes minutes ----------
+
+# In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
+# system lets go of it however the program ends. Its one byte says that the work began and has not ended. So a card in
+# Drafting that another computer is working on, which leaves no byte here, is never taken for one left behind.
+WORKING = "working"
+
+
+def _work_file(name: str) -> Path:
+    return STATE / WORKING / f"{hashlib.sha256(name.encode('utf-8', 'surrogateescape')).hexdigest()[:32]}.lock"
+
+
+def start_work(name: str) -> int | None:
+    """Say that this program is at work on `name`, until end_work. None when it, or another program, already is."""
+    files.make_dir(STATE / WORKING)
+    fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        _take_os_lock(fd)
+        os.write(fd, b"1")
+    except OSError as e:
+        os.close(fd)
+        if e.errno in _BUSY:
+            return None
+        raise
+    return fd
+
+
+def end_work(fd: int) -> None:
+    """Say that the work start_work gave `fd` for has ended."""
+    try:
+        os.ftruncate(fd, 0)
+        _give_back_os_lock(fd)
+    finally:
+        os.close(fd)
+
+
+def work_on(name: str) -> str:
+    """ "going" while a program on this computer is at work on `name`, "cut" when one stopped partway, else ""."""
+    try:
+        fd = os.open(_work_file(name), os.O_RDWR)
+    except FileNotFoundError:
+        return ""
+    try:
+        _take_os_lock(fd)
+        cut = os.fstat(fd).st_size > 0
+        _give_back_os_lock(fd)
+    except OSError as e:
+        if e.errno in _BUSY:
+            return "going"
+        raise
+    finally:
+        os.close(fd)
+    return "cut" if cut else ""
+
+
 # ---------- writing a note ----------
 
 # In STATE: the text of each note being written, and the text it replaces, for as long as the write takes (decision

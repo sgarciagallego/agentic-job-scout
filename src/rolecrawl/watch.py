@@ -59,11 +59,14 @@ from .common import (
     Plain,
     StateBusyError,
     config,
+    end_work,
     finish_writes,
     forget_closed_sites,
     load_state,
     save_state,
     setup_logging,
+    start_work,
+    work_on,
 )
 from .liveness import frontmatter
 from .publish import write_status, write_watcher_status
@@ -202,8 +205,10 @@ class Watcher:
                 self.unrecovered.add(index)
                 continue
             try:
-                if frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING and draft.set_status(
-                    index, TO_DRAFT, DRAFTING
+                if (
+                    frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING
+                    and work_on(draft.work_name(index.parent)) != "going"  # ./rolecrawl draft is at it now
+                    and draft.set_status(index, TO_DRAFT, DRAFTING)
                 ):
                     log.info("%s was left in %s; queued again", roles.name_of(index), DRAFTING)
             except (OSError, ValueError):
@@ -308,23 +313,48 @@ class Watcher:
             self.let_go(name)  # moved out of Not applying: a later move back there waits afresh
         if index in self.unrecovered:
             self.unrecovered.discard(index)
-            left = st.st_mtime <= self.started  # left by a stopped watcher, not set since by a draft running elsewhere
+            left = (
+                st.st_mtime <= self.started and work_on(draft.work_name(index.parent)) != "going"
+            )  # left by a stopped watcher, not set since by a draft running elsewhere
             if status == DRAFTING and left and draft.set_status(index, TO_DRAFT, only_from=DRAFTING):
                 log.info("%s was left in %s; queued again", name, DRAFTING)
                 return
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
-            if now >= self.paused_until and draft.set_status(index, DRAFTING, only_from=TO_DRAFT):
-                log.info("drafting %s", name)
-                if name in self.from_old:
-                    self.remember(name, "")
-                self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
+            if now >= self.paused_until:
+                self.start_draft(index, name)
+        elif status == DRAFTING:
+            if work_on(draft.work_name(index.parent)) == "cut" and draft.set_status(index, TO_DRAFT, DRAFTING):
+                log.warning("%s: its draft was stopped partway; queued again", name)
         elif status == NOT_APPLYING:
             if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
                 self.archive(index.parent)
         else:
             self.edited_drafts(index.parent, now)
+
+    def start_draft(self, index: Path, name: str) -> None:
+        """Move a card to Drafting and draft it in the pool, unless ./rolecrawl draft is still at work on it."""
+        if (work := start_work(draft.work_name(index.parent))) is None:
+            return
+        try:
+            if not draft.set_status(index, DRAFTING, only_from=TO_DRAFT):
+                end_work(work)
+                return
+        except BaseException:
+            end_work(work)
+            raise
+        log.info("drafting %s", name)
+        if name in self.from_old:
+            self.remember(name, "")
+
+        def generate() -> draft.Outcome:
+            try:
+                return draft.generate(self.cfg, index.parent)
+            finally:
+                end_work(work)
+
+        self.drafting[name] = self.pool.submit(generate)
 
     def still(self, path: Path, st: os.stat_result, now: float) -> float:
         """How many seconds a file has been unchanged: by its time, or by the watcher's own clock when that is ahead.
@@ -453,6 +483,9 @@ class Watcher:
             except BaseException:
                 log.exception("the draft of %s ended without a result", name)
                 out = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
+                with suppress(OSError, ValueError):  # never left in Drafting, where nothing would act on it
+                    index = self.cfg["roles_dir"] / name / f"{roles.INDEX}.md"
+                    draft.set_status(index, names.DRAFT_FAILED, only_from=DRAFTING)
             if name in self.from_old and not out.paused and not out.moved:
                 self.remember(name, ended_at(self.cfg, name, out))
             if out.paused:
@@ -969,8 +1002,21 @@ def main() -> None:
     args = ap.parse_args()
     setup_logging(LOGS / "watch.log")
     cfg = config()
+    if (work := start_work("watcher")) is None:
+        sys.exit(
+            "A watcher is already running on this computer, so this one stopped. The other one acts on every card. "
+            "To start this one instead, stop the other first."
+        )
+    try:
+        watch(cfg, args.runs, args.once)
+    finally:
+        end_work(work)
+
+
+def watch(cfg: Config, runs: bool, once: bool) -> None:
+    """Look at the board every POLL seconds, for good, or with `once` until the work that starts has ended."""
     files.make_dir(LOGS)
-    watcher = Watcher(cfg, runs=args.runs)
+    watcher = Watcher(cfg, runs=runs)
     if watcher.waiting_for_init():  # what a stopped watcher left waits too, until init has run
         watcher.recover_owed = True
     else:
@@ -983,7 +1029,7 @@ def main() -> None:
         except Exception:
             log.exception("a look at the board failed; trying again")
             clean = False
-        if args.once and watcher.idle():
+        if once and watcher.idle():
             if watcher.for_init:  # typed by hand, so a stop that says what to run, not a wait
                 sys.exit(watcher.for_init)
             return

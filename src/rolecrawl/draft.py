@@ -30,13 +30,14 @@ import logging
 import re
 import sys
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from . import files, llm, names, places, render, research, roles, safe_html, ui
-from .common import Config, config, note_lock, write_note
+from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
 
@@ -647,6 +648,11 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     return out
 
 
+def work_name(folder: Path) -> str:
+    """What the draft of a role is called in common.start_work, for the command and the watcher alike."""
+    return f"draft {folder.name}"
+
+
 def main() -> None:
     ap = ui.parser(__doc__.split("\n\n")[0], [f'{files.program()} draft "Acme"'])
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
@@ -654,10 +660,25 @@ def main() -> None:
     cfg = config()
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
+    was = frontmatter(files.note_text(index), "status")
+    if (work := start_work(work_name(folder))) is None:
+        sys.exit(
+            f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "
+            f"{names.DRAFTING} when that draft ends."
+        )
     ui.say(f"Drafting {folder.name}. This takes a few minutes.")
-    if not set_status(index, names.DRAFTING, only_from=frontmatter(files.note_text(index), "status")):
+    try:
+        out = generate(cfg, folder) if set_status(index, names.DRAFTING, only_from=was) else None
+    except BaseException:  # Ctrl+C above all. Should this fail or be stopped too, the watcher finds the work cut off
+        with suppress(OSError, ValueError):
+            # Where it was, not To draft: a running watcher would start the draft you stopped again.
+            set_status(index, names.TO_DRAFT if was == names.DRAFTING else was, only_from=names.DRAFTING)
+            end_work(work)
+            log(cfg, folder, "the draft was stopped before it finished.")
+        raise
+    end_work(work)
+    if out is None:
         sys.exit(f"{folder.name} changed while the draft was starting. Run the command again.")
-    out = generate(cfg, folder)
     if out.paused:
         sys.exit(f"No draft was written: {out.paused}")
     if out.moved:

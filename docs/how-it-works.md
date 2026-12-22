@@ -255,7 +255,7 @@ The watcher can still repeat Claude's work on a card by itself when:
 - it stops after the review, before `watch.json` could be saved
 - the shared files stay busy, or a check stops the add. Each try can repeat the review and research, up to three tries in a row
 - the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
-- it stops during a draft. A card left in Drafting goes back to To draft when the watcher starts, and is drafted again
+- it stops during a draft, or `./rolecrawl draft` is killed. The card goes back to To draft, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
 - Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 
 <a id="role-folders"></a>
@@ -381,12 +381,13 @@ Each deep research is two calls to Claude. `max_research_per_run` and `research_
 
 `./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)). It reads every card you add in `Roles/` too ([From the board](#from-the-board)).
 
-Seven rules keep it safe beside a sync tool and beside you:
+Eight rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
 - A card you add is left alone until it has been unchanged for 30 seconds, so you have finished typing.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
+- One watcher runs at a time on a computer. A second one stops with a message, so no card is acted on twice.
 - Each card is handled on its own. A role whose `Index` cannot be read or acted on is reported once and skipped. The container's health check fails until it can be. An unreadable card you add, or a note that is only in the cloud, is skipped too, and the watcher still counts as healthy.
 - Windows refuses to move a file that another program has open. So there, moving a folder or replacing a saved file waits up to two seconds for it. A role in Not applying whose folder is still held stays on the board. The folder moves whole or not at all, so nothing is ever half moved. The log says so once, and the next look tries again. After 2 hours, one alert names the folder, and the watcher keeps trying.
 - A role moved out of `Roles/` while it's being researched or drafted is left where you put it. Its notes and card are not written back, the watcher's log says so, and no alert is sent. Drafts already saved in `documents_dir` stay there.
@@ -470,6 +471,15 @@ The lock covers these:
 | Taking the titles out of older notes, one note at a time | `Roles/`, `Archive/` and `Runs/` |
 
 The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart. On NFS, for example, Linux [turns this lock into a byte-range lock on the whole file](https://man7.org/linux/man-pages/man2/flock.2.html). A mount option can keep such locks local to one computer, and another computer then never sees them.
+
+### A draft that is cut off
+
+- **Ctrl+C on `./rolecrawl draft`** puts the card back where it was. A card that was in Drafting already goes to To draft.
+- **A draft that is killed,** or lost when the computer stops, leaves its card in Drafting. The watcher moves it to To draft, and drafts it again. With no watcher running, that waits until one starts. Or run `./rolecrawl draft` again.
+- **A draft still going** is left alone. A second draft of the same role on that computer stops with a message.
+- **A draft on another computer** that shares the vault is left alone too, except when the watcher starts. It then takes every card in Drafting for its own.
+
+To tell these apart, each draft and the watcher lock a small file in `working/`, in your state folder. The system releases the lock however the program ends.
 
 ### A write that is cut off
 

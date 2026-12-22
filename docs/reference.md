@@ -303,7 +303,7 @@ The project folder holds only the code and the files that ship with it. Everythi
 | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
 | `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` | Each run's raw adverts and the downloaded company registry | No: a run fetches them again |
 
-rolecrawl is not supported on Windows yet ([Linux, macOS and Windows](#linux-macos-and-windows)), but its folders there are already decided. The sections below name each folder by its Linux and macOS path.
+The sections below name each folder by its Linux and macOS path. On Windows, read each one as the folder beside it in this table. [Linux, macOS and Windows](#linux-macos-and-windows) lists everything else that differs.
 
 If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders are created readable only by you. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
@@ -315,11 +315,12 @@ rolecrawl reads and writes every text file as UTF-8, with LF line endings, on ev
 
 <!-- Written from src/rolecrawl/systems.py by scripts/build_reference.py: change it there, then run that. -->
 
-rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012](development/decisions/0012-linux-macos-and-windows.md) is the plan for them. This table lists everything that already differs between the three systems. Each change that makes a system behave differently adds its row.
+rolecrawl runs on Linux, macOS and Windows. Linux is where it is used every day. macOS and Windows are tested by the project's automatic checks on every change. Nobody working on rolecrawl uses them day to day yet: [Tested on](operations.md#tested-on) lists what is still to be tried on a real machine. Developing rolecrawl itself needs Linux or macOS. This table lists everything that differs between the three systems. Each change that makes a system behave differently changes its row.
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| Supported | Yes | Not yet | Not yet |
+| Supported | Yes | Yes | Yes, to run it. Developing rolecrawl needs Linux or macOS |
+| How to install it | `pipx install rolecrawl`, or a clone, whose launcher runs as it is | `pipx install rolecrawl`, or a clone, whose launcher runs as it is | `pipx install rolecrawl`, which gives `rolecrawl.exe`, or a clone, whose launcher Python runs: `python rolecrawl` |
 | Your settings, the key file and your own copies | `~/.config/rolecrawl/` | `~/.config/rolecrawl/` | `%APPDATA%\rolecrawl\` |
 | Data worth backing up | `~/.local/share/rolecrawl/` | `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` |
 | History between runs, and the logs | `~/.local/state/rolecrawl/` | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` |

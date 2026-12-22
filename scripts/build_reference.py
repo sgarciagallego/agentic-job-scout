@@ -27,12 +27,15 @@ REFERENCE = ROOT / "docs" / "reference.md"
 NAMES_HEADING = "\n## Names\n"
 INTRO = "Each action has one name on the board and on the command line, so the words you learn on one route find you the other."
 SYSTEMS_HEADING = "\n## Linux, macOS and Windows\n"
-# Until pull request P of decision 0012, which says what runs where in the README too.
+# The README's prerequisites say the same (decision 0012, section 12), and tests/test_systems.py checks both.
 SYSTEMS_INTRO = (
-    "rolecrawl runs on Linux. macOS and Windows are not supported yet: "
-    "[decision 0012](development/decisions/0012-linux-macos-and-windows.md) is the plan for them. "
-    "This table lists everything that already differs between the three systems. "
-    "Each change that makes a system behave differently adds its row."
+    "rolecrawl runs on Linux, macOS and Windows. Linux is where it is used every day. "
+    "macOS and Windows are tested by the project's automatic checks on every change. "
+    "Nobody working on rolecrawl uses them day to day yet: "
+    "[Tested on](operations.md#tested-on) lists what is still to be tried on a real machine. "
+    "Developing rolecrawl itself needs Linux or macOS. "
+    "This table lists everything that differs between the three systems. "
+    "Each change that makes a system behave differently changes its row."
 )
 
 

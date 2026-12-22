@@ -25,11 +25,18 @@ class Difference:
     windows: str
 
 
-# Until pull request P of decision 0012, the section says macOS and Windows are not supported yet.
-NOT_YET = "Not yet"
+# Windows is run-only (decision 0012, section 1): the commit hooks call python3 and the agents' Stop hook is bash.
+RUN_ONLY = "Yes, to run it. Developing rolecrawl needs Linux or macOS"
 
 DIFFERENCES = (
-    Difference("supported", "Supported", "Yes", NOT_YET, NOT_YET),
+    Difference("supported", "Supported", "Yes", "Yes", RUN_ONLY),
+    Difference(
+        "install",
+        "How to install it",
+        "`pipx install rolecrawl`, or a clone, whose launcher runs as it is",
+        "`pipx install rolecrawl`, or a clone, whose launcher runs as it is",
+        "`pipx install rolecrawl`, which gives `rolecrawl.exe`, or a clone, whose launcher Python runs: `python rolecrawl`",
+    ),
     Difference(
         "config",
         "Your settings, the key file and your own copies",

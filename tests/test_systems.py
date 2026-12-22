@@ -30,7 +30,7 @@ from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, schedu
 
 SYSTEMS = {"linux": "linux", "macos": "darwin", "windows": "win32"}
 ROOT = Path(__file__).resolve().parent.parent
-# What pyproject.toml's classifier for each system will be, once pull request P adds it (decision 0012).
+# pyproject.toml's classifier for each system (decision 0012, section 11).
 CLASSIFIERS = {
     "linux": "Operating System :: POSIX :: Linux",
     "macos": "Operating System :: MacOS",
@@ -41,10 +41,26 @@ Check = Callable[[str], str]  # sys.platform's value, then the row's cell for wh
 
 
 def supported(platform: str) -> str:
-    """Yes once pyproject.toml names the system in a classifier, which pull request P adds."""
+    """Yes when pyproject.toml names the system in a classifier. On Windows only to run it, while the commit hooks
+    call `python3`, which the python.org installer for Windows leaves out, and the Stop hook is bash (0012, 12)."""
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     system = next(k for k, v in SYSTEMS.items() if v == platform)
-    return "Yes" if CLASSIFIERS[system] in meta["project"]["classifiers"] else systems.NOT_YET
+    if CLASSIFIERS[system] not in meta["project"]["classifiers"]:
+        return "No"
+    hooks = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    posix_tooling = "entry: python3 " in hooks and (ROOT / ".claude" / "hooks" / "check-before-stop.sh").is_file()
+    return systems.RUN_ONLY if platform == "win32" and posix_tooling else "Yes"
+
+
+def install(platform: str) -> str:
+    """pipx gives the `rolecrawl` command pyproject.toml declares. A clone's launcher starts through its #! line,
+    which Windows ignores, so there it is started by Python (decision 0012, section 1 and owner's choice 7)."""
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert meta["project"]["scripts"]["rolecrawl"] == "rolecrawl.cli:main", "pipx would give no rolecrawl command"
+    shebang = (ROOT / "rolecrawl").read_text(encoding="utf-8").startswith("#!/usr/bin/env python3\n")
+    if platform == "win32":
+        return "`pipx install rolecrawl`, which gives `rolecrawl.exe`, or a clone, whose launcher Python runs: `python rolecrawl`"
+    return f"`pipx install rolecrawl`, or a clone, whose launcher {'runs as it is' if shebang else 'needs python3'}"
 
 
 def folder(kind: str) -> Check:
@@ -338,6 +354,7 @@ def tested(platform: str) -> str:
 
 CHECKS: dict[str, Check] = {
     "supported": supported,
+    "install": install,
     **{kind: folder(kind) for kind in files.KINDS},
     "tracker_folder": tracker_folder,
     "other_users_home": other_users_home,
@@ -367,11 +384,25 @@ class DifferencesBetweenSystems(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)), "two rows share a key")
         self.assertEqual(set(keys), set(CHECKS), "give each row a check in CHECKS, by its key")
 
-    def test_until_macos_and_windows_are_supported_the_reference_says_so(self) -> None:
-        reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
+    def test_the_readme_and_the_reference_name_the_systems_the_supported_row_names(self) -> None:
         row = next(r for r in systems.DIFFERENCES if r.key == "supported")
-        if systems.NOT_YET in (row.macos, row.windows):
-            self.assertIn("macOS and Windows are not supported yet", reference)
+        named = [
+            name
+            for name, cell in (("Linux", row.linux), ("macOS", row.macos), ("Windows", row.windows))
+            if cell != "No"
+        ]
+        claim = (
+            f"rolecrawl runs on {', '.join(named[:-1])} and {named[-1]}."
+            if len(named) > 1
+            else f"rolecrawl runs on {named[0]}."
+        )
+        for page in ("README.md", "docs/reference.md"):
+            with self.subTest(page):
+                text = (ROOT / page).read_text(encoding="utf-8")
+                self.assertTrue(claim in text, f"{page} should say: {claim}")
+                self.assertNotIn("not supported yet", text)
+                if row.windows == systems.RUN_ONLY:
+                    self.assertIn("Developing rolecrawl itself needs Linux or macOS", text)
 
     def test_the_folders_table_in_where_your_files_live_matches_the_table_of_differences(self) -> None:
         reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")

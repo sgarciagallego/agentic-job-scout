@@ -1032,7 +1032,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
 def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
     """Say when runs happen, then keep, start or stop the schedule, or give the cron lines without systemd.
 
-    The same questions on every system; schedule.install_for_system picks systemd or launchd. With
+    The same questions on every system; schedule.install_for_system picks systemd, launchd or Task Scheduler. With
     --defaults nothing new is installed, and a schedule already on is kept.
     """
     when = schedule.describe(cfg)

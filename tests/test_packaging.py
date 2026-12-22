@@ -27,6 +27,22 @@ class Packaging(unittest.TestCase):
         self.assertEqual(listed, tested)
         self.assertEqual(project["requires-python"], f">={min(tested, key=lambda v: int(v.split('.')[1]))}")
 
+    def test_classifiers_name_one_operating_system_for_each_system_ci_runs_on(self) -> None:
+        # Decision 0012, section 11. The Python check above reads the first `python: [...]` in ci.yml, which stays
+        # the Linux test job's; this one reads every runner, the macOS and Windows jobs' `os: [...]` included.
+        project = files.read_toml(files.ROOT / "pyproject.toml")["project"]
+        listed = sorted(c for c in project["classifiers"] if c.startswith("Operating System ::"))
+        ci = (files.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        runners = set(re.findall(r"runs-on: ([\w-]+)", ci))
+        for matrix in re.findall(r"^\s+os: \[(.*)\]", ci, re.MULTILINE):
+            runners |= {name.strip() for name in matrix.split(",")}
+        systems = {
+            "ubuntu": "Operating System :: POSIX :: Linux",
+            "macos": "Operating System :: MacOS",
+            "windows": "Operating System :: Microsoft :: Windows",
+        }
+        self.assertEqual(listed, sorted({systems[r.split("-")[0]] for r in runners}))
+
     def test_package_data_covers_every_shipped_file(self) -> None:
         import fnmatch
 

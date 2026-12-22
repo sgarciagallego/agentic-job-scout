@@ -19,7 +19,8 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 
 ## Before you begin
 
-- Linux, with Python 3.12 or later and Git (`python3 --version`, `git --version`)
+- Linux or macOS, with Python 3.12 or later and Git (`python3 --version`, `git --version`)
+- On Windows, these steps work only in WSL, which gives you a Linux system. Nobody has tried that yet. Without WSL, skip to the README's [quick start](../README.md#quick-start)
 - A network connection for step 1 only
 
 ## Steps
@@ -89,11 +90,11 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 6. **Change a rule and run again.** Remove Alex's salary floor:
 
    ```sh
-   sed -i 's/^salary_floor = 60000/salary_floor = 0/' ~/.config/rolecrawl/config.toml
+   sed -i.bak 's/^salary_floor = 60000/salary_floor = 0/' ~/.config/rolecrawl/config.toml
    ./rolecrawl run --from ~/sample-adverts.json --no-review
    ```
 
-   This time 14 adverts pass: the two dropped for pay are back. Every rule works this way. You change a setting in `config.toml`, and the next run applies it.
+   `-i.bak` keeps the old file as `config.toml.bak`, and works with the `sed` of Linux and of macOS alike. This time 14 adverts pass: the two dropped for pay are back. Every rule works this way. You change a setting in `config.toml`, and the next run applies it.
 
 7. **Clean up.** Delete the practice home, then close the terminal:
 

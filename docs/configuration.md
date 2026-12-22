@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Configuration
 
-Every setting lives in `config.toml`, in `~/.config/rolecrawl/` (or `$XDG_CONFIG_HOME/rolecrawl/`). That's outside the code, so updating the code never touches it.
+Every setting lives in `config.toml`, in `~/.config/rolecrawl/` on Linux and macOS and `%APPDATA%\rolecrawl\` on Windows (or `$XDG_CONFIG_HOME/rolecrawl/` on any system). That's outside the code, so updating the code never touches it.
 
 `./rolecrawl init` writes it for you from your answers, with a comment above every setting. Run it again after an update, and it lists what's already set and keeps it. Then it asks only for settings you've left unanswered so far, such as where you'd work, so each question comes once.
 

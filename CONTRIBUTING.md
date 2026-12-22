@@ -34,7 +34,7 @@ Changes are sorted into three tiers, Ship, Show and Ask, by the paths they touch
 
 You need:
 
-- Linux, which is the only platform rolecrawl supports today
+- Linux or macOS. rolecrawl runs on Windows too. But its commit hooks call `python3`, the agents' hooks run through bash, and the capped test command uses systemd. So developing it is supported on Linux and macOS only. On Windows, WSL gives you a Linux system; it should work, but nobody has tried it.
 - Python 3.12 or later, and Git
 - a GitHub account, to open issues and pull requests
 - for most code changes, nothing else: the tests mock Claude and need no network
@@ -56,7 +56,7 @@ You only need Claude Code or an API key to run the golden review cases, after ch
    sudo dnf install ruff python3-mypy pre-commit
    ```
 
-   The project uses the versions Fedora ships, pinned in `.github/workflows/ci.yml` so CI agrees. On another distribution, install them from its packages. Only where one is missing, use `pipx install` for that tool, at the version CI pins.
+   The project uses the versions Fedora ships, pinned in `.github/workflows/ci.yml` so CI agrees. On another distribution, install them from its packages. Only where one is missing, use `pipx install` for that tool, at the version CI pins. On macOS, install all three with pipx (`brew install pipx` first), at the versions CI pins, so your results match CI's.
 
 3. Set up the Git hooks once:
 
@@ -124,7 +124,7 @@ Every change follows [the workflow](docs/development/workflow.md). In short:
 
 ### Report a bug
 
-Open an issue with the **Bug report** form. Give what you ran, what you expected and what happened, and the output of `./rolecrawl --version`. Add the relevant lines from `~/.local/state/rolecrawl/logs/pipeline.log`. If the command said "That's a bug", attach the crash report it named ([Read a crash report](docs/operations.md#read-a-crash-report)).
+Open an issue with the **Bug report** form. Give what you ran, what you expected and what happened, and the output of `./rolecrawl --version`. Add the relevant lines from `pipeline.log` in your logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. Say which system you ran it on. If the command said "That's a bug", attach the crash report it named ([Read a crash report](docs/operations.md#read-a-crash-report)).
 
 ### Tests
 

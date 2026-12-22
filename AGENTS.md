@@ -12,7 +12,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 |---|---|
 | Every check, as the commit hook runs them | `pre-commit run --all-files` |
 | All tests | `python3 -m unittest` |
-| All tests, as an agent runs them (capped, so a runaway only kills its own scope) | `systemd-run --user --scope -p MemoryMax=3G -p TasksMax=300 timeout 150 python3 -m unittest` |
+| All tests, as an agent runs them (capped, so a runaway only kills its own scope; Linux only, so on macOS run the line above) | `systemd-run --user --scope -p MemoryMax=3G -p TasksMax=300 timeout 150 python3 -m unittest` |
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |

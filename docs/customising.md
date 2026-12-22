@@ -25,20 +25,20 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `templates/master-cv.html` | The master CV that `./rolecrawl init` gives you to fill in, when you have none | HTML |
 | `templates/job-tracker.css` | The colours of the tracker's status pills in Obsidian | CSS |
 
-Your settings live in `config.toml`, in `~/.config/rolecrawl/`. The files the pipeline writes for you are listed in [Where your files live](reference.md#where-your-files-live). They're JSON because the pipeline writes them, so they're not meant for editing by hand.
+Your settings live in `config.toml`, in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows. The files the pipeline writes for you are listed in [Where your files live](reference.md#where-your-files-live). They're JSON because the pipeline writes them, so they're not meant for editing by hand.
 
 ## Change a file for yourself
 
 Leave the shipped file as it is, and change your own copy instead. Your copy replaces the shipped one from the next run, and updating the code never touches it. So a `git pull` can never overwrite your changes or clash with them.
 
-1. Copy the file to the same path under `~/.config/rolecrawl/` (or `$XDG_CONFIG_HOME/rolecrawl/`). In a clone, from its folder:
+1. Copy the file to the same path under your settings folder (or `$XDG_CONFIG_HOME/rolecrawl/`). In a clone on Linux or macOS, from its folder:
 
    ```sh
    mkdir -p ~/.config/rolecrawl/prompts
    cp src/rolecrawl/prompts/research-writing.md ~/.config/rolecrawl/prompts/
    ```
 
-   With pipx, download the same file from the repository on GitHub instead, under `src/rolecrawl/`. Pick the tag for your version, such as `v4.3.3`, so it matches the code you run.
+   On Windows, copy it into `%APPDATA%\rolecrawl\prompts\` instead. With pipx, download the same file from the repository on GitHub instead, under `src/rolecrawl/`. Pick the tag for your version, such as `v4.3.3`, so it matches the code you run.
 
 2. Edit your copy. For a prompt, follow [Prompts](#prompts) below.
 3. Check it, as [Check a change](#check-a-change) describes.
@@ -48,6 +48,8 @@ The catch is that you also miss any improvements to that file. After updating, c
 ```sh
 diff ~/.config/rolecrawl/prompts/research-writing.md src/rolecrawl/prompts/research-writing.md
 ```
+
+On Windows, `fc` compares two files in the same way.
 
 Delete your copy to go back to the shipped version. For a change that should reach everyone who uses the tool, edit the shipped file instead and open a pull request.
 

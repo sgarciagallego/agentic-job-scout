@@ -299,7 +299,7 @@ It polls rather than listening for file events. With a few dozen small notes tha
 
 Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. The gate treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
 
-On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. That's for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
+On a desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. That's for a machine with no systemd timer, such as a container. A run missed while the watcher was off is caught up once, the same day. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
 ## Drafting
 

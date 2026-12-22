@@ -10,17 +10,20 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import plistlib
 import sys
 import tempfile
 import tomllib
 import unittest
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from rolecrawl import files, settings, systems, ui
+from rolecrawl import files, schedule, settings, systems, ui, watch
 
-from .support import TEST_CONFIG, FakeClock, on_system
+from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, scheduling_on
 
 SYSTEMS = {"linux": "linux", "macos": "darwin", "windows": "win32"}
 ROOT = Path(__file__).resolve().parent.parent
@@ -116,6 +119,83 @@ def colour(platform: str) -> str:
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
 
 
+def scheduled(platform: str, systemctl: bool) -> tuple[str, Any]:
+    """What `schedule` sets up on `platform`, with every program faked: its kind, and what it wrote."""
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        scheduling_on(platform, SystemTools({"launchctl print": 113}), Path(tmp), systemctl=systemctl),
+        contextlib.redirect_stdout(io.StringIO()),
+        contextlib.redirect_stderr(io.StringIO()),
+    ):
+        root = Path(tmp)
+        if not schedule.can_install():
+            return "cron", schedule.cron_line(CFG, "python3")
+        schedule.install_for_system(CFG)
+        if (root / "units" / schedule.TIMER).exists():
+            return "systemd", {p.name: p.read_text(encoding="utf-8") for p in (root / "units").iterdir()}
+        return "launchd", plistlib.loads((root / "LaunchAgents" / "rolecrawl.watch.plist").read_bytes())
+
+
+def kinds(platform: str) -> list[tuple[str, Any]]:
+    """What `schedule` sets up with systemd and without, on Linux; elsewhere systemd is never there."""
+    return (
+        [scheduled(platform, True), scheduled(platform, False)] if platform == "linux" else [scheduled(platform, False)]
+    )
+
+
+def schedule_row(platform: str) -> str:
+    words = {
+        "systemd": "A systemd timer for the runs and a service for the watcher",
+        "launchd": "A LaunchAgent that starts the watcher at login, and the watcher starts the runs",
+        "cron": "Lines for `crontab -e`",
+    }
+    said = [words[kind] for kind, _ in kinds(platform)]
+    return said[0] if len(said) == 1 else f"{said[0]}, or {said[1][0].lower()}{said[1][1:]} without systemd"
+
+
+def caught_up_the_same_day_only() -> bool:
+    """Whether Watcher.due runs a slot missed earlier today, and leaves one missed yesterday."""
+    w = watch.Watcher(CFG | {"run_days": "daily", "run_times": ["07:00"], "draft_workers": 1})
+    w.pool.shutdown()
+    w.add_pool.shutdown()
+    with mock.patch.object(watch, "load_state", return_value={"last_run": "2026-12-20 07:00"}):
+        today = w.due(datetime(2026, 12, 21, 15, 0)) == "2026-12-21 07:00"
+        yesterday = w.due(datetime(2026, 12, 22, 6, 0)) is None  # the 21st's slot, missed, is not run on the 22nd
+    return today and yesterday
+
+
+def missed_run(platform: str) -> str:
+    said = [missed_run_with(kind, made) for kind, made in kinds(platform)]
+    if len(said) == 1:
+        return said[0]
+    return f"{said[0]}; skipped with cron" if said[1].startswith("Skipped") else "Not known"
+
+
+def missed_run_with(kind: str, made: Any) -> str:
+    if kind == "systemd" and "Persistent=true" in made[schedule.TIMER]:
+        return "Run at the next start or login"
+    if kind == "launchd" and "--runs" in made["ProgramArguments"] and caught_up_the_same_day_only():
+        return "Run on waking or at the next login, the same day only"
+    return "Skipped: cron catches up nothing" if kind == "cron" else "Not known"
+
+
+def watcher_restart(platform: str) -> str:
+    said = [watcher_restart_with(kind, made) for kind, made in kinds(platform)]
+    if len(said) == 1:
+        return said[0]
+    return f"{said[0]}; with cron, left stopped" if said[1].startswith("Left stopped") else "Not known"
+
+
+def watcher_restart_with(kind: str, made: Any) -> str:
+    if kind == "systemd":
+        unit = made[schedule.WATCHER]
+        if "Restart=on-failure" in unit and "RestartSec=30" in unit:
+            return "Started again after 30 seconds, if it stopped with an error"
+    if kind == "launchd" and made["KeepAlive"] is True:
+        return f"Started again after {made['ThrottleInterval']} seconds, however it stopped"
+    return "Left stopped: run `rolecrawl watch` yourself" if kind == "cron" else "Not known"
+
+
 CHECKS: dict[str, Check] = {
     "supported": supported,
     **{kind: folder(kind) for kind in files.KINDS},
@@ -123,6 +203,9 @@ CHECKS: dict[str, Check] = {
     "key_file": key_file,
     "held_file": held_file,
     "long_paths": long_paths,
+    "schedule": schedule_row,
+    "missed_run": missed_run,
+    "watcher_restart": watcher_restart,
     "colour": colour,
 }
 

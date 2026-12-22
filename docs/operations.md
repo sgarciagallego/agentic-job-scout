@@ -8,7 +8,7 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 ## Running it
 
 - **On a server:** to run it on a machine that is always on, in a container, see [Running on a server](deployment.md).
-- **Schedule:** `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
+- **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS it works differently: see [Schedule it on macOS](#schedule-it-on-macos). Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
 - **The watcher:** `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
 - **Node:** a scheduled run and the watcher start with a bare `PATH`. So for Claude Code's hooks and the cover letter's prose check, they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. Node installed another way is found on the `PATH` as usual.
 - **Off or asleep at those times:** the run starts as soon as the PC wakes or you log in. It first waits up to 10 minutes for the network, and logs that it's waiting.
@@ -27,6 +27,44 @@ systemctl --user start rolecrawl.service             # run now in the background
 journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with your cards
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did
 tail -50 ~/.local/state/rolecrawl/logs/watch.log     # what the watcher did, on any system
+```
+
+## Schedule it on macOS
+
+On macOS there is no systemd timer. The watcher starts each run itself at `run_times`, as it does in the container. `./rolecrawl schedule` writes one LaunchAgent that keeps the watcher going while you are logged in. macOS is not supported yet ([decision 0012](development/decisions/0012-linux-macos-and-windows.md)): this is tested by the project's automatic checks, never yet on a real Mac.
+
+1. Set `run_days` and `run_times` in `config.toml`.
+2. Run the schedule:
+
+   ```sh
+   ./rolecrawl schedule
+   ```
+
+   It writes `~/Library/LaunchAgents/rolecrawl.watch.plist` and loads it. On macOS 13 or later, macOS tells you a background item was added. It is listed under System Settings, General, Login Items.
+3. Check it:
+
+   ```sh
+   ./rolecrawl schedule --show
+   ```
+
+   It says when the next run is, and whether the watcher answered in the last two minutes.
+
+What to know:
+
+| | On macOS |
+|---|---|
+| When it runs | While you are logged in. The LaunchAgent starts the watcher at login |
+| If the watcher stops | launchd starts it again, at most once every 30 seconds, however it stopped. A run it started carries on meanwhile |
+| A run missed while the Mac was asleep | Run on waking, the same day only. A Mac asleep until the next day skips it |
+| Logs | `~/.local/state/rolecrawl/logs/watch.log` for the watcher, and `pipeline.log` for each run |
+| A cron line from before | `schedule` warns when your crontab runs rolecrawl too, as each run would then happen twice. Remove the line with `crontab -e`: rolecrawl never edits your crontab |
+| After changing `config.toml` or updating | Run `./rolecrawl schedule` again, so the watcher starts again on the new settings and code |
+
+To stop it, run `./rolecrawl schedule --off`. It unloads the LaunchAgent and deletes its file, and nothing else. To remove it by hand instead:
+
+```sh
+launchctl bootout gui/$(id -u)/rolecrawl.watch
+rm ~/Library/LaunchAgents/rolecrawl.watch.plist
 ```
 
 ## Use rolecrawl in a script
@@ -302,13 +340,13 @@ To see the traceback on screen instead of in a file, run the command again with 
 
 ## Uninstall
 
-1. Stop the scheduled runs and the watcher:
+1. Stop the scheduled runs and the watcher. On macOS this also deletes the LaunchAgent:
 
    ```sh
    ./rolecrawl schedule --off
    ```
 
-2. Remove the service files and tell systemd:
+2. On Linux, remove the service files and tell systemd:
 
    ```sh
    rm ~/.config/systemd/user/rolecrawl.timer ~/.config/systemd/user/rolecrawl*.service
@@ -327,6 +365,9 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "There's no command …", "Did you mean …?" | A mistyped command or option. Type the one it suggests, or see `./rolecrawl --help` |
 | "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
+| `./rolecrawl schedule --show` says "The watcher is not answering" | The watcher has not read every card in the last two minutes. It may have stopped, or a card's note cannot be read. The end of `watch.log` says which |
+| "Your crontab runs rolecrawl too, so each run would happen twice" | On macOS, a cron line from before still runs rolecrawl. Remove its lines with `crontab -e`. The LaunchAgent's watcher starts the runs now |
+| "launchd did not load …" | macOS refused the LaunchAgent. The warning before it gives launchctl's reason. Run `./rolecrawl schedule` at the Mac you are logged in at, never over SSH. If rolecrawl is turned off under System Settings, General, Login Items, turn it on first. `./rolecrawl init` says the same and carries on |
 | "… can be read by other users: run chmod 600 …" | The key file or your `secrets_file` is readable by others on this machine. Run the `chmod` it gives. The command carries on meanwhile |
 | "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
 | "…/env: rolecrawl skipped line …, which is not NAME=value" | That line of the key file has no `=`, or starts with something other than a name, such as `export`. Write it as `ANTHROPIC_API_KEY=<your key>`. The message gives the line's number, never its text |

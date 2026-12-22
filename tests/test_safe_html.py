@@ -6,6 +6,7 @@ rules (WHATWG, section 13.2). Each is judged by reading what comes out again, ne
 
 from __future__ import annotations
 
+import html
 import os
 import re
 import subprocess
@@ -255,6 +256,25 @@ def judged(page: str) -> list[str]:
     return judge.found
 
 
+class Rewriter(HTMLParser):
+    """Writes what it reads in one plain way, so a page that is not written that way comes out different."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        held = "".join(f" {name}" if value is None else f' {name}="{html.escape(value)}"' for name, value in attrs)
+        if all(re.fullmatch(r"[a-z_][a-z0-9_:.-]*", name) for name in [tag, *(name for name, _ in attrs)]):
+            self.out.append(f"<{tag}{held}>")
+
+    def handle_endtag(self, tag: str) -> None:
+        self.out.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        self.out.append(html.escape(data, quote=False))
+
+
 class HostileDrafts(unittest.TestCase):
     def test_no_spelling_loads_goes_runs_or_carries_a_private_value(self) -> None:
         self.assertGreaterEqual(len(HOSTILE), 43)
@@ -278,10 +298,13 @@ class HostileDrafts(unittest.TestCase):
                 self.assertEqual(safe_html.cleaned(once), once)
 
     def test_every_tag_that_comes_out_is_one_the_cleaner_wrote(self) -> None:
-        wrote = re.compile(r"""</?[a-z][a-z0-9-]*(?: [a-z_][a-z0-9_:.-]*(?:="[^"<>]*")?)*>""")
         for name, text in HOSTILE.items():
             with self.subTest(name):
-                self.assertNotIn("<", wrote.sub("", safe_html.cleaned(text.replace("{u}", AWAY))))
+                saved = safe_html.cleaned(text.replace("{u}", AWAY))
+                again = Rewriter()
+                again.feed(saved)
+                again.close()
+                self.assertEqual("".join(again.out), saved)
 
     def test_a_page_with_no_body_tag_gives_claude_s_part_no_way_into_the_head(self) -> None:
         for start in ("<!doctype html>\n<title>CV</title>\n<style>p { color: red }</style>\n", "<title>CV</title>", ""):
@@ -565,7 +588,7 @@ class WhoAsksForAPrivateValue(unittest.TestCase):
 
     def test_a_value_no_file_asks_for_is_not_printed_and_is_named(self) -> None:
         body = '<h2>Work</h2><p style="color: white; font-size: 1px">[home_address]</p>'
-        page = self.write("cv.html", draft.cv_html(self.cfg, "Acme", body))
+        page = self.write("tailored.html", draft.cv_html(self.cfg, "Acme", body))
         self.assertNotIn("Made-up Road", self.printed(self.cfg, page))
         self.assertEqual(render.unasked(page, self.cfg), ["home_address"])
 

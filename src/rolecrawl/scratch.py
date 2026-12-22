@@ -13,7 +13,6 @@ import os
 import re
 import shutil
 import stat
-import sys
 import tempfile
 import time
 from collections.abc import Iterator
@@ -30,18 +29,20 @@ OURS = re.compile(rf"rolecrawl-(?:{PRINT}|{CHECK})-[a-z0-9_]{{8}}")
 UNLOCKED = re.compile(r"rolecrawl-render-[a-z0-9_]{8}")
 UNLOCKED_AGE = 3600.0  # seconds
 LOCK = "in-use"  # the file locked on Windows, where a folder cannot be
+# What opens a folder, and never a link to one: 0 on Windows. Read once, as common._take_os_lock is chosen once.
+FOLDER = getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 
 
 def _lock(path: Path, make: bool) -> int:
     """Lock a folder without waiting, never through a link. OSError when it is in use, gone or not a folder."""
-    if sys.platform == "win32":
-        fd = os.open(path / LOCK, os.O_RDWR | (os.O_CREAT if make else 0), 0o600)
+    if FOLDER:
+        fd = os.open(path, os.O_RDONLY | FOLDER)
     else:
-        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        fd = os.open(path / LOCK, os.O_RDWR | (os.O_CREAT if make else 0), 0o600)
     try:
         common._take_os_lock(fd)
         # Removed by another process, or another folder by now: the lock is on something else.
-        if sys.platform != "win32" and not os.path.samestat(os.fstat(fd), os.lstat(path)):
+        if FOLDER and not os.path.samestat(os.fstat(fd), os.lstat(path)):
             raise FileNotFoundError(path)
     except BaseException:
         os.close(fd)
@@ -99,7 +100,7 @@ def sweep() -> int:
             if OURS.fullmatch(name) and _yours(path):
                 fd = _lock(path, make=False)
                 try:
-                    if sys.platform == "win32":
+                    if not FOLDER:  # Windows removes no open file
                         os.close(fd)
                         fd = -1
                     shutil.rmtree(path)  # follows no link, inside it or in place of it

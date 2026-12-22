@@ -113,7 +113,7 @@ class LeftBehind(unittest.TestCase):
     @posix_only("Windows has no user ids")
     def test_another_user_s_folder_stays(self) -> None:
         made = self.left("rolecrawl-print-abcd1234")
-        with mock.patch.object(os, "getuid", return_value=os.getuid() + 1):
+        with mock.patch.object(os, "getuid", return_value=-1):
             self.assertEqual(scratch.sweep(), 0)
         self.assertTrue(made.is_dir())
 

@@ -4,6 +4,19 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.1.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.0.1...v5.1.0) (2026-12-22)
+
+
+### Added
+
+* **tracker:** name the board Tracker, write no calibration note, and drop the title headings ([#211](https://github.com/sgarciagallego/rolecrawl/issues/211)) ([ab2094d](https://github.com/sgarciagallego/rolecrawl/commit/ab2094d7850a4fc7467bc987b208e721a389bba9))
+
+
+### Fixed
+
+* **add:** say when a link leads to a private or local address, instead of blaming robots.txt ([#207](https://github.com/sgarciagallego/rolecrawl/issues/207)) ([cbb5215](https://github.com/sgarciagallego/rolecrawl/commit/cbb5215e09142833c1b1f1adb54bdf7932abba32))
+* **check:** check every version number and decimal against your evidence ([#212](https://github.com/sgarciagallego/rolecrawl/issues/212)) ([369dd99](https://github.com/sgarciagallego/rolecrawl/commit/369dd99edc4eb71fd20c7516ae4f983af219bda5))
+
 ## [5.0.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.0.0...v5.0.1) (2026-12-22)
 
 

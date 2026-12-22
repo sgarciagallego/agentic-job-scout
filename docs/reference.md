@@ -325,9 +325,11 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | History between runs, and the logs | `~/.local/state/rolecrawl/` | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` |
 | The cache | `~/.cache/rolecrawl/` | `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` |
 | A `\` in `tracker_folder` | Part of a folder's name | Part of a folder's name | Between folders, as `/` is |
+| `~name` in `tracker_csv_file`, for another user's folder | That user's folder | That user's folder | Refused, since Windows only guesses where it is |
 | A warning when the key file can be read by other users | Yes | Yes | No: Windows keeps no such permission |
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
+| How it is tested | In CI on every change, and in daily use | In CI on every change | In CI on every change |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 
 ## Files

@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import changes, common, files, migrate, roles, settings
+from rolecrawl import changes, common, files, migrate, roles, settings, ui
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing
+from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing, posix_only
 
 
 class WhereYouWork(unittest.TestCase):
@@ -107,7 +107,7 @@ class SetupRerun(unittest.TestCase):
         self.assertEqual(init.shown([]), "(none)")
         self.assertEqual(init.shown(["a", "b"]), "a, b")
         self.assertEqual(init.shown([{"name": "Acme", "url": "u"}]), "name = Acme, url = u")
-        self.assertEqual(init.shown(str(Path.home() / "Notes")), "~/Notes")
+        self.assertEqual(init.shown(str(Path.home() / "Notes")), f"~{os.sep}Notes")
 
     def test_rerun_lists_set_values_by_group_and_counts_the_rest(self) -> None:
         from rolecrawl import init
@@ -185,6 +185,7 @@ class Setup(unittest.TestCase):
         for k in settings.SETTINGS:  # every setting is in the template, set or commented out at its default
             self.assertRegex(text, rf"(?m)^(# )?{k} = ")
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_units_point_at_this_copy_of_the_repo(self) -> None:
         from rolecrawl import schedule
 
@@ -192,6 +193,7 @@ class Setup(unittest.TestCase):
         out = schedule.render_unit(unit, Path.home() / "code" / "scout", "/opt/venv/bin/python")
         self.assertEqual(out, "WorkingDirectory=%h/code/scout\nExecStart=/opt/venv/bin/python %h/code/scout/run.py")
 
+    @posix_only("systemd units and cron lines are written with POSIX paths")
     def test_units_and_cron_log_to_your_state_folder(self) -> None:
         from rolecrawl import schedule
 
@@ -211,6 +213,7 @@ class Setup(unittest.TestCase):
         old = schedule.render_unit(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
         self.assertIn(old, schedule.generated(name, schedule.OLD_LOGS))
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_units_from_before_the_rename_still_point_at_this_copy(self) -> None:
         from rolecrawl import schedule
 
@@ -240,6 +243,7 @@ class Setup(unittest.TestCase):
             systemctl.assert_any_call("disable", "--now", "agentic-job-scout.timer")
             self.assertEqual(schedule.retired(), [])
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_an_old_unit_written_for_the_clone_before_its_rename_is_not_an_edit(self) -> None:
         from rolecrawl import schedule
 
@@ -333,6 +337,7 @@ class Setup(unittest.TestCase):
             check=True,
             encoding="utf-8",
             errors="replace",
+            timeout=60,
         )
         self.assertIn("usage: ./rolecrawl", out.stdout)
 
@@ -707,17 +712,30 @@ class SetupHarness:
                 init.main()
             except SystemExit as e:
                 self.stop = e
+        if os.sep != "/":  # ui.short shows a path with Windows' own \ there; the lines expected are written with /
+            t.events[:] = [event.replace(os.sep, "/") for event in t.events]
+            if self.stop is not None and isinstance(self.stop.code, str):
+                self.stop = SystemExit(self.stop.code.replace(os.sep, "/"))
         return {name: fake for name, (_, fake) in fakes.items()}
 
     def made(self) -> list[str]:
-        """Every file and folder in the home, as paths from it."""
-        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*"))
+        """Every file and folder in the home, as paths from it with / between folders."""
+        return sorted(p.relative_to(self.home).as_posix() for p in self.home.rglob("*"))
 
 
 class SetupSteps(unittest.TestCase):
     """What ./rolecrawl init does, step by step, for each kind of setup: pinned before init.main was split."""
 
     maxDiff = None
+
+    @staticmethod
+    def why(make: Any) -> str:
+        """The words this system gives for the OSError that `make` raises."""
+        try:
+            make()
+        except OSError as e:
+            return str(e.strerror)
+        raise AssertionError("expected an OSError")
 
     def setup(self, *options: str, **state: Any) -> SetupHarness:
         tmp = tempfile.mkdtemp()
@@ -889,6 +907,11 @@ class SetupSteps(unittest.TestCase):
         s = SetupHarness(tmp)
         s.cfg |= {"apps_dir": tmp / "afile" / "Applications", "master_cv_path": tmp / "bfile" / "Master CV.html"}
         s.problems, s.flat = ["Claude Code"], [Path("a.md"), Path("b.md")]
+        # What this system says for a folder under a file, and for a file where a folder should be.
+        under_a_file, a_file = (self.why(lambda p=p: p.mkdir(parents=True, exist_ok=True)) for p in (
+            tmp / "afile" / "Applications", tmp / "bfile"))  # fmt: skip
+        if sys.platform != "win32":
+            self.assertEqual((under_a_file, a_file), ("Not a directory", "File exists"))
         s.run("--defaults")
         assert s.stop is not None
         self.assertEqual(
@@ -912,10 +935,10 @@ class SetupSteps(unittest.TestCase):
         self.assertEqual(
             s.trace.events[at + 1 : at + 4],
             [
-                "print   x ~/afile/Applications  cannot be created (Not a directory): check the path in config.toml",
+                f"print   x ~/afile/Applications  cannot be created ({under_a_file}): check the path in config.toml",
                 "print   ok Created ~/Notes/Evidence.md  fill this in before the first run",
                 (
-                    "print   x Could not create ~/bfile/Master CV.html (File exists)  make its folder writable, "
+                    f"print   x Could not create ~/bfile/Master CV.html ({a_file})  make its folder writable, "
                     "or point the setting at a folder that is, then run rolecrawl init again"
                 ),
             ],
@@ -1055,7 +1078,7 @@ class OldVault:
     def files(self) -> dict[str, str]:
         """Every file in the vault, by its path from the vault, with its text."""
         return {
-            str(p.relative_to(self.root)): p.read_text(encoding="utf-8")
+            p.relative_to(self.root).as_posix(): p.read_text(encoding="utf-8")
             for p in sorted(self.root.rglob("*"))
             if p.is_file()
         }
@@ -1075,7 +1098,8 @@ class MovingRoleNotes(unittest.TestCase):
         v = self.vault()
         v.run("--apply")
         self.assertEqual(
-            v.trace.events, [f"print   ok Nothing to move  every role in {v.roles} already has its own folder"]
+            v.trace.events,
+            [f"print   ok Nothing to move  every role in {ui.short(v.roles)} already has its own folder"],
         )
         self.assertEqual(v.files(), {})
 
@@ -1129,7 +1153,7 @@ class MovingRoleNotes(unittest.TestCase):
                 "out   - Core, Engineer  ->  Roles/Core, Engineer - UK/",
                 "out ",
                 "out 3 roles to move; links to them in 1 notes to update.",
-                f"print   ok Backed up the Roles folder to {v.root}/{backup}",
+                f"print   ok Backed up the Roles folder to {ui.short(v.root / backup)}",
                 "print   ok Moved Acme, Engineer - UK",
                 "print   ok Moved Bolt, Engineer - UK",
                 "print   ok Moved Core, Engineer - UK",
@@ -1152,7 +1176,8 @@ class MovingRoleNotes(unittest.TestCase):
         self.assertEqual(
             v.trace.events[-3:-1],
             [
-                "print   ok Backed up the Roles folder to " + str(v.root / "backups/migrate-roles-2026-12-21-093000"),
+                "print   ok Backed up the Roles folder to "
+                + ui.short(v.root / "backups/migrate-roles-2026-12-21-093000"),
                 "print   ok Updated links in 0 notes",
             ],
         )

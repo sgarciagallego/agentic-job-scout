@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
 import sys
 import tempfile
 import tomllib
@@ -48,12 +49,13 @@ def folder(kind: str) -> Check:
         with tempfile.TemporaryDirectory() as tmp:
             given = {"APPDATA": str(Path(tmp) / "Roaming"), "LOCALAPPDATA": str(Path(tmp) / "Local")}
             with on_system(platform, **given):
-                path = str(files.app_dir(kind))
+                found = files.app_dir(kind)
             if platform == "win32":
+                path = str(found)
                 for name, value in given.items():
                     path = path.replace(value, f"%{name}%")
                 return f"`{path.replace('/', chr(92))}{chr(92)}`"
-            return f"`{path.replace(str(Path.home()), '~', 1)}/`"
+            return f"`~/{found.relative_to(Path.home()).as_posix()}/`"  # as / on whichever system runs this
 
     return where
 
@@ -62,6 +64,12 @@ def tracker_folder(platform: str) -> str:
     with mock.patch.object(sys, "platform", platform):
         roles = settings.load(files.read_toml(TEST_CONFIG) | {"tracker_folder": "Jobs\\Tracker"})["roles_folder"]
     return {"Jobs/Tracker/Roles": "Between folders, as `/` is", "Jobs\\Tracker/Roles": "Part of a folder's name"}[roles]
+
+
+def other_users_home(platform: str) -> str:
+    with mock.patch.object(sys, "platform", platform):
+        refused = settings.csv_file_problems("~root/roles.csv")
+    return "Refused, since Windows only guesses where it is" if refused else "That user's folder"
 
 
 def key_file(platform: str) -> str:
@@ -116,13 +124,32 @@ def colour(platform: str) -> str:
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
 
 
+# The runner CI gives each system, by sys.platform's value.
+RUNNERS = {"linux": "ubuntu-latest", "darwin": "macos-latest", "win32": "windows-latest"}
+
+
+def tested(platform: str) -> str:
+    """In CI when a job of ci.yml that runs the tests runs on that system's runner. Daily use is Linux's alone."""
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    runners: set[str] = set()
+    for job in re.split(r"\n(?=  [\w-]+:\n)", ci.split("\njobs:\n", 1)[1]):
+        if "-m unittest" in job:
+            runners |= set(re.findall(r"runs-on: ([\w-]+)", job))
+            if listed := re.search(r"^\s+os: \[(.*)\]", job, re.MULTILINE):
+                runners |= {name.strip() for name in listed[1].split(",")}
+    words = "In CI on every change" if RUNNERS[platform] in runners else "Not tested"
+    return f"{words}, and in daily use" if platform == "linux" else words
+
+
 CHECKS: dict[str, Check] = {
     "supported": supported,
     **{kind: folder(kind) for kind in files.KINDS},
     "tracker_folder": tracker_folder,
+    "other_users_home": other_users_home,
     "key_file": key_file,
     "held_file": held_file,
     "long_paths": long_paths,
+    "tested": tested,
     "colour": colour,
 }
 

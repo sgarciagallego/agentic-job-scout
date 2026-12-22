@@ -66,7 +66,7 @@ class DeadCode(unittest.TestCase):
     """Every module-level function and class in the package is used somewhere (standards.md, Complexity)."""
 
     def test_every_function_and_class_in_the_package_is_used(self) -> None:
-        users = {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8") for p in python_files()}
+        users = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in python_files()}
         modules = {name: source for name, source in users.items() if name.startswith("src/rolecrawl/")}
         self.assertEqual(unused(modules, users), [], "remove it, or use it")
 

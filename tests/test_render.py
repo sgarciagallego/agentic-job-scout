@@ -88,7 +88,7 @@ class PrintingAnywhere(unittest.TestCase):
         real_exists = Path.exists
 
         def exists(path: Path) -> bool:
-            if str(path) in ("/.dockerenv", "/run/.containerenv"):
+            if path.as_posix() in ("/.dockerenv", "/run/.containerenv"):
                 return container
             return real_exists(path)
 
@@ -109,7 +109,7 @@ class PrintingAnywhere(unittest.TestCase):
         for option in ("--no-sandbox", "--disable-dev-shm-usage", "--disable-crash-reporter"):
             (self.assertIn if off else self.assertNotIn)(option, cmd)
         self.assertEqual(any(a.startswith("--user-data-dir=") for a in cmd), off)
-        self.assertEqual(env["HOME"] != os.environ.get("HOME"), off)
+        self.assertEqual(env.get("HOME") != os.environ.get("HOME"), off)  # Windows sets no HOME of its own
 
     def test_a_system_without_geteuid_still_prints_a_pdf(self) -> None:
         geteuid = getattr(os, "geteuid", None)
@@ -201,6 +201,7 @@ class UntrustedDrafts(unittest.TestCase):
                 check=True,
                 encoding="utf-8",
                 errors="replace",
+                timeout=60,
             ).stdout
         self.assertIn("Experience at Acme.", text)
         self.assertNotIn("PRIVATE-VALUE-1234", text)

@@ -27,7 +27,10 @@ SCHEMA: dict[str, Any] = {
         "closes": {"type": "string"},
         "open_to_home": {"type": "string", "enum": ["Yes", "No", "Not stated"]},
         "location_evidence": {"type": "string"},
-        "employment": {"type": "string", "enum": ["Permanent full-time", "Not stated"]},
+        "employment": {
+            "type": "string",
+            "enum": ["Permanent full-time", "Fixed-term", "Contract", "Part-time", "Internship", "Not stated"],
+        },
         "eligibility_note": {"type": "string"},
         "what_they_do": {"type": "string"},
         "reason": {"type": "string"},

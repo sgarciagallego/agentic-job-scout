@@ -188,7 +188,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 |---|---|---|
 | The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added with `./rolecrawl add` |
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
-| | `employment` | Permanent full-time or Not stated |
+| | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
 | | `pay_basis` | Advertised, Company's other adverts, Reported salaries, Market rate or Unknown |
 | | `pay_advertised` | The advert's own wording, or empty |

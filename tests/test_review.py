@@ -199,6 +199,31 @@ class SchemaInPrompt(unittest.TestCase):
         self.assertEqual(set(SCHEMA["required"]), set(SCHEMA["properties"]))  # every field is asked for
 
 
+class EmploymentInTheVerdict(unittest.TestCase):
+    """The verdict can name each kind of employment, and an older copy of the prompt still works."""
+
+    def test_the_prompt_says_when_to_give_each_value_the_schema_allows(self) -> None:
+        from rolecrawl.review import SCHEMA
+
+        body = files.prompt_file("review", shipped=True)[1]
+        rule = body[body.index("\nemployment: ") : body.index("\neligibility_note: ")]
+        for value in SCHEMA["properties"]["employment"]["enum"]:
+            with self.subTest(value):
+                self.assertIn(f'"{value}"', rule)
+
+    def test_the_prompt_is_given_the_kinds_you_accept(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import review
+
+        from .support import listing
+
+        cfg = CFG | {"employment_types": ["contract"], "employment": ""}
+        with mock.patch("rolecrawl.llm.verdict", return_value={"decision": "exclude"}) as asked:
+            review.review_one(listing(), cfg, "evidence")
+        self.assertIn("fit what they accept (contract, full-time only)", asked.call_args.args[0])
+
+
 class RemoteNotStatedRule(unittest.TestCase):
     """A role whose advert never says where it hires stays eligible, kept and marked to check (decision 0013)."""
 

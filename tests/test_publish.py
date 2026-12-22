@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, common, draft, gate, liveness, llm, names, publish, roles, run
+from rolecrawl import changes, common, draft, gate, liveness, llm, names, publish, review, roles, run
 from rolecrawl.pay import pay
-from rolecrawl.publish import PROPERTIES, frontmatter_block, write_note
+from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
 
 from .support import (
     CFG,
@@ -71,6 +71,16 @@ class NoteWithResearch(unittest.TestCase):
 
 
 class NoteProperties(unittest.TestCase):
+    def test_each_kind_of_employment_reaches_the_note_as_the_verdict_gives_it(self) -> None:
+        for kind in review.SCHEMA["properties"]["employment"]["enum"]:
+            with self.subTest(kind), tempfile.TemporaryDirectory() as tmp:
+                cfg = fixture_vault(Path(tmp))
+                verdict = {"skills_fit": "High", "employment": kind, "what_they_do": "", "reason": "", "gaps": ""}
+                job = listing(co="Newco", verdict=verdict, pay_info=pay(listing(), [], None))
+                note = write_note(job, cfg)
+                assert note is not None
+                self.assertEqual(Role(note, False, note.read_text(encoding="utf-8")).value("employment"), kind)
+
     def test_written_note_is_in_standard_form(self) -> None:
         verdict = {
             "decision": "include",

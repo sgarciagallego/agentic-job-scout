@@ -577,6 +577,39 @@ class PlugAndPlay(unittest.TestCase):
             self.assertIn(name, env)
 
 
+class YourOwnCopies(unittest.TestCase):
+    """Setup lists your own copies of shipped files, and names one the code no longer reads."""
+
+    def test_your_old_research_deep_prompt_is_named_with_what_replaced_it_and_left_in_place(self) -> None:
+        from rolecrawl import init, research
+
+        with (
+            tempfile.TemporaryDirectory() as home,
+            mock.patch.dict(os.environ, {"ROLECRAWL_HOME": home, "NO_COLOR": "1"}),
+        ):
+            old = Path(home) / research.OLD_DEEP_PROMPT
+            old.parent.mkdir()
+            files.write_text(old, "My old deep prompt.\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                problems = init.check_own_files()
+            self.assertEqual(old.read_text(encoding="utf-8"), "My old deep prompt.\n")
+        self.assertEqual(problems, [])
+        self.assertIn("Your own copies", out.getvalue())
+        self.assertIn("prompts/research-deep.md is no longer read", out.getvalue())
+        self.assertIn("prompts/research-web.md", out.getvalue())
+        self.assertIn("prompts/research-writing.md", out.getvalue())
+
+    def test_no_own_copies_print_nothing(self) -> None:
+        from rolecrawl import init
+
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": home}):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(init.check_own_files(), [])
+        self.assertEqual(out.getvalue(), "")
+
+
 class SetupHarness:
     """init.main with every step it takes stood in for, recording each step, question and printed line in order.
 

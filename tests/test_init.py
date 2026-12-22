@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import changes, common, files, migrate, roles, settings
+from rolecrawl import changes, common, files, migrate, roles, settings, ui
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing
+from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing, posix_only
 
 
 class WhereYouWork(unittest.TestCase):
@@ -107,7 +107,7 @@ class SetupRerun(unittest.TestCase):
         self.assertEqual(init.shown([]), "(none)")
         self.assertEqual(init.shown(["a", "b"]), "a, b")
         self.assertEqual(init.shown([{"name": "Acme", "url": "u"}]), "name = Acme, url = u")
-        self.assertEqual(init.shown(str(Path.home() / "Notes")), "~/Notes")
+        self.assertEqual(init.shown(str(Path.home() / "Notes")), f"~{os.sep}Notes")
 
     def test_rerun_lists_set_values_by_group_and_counts_the_rest(self) -> None:
         from rolecrawl import init
@@ -185,6 +185,7 @@ class Setup(unittest.TestCase):
         for k in settings.SETTINGS:  # every setting is in the template, set or commented out at its default
             self.assertRegex(text, rf"(?m)^(# )?{k} = ")
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_units_point_at_this_copy_of_the_repo(self) -> None:
         from rolecrawl import schedule
 
@@ -192,6 +193,7 @@ class Setup(unittest.TestCase):
         out = schedule.render_unit(unit, Path.home() / "code" / "scout", "/opt/venv/bin/python")
         self.assertEqual(out, "WorkingDirectory=%h/code/scout\nExecStart=/opt/venv/bin/python %h/code/scout/run.py")
 
+    @posix_only("systemd units and cron lines are written with POSIX paths")
     def test_units_and_cron_log_to_your_state_folder(self) -> None:
         from rolecrawl import schedule
 
@@ -211,6 +213,7 @@ class Setup(unittest.TestCase):
         old = schedule.render_unit(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
         self.assertIn(old, schedule.generated(name, schedule.OLD_LOGS))
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_units_from_before_the_rename_still_point_at_this_copy(self) -> None:
         from rolecrawl import schedule
 
@@ -240,6 +243,7 @@ class Setup(unittest.TestCase):
             systemctl.assert_any_call("disable", "--now", "agentic-job-scout.timer")
             self.assertEqual(schedule.retired(), [])
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_an_old_unit_written_for_the_clone_before_its_rename_is_not_an_edit(self) -> None:
         from rolecrawl import schedule
 
@@ -333,6 +337,7 @@ class Setup(unittest.TestCase):
             check=True,
             encoding="utf-8",
             errors="replace",
+            timeout=60,
         )
         self.assertIn("usage: ./rolecrawl", out.stdout)
 
@@ -639,7 +644,8 @@ class SetupHarness:
             "master_cv_path": home / "Career" / "Master CV.html",
             "claude_backend": "claude-code",
         }
-        self.existed, self.interactive, self.systemctl = False, True, True
+        self.existed, self.interactive, self.systemctl, self.platform = False, True, True, "linux"
+        self.refused = ""  # what launchd_install says stopped it
         self.retired, self.was_on, self.is_on = list[str](), False, False
         self.flat, self.problems, self.answers = list[Path](), list[str](), dict[str, bool]()
         self.migrated, self.tracker = 0, mock.Mock(returncode=0, stderr="")
@@ -678,6 +684,10 @@ class SetupHarness:
             "install": (schedule, t.fake("schedule.install")),
             "retire": (schedule, t.fake("schedule.retire")),
             "off": (schedule, t.fake("schedule.off")),
+            "launchd_install": (schedule, t.fake("schedule.launchd_install", self.refused)),
+            "launchd_off": (schedule, t.fake("schedule.launchd_off")),
+            "task_install": (schedule, t.fake("schedule.task_install")),
+            "task_off": (schedule, t.fake("schedule.task_off")),
             "python_for": (schedule, t.fake("schedule.python_for", "/usr/bin/python3")),
             "describe": (schedule, t.fake("schedule.describe", "runs every day at 07:00")),
             "cron_line": (schedule, t.fake("schedule.cron_line", ["0 7 * * * run", "* * * * * watch"])),
@@ -699,6 +709,8 @@ class SetupHarness:
                 stack.enter_context(mock.patch.object(common, name, folder))
             stack.enter_context(mock.patch("subprocess.run", side_effect=run_command))
             stack.enter_context(mock.patch("shutil.which", return_value="/bin/x" if self.systemctl else None))
+            # Linux's steps, on every runner: on a real Mac, install_for_system would reach launchctl.
+            stack.enter_context(mock.patch.object(sys, "platform", self.platform))
             stack.enter_context(mock.patch("pathlib.Path.home", return_value=self.home))
             stack.enter_context(mock.patch.dict(os.environ, {"ROLECRAWL_PROGRAM": "rolecrawl"}))
             stack.enter_context(mock.patch("sys.argv", ["rolecrawl init", *options]))
@@ -707,17 +719,30 @@ class SetupHarness:
                 init.main()
             except SystemExit as e:
                 self.stop = e
+        if os.sep != "/":  # ui.short shows a path with Windows' own \ there; the lines expected are written with /
+            t.events[:] = [event.replace(os.sep, "/") for event in t.events]
+            if self.stop is not None and isinstance(self.stop.code, str):
+                self.stop = SystemExit(self.stop.code.replace(os.sep, "/"))
         return {name: fake for name, (_, fake) in fakes.items()}
 
     def made(self) -> list[str]:
-        """Every file and folder in the home, as paths from it."""
-        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*"))
+        """Every file and folder in the home, as paths from it with / between folders."""
+        return sorted(p.relative_to(self.home).as_posix() for p in self.home.rglob("*"))
 
 
 class SetupSteps(unittest.TestCase):
     """What ./rolecrawl init does, step by step, for each kind of setup: pinned before init.main was split."""
 
     maxDiff = None
+
+    @staticmethod
+    def why(make: Any) -> str:
+        """The words this system gives for the OSError that `make` raises."""
+        try:
+            make()
+        except OSError as e:
+            return str(e.strerror)
+        raise AssertionError("expected an OSError")
 
     def setup(self, *options: str, **state: Any) -> SetupHarness:
         tmp = tempfile.mkdtemp()
@@ -861,6 +886,99 @@ class SetupSteps(unittest.TestCase):
             ],
         )
 
+    def test_on_macos_a_new_schedule_is_the_launch_agent_when_asked(self) -> None:
+        s = self.setup(
+            existed=True,
+            systemctl=False,
+            platform="darwin",
+            answers={"Run it on a schedule, and watch the board for cards you move?": True},
+        )
+        self.assertNotIn("call schedule.retired", s.trace.events)  # the old systemd timers are Linux's alone
+        self.assertEqual(
+            s.trace.events[-len(NEXT) - 6 : -len(NEXT)],
+            [
+                *WHEN,
+                "call schedule.is_on",
+                "ask Run it on a schedule, and watch the board for cards you move?",
+                "call schedule.launchd_install",
+            ],
+        )
+
+    def test_on_macos_a_running_launch_agent_is_kept_or_turned_off_as_you_answer(self) -> None:
+        for keep, step in ((True, "call schedule.launchd_install"), (False, "call schedule.launchd_off")):
+            with self.subTest(keep=keep):
+                s = self.setup(
+                    existed=True,
+                    systemctl=False,
+                    platform="darwin",
+                    is_on=True,
+                    answers={"Keep running it on a schedule?": keep},
+                )
+                self.assertEqual(
+                    s.trace.events[-len(NEXT) - 6 : -len(NEXT)],
+                    [*WHEN, "call schedule.is_on", "ask Keep running it on a schedule?", step],
+                )
+
+    def test_on_macos_a_refused_launch_agent_is_said_and_setup_still_ends_with_its_summary(self) -> None:
+        s = self.setup(
+            existed=True,
+            systemctl=False,
+            platform="darwin",
+            refused="launchd did not load it.",
+            answers={"Run it on a schedule, and watch the board for cards you move?": True},
+        )
+        self.assertIsNone(s.stop)
+        self.assertIn("print   x The schedule is not on  launchd did not load it.", s.trace.events)
+        self.assertEqual(s.trace.events[-len(NEXT) :], NEXT)
+
+    def test_on_macos_setup_with_every_default_installs_nothing(self) -> None:
+        for options in (("--defaults",), ("--defaults", "--force")):
+            with self.subTest(options=options):
+                s = self.setup(*options, systemctl=False, platform="darwin")
+                self.assertIn("ask Run it on a schedule, and watch the board for cards you move?", s.trace.events)
+                self.assertNotIn("call schedule.launchd_install", s.trace.events)
+                self.assertFalse(any(e.startswith("out ") for e in s.trace.events))  # and no cron lines
+
+    def test_on_windows_a_new_schedule_is_the_logon_task_when_asked(self) -> None:
+        s = self.setup(
+            existed=True,
+            systemctl=False,
+            platform="win32",
+            answers={"Run it on a schedule, and watch the board for cards you move?": True},
+        )
+        self.assertNotIn("call schedule.retired", s.trace.events)
+        self.assertEqual(
+            s.trace.events[-len(NEXT) - 6 : -len(NEXT)],
+            [
+                *WHEN,
+                "call schedule.is_on",
+                "ask Run it on a schedule, and watch the board for cards you move?",
+                "call schedule.task_install",
+            ],
+        )
+
+    def test_on_windows_a_registered_task_is_kept_or_turned_off_as_you_answer(self) -> None:
+        for keep, step in ((True, "call schedule.task_install"), (False, "call schedule.task_off")):
+            with self.subTest(keep=keep):
+                s = self.setup(
+                    existed=True,
+                    systemctl=False,
+                    platform="win32",
+                    is_on=True,
+                    answers={"Keep running it on a schedule?": keep},
+                )
+                self.assertEqual(
+                    s.trace.events[-len(NEXT) - 6 : -len(NEXT)],
+                    [*WHEN, "call schedule.is_on", "ask Keep running it on a schedule?", step],
+                )
+
+    def test_on_windows_setup_with_every_default_registers_nothing(self) -> None:
+        for options in (("--defaults",), ("--defaults", "--force")):
+            with self.subTest(options=options):
+                s = self.setup(*options, systemctl=False, platform="win32")
+                self.assertNotIn("call schedule.task_install", s.trace.events)
+                self.assertFalse(any(e.startswith("out ") for e in s.trace.events))
+
     def test_without_systemd_setup_prints_the_lines_to_add_with_crontab(self) -> None:
         s = self.setup(
             existed=True,
@@ -889,6 +1007,11 @@ class SetupSteps(unittest.TestCase):
         s = SetupHarness(tmp)
         s.cfg |= {"apps_dir": tmp / "afile" / "Applications", "master_cv_path": tmp / "bfile" / "Master CV.html"}
         s.problems, s.flat = ["Claude Code"], [Path("a.md"), Path("b.md")]
+        # What this system says for a folder under a file, and for a file where a folder should be.
+        under_a_file, a_file = (self.why(lambda p=p: p.mkdir(parents=True, exist_ok=True)) for p in (
+            tmp / "afile" / "Applications", tmp / "bfile"))  # fmt: skip
+        if sys.platform != "win32":
+            self.assertEqual((under_a_file, a_file), ("Not a directory", "File exists"))
         s.run("--defaults")
         assert s.stop is not None
         self.assertEqual(
@@ -912,10 +1035,10 @@ class SetupSteps(unittest.TestCase):
         self.assertEqual(
             s.trace.events[at + 1 : at + 4],
             [
-                "print   x ~/afile/Applications  cannot be created (Not a directory): check the path in config.toml",
+                f"print   x ~/afile/Applications  cannot be created ({under_a_file}): check the path in config.toml",
                 "print   ok Created ~/Notes/Evidence.md  fill this in before the first run",
                 (
-                    "print   x Could not create ~/bfile/Master CV.html (File exists)  make its folder writable, "
+                    f"print   x Could not create ~/bfile/Master CV.html ({a_file})  make its folder writable, "
                     "or point the setting at a folder that is, then run rolecrawl init again"
                 ),
             ],
@@ -1055,7 +1178,7 @@ class OldVault:
     def files(self) -> dict[str, str]:
         """Every file in the vault, by its path from the vault, with its text."""
         return {
-            str(p.relative_to(self.root)): p.read_text(encoding="utf-8")
+            p.relative_to(self.root).as_posix(): p.read_text(encoding="utf-8")
             for p in sorted(self.root.rglob("*"))
             if p.is_file()
         }
@@ -1075,7 +1198,8 @@ class MovingRoleNotes(unittest.TestCase):
         v = self.vault()
         v.run("--apply")
         self.assertEqual(
-            v.trace.events, [f"print   ok Nothing to move  every role in {v.roles} already has its own folder"]
+            v.trace.events,
+            [f"print   ok Nothing to move  every role in {ui.short(v.roles)} already has its own folder"],
         )
         self.assertEqual(v.files(), {})
 
@@ -1129,7 +1253,7 @@ class MovingRoleNotes(unittest.TestCase):
                 "out   - Core, Engineer  ->  Roles/Core, Engineer - UK/",
                 "out ",
                 "out 3 roles to move; links to them in 1 notes to update.",
-                f"print   ok Backed up the Roles folder to {v.root}/{backup}",
+                f"print   ok Backed up the Roles folder to {ui.short(v.root / backup)}",
                 "print   ok Moved Acme, Engineer - UK",
                 "print   ok Moved Bolt, Engineer - UK",
                 "print   ok Moved Core, Engineer - UK",
@@ -1152,7 +1276,8 @@ class MovingRoleNotes(unittest.TestCase):
         self.assertEqual(
             v.trace.events[-3:-1],
             [
-                "print   ok Backed up the Roles folder to " + str(v.root / "backups/migrate-roles-2026-12-21-093000"),
+                "print   ok Backed up the Roles folder to "
+                + ui.short(v.root / "backups/migrate-roles-2026-12-21-093000"),
                 "print   ok Updated links in 0 notes",
             ],
         )
@@ -1493,3 +1618,65 @@ class ForScripts(unittest.TestCase):
             mock.patch.dict(os.environ, {"ROLECRAWL_NO_INPUT": "1"}),
         ):
             self.assertTrue(init.options().defaults)
+
+
+class InstallHints(unittest.TestCase):
+    """Each system is told how to install a program its own way, from one table (decision 0012, section 6)."""
+
+    def test_every_system_has_a_hint_for_every_program(self) -> None:
+        from rolecrawl import init
+
+        self.assertEqual(set(init.HINTS), {"linux", "darwin", "win32"})
+        programs = {system: set(hints) for system, hints in init.HINTS.items()}
+        self.assertEqual(programs["darwin"], programs["linux"])
+        self.assertEqual(programs["win32"], programs["linux"])
+
+    def test_the_hint_is_this_systems_and_any_other_unix_gets_linuxs(self) -> None:
+        from rolecrawl import init
+
+        for platform, system in (("linux", "linux"), ("darwin", "darwin"), ("win32", "win32"), ("freebsd14", "linux")):
+            with self.subTest(platform), mock.patch.object(sys, "platform", platform):
+                self.assertEqual(init.hint("poppler"), init.HINTS[system]["poppler"])
+        self.assertIn("brew install poppler", init.HINTS["darwin"]["poppler"])
+        self.assertNotIn("dnf", " ".join(init.HINTS["darwin"].values()) + " ".join(init.HINTS["win32"].values()))
+
+    def test_setup_lists_only_the_programs_this_system_uses(self) -> None:
+        from rolecrawl import init, render
+
+        seen = {}
+        for platform in ("linux", "darwin", "win32"):
+            err = io.StringIO()
+            with (
+                mock.patch.object(sys, "platform", platform),
+                mock.patch("shutil.which", return_value=None),
+                mock.patch.object(render, "browser", side_effect=render.RenderError("none")),
+                contextlib.redirect_stderr(err),
+                contextlib.redirect_stdout(err),
+            ):
+                init.check_tools("claude-code")
+            seen[platform] = err.getvalue()
+        for platform, out in seen.items():
+            with self.subTest(platform):
+                self.assertIn("pdftotext (optional)", out)
+                self.assertIn("node (optional)", out)
+                self.assertNotIn("pdfinfo", out)  # the pages are counted built in
+                self.assertIn(init.HINTS[platform]["browser"], out)
+                self.assertIn(init.HINTS[platform]["poppler"], out)
+                linux = platform == "linux"
+                self.assertEqual("notify-send" in out, linux)
+                self.assertEqual("systemctl" in out, linux)
+                self.assertIn("Chromium or Chrome" if linux else "Chrome, Chromium or Edge", out)
+
+    def test_setup_says_what_is_wrong_with_a_chrome_path_that_is_no_file(self) -> None:
+        from rolecrawl import init
+
+        out = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"CHROME_PATH": str(Path(tmp) / "gone")}),
+            mock.patch("shutil.which", return_value=None),
+            contextlib.redirect_stderr(out),
+            contextlib.redirect_stdout(out),
+        ):
+            init.check_tools("claude-code")
+        self.assertIn("which is not a file: point it at the browser, or unset it", out.getvalue())

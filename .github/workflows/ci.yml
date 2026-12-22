@@ -57,6 +57,40 @@ jobs:
       - run: coverage run -m unittest
       - run: coverage report
 
+  # The same suite on macOS and Windows, on the oldest and newest Python (decision 0012, section 11).
+  # 3.12 is where Windows' ANSI code page and its 15.6 ms clock still show; 3.15 is the newest. Nothing
+  # is installed, so coverage stays a Linux measure, and the first `python: [...]` above stays the
+  # Linux job's, which tests/test_packaging.py reads. A text read or write that names no encoding fails
+  # here, as section 5 says: Python 3.15 defaults to UTF-8, so the 3.12 jobs carry that check.
+  test-systems:
+    name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12 # the suite takes one to two minutes there; a hang fails here, not after six hours
+    strategy:
+      fail-fast: false # one system's failure never hides another's
+      matrix:
+        os: [macos-latest, windows-latest]
+        python: ["3.12", "3.15"]
+    env:
+      PYTHONWARNDEFAULTENCODING: "1"
+      PYTHONWARNINGS: error::EncodingWarning
+      # A run still going after five minutes prints every thread's stack and stops (tests/__init__.py), so the
+      # log names the test that hangs, well before the step's own limit cancels the job and keeps no output.
+      ROLECRAWL_TEST_WATCHDOG: "300"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      # What a failure is read against: the Python, the system, and the encodings Python chose there.
+      - name: Show the system and Python
+        run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
+      # Every test's name, and the slowest twenty, so a failure reads from the log without a re-run.
+      - run: python -m unittest -v --durations 20
+        timeout-minutes: 8
+
   package:
     name: Install the wheel
     runs-on: ubuntu-latest
@@ -87,6 +121,41 @@ jobs:
           print("every shipped file is in the wheel")
           EOF
 
+  # The same on Windows, where the wheel's console script is rolecrawl.exe (decision 0012, section 11).
+  # Every step runs in Git for Windows' bash, not PowerShell, so the script above runs here unchanged,
+  # heredoc included; tests/test_packaging.py checks the two stay the same.
+  package-windows:
+    name: Install the wheel on Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # build.txt marks colorama, which build needs on Windows only, so pip installs it here alone.
+      - run: pip install --require-hashes --only-binary ':all:' -r requirements/build.txt
+      - run: pip install --no-deps --no-build-isolation .
+      # From outside the clone, through the rolecrawl.exe that pip made, so only the installed package can answer.
+      - name: Run it and read every shipped file
+        working-directory: ${{ runner.temp }}
+        run: |
+          rolecrawl.exe --help
+          python - <<'EOF'
+          from rolecrawl import common, files, places
+          for name in ("review", "research", "research-web", "research-writing"):
+              meta, _ = files.prompt_file(name)
+              files.prompt(name, **{key: "x" for key in meta["placeholders"]})
+          assert places.COUNTRIES and common.COMPANIES.is_file()
+          for path in ("templates/Evidence.md", "templates/job-tracker.css", "config.example.toml", "config.schema.json"):
+              assert files.find(path).is_file(), path
+          print("every shipped file is in the wheel")
+          EOF
+
   locks:
     name: Hashed requirements
     runs-on: ubuntu-latest
@@ -97,9 +166,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      # Every file in requirements/ downloads with --require-hashes for each Python and architecture it
-      # serves, image.txt's arm64 included, so a Dependabot bump that needs a new dependency fails here,
-      # not at the next release.
+      # Every file in requirements/ downloads with --require-hashes for each Python, system and
+      # architecture it serves, image.txt's arm64 and build.txt's Windows included, so a Dependabot bump
+      # that needs a new dependency fails here, not at the next release.
       - run: python scripts/lock_requirements.py --check
 
   commits:

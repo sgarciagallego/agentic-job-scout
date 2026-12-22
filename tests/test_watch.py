@@ -14,7 +14,7 @@ from unittest import mock
 
 from rolecrawl import draft, notify, roles, watch
 
-from .support import CFG, held_files
+from .support import CFG, held_files, only_in_cloud
 
 
 class RoleBoard(unittest.TestCase):
@@ -227,6 +227,23 @@ class MovedCards(RoleBoard):
         with mock.patch.object(watch, "load_state", return_value={}):
             self.cfg["run_days"] = ["Tue"]
             self.assertIsNone(w.due(datetime(2026, 12, 21, 10, 0)))  # a Monday
+
+    def test_the_run_schedule_show_names_next_is_the_one_the_watcher_starts(self) -> None:
+        from datetime import timedelta
+
+        from rolecrawl import schedule
+
+        w = self.watcher()
+        self.cfg["run_days"], self.cfg["run_times"] = ["Mon", "Wed"], ["07:00", "13:30"]
+        now = datetime(2026, 12, 20, 22, 0)  # a Sunday
+        with mock.patch.object(watch, "load_state", return_value={}):
+            for _ in range(5):
+                slot = schedule.next_slot(self.cfg, now)
+                assert slot is not None
+                with self.subTest(slot=slot):
+                    self.assertNotEqual(w.due(slot - timedelta(minutes=1)), f"{slot:%Y-%m-%d %H:%M}")
+                    self.assertEqual(w.due(slot), f"{slot:%Y-%m-%d %H:%M}")
+                now = slot
 
     def test_the_daily_run_it_starts_sends_both_streams_to_pipeline_log(self) -> None:
         import subprocess
@@ -1007,9 +1024,8 @@ class StubCards(StubBoard):
 
     def test_a_role_written_whose_link_cannot_be_a_property_fails_the_card_in_fixed_words(self) -> None:
         stub = self.stub()
+        # Never made on disk: Windows refuses a line break in a folder's name, and only the name is read.
         index = self.tracker / "Roles" / "Acme\nEngineer" / "Index.md"
-        index.parent.mkdir(parents=True)
-        index.write_text("---\nstatus: Shortlisted\n---\n", encoding="utf-8")
         self.add_advert(index=index)
         w = self.watcher()
         with self.assertLogs("watch", "ERROR"):
@@ -1144,3 +1160,157 @@ class Restore(unittest.TestCase):
             watch.restore()
         self.assertEqual(out.getvalue(), "")
         self.assertIn("Restored Acme, Engineer", err.getvalue())
+
+
+class CloudNotes(StubBoard):
+    """A note only in the cloud is left unread, logged once and counted in Status.md, then read once downloaded."""
+
+    def card(self, name: str, status: str) -> Path:
+        index = self.role(name)
+        index.write_text(index.read_text(encoding="utf-8").replace('"Shortlisted"', status), encoding="utf-8")
+        os.utime(index, (time.time() - 60, time.time() - 60))
+        return index
+
+    def status_note(self) -> str:
+        return (self.tracker / "Status.md").read_text(encoding="utf-8")
+
+    def test_a_card_only_in_the_cloud_is_never_read_and_is_logged_once(self) -> None:
+        index = self.card("Acme", '"To draft"')
+        w = self.watcher()
+        with (
+            only_in_cloud({index}) as read,
+            mock.patch.object(draft, "generate") as generate,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            w.recover()
+            self.assertTrue(w.look())  # a skipped note leaves the look clean, so the watcher still shows as alive
+            self.assertTrue(w.look())
+        generate.assert_not_called()
+        self.assertNotIn(index, read)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("leaving Acme/Index.md unread", logs.output[0])
+        self.send.assert_not_called()  # not the alert for a note it cannot read
+
+    def test_status_md_says_how_many_notes_are_only_in_the_cloud_until_they_are_downloaded(self) -> None:
+        cloud = {self.card("Acme", '"To draft"'), self.card("Bolt", '"Shortlisted"'), self.stub("Card")}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()),
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.look()
+            self.assertIn(
+                "- **Only in the cloud:** 3 notes are only in the cloud, so the watcher skips them. Keep the vault "
+                "downloaded: Keep Downloaded in Finder, or Always keep on this device in OneDrive.",
+                self.status_note(),
+            )
+            cloud.clear()
+            w.look()
+            w.pool.shutdown(wait=True)
+        self.assertNotIn("Only in the cloud", self.status_note())
+
+    def test_a_card_downloaded_later_is_drafted_once_after_init_is_asked_again(self) -> None:
+        index = self.card("Acme", '"To draft"')
+        cloud = {index}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
+            mock.patch.object(watch, "init_first", return_value="") as init_first,
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.look()
+            cloud.clear()  # downloaded
+            asked = init_first.call_count
+            w.look()  # it waits one look, so whether init has work is asked first
+            generate.assert_not_called()
+            w.look()
+            self.assertGreater(init_first.call_count, asked)
+            w.look()
+            w.pool.shutdown(wait=True)
+        generate.assert_called_once()
+        self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
+
+    def test_a_card_left_in_drafting_only_in_the_cloud_is_queued_again_once_downloaded(self) -> None:
+        index = self.card("Acme", '"Drafting"')
+        cloud = {index}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
+            mock.patch.object(watch, "init_first", return_value=""),
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.recover()
+            w.look()
+            cloud.clear()
+            self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
+            w.look()  # downloaded: it waits one look
+            w.look()  # then goes back to To draft, as recover() would have put it
+            self.assertIn('status: "To draft"', index.read_text(encoding="utf-8"))
+            os.utime(index, (time.time() - 60, time.time() - 60))  # settled
+            w.look()
+            w.look()
+            w.pool.shutdown(wait=True)
+        generate.assert_called_once()
+
+    def test_a_card_set_to_drafting_elsewhere_after_the_watcher_started_is_never_drafted_again(self) -> None:
+        index = self.card("Acme", '"To draft"')
+        cloud = {index}
+        w = self.watcher()
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "generate") as generate,
+            mock.patch.object(watch, "init_first", return_value=""),
+            self.assertLogs("watch", "INFO"),
+        ):
+            w.recover()
+            cloud.clear()  # downloaded by a draft you started yourself, which set Drafting
+            index.write_text(index.read_text(encoding="utf-8").replace('"To draft"', '"Drafting"'), encoding="utf-8")
+            later = w.started + 5
+            os.utime(index, (later, later))
+            with mock.patch("time.time", return_value=later + 60):
+                for _ in range(4):
+                    w.look()
+        generate.assert_not_called()
+        self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
+
+    def test_the_watchers_check_for_init_skips_a_note_sent_to_the_cloud_between_its_stat_and_its_read(self) -> None:
+        from rolecrawl import files, rename
+
+        index = self.card("Acme", "Generate")
+        with mock.patch.object(files, "read_note", side_effect=files.InCloud("only in the cloud")):
+            self.assertEqual(watch.init_first(self.cfg), "")
+            self.assertEqual(rename.old_status(index, skip_cloud=True), "")
+            with self.assertRaises(files.InCloud):
+                rename.old_status(index)
+
+    def test_a_card_you_add_only_in_the_cloud_is_never_read_or_added(self) -> None:
+        stub = self.stub("Acme")
+        w = self.watcher()
+        with only_in_cloud({stub}) as read, self.assertLogs("watch", "WARNING") as logs:
+            self.settled(w)
+            self.settled(w)
+        self.assertIsNone(w.adding)
+        self.assertNotIn(stub, read)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("Acme.md", logs.output[0])
+
+    def test_an_edited_draft_only_in_the_cloud_is_not_printed_again(self) -> None:
+        self.card("Acme", '"Ready to apply"')
+        page = self.roles / "Acme" / "CV.html"
+        page.write_text("<p>cv</p>", encoding="utf-8")
+        os.utime(page, (time.time() - 60, time.time() - 60))
+        w = self.watcher()
+        cloud = {page}
+        with (
+            only_in_cloud(cloud),
+            mock.patch.object(draft, "edited", return_value=[page]),
+            mock.patch.object(draft, "recheck") as recheck,
+        ):
+            w.look()
+            recheck.assert_not_called()
+            cloud.clear()  # downloaded: printed and checked again
+            w.look()
+        recheck.assert_called_once()

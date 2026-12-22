@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import json
 import os
 import re
@@ -11,8 +12,8 @@ import sys
 import tempfile
 import tomllib
 import unittest
-from collections import Counter
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from rolecrawl import calibrate, common, files, places, roles
@@ -22,11 +23,13 @@ from .support import (
     EXAMPLE,
     FOLDER_VARIABLES,
     TEST_CONFIG,
+    TOP,
     held_files,
     listing,
     on_system,
     own_state_folder,
     posix_only,
+    windows_only,
 )
 
 # What the writing step of deep research answers, as far as these tests need: every section it may write.
@@ -39,8 +42,8 @@ class WhereFilesLive(unittest.TestCase):
     def test_xdg_variables_must_be_absolute(self) -> None:
         with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "relative/state"}):
             self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
-        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "/srv/state"}):
-            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path("/srv/state"))
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(TOP / "srv" / "state")}):
+            self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), TOP / "srv" / "state")
         with mock.patch.dict(os.environ, {"XDG_STATE_HOME": ""}):
             self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
 
@@ -51,15 +54,21 @@ class WhereFilesLive(unittest.TestCase):
         for folder in (common.DATA, common.STATE, common.CACHE):
             self.assertFalse(folder.is_relative_to(common.ROOT), folder)  # tests use a temporary folder
 
-    def test_folders_are_private_and_the_cache_is_tagged(self) -> None:
+    def test_the_cache_alone_is_tagged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}):
+            files.make_dir(Path(tmp) / files.APP / "listings")
+            tag = (Path(tmp) / files.APP / "CACHEDIR.TAG").read_text(encoding="utf-8")
+            self.assertTrue(tag.startswith("Signature: 8a477f597d28d172789f06886806bc55"))
+            files.make_dir(Path(tmp) / "elsewhere" / "deeper")
+            self.assertFalse((Path(tmp) / "elsewhere" / "CACHEDIR.TAG").exists())
+
+    @posix_only("Windows has no file modes")
+    def test_folders_are_made_readable_by_you_alone(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}):
             listings = files.make_dir(Path(tmp) / files.APP / "listings")
             self.assertEqual(listings.stat().st_mode & 0o777, 0o700)
-            tag = (Path(tmp) / files.APP / "CACHEDIR.TAG").read_text(encoding="utf-8")
-            self.assertTrue(tag.startswith("Signature: 8a477f597d28d172789f06886806bc55"))
             private = files.make_dir(Path(tmp) / "elsewhere" / "deeper")
             self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
-            self.assertFalse((Path(tmp) / "elsewhere" / "CACHEDIR.TAG").exists())
 
     def test_old_folders_move_without_overwriting(self) -> None:
         from rolecrawl import relocate
@@ -206,9 +215,9 @@ class StandardFolders(unittest.TestCase):
                     self.assertEqual(files.app_dir(kind), before)
                 with (
                     self.subTest(platform, kind=kind, variable="absolute"),
-                    on_system(platform, **{variable: "/srv/x"}),
+                    on_system(platform, **{variable: str(TOP / "srv" / "x")}),
                 ):
-                    self.assertEqual(files.app_dir(kind), Path("/srv/x/rolecrawl"))
+                    self.assertEqual(files.app_dir(kind), TOP / "srv" / "x" / "rolecrawl")
                 with self.subTest(platform, kind=kind, variable="relative"), on_system(platform, **{variable: "x"}):
                     self.assertEqual(files.app_dir(kind), before)  # a relative path is ignored, as the spec says
                 with self.subTest(platform, kind=kind, variable="empty"), on_system(platform, **{variable: ""}):
@@ -221,8 +230,8 @@ class StandardFolders(unittest.TestCase):
 
     def test_every_folder_the_package_keeps_is_where_it_was_on_linux_and_macos(self) -> None:
         # In a child process, so common's folders are worked out on import, as they are for a command.
-        envs: list[dict[str, str]] = [{}, {"ROLECRAWL_HOME": "/r"}, {"APPDATA": "/a", "LOCALAPPDATA": "/l"}]
-        envs += [{variable: value} for variable, _ in BEFORE.values() for value in ("/srv/x", "x", "")]
+        envs: list[dict[str, str]] = [{}, {"ROLECRAWL_HOME": str(TOP / "r")}, {"APPDATA": "/a", "LOCALAPPDATA": "/l"}]
+        envs += [{variable: value} for variable, _ in BEFORE.values() for value in (str(TOP / "srv" / "x"), "x", "")]
         for platform in ("linux", "darwin"):
             with self.subTest(platform):
                 done = subprocess.run(
@@ -240,10 +249,11 @@ class StandardFolders(unittest.TestCase):
                     errors="replace",
                     env=os.environ | {"PYTHONPATH": str(files.SHIPPED.parent)},
                     check=True,
+                    timeout=60,
                 )
                 for env, (config, data, state, cache, logs) in zip(envs, json.loads(done.stdout), strict=True):
                     old = {
-                        kind: str(Path(env[v]) / "rolecrawl" if env.get(v, "").startswith("/") else before)
+                        kind: str(Path(env[v]) / "rolecrawl" if Path(env.get(v, "")).is_absolute() else before)
                         for kind, (v, before) in BEFORE.items()
                     }
                     with self.subTest(platform, env=env):
@@ -353,6 +363,16 @@ class LongPaths(unittest.TestCase):
                 )
                 self.assertIsNone(files.too_long(short))  # 259 characters and the end of the string fit
                 self.assertIn("Move documents_dir to a shorter path", files.too_long(long, "documents_dir") or "")
+
+    @windows_only("the registry is Windows' own")
+    def test_the_real_registry_is_read_without_an_error(self) -> None:
+        winreg = importlib.import_module("winreg")
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, files.LONG_PATHS_KEY) as key:
+                on = winreg.QueryValueEx(key, "LongPathsEnabled")[0] == 1
+        except OSError:
+            on = False
+        self.assertIs(files.long_paths(), on)
 
     def test_the_registry_is_read_where_microsoft_says(self) -> None:
         fake = self.registry(0)
@@ -688,7 +708,7 @@ class HeldFiles(unittest.TestCase):
         self.assertEqual(common.load_state("calibration.json", None), {"a": 1})
         self.assertEqual(clock.slept, [files.REPLACE_POLL])
 
-    @unittest.skipUnless(sys.platform == "win32", "Windows only (decision 0012): only Windows refuses a held file")
+    @windows_only("only Windows refuses a held file")
     def test_a_file_another_process_holds_open_is_replaced_once_it_lets_go(self) -> None:
         hold = "import sys, time\nf = open(sys.argv[1], encoding='utf-8')\nprint('held', flush=True)\ntime.sleep(0.5)\nf.close()\n"
         child = subprocess.Popen(
@@ -808,7 +828,8 @@ class NamedFiles(unittest.TestCase):
             for name in ("Jo [Jones] - Acme.html", "Jo J - Acme.html", "Jo Jones - Acme.html"):
                 (folder / name).write_text("x", encoding="utf-8")
             found = [p.name for p in files.named(folder, "Jo [Jones]", " - *.html")]
-        self.assertEqual(found, ["Jo Jones - Acme.html", "Jo [Jones] - Acme.html"])
+        matches = ("Jo Jones - Acme.html", "Jo [Jones] - Acme.html")
+        self.assertEqual(found, [p.name for p in sorted(map(Path, matches))])  # in the order paths sort on this system
 
     def test_a_name_that_holds_a_slash_never_looks_outside_its_folder(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -822,9 +843,6 @@ class NamedFiles(unittest.TestCase):
 
 # The folders whose Python must name an encoding on every text read and write (decision 0012, section 5).
 CHECKED = ("src/rolecrawl", "scripts", "tests")
-# Calls left without one on purpose, and how many: llm.py's call to Claude Code, which pull request J changes
-# with a golden run (decision 0012, section 15).
-LEFT_FOR_LATER = {("src/rolecrawl/llm.py", "subprocess"): 1}
 RUNS = {"run", "Popen", "check_output", "call", "check_call"}
 # Other calls that open a text stream, each needing an encoding: (function name, position of its mode or None).
 STREAMS = {"FileHandler": None, "TextIOWrapper": None, "NamedTemporaryFile": 0, "TemporaryFile": 0}
@@ -947,17 +965,14 @@ class Encoding(unittest.TestCase):
         self.assertEqual(found, [], "write these with files.write_text, which writes UTF-8 with LF everywhere")
 
     def test_every_text_read_and_write_names_utf8(self) -> None:
-        found, left = [], Counter[tuple[str, str]]()
+        found = []
         for top in CHECKED:
             for path in sorted((common.ROOT / top).rglob("*.py")):
                 where = path.relative_to(common.ROOT).as_posix()
-                for line, kind in unnamed_encodings(path.read_text(encoding="utf-8")):
-                    if left[where, kind] < LEFT_FOR_LATER.get((where, kind), 0):
-                        left[where, kind] += 1
-                    else:
-                        found.append(f"{where}:{line} ({kind})")
+                found += [
+                    f"{where}:{line} ({kind})" for line, kind in unnamed_encodings(path.read_text(encoding="utf-8"))
+                ]
         self.assertEqual(found, [], 'name encoding="utf-8" (and errors="replace" on subprocess calls)')
-        self.assertEqual(dict(left), LEFT_FOR_LATER, "a call left for later now names its encoding: drop it there")
 
     def test_a_call_without_an_encoding_is_found(self) -> None:
         bad = (
@@ -1121,3 +1136,51 @@ class PrivateFiles(unittest.TestCase):
         self.file.chmod(0o644)
         with mock.patch.object(sys, "platform", "win32"):
             self.assertIsNone(files.shared_warning(self.file))
+
+
+class CloudPlaceholders(unittest.TestCase):
+    """files.placeholder: a note only in the cloud, told from its stat alone (decision 0012, section 9)."""
+
+    @staticmethod
+    def stat(flags: int = 0, attributes: int = 0) -> Any:
+        return mock.Mock(st_flags=flags, st_file_attributes=attributes)
+
+    def test_a_dataless_file_on_macos_is_a_placeholder_and_no_other_flag_makes_one(self) -> None:
+        with mock.patch.object(sys, "platform", "darwin"):
+            self.assertTrue(files.placeholder(self.stat(flags=files.DATALESS | 0x20)))
+            self.assertFalse(files.placeholder(self.stat(flags=0x20, attributes=files.OFFLINE)))
+
+    def test_on_windows_a_file_to_recall_or_offline_is_a_placeholder(self) -> None:
+        with mock.patch.object(sys, "platform", "win32"):
+            for attributes in (files.RECALL_ON_DATA_ACCESS, files.OFFLINE, files.RECALL_ON_DATA_ACCESS | 0x20):
+                self.assertTrue(files.placeholder(self.stat(attributes=attributes)), attributes)
+            self.assertFalse(files.placeholder(self.stat(flags=files.DATALESS, attributes=0x20)))
+
+    def test_on_linux_nothing_is_a_placeholder(self) -> None:
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertFalse(files.placeholder(self.stat(files.DATALESS, files.RECALL_ON_DATA_ACCESS | files.OFFLINE)))
+
+    def test_a_real_stat_without_either_field_is_never_a_placeholder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Index.md"
+            files.write_text(note, "---\nstatus: To draft\n---\n")
+            for platform in ("linux", "darwin", "win32"):
+                with mock.patch.object(sys, "platform", platform):
+                    self.assertFalse(files.in_cloud(note), platform)
+            self.assertFalse(files.in_cloud(Path(tmp) / "gone.md"))
+
+    def test_a_note_the_system_will_not_download_stops_naming_it_and_how_to_keep_it(self) -> None:
+        from .support import only_in_cloud
+
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Index.md"
+            files.write_text(note, "---\nstatus: To draft\n---\n")
+            with only_in_cloud({note}), self.assertRaises(files.InCloud) as stop:
+                files.read_note(note)
+            self.assertIn(str(note), str(stop.exception.code))
+            self.assertIn(files.IN_THE_CLOUD, str(stop.exception.code))
+            self.assertEqual(files.read_note(note), "---\nstatus: To draft\n---\n")  # once it is downloaded
+
+    def test_any_other_read_error_is_raised_as_it_came(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(FileNotFoundError):
+            files.read_note(Path(tmp) / "gone.md")

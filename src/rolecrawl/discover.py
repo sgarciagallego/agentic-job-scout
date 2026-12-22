@@ -83,9 +83,11 @@ def registry() -> list[dict[str, str]]:
             run("clone", "--depth", "1", "--filter=blob:none", "--sparse", REPO, ".")
             run("sparse-checkout", "set", *[f"employers/boards/{t}" for t in TYPES])
         except FileNotFoundError:
+            from .init import hint  # init imports most modules, so only when needed
+
             sys.exit(
                 "Finding new companies needs git, which is missing where rolecrawl runs. "
-                "Install it (sudo dnf install git, or sudo apt install git) and try again."
+                f"Install it ({hint('git')}) and try again."
             )
         except subprocess.TimeoutExpired:
             sys.exit(

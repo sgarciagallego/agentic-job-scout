@@ -35,7 +35,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `collect` | How many listings, and how many sources were down |
 | `run --no-review` | The table of adverts Claude would review |
 | `schedule --show` | When it runs, and whether the board is watched |
-| `schedule`, `init`, with no systemd | The cron lines to add |
+| `schedule`, `init`, on Linux with no systemd | The cron lines to add |
 | `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
 | `migrate`, `tracker --dry-run` | What would change |
 | `research`, `calibrate` | The path of the note written |
@@ -64,7 +64,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `./rolecrawl add --text <file> --company <name> <link>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one link only |
 | `./rolecrawl add --dry-run <link>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache |
 | `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
-| `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
+| `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`, and keep the watcher running; `--show` to see when, `--off` to stop. On Linux it writes a systemd timer and services. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them. On macOS it writes a LaunchAgent that keeps the watcher going while you are logged in, and the watcher starts the runs. `--off` unloads it and deletes its file ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows it registers a Task Scheduler task that does the same at logon. `--off` ends it and deletes the task ([Schedule it on Windows](operations.md#schedule-it-on-windows)) |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin |
@@ -152,6 +152,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the card was last at instead. So an echo from that device does not draft it again. It remembers which in `watch.json`, as it does for the cards `init` renamed |
 | Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
+| Any status, on a note only in the cloud (macOS and Windows) | Leaves the note unread, so it downloads nothing, and logs one line naming it. `Status.md` says how many notes it skips. Once the note is downloaded, it is acted on at the next look but one, as any other note |
 
 <a id="the-board-and-the-command-line"></a>
 
@@ -291,7 +292,7 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 | On Windows, a role's folder in Not applying has been refused a move to `Archive/` for 2 hours | "A card cannot be archived", once for that folder, naming it | The watcher tries again at every look. Once the folder moves, or its card leaves Not applying, a later refusal waits 2 hours afresh. So does a restarted watcher |
 
-Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
+Alerts go to `notify_url`, and to a desktop notification: through `notify-send` on Linux, where it is installed, and through `osascript` on macOS. Windows shows no desktop alerts from rolecrawl, so set `notify_url` there. A run you start yourself at a terminal shows its stop on screen instead. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
 ## Where your files live
 
@@ -308,7 +309,7 @@ rolecrawl is not supported on Windows yet ([Linux, macOS and Windows](#linux-mac
 
 If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders are created readable only by you. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
-On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends.
+On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
 
 rolecrawl reads and writes every text file as UTF-8, with LF line endings, on every system. That covers your settings, your own copies, the notes in your vault and its own files. So save a file you edit, such as `config.toml`, as UTF-8. A file saved with CRLF line endings is read the same. Role notes and `Status.md` are rewritten only when their text changes, so CRLF there is left as it is.
 
@@ -326,11 +327,21 @@ rolecrawl runs on Linux. macOS and Windows are not supported yet: [decision 0012
 | History between runs, and the logs | `~/.local/state/rolecrawl/` | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` |
 | The cache | `~/.cache/rolecrawl/` | `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` |
 | A `\` in `tracker_folder` | Part of a folder's name | Part of a folder's name | Between folders, as `/` is |
+| `~name` in `tracker_csv_file`, for another user's folder | That user's folder | That user's folder | Refused, since Windows only guesses where it is |
 | A warning when the key file can be read by other users | Yes | Yes | No: Windows keeps no such permission |
 | Moving a file another program has open | Done at once | Done at once | Tried again for up to 2 seconds |
 | A path of 260 characters or more | Written | Written | Stops the command, unless long paths are on |
+| What `rolecrawl schedule` sets up | A systemd timer for the runs and a service for the watcher, or lines for `crontab -e` without systemd | A LaunchAgent that starts the watcher at login, and the watcher starts the runs | A Task Scheduler task that starts the watcher at logon, and the watcher starts the runs |
+| A run missed while the computer was off or asleep | Run at the next start or login; skipped with cron | Run on waking or at the next login, the same day only | Run on waking or at the next logon, the same day only |
+| The watcher, when it stops | Started again after 30 seconds, if it stopped with an error; with cron, left stopped | Started again after 30 seconds, however it stopped | Started again every minute, up to 255 times, if Task Scheduler counts it as failed |
+| Where the browser that prints PDFs is looked for | `CHROME_PATH`, then `PATH`, then Playwright's copy | `CHROME_PATH`, then `PATH`, then Chrome, Chromium or Edge in `/Applications`, then Playwright's copy | `CHROME_PATH`, then Chrome, Chromium or Edge where their installers put them, then Playwright's copy |
+| The text `check` reads from a PDF | `pdftotext` (`poppler-utils`), else the HTML | `pdftotext` (`brew install poppler`), else the HTML | `pdftotext` (poppler from conda-forge or Scoop), else the HTML |
+| How it is tested | In CI on every change, and in daily use | In CI on every change | In CI on every change |
+| How Claude Code (`claude`) is found | On `PATH`, and in the newest Node that nvm installed | On `PATH`, and in the newest Node that nvm installed | `claude.exe` on `PATH`. An npm install's `claude.cmd` stops with how to install `claude.exe` |
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 | A role's folder still refused a move to Archive after 2 hours | Never: a refused move is reported as an error at once | Never: a refused move is reported as an error at once | One alert naming the folder, and it is still tried at every look |
+| A note only in the cloud, such as an iCloud Drive or OneDrive placeholder | Read as any note | Left unread by the watcher until it is downloaded | Left unread by the watcher until it is downloaded |
+| Desktop alerts | Through `notify-send`, where it is installed | Through `osascript` | None: alerts go to `notify_url` |
 
 ## Files
 
@@ -378,9 +389,9 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
-| `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too |
+| `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |
 | `logs/discover.log` | What each discovery sweep did |
-| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it |
+| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it, and so does `./rolecrawl schedule --show` on macOS and Windows |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
@@ -400,7 +411,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 |---|---|
 | `<tracker_folder>/Job search tracker.base` | The tracker: Pipeline, Open roles, Applied, Follow up and All roles |
 | `<tracker_folder>/Calibration.md` | How Claude's ratings compare with your decisions |
-| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, and the month's API spend |
+| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, the month's API spend, and any notes only in the cloud |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
 | `.../.earlier-drafts/<date>-<time>/` | Inside a role's folder: an earlier draft, set aside when the role was drafted again. Never read |
@@ -421,6 +432,8 @@ These folder and file names are made from the company, the role, the location an
 |---|---|
 | `~/.config/systemd/user/rolecrawl.timer`, `rolecrawl.service`, `rolecrawl-watch.service`, `rolecrawl-failed.service` | The schedule, written by `./rolecrawl schedule` |
 | `~/.config/systemd/user/<unit>.<date>-<time>.bak` | A unit file you had edited, kept by `./rolecrawl schedule` before it wrote a new one |
+| `~/Library/LaunchAgents/rolecrawl.watch.plist` | On macOS, the LaunchAgent that starts the watcher at login, written by `./rolecrawl schedule`. `./rolecrawl schedule --off` deletes it |
+| The task `rolecrawl\watch` in Task Scheduler | On Windows, the task that starts the watcher when you log on, registered by `./rolecrawl schedule`. `./rolecrawl schedule --off` deletes it |
 
 ### The code
 
@@ -491,7 +504,10 @@ rolecrawl/                 a clone of the repository
 | `ROLECRAWL_NO_INPUT`, `ROLECRAWL_QUIET` | Set to anything: the same as `--no-input` and `--quiet`. Those options set them, so a command rolecrawl starts follows them too |
 | `TERM` | `dumb` turns colour off |
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
+| `CHROME_PATH` | The browser that prints PDFs, by its full path. It is tried before any other, on every system ([Finding the browser](applications.md#finding-the-browser)). A path that is not a file stops the print |
+| `PLAYWRIGHT_BROWSERS_PATH` | Where Playwright keeps the browsers it downloads, read to find its Chromium, as Playwright reads it |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |
+| `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check, and looks for `claude` there too. Not read on Windows |
 
 `ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.
 

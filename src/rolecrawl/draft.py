@@ -398,6 +398,13 @@ def set_aside(folder: Path, name: str) -> None:
                 ) from e
 
 
+def content_failures(bad: list[str]) -> list[str]:
+    """The failures a new draft could fix: not a PDF whose pages cannot be counted, which is about the file."""
+    from .check_docs import UNCOUNTED  # here, as draft does, so importing draft stays light
+
+    return [b for b in bad if not b.endswith(UNCOUNTED)]
+
+
 def draft(cfg: Config, folder: Path) -> Outcome:
     """Draft, render and check the CV and cover letter for the role in `folder`."""
     from . import check_docs  # here: only drafting's own checks need it
@@ -438,8 +445,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
     out = Outcome()
     for _ in range(ATTEMPTS):
-        failed_letter = [b for b in out.bad if b.startswith("Cover letter")]
-        failed_cv = [b for b in out.bad if b.startswith("CV")]
+        failed_letter = [b for b in content_failures(out.bad) if b.startswith("Cover letter")]
+        failed_cv = [b for b in content_failures(out.bad) if b.startswith("CV")]
         if not letter_path.exists() or failed_letter:
             fix = (
                 "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {unblocked(b)}" for b in failed_letter)
@@ -481,8 +488,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += repeats(paragraphs, openings)
         out.bad += coverage(cfg, wants, paragraphs)
-        if not any(b.startswith(("Cover letter", "CV")) for b in out.bad):
-            break  # it passed, or only the coverage check fell short: a new draft would fix nothing
+        if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):
+            break  # it passed, or only the coverage check or the page count fell short: a new draft would fix nothing
     out.files = [p for p in files.named(docs, name, " - *") if p.suffix in (".html", ".pdf")]
     return out
 

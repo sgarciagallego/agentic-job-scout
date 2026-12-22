@@ -1,26 +1,36 @@
 #!/usr/bin/env python3
 """Run the pipeline on a schedule.
 
-Reads `run_days` and `run_times` from config.toml and installs a systemd user timer that
-starts ./rolecrawl run at those times. Each run looks for new companies first when discovery is
-due (`discover_every_days`), then collects and reviews straight after, so there's one
-timer, not two.
+Reads `run_days` and `run_times` from config.toml. On Linux it installs a systemd user timer that
+starts ./rolecrawl run at those times, and a service that watches the board. Each run looks for new
+companies first when discovery is due (`discover_every_days`), then collects and reviews straight
+after, so there's one timer, not two.
 
-  ./rolecrawl schedule          install or update the timer to match config.toml
+On macOS and Windows the watcher is the scheduler (decision 0012, section 3): a LaunchAgent, or
+a Task Scheduler task, starts `watch --runs` at login and starts it again if it stops, and the
+watcher starts each run itself.
+
+  ./rolecrawl schedule          install or update the schedule to match config.toml
   ./rolecrawl schedule --show   say when it would run, and change nothing
   ./rolecrawl schedule --off    stop the scheduled runs
 
-Change run_days or run_times in config.toml, then run ./rolecrawl schedule again. Without systemd
-(macOS, or Linux without it) it prints a crontab line to add with `crontab -e` instead.
+Change run_days or run_times in config.toml, then run ./rolecrawl schedule again. On Linux without
+systemd it prints a crontab line to add with `crontab -e` instead.
 """
 
 from __future__ import annotations
 
+import getpass
+import os
+import plistlib
 import shlex
 import shutil
 import subprocess
 import sys
-from datetime import datetime
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import files, names, ui
@@ -50,6 +60,17 @@ OLD_LOGS_DEFAULT = "%h/.local/state/agentic-job-scout/logs"
 OLD_CLONE = Path.home() / "Projects" / files.OLD_APP  # where OLD_REPO points
 OLD_LOGS = files.xdg("XDG_STATE_HOME", "~/.local/state") / files.OLD_APP / "logs"
 CRON_DAYS = {"Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6, "Sun": 0}
+WEEK = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # in date.weekday() order, whatever the locale
+
+# macOS: one LaunchAgent that keeps `watch --runs` going while you are logged in (decision 0012, section 3).
+LABEL = "rolecrawl.watch"  # after the systemd unit's name: a reverse-domain label would name a domain not ours
+LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"  # "Per-user agents provided by the user", launchd.plist(5)
+THROTTLE = 30  # seconds launchd waits before starting the watcher again, as RestartSec=30 does on Linux
+# Windows: one Task Scheduler task, started at logon in your own session (decision 0012, section 3).
+TASK = "rolecrawl\\watch"
+TASK_XMLNS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
+RESTARTS = 255  # the most RestartOnFailure's Count takes (an unsignedByte), one a minute: never a tight loop
+ALIVE_WITHIN = 120  # seconds: watch.alive older than this means the watcher is not answering
 
 
 def day_list(cfg: Config) -> list[str]:
@@ -67,6 +88,30 @@ def on_calendar(cfg: Config) -> list[str]:
     days = day_list(cfg)
     prefix = "" if len(days) == 7 else ",".join(days) + " "
     return [f"{prefix}*-*-* {t}:00" for t in cfg["run_times"]]
+
+
+def slots(cfg: Config, day: date) -> list[datetime]:
+    """The run times on `day`, earliest first; none on a day run_days leaves out.
+
+    Shared by next_slot and watch.Watcher.due, so what --show says and what the watcher does agree.
+    """
+    if WEEK[day.weekday()] not in day_list(cfg):
+        return []
+    return sorted(datetime.combine(day, datetime.strptime(t, "%H:%M").time()) for t in cfg["run_times"])
+
+
+def next_slot(cfg: Config, now: datetime) -> datetime | None:
+    """When the watcher starts the next run: the first slot after `now`, within a week; None with no run_times."""
+    for ahead in range(8):
+        for slot in slots(cfg, now.date() + timedelta(days=ahead)):
+            if slot > now:
+                return slot
+    return None
+
+
+def in_words(at: datetime) -> str:
+    """A time as a person would say it: 'Sunday 20 December at 07:03'."""
+    return f"{at:%A} {at.day} {at:%B} at {at:%H:%M}"
 
 
 def describe(cfg: Config) -> str:
@@ -178,8 +223,36 @@ Type=oneshot
 ExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/.local/state/agentic-job-scout/logs/pipeline.log"
 """
 
+# The run's and the watcher's units as 4.x and 5.0 shipped them, whose comment said the key file was
+# "Only for claude_backend "api"". Every command reads it now (decision 0012, section 4).
+KEY_FOR_API_ONLY = (
+    '# Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.\n'
+    "EnvironmentFile=-%h/.config/rolecrawl/env\n"
+    "# The folder holding the rolecrawl package: src/ in a clone, site-packages in an install.\n"
+    "Environment=PYTHONPATH=%h/Projects/rolecrawl/src\n"
+    "WorkingDirectory=%h\n"
+)
+SERVICE_KEY_FOR_API_ONLY = (
+    "[Unit]\nDescription=rolecrawl: look for new companies when due, then collect, filter, review and add to the "
+    "tracker\nWants=network-online.target\nAfter=network-online.target\nOnFailure=rolecrawl-failed.service\n\n"
+    "[Service]\nType=oneshot\n" + KEY_FOR_API_ONLY + "ExecStart=/usr/bin/python3 -m rolecrawl run\n"
+    "StandardOutput=append:%h/.local/state/rolecrawl/logs/pipeline.log\n"
+    "StandardError=append:%h/.local/state/rolecrawl/logs/pipeline.log\n"
+    "# Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.\n"
+    "TimeoutStartSec=150min\nNice=10\n"
+)
+WATCH_KEY_FOR_API_ONLY = (
+    "[Unit]\nDescription=rolecrawl: act when you move a card on the job search board\n"
+    "Wants=network-online.target\nAfter=network-online.target\n\n"
+    "[Service]\nType=simple\n" + KEY_FOR_API_ONLY + "ExecStart=/usr/bin/python3 -m rolecrawl watch\n"
+    "# Started again if it stops with an error, after a pause so a fault that repeats can't spin.\n"
+    "Restart=on-failure\nRestartSec=30\nNice=10\n\n[Install]\nWantedBy=default.target\n"
+)
+
 # Unit files earlier versions wrote, so updating from one isn't taken for a hand edit.
 PREVIOUS: dict[str, tuple[str, ...]] = {
+    "rolecrawl.service": (SERVICE_KEY_FOR_API_ONLY,),
+    "rolecrawl-watch.service": (WATCH_KEY_FOR_API_ONLY,),
     "rolecrawl-failed.service": (
         '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/.local/state/rolecrawl/logs/pipeline.log"\n',
     ),
@@ -236,7 +309,11 @@ def retired() -> list[str]:
 
 
 def is_on(timer: str = TIMER) -> bool:
-    """Whether a timer is switched on."""
+    """Whether the schedule is switched on: on Linux a timer (`timer`), on macOS the LaunchAgent, on Windows the task."""
+    if sys.platform == "darwin":
+        return launchd_is_on()
+    if sys.platform == "win32":
+        return task_is_on()
     return systemctl("is-enabled", timer, quiet=True)
 
 
@@ -307,9 +384,10 @@ def off() -> None:
 def python_for(cfg: Config) -> str:
     """The Python for scheduled runs: the project's .venv on the API backend, otherwise the one running this.
 
-    Not a fixed /usr/bin/python3: on macOS that's Python 3.9, too old for the pipeline.
+    Not a fixed /usr/bin/python3: on macOS that's Python 3.9, too old for the pipeline. A virtual
+    environment on Windows keeps it in Scripts\\python.exe.
     """
-    venv = ROOT / ".venv" / "bin" / "python"
+    venv = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     return str(venv) if cfg["claude_backend"] == "api" and venv.exists() else sys.executable
 
 
@@ -326,6 +404,9 @@ def main() -> None:
     ap.add_argument("--off", action="store_true", help="stop the scheduled runs")
     args = ap.parse_args()
     cfg = config()
+    if watcher_is_scheduler():
+        watcher_schedule(cfg, args.show, args.off)
+        return
     if args.off:
         if not shutil.which("systemctl"):  # no timer here to turn off: a cron line is yours to remove
             ui.say(
@@ -345,10 +426,7 @@ def main() -> None:
                 else:
                     ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
             else:
-                when = describe(cfg).split(";")[0]
-                ui.say(
-                    f"Not scheduled. {files.program()} schedule would run it {when}, and watch the board for cards you move."
-                )
+                not_scheduled(cfg)
         return
     ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     python = python_for(cfg)
@@ -363,6 +441,300 @@ def main() -> None:
             f"Next run: {when}",
             "up to 10 minutes after the time set, so runs are spread out rather than all starting at once",
         )
+
+
+def not_scheduled(cfg: Config) -> None:
+    when = describe(cfg).split(";")[0]
+    ui.say(f"Not scheduled. {files.program()} schedule would run it {when}, and watch the board for cards you move.")
+
+
+def watcher_is_scheduler() -> bool:
+    """Whether the watcher starts the runs on this system, started at login, rather than a systemd timer or cron."""
+    return sys.platform in ("darwin", "win32")
+
+
+def can_install() -> bool:
+    """Whether `schedule` can set up the runs and the watcher here, rather than print lines for crontab."""
+    return watcher_is_scheduler() or shutil.which("systemctl") is not None
+
+
+def install_for_system(cfg: Config) -> str:
+    """Install the schedule the way this system runs things: systemd on Linux, a LaunchAgent on macOS, a task on Windows.
+
+    Returns what stopped it, or "". schedule stops with it; init says it and carries on to its summary.
+    """
+    if sys.platform == "darwin":
+        return launchd_install(cfg)
+    if sys.platform == "win32":
+        return task_install(cfg)
+    install(cfg, python_for(cfg))
+    return ""
+
+
+def off_for_system() -> None:
+    """Turn off what install_for_system set up, and only that."""
+    if sys.platform == "darwin":
+        launchd_off()
+    elif sys.platform == "win32":
+        task_off()
+    else:
+        off()
+
+
+def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
+    """schedule, --show and --off where the watcher is the scheduler (decision 0012, section 3)."""
+    if turn_off:
+        off_for_system()
+        return
+    if show:
+        with ui.result():  # what was asked for: stdout
+            if not is_on():
+                not_scheduled(cfg)
+                return
+            ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+            if slot := next_slot(cfg, datetime.now()):
+                ui.ok(f"Next run: {in_words(slot)}")
+            if watcher_alive():
+                ui.ok("The board is being watched")
+            else:
+                ui.warn(f"The watcher is not answering: see {ui.short(LOGS / 'watch.log')}")
+        return
+    ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+    if problem := install_for_system(cfg):
+        sys.exit(problem)
+    if slot := next_slot(cfg, datetime.now()):
+        ui.ok(
+            f"Next run: {in_words(slot)}",
+            "the watcher starts it, and catches up a run it missed earlier the same day",
+        )
+
+
+def watcher_alive() -> bool:
+    """Whether the watcher read the whole board in the last two minutes: watch.main touches watch.alive when it does."""
+    try:
+        return time.time() - (LOGS / "watch.alive").stat().st_mtime < ALIVE_WITHIN
+    except OSError:
+        return False
+
+
+def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProcess[str]:
+    """Run a system program by the path shutil.which finds, with its arguments as a list, never through a shell.
+
+    Only its exit code is read: launchctl, schtasks and crontab answer in the system's language. A
+    failure is shown as a warning unless `quiet`, for a step that may fail harmlessly.
+    """
+    cmd = [shutil.which(name) or name, *args]
+    try:
+        r = subprocess.run(
+            cmd, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace", timeout=60
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        r = subprocess.CompletedProcess(cmd, 1, "", str(e))
+    if r.returncode and not quiet:
+        ui.warn(f"{name} {' '.join(args)} failed", (r.stderr or r.stdout or "").strip()[-200:])
+    return r
+
+
+def launchctl(*args: str, quiet: bool = False) -> bool:
+    """Whether launchctl did it."""
+    return tool("launchctl", *args, quiet=quiet).returncode == 0
+
+
+def domain() -> str:
+    """Your login session's launchd domain, as launchctl(1) names it."""
+    return f"gui/{os.getuid()}"
+
+
+def agent_file() -> Path:
+    return LAUNCH_AGENTS / f"{LABEL}.plist"
+
+
+def launch_agent(cfg: Config) -> dict[str, object]:
+    """The LaunchAgent: `watch --runs` at login and whenever it stops, logging to watch.log.
+
+    launchd expands no ~ and starts jobs with a bare PATH, so every folder is written out in full:
+    Homebrew's on Apple silicon and on Intel, then where Claude Code's installer puts `claude`.
+    """
+    home = Path.home()
+    path = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        str(home / ".local" / "bin"),
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+    ]
+    log = str(LOGS / "watch.log")
+    return {
+        "Label": LABEL,
+        "ProgramArguments": [python_for(cfg), "-m", "rolecrawl", "watch", "--runs"],
+        "EnvironmentVariables": {"PYTHONPATH": str(files.SHIPPED.parent), "PATH": ":".join(path)},
+        "WorkingDirectory": str(home),  # as the systemd units' WorkingDirectory=%h and the cron line's cd
+        "RunAtLoad": True,
+        "KeepAlive": True,  # started again however it stops, at most once every THROTTLE seconds
+        "ThrottleInterval": THROTTLE,
+        # A run the watcher started keeps going when the watcher is reloaded or stops: launchd would otherwise kill
+        # its whole process group, and the day's slot, already counted as run, would never be caught up.
+        "AbandonProcessGroup": True,
+        "StandardOutPath": log,
+        "StandardErrorPath": log,
+    }
+
+
+def launchd_is_on() -> bool:
+    """Whether the LaunchAgent is installed and loaded: its plist is there and launchctl print knows it."""
+    return agent_file().is_file() and launchctl("print", f"{domain()}/{LABEL}", quiet=True)
+
+
+def launchd_install(cfg: Config) -> str:
+    """Write the LaunchAgent and load it now, replacing the one loaded before, so the watcher runs this code.
+
+    Returns why launchd refused it, or "".
+    """
+    files.make_dir(LOGS)  # launchd opens watch.log, but makes no folder for it
+    LAUNCH_AGENTS.mkdir(parents=True, exist_ok=True)
+    target = agent_file()
+    files.write_text(target, plistlib.dumps(launch_agent(cfg)).decode("utf-8"))
+    target.chmod(0o644)  # launchd refuses an agent that others can write to
+    ui.ok(f"Wrote {ui.short(target)}")
+    service = f"{domain()}/{LABEL}"
+    if launchctl("bootout", service, quiet=True):  # it was loaded: bootstrap fails until it has gone
+        for _ in range(20):
+            if not launchctl("print", service, quiet=True):
+                break
+            time.sleep(0.25)
+    if not launchctl("bootstrap", domain(), str(target)):
+        return (
+            f"launchd did not load {ui.short(target)}: see the warning above. Run {files.program()} schedule from a "
+            "terminal on the Mac you are logged in at, as it cannot load an agent over SSH. If rolecrawl is turned "
+            "off under System Settings, General, Login Items, turn it on there first."
+        )
+    ui.ok(
+        "The board is being watched, and the watcher starts each run",
+        f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; "
+        f"{ui.short(LOGS / 'watch.log')} shows what it did",
+    )
+    cron_warning()
+    return ""
+
+
+def launchd_off() -> None:
+    """Unload the LaunchAgent and delete its plist: the one file `schedule` wrote on macOS."""
+    launchctl("bootout", f"{domain()}/{LABEL}", quiet=True)  # it may not be loaded
+    agent_file().unlink(missing_ok=True)
+    ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
+
+
+def cron_warning() -> None:
+    """Warn when your crontab runs rolecrawl too, from before, which would run each day twice. It is never edited."""
+    r = tool("crontab", "-l", quiet=True)  # exit 1 with no crontab at all
+    ours = [line for line in r.stdout.splitlines() if "rolecrawl" in line and not line.lstrip().startswith("#")]
+    if r.returncode == 0 and ours:
+        ui.warn(
+            "Your crontab runs rolecrawl too, so each run would happen twice",
+            "remove its rolecrawl lines with crontab -e",
+        )
+
+
+def schtasks(*args: str, quiet: bool = False) -> bool:
+    """Whether schtasks did it."""
+    return tool("schtasks", *args, quiet=quiet).returncode == 0
+
+
+def task_is_on() -> bool:
+    """Whether the task is registered: schtasks /query exits 0."""
+    return schtasks("/query", "/tn", TASK, quiet=True)
+
+
+def task_user() -> str:
+    """You, as Task Scheduler names an account: DOMAIN\\name, from the variables Windows sets at logon."""
+    name = os.environ.get("USERNAME") or getpass.getuser()
+    domain = os.environ.get("USERDOMAIN")
+    return f"{domain}\\{name}" if domain else name
+
+
+def task_xml(pythonw: Path, user: str) -> str:
+    """The task, as Task Scheduler's XML: `watch --runs` under pythonw.exe at your logon, in your own session.
+
+    Built with ElementTree, which escapes every value, so no path or name can change the XML around it.
+    InteractiveToken runs it only in your session, with no password stored; LeastPrivilege, never elevated.
+    ExecutionTimeLimit PT0S, or Task Scheduler stops it after 72 hours.
+    """
+
+    def add(parent: ET.Element, tag: str, text: str = "", **attributes: str) -> ET.Element:
+        element = ET.SubElement(parent, tag, attributes)
+        element.text = text or None
+        return element
+
+    task = ET.Element("Task", {"version": "1.2", "xmlns": TASK_XMLNS})
+    info = add(task, "RegistrationInfo")
+    add(info, "Description", "rolecrawl: act when you move a card on the board, and start the daily run at run_times")
+    add(info, "URI", "\\" + TASK)
+    trigger = add(add(task, "Triggers"), "LogonTrigger")
+    add(trigger, "Enabled", "true")
+    add(trigger, "UserId", user)  # your own logon, never anyone's
+    principal = add(add(task, "Principals"), "Principal", id="Author")
+    add(principal, "UserId", user)
+    add(principal, "LogonType", "InteractiveToken")
+    add(principal, "RunLevel", "LeastPrivilege")
+    settings = add(task, "Settings")
+    for tag, value in (
+        ("MultipleInstancesPolicy", "IgnoreNew"),
+        ("DisallowStartIfOnBatteries", "false"),
+        ("StopIfGoingOnBatteries", "false"),
+        ("AllowStartOnDemand", "true"),
+        ("Enabled", "true"),
+        ("ExecutionTimeLimit", "PT0S"),
+    ):
+        add(settings, tag, value)
+    restart = add(settings, "RestartOnFailure")
+    add(restart, "Interval", "PT1M")
+    add(restart, "Count", str(RESTARTS))
+    run = add(add(task, "Actions", Context="Author"), "Exec")
+    add(run, "Command", subprocess.list2cmdline([str(pythonw)]))  # quoted when it holds a space
+    add(run, "Arguments", subprocess.list2cmdline(["-m", "rolecrawl", "watch", "--runs"]))
+    add(run, "WorkingDirectory", str(files.SHIPPED.parent))  # so -m finds the package: a task sets no PYTHONPATH
+    return '<?xml version="1.0" encoding="UTF-16"?>\n' + ET.tostring(task, encoding="unicode") + "\n"
+
+
+def task_install(cfg: Config) -> str:
+    """Register the task from XML in a temporary folder, ending the watcher it started before, then start it now.
+
+    It runs pythonw.exe beside the Python python_for picks: the same Python, with no console window.
+    Returns what stopped it, or "".
+    """
+    pythonw = Path(python_for(cfg)).with_name("pythonw.exe")
+    if not pythonw.is_file():
+        return (
+            f"{pythonw} is missing, and the task needs it to run without a window. "
+            f"Install Python from python.org, which includes it, then run {files.program()} schedule again."
+        )
+    files.make_dir(LOGS)
+    with tempfile.TemporaryDirectory() as tmp:
+        xml = Path(tmp) / "rolecrawl-watch.xml"
+        xml.write_bytes(task_xml(pythonw, task_user()).encode("utf-16"))  # with its byte order mark, as declared
+        if not schtasks("/create", "/xml", str(xml), "/tn", TASK, "/f"):
+            return f"Task Scheduler did not register {TASK}: see the warning above. Nothing was changed."
+    schtasks("/end", "/tn", TASK, quiet=True)  # so the watcher starts again on this code; none may be running
+    ui.ok(f"Registered the task {TASK}", "it starts the watcher when you log on, and starts it again if it fails")
+    schtasks("/run", "/tn", TASK)
+    ui.ok(
+        "The board is being watched, and the watcher starts each run",
+        f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; "
+        f"{ui.short(LOGS / 'watch.log')} shows what it did",
+    )
+    return ""
+
+
+def task_off() -> None:
+    """End the watcher and delete the task: the one thing `schedule` registered on Windows."""
+    schtasks("/end", "/tn", TASK, quiet=True)  # it may not be running
+    if not schtasks("/delete", "/tn", TASK, "/f", quiet=True) and task_is_on():  # refused, rather than not there
+        sys.exit(
+            f"Task Scheduler did not delete {TASK}, so it still starts at logon. Run: schtasks /delete /tn {TASK} /f"
+        )
+    ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
 
 
 def next_run() -> str:
@@ -384,7 +756,7 @@ def next_run() -> str:
         at = datetime.strptime(" ".join(raw.split()[:3]), "%a %Y-%m-%d %H:%M:%S")
     except ValueError:
         return raw
-    return f"{at:%A} {at.day} {at:%B} at {at:%H:%M}"
+    return in_words(at)
 
 
 if __name__ == "__main__":

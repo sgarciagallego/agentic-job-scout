@@ -51,6 +51,34 @@ SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see doc
 
 COMMAS = "Separate several with commas."
 
+# How to install each program rolecrawl can use, by system (decision 0012, section 6). Every message that
+# says how to install one reads it from here, through hint().
+HINTS: dict[str, dict[str, str]] = {
+    "linux": {
+        "browser": "sudo dnf install chromium, or sudo apt install chromium",
+        "poppler": "sudo dnf install poppler-utils, or sudo apt install poppler-utils",
+        "node": "sudo dnf install nodejs, or sudo apt install nodejs",
+        "git": "sudo dnf install git, or sudo apt install git",
+    },
+    "darwin": {
+        "browser": "brew install --cask google-chrome, or download Chrome from https://www.google.com/chrome/",
+        "poppler": "brew install poppler",
+        "node": "brew install node",
+        "git": "xcode-select --install, or brew install git",
+    },
+    "win32": {
+        "browser": "winget install Google.Chrome",
+        "poppler": "conda install -c conda-forge poppler, or scoop install poppler",
+        "node": "winget install OpenJS.NodeJS.LTS",
+        "git": "winget install Git.Git",
+    },
+}
+
+
+def hint(program: str) -> str:
+    """How to install `program` (a key of HINTS' rows) on this system."""
+    return HINTS[render.system()][program]
+
 
 def ask(question: str, default: str, use_defaults: bool, note: str = "", hint: str = "") -> str:
     """Your answer, or `default` on Enter (or with --defaults). `note` shows instead of an empty default,
@@ -106,24 +134,27 @@ def check_tools(backend: str) -> list[str]:
         line(key, "ANTHROPIC_API_KEY", f"put ANTHROPIC_API_KEY=... in {ui.short(files.env_file())} (chmod 600)")
         if not sdk:
             problems.append("the anthropic SDK")
-    for tool, why in [
-        ("pdfinfo", f"page counts in {files.program()} check (poppler-utils)"),
-        ("notify-send", "desktop alerts (libnotify)"),
-        ("node", "the cover letter prose check"),
-        ("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"),
-    ]:
+    tools = [
+        (
+            "pdftotext",
+            f"the text checks in {files.program()} check, which read the HTML without it ({hint('poppler')})",
+        ),
+        ("node", f"the cover letter prose check ({hint('node')})"),
+    ]
+    if render.system() == "linux":  # desktop alerts and systemd are Linux's alone (decision 0012, section 6)
+        tools[1:1] = [("notify-send", "desktop alerts (libnotify)")]
+        tools.append(("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"))
+    for tool, why in tools:
         line(shutil.which(tool) is not None, f"{tool} (optional)", f"needed only for {why}", optional=True)
+    fix = f"it prints drafted CVs and letters to PDF: install one ({hint('browser')})"
     try:
         render.browser()
         printer = True
-    except render.RenderError:
+    except render.RenderError as e:
         printer = False
-    line(
-        printer,
-        "Chromium or Chrome (for drafting)",
-        "it prints drafted CVs and letters to PDF: install chromium",
-        optional=True,
-    )
+        fix = str(e) if os.environ.get("CHROME_PATH") else fix  # a mistyped CHROME_PATH, said as it is
+    names = "Chromium or Chrome" if render.system() == "linux" else "Chrome, Chromium or Edge"
+    line(printer, f"{names} (for drafting)", fix, optional=True)
     return problems
 
 
@@ -533,7 +564,7 @@ def shown(value: Any) -> str:
         return ", ".join(f"{k} = {shown(v)}" for k, v in value.items()) or "(none)"
     if isinstance(value, list):
         return ", ".join(shown(v) for v in value) or "(none)"
-    if isinstance(value, str) and value.startswith(("~", "/")):
+    if isinstance(value, str) and (value.startswith("~") or Path(value).is_absolute()):  # a drive on Windows
         return ui.short(Path(value).expanduser())
     return str(value) if value != "" else "(empty)"
 
@@ -721,11 +752,28 @@ def move_saved_files(d: bool) -> None:
         sys.exit(f"Runs stop until those are sorted out. Then run {files.program()} init again.")
 
 
+def stop_for_cloud_notes(cfg: dict[str, Any]) -> None:
+    """Stop before a step that backs up and changes role notes while any of them is only in the cloud.
+
+    Such a note is left unread by the checks that find the work (decision 0012, section 9), so it would be
+    missing from the backup and left unchanged. Once it is downloaded, the step finds it.
+    """
+    roles_dir = Path(cfg["roles_dir"])
+    cloud = [p for p in [*roles.index_notes(cfg), *sorted(roles_dir.glob("*.md"))] if files.in_cloud(p)]
+    if cloud:
+        sys.exit(
+            f"{len(cloud)} of your role notes in {ui.short(roles_dir)} {'is' if len(cloud) == 1 else 'are'} only in "
+            f"the cloud, so init stops before it backs up and changes them. Keep the vault downloaded "
+            f"({files.IN_THE_CLOUD}), then run {files.program()} init again."
+        )
+
+
 def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     """Offer to bring role folders in an older layout up to date, and rewrite the tracker to match."""
     todo = restructure.pending(cfg)
     if not todo:
         return
+    stop_for_cloud_notes(cfg)
     ui.heading("Role notes")
     ui.say(
         f"{len(todo)} role folders use an older layout. Each will get a Company note and an Application note in "
@@ -765,6 +813,7 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     todo, board = rename.pending(cfg), rename.old_board(cfg)
     if not (todo or board):
         return
+    stop_for_cloud_notes(cfg)
     renames = ", ".join(f"{old} becomes {new}" for old, new in names.RENAMED.items())
     ui.heading("Statuses")
     ui.say(f"This version renames a column of the board: {renames}. These change:")
@@ -885,6 +934,7 @@ def move_flat_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     flat = roles.flat_notes(cfg)
     if not flat:
         return
+    stop_for_cloud_notes(cfg)
     ui.heading("Role notes")
     ui.say(
         f"{len(flat)} role notes use the older one-file layout, which runs no longer read. They need moving into "
@@ -995,24 +1045,34 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
 
 
 def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
-    """Say when runs happen, then keep, start or stop the schedule, or give the cron lines without systemd."""
+    """Say when runs happen, then keep, start or stop the schedule, or give the cron lines without systemd.
+
+    The same questions on every system; schedule.install_for_system picks systemd or launchd. With
+    --defaults nothing new is installed, and a schedule already on is kept.
+    """
     when = schedule.describe(cfg)
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
     if scheduled:
         ui.ok("Runs on a schedule", f"{files.program()} schedule --off stops it")
-    elif shutil.which("systemctl") and schedule.is_on():
+    elif schedule.can_install() and schedule.is_on():
         if yes("Keep running it on a schedule?", d, default=True):
-            schedule.install(cfg, schedule.python_for(cfg))
+            install_schedule(cfg)
         else:
-            schedule.off()
+            schedule.off_for_system()
     elif yes("Run it on a schedule, and watch the board for cards you move?", d):
-        if shutil.which("systemctl"):
-            schedule.install(cfg, schedule.python_for(cfg))
+        if schedule.can_install():
+            install_schedule(cfg)
         else:
             ui.say("No systemd here. Add these lines with crontab -e:")
             for cron in schedule.cron_line(cfg, schedule.python_for(cfg)):
                 ui.out(f"  {cron}")  # lines to copy: stdout, on their own
+
+
+def install_schedule(cfg: dict[str, Any]) -> None:
+    """Install the schedule, saying what stopped it, so setup still ends with its summary."""
+    if problem := schedule.install_for_system(cfg):
+        ui.fail("The schedule is not on", problem)
 
 
 def next_steps(cfg: dict[str, Any]) -> None:

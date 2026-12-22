@@ -16,7 +16,8 @@ The HTML is the copy you keep and edit; the PDF is made from it. On the way:
 - The filled-in page exists only in a temporary folder readable by you alone, for as long as
   one print takes. Nothing is served, so no other user or program on the machine can ask for it.
 
-Chromium, Chrome or the copy Playwright downloads is used, whichever is found first.
+Chromium, Chrome, Edge or the copy Playwright downloads is used, whichever `browser` finds first.
+Edge prints through Chromium's own options, which Microsoft does not document for it.
 """
 
 from __future__ import annotations
@@ -27,13 +28,34 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 from . import files, ui
 from .common import Config
 
+# Looked for by name on PATH, on Linux and macOS.
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome")
+# Where each browser's installer puts it on macOS, Chrome first (decision 0012, section 6).
+MAC_APPS = (
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+)
+# On Windows, under each of WINDOWS_ROOTS, Chrome first.
+WINDOWS_APPS = (
+    "Google/Chrome/Application/chrome.exe",
+    "Chromium/Application/chrome.exe",
+    "Microsoft/Edge/Application/msedge.exe",
+)
+WINDOWS_ROOTS = ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)")
+# Playwright's own Chromium, under its cache folder: by system, the folder pattern and the program in it.
+PLAYWRIGHT = {
+    "linux": "chromium-*/chrome-linux*/chrome",
+    "darwin": "chromium-*/chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+    "win32": "chromium-*/chrome-win*/chrome.exe",
+}
 PLACEHOLDER = '<span class="todo">[{name}]</span>'
 
 
@@ -41,15 +63,60 @@ class RenderError(RuntimeError):
     """A PDF couldn't be made; the message says what to install or fix."""
 
 
+def system() -> str:
+    """sys.platform as one of "linux", "darwin" and "win32": any other Unix is searched as Linux is."""
+    return sys.platform if sys.platform in ("darwin", "win32") else "linux"
+
+
+def playwright_caches() -> list[Path]:
+    """The folders Playwright keeps its browsers in: PLAYWRIGHT_BROWSERS_PATH when set, else the system's own."""
+    if given := os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+        return [Path(given)]
+    home = Path.home()
+    if system() == "darwin":
+        return [home / "Library" / "Caches" / "ms-playwright"]
+    if system() == "win32":
+        return [Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "ms-playwright"]
+    xdg = os.environ.get("XDG_CACHE_HOME", "")
+    caches = [Path(xdg) / "ms-playwright"] if Path(xdg).is_absolute() else []
+    return [*caches, home / ".cache" / "ms-playwright"]
+
+
+def installed() -> list[Path]:
+    """Where Chrome, Chromium and Edge's installers put them on this system, Chrome first. None on Linux."""
+    if system() == "darwin":
+        return [Path(app) for app in MAC_APPS]
+    if system() == "win32":
+        roots = [Path(root) for name in WINDOWS_ROOTS if (root := os.environ.get(name))]
+        return [root / app for app in WINDOWS_APPS for root in roots]
+    return []
+
+
 def browser() -> str:
-    """The browser that prints to PDF, or a stop that says what to install."""
-    for name in BROWSERS:
-        if found := shutil.which(name):
-            return found
-    cached = sorted((Path.home() / ".cache/ms-playwright").glob("chromium-*/chrome-linux*/chrome"))
-    if cached:
-        return str(cached[-1])
-    raise RenderError("no Chromium or Chrome found to make PDFs: install the chromium package")
+    """The browser that prints to PDF, by its full path, or a stop that says what to install.
+
+    CHROME_PATH first, as chrome-launcher reads it. Then by name on PATH (not on Windows, where browsers
+    are not put on it), then where each system's installers put Chrome, Chromium and Edge, then the copy
+    Playwright downloads.
+    """
+    if given := os.environ.get("CHROME_PATH"):
+        if Path(given).is_file():
+            return given
+        raise RenderError(f"CHROME_PATH is {given}, which is not a file: point it at the browser, or unset it")
+    if system() != "win32":
+        for name in BROWSERS:
+            if found := shutil.which(name):
+                return found
+    for path in installed():
+        if path.is_file():
+            return str(path)
+    for cache in playwright_caches():
+        if cached := sorted(cache.glob(PLAYWRIGHT[system()])):
+            return str(cached[-1])
+    from .init import hint  # init imports this module, so only when it is needed
+
+    names = "Chromium or Chrome" if system() == "linux" else "Chrome, Chromium or Edge"
+    raise RenderError(f"no {names} found to make PDFs: install one ({hint('browser')})")
 
 
 def secrets(cfg: Config) -> dict[str, str]:

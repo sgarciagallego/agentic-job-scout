@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import common, draft, roles
+from rolecrawl import common, draft, files, roles
 
-from .support import CFG, held_files
+from .support import CFG, TOP, held_files, only_in_cloud
 
 
 class Restore(unittest.TestCase):
@@ -314,3 +315,39 @@ class ActiveMarkdownMadeInert(unittest.TestCase):
     def test_a_log_line_with_claudes_words_is_inert(self) -> None:
         note = roles.log_line("# x\n\n## Log\n\nNothing yet.\n", "failed: <img src=https://t.example>")
         self.assertIn("failed: \\<img src=https://t.example>", note)
+
+
+class CloudNotes(unittest.TestCase):
+    """Notes directly in Roles/ only in the cloud: the watcher's look leaves them unread, a run's check stops."""
+
+    def test_a_card_you_add_only_in_the_cloud_is_left_unread_and_a_run_s_check_stops_for_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"roles_dir": Path(tmp)}
+            card = Path(tmp) / "Acme.md"
+            card.write_text("---\nstatus: To add\nadvert: https://jobs.example.com/1\n---\n", encoding="utf-8")
+            old = Path(tmp) / "Bolt.md"
+            old.write_text('---\ncompany: "Bolt"\nrole: "Engineer"\n---\n', encoding="utf-8")
+            cloud: list[Path] = []
+            with only_in_cloud({card, old}) as read:
+                self.assertEqual(roles.stubs(cfg, cloud), [])
+            self.assertEqual(read, [])
+            self.assertEqual(cloud, [card, old])
+            # The check every run makes reads them, so one the system will not download stops, naming it.
+            with only_in_cloud({old}), self.assertRaises(files.InCloud) as stop:
+                roles.flat_notes(cfg)
+            self.assertIn("Bolt.md", str(stop.exception.code))
+            self.assertEqual(roles.stubs(cfg), [card])  # once downloaded
+            self.assertEqual(roles.flat_notes(cfg), [old])
+
+
+class DocumentLinks(unittest.TestCase):
+    """A link to a document on this computer is a file URL that system opens (decision 0012, section 7)."""
+
+    def test_a_document_is_linked_by_its_file_url_with_every_unsafe_character_quoted(self) -> None:
+        document = TOP / "home" / "a b" / "Acme, Eng (UK)" / "CV – Zoë #1.pdf"
+        self.assertEqual(roles.file_url(document), f"<{document.as_uri()}>")
+        if sys.platform != "win32":  # the same text as before as_uri, so no note changes on Linux or macOS
+            self.assertEqual(
+                roles.file_url(document),
+                "<file:///home/a%20b/Acme%2C%20Eng%20%28UK%29/CV%20%E2%80%93%20Zo%C3%AB%20%231.pdf>",
+            )

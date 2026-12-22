@@ -38,6 +38,7 @@ work started from.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -52,7 +53,7 @@ from .collect import Outcome
 from .common import LOGS, Config, Plain, StateBusyError, config, load_state, save_state, setup_logging
 from .liveness import frontmatter
 from .publish import write_watcher_status
-from .schedule import day_list
+from .schedule import slots
 
 log = logging.getLogger("watch")
 POLL = 2.0  # seconds between looks at the board
@@ -120,8 +121,14 @@ class Watcher:
         # in memory only, as self.busy is: a restarted watcher waits HELD_LIMIT afresh.
         self.held: dict[str, float] = {}
         self.held_alerted: set[str] = set()
+        # Notes only in the cloud, left unread so a look downloads nothing (decision 0012, section 9): each logged once,
+        # and those the last look skipped, for Status.md.
+        self.cloud: set[Path] = set()
+        self.skipped: set[Path] = set()
+        self.unrecovered: set[Path] = set()  # notes recover() left unread, so put back in the queue once downloaded
+        self.started = time.time()  # a Drafting written after this is a draft running elsewhere, never one to recover
         self.waiting = ""  # why drafting is paused, for the status note
-        self.shown: tuple[tuple[str, ...], str] | None = None  # what Status.md last said
+        self.shown: tuple[tuple[str, ...], str, int] | None = None  # what Status.md last said
         self.shown_at = 0.0
         # Cards you add are added one at a time, in a pool of their own, so drafting and the run never wait on them.
         self.add_pool = ThreadPoolExecutor(1, thread_name_prefix="add")
@@ -152,6 +159,10 @@ class Watcher:
             self.waiting = day_limit_reached()
             log.info("drafting and adding wait until midnight: %s", self.waiting)
         for index in roles.index_notes(self.cfg):
+            if files.in_cloud(index):  # never read here; card() puts it back in the queue once it is downloaded
+                self.only_in_cloud(index)
+                self.unrecovered.add(index)
+                continue
             try:
                 if frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING and draft.set_status(
                     index, TO_DRAFT, DRAFTING
@@ -185,6 +196,7 @@ class Watcher:
             self.recover()
         now, clean = time.time(), True
         self.limit_raised(now)
+        self.skipped = set()
         for index in roles.index_notes(self.cfg):
             try:
                 self.card(index, now)
@@ -221,10 +233,11 @@ class Watcher:
         watcher shows as a time that has gone stale, without a write on every look.
         """
         waiting = self.for_init or (self.waiting if time.time() < self.paused_until else "")
-        now = (tuple(sorted(self.drafting)), waiting)
+        now = (tuple(sorted(self.drafting)), waiting, len(self.skipped))
         if now != self.shown or time.time() - self.shown_at >= STATUS_EVERY:
             self.shown, self.shown_at = now, time.time()
-            write_watcher_status(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), list(now[0]), waiting)
+            when = datetime.now().strftime("%Y-%m-%d %H:%M")
+            write_watcher_status(self.cfg, when, list(now[0]), waiting, cloud=len(self.skipped))
 
     def waiting_for_init(self) -> bool:
         """Whether init must convert notes or rename statuses first. Looked at once every INIT_EVERY, said once each way.
@@ -247,14 +260,20 @@ class Watcher:
 
     def card(self, index: Path, now: float) -> None:
         """Act on one card: draft it, archive it, or check a draft you edited."""
-        name = roles.name_of(index)
-        if now - index.stat().st_mtime < SETTLE or name in self.drafting:
+        name, st = roles.name_of(index), index.stat()
+        if self.only_in_cloud(index, st) or now - st.st_mtime < SETTLE or name in self.drafting:
             return
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
         if self.from_old.get(name) and status not in (*names.RENAMED, TO_DRAFT, DRAFTING, self.from_old[name]):
             self.remember(name, status)  # you moved it on: an old name written again brings it back here
         if status != NOT_APPLYING:
             self.let_go(name)  # moved out of Not applying: a later move back there waits afresh
+        if index in self.unrecovered:
+            self.unrecovered.discard(index)
+            left = st.st_mtime <= self.started  # left by a stopped watcher, not set since by a draft running elsewhere
+            if status == DRAFTING and left and draft.set_status(index, TO_DRAFT, only_from=DRAFTING):
+                log.info("%s was left in %s; queued again", name, DRAFTING)
+                return
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
@@ -268,6 +287,33 @@ class Watcher:
                 self.archive(index.parent)
         else:
             self.edited_drafts(index.parent, now)
+
+    def only_in_cloud(self, note: Path, st: os.stat_result | None = None) -> bool:
+        """Whether to leave a note unread at this look: it is only in the cloud, or was downloaded since the last look.
+
+        A note only in the cloud is logged once and counted for Status.md, never read, so the watcher downloads
+        nothing. Once downloaded it waits one more look, at which whether init has work is asked again, so it is
+        acted on once, and as any other note is.
+        """
+        try:
+            cloud = files.placeholder(st or note.stat())
+        except OSError:  # gone, or its attributes cannot be read: the reader that comes next says so
+            return False
+        if cloud:
+            self.skipped.add(note)
+            if note not in self.cloud:
+                self.cloud.add(note)
+                log.warning(
+                    "leaving %s unread: it is only in the cloud, so it waits until it is downloaded",
+                    note.name if note.parent == self.cfg["roles_dir"] else f"{note.parent.name}/{note.name}",
+                )
+            return True
+        if note in self.cloud:
+            self.cloud.discard(note)
+            self.init_checked = float("-inf")  # a note just downloaded may be one init has to convert or rename
+            log.info("%s is downloaded now, so it is read again from the next look", note.name)
+            return True
+        return False
 
     def repair(self, index: Path, name: str, old: str) -> None:
         """Give a card at an old status name its new one, or, once its draft has ended, the status it ended at.
@@ -329,7 +375,9 @@ class Watcher:
         pages = [
             p
             for p in draft.edited(self.cfg, folder)
-            if now - p.stat().st_mtime >= SETTLE and self.rechecked.get(p) != p.stat().st_mtime
+            if not files.placeholder(p.stat())  # an edited draft only in the cloud waits until it is downloaded
+            and now - p.stat().st_mtime >= SETTLE
+            and self.rechecked.get(p) != p.stat().st_mtime
         ]
         if not pages:
             return
@@ -393,7 +441,8 @@ class Watcher:
         Each stub is handled on its own, so one that cannot be read never stops the others.
         """
         seen: dict[Path, tuple[tuple[int, int, str], float]] = {}
-        for stub in roles.stubs(self.cfg):
+        cloud: list[Path] = []
+        for stub in roles.stubs(self.cfg, cloud):
             try:
                 self.stub_card(stub, seen)
                 self.unreadable.discard(stub.name)
@@ -403,11 +452,16 @@ class Watcher:
                 if stub.name not in self.unreadable:
                     self.unreadable.add(stub.name)
                     log.exception("cannot act on %s, a card you added", stub.name)
+        for note in cloud:
+            self.only_in_cloud(note)
         self.stub_seen = seen
 
     def stub_card(self, stub: Path, seen: dict[Path, tuple[tuple[int, int, str], float]]) -> None:
         """Act on one card you add once it has been unchanged for long enough, by the watcher's own clock."""
-        st, text = stub.stat(), stub.read_text(encoding="utf-8")
+        st = stub.stat()
+        if self.only_in_cloud(stub, st):  # downloaded since the last look: seen afresh at the next
+            return
+        text = stub.read_text(encoding="utf-8")
         now_is = (st.st_mtime_ns, st.st_size, text)
         before = self.stub_seen.get(stub)
         since = before[1] if before and before[0] == now_is else self.clock()
@@ -498,13 +552,14 @@ class Watcher:
     def due(self, now: datetime) -> str | None:
         """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one.
 
-        A slot missed while this wasn't running is caught up once, the same day only.
+        A slot missed while this wasn't running is caught up once, the same day only. The slots are
+        schedule.slots, which schedule --show reads too, through schedule.next_slot.
         """
-        if now.strftime("%a") not in day_list(self.cfg):
+        passed = [f"{slot:%Y-%m-%d %H:%M}" for slot in slots(self.cfg, now.date()) if slot <= now]
+        if not passed:
             return None
         done = load_state("watch.json", {}).get("last_run", "")
-        slots = [f"{now:%Y-%m-%d} {t}" for t in sorted(self.cfg["run_times"]) if f"{now:%H:%M}" >= t]
-        return slots[-1] if slots and slots[-1] > done else None
+        return passed[-1] if passed[-1] > done else None
 
     def daily_run(self) -> None:
         """Start the daily run when one is due. The run reports its own failure (see run.py), so this only logs."""
@@ -560,12 +615,16 @@ def ended_at(cfg: Config, name: str, out: draft.Outcome) -> str:
 def init_first(cfg: Config) -> str:
     """What init must do before the board is acted on, in the words every other command stops with, or ""."""
     try:
-        older = restructure.pending(cfg)
-    except (OSError, ValueError):  # a note that cannot be read is reported by the look that meets it
+        older = restructure.pending(cfg, skip_cloud=True)  # every minute: a note only in the cloud is left unread
+    except (OSError, ValueError, files.InCloud):  # a note that cannot be read is reported by the look that meets it
         older = []
     if older:
         return f"Run {files.program()} init to convert your role notes to the current layout (it backs them up and asks first)."
-    if rename.pending_step(cfg):
+    try:
+        renamed = rename.pending_step(cfg, skip_cloud=True)
+    except files.InCloud:  # sent to the cloud between its stat and its read: skipped, as the look skips it
+        renamed = False
+    if renamed:
         return rename.message()
     return ""
 

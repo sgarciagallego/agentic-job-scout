@@ -34,12 +34,23 @@ A letter never asks about location, remote work, visas or the office. Those are 
 
 `./rolecrawl check "<Company>"` runs these, and so does every draft:
 
-- The CV and cover letter have `cv_pages` and `letter_pages` pages (2 and 1 by default).
+- The CV and cover letter have `cv_pages` and `letter_pages` pages (2 and 1 by default). rolecrawl counts them itself, on every system.
 - None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a placeholder left unfilled or a punctuation mark you avoid.
 - The HTML is unchanged since the PDF was rendered.
 - The cover letter asks nothing about location, remote work, visas or the office.
 - The CV states your `right_to_work`, if you set one (a warning).
 - The cover letter passes the technical-storyteller prose check, when the script is there (`prose_check`). Long sentences show as a warning (`~`), not a failure.
+
+### Where the text comes from
+
+The `doc_bans`, the letter's logistics questions and `right_to_work` read each document's text. That text comes from `pdftotext`, part of poppler, when it is installed. Without it, or when it fails, they read the HTML the PDF was printed from. The check then warns once. Two things differ then:
+
+| In the HTML | What it means |
+|---|---|
+| Text a style hides, such as `display: none` | It is checked too. A failure it causes ends with "(in the HTML)". Remove that text, or install poppler |
+| The `[name]` placeholders that `secrets_file` fills in | One with a value is checked as its name, such as `password`, never as the value. One with no value stays `[name]`, so a `doc_bans` rule for unfilled placeholders still finds it |
+
+Install poppler for the PDFs' own text: see [Before you begin](applications.md#before-you-begin).
 
 A draft is also checked for two things only a new letter needs:
 

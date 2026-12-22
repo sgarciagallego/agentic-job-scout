@@ -17,6 +17,8 @@ from typing import Any
 
 from rolecrawl import files
 
+from .support import posix_only
+
 
 def load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("check_change", files.ROOT / "scripts" / "check_change.py")
@@ -336,7 +338,14 @@ def git_in(tmp: str) -> Callable[..., str]:
     def git(*args: str) -> str:
         command = ["git", "-C", tmp, "-c", "commit.gpgsign=false", *args]
         return subprocess.run(
-            command, capture_output=True, text=True, check=True, env=clean, encoding="utf-8", errors="replace"
+            command,
+            capture_output=True,
+            text=True,
+            check=True,
+            env=clean,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
         ).stdout.strip()
 
     git("init", "-q", "-b", "main")
@@ -357,6 +366,7 @@ def run_script(tmp: str, base: str, head: str, title: str, body: str) -> subproc
         check=False,
         encoding="utf-8",
         errors="replace",
+        timeout=60,
     )
 
 
@@ -444,6 +454,7 @@ class FromGit(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout)
             self.assertIn("Tier: Ship", out.stdout)
 
+    @posix_only("contributor tooling: the workflow step runs with bash on Linux")
     def test_a_note_accepted_on_the_base_after_the_branch_point_is_found(self) -> None:
         # The workflow's own step, on a pull request checked out before the owner accepted its note on
         # main, judged by a base checkout made after. The event's base.sha would still be the old main.
@@ -466,10 +477,12 @@ class FromGit(unittest.TestCase):
             git("commit", "-qam", "docs: x")
             head = git("rev-parse", "HEAD")
             git("checkout", "-q", "main")
-            subprocess.run(["git", "clone", "-q", str(origin), str(pr)], check=True, env=clean)
+            subprocess.run(["git", "clone", "-q", str(origin), str(pr)], check=True, env=clean, timeout=60)
             (origin / NOTE).write_text(ACCEPTED, encoding="utf-8")
             git("commit", "-qam", "docs: accept the note")
-            subprocess.run(["git", "clone", "-q", "-b", "main", str(origin), str(judge)], check=True, env=clean)
+            subprocess.run(
+                ["git", "clone", "-q", "-b", "main", str(origin), str(judge)], check=True, env=clean, timeout=60
+            )
 
             step = Path(tmp) / "step.sh"
             step.write_text(workflow_step("Check the tier and what it owes"), encoding="utf-8")
@@ -489,11 +502,13 @@ class FromGit(unittest.TestCase):
                 check=False,
                 encoding="utf-8",
                 errors="replace",
+                timeout=60,
             )
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("Tier: Ask", out.stdout)
             self.assertIn("Fetching", out.stdout)  # the pull request's checkout predates the accepted note
 
+    @posix_only("the check runs on Linux in CI, and Windows refuses a line break or : in a file name")
     def test_a_path_cant_print_a_workflow_command(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = Path(tmp), git_in(tmp)

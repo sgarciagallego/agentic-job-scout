@@ -64,9 +64,6 @@ YOUR_NOTES = (
 )
 EARLIER_YOUR_NOTES = ("Yours: the pipeline never writes below this heading.",)
 NOT_FOUND = "Not found"
-UNSAFE = re.compile(r'[\\/:*?"<>|#^\[\]]')  # characters Obsidian or the file system can't use in a name
-
-
 # What inert() makes harmless in text an advert or Claude wrote, before it goes into a note. Each matches only when
 # an even number of backslashes comes before it, so "\\![](...)" is still caught: there the backslash is escaped.
 _UNESCAPED = r"(?<!\\)((?:\\\\)*)"
@@ -156,7 +153,7 @@ def with_sections(top: str, body: dict[str, str]) -> str:
 
 
 def folder_name(company: str, title: str, where: str) -> str:
-    """'Company, Role - Location', without characters a file name can't hold.
+    """'Company, Role - Location', as a name every system can hold (files.safe_name).
 
     The location is left off when the title already names it, so "Frontend Engineer (UK)"
     doesn't become "Frontend Engineer (UK) - UK".
@@ -164,9 +161,7 @@ def folder_name(company: str, title: str, where: str) -> str:
     name = f"{company}, {title}"
     if where and not re.search(rf"(?<!\w){re.escape(where)}(?!\w)", title, re.I):
         name += f" - {where}"
-    # Removing a character can leave two spaces ("Next.js / TypeScript"), so close those up. Cut first,
-    # then trim: a cut can leave a trailing space or dot, which Windows and some sync tools reject.
-    return re.sub(r"\s{2,}", " ", UNSAFE.sub("", name))[:120].strip().rstrip(". ")
+    return files.safe_name(name)
 
 
 def archive_dir(cfg: Config) -> Path:

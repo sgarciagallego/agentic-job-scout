@@ -553,6 +553,17 @@ class TheCommand(Added):
         self.assertNotIn(second, self.seen())
         self.assertIn(BOARD_URL, self.seen())
 
+    def test_the_day_limit_of_calls_skips_the_rest_and_names_the_setting(self) -> None:
+        second = "https://jobs.ashbyhq.com/acme/3333-4444"
+        self.adverts[second] = board_advert(second, title="Senior Frontend Engineer")
+        with mock.patch.object(add, "review", side_effect=llm.CallLimitError(400)):
+            code, out, err = self.command(BOARD_URL, second)
+        self.assertEqual(code, 1)
+        self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["failed", "skipped"])
+        self.assertIn("today's limit of 400 calls to Claude is reached", err)
+        self.assertIn("max_calls_per_day", err)
+        self.assertNotIn(BOARD_URL, self.seen())
+
     def test_a_busy_lock_fails_that_advert_and_carries_on(self) -> None:
         real = add.already_tracked
 

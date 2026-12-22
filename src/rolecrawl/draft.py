@@ -104,6 +104,7 @@ class Outcome:
     reasons: list[str] = field(default_factory=list)
     # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in Generate.
     paused: str = ""
+    paused_for_day: bool = False  # paused for the day's limit of calls: the watcher waits until midnight
     # The role was moved or archived while it was drafted: nothing was saved, and there's nothing for you to fix.
     moved: str = ""
 
@@ -371,9 +372,15 @@ def preflight(cfg: Config) -> None:
 # ---------- one draft, start to finish ----------
 
 
+# How much of the company's name goes into a document's name. Cut there, before the name is built, so the
+# letter's closing ")" always stays and the checks still find it. With your name it keeps a document's name
+# well inside the 255 bytes Linux allows for one name, for any Latin-script name.
+COMPANY_IN_NAME = 100
+
+
 def set_aside(folder: Path, name: str) -> None:
     """Move an earlier draft's files out of the way, into a dated hidden folder, so nothing is written over."""
-    old = [p for p in folder.glob(f"{name} - *") if p.suffix in (".html", ".pdf")]
+    old = [p for p in files.named(folder, name, " - *") if p.suffix in (".html", ".pdf")]
     if old:
         aside = folder / ".earlier-drafts" / datetime.now().strftime("%Y-%m-%d-%H%M%S")
         aside.mkdir(parents=True)
@@ -418,8 +425,11 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     cv_rules = files.prompt("draft-cv", pages=str(cfg["cv_pages"]), **who)
     openings = other_openings(cfg, folder)
     avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
-    letter_path = docs / f"{name} - Cover letter ({company}).html"
-    cv_path = docs / f"{name} - {company}.html"
+    # Both names are built from your name and the company's, so each is made safe: a "/" in a company
+    # would otherwise make a folder, and a ":" is refused on Windows.
+    employer = company[:COMPANY_IN_NAME]
+    letter_path = docs / files.safe_name(f"{name} - Cover letter ({employer})", 250, suffix=".html")
+    cv_path = docs / files.safe_name(f"{name} - {employer}", 250, suffix=".html")
     out = Outcome()
     for _ in range(ATTEMPTS):
         failed_letter = [b for b in out.bad if b.startswith("Cover letter")]
@@ -467,7 +477,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         out.bad += coverage(cfg, wants, paragraphs)
         if not any(b.startswith(("Cover letter", "CV")) for b in out.bad):
             break  # it passed, or only the coverage check fell short: a new draft would fix nothing
-    out.files = sorted(p for p in docs.glob(f"{name} - *") if p.suffix in (".html", ".pdf"))
+    out.files = [p for p in files.named(docs, name, " - *") if p.suffix in (".html", ".pdf")]
     return out
 
 
@@ -501,7 +511,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
 def edited(cfg: Config, folder: Path) -> list[Path]:
     """The role's drafts whose HTML you've changed since its PDF was made."""
     docs = roles.documents_folder(cfg, folder.name)
-    pages = docs.glob(f"{cfg['applicant_name']} - *.html") if docs.is_dir() else []
+    pages = files.named(docs, cfg["applicant_name"], " - *.html") if docs.is_dir() else []
     return sorted(
         p
         for p in pages
@@ -596,7 +606,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
             f"drafting is waiting: {e} The card is back in {names.GENERATE} and will be drafted once that's fixed.",
         )
         set_status(index, names.GENERATE, only_from=names.DRAFTING)
-        return Outcome(paused=str(e))
+        return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
         if not index.exists():
             return moved

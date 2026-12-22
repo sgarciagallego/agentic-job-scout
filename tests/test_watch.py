@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import common, draft, files, notify, roles, watch
 
-from .support import CFG, held_files, only_in_cloud
+from .support import CFG, held_files, only_in_cloud, own_state_folder
 
 
 class RoleBoard(unittest.TestCase):
@@ -265,6 +265,106 @@ class MovedCards(RoleBoard):
         self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
         self.assertEqual(Path(popen.call_args.kwargs["stdout"].name), Path(logs) / "pipeline.log")
         self.assertFalse("ROLECRAWL_QUIET" in popen.call_args.kwargs["env"])  # -q never thins pipeline.log
+
+
+class RunsThatNeverEnded(RoleBoard):
+    """A daily run cut off with its watcher, one that never ends, and a clock that was wrong."""
+
+    SLOT = f"{datetime.now():%Y-%m-%d} 00:00"
+
+    def setUp(self) -> None:
+        super().setUp()
+        own_state_folder(self)
+        self.enterContext(mock.patch.object(watch, "LOGS", Path(self.tmp.name)))
+        self.cfg |= {"run_times": ["00:00"], "vault": self.tmp.name, "tracker_dir": self.roles.parent}
+        self.popen = self.enterContext(mock.patch("subprocess.Popen"))
+        self.popen.return_value.poll.return_value = None
+
+    def test_a_run_cut_off_with_the_watcher_is_started_again_once_that_day(self) -> None:
+        for started in (1, 2, 2, 2):  # each watcher is stopped during its run
+            w = self.watcher()
+            w.daily_run()
+            w.daily_run()
+            self.assertEqual(self.popen.call_count, started)
+
+    def test_a_run_that_ended_is_not_started_again(self) -> None:
+        for code in (0, 1):
+            with self.subTest(code):
+                common.save_state("watch.json", {})
+                self.popen.reset_mock()
+                self.popen.return_value.poll.return_value = code
+                w = self.watcher()
+                w.daily_run()
+                self.assertTrue(w.run_ended())
+                self.watcher().daily_run()
+                self.popen.assert_called_once()
+
+    def test_a_run_cut_off_on_an_earlier_day_is_not_started_again(self) -> None:
+        common.save_state("watch.json", {"last_run": self.SLOT, "run_started": "2026-01-02 00:00"})
+        self.watcher().daily_run()
+        self.popen.assert_not_called()
+
+    def test_a_last_run_saved_while_the_clock_was_ahead_holds_up_no_run(self) -> None:
+        common.save_state("watch.json", {"last_run": "2099-01-01 00:00"})
+        w = self.watcher()
+        w.daily_run()
+        self.popen.assert_called_once()
+        self.assertEqual(watch.watch_state()["last_run"], self.SLOT)
+
+    def test_a_run_past_the_limit_is_stopped_and_said_every_way(self) -> None:
+        w = self.watcher()
+        w.clock = lambda: 1000.0
+        w.daily_run()
+        w.clock = lambda: 1000.0 + watch.RUN_LIMIT - 1
+        self.assertFalse(w.run_ended())
+        w.clock = lambda: 1000.0 + watch.RUN_LIMIT
+        with (
+            mock.patch.object(notify, "send") as send,
+            mock.patch.object(notify, "heartbeat") as beat,
+            self.assertLogs("watch", "ERROR"),
+        ):
+            self.assertTrue(w.run_ended())
+        self.popen.return_value.kill.assert_called_once()
+        self.assertIn("the run stopped", send.call_args.args[1])
+        self.assertFalse(beat.call_args.kwargs["ok"])
+        self.assertIn("150 minutes", (self.roles.parent / "Status.md").read_text(encoding="utf-8"))
+        self.assertEqual(watch.watch_state()["run_started"], "")
+
+    def test_the_limit_is_the_one_the_systemd_timer_has(self) -> None:
+        unit = (Path(watch.__file__).parent / "systemd" / "rolecrawl.service").read_text(encoding="utf-8")
+        self.assertIn(f"TimeoutStartSec={watch.RUN_LIMIT // 60}min", unit)
+
+
+class NotesFromAWrongClock(RoleBoard):
+    def test_a_note_dated_days_ahead_is_acted_on_once_it_has_been_unchanged_a_moment(self) -> None:
+        index = self.role("Acme", "To draft")
+        ahead = time.time() + 3 * 24 * 3600
+        os.utime(index, (ahead, ahead))
+        w = self.watcher()
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
+            w.clock = lambda: 100.0
+            w.look()
+            w.clock = lambda: 100.0 + watch.SETTLE - 0.5
+            w.look()
+            generate.assert_not_called()  # it may still be being written
+            w.clock = lambda: 100.0 + watch.SETTLE
+            w.look()
+            w.pool.shutdown(wait=True)
+        generate.assert_called_once()
+
+    def test_a_role_dated_ahead_still_has_its_minute_to_be_dragged_back_from_not_applying(self) -> None:
+        index = self.role("Acme", '"Not applying"')
+        ahead = time.time() + 3 * 24 * 3600
+        os.utime(index, (ahead, ahead))
+        w = self.watcher()
+        for clock, there in (
+            (100.0, True),
+            (100.0 + watch.ARCHIVE_AFTER - 1, True),
+            (100.0 + watch.ARCHIVE_AFTER, False),
+        ):
+            w.clock = lambda now=clock: now  # type: ignore[misc]  # bound now, not when it is called
+            w.look()
+            self.assertEqual(index.exists(), there)
 
 
 class EditedDrafts(MovedCards):

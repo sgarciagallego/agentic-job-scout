@@ -352,6 +352,9 @@ class Feeds(unittest.TestCase):
             self.assertFalse(collect.feeds_due())
             saved["feeds.json"] = {"read": time.time() - 7 * 3600}
             self.assertTrue(collect.feeds_due())
+            saved["feeds.json"] = {"read": time.time() + 9 * 24 * 3600}  # saved while the clock was ahead
+            self.assertTrue(collect.feeds_due())
+            self.assertFalse(collect.feeds_due())
 
     def test_a_record_that_also_lists_other_readings_does_no_harm(self) -> None:
         from rolecrawl import collect

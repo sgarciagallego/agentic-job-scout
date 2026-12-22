@@ -32,10 +32,17 @@ DIFFERENCES = (
     Difference("supported", "Supported", "Yes", "Yes", RUN_ONLY),
     Difference(
         "install",
-        "How to install it",
-        "`pipx install rolecrawl`, or a clone, whose launcher runs as it is",
-        "`pipx install rolecrawl`, or a clone, whose launcher runs as it is",
-        "`pipx install rolecrawl`, which gives `rolecrawl.exe`, or a clone, whose launcher Python runs: `python rolecrawl`",
+        "How to get it",
+        "A clone of the repository, or `pipx install rolecrawl`",
+        "A clone of the repository, or `pipx install rolecrawl`",
+        "`pipx install rolecrawl`, which gives `rolecrawl.exe` and is recommended; or a clone of the repository",
+    ),
+    Difference(
+        "command",
+        "How a command is typed from a clone, and how messages name it",
+        "`./rolecrawl <command>`",
+        "`./rolecrawl <command>`",
+        "`python rolecrawl <command>`, since Windows runs no shebang line",
     ),
     Difference(
         "config",
@@ -162,5 +169,26 @@ DIFFERENCES = (
         "At a terminal",
         "At a terminal",
         "At a console that takes escape codes",
+    ),
+    Difference(
+        "held_for_good",
+        "A role's folder still refused a move to Archive after 2 hours",
+        "Never: a refused move is reported as an error at once",
+        "Never: a refused move is reported as an error at once",
+        "One alert naming the folder, and it is still tried at every look",
+    ),
+    Difference(
+        "cloud_notes",
+        "A note only in the cloud, such as an iCloud Drive or OneDrive placeholder",
+        "Read as any note",
+        "Left unread by the watcher until it is downloaded",
+        "Left unread by the watcher until it is downloaded",
+    ),
+    Difference(
+        "desktop_alerts",
+        "Desktop alerts",
+        "Through `notify-send`, where it is installed",
+        "Through `osascript`",
+        "None: alerts go to `notify_url`",
     ),
 )

@@ -242,11 +242,12 @@ def flat_notes(cfg: Config) -> list[Path]:
     """Role notes still in the older one-file layout, which the pipeline no longer reads.
 
     Only notes with company and role properties count, so a folder note or README in Roles/
-    doesn't stop every run or get migrated as a role. A card you add never counts (is_role_note).
+    doesn't stop every run or get migrated as a role. A card you add never counts (is_role_note). A note only
+    in the cloud that the system will not download stops, naming it (files.read_note), so it is never missed.
     """
     if not cfg["roles_dir"].is_dir():
         return []
-    return [p for p in sorted(cfg["roles_dir"].glob("*.md")) if is_role_note(p.read_text(encoding="utf-8"))]
+    return [p for p in sorted(cfg["roles_dir"].glob("*.md")) if is_role_note(files.read_note(p))]
 
 
 def is_role_note(text: str) -> bool:
@@ -275,12 +276,19 @@ def is_stub(text: str) -> bool:
     return text.startswith("---\n") and frontmatter(text, "status") in STUB_STATUSES
 
 
-def stubs(cfg: Config) -> list[Path]:
-    """Every card you add: a note directly in Roles/, beside the role folders, at one of STUB_STATUSES."""
+def stubs(cfg: Config, cloud: list[Path] | None = None) -> list[Path]:
+    """Every card you add: a note directly in Roles/, beside the role folders, at one of STUB_STATUSES.
+
+    A note only in the cloud is left unread, as reading it may download it, and added to `cloud` when given.
+    """
     if not cfg["roles_dir"].is_dir():
         return []
     out = []
     for p in sorted(cfg["roles_dir"].glob("*.md")):
+        if files.in_cloud(p):
+            if cloud is not None:
+                cloud.append(p)
+            continue
         try:
             if p.is_file() and is_stub(p.read_text(encoding="utf-8")):
                 out.append(p)

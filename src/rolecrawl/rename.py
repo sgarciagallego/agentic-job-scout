@@ -41,24 +41,34 @@ def message() -> str:
     return f"Run {files.program()} init to rename {renames} (it backs up first and asks)."
 
 
-def old_status(index: Path) -> str:
-    """The note's status when it is a renamed one, else "". A note that cannot be read is left to the reader that needs it."""
+def old_status(index: Path, skip_cloud: bool = False) -> str:
+    """The note's status when it is a renamed one, else "". A note that cannot be read is left to the reader that needs it.
+
+    One only in the cloud is read through files.read_note, so it is downloaded or stops, naming it. With
+    `skip_cloud`, for the watcher's check every minute, it is left unread instead, and counts once downloaded.
+    """
+    if skip_cloud and files.in_cloud(index):
+        return ""
     try:
-        text = index.read_text(encoding="utf-8")
+        text = files.read_note(index)
     except (OSError, ValueError):
         return ""
+    except files.InCloud:
+        if skip_cloud:  # sent to the cloud between its stat and its read: skipped, as the watcher skips it
+            return ""
+        raise
     status = frontmatter(text, "status")
     return status if status in names.RENAMED else ""
 
 
-def pending(cfg: Config) -> list[Path]:
-    """Each role's Index.md whose status is one a major release renamed, by folder name."""
+def pending(cfg: Config, skip_cloud: bool = False) -> list[Path]:
+    """Each role's Index.md whose status is one a major release renamed, by folder name. `skip_cloud` as in old_status."""
     if not cfg["roles_dir"].is_dir():
         return []
-    return [index for index in roles.index_notes(cfg) if old_status(index)]
+    return [index for index in roles.index_notes(cfg) if old_status(index, skip_cloud)]
 
 
-def pending_step(cfg: Config) -> bool:
+def pending_step(cfg: Config, skip_cloud: bool = False) -> bool:
     """Whether init's rename step is still to do, which stops every other command and holds the watcher.
 
     The tracker's views mark a vault moved to 5.0.0: while the base file or the CSS snippet names an old
@@ -67,13 +77,15 @@ def pending_step(cfg: Config) -> bool:
     whose views name neither, or that has none, has no such mark: there the step is to do while any
     note has an old status. Only that case reads the notes.
     """
-    return old_board(cfg) or (not new_board(cfg) and bool(pending(cfg)))
+    return old_board(cfg) or (not new_board(cfg) and bool(pending(cfg, skip_cloud)))
 
 
 def pending_now() -> bool:
     """pending_step for the settings, for the check before each command. False when there are no settings yet."""
     try:
         return pending_step(config())
+    except files.InCloud:  # a note to check that the system will not download: the command stops, naming it
+        raise
     except SystemExit:
         return False
 

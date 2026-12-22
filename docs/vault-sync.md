@@ -30,3 +30,19 @@ A second writer on your vault can damage every device at once, because deletions
 5. Limit it to the tracker's folder if its ignore file allows, so a fault cannot reach the rest of your vault.
 
 rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never rewrites what you've typed.
+
+## A vault in iCloud Drive or OneDrive
+
+iCloud Drive on a Mac, and OneDrive on Windows, can remove a file's contents from your computer to save space. The file stays in the folder as a placeholder, and its contents are downloaded when a program opens it. Your vault must be kept downloaded for rolecrawl to watch it.
+
+The watcher looks at the board every two seconds. Those looks never open a placeholder, so they download nothing behind your back. It leaves the note unread instead, so a card you move there is not acted on. It logs the note's name once, and `Status.md` says how many notes it skips. Once a note is downloaded, the watcher reads it again. Adding a card and drafting one read the notes they need, as a run does.
+
+To keep the vault downloaded:
+
+| Where the vault is | What to do |
+|---|---|
+| iCloud Drive, on a Mac | In Finder, Control-click the vault's folder and choose Keep Downloaded. Turning off Optimise Mac Storage in iCloud's settings keeps every file downloaded |
+| OneDrive, on Windows | In File Explorer, right-click the vault's folder and choose Always keep on this device |
+
+A run, `init`, `calibrate` and `export` read your notes because you asked them to, so the system may download a placeholder for them. Where it does not, the command stops and says which note, or how many. A note in the cloud is never read as an empty one.
+

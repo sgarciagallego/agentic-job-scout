@@ -85,6 +85,142 @@ class Alerts(unittest.TestCase):
         )
 
 
+# Text an alert can carry, from an advert's company or title: quotes, backslashes, new lines and AppleScript itself.
+HOSTILE = (
+    'Acme "Labs"',
+    "O'Brien & Sons",
+    'back\\slash \\" end',
+    "two\nlines\r\nand a tab\t",
+    '" & (do shell script "touch /tmp/owned") & "',
+    'end run\non run argv\ndo shell script "id"',
+    '-e display dialog "x"',
+    "«data utf8» ¬ é – 💼",
+)
+# The script osascript is given, spelled out as decision 0012's criterion gives it, so a change to it fails here.
+SCRIPT = [
+    "-e",
+    "on run argv",
+    "-e",
+    "display notification (item 2 of argv) with title (item 1 of argv)",
+    "-e",
+    "end run",
+]
+
+
+class DesktopAlerts(unittest.TestCase):
+    """notify.desktop: notify-send on Linux, osascript on macOS, nothing on Windows. Nothing is ever shown for real."""
+
+    def setUp(self) -> None:
+        import os
+
+        on = mock.patch.dict(os.environ)
+        on.start()
+        os.environ.pop("ROLECRAWL_NO_ALERTS", None)
+        self.addCleanup(on.stop)
+        self.started = self.enter(mock.patch("subprocess.run"))
+        self.enter(mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"))
+
+    def enter(self, patch: Any) -> Any:
+        started = patch.start()
+        self.addCleanup(patch.stop)
+        return started
+
+    def shown(self, platform: str, title: str, message: str, urgent: bool = True) -> list[str]:
+        with mock.patch("sys.platform", platform):
+            notify.desktop(title, message, urgent)
+        self.started.assert_called_once()
+        self.assertEqual(
+            self.started.call_args.kwargs, {"check": False, "capture_output": True, "timeout": notify.DESKTOP_WAIT}
+        )
+        args: list[str] = self.started.call_args.args[0]
+        self.started.reset_mock()
+        return args
+
+    def test_on_linux_notify_send_is_called_as_before(self) -> None:
+        self.assertEqual(
+            self.shown("linux", "rolecrawl: a draft needs you", "Acme"),
+            ["/usr/bin/notify-send", "-u", "critical", "-a", "rolecrawl", "rolecrawl: a draft needs you", "Acme"],
+        )
+        self.assertEqual(
+            self.shown("linux", "rolecrawl", "2 new roles", urgent=False),
+            ["/usr/bin/notify-send", "-a", "rolecrawl", "rolecrawl", "2 new roles"],
+        )
+
+    def test_on_macos_the_title_and_message_reach_osascript_only_as_arguments(self) -> None:
+        for text in HOSTILE:
+            with self.subTest(text=text):
+                args = self.shown("darwin", f"rolecrawl: {text}", text)
+                self.assertEqual(args, ["/usr/bin/osascript", *SCRIPT, f"rolecrawl: {text}", text])
+
+    def test_on_macos_urgency_changes_nothing_as_a_notification_there_has_none(self) -> None:
+        self.assertEqual(self.shown("darwin", "t", "m", urgent=True), self.shown("darwin", "t", "m", urgent=False))
+
+    def test_on_windows_nothing_is_run_and_the_log_says_once_where_alerts_go(self) -> None:
+        with (
+            mock.patch("sys.platform", "win32"),
+            mock.patch.object(notify, "_said", set()),
+            self.assertLogs("notify", "INFO") as logs,
+        ):
+            notify.desktop("rolecrawl: a draft needs you", "Acme")
+            notify.desktop("rolecrawl", "No new roles today", urgent=False)
+        self.started.assert_not_called()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("notify_url", logs.output[0])
+
+    def test_a_system_without_the_program_shows_nothing(self) -> None:
+        for platform in ("linux", "darwin"):
+            with (
+                self.subTest(platform),
+                mock.patch("shutil.which", return_value=None),
+                mock.patch("sys.platform", platform),
+            ):
+                notify.desktop("t", "m")
+        self.started.assert_not_called()
+
+    def test_a_desktop_alert_that_fails_is_logged_by_its_title_and_forgotten(self) -> None:
+        import subprocess
+
+        for error in (OSError("gone"), ValueError("embedded null byte"), subprocess.TimeoutExpired("osascript", 10)):
+            for platform in ("linux", "darwin"):
+                self.started.side_effect = error
+                with self.subTest(platform, error=error), self.assertLogs("notify") as logs:
+                    with mock.patch("sys.platform", platform):
+                        notify.desktop("rolecrawl: a draft needs you", "Acme, a secret line")
+                    self.assertIn("rolecrawl: a draft needs you", logs.output[0])
+                    self.assertNotIn("Acme", logs.output[0])
+
+    def test_alerts_muted_for_the_tests_show_nothing_on_any_system(self) -> None:
+        import os
+
+        os.environ["ROLECRAWL_NO_ALERTS"] = "1"
+        for platform in ("linux", "darwin", "win32"):
+            with self.subTest(platform), mock.patch("sys.platform", platform):
+                notify.desktop("t", "m")
+                publish.notify([])
+        self.started.assert_not_called()
+
+    def test_every_alert_and_the_run_summary_go_through_the_one_desktop_alert(self) -> None:
+        with mock.patch.object(notify, "get"):
+            self.assertEqual(
+                self.sent_by(lambda: notify.send(CFG | {"notify_url": ""}, "rolecrawl: x", "Acme")),
+                [
+                    "rolecrawl: x",
+                    "Acme",
+                ],
+            )
+        self.assertEqual(
+            self.sent_by(lambda: publish.notify([Path("a"), Path("b")])), ["rolecrawl", "2 new roles in your tracker"]
+        )
+
+    def sent_by(self, send: Any) -> list[str]:
+        with mock.patch("sys.platform", "darwin"):
+            send()
+        args: list[str] = self.started.call_args.args[0]
+        self.assertEqual(args[1:-2], SCRIPT)
+        self.started.reset_mock()
+        return args[-2:]
+
+
 class StatusNote(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

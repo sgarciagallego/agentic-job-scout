@@ -224,6 +224,7 @@ LAUNCHER = re.compile(r"\./rolecrawl\b")
 # Strings in the code a person never reads as a message: (module, how the string starts, why).
 MESSAGES_EXEMPT = (
     ("files.py", "./rolecrawl", "program() itself: the name it gives a clone"),
+    ("systems.py", "`./rolecrawl <command>`", "the reference's row on how a clone is typed, which is about a clone"),
     ("verify_claims.py", "haven't|", "NEGATED, a pattern matched against what a CV says, not a message"),
     ("review.py", "anything that isn't their field", "filled into the review prompt, which is for Claude"),
     (

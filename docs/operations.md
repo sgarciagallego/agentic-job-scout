@@ -3,7 +3,7 @@
 
 How to keep rolecrawl running on your own computer, look after its files, and fix what goes wrong. For a server, see [Running on a server](deployment.md).
 
-The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx, type `rolecrawl` instead. On Windows from a clone, type `python rolecrawl`.
+The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx, type `rolecrawl` instead. In a clone on Windows, type `python rolecrawl`, as its messages do.
 
 Paths are written as they are on Linux and macOS. On Windows, each folder is the one in the second column of [Where your files live](reference.md#where-your-files-live): `~/.local/state/rolecrawl/` is `%LOCALAPPDATA%\rolecrawl\state\`, for example. A line marked "On Linux" uses systemd, and has no match on macOS or Windows. [Linux, macOS and Windows](reference.md#linux-macos-and-windows) lists every difference.
 
@@ -94,7 +94,7 @@ What to know:
 | Daily runs | `rolecrawl schedule` registers a Task Scheduler task ([Schedule it on Windows](#schedule-it-on-windows)) |
 | Alerts | No desktop alerts: set `notify_url` ([Alerts](alerts.md)) |
 | The key file | Keep it in your own `%APPDATA%\rolecrawl\` folder, never a shared or synced one. Windows has no `chmod 600` ([The key file](reference.md#the-key-file)) |
-| From a clone instead | `git clone https://github.com/sgarciagallego/rolecrawl.git`, then `python rolecrawl <command>` in its folder. Messages still name commands as `./rolecrawl`: type `python rolecrawl` for that |
+| From a clone instead | `git clone https://github.com/sgarciagallego/rolecrawl.git`, then `python rolecrawl <command>` in its folder. Its messages name commands the same way. pipx is the recommended install |
 
 ## Tested on
 
@@ -102,7 +102,7 @@ Linux is where rolecrawl is used every day. macOS and Windows are tested by the 
 
 What CI ran for real on macOS and Windows:
 
-- the whole test suite, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
+- the whole test suite, 1,500 tests, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
 - the built package, installed on Windows and run as `rolecrawl.exe --help`, with every shipped file read from it
 - one page printed to PDF by the runner's own browser, and its pages counted, on both
 - two processes sharing the lock, a file held open while it is moved, and a file made for every name Windows reserves, on both
@@ -113,7 +113,7 @@ The rest of the tests fake what each system's own programs would answer.
 
 | Part | Tested in CI | Not yet tried on a real Mac or Windows machine |
 |---|---|---|
-| Installing | The package on Windows, from its wheel | `pipx install rolecrawl` on a Mac or Windows machine. On Windows, running from a clone as `python rolecrawl` |
+| Installing | The package on Windows, from its wheel. How a clone names its command on each system, faked | `pipx install rolecrawl` on a Mac or Windows machine. `python rolecrawl <command>` from a clone on a real Windows machine. Where only the `py` launcher is on `PATH`, a message's `python rolecrawl` would not run as printed |
 | Folders, encoding, line endings | Where each kind of file goes, and UTF-8 with LF line endings, on each runner | |
 | File names and long paths | Names Windows reserves, made as real files | A deep vault with Windows' long paths off |
 | Files another program holds | Two processes, and a file held open, on each runner | Obsidian, OneDrive or antivirus really holding a file. A role's folder really held for two hours, and the alert that follows |
@@ -633,7 +633,11 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "There's no command 'claims'. Did you mean check --claims?" | `./rolecrawl claims` was removed in 5.0.0. Run `./rolecrawl check --claims "<Company>"` instead, in scripts too. It prints the same and exits with the same code. See [Deprecated commands](reference.md#deprecated-commands) |
 | "… could not be moved back: a file in it is open in another program" | On Windows, `./rolecrawl restore` waited two seconds, and another program still had a file in the role's folder open, such as a PDF viewer. The role stays in `Archive/` with its status unchanged. Close the file, then restore again |
 | A draft stopped with "… is open in another program, so the earlier draft could not be set aside" | An earlier draft's file was still open in another program, such as a PDF viewer, after two seconds. Nothing was drafted or lost. Close the file, then move the card back to To draft or run `./rolecrawl draft` again |
-| A card stays in Not applying, and the watcher's log says "cannot archive … yet" | On Windows, another program has a file in the role's folder open, such as a PDF viewer or a sync tool. The watcher tries again at each look and archives the role once the file is closed. No alert is sent |
+| A card stays in Not applying, and the watcher's log says "cannot archive … yet" | On Windows, another program has a file in the role's folder open, such as a PDF viewer or a sync tool. The watcher tries again at each look and archives the role once the file is closed. After 2 hours it sends one alert, below |
+| The alert "A card cannot be archived" | On Windows, a role's folder has been refused a move to `Archive/` for 2 hours. A file in it is open in another program, or the folder is read-only. Close the file, or check the folder's permissions in its Properties, Security tab. Restarting the computer closes every file. The watcher keeps trying, and archives the role once Windows lets it |
+| `Status.md` says "… only in the cloud, so the watcher skips them" | iCloud Drive or OneDrive removed those notes' contents from this computer to save space. The watcher leaves them unread, so a card you moved there is not acted on. Keep the vault downloaded, as [A vault in iCloud Drive or OneDrive](vault-sync.md#a-vault-in-icloud-drive-or-onedrive) says |
+| "… is only in the cloud and could not be downloaded" | A command, or a card you add, met a note only in the cloud, and the system did not download it. Keep the vault downloaded, then run the command again |
+| "… of your role notes … only in the cloud, so init stops before it backs up and changes them" | `init` has notes to convert or rename, and some role notes are only in the cloud. Keep the vault downloaded, then run `init` again. Nothing was changed |
 | "… already exists, so … cannot be restored over it" | A role of the same name is on the board already. Rename or remove one of the two folders, then restore again |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |
 | A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it. Or search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped |

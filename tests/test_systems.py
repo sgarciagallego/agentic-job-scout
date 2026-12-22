@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, llm, render, schedule, settings, systems, ui, watch
+from rolecrawl import files, llm, notify, render, schedule, settings, systems, ui, watch
 
 from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, scheduling_on
 
@@ -53,14 +53,14 @@ def supported(platform: str) -> str:
 
 
 def install(platform: str) -> str:
-    """pipx gives the `rolecrawl` command pyproject.toml declares. A clone's launcher starts through its #! line,
-    which Windows ignores, so there it is started by Python (decision 0012, section 1 and owner's choice 7)."""
+    """How you get it: pipx installs the `rolecrawl` command pyproject.toml declares, as `rolecrawl.exe` on Windows,
+    and a clone runs from its launcher. How a clone's command is typed is the `command` row's (decision 0012, 1)."""
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert meta["project"]["scripts"]["rolecrawl"] == "rolecrawl.cli:main", "pipx would give no rolecrawl command"
-    shebang = (ROOT / "rolecrawl").read_text(encoding="utf-8").startswith("#!/usr/bin/env python3\n")
+    assert (ROOT / "rolecrawl").is_file(), "a clone has no launcher"
     if platform == "win32":
-        return "`pipx install rolecrawl`, which gives `rolecrawl.exe`, or a clone, whose launcher Python runs: `python rolecrawl`"
-    return f"`pipx install rolecrawl`, or a clone, whose launcher {'runs as it is' if shebang else 'needs python3'}"
+        return "`pipx install rolecrawl`, which gives `rolecrawl.exe` and is recommended; or a clone of the repository"
+    return "A clone of the repository, or `pipx install rolecrawl`"
 
 
 def folder(kind: str) -> Check:
@@ -79,6 +79,20 @@ def folder(kind: str) -> Check:
             return f"`~/{found.relative_to(Path.home()).as_posix()}/`"  # as / on whichever system runs this
 
     return where
+
+
+def command(platform: str) -> str:
+    """What every message names as the command, from this clone, as its launcher was started."""
+    env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"}  # worked out afresh here
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(sys, "argv", [str(files.ROOT / "rolecrawl")]),
+    ):
+        typed = files.program()
+    return {"./rolecrawl": "`./rolecrawl <command>`"}.get(
+        typed, f"`{typed} <command>`, since Windows runs no shebang line"
+    )
 
 
 def tracker_folder(platform: str) -> str:
@@ -143,6 +157,59 @@ def colour(platform: str) -> str:
         ):
             seen.append(ui.styled(terminal))
     return {(True, True): "At a terminal", (True, False): "At a console that takes escape codes"}[seen[0], seen[1]]
+
+
+def held_for_good(platform: str) -> str:
+    """A role in Not applying whose folder every rename refuses, looked at once, then once more after HELD_LIMIT."""
+    clock = [0.0]
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.object(files, "time", FakeClock()),
+        mock.patch.object(Path, "replace", side_effect=PermissionError(13, "The process cannot access the file")),
+        mock.patch.object(notify, "send") as alert,
+        mock.patch.object(watch.log, "exception"),
+        mock.patch.object(watch.log, "warning"),
+        mock.patch.object(watch.log, "error"),
+    ):
+        index = Path(tmp) / "Roles" / "Acme" / "Index.md"
+        index.parent.mkdir(parents=True)
+        files.write_text(index, '---\nstatus: "Not applying"\n---\n')
+        os.utime(index, (0, 0))
+        w = watch.Watcher(CFG | {"roles_dir": Path(tmp) / "Roles"})
+        w.clock = lambda: clock[0]
+        for _ in range(2):
+            w.look()
+            clock[0] += watch.HELD_LIMIT
+        w.pool.shutdown()
+    titles = [c.args[1] for c in alert.call_args_list]
+    if [c.args[2] for c in alert.call_args_list] == [watch.held_for_good("Acme")]:
+        return "One alert naming the folder, and it is still tried at every look"
+    if titles[:1] == ["rolecrawl: a card is being skipped"] and "rolecrawl: a card cannot be archived" not in titles:
+        return "Never: a refused move is reported as an error at once"
+    return f"alerts: {titles}"
+
+
+def cloud_notes(platform: str) -> str:
+    both = mock.Mock(st_flags=files.DATALESS, st_file_attributes=files.RECALL_ON_DATA_ACCESS | files.OFFLINE)
+    with mock.patch.object(sys, "platform", platform):
+        return "Left unread by the watcher until it is downloaded" if files.placeholder(both) else "Read as any note"
+
+
+def desktop_alerts(platform: str) -> str:
+    env = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_NO_ALERTS"}  # the tests mute alerts: faked here
+    with (
+        mock.patch.object(sys, "platform", platform),
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(notify, "_said", set()),
+        mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"),
+        mock.patch("subprocess.run") as shown,
+    ):
+        notify.desktop("rolecrawl: a draft needs you", "Acme")
+    if not shown.called:
+        return "None: alerts go to `notify_url`"
+    program = Path(shown.call_args.args[0][0]).name
+    return {"notify-send": "Through `notify-send`, where it is installed", "osascript": "Through `osascript`"}[program]
 
 
 def scheduled(platform: str, systemctl: bool) -> tuple[str, Any]:
@@ -375,6 +442,7 @@ def tested(platform: str) -> str:
 CHECKS: dict[str, Check] = {
     "supported": supported,
     "install": install,
+    "command": command,
     **{kind: folder(kind) for kind in files.KINDS},
     "tracker_folder": tracker_folder,
     "other_users_home": other_users_home,
@@ -388,6 +456,9 @@ CHECKS: dict[str, Check] = {
     "tested": tested,
     "claude_code": claude_code,
     "colour": colour,
+    "held_for_good": held_for_good,
+    "cloud_notes": cloud_notes,
+    "desktop_alerts": desktop_alerts,
     "browser": browser,
     "pdf_text": pdf_text,
 }

@@ -11,7 +11,7 @@ from unittest import mock
 from rolecrawl import liveness
 from rolecrawl.liveness import BOARD, board_of, set_field, slug_of
 
-from .support import CFG
+from .support import CFG, only_in_cloud
 
 
 class Notes(unittest.TestCase):
@@ -146,3 +146,29 @@ class NewBoardsInLiveness(unittest.TestCase):
             for _ in range(2):
                 liveness.check(self.cfg, live, {"teamtailor:acme": {"ok": True}})
         self.assertIn('listing: "Open"', self.tt.read_text(encoding="utf-8"))
+
+
+class CloudNotes(unittest.TestCase):
+    """The liveness check reads each tracked note in a run, and stops rather than take one in the cloud for empty."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.roles = Path(self.tmp.name) / "Roles"
+        self.cfg = CFG | {"roles_dir": self.roles}
+
+    def note(self, name: str, text: str) -> Path:
+        index = self.roles / name / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(text, encoding="utf-8")
+        return index
+
+    def test_a_note_the_system_will_not_download_stops_the_check_and_is_never_written(self) -> None:
+        from rolecrawl import files
+
+        cloud = self.note("Acme", '---\nstatus: "Applied"\nadvert: "https://boards.greenhouse.io/acme/jobs/1"\n---\n')
+        before = cloud.read_text(encoding="utf-8")
+        for read in (lambda: liveness.tracked_boards(self.cfg), lambda: liveness.check(self.cfg, [], {})):
+            with self.subTest(), only_in_cloud({cloud}), self.assertRaises(files.InCloud):
+                read()
+        self.assertEqual(cloud.read_text(encoding="utf-8"), before)

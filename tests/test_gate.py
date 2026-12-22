@@ -196,7 +196,7 @@ class GateCharacterisation(unittest.TestCase):
                 self.assertEqual(gate([listing(**overrides)], CFG, set(), set())[1], {first: 1})
 
     def test_a_passing_listing_gets_its_requirements_rank_and_doubt(self) -> None:
-        job = listing(text="Fully remote. React. Must have SQL. 4 years of React. Storybook and TypeScript.")
+        job = listing(text="Fully remote. React. Must have SQL. 4 years of React. SEO and TypeScript.")
         passed, dropped = gate([job], CFG, set(), set())
         self.assertEqual((passed, dropped), ([job], {}))
         self.assertEqual(
@@ -205,7 +205,7 @@ class GateCharacterisation(unittest.TestCase):
                 "off_stack": ["SQL"],
                 "years": 4,
                 "age": None,
-                "strengths": [r"(?<!\w)storybook(?!\w)", r"(?<!\w)typescript(?!\w)"],
+                "strengths": [r"(?:(?<!\w)seo(?!\w)|(?<!\w)core[\s-]?web", r"(?<!\w)typescript(?!\w)"],
                 "score": 1,
                 "where_doubt": "",
             },

@@ -70,8 +70,8 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    ```
    Claude would review these 12, best match first:
      Match  Company                  Role                                                 Days open  Skills you lack
-        16  micro1                   Software Engineer, Web & Marketing                          17
-        16  Newsweek                 Frontend Software Engineer                                  25
+        14  micro1                   Software Engineer, Web & Marketing                          17
+        14  Newsweek                 Frontend Software Engineer                                  25
         10  bjakcareer               Frontend Engineer (UK)                                       6
    ...
    ```

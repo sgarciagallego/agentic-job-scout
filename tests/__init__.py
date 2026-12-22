@@ -23,6 +23,9 @@ os.environ.setdefault("ROLECRAWL_CONFIG", str(_root / "tests" / "config.toml"))
 os.environ["ROLECRAWL_HOME"] = str(_root / "tests" / "no-user-folder")  # never read: no overrides
 _saved = tempfile.mkdtemp(prefix="rolecrawl-tests-")
 atexit.register(shutil.rmtree, _saved, ignore_errors=True)
+# Their temporary folders go in it too, so a command under test never tidies those in the system's (scratch.py).
+tempfile.tempdir = str(Path(_saved) / "tmp")
+Path(tempfile.tempdir).mkdir()
 # No test may reach you: no desktop notification, no message to notify_url, no heartbeat (see notify.py).
 os.environ["ROLECRAWL_NO_ALERTS"] = "1"
 for _kind in ("DATA", "STATE", "CACHE"):

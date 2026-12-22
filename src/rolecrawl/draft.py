@@ -35,7 +35,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, names, render, research, roles, ui
+from . import files, llm, names, render, research, roles, safe_html, ui
 from .common import Config, config, note_lock
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -79,7 +79,7 @@ COVERAGE_SCHEMA: dict[str, Any] = {
     },
     "required": ["items", "specific", "why_generic"],
 }
-LETTER_STYLE = ".letter { font-size: 10.5pt; line-height: 1.5; }\n.letter p { margin: 0 0 8pt; }\n.letter .sig { margin-top: 10pt; }"
+LETTER_STYLE = safe_html.LETTER_STYLE
 PLAIN_HEAD = (
     '<!doctype html>\n<html lang="{lang}">\n<head>\n<meta charset="utf-8">\n<title>{title}</title>\n<style>\n'
     "@page {{ size: A4; margin: 18mm; }}\nbody {{ font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; }}\n"
@@ -259,9 +259,16 @@ def my_notes(index: str) -> str:
 
 def linked(text: str) -> str:
     """Plain text as HTML: escaped, with Markdown links as <a> and [name] placeholders kept for render.py to fill."""
-    out = html.escape(text, quote=False)
-    out = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', out)
-    return PLACEHOLDER.sub(r'<span class="todo">[\1]</span>', out)
+
+    def words(part: str) -> str:
+        return PLACEHOLDER.sub(r'<span class="todo">[\1]</span>', html.escape(part, quote=False))
+
+    out, at = [], 0
+    for m in re.finditer(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", text):
+        # A placeholder in the address stays as it is, and fails the draft (render.misplaced).
+        out += [words(text[at : m.start()]), f'<a href="{html.escape(m.group(2))}">{words(m.group(1))}</a>']
+        at = m.end()
+    return "".join([*out, words(text[at:])])
 
 
 def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
@@ -283,13 +290,14 @@ def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
 
 def cv_html(cfg: Config, company: str, body: str) -> str:
     """The tailored CV's page: your master CV's header and styles, then the tailored sections."""
+    body = body.replace("\x00", "")  # a browser and the cleaner drop it, so it could split a name looked for here
     if re.search(r"(?i)<\s*(script|style|html|head|body|iframe|link)\b", body):
         raise DraftError("the tailored CV came back with page elements it was told to leave out")
     head, _ = master_parts(cfg)
     title = f"{cfg['applicant_name']}, CV ({company})"
     head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
     # Cleaned as it's saved, not only as it's printed: you open this file, and a server may show it.
-    return head + render.cleaned(body.strip()) + "\n</body>\n</html>\n"
+    return head + safe_html.cleaned(body.strip(), render.master_html(cfg)) + "\n</body>\n</html>\n"
 
 
 # ---------- the checks only a drafted letter needs ----------

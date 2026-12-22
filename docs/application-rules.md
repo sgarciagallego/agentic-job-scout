@@ -37,6 +37,9 @@ A letter never asks about location, remote work, visas or the office. Those are 
 - The CV and cover letter have `cv_pages` and `letter_pages` pages (2 and 1 by default). rolecrawl counts them itself, on every system.
 - None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a placeholder left unfilled or a punctuation mark you avoid.
 - The HTML is unchanged since the PDF was rendered.
+- Every private value the document holds is one your own files ask for ([What a draft may hold](applications.md#what-a-draft-may-hold)).
+- The PDF has the value, not its placeholder. This needs `pdftotext`.
+- No placeholder with a private value, such as `[password]`, is inside a link's address or another attribute. One your master CV has there is fine ([What a draft may hold](applications.md#what-a-draft-may-hold)).
 - The cover letter asks nothing about location, remote work, visas or the office.
 - The CV states your `right_to_work`, if you set one (a warning).
 - The cover letter passes the technical-storyteller prose check, when the script is there (`prose_check`). Long sentences show as a warning (`~`), not a failure.

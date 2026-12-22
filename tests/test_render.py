@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import http.server
 import io
 import os
 import re
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
@@ -38,12 +40,14 @@ class Printing(unittest.TestCase):
             (assets / "fonts" / "a.woff2").write_bytes(b"font")
             (assets / "notes.txt").write_text("private", encoding="utf-8")
             (Path(tmp) / "secret.png").write_bytes(b"outside")
+            (assets / "scan.png").write_bytes(b"yours, and not in your CV")
             page = (
                 '<style>@font-face { src: url("fonts/a.woff2") }</style><img src="../secret.png"><img src="notes.txt">'
             )
-            out = render.embed(page, assets)
+            out = render.embed(page + '<img src="scan.png">', assets, page)
         self.assertIn('url("data:font/woff2;base64,Zm9udA==")', out)
         self.assertIn('src="../secret.png"', out)  # outside the folder: left for the policy to refuse
+        self.assertIn('src="scan.png"', out)  # your master CV never names it
         self.assertIn('src="notes.txt"', out)  # not a font or an image
 
     def test_secrets_come_from_the_private_file_and_none_is_fine(self) -> None:
@@ -266,7 +270,19 @@ class PrintingAnywhere(unittest.TestCase):
                 self.assertTrue(cmd[-1].startswith("file:"))
         self.assertEqual(commands["darwin"], commands["linux"])
         self.assertEqual(commands["win32"], commands["linux"])
-        self.assertEqual(commands["linux"], ["chromium", "--headless", "--disable-gpu", "--no-pdf-header-footer"])
+        self.assertEqual(
+            commands["linux"],
+            [
+                "chromium",
+                "--headless",
+                "--disable-gpu",
+                "--no-pdf-header-footer",
+                # No way to the network: no name is found, and the only proxy cannot exist, for this machine too.
+                "--host-resolver-rules=MAP * ~NOTFOUND",
+                "--proxy-server=http://rolecrawl.invalid:9",
+                "--proxy-bypass-list=<-loopback>",
+            ],
+        )
 
     def test_a_container_turns_off_the_sandbox_and_a_desktop_keeps_it(self) -> None:
         with mock.patch.object(os, "geteuid", return_value=1000, create=True):
@@ -350,6 +366,38 @@ class UntrustedDrafts(unittest.TestCase):
         self.assertIn("Experience at Acme.", text)
         self.assertNotIn("PRIVATE-VALUE-1234", text)
         self.assertNotIn("SCRIPT RAN", text)
+
+
+class NoWayOut(unittest.TestCase):
+    """The second wall alone: a page nobody cleaned is printed, and tries to reach a server on this machine."""
+
+    def test_a_page_that_goes_elsewhere_reaches_nothing(self) -> None:
+        try:
+            render.browser()
+        except render.RenderError:
+            self.skipTest("needs Chrome, Chromium or Edge")
+        asked: list[str] = []
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                asked.append(self.path)
+                self.send_error(404)
+
+            def log_message(self, format: str, *args: object) -> None:
+                """Nothing on screen."""
+
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server) as server, tempfile.TemporaryDirectory() as tmp:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            page = Path(tmp) / "Alex Example - Acme.html"
+            page.write_text("<p>Experience at Acme.</p>", encoding="utf-8")
+            away = f'<meta http-equiv="refresh" content="0;url=http://127.0.0.1:{server.server_port}/">'
+            with (
+                mock.patch.object(render, "safe_page", return_value=f"<p>x</p>{away}"),
+                contextlib.suppress(render.RenderError),  # the page it went to is an error, so there may be no PDF
+            ):
+                render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""})
+            server.shutdown()
+        self.assertEqual(asked, [])
 
 
 class PrintingForReal(unittest.TestCase):

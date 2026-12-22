@@ -90,6 +90,8 @@ On a server, follow [Updating](deployment.md#updating) instead.
 
 Version 5.0.0 sends every message to stderr, keeping only each command's result on stdout. Nothing moves, so `init` has nothing to do for it. A script that read rolecrawl's messages from stdout should add `2>&1`. The scheduled run, the watcher and the container already keep both streams.
 
+Version 5.0.0 also removes `./rolecrawl claims`, deprecated since 4.4.0. Type `./rolecrawl check --claims "<Company>"` instead, in scripts too. It prints the same and exits with the same code.
+
 Version 5.0.0 also renames the board's Generate column to To draft ([decision 0009](development/decisions/0009-one-vocabulary.md)). To upgrade:
 
 1. Before you update, stop the services with `./rolecrawl schedule --off`. A 4.x watcher still running could set a card back to Generate.
@@ -402,7 +404,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "No saved advert or advert link for …" | The role's `Ad` note is missing or empty, and its `Index` has no `advert` link, so there is nothing to research. Paste the advert into `Ad`, or its link into `advert` |
 | "No role matches …", or "… matches 3 roles" | The name you gave matches no role folder, or more than one. Use more of the folder's name, or check the spelling |
 | "There's no folder at …: check vault, tracker_folder and documents_dir" | `./rolecrawl check` found no folder for documents. Check those three settings in `config.toml` |
-| "Deprecated: use … check --claims instead" | You ran `./rolecrawl claims`, which still works until 5.0.0. Run `./rolecrawl check --claims "<Company>"` instead, in scripts too. The line is on stderr, so a script reading stdout sees the same output. See [Deprecated commands](reference.md#deprecated-commands) |
+| "There's no command 'claims'. Did you mean check --claims?" | `./rolecrawl claims` was removed in 5.0.0. Run `./rolecrawl check --claims "<Company>"` instead, in scripts too. It prints the same and exits with the same code. See [Deprecated commands](reference.md#deprecated-commands) |
 | "… could not be moved back: a file in it is open in another program" | On Windows, `./rolecrawl restore` waited two seconds, and another program still had a file in the role's folder open, such as a PDF viewer. The role stays in `Archive/` with its status unchanged. Close the file, then restore again |
 | A draft stopped with "… is open in another program, so the earlier draft could not be set aside" | An earlier draft's file was still open in another program, such as a PDF viewer, after two seconds. Nothing was drafted or lost. Close the file, then move the card back to To draft or run `./rolecrawl draft` again |
 | A card stays in Not applying, and the watcher's log says "cannot archive … yet" | On Windows, another program has a file in the role's folder open, such as a PDF viewer or a sync tool. The watcher tries again at each look and archives the role once the file is closed. No alert is sent |

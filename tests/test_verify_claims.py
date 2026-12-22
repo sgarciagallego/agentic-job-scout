@@ -195,6 +195,8 @@ class AdvertNumbers(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
+    """The claim check alone, as check --claims runs it."""
+
     def test_the_report_is_on_stdout_and_nothing_else_is(self) -> None:
         import contextlib
         import io
@@ -207,13 +209,12 @@ class Command(unittest.TestCase):
         with (
             mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
             mock.patch.object(verify_claims, "check_folder", return_value={"CV.html": (["9 years of Rust"], [])}),
-            mock.patch("sys.argv", ["claims", "Acme"]),
             mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
             self.assertRaises(SystemExit) as stop,
         ):
-            verify_claims.main()
+            verify_claims.check_roles(["Acme"])
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("9 years of Rust", out.getvalue())
         self.assertEqual(err.getvalue(), "")

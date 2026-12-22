@@ -378,6 +378,19 @@ class CommandsInReference(unittest.TestCase):
                 self.assertLessEqual(set(flags), options[command])  # the replacement exists
                 self.assertEqual(int(removed.split(".")[0]), int(version().split(".")[0]) + 1)  # next major
 
+    def test_every_removed_command_is_gone_and_reference_says_what_replaced_it(self) -> None:
+        from rolecrawl.cli import COMMANDS, REMOVED
+
+        table = reference_section("Commands").split("\n### Deprecated commands", 1)[-1].split("\n### ", 1)[0]
+        options = command_options()
+        for name, instead in REMOVED.items():
+            with self.subTest(command=name):
+                self.assertNotIn(name, COMMANDS)
+                self.assertIn(f"`./rolecrawl {name}` was removed", table)
+                self.assertIn(f"`./rolecrawl {instead}", table)
+                command, *flags = instead.split()
+                self.assertLessEqual(set(flags), options[command])  # the replacement exists
+
 
 def add_links_metavar() -> str:
     """How rolecrawl add's --help names the links it takes."""

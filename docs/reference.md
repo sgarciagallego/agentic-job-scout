@@ -31,7 +31,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 |---|---|
 | `--help`, `help <command>`, `--version` | The help, or `rolecrawl` and the version |
 | `add` | One line for each link: the outcome, a tab, then the role's note or the link ([Adding an advert by hand](#adding-an-advert-by-hand)) |
-| `check`, `check --claims`, `claims`, `draft` | The report for each role |
+| `check`, `check --claims`, `draft` | The report for each role |
 | `collect` | How many listings, and how many sources were down |
 | `run --no-review` | The table of adverts Claude would review |
 | `schedule --show` | When it runs, and whether the board is watched |
@@ -88,9 +88,9 @@ A command that stops with a message exits with code 1. An unknown command exits 
 
 A deprecated command still works until the release that removes it. It is left off the list `./rolecrawl` shows. Each use prints one line on stderr saying what to type instead, and its `--help` gives that line under its usage line. Nothing it prints on stdout changes.
 
-| Deprecated | Use instead | Removed in |
-|---|---|---|
-| `./rolecrawl claims "Acme"` | `./rolecrawl check --claims "Acme"`, which prints the same and exits with the same code | 5.0.0 |
+No command is deprecated at present.
+
+`./rolecrawl claims` was removed in 5.0.0. Use `./rolecrawl check --claims "Acme"`, which prints the same and exits with the same code. Typing `./rolecrawl claims` stops with code 2, as an unknown command does, and suggests `check --claims`.
 
 ### Adding an advert by hand
 

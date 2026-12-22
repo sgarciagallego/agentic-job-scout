@@ -29,7 +29,6 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "watch": ("watch", "main", "act on the board: add for To add, draft for To draft, archive for Not applying"),
     "restore": ("watch", "restore", 'bring an archived role back to the board: {program} restore "Acme"'),
     "check": ("check_docs", "main", 'check an application\'s CV and cover letter: {program} check "Acme"'),
-    "claims": ("verify_claims", "main", 'only the claim check: {program} claims "Acme"'),
     "calibrate": ("calibrate", "main", "how Claude's ratings compare with your decisions"),
     "export": (
         "export",
@@ -42,8 +41,13 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
-DEPRECATED: dict[str, tuple[str, str]] = {
-    "claims": (f"check {names.CLAIMS_OPTION}", "5.0.0"),
+# None at present: the last, claims, was removed in 5.0.0 and is in REMOVED.
+DEPRECATED: dict[str, tuple[str, str]] = {}
+
+# A command a major release removed, and what to type instead: typing it gets the unknown-command error,
+# with that as its suggestion.
+REMOVED: dict[str, str] = {
+    "claims": f"check {names.CLAIMS_OPTION}",  # removed in 5.0.0 (decision 0012, section 16)
 }
 
 
@@ -165,7 +169,8 @@ def take_global_options(args: list[str]) -> list[str]:
 
 def no_command(name: str) -> NoReturn:
     """Stop with code 2 for an unknown command: a suggestion when one is close, else the list, the error last."""
-    if hint := ui.suggest(name, [*COMMANDS, *GLOBAL_OPTIONS]):  # one line to fix a typo, not the whole list
+    hint = f" Did you mean {REMOVED[name]}?" if name in REMOVED else ui.suggest(name, [*COMMANDS, *GLOBAL_OPTIONS])
+    if hint:  # one line to fix a typo, or to say what replaced a removed command, not the whole list
         ui.error(f"There's no command {name!r}.{hint} {program()} --help lists them all.")
     else:
         print(f"{usage()}\n", file=sys.stderr)

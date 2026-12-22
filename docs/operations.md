@@ -347,7 +347,7 @@ Until a move is done, every other command stops. That's deliberate: a run from e
 
 ### Rename the board
 
-From 5.1.0, the board of a new tracker is `Tracker.base`. A tracker made before keeps the name it has, and works as before. rolecrawl finds it under either name, and never makes another.
+From 5.1.0, a new tracker is `Tracker.base`. A tracker made before keeps the name it has, and works as before. rolecrawl finds it under either name, and never makes another.
 
 You can rename it, and only you can: rolecrawl never renames this file. Do it in Obsidian, which updates the links to it, and the places where a note shows the board inside itself (`![[Job search tracker.base]]`). A rename in your file manager would leave those broken.
 

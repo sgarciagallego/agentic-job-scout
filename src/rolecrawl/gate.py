@@ -27,8 +27,8 @@ TERMS = re.compile(
     r"(?:role|position|contract|basis|engagement)|(?:inside|outside) ir35)\b",
     re.I,
 )
-# "This is not a contract role": the few words before a match, back to the start of its clause.
-REFUSED = re.compile(r"(?:\b(?:not|no|never|without)|n['\u2019]t)\b[^.,;:!?\n]{0,40}$", re.I)
+# "This is not a freelance, or contract role": the few words before a match, across commas.
+REFUSED = re.compile(r"(?:\b(?:not|no|never|without)|n['\u2019]t)\b[^.;:!?\n]{0,60}$", re.I)
 # Working hours on a US clock; dropped unless the candidate lives in the US.
 US_HOURS = re.compile(r"\b(est|pst|cst) (hours|time ?zone)", re.I)
 # Signs in an advert that the employer hires in the US, whatever the location field says.
@@ -313,13 +313,13 @@ def other_employment(j: Job, accepted: set[str]) -> bool:
     kinds = named - {"part-time"}
     if kinds & accepted:
         return False
-    a_choice = any(FULL_TIME.search(part) and not kinds_named(part) for part in field.split(" | "))
+    a_choice = any(FULL_TIME.search(part) and not kinds_named(part) for part in re.split(r" \| | or ", field))
     if "permanent" in kinds or (kinds and not a_choice):
         return True
     if "permanent" in accepted and "permanent" in text.lower():
         return False
     said = (
-        m["kind"] or "contract" for m in TERMS.finditer(text) if not REFUSED.search(text, m.start() - 50, m.start())
+        m["kind"] or "contract" for m in TERMS.finditer(text) if not REFUSED.search(text, m.start() - 70, m.start())
     )
     named = {kind for words in said for kind in kinds_named(plain(words))}
     if "part-time" in named and FULL_TIME.search(f"{field} | {plain(text)}"):

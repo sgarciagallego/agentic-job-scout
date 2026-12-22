@@ -104,7 +104,7 @@ def your_dollars(job: Job, home: dict[str, Any]) -> tuple[Job, str]:
     """
     code, field, text = home["currency"], job["pay"], job["text"][:6000]
     stated = field if field.strip() else text
-    if code not in places.OTHER_DOLLARS or "$" not in stated or NAMED_DOLLAR.search(f"{field} {text}"):
+    if code not in places.OTHER_DOLLARS or "$" not in stated or NAMED_DOLLAR.search(stated):
         return job, ""
     here = places.place_pattern([*home["places"], *places.STATES.get(home["name"], [])]).search(job["loc"])
     if here and not places.place_pattern(places.elsewhere(home)).search(job["loc"]):

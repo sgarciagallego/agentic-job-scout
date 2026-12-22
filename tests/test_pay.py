@@ -111,6 +111,13 @@ class Dollars(unittest.TestCase):
                 self.assertEqual(high, 100000)
                 self.assertNotIn("check it", detail)
 
+    def test_a_dollar_named_in_the_text_says_nothing_about_a_filled_pay_field(self) -> None:
+        for text in ("We raised US$20M.", "You will use CAD tools."):
+            with self.subTest(text):
+                low, high, detail = self.range_of(self.CANADA, loc="Canada", pay="$80,000 - $100,000", text=text)
+                self.assertEqual((low, high), (80000, 100000))
+                self.assertIn("read as CAD", detail)
+
     def test_the_companys_other_adverts_carry_the_same_doubt(self) -> None:
         other = listing(url="https://example.com/2", loc="Canada", pay="$80,000 - $100,000")
         p = pay(listing(loc="Canada"), [other], self.CANADA)

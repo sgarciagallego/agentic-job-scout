@@ -30,7 +30,7 @@ To see what it does before setting it up, [try it on sample adverts](docs/tutori
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
 | 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, and writes a run note. The folder holds its `Index`, the advert, a company profile and an application note. |
-| 6 | Choose | You | Drag each card to Generate or Not applying. |
+| 6 | Choose | You | Drag each card to To draft or Not applying. |
 | 7 | Draft | Claude (`watch.py`, `draft.py`) | Deep company research, then the CV and cover letter, as soon as the card moves. |
 | 8 | Check | `check_docs.py`, `draft.py` | Page counts, the application rules, every claim against your evidence, and whether the letter answers what the employer wants most. |
 | 9 | Submit | You | Apply on the company's site and move the card to Applied. |
@@ -113,7 +113,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl schedule
    ```
 
-8. **Draft one.** Drag a card to **Generate**. Within a few seconds it moves to Drafting. A few minutes later it moves to Ready to apply, with the CV and cover letter linked from the role's `Application` note.
+8. **Draft one.** Drag a card to **To draft**. Within a few seconds it moves to Drafting. A few minutes later it moves to Ready to apply, with the CV and cover letter linked from the role's `Application` note.
 
 Read `config.toml` once along the way: every setting has a comment. A mistake stops the next run with the setting's name and how to fix it. All of them are in [Configuration](docs/configuration.md).
 
@@ -128,11 +128,11 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
    - `Index`: the summary, fit, gaps and what to check before applying
    - `Ad`: the advert word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say
-3. **Drag each card** to Generate or Not applying. With `./rolecrawl watch` running, the move is acted on within a few seconds:
+3. **Drag each card** to To draft or Not applying. With `./rolecrawl watch` running, the move is acted on within a few seconds:
 
    | You move a card to | What happens |
    |---|---|
-   | Generate | It moves to Drafting. The role is researched in depth, and its CV and cover letter are drafted and checked. Then it moves to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time. If one still fails, it moves to Draft failed, with the reason in the role's `Application` note |
+   | To draft | It moves to Drafting. The role is researched in depth, and its CV and cover letter are drafted and checked. Then it moves to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time. If one still fails, it moves to Draft failed, with the reason in the role's `Application` note |
    | Not applying | After a minute, the role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want the calibration report to count your reason. `./rolecrawl restore "<Company>"` brings it back |
 
 4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
@@ -140,7 +140,7 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
 7. **Add an advert the runs missed.** On the board, click the plus on the To add column, type the company as the title and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way it is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the board](docs/operations.md#add-an-advert-from-the-board) and [from the command line](docs/operations.md#add-an-advert-from-the-command-line).
 
-Statuses run To add → Adding → Shortlisted → Generate → Drafting → Ready to apply → Applied → Interviewing → Offer, with Add failed, Draft failed, Rejected and Not applying beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
+Statuses run To add → Adding → Shortlisted → To draft → Drafting → Ready to apply → Applied → Interviewing → Offer. Add failed, Draft failed, Rejected and Not applying sit beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
 
 Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived.
 
@@ -170,6 +170,7 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 | Look up a command, a note, a file or an environment variable | [Reference](docs/reference.md) |
 | Change a setting | [Configuration](docs/configuration.md): every setting in `config.toml`, in plain words |
 | Keep it running, upgrade, back up, uninstall, or fix something that went wrong | [Running and fixing it](docs/operations.md) |
+| Use a command's output in a script: the result on stdout, messages on stderr | [Use rolecrawl in a script](docs/operations.md#use-rolecrawl-in-a-script) |
 | Draft and check an application | [Drafting and checking an application](docs/applications.md), and [The rules for CVs and cover letters](docs/application-rules.md) |
 | Run it on a server that's always on | [Running on a server](docs/deployment.md), with [Syncing a LiveSync vault](docs/vault-sync.md) and [Alerts](docs/alerts.md) |
 | Understand why it works the way it does | [How the pipeline works](docs/how-it-works.md) |

@@ -15,7 +15,7 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
 - **Failures:** a run that stops says why in `Status.md` beside the tracker, and in a desktop alert. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). A crash also triggers `rolecrawl-failed.service`.
-- **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
+- **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. A scheduled run and a run the watcher starts keep both stdout and stderr there, so the log has every line. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
 - **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
 
@@ -28,6 +28,19 @@ journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with
 tail -50 ~/.local/state/rolecrawl/logs/pipeline.log  # what the last run did
 tail -50 ~/.local/state/rolecrawl/logs/watch.log     # what the watcher did, on any system
 ```
+
+## Use rolecrawl in a script
+
+A command's result goes to stdout, and every message goes to stderr. That covers progress, questions, warnings and errors. [Output and exit codes](reference.md#output-and-exit-codes) lists each command's result.
+
+| To | Do |
+|---|---|
+| Keep only the result | `./rolecrawl calibrate > path.txt`, or pipe it: `./rolecrawl discover --dry-run \| cut -f2` |
+| Keep every line, messages too | Add `2>&1`, as the cron line does: `./rolecrawl run >> run.log 2>&1` |
+| Hide progress, keeping warnings and errors | Add `-q` or `--quiet` |
+| Never wait for an answer | Add `--no-input`. `init` takes every default, and a command that needs an answer stops and says which option gives it |
+| Set up from a script, moving older notes too | `./rolecrawl init --defaults --force` |
+| Tell success from failure | Read the exit code: 0 for done, 1 for a stop with a message, 2 for a mistake on the command line |
 
 ## Upgrade
 
@@ -72,7 +85,22 @@ On a server, follow [Updating](deployment.md#updating) instead.
 | Data in the project's `state/` and `runs/` folders | Moves each file to the folders in [Where your files live](reference.md#where-your-files-live). A file it would write over stays where it is, for you to sort out |
 | Before version 3, folders named `agentic-job-scout`, such as `~/.config/agentic-job-scout/` | Renames them. Where a `rolecrawl` folder already exists, the files move across one by one. Any it already has stay in the old folder for you to sort out. It also replaces the old systemd timer, and keeps your schedule on if it was on. It keeps a copy of any unit file you had edited |
 | Before version 4, `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | Converts each role to `Company` and `Application` notes, and `skills`, `location` and `values`, after copying the Roles folder to `backups/` in your data folder. Anything you wrote in an `Index` under "My notes" is kept. Roles reviewed before `values` existed keep it empty |
+| Before version 5, the status Generate | Renames it To draft in each role's `Index` at Generate, and nothing else in the note. It writes the tracker's views again with the new column. It copies the Roles folder and the views to `backups/` in your data folder first. A card you move while it runs stays where you put it |
 | One note per role, before role folders | Nothing: run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`. It copies the Roles folder to `backups/` in your data folder first |
+
+Version 5.0.0 sends every message to stderr, keeping only each command's result on stdout. Nothing moves, so `init` has nothing to do for it. A script that read rolecrawl's messages from stdout should add `2>&1`. The scheduled run, the watcher and the container already keep both streams.
+
+Version 5.0.0 also removes `./rolecrawl claims`, deprecated since 4.4.0. Type `./rolecrawl check --claims "<Company>"` instead, in scripts too. It prints the same and exits with the same code.
+
+Version 5.0.0 also renames the board's Generate column to To draft ([decision 0009](development/decisions/0009-one-vocabulary.md)). To upgrade:
+
+1. Before you update, stop the services with `./rolecrawl schedule --off`. A 4.x watcher still running could set a card back to Generate.
+2. Update, then run `./rolecrawl init`. It lists each card at Generate and the tracker's views, backs them up, and asks. Then it renames each card to To draft.
+3. Run `./rolecrawl schedule`, so the services start again on the new version.
+
+Until then, every command but `init` stops and says so. The step is done once the tracker's views name To draft. Without views, it is done once no note is at Generate. `init` still runs `migrate` and `tracker` as its own steps. The watcher waits instead of stopping, so its service never restarts it in a loop. It acts on no card, says why in its log and `Status.md`, and looks again every minute. Once `init` has run, it drafts each card at To draft, once.
+
+After that, another device may set a card to Generate before it has synced the new views of the board. Nothing stops. The watcher renames the card To draft, logs one line naming it, and drafts it once. If that device writes Generate again after the draft, the card goes back to where it was. If that device also changed the board's views, every command stops again until `./rolecrawl init` writes them again.
 
 Until a move is done, every other command stops. That's deliberate: a run from empty folders would review every advert again.
 
@@ -209,7 +237,7 @@ You need the board's To add column. If your board has none, run `./rolecrawl tra
 
 Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:
 
-- **The role is added.** It appears under Shortlisted, or under Generate if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. If the tracker had the role already, the link points at that one. An archived role stays in `Archive/`, off the board: `./rolecrawl restore "<Company>"` brings it back.
+- **The role is added.** It appears under Shortlisted, or under To draft if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. If the tracker had the role already, the link points at that one. An archived role stays in `Archive/`, off the board: `./rolecrawl restore "<Company>"` brings it back.
 - **It fails.** The card moves to **Add failed**, and `why_failed` says why. An alert says so too. Fix what it says, such as the link, or paste the advert's text into the body. Then drag the card back to To add to try again.
 
 A card set to Added stays in the tracker's `Roles/` folder, beside the role folders, so nothing you typed is lost. Delete it whenever you like. To find these cards, search the vault for `status: Added`.
@@ -296,6 +324,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 | Problem | What to check |
 |---|---|
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each |
+| "There's no command …", "Did you mean …?" | A mistyped command or option. Type the one it suggests, or see `./rolecrawl --help` |
+| "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
 | "… can be read by other users: run chmod 600 …" | The key file or your `secrets_file` is readable by others on this machine. Run the `chmod` it gives. The command carries on meanwhile |
 | "…/env: rolecrawl skipped line …, which sets a name it ignores" | That line of the key file names a variable rolecrawl never takes from it. Only `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are read. Export any other one in your shell instead ([The key file](reference.md#the-key-file)) |
@@ -326,7 +356,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl add` stops with "--text …: no file there, or it cannot be read" | Check the path given to `--text`, and that the file is yours to read |
 | `./rolecrawl add` says "Your board has no To add column yet" | Your tracker's views are from an older version. Run `./rolecrawl tracker` to rewrite them, or accept the offer in `./rolecrawl init` |
 | You added a card with the plus on To add and it never appears | The board needs this version's views. Run `./rolecrawl tracker`, then reopen the base |
-| A card stays in To add | The watcher waits until a card has been unchanged for 30 seconds. Check it is running, as for a card in Generate below. If drafting or adding is waiting, an alert said why, and the card is tried again after 30 minutes. For the day's limit of calls, it is tried again after midnight |
+| A card stays in To add | The watcher waits until a card has been unchanged for 30 seconds. Check it is running, as for a card in To draft below. If drafting or adding is waiting, an alert said why, and the card is tried again after 30 minutes. For the day's limit of calls, it is tried again after midnight |
 | A card is in Add failed with "Paste the advert's link into Advert link" | Paste the advert's link into **Advert link**, then drag the card back to To add |
 | A card is in Add failed, and `why_failed` asks for the advert's text | rolecrawl could not read the page. Paste the advert's text into the card's body, title first, then drag the card back to To add |
 | A card is in Add failed with "Something unexpected stopped it" | The watcher's log has the details: `journalctl --user -u rolecrawl-watch.service -n 50`. Drag the card back to To add to try again. If it fails again, report it as a bug |
@@ -334,6 +364,12 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "Adding is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in To add are added within 30 minutes |
 | A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl`, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to To add |
 | Cards set to Added collect in `Roles/` | Each is a card you made, kept so nothing you typed is lost. Delete them whenever you like |
+| "Your vault still uses a status this version renamed" | Your vault has not been moved to 5.0.0 yet: the tracker's views, or a role's `Index`, still name Generate, which 5.0.0 renamed To draft. Run `./rolecrawl init`: it backs up the Roles folder and the tracker's views, asks, then renames it. See [Upgrade](#upgrade) |
+| `Status.md` says the watcher is waiting for `./rolecrawl init` | Role notes need converting, or a status needs renaming, before the watcher acts on a card. Run `./rolecrawl init`. The watcher carries on by itself within a minute |
+| `./rolecrawl watch --once` stops with "Run … init to rename the Generate column to To draft" or "… to convert your role notes to the current layout" | `init` has work to do first. Run `./rolecrawl init`, then the watcher again |
+| `./rolecrawl init` says it left a role as it is | You moved that card while `init` renamed the statuses, so it stays where you put it |
+| `./rolecrawl init` says "A card reached an old status while this ran" | Another device set a card to Generate before it synced the new views of the board. The watcher renames it, or run `./rolecrawl init` again |
+| A card shows under Generate, outside the board's columns, or the watcher's log says a role "was at Generate, from a device that has not synced the board since the update" | A device with the views from before 5.0.0 moved it. The board has no Generate column now, so the card sits apart under that name until the watcher renames it To draft, within seconds. Let that device sync |
 | `./rolecrawl init` says the tracker's views differ from this version's | Your views are from an older version, or you edited them. Say yes to rewrite them. A copy of the old views, CSS snippet and `types.json` is kept in `~/.local/share/rolecrawl/backups/` |
 | `./rolecrawl add` stops with "the text is over 50 MB" | The file given to `--text` is too big to be an advert. Save only the advert's own text |
 | `./rolecrawl add` stops with "--text describes one advert", or "--text and --company describe one advert" | Give `--text` and `--company` with one link, typed on the command line rather than read with `-` |
@@ -349,28 +385,28 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "Job search failed" alert | `tail -50 ~/.local/state/rolecrawl/logs/pipeline.log`. "no network" or "sources down" means it changed nothing and tries again tomorrow |
 | "Claude is signed out" | Run `claude` once in a terminal and sign in. On the `api` backend, check the key in `~/.config/rolecrawl/env` and your Console credit balance. Nothing was remembered as seen, so the next run covers the same adverts |
 | "Stopped before any role was added" | Claude was out of reach: not signed in, a usage limit, out of credit, or `monthly_budget` or `max_calls_per_day` reached. The message says which. The next run covers the same adverts |
-| "today's limit of 400 calls to Claude is reached" | The day's count of calls reached `max_calls_per_day`. Calls start again at midnight, local time. On an ordinary day, it points to a fault or a flood of cards. Look at the To add and Generate columns, and the logs. If your days are simply busier, raise `max_calls_per_day` in `config.toml`. The watcher starts drafting and adding again at its next look |
+| "today's limit of 400 calls to Claude is reached" | The day's count of calls reached `max_calls_per_day`. Calls start again at midnight, local time. On an ordinary day, it points to a fault or a flood of cards. Look at the To add and To draft columns, and the logs. If your days are simply busier, raise `max_calls_per_day` in `config.toml`. The watcher starts drafting and adding again at its next look |
 | "calls to Claude stopped: 3 calls could not be counted" | Another rolecrawl process held the shared files for minutes, so calls could not be counted against `max_calls_per_day`. Check for a run that has hung, and that the state folder is on a local disk. Then try again |
 | "usage.json in the state folder cannot be read (…), so calls to Claude cannot be counted" | The file in your state folder is damaged. Move it aside, and a new one is started. The month's API total starts again from nothing |
-| "Claude used all 50 of its turns before it finished" | One research call kept searching without finishing, so it was stopped. For light research, the role is written without it. For a draft, move the card back to Generate to try again |
+| "Claude used all 50 of its turns before it finished" | One research call kept searching without finishing, so it was stopped. For light research, the role is written without it. For a draft, move the card back to To draft to try again |
 | "No draft was written" | The same, while drafting. Fix what the message names, then run the draft again |
 | "… was moved or archived while it was being researched", or "while it was drafted" | The role's folder left `Roles/` before the work ended, so its notes were left as they are. To finish it, restore the role with `./rolecrawl restore "<Company>"` and run the command again |
 | "The drafts need fixing before they're sent" | The role is in Draft failed. The end of its `Application` note's Log says which check failed; see the next rows |
-| You moved a card to Generate and nothing happened | The watcher is stopped: `systemctl --user status rolecrawl-watch.service`, and `./rolecrawl schedule` to start it. If it is running, `journalctl --user -u rolecrawl-watch.service -n 50` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish |
-| A card went back to Generate or To add by itself | Drafting and adding are waiting because Claude is out of reach (not signed in, a usage limit, the month's budget, the day's limit of calls). The "Drafting and adding are waiting" alert says which. The card is handled again once that's fixed. A card in To add also goes back when the shared files stay busy, and is tried again at once |
-| A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to Generate for a new draft |
+| You moved a card to To draft and nothing happened | The watcher is stopped: `systemctl --user status rolecrawl-watch.service`, and `./rolecrawl schedule` to start it. If it is running, `journalctl --user -u rolecrawl-watch.service -n 50` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish |
+| A card went back to To draft or To add by itself | Drafting and adding are waiting because Claude is out of reach (not signed in, a usage limit, the month's budget, the day's limit of calls). The "Drafting and adding are waiting" alert says which. The card is handled again once that's fixed. A card in To add also goes back when the shared files stay busy, and is tried again at once |
+| A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to To draft for a new draft |
 | "number … comes only from the advert, so it is the employer's, not yours" | The draft claims one of the advert's figures as yours, and your evidence never gives it. When drafting, that document is written again with this line, up to twice. If it still fails, remove the number or use a figure from `Evidence.md`. A sentence that only quotes the employer can be reworded without "I", "me" or "my". If the figure really is yours, add it to `Evidence.md` with its proof |
 | "number … comes only from the advert: reread that this sentence quotes the employer" | A warning, and the draft still passes. Read the sentence: quoting the employer's own figure is fine. If it claims the number for you, rewrite it |
 | "Coverage check: the check didn't say whether it answers" | The separate reading of the letter twice gave no answer for one of the employer's top wants. The letter may be fine. Read it against that want. Then save its HTML, edited or not, to have it checked again without that reading |
-| A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](../README.md#prerequisites)), then move the card back to Generate |
+| A draft stopped with "no Chromium or Chrome found" | Install `chromium` (see [Prerequisites](../README.md#prerequisites)), then move the card back to To draft |
 | `./rolecrawl draft` or `./rolecrawl restore` stops with "changed while" | The role's `Index` note changed as the command started, perhaps from a sync or your own move. Check the card is where you want it, then run the command again |
-| `./rolecrawl check`, or a draft, stops saying it needs poppler or Node.js | Install the tool it names. For poppler, `sudo dnf install poppler-utils` or `sudo apt install poppler-utils`. For Node.js, which the cover letter's prose check uses, `sudo dnf install nodejs` or `sudo apt install nodejs`. A Node that nvm installed is found too. Then check again, or move the card back to Generate |
+| `./rolecrawl check`, or a draft, stops saying it needs poppler or Node.js | Install the tool it names. For poppler, `sudo dnf install poppler-utils` or `sudo apt install poppler-utils`. For Node.js, which the cover letter's prose check uses, `sudo dnf install nodejs` or `sudo apt install nodejs`. A Node that nvm installed is found too. Then check again, or move the card back to To draft |
 | "No saved advert or advert link for …" | The role's `Ad` note is missing or empty, and its `Index` has no `advert` link, so there is nothing to research. Paste the advert into `Ad`, or its link into `advert` |
 | "No role matches …", or "… matches 3 roles" | The name you gave matches no role folder, or more than one. Use more of the folder's name, or check the spelling |
 | "There's no folder at …: check vault, tracker_folder and documents_dir" | `./rolecrawl check` found no folder for documents. Check those three settings in `config.toml` |
-| "Deprecated: use … check --claims instead" | You ran `./rolecrawl claims`, which still works until 5.0.0. Run `./rolecrawl check --claims "<Company>"` instead, in scripts too. The line is on stderr, so a script reading stdout sees the same output. See [Deprecated commands](reference.md#deprecated-commands) |
+| "There's no command 'claims'. Did you mean check --claims?" | `./rolecrawl claims` was removed in 5.0.0. Run `./rolecrawl check --claims "<Company>"` instead, in scripts too. It prints the same and exits with the same code. See [Deprecated commands](reference.md#deprecated-commands) |
 | "… could not be moved back: a file in it is open in another program" | On Windows, `./rolecrawl restore` waited two seconds, and another program still had a file in the role's folder open, such as a PDF viewer. The role stays in `Archive/` with its status unchanged. Close the file, then restore again |
-| A draft stopped with "… is open in another program, so the earlier draft could not be set aside" | An earlier draft's file was still open in another program, such as a PDF viewer, after two seconds. Nothing was drafted or lost. Close the file, then move the card back to Generate or run `./rolecrawl draft` again |
+| A draft stopped with "… is open in another program, so the earlier draft could not be set aside" | An earlier draft's file was still open in another program, such as a PDF viewer, after two seconds. Nothing was drafted or lost. Close the file, then move the card back to To draft or run `./rolecrawl draft` again |
 | A card stays in Not applying, and the watcher's log says "cannot archive … yet" | On Windows, another program has a file in the role's folder open, such as a PDF viewer or a sync tool. The watcher tries again at each look and archives the role once the file is closed. No alert is sent |
 | "… already exists, so … cannot be restored over it" | A role of the same name is on the board already. Rename or remove one of the two folders, then restore again |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |

@@ -362,7 +362,7 @@ def company_note(company: str, found: dict[str, str] | None = None, depth: str =
     if found:
         top += "\nResearched by Claude with web search. Check anything you'll rely on.\n"
     else:
-        top += f"\nNot researched yet. Moving the role to {names.GENERATE} researches the company first.\n"
+        top += f"\nNot researched yet. Moving the role to {names.TO_DRAFT} researches the company first.\n"
     empty = NOT_FOUND if found else NOT_RESEARCHED
     return with_sections(top, {h: found.get(h) or empty for h in COMPANY_SECTIONS})
 
@@ -397,7 +397,7 @@ def documents_section(cfg: Config, name: str) -> str:
     """Application.md's Documents section: a link to each file, as a vault link or a file:// link outside it."""
     files = document_files(cfg, name)
     if not files:
-        return f"None yet. Moving the role to {names.GENERATE} drafts the CV and cover letter."
+        return f"None yet. Moving the role to {names.TO_DRAFT} drafts the CV and cover letter."
     if cfg.get("apps_dir") and cfg.get("documents_url"):
         # Served over the web from another machine: a link any of your devices can open.
         base = str(cfg["documents_url"]).rstrip("/")

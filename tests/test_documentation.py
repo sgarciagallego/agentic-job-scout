@@ -378,6 +378,19 @@ class CommandsInReference(unittest.TestCase):
                 self.assertLessEqual(set(flags), options[command])  # the replacement exists
                 self.assertEqual(int(removed.split(".")[0]), int(version().split(".")[0]) + 1)  # next major
 
+    def test_every_removed_command_is_gone_and_reference_says_what_replaced_it(self) -> None:
+        from rolecrawl.cli import COMMANDS, REMOVED
+
+        table = reference_section("Commands").split("\n### Deprecated commands", 1)[-1].split("\n### ", 1)[0]
+        options = command_options()
+        for name, instead in REMOVED.items():
+            with self.subTest(command=name):
+                self.assertNotIn(name, COMMANDS)
+                self.assertIn(f"`./rolecrawl {name}` was removed", table)
+                self.assertIn(f"`./rolecrawl {instead}", table)
+                command, *flags = instead.split()
+                self.assertLessEqual(set(flags), options[command])  # the replacement exists
+
 
 def add_links_metavar() -> str:
     """How rolecrawl add's --help names the links it takes."""
@@ -437,9 +450,8 @@ class OneNameForEachAction(unittest.TestCase):
                 self.assertEqual(tracker.COLUMN_NAMES[row.field.column], row.field.label)
 
     def test_an_option_that_starts_work_uses_the_verb_of_that_work_s_command_and_statuses(self) -> None:
-        # --draft adds a role at Generate, the column whose cards are drafted. Generate is the one name that says
-        # otherwise, and it becomes To draft in the next major release (decision 0009). Until then the option is
-        # held to the verb that the command, `draft`, and the statuses Drafting and Draft failed already use.
+        # --draft adds a role at To draft, the column whose cards are drafted (decision 0009). The option is held to
+        # the verb that the command, `draft`, and the statuses To draft, Drafting and Draft failed use.
         from rolecrawl import cli, names
 
         for row in [n for n in names.NAMES if n.field and n.option.startswith("--")]:

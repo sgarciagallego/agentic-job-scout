@@ -16,6 +16,7 @@ never overwrites an Evidence.md.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -33,6 +34,7 @@ from . import (
     names,
     places,
     relocate,
+    rename,
     render,
     research,
     restructure,
@@ -549,11 +551,11 @@ def show_settings(raw: dict[str, Any], path: Path) -> None:
     ui.hint(f"Kept as they are. To change one, edit {ui.short(path)}.")
     for title, rows in groups:
         if rows:
-            print()
-            print(f"  {ui.paint(title, ui.BOLD)}")
+            ui.say()
+            ui.say(f"  {ui.paint(title, ui.BOLD)}")
             ui.pairs(rows)
     if missing := [name for name in settings.SETTINGS if name not in raw]:
-        print()
+        ui.say()
         ui.say(
             f"{len(missing)} more are still unset, so they use their defaults. Any that only you can answer are asked next."
         )
@@ -623,11 +625,11 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         if problems := settings.problems(raw):
             sys.exit("Those answers need changing first:\n" + "\n".join(f"  - {p}" for p in problems))
         save(path, raw)
-        print()
+        ui.say()
         ui.ok(f"Wrote {ui.short(path)}")
         return raw, False
     if legacy:
-        print()
+        ui.say()
         ui.say(
             f"Your settings are in {ui.short(LEGACY_CONFIG)}, from an older version. They move to "
             f"{ui.short(path)}, with a comment on every setting; config.json is kept as a backup."
@@ -651,7 +653,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
             write(path, raw, changes, legacy or whole)
         sys.exit(1)
     if legacy or changes or whole:
-        print()
+        ui.say()
         write(path, raw, changes, legacy or whole)
         ui.ok(f"Updated {ui.short(path)}")
     else:
@@ -719,7 +721,7 @@ def move_saved_files(d: bool) -> None:
         sys.exit(f"Runs stop until those are sorted out. Then run {files.program()} init again.")
 
 
-def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
+def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     """Offer to bring role folders in an older layout up to date, and rewrite the tracker to match."""
     todo = restructure.pending(cfg)
     if not todo:
@@ -735,67 +737,133 @@ def convert_role_notes(cfg: dict[str, Any], d: bool) -> None:
         "is kept, under My notes. Until this is done, other commands stop. To undo it afterwards, replace the "
         "Roles folder with the copy."
     )
-    if d or not yes("Convert the role notes now?", d, default=True):
-        ui.hint(f"Nothing changed. Run {files.program()} init again when you're ready.")
+    if not force and (d or not yes("Convert the role notes now?", d, default=True)):
+        ui.hint(
+            f"Nothing changed. Run {files.program()} init again when you are ready, "
+            f"or {files.program()} init --force from a script."
+        )
         return
     backup, converted, relinked = restructure.apply(cfg)
     if backup:
         ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     ui.ok(f"Converted {converted} role folders", f"links updated in {relinked} other notes")
-    tracker, env = files.command("tracker")
+    if rename.pending_step(cfg):  # this version's views would mark the rename done before you agreed to it
+        ui.hint("Tracker views: left for the rename of the statuses below, which writes them")
+        return
+    tracker, env = command("tracker")
     r = subprocess.run(
         tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
     )
     if r.returncode == 0:
         ui.ok("Tracker views", "rewritten for the new properties")
     else:
-        ui.fail("Tracker views", r.stderr.strip()[-200:] or f"run {files.program()} tracker")
+        ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
+
+
+def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
+    """Offer to rename, in the notes and the tracker's views, the statuses this version renamed (decision 0012, section 16)."""
+    todo, board = rename.pending(cfg), rename.old_board(cfg)
+    if not (todo or board):
+        return
+    renames = ", ".join(f"{old} becomes {new}" for old, new in names.RENAMED.items())
+    ui.heading("Statuses")
+    ui.say(f"This version renames a column of the board: {renames}. These change:")
+    for index in todo:
+        ui.item(f"{index.parent.name}: its status, and nothing else in the note")
+    if board:
+        ui.item("The tracker views: the base file, the CSS snippet and .obsidian/types.json, written again")
+    ui.hint(
+        f"The Roles folder and the tracker views are copied to {ui.short(common.BACKUPS)} first, with any edits "
+        "of your own. A card you move meanwhile stays where you put it. Until this is done, other commands "
+        "stop, and the watcher waits."
+    )
+    if not force and (d or not yes("Rename it now?", d, default=True)):
+        ui.hint(
+            f"Nothing changed. Run {files.program()} init again when you are ready, "
+            f"or {files.program()} init --force from a script."
+        )
+        return
+    done = rename.apply(cfg)
+    if done.backup:
+        ui.ok(f"Backed up the Roles folder and the tracker views to {ui.short(done.backup)}")
+    ui.ok(f"Renamed the status of {len(done.renamed)} role{'s' if len(done.renamed) != 1 else ''}")
+    for index in done.left:
+        ui.warn(f"Left {index.parent.name} as it is", "it moved while this ran, so it stays where you put it")
+    if done.board:
+        ui.ok("Tracker views", "written again with the new column")
+    if rename.pending(cfg):  # a card moved to an old name while this ran, from a device that had not synced yet
+        ui.warn("A card reached an old status while this ran", f"run {files.program()} init again to rename it")
+    else:
+        ui.hint(f"Run {files.program()} schedule next, so the watcher restarts on this version.")
+
+
+def command(*args: str) -> tuple[list[str], dict[str, str]]:
+    """files.command, marked as started by init: the steps it runs for init go ahead while a status awaits renaming."""
+    cmd, env = files.command(*args)
+    return cmd, env | {rename.FROM_INIT: "1"}
+
+
+def last_line(text: str) -> str:
+    """The last line another command wrote to stderr: its error, after any messages it showed on the way."""
+    return (text.strip().splitlines() or [""])[-1]
 
 
 def main() -> None:
-    d = use_defaults()
-    print(ui.paint("rolecrawl setup", ui.BOLD))
+    args = options()
+    d = args.defaults
+    ui.say(ui.paint("rolecrawl setup", ui.BOLD))
     if not d:
         ui.hint("Press Enter to take the default in brackets, and Ctrl+C to stop at any time.")
-    move_renamed_folders(d)  # first: your config.toml may be in one of them
+    move_renamed_folders(d or args.force)  # first: your config.toml may be in one of them
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
-    move_saved_files(d)
+    move_saved_files(d or args.force)
     scheduled = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
-    move_flat_notes(cfg, d)
-    convert_role_notes(cfg, d)
+    move_flat_notes(cfg, d, args.force)
+    convert_role_notes(cfg, d, args.force)
+    rename_statuses(cfg, d, args.force)
 
     ui.heading("Tools")
     problems = check_tools(cfg["claude_backend"])
     problems += check_own_files()
     problems += make_folders(cfg)
     problems += copy_templates(cfg)
-    if not existed:  # the tracker views; on an existing setup, only when you say yes
+    if not existed and not rename.pending_step(cfg):  # the tracker views; on an existing setup, only when you say yes
         write_tracker_views()
     else:
         offer_tracker_views(cfg, d)
 
-    print()
+    ui.say()
     offer_schedule(cfg, d, scheduled)
     next_steps(cfg)
     if problems:
         sys.exit("Fix these first: " + ", ".join(problems) + ".")
 
 
-def use_defaults() -> bool:
-    """Whether --defaults was given, or a stop when there's no terminal to ask questions on and it wasn't."""
+def options() -> argparse.Namespace:
+    """The command line: --defaults, and --force for the moves and conversions a script cannot confirm.
+
+    A stop when there is no terminal to ask questions on and neither --defaults nor --no-input was given.
+    """
     ap = ui.parser(
         __doc__.splitlines()[0],
-        [f"{files.program()} init", f"{files.program()} init --defaults    # take every default without asking"],
+        [
+            f"{files.program()} init",
+            f"{files.program()} init --defaults    # take every default without asking",
+            f"{files.program()} init --defaults --force    # and move or convert older notes, from a script",
+        ],
     )
     ap.add_argument("--defaults", action="store_true", help="take every default without asking (no schedule)")
+    ap.add_argument(
+        "--force", action="store_true", help="move and convert older data and notes without asking, for scripts"
+    )
     args = ap.parse_args()
-    d: bool = args.defaults
-    if not d and not ui.interactive():
+    args.defaults = args.defaults or bool(os.environ.get("ROLECRAWL_NO_INPUT"))  # --no-input: never ask
+    if not args.defaults and not ui.interactive():
         sys.exit(
             f"There's no terminal to answer questions on. Run {files.program()} init --defaults to take every default."
         )
-    return d
+    return args
 
 
 def carry_on_old_schedule(cfg: dict[str, Any]) -> bool:
@@ -812,7 +880,7 @@ def carry_on_old_schedule(cfg: dict[str, Any]) -> bool:
     return False
 
 
-def move_flat_notes(cfg: dict[str, Any], d: bool) -> None:
+def move_flat_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     """Offer to move role notes in the older one-file layout into a folder each, with ./rolecrawl migrate."""
     flat = roles.flat_notes(cfg)
     if not flat:
@@ -822,13 +890,14 @@ def move_flat_notes(cfg: dict[str, Any], d: bool) -> None:
         f"{len(flat)} role notes use the older one-file layout, which runs no longer read. They need moving into "
         "one folder per role (backed up first). Until then, runs stop."
     )
-    migrate, env = files.command("migrate", "--apply")
-    if not d and yes("Move the role notes now?", d, default=True):
+    migrate, env = command("migrate", "--apply")
+    if force or (not d and yes("Move the role notes now?", d, default=True)):
         # check=False: a failed move is reported here, and setup carries on to the tool checks.
-        if subprocess.run(migrate, env=env, check=False).returncode:
+        # stdout=stderr: migrate's plan is its result, but here it is a message of init's (decision 0003)
+        if subprocess.run(migrate, env=env, check=False, stdout=sys.stderr).returncode:
             ui.fail("The move stopped", f"see the messages above; preview it with {files.program()} migrate")
     else:
-        ui.hint(f"Preview it with {files.program()} migrate, then add --apply.")
+        ui.hint(f"Preview it with {files.program()} migrate, then add --apply, or run {files.program()} init --force.")
 
 
 def make_folders(cfg: dict[str, Any]) -> list[str]:
@@ -879,14 +948,14 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
 
 def write_tracker_views() -> None:
     """Write the tracker's Obsidian Bases views with ./rolecrawl tracker, and say how it went."""
-    tracker, env = files.command("tracker")
+    tracker, env = command("tracker")
     r = subprocess.run(
         tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
     )
     if r.returncode == 0:
         ui.ok("Tracker views")
     else:
-        ui.fail("Tracker views", r.stderr.strip()[-200:])
+        ui.fail("Tracker views", last_line(r.stderr))
 
 
 def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
@@ -896,6 +965,8 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     never rewritten without asking. With --defaults they are left as they are.
     """
     base = cfg["tracker_dir"] / tracker.BASE
+    if rename.pending_step(cfg):  # the rename of the statuses writes them, once you agree to it
+        return
     try:
         if not base.is_file() or base.read_text(encoding="utf-8") == tracker.base_for(cfg):
             return
@@ -941,7 +1012,7 @@ def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
         else:
             ui.say("No systemd here. Add these lines with crontab -e:")
             for cron in schedule.cron_line(cfg, schedule.python_for(cfg)):
-                print(f"  {cron}")
+                ui.out(f"  {cron}")  # lines to copy: stdout, on their own
 
 
 def next_steps(cfg: dict[str, Any]) -> None:
@@ -956,7 +1027,7 @@ def next_steps(cfg: dict[str, Any]) -> None:
         f"Try it with {files.program()} run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
         "Open Job search tracker.base in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
         (
-            f"Drag a card to {names.GENERATE} to have its CV and cover letter drafted. That needs the board watched: "
+            f"Drag a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
             f"{files.program()} schedule starts the daily run and the watcher, or run {files.program()} watch yourself."
         ),
     ]

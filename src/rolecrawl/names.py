@@ -55,11 +55,11 @@ ADDED = "Added"  # the watcher: the role exists, and the card's `added` links to
 ADVERT = Field("advert", "Advert link")  # the advert's link: a role's `advert` too
 LINK = "LINK"  # how add's --help names an advert's link
 DRAFT_WHEN_ADDED = Field("draft_when_added", "Draft when added")  # the card's checkbox
-DRAFT_OPTION = "--draft"  # add's option for the same: the role is added at Generate
+DRAFT_OPTION = "--draft"  # add's option for the same: the role is added at To draft
 COMPANY_OPTION = "--company"  # the card's title
 TEXT_OPTION = "--text"  # the card's body
 DRY_RUN = "--dry-run"  # the rules only, writing nothing: on the command line only
-CLAIMS_OPTION = "--claims"  # check's option for the claim check alone, which the deprecated `claims` also runs
+CLAIMS_OPTION = "--claims"  # check's option for the claim check alone, which replaced the `claims` command
 WHY_FAILED = Field("why_failed")  # the watcher's reason, at Add failed
 ADDED_LINK = Field("added")  # the watcher's link to the role, at Added
 
@@ -71,12 +71,28 @@ RESULT_FAILED = "failed"  # the card goes to Add failed
 RESULT_SKIPPED = "skipped"  # Claude was out of reach, so the rest of the links were left
 RESULTS = (RESULT_ADDED, RESULT_TRACKED, RESULT_WOULD_ADD, RESULT_FAILED, RESULT_SKIPPED)
 
-# ---------- Drafting: a card dragged to Generate, or rolecrawl draft ----------
+# ---------- Drafting: a card dragged to To draft, or rolecrawl draft ----------
 
-GENERATE = "Generate"  # you, or add --draft: draft the CV and cover letter. Becomes To draft in 5.0.0 (decision 0009)
+TO_DRAFT = (
+    "To draft"  # you, or add --draft: draft the CV and cover letter. Called Generate before 5.0.0 (decision 0009)
+)
 DRAFTING = "Drafting"  # the watcher: a draft is being written
 DRAFT_FAILED = "Draft failed"  # the watcher: the reason is in the role's Application note
 READY_TO_APPLY = "Ready to apply"  # the watcher: the drafts are written and checked
+
+# Statuses a major release renamed, each with its new name. `rolecrawl init` renames them in the notes, after a
+# backup, and every other command stops while a role's Index still has one (rename.py; decision 0012, section 16).
+RENAMED = {"Generate": TO_DRAFT}  # 5.0.0 (decision 0009)
+
+
+def current(status: str) -> str:
+    """A status by its current name: an old one from RENAMED as its new one, any other as it is.
+
+    After init's step, a device that has not synced the new board can still write an old name, which the
+    watcher repairs. A reader that compares statuses before that goes through here.
+    """
+    return RENAMED.get(status, status)
+
 
 # ---------- The rest of the board ----------
 
@@ -93,7 +109,7 @@ STATUSES = [
     ADDING,
     ADD_FAILED,
     SHORTLISTED,
-    GENERATE,
+    TO_DRAFT,
     DRAFTING,
     DRAFT_FAILED,
     READY_TO_APPLY,
@@ -104,7 +120,7 @@ STATUSES = [
     NOT_APPLYING,
 ]
 # The columns the watcher acts on when a card arrives in one: its help names each.
-WATCHED = (TO_ADD, GENERATE, NOT_APPLYING)
+WATCHED = (TO_ADD, TO_DRAFT, NOT_APPLYING)
 
 # ---------- Alerts: each title starts with ALERT ----------
 
@@ -146,8 +162,8 @@ NAMES = (
     Name("The advert's link", f'The card\'s "{ADVERT.label}" field (`{ADVERT.key}`)', f"`{LINK}`", "add", LINK, ADVERT),
     Name(
         "Draft the role once it is added",
-        f'The card\'s "{DRAFT_WHEN_ADDED.label}" checkbox (`{DRAFT_WHEN_ADDED.key}`). The role is added at {GENERATE}',
-        f"`{DRAFT_OPTION}`, which also adds it at {GENERATE}",
+        f'The card\'s "{DRAFT_WHEN_ADDED.label}" checkbox (`{DRAFT_WHEN_ADDED.key}`). The role is added at {TO_DRAFT}',
+        f"`{DRAFT_OPTION}`, which also adds it at {TO_DRAFT}",
         "add",
         DRAFT_OPTION,
         DRAFT_WHEN_ADDED,
@@ -179,7 +195,7 @@ NAMES = (
         f"`{RESULT_FAILED}`",
         "add",
     ),
-    Name("Draft the CV and cover letter", f"Drag the card to {GENERATE}", '`{program} draft "<Company>"`', "draft"),
+    Name("Draft the CV and cover letter", f"Drag the card to {TO_DRAFT}", '`{program} draft "<Company>"`', "draft"),
     Name("Bring back an archived role", NOT_ON_BOARD, '`{program} restore "<Company>"`', "restore"),
     Name(
         "Check only an application's claims",
@@ -192,14 +208,15 @@ NAMES = (
 
 # Every other option of every command, which the board has no way to do: each is in no row above.
 COMMAND_LINE_ONLY = {
-    "init": ("--defaults",),
+    "init": ("--defaults", "--force"),
     "run": ("--discover", "--dry-run", "--from", "--limit", "--no-discover", "--no-review"),
     "schedule": ("--off", "--show"),
     "discover": ("--dry-run",),
     "watch": ("--once", "--runs"),
-    "migrate": ("--apply",),
+    "migrate": ("--apply", "--dry-run"),
+    "tracker": ("--dry-run",),
     "export": ("--output",),
 }
 
-# Deprecated aliases, such as `claims` for `check --claims`, stay in cli.DEPRECATED: one home and one use, read by
-# cli.py and by the tests, which hold the reference's Deprecated commands table to it.
+# Deprecated aliases stay in cli.DEPRECATED, and removed commands, such as `claims` for `check --claims`, in
+# cli.REMOVED: one home and one use each, read by cli.py and by the tests.

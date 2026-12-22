@@ -294,7 +294,7 @@ def install(cfg: Config, python: str) -> None:
     systemctl("restart", WATCHER)  # started, or started again on the code and settings as they are now
     ui.ok(
         "The board is being watched",
-        f"cards you add to {names.TO_ADD} or move to {names.GENERATE} or {names.NOT_APPLYING} are acted on; journalctl --user -u {WATCHER} shows what it did",
+        f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; journalctl --user -u {WATCHER} shows what it did",
     )
 
 
@@ -335,26 +335,27 @@ def main() -> None:
         off()
         return
     if args.show:
-        if shutil.which("systemctl") and is_on():
-            print(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
-            if when := next_run():
-                ui.ok(f"Next run: {when}")
-            if systemctl("is-active", WATCHER, quiet=True):
-                ui.ok("The board is being watched")
+        with ui.result():  # what was asked for: stdout
+            if shutil.which("systemctl") and is_on():
+                ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+                if when := next_run():
+                    ui.ok(f"Next run: {when}")
+                if systemctl("is-active", WATCHER, quiet=True):
+                    ui.ok("The board is being watched")
+                else:
+                    ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
             else:
-                ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
-        else:
-            when = describe(cfg).split(";")[0]
-            ui.say(
-                f"Not scheduled. {files.program()} schedule would run it {when}, and watch the board for cards you move."
-            )
+                when = describe(cfg).split(";")[0]
+                ui.say(
+                    f"Not scheduled. {files.program()} schedule would run it {when}, and watch the board for cards you move."
+                )
         return
-    print(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+    ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     python = python_for(cfg)
     if not shutil.which("systemctl"):
         ui.say("No systemd here. Add these lines with crontab -e instead:")
         for line in cron_line(cfg, python):
-            print(f"  {line}")
+            ui.out(f"  {line}")  # lines to copy: stdout, on their own
         sys.exit(0)
     install(cfg, python)
     if when := next_run():

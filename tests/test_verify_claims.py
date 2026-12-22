@@ -192,3 +192,29 @@ class AdvertNumbers(unittest.TestCase):
         self.assertEqual(len(fails), 1, fails)
         self.assertIn("number 450 is in none of Evidence.md, the master CV or the advert", fails[0])
         self.assertEqual(warns, [])
+
+
+class Command(unittest.TestCase):
+    """The claim check alone, as check --claims runs it."""
+
+    def test_the_report_is_on_stdout_and_nothing_else_is(self) -> None:
+        import contextlib
+        import io
+        import os
+        from unittest import mock
+
+        from rolecrawl import check_docs, verify_claims
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
+            mock.patch.object(verify_claims, "check_folder", return_value={"CV.html": (["9 years of Rust"], [])}),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            verify_claims.check_roles(["Acme"])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("9 years of Rust", out.getvalue())
+        self.assertEqual(err.getvalue(), "")

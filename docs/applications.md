@@ -14,7 +14,7 @@ How to have a role's CV and cover letter drafted, read them, and change them. Fo
 
 ## Drafting
 
-Move a role's card to **Generate** on the board, or run `./rolecrawl draft "<Company>"`. With `./rolecrawl watch` running, the card is picked up within a few seconds:
+Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Company>"`. With `./rolecrawl watch` running, the card is picked up within a few seconds:
 
 | Step | What happens | Card |
 |---|---|---|
@@ -40,13 +40,13 @@ Then, with the card in **Ready to apply**:
 | You want | Do this | What happens |
 |---|---|---|
 | To edit the wording yourself | Edit the HTML and save | The watcher sees the HTML is newer than its PDF. It prints it again, runs the checks and writes the result at the end of the `Application` note's Log. Nothing is redrafted: a check that fails is yours to fix. A role in Draft failed whose drafts now pass moves to Ready to apply |
-| A different draft | Write what you want under "My notes" in the role's `Index`, then move the card back to Generate. Give points to make, things to leave out, or your own reason for wanting the job | The new draft is written from scratch with your notes in front of it. A reason you give there is used before any reason inferred from research |
+| A different draft | Write what you want under "My notes" in the role's `Index`, then move the card back to To draft. Give points to make, things to leave out, or your own reason for wanting the job | The new draft is written from scratch with your notes in front of it. A reason you give there is used before any reason inferred from research |
 
 Without the watcher, print the PDF yourself after an edit, then run `./rolecrawl check "<Company>"` to check it.
 
-If Claude is out of reach, the card goes back to **Generate** and waits. That happens when Claude is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one alert saying why, and the role is drafted once that's fixed.
+If Claude is out of reach, the card goes back to **To draft** and waits. That happens when Claude is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one alert saying why, and the role is drafted once that's fixed.
 
-A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand and run `./rolecrawl check`, or move the card back to Generate to start again.
+A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand and run `./rolecrawl check`, or move the card back to To draft to start again.
 
 Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read. So a redraft shows what the research and your settings produce on their own.
 

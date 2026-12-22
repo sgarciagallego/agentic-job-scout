@@ -5,7 +5,7 @@ rolecrawl tells you once when something needs you, and never once for each adver
 
 ## Being told when something needs you
 
-`notify_url` is sent one JSON message when something needs you: `{"title": "...", "message": "...", "text": "title: message"}`. What that covers is listed under [Alerts](reference.md#alerts).
+`notify_url` is sent one JSON message when something needs you: `{"title": "...", "message": "...", "text": "title: message"}`. What that covers is listed under [Alerts](reference.md#alerts). A run you start yourself, with its messages on a terminal, shows its stop on screen and sends no alert.
 
 | Service | Set `notify_url` to | Notes |
 |---|---|---|

@@ -147,7 +147,7 @@ Outside the rule, on purpose:
 
 ### Notes that start work
 
-Moving a card to Generate starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Anything that can write the vault can do all three.
+Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Anything that can write the vault can do all three.
 
 | Mitigation today | Where |
 |---|---|

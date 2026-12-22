@@ -352,7 +352,9 @@ def main() -> None:
         [f'{files.program()} research "Acme"'],
     )
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
-    print(deep(ap.parse_args().role))
+    role = ap.parse_args().role
+    ui.say(f'Researching "{role}". This takes a few minutes.')  # before Claude's long silence (clig.dev)
+    ui.out(str(deep(role)))  # the Application note's path, on stdout
 
 
 if __name__ == "__main__":

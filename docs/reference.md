@@ -7,31 +7,70 @@ The commands, the board, the notes each role gets, every file rolecrawl reads or
 
 In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way.
 
-`./rolecrawl` on its own lists the commands, `./rolecrawl <command> --help` shows a command's options, and `./rolecrawl --version` shows which version you have.
+`./rolecrawl` on its own lists the commands, and `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion.
 
-In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text. To turn colour off, add `--no-color` to any command, or set `NO_COLOR=1` for every tool that follows the [NO_COLOR](https://no-color.org/) convention. `FORCE_COLOR=1` keeps colour on when output goes somewhere other than a terminal.
+In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text, judged for stdout and stderr separately.
 
 A Windows console that refuses colour gets plain text. Output in an encoding other than UTF-8, such as a Windows code page, shows `?` for a character it cannot hold. Set `PYTHONIOENCODING=utf-8` to keep every character.
+
+### Options for every command
+
+Put these before or after the command.
+
+| Option | What it does |
+|---|---|
+| `--no-color` | No colour, as `NO_COLOR=1` does for every tool that follows the [NO_COLOR](https://no-color.org/) convention. `ROLECRAWL_NO_COLOR=1` turns it off for rolecrawl only. `FORCE_COLOR=1` keeps colour on when output goes somewhere other than a terminal |
+| `--no-input` | Never ask a question. `init` takes every default, as with `--defaults`. A command that needs an answer stops and says which option gives it |
+| `-q`, `--quiet` | Only warnings, errors and results: no progress or confirmations |
+
+### Output and exit codes
+
+A command's result goes to standard output (stdout), on its own, so you can pipe it or save it to a file. Everything else goes to standard error (stderr): progress, questions, confirmations, warnings, errors and log lines. A scheduled run sends both to `pipeline.log`, so the log has every line.
+
+| Command | Its result, on stdout |
+|---|---|
+| `--help`, `help <command>`, `--version` | The help, or `rolecrawl` and the version |
+| `add` | One line for each link: the outcome, a tab, then the role's note or the link ([Adding an advert by hand](#adding-an-advert-by-hand)) |
+| `check`, `check --claims`, `draft` | The report for each role |
+| `collect` | How many listings, and how many sources were down |
+| `run --no-review` | The table of adverts Claude would review |
+| `schedule --show` | When it runs, and whether the board is watched |
+| `schedule`, `init`, with no systemd | The cron lines to add |
+| `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
+| `migrate`, `tracker --dry-run` | What would change |
+| `research`, `calibrate` | The path of the note written |
+| `export` | The CSV, or with `--output` the path of the file written |
+| `run`, `watch`, `restore`, `tracker`, `init` | Nothing: what they did is on stderr |
+
+| Exit code | Means |
+|---|---|
+| 0 | Done. For `check`, every document passed |
+| 1 | Stopped with a message saying why. For `check`, a document needs fixing. For `add`, a link could not be added |
+| 2 | The command line was wrong, such as an unknown command or option |
+| 130 | Stopped with Ctrl+C |
+
+### Commands
 
 | Command | What it does |
 |---|---|
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
 | `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. For a machine with no terminal |
+| `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
 | `./rolecrawl run --discover` | A run that looks for new companies first, even when discovery is not due |
 | `./rolecrawl add <link>` | Add an advert you found yourself, as a role under Shortlisted. It is fetched, held to the rules, reviewed, priced and researched, and always added. Give several links to add several ([Adding an advert by hand](#adding-an-advert-by-hand)) |
-| `./rolecrawl add --draft <link>` | The same, and the role is drafted once added. It is added at the status Generate, the column whose cards the watcher drafts. There is no Draft column |
+| `./rolecrawl add --draft <link>` | The same, and the role is drafted once added. It is added at the status To draft, the column whose cards the watcher drafts. There is no Draft column |
 | `./rolecrawl add --text <file> --company <name> <link>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one link only |
 | `./rolecrawl add --dry-run <link>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache |
 | `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`; `--show` to see when, `--off` to stop. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
-| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting |
+| `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
-| `./rolecrawl watch` | Act on the board: add for To add, draft for Generate, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged |
+| `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -39,9 +78,9 @@ A Windows console that refuses colour gets plain text. Output in an encoding oth
 | `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
 | `./rolecrawl calibrate` | The calibration report now |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
-| `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone |
-| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types |
-| `./rolecrawl migrate` | Move role notes from the older one-file layout into folders (`--apply` to do it) |
+| `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
+| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types. `--dry-run` lists the files without writing them |
+| `./rolecrawl migrate` | Show how role notes in the older one-file layout would move into folders (`--dry-run` says the same); `--apply` moves them |
 
 A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
 
@@ -49,9 +88,9 @@ A command that stops with a message exits with code 1. An unknown command exits 
 
 A deprecated command still works until the release that removes it. It is left off the list `./rolecrawl` shows. Each use prints one line on stderr saying what to type instead, and its `--help` gives that line under its usage line. Nothing it prints on stdout changes.
 
-| Deprecated | Use instead | Removed in |
-|---|---|---|
-| `./rolecrawl claims "Acme"` | `./rolecrawl check --claims "Acme"`, which prints the same and exits with the same code | 5.0.0 |
+No command is deprecated at present.
+
+`./rolecrawl claims` was removed in 5.0.0. Use `./rolecrawl check --claims "Acme"`, which prints the same and exits with the same code. Typing `./rolecrawl claims` stops with code 2, as an unknown command does, and suggests `check --claims`.
 
 ### Adding an advert by hand
 
@@ -79,7 +118,7 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Adding | The watcher | The advert is being added |
 | Add failed | The watcher | The reason is in the card's `why_failed` |
 | Shortlisted | The run, or `./rolecrawl add` | A new role that fits, or one you added yourself |
-| Generate | You, or `./rolecrawl add --draft` | Draft the CV and cover letter for this one |
+| To draft | You, or `./rolecrawl add --draft` | Draft the CV and cover letter for this one |
 | Drafting | The watcher | A draft is being written |
 | Draft failed | The watcher | The draft stopped; the reason is at the end of the role's `Application` note |
 | Ready to apply | The watcher | The drafts are written and checked |
@@ -88,6 +127,8 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Offer | You | You've had an offer |
 | Rejected | You | The employer said no |
 | Not applying | You | The role leaves the board and is kept in `Archive/` |
+
+Before 5.0.0, To draft was called Generate. `./rolecrawl init` renames it in your notes ([Upgrade](operations.md#upgrade)). Until then, every other command stops, and the watcher waits. After that, a card at Generate comes from a device that has not synced the new views, and the watcher repairs it.
 
 A card you add has one more status, Added, which is no column. The watcher sets it once the role exists, and the card leaves the board.
 
@@ -105,9 +146,11 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Adding, when a check stops it three times in a row | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message |
 | Adding, when anything else stops it | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." |
 | Adding, when it starts, or once nothing is being added | Sets To add again: a stopped watcher, or a rename, left it there |
-| Generate | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
+| To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
-| Drafting, when it starts | Sets Generate again: a watcher stopped mid-draft left it there |
+| Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there |
+| Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the card was last at instead. So an echo from that device does not draft it again. It remembers which in `watch.json`, as it does for the cards `init` renamed |
+| Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 
 <a id="the-board-and-the-command-line"></a>
@@ -122,14 +165,14 @@ Each action has one name on the board and on the command line, so the words you 
 |---|---|---|
 | Add an advert you found | The plus on the To add column | `./rolecrawl add <link>` |
 | The advert's link | The card's "Advert link" field (`advert`) | `LINK` |
-| Draft the role once it is added | The card's "Draft when added" checkbox (`draft_when_added`). The role is added at Generate | `--draft`, which also adds it at Generate |
+| Draft the role once it is added | The card's "Draft when added" checkbox (`draft_when_added`). The role is added at To draft | `--draft`, which also adds it at To draft |
 | The company's name | The card's title | `--company` |
 | The advert's text, when the page cannot be read | The card's body, below the properties | `--text` |
 | Apply the rules only, writing nothing | Not on the board | `--dry-run` |
 | The role was written | The card goes to Added, with a link in `added` | `added` |
 | The tracker has the role already | The card goes to Added, with a link to that role | `already tracked` |
 | It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
-| Draft the CV and cover letter | Drag the card to Generate | `./rolecrawl draft "<Company>"` |
+| Draft the CV and cover letter | Drag the card to To draft | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
 | Check only an application's claims | Not on the board | `./rolecrawl check --claims "<Company>"` |
 
@@ -184,7 +227,7 @@ The plus on the To add column makes a card: a note in `Roles/`, beside the role 
 | Property | Written by | Values |
 |---|---|---|
 | `advert` | You | The advert's link, shown as "Advert link". Required |
-| `draft_when_added` | You | A checkbox, shown as "Draft when added": tick it to have the role drafted once added. A new role is added at Generate instead of Shortlisted. A role the tracker has already keeps its status |
+| `draft_when_added` | You | A checkbox, shown as "Draft when added": tick it to have the role drafted once added. A new role is added at To draft instead of Shortlisted. A role the tracker has already keeps its status |
 | `why_failed` | The watcher | Why it failed, in fixed words. It is emptied when the card is added again |
 | `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
 
@@ -232,7 +275,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
 | Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
-| Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status Generate, to be drafted |
+| Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
 Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows, for now, as the advert's link and a dash. A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
 
@@ -242,12 +285,12 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 |---|---|---|
 | A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
-| Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting and adding are waiting", once | Each card goes back to Generate or To add. Drafting and adding pause for 30 minutes before trying one again, or until midnight for the day's limit of calls |
+| Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting and adding are waiting", once | Each card goes back to To draft or To add. Drafting and adding pause for 30 minutes before trying one again, or until midnight for the day's limit of calls |
 | A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you drag it back to To add |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 
-Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. [Alerts](alerts.md) says how to receive them on your phone.
+Alerts go to `notify_url`, and to a desktop notification where `notify-send` exists. A run you start yourself at a terminal shows its stop on screen instead. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
 ## Where your files live
 
@@ -312,6 +355,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `standardise_overrides.json` | Only if you used `scripts/standardise_notes.py`, from before version 1.0.0: the properties you set by hand for it. `./rolecrawl init` moved it here from the old `state/` folder. Nothing reads it now, so you can delete it |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
+| `backups/rename-statuses-<date>-<time>/` | A copy of the Roles folder, the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it renamed Generate to To draft |
 | `backups/tracker-<date>-<time>/` | A copy of the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it rewrote views that were out of date |
 
 ### History between runs: `~/.local/state/rolecrawl/`
@@ -329,7 +373,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too |
@@ -441,6 +485,8 @@ rolecrawl/                 a clone of the repository
 | `ROLECRAWL_NO_ALERTS` | Set to anything: no desktop notification, nothing sent to `notify_url` and no `heartbeat_url` fetch. The tests set it |
 | `http_proxy`, `https_proxy` | Ignored, in either case, when rolecrawl reads job boards, feeds, careers pages and pay: those reads connect directly. `notify_url`, `heartbeat_url`, the registry download and Claude still use them |
 | `NO_COLOR`, `FORCE_COLOR` | Turn colour off, or keep it on when output goes somewhere other than a terminal ([Commands](#commands)) |
+| `ROLECRAWL_NO_COLOR` | Set to anything: no colour from rolecrawl, whatever other tools do ([Options for every command](#options-for-every-command)) |
+| `ROLECRAWL_NO_INPUT`, `ROLECRAWL_QUIET` | Set to anything: the same as `--no-input` and `--quiet`. Those options set them, so a command rolecrawl starts follows them too |
 | `TERM` | `dumb` turns colour off |
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check |

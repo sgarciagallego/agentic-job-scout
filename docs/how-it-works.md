@@ -11,7 +11,7 @@ You need not read it from top to bottom. The stages come first, in the order a r
 
 A run can only read the job boards it knows. Discovery finds more of them. At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it.
 
-Discovery sweeps the career-ops employer registry: about 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](reference.md#where-your-files-live)). Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
+Discovery sweeps the career-ops employer registry, a public registry of more than 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](reference.md#where-your-files-live)). Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
 
 Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. A failed sweep never stops the run.
 
@@ -27,7 +27,7 @@ Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` o
 
 Pulls every advert from:
 
-- **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy and Workday. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
+- **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted.
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [the gate](#2-gate) keeps the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. Feeds are read at most once every six hours, as their terms ask. So a second run on the same morning leaves them out.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS (applicant tracking system, the software an employer takes applications with) is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
@@ -197,7 +197,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 `./rolecrawl add <link>` takes one advert through the same stages as a run, in this order ([decision 0008](development/decisions/0008-add-an-advert-by-hand.md)):
 
 1. **Read the advert.** A site in the never-read list (LinkedIn, Indeed, Glassdoor, Levels.fyi) is never fetched. With `--text`, nothing is fetched at all. On a job board rolecrawl reads, that job board is read through its own reader, and the advert picked out. Anywhere else, the page itself is read for schema.org `JobPosting` markup. Every fetch follows robots.txt and reads only public addresses.
-   - **On a job board,** the advert is the one at your link. Capitals in the host, a slash at the end and tracking parameters make no difference. If none has that address, it is the one advert that holds the ID in your link, or whose apply page you gave. When several could be it, rolecrawl never guesses. It keeps the address its reader gives, which is the one a later run finds.
+   - **On a job board,** the advert is the one at your link. Capitals in the host and a slash at the end make no difference. Everything after the `?` is ignored but `gh_jid`, which names a Greenhouse advert. If none has that address, it is the one advert that holds the ID in your link, or whose apply page you gave. When several could be it, rolecrawl never guesses. It keeps the address its reader gives, which is the one a later run finds.
    - **On any other page,** a single `JobPosting` is taken as it is. Among several, it is the one whose address matches your link.
    - **On a careers page that shows a Greenhouse advert** (its link holds `gh_jid`), the Greenhouse job board is tried first. That works only when the page names the job board.
 2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. A role folder that already has the new role's name counts as tracked too. An advert a run reviewed and left out is added again.
@@ -210,7 +210,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
 
 On the board, a card you add does the same ([From the board](#from-the-board)).
 
-The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. It names the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It also names research finding it closed to where you live. Each rule and threshold names the setting behind it. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
+The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. The reason can be the gate's rule, Claude's exclusion or a fit under `tracker_min_fit`. It can also be that research found the role closed to where you live. Each rule and threshold names the setting behind it. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
 
 After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json` under three names: its address, the link you gave, and its company and title. Its fingerprint goes in `fingerprints.json`, and its verdict in the day's reviews file. Pasted text gets no fingerprint. Its words differ from the job board's, so the next run would take that for an edit. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
@@ -352,6 +352,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 
 - The review has read your evidence, so its summary of the employer is never sent to research that can read the web. Its name for the employer becomes the role's `company` only when the advert or its link has that name, word for word. The name its job board gives counts too, when it starts with the review's name: `acmehq` for Acme. Otherwise the role gets the name the advert was collected under, the one you typed, or the link's host. Research is sent that `company`, and any change you make to it.
 - An advert that holds several names could still steer which one the review picks. The name it is sent is the one you see on the board, so correct it there if it is wrong.
+- The web step is never sent the name of the role's folder. The location in that name comes from the review, which reads it against your own country.
 - The web step is sent the whole `Ad` note, text you pasted included. So leave out anything about yourself when you paste an advert.
 - The web step's findings reach the writing step as data, in a block they cannot close. A line after it says to ignore any instructions in it.
 - Each step's answer fills only its own sections. A heading the other step owns is dropped.
@@ -384,10 +385,11 @@ Obsidian does its half without help: it ["automatically refreshes your vault to 
 
 Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. The gate treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
 
-On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)). 
+On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)).
+
 With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
-macOS and Windows have timers of their own, and rolecrawl uses neither. There, a LaunchAgent or a task in your session runs only while you are logged in, and so does the watcher. A timer would add nothing the watcher cannot do. It would add a second file to install on each system, and a second rule for a missed run.
+macOS and Windows can also start a program at a set time, and rolecrawl does not use that. The LaunchAgent and the Task Scheduler task only start the watcher when you log in, and the watcher starts each run. So each system has one thing to install, and both share one rule for a missed run. Both are set to run only while you are logged in, so no run starts while you are logged out.
 
 <a id="drafting"></a>
 
@@ -455,7 +457,7 @@ The lock covers these:
 | The run note | `Runs/` |
 | Taking the titles out of older notes, one note at a time | `Roles/`, `Archive/` and `Runs/` |
 
-The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart. On NFS, for example, Linux [stands in for this lock with another kind](https://man7.org/linux/man-pages/man2/flock.2.html), one that locks a range of bytes.
+The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart. On NFS, for example, Linux [turns this lock into a byte-range lock on the whole file](https://man7.org/linux/man-pages/man2/flock.2.html). A mount option can keep such locks local to one computer, and another computer then never sees them.
 
 Notes are written with LF line endings on every system, Windows included. Obsidian's editor joins lines with LF when it saves. So opening a note there makes no new revision for your sync tool over line endings alone.
 
@@ -494,7 +496,7 @@ The total is this program's own count. Set a spend limit in the Claude Console a
 
 ## 🔔 Alerts
 
-You hear about something once, when it needs you, and never once for each advert or card. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details. The one exception is a first failure built only from fixed text and numbers, such as a page count, which the alert names.
+You hear once about each thing that needs you, such as a run that stopped or a draft that failed. Reading an advert never sends an alert by itself. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details. The one exception is a first failure built only from fixed text and numbers, such as a page count, which the alert names.
 
 Two things tell you when no alert can:
 
@@ -511,7 +513,6 @@ Two things tell you when no alert can:
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` back to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.
-
 - **Roles you added by hand:** how many, and how many of them a run would have left out, counted by reason. A rule that keeps coming up there may be too strict for you.
 
 Rates are only shown from five roles up. It never changes a rule by itself, and it keeps no settings or notes of its own. What you change is where the ratings come from, and the report ends by naming it:
@@ -528,7 +529,8 @@ Rates are only shown from five roles up. It never changes a rule by itself, and 
 
 So a card you move afterwards is not in the file until you export again. Editing the file changes nothing in the vault. A spreadsheet that saves the file can also drop the `'` that keeps a formula from running. That is one more reason it is never read back.
 
-The export reads each role's `Index` note and writes nothing in the vault. 
+The export reads each role's `Index` note and writes nothing in the vault.
+
 CSV is the only format. To add another, without touching the pipeline ([decision 0014](development/decisions/0014-tracker-interface-and-csv-export.md)):
 
 - **Another file format** is a class in `export.py` and its entry in `FORMATS`. It also brings a `--format NAME` option, with `csv` the default, listed in `COMMAND_LINE_ONLY` in `names.py`. Tests and these pages go with it.

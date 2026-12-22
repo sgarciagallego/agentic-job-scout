@@ -362,6 +362,18 @@ Read for [decision 0015](decisions/0015-scheduled-audits.md): what drifts with n
 | pipx, tests workflow (daily run) | <https://raw.githubusercontent.com/pypa/pipx/main/.github/workflows/tests.yml> | <https://github.com/pypa/pipx/blob/main/.github/workflows/tests.yml> | 2026-12-22 |
 
 
+## Cover letters
+
+Read for the table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from). Two rows lost their sources in December 2026. Prospects took down "5 things to avoid when writing a cover letter". The National Careers Service page answers 404 to the links audit, though it loads in a browser.
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| The Careers Group, University of London, cover letters guide (2020, on UCL's site): no flattery, and specific enough to fail the competitor test | None found: PDF only. It answers 403 to a request with no user agent | <https://www.ucl.ac.uk/study/sites/study/files/cover_letters_and_personal_statements.pdf> | 2026-12-22 |
+| The Careers Group, effective cover letters (2019, on UCL's site): the same advice in other words | None found: PDF only | <https://www.ucl.ac.uk/study/sites/study/files/effective_cover_letters_ucg_2019.pdf> | 2026-12-22 |
+| Prospects, cover letters: use the advert's keywords | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/cover-letters/> | 2026-12-22 |
+| University of St Andrews, cover letters: support claims with evidence and outcomes | None found: HTML only | <https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/> | 2026-12-22 |
+| University of Pennsylvania, cover letter writing guide: describe your experience in the employer's language | None found: HTML only | <https://careerservices.upenn.edu/cover-letter-writing-guide/> | 2026-12-22 |
+
 ## Not yet found in a readable form
 
 | Source | Where it was looked for |

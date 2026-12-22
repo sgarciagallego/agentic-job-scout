@@ -213,8 +213,9 @@ class Budget(unittest.TestCase):
             mock.patch.object(llm, "update_state", side_effect=common.busy()),
             self.assertLogs("rolecrawl.llm", "WARNING") as logged,
         ):
+            self.addCleanup(llm._uncounted.update, calls=0)  # the busy lock also left this call uncounted
             self.assertIs(llm.create(model="claude-sonnet-5-5"), answer)
-        self.assertIn("usage.json is missing", logged.output[0])
+        self.assertTrue(any("usage.json is missing" in line for line in logged.output))
 
     def test_an_account_out_of_credit_stops_the_run_instead_of_failing_each_advert(self) -> None:
         from unittest import mock
@@ -475,7 +476,8 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
 
         cmd, _, _, _ = self.call("research")
         start = ["claude", "-p", "--output-format", "json", "--model", "sonnet"]
-        self.assertEqual(cmd, [*start, *llm.CC_WEB, "--append-system-prompt", "RULES", *self.ISOLATION])
+        limit = ["--max-turns", str(llm.MAX_TURNS)]
+        self.assertEqual(cmd, [*start, *llm.CC_WEB, *limit, "--append-system-prompt", "RULES", *self.ISOLATION])
         self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch")
 
     def test_writing_is_given_the_exact_command_with_no_tools_and_nothing_of_yours(self) -> None:
@@ -565,3 +567,524 @@ class NodeForHooks(unittest.TestCase):
             self.assertEqual(llm.nvm_dir(), Path("/opt/nvm"))
         with mock.patch.dict(os.environ, {"NVM_DIR": ""}):
             self.assertEqual(llm.nvm_dir(), Path.home() / ".nvm")
+
+
+class DailyCallLimit(unittest.TestCase):
+    """max_calls_per_day counts every call to Claude on both backends, before it is made (decision 0010, C2 and C4)."""
+
+    DAY = (2026, 12, 21)
+
+    def setUp(self) -> None:
+        from datetime import date
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name)
+        self.settings: dict[str, Any] = {"max_calls_per_day": 2, "monthly_budget": 0}
+        self.day = date(*self.DAY)
+        for patch in (
+            mock.patch.dict(common.SAVED_IN, {"usage.json": self.state}),  # a usage.json of its own
+            mock.patch.object(llm, "config", side_effect=lambda: self.settings),
+            mock.patch.object(llm, "today", side_effect=lambda: self.day),
+            mock.patch.dict(llm._uncounted, {"calls": 0}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def usage(self) -> dict[str, Any]:
+        path = self.state / "usage.json"
+        found: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {}
+        return found
+
+    def save(self, log: dict[str, Any]) -> None:
+        (self.state / "usage.json").write_text(json.dumps(log))
+
+    def counted(self) -> int:
+        from rolecrawl import llm
+
+        return llm.calls_on(self.usage(), self.day)
+
+    def claude_code(self, answer: dict[str, Any] | None = None) -> Any:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        out = SimpleNamespace(
+            stdout=json.dumps(answer or {"structured_output": {"a": {}}, "result": "notes"}), stderr=""
+        )
+        backend = mock.patch.object(llm, "backend", return_value="claude-code")
+        run = mock.patch("rolecrawl.llm.subprocess.run", return_value=out)
+        backend.start()
+        self.addCleanup(backend.stop)
+        started = run.start()
+        self.addCleanup(run.stop)
+        return started
+
+    def api(self, *answers: Any) -> Any:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        done = SimpleNamespace(
+            stop_reason="end_turn",
+            content=[SimpleNamespace(type="text", text='{"a": {}}')],
+            container=None,
+            usage=None,
+        )
+        fake = mock.MagicMock()
+        fake.beta.messages.create.side_effect = [*answers, done]
+        for patch in (
+            mock.patch.object(llm, "backend", return_value="api"),
+            mock.patch.object(llm, "client", return_value=fake),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return fake.beta.messages.create
+
+    def test_a_call_past_the_day_limit_is_refused_before_claude_is_reached(self) -> None:
+        from rolecrawl import llm
+
+        run = self.claude_code()
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        llm.research("rules", "Acme", model="sonnet")
+        with self.assertRaises(llm.CallLimitError) as stop:
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(self.counted(), 2)
+        self.assertIsInstance(stop.exception, llm.BudgetError)  # every caller already stops or pauses on it
+        self.assertEqual(
+            str(stop.exception),
+            "today's limit of 2 calls to Claude is reached. Calls start again at midnight, local time, "
+            "or raise max_calls_per_day in config.toml.",
+        )
+
+    def test_every_kind_of_call_counts_once_on_both_backends(self) -> None:
+        from types import SimpleNamespace
+
+        from rolecrawl import llm
+
+        self.settings["max_calls_per_day"] = 0
+        paused = SimpleNamespace(stop_reason="pause_turn", content=[], container=None, usage=None)
+        calls: list[tuple[str, Any]] = [
+            ("claude-code verdict", lambda: llm.verdict("r", "p", {"type": "object"}, model="sonnet")),
+            ("claude-code research", lambda: llm.research("r", "p", model="sonnet")),
+            ("claude-code writing", lambda: llm.writing("r", "p", model="sonnet")),
+            ("claude-code bare", lambda: llm._claude_code([], "p", None, 60)),
+            ("api verdict", lambda: llm.verdict("r", "p", {"type": "object"}, model="sonnet")),
+            ("api research of three requests", lambda: llm.research("r", "p", model="sonnet")),
+            ("api writing", lambda: llm.writing("r", "p", model="sonnet")),
+            ("api bare request", lambda: llm.create(model="claude-sonnet-5-5")),
+        ]
+        for name, call in calls:
+            with self.subTest(name):
+                if name.startswith("claude-code"):
+                    self.claude_code()
+                else:
+                    self.api(paused, paused) if "three" in name else self.api()
+                before = self.counted()
+                call()
+                self.assertEqual(self.counted(), before + 1)
+
+    def test_no_module_reaches_claude_except_inside_the_count(self) -> None:
+        problems = [
+            problem
+            for path in sorted((files.ROOT / "src/rolecrawl").rglob("*.py"))
+            for problem in paths_to_claude(path.read_text(), path.name)
+        ]
+        self.assertEqual(problems, [])
+
+    def test_the_scan_finds_each_way_round_the_count(self) -> None:
+        samples = {
+            "a command built in one function and run in another": (
+                "def build():\n    return ['claude', '-p']\ndef go():\n    subprocess.run(build())\n"
+            ),
+            "a tuple": "def go():\n    subprocess.run(('claude', '-p'))\n",
+            "a name found on the path": "def go():\n    subprocess.run([shutil.which('claude'), '-p'])\n",
+            "a shell string": "def go():\n    os.system('claude -p hello')\n",
+            "another SDK method": "def go(api):\n    api.beta.messages.batches.create()\n",
+            "the client reached from another module": "def go():\n    llm.client().completions.create()\n",
+            "the SDK imported elsewhere": "import anthropic\n",
+            "module-level code": "subprocess.run(['claude'])\n",
+            "a lambda": "go = lambda: subprocess.run(['claude'])\n",
+        }
+        for name, source in samples.items():
+            with self.subTest(name):
+                self.assertNotEqual(paths_to_claude(source, "other.py"), [])
+        llm_source = (files.ROOT / "src/rolecrawl/llm.py").read_text()
+        for name, before, after in (
+            (
+                "a second run in _claude_code outside the count",
+                "    if schema:\n        found",
+                "    subprocess.run(cmd)\n    if schema:\n        found",
+            ),
+            (
+                "a second request in create outside the count",
+                "    record(str(request",
+                "    api.beta.messages.create(**request)\n    record(str(request",
+            ),
+            (
+                "the count taken away from create",
+                "    with counted_request():\n        try:",
+                "    if True:\n        try:",
+            ),
+        ):
+            with self.subTest(name):
+                self.assertEqual(llm_source.count(before), 1)
+                self.assertNotEqual(paths_to_claude(llm_source.replace(before, after), "llm.py"), [])
+
+    def test_zero_means_no_limit_and_calls_are_still_counted(self) -> None:
+        from rolecrawl import llm
+
+        self.settings["max_calls_per_day"] = 0
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 10_000}}})
+        self.claude_code()
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(self.counted(), 10_001)
+
+    def test_a_settings_file_without_the_key_gets_the_default_of_400(self) -> None:
+        from rolecrawl import llm, settings
+
+        self.settings.pop("max_calls_per_day")
+        self.assertEqual(llm.calls_limit(), 400)
+        self.assertEqual(settings.SETTINGS["max_calls_per_day"].default, 400)
+        self.assertNotIn("max_calls_per_day", settings.problems({}))
+
+    def test_the_count_starts_again_on_the_next_local_day(self) -> None:
+        from datetime import date
+
+        from rolecrawl import llm
+
+        self.claude_code()
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 2}}})
+        with self.assertRaises(llm.CallLimitError):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.day = date(2026, 12, 22)  # midnight passed, even in the middle of a run
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(self.usage()["2026-12"]["calls_by_day"], {"2026-12-21": 2, "2026-12-22": 1})
+
+    def test_earlier_months_lose_their_day_counts_and_keep_their_spend(self) -> None:
+        from datetime import date
+
+        from rolecrawl import llm
+
+        self.day = date(2027, 1, 1)
+        self.save(
+            {
+                "2026-12": {
+                    "usd": 1.5,
+                    "calls": 3,
+                    "input_tokens": 9,
+                    "output_tokens": 4,
+                    "calls_by_day": {"2026-12-31": 7},
+                }
+            }
+        )
+        self.claude_code()
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(
+            self.usage(),
+            {
+                "2026-12": {"usd": 1.5, "calls": 3, "input_tokens": 9, "output_tokens": 4},
+                "2027-01": {"calls_by_day": {"2027-01-01": 1}},
+            },
+        )
+        self.assertEqual(llm.spent("2026-12"), 1.5)
+
+    def test_an_older_usage_file_keeps_its_spend_and_takes_the_day_count_beside_it(self) -> None:
+        from rolecrawl import llm
+
+        self.save({"2026-12": {"usd": 1.5, "calls": 3, "input_tokens": 9, "output_tokens": 4}})
+        self.api()
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        llm.record("claude-sonnet-5-5", Budget.usage(Budget(), input_tokens=1_000_000))
+        month = self.usage()["2026-12"]
+        self.assertEqual(month["calls_by_day"], {"2026-12-21": 1})
+        self.assertEqual(month["calls"], 4)
+        self.assertEqual(llm.spent("2026-12"), 3.5)
+
+    def test_a_record_for_a_month_that_holds_only_day_counts_adds_the_spend(self) -> None:
+        from rolecrawl import llm
+
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 1}}})
+        with mock_month("2026-12"):
+            llm.record("claude-sonnet-5-5", Budget.usage(Budget(), input_tokens=1_000_000))
+        self.assertEqual(self.usage()["2026-12"]["usd"], 2.0)
+        self.assertEqual(self.usage()["2026-12"]["calls_by_day"], {"2026-12-21": 1})
+
+    def test_a_call_that_fails_after_it_is_counted_stays_counted(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", side_effect=subprocess.TimeoutExpired(["claude"], 60)),
+            self.assertRaises(llm.ClaudeError),
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(self.counted(), 1)
+
+    def test_a_call_refused_before_it_reaches_claude_is_not_counted(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        self.settings["monthly_budget"] = 1
+        self.save({"2026-12": {"usd": 5.0, "calls_by_day": {"2026-12-21": 1}}})
+        self.api()
+        with self.assertRaises(llm.BudgetError) as stop:
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertNotIsInstance(stop.exception, llm.CallLimitError)
+        self.settings["monthly_budget"] = 0
+        with (
+            mock.patch.object(llm, "client", side_effect=llm.ClaudeError("ANTHROPIC_API_KEY is not set")),
+            self.assertRaises(llm.ClaudeError),
+        ):
+            llm.research("rules", "Acme", model="sonnet")
+        self.assertEqual(self.counted(), 1)
+
+    def test_a_call_claude_refuses_before_doing_any_work_gives_its_count_back(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 1}}})
+        refusals = {
+            "the plan's own limit": {"is_error": True, "result": "Claude usage limit reached. Resets at 3pm."},
+            "signed out": {"is_error": True, "result": "Not logged in · Please run /login"},
+        }
+        for name, answer in refusals.items():
+            with self.subTest(name):
+                self.claude_code(answer)
+                with self.assertRaises(llm.UnavailableError):
+                    llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+                self.assertEqual(self.counted(), 1)
+        with self.subTest("no claude command"):
+            with (
+                mock.patch.object(llm, "backend", return_value="claude-code"),
+                mock.patch("rolecrawl.llm.subprocess.run", side_effect=FileNotFoundError("claude")),
+                self.assertRaises(llm.SignInError),
+            ):
+                llm.research("rules", "Acme", model="sonnet")
+            self.assertEqual(self.counted(), 1)
+        with self.subTest("no credit on the API"):
+            self.api(RuntimeError("Your credit balance is too low to access the API"))
+            with self.assertRaises(llm.BudgetError):
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+            self.assertEqual(self.counted(), 1)
+
+    def test_an_outage_tried_all_day_leaves_the_day_count_as_it_was(self) -> None:
+        from rolecrawl import llm
+
+        self.settings["max_calls_per_day"] = 10
+        self.claude_code({"is_error": True, "result": "Claude usage limit reached."})
+        for _ in range(9 * 48):  # nine cards tried after every half-hour pause, all day
+            with self.assertRaises(llm.LimitError):
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(self.counted(), 0)
+
+    def test_a_call_whose_later_request_is_refused_stays_counted(self) -> None:
+        from types import SimpleNamespace
+
+        from rolecrawl import llm
+
+        paused = SimpleNamespace(stop_reason="pause_turn", content=[], container=None, usage=None)
+        self.api(paused, RuntimeError("rate_limit_error: rate limit"))
+        with self.assertRaises(llm.LimitError):
+            llm.research("rules", "Acme", model="sonnet")
+        self.assertEqual(self.counted(), 1)  # its first request was answered: Claude did the work
+
+    def test_calls_owed_while_the_lock_was_busy_count_towards_when_calls_resume(self) -> None:
+        from datetime import datetime
+
+        from rolecrawl import llm
+
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 1}}})
+        llm._uncounted["calls"] = 1
+        self.assertEqual(llm.calls_resume_at(), datetime(2026, 12, 22).timestamp())
+
+    def test_a_usage_file_that_cannot_be_read_stops_calls_and_names_it(self) -> None:
+        from rolecrawl import llm
+
+        (self.state / "usage.json").write_text("{not json")
+        run = self.claude_code()
+        with self.assertRaises(llm.UnavailableError) as stop:
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertIn("usage.json in the state folder cannot be read", str(stop.exception))
+        self.assertNotIn(str(self.state), str(stop.exception))  # it can reach an alert: no folder of yours
+        run.assert_not_called()
+
+    def test_two_threads_never_add_the_same_uncounted_calls_twice(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        from rolecrawl import llm
+
+        self.settings["max_calls_per_day"] = 0
+        self.claude_code()
+        llm._uncounted["calls"] = 2
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda _: llm.verdict("r", "p", {"type": "object"}, model="sonnet"), range(8)))
+        self.assertEqual(self.counted(), 10)
+        self.assertEqual(llm._uncounted["calls"], 0)
+
+    def test_a_busy_lock_lets_a_few_calls_through_uncounted_then_stops_them(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        self.settings["max_calls_per_day"] = 100
+        run = self.claude_code()
+        with (
+            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            self.assertLogs("rolecrawl.llm", "WARNING") as logged,
+        ):
+            for _ in range(llm.UNCOUNTED_LIMIT):
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+            with self.assertRaises(llm.UnavailableError) as stop:
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertNotIsInstance(stop.exception, llm.CallLimitError)
+        self.assertIn("could not be counted", str(stop.exception))
+        self.assertEqual(run.call_count, llm.UNCOUNTED_LIMIT)
+        self.assertEqual(len(logged.output), llm.UNCOUNTED_LIMIT)
+        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")  # the lock is free again
+        self.assertEqual(self.counted(), llm.UNCOUNTED_LIMIT + 1)  # the uncounted calls are added
+        self.assertEqual(llm._uncounted["calls"], 0)
+
+    def test_a_busy_lock_still_refuses_a_call_once_the_day_is_at_its_limit(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 2}}})
+        run = self.claude_code()
+        with (
+            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            self.assertRaises(llm.CallLimitError),
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        run.assert_not_called()
+
+    def test_calls_resume_at_the_next_local_midnight_once_the_limit_is_reached(self) -> None:
+        from datetime import datetime
+
+        from rolecrawl import llm
+
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 1}}})
+        self.assertEqual(llm.calls_resume_at(), 0.0)
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 2}}})
+        self.assertEqual(llm.calls_resume_at(), datetime(2026, 12, 22).timestamp())
+        self.settings["max_calls_per_day"] = 0
+        self.assertEqual(llm.calls_resume_at(), 0.0)
+
+    def test_research_on_claude_code_is_capped_in_turns(self) -> None:
+        from rolecrawl import llm
+
+        run = self.claude_code()
+        llm.research("rules", "Acme", model="sonnet")
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--max-turns") + 1], str(llm.MAX_TURNS))
+
+    def test_a_call_that_runs_out_of_turns_fails_on_its_own_without_stopping_the_rest(self) -> None:
+        from rolecrawl import llm
+
+        self.claude_code({"type": "result", "subtype": "error_max_turns", "is_error": True, "num_turns": 51})
+        with self.assertRaises(llm.ClaudeError) as stop:
+            llm.research("rules", "Acme", model="sonnet")
+        self.assertNotIsInstance(stop.exception, llm.UnavailableError)
+        self.assertEqual(
+            str(stop.exception), "Claude used all 50 of its turns before it finished, so this call stopped."
+        )
+
+
+def mock_month(month: str) -> Any:
+    from unittest import mock
+
+    from rolecrawl import llm
+
+    return mock.patch.object(llm, "month", return_value=month)
+
+
+# Where a "claude" program name or the anthropic SDK may appear, by file and enclosing function, and why.
+CLAUDE_ALLOWED = {
+    ("llm.py", "_claude_code", "program"),  # builds and runs claude -p, inside counted_request
+    ("init.py", "check_tools", "program"),  # only looks for the command with shutil.which, never runs it
+    ("llm.py", "client", "sdk"),  # makes the one client, which only create uses
+    ("llm.py", "create", "sdk"),  # sends each API request, inside counted_request
+    ("init.py", "check_tools", "sdk"),  # only checks the package imports
+}
+# In these two functions, every use of what reaches Claude must sit inside `with counted_request():`.
+COUNTED = {"_claude_code": "cmd", "create": "api"}
+
+
+def reach_kind(node: Any) -> str:
+    """Whether a syntax-tree node names the claude program ("program"), the anthropic SDK ("sdk"), or neither."""
+    import ast
+    import re
+
+    if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.match(r"claude(\s|$)", node.value):
+        return "program"
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        names = [a.name for a in node.names] + [getattr(node, "module", None) or ""]
+        return "sdk" if any("anthropic" in n for n in names) else ""
+    sdk = (
+        (isinstance(node, ast.Name) and node.id == "anthropic")
+        or (isinstance(node, ast.Attribute) and node.attr in ("beta", "messages", "completions"))
+        or (isinstance(node, ast.Call) and ast.unparse(node.func) in ("client", "llm.client"))
+    )
+    return "sdk" if sdk else ""
+
+
+def paths_to_claude(source: str, filename: str) -> list[str]:
+    """Each place in `source` that could reach Claude without passing through the day's count."""
+    import ast
+
+    tree = ast.parse(source)
+    parent: dict[ast.AST, ast.AST] = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+
+    def up(node: ast.AST) -> list[ast.AST]:
+        found = []
+        while node in parent:
+            node = parent[node]
+            found.append(node)
+        return found
+
+    def enclosing(node: ast.AST) -> str:
+        for n in up(node):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return n.name
+            if isinstance(n, ast.Lambda):
+                return "<lambda>"
+        return "<module>"
+
+    def counted(node: ast.AST) -> bool:
+        return any(
+            isinstance(n, ast.With) and any(ast.unparse(i.context_expr) == "counted_request()" for i in n.items)
+            for n in up(node)
+        )
+
+    problems = [
+        f"{filename}:{getattr(node, 'lineno', '?')} {kind} in {enclosing(node)}"
+        for node in ast.walk(tree)
+        if (kind := reach_kind(node)) and (filename, enclosing(node), kind) not in CLAUDE_ALLOWED
+    ]
+    for fn in ast.walk(tree) if filename == "llm.py" else ():
+        if isinstance(fn, ast.FunctionDef) and fn.name in COUNTED:
+            name = COUNTED[fn.name]
+            problems += [
+                f"llm.py:{n.lineno} {name} used outside the count in {fn.name}"
+                for n in ast.walk(fn)
+                if isinstance(n, ast.Name)
+                and n.id == name
+                and isinstance(n.ctx, ast.Load)
+                and not counted(n)
+                and not isinstance(parent.get(n), ast.AugAssign)
+            ]
+            if not any(counted(n) for n in ast.walk(fn)):
+                problems.append(f"llm.py: {fn.name} has no count")
+    return problems

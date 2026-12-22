@@ -248,7 +248,7 @@ def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
     employer = folder.name.split(",")[0]
     return {
         p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer)
-        for p in sorted(folder.glob(f"{NAME} - *.html"))
+        for p in files.named(folder, NAME, " - *.html")
     }
 
 

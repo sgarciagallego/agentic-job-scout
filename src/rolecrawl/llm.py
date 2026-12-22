@@ -25,6 +25,10 @@ Every API answer's token counts are priced (data/models.toml) and added to usage
 your state folder, by month. Once a month's total reaches `monthly_budget`, or Anthropic
 says the credit has run out, calls stop with a BudgetError, which ends the run instead of
 failing one advert at a time.
+
+On both backends, each `verdict` and `research` call counts as one call that day, however many
+requests it makes, in usage.json too. It is counted before it is made, and once the day's count
+reaches `max_calls_per_day`, calls stop with a CallLimitError until midnight (`count_call`).
 """
 
 from __future__ import annotations
@@ -37,13 +41,17 @@ import re
 import shutil
 import subprocess
 import tempfile
-from datetime import date
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 from . import files
 from .common import NEVER_READ, StateBusyError, config, load_state, update_state
+from .settings import SETTINGS
 
 # Short names kept from the `claude -p` days, so an old config still works.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
@@ -66,6 +74,16 @@ class UnavailableError(ClaudeError):
 
 class BudgetError(UnavailableError):
     """No more calls this month: the budget is spent, or Anthropic says the credit has run out."""
+
+
+class CallLimitError(BudgetError):
+    """No more calls today: the day's count of calls has reached max_calls_per_day."""
+
+    def __init__(self, limit: int) -> None:
+        super().__init__(
+            f"today's limit of {limit} calls to Claude is reached. Calls start again at midnight, local time, "
+            "or raise max_calls_per_day in config.toml."
+        )
 
 
 class SignInError(UnavailableError):
@@ -138,7 +156,9 @@ def record(model: str, usage: Any) -> None:
     usd = cost(model, usage)
 
     def add(log: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        m = log.setdefault(month(), {"usd": 0.0, "calls": 0, "input_tokens": 0, "output_tokens": 0})
+        m = log.setdefault(month(), {})
+        for field, zero in (("usd", 0.0), ("calls", 0), ("input_tokens", 0), ("output_tokens", 0)):
+            m.setdefault(field, zero)  # a month the day's count started holds only calls_by_day
         m["usd"] = round(m["usd"] + usd, 6)
         m["calls"] += 1
         m["input_tokens"] += sum(
@@ -155,6 +175,180 @@ def record(model: str, usage: Any) -> None:
         logging.getLogger(__name__).warning("usage.json is missing $%.4f of API use: %s", usd, e)
 
 
+# --- The day's count of calls (decision 0010, C2) ------------------------------------
+#
+# A day is the local calendar day, as the schedule and you count them. Each count goes in usage.json
+# under its month, as calls_by_day; earlier months' counts are dropped when a call is counted.
+UNCOUNTED_LIMIT = 3  # calls made while the state lock stayed busy, before calls stop until one is counted
+_scope = threading.local()  # this thread's open call: how deep inside one_call, and whether it is counted yet
+_uncounted = {"calls": 0}  # calls this process made that the lock kept out of usage.json
+_uncounted_lock = threading.Lock()
+
+
+def today() -> date:
+    """The local calendar day. Its own function, so tests can set the date."""
+    return date.today()
+
+
+def calls_limit() -> int:
+    """max_calls_per_day, or its default when the settings leave it out; 0 means no limit."""
+    return int(config().get("max_calls_per_day", SETTINGS["max_calls_per_day"].default) or 0)
+
+
+def calls_on(log: dict[str, Any], day: date) -> int:
+    """The calls counted on `day` in a usage.json already read."""
+    return int(log.get(day.strftime("%Y-%m"), {}).get("calls_by_day", {}).get(day.isoformat(), 0))
+
+
+def next_midnight() -> float:
+    """The start of the next local day, as a time.time() value: when the day's count starts again."""
+    return datetime.combine(today() + timedelta(days=1), datetime.min.time()).timestamp()
+
+
+def calls_resume_at() -> float:
+    """When calls start again, as a time.time() value, if today's limit is reached; 0 when it is not.
+
+    Raises what config() or a damaged usage.json raises, so a caller never takes a file it could
+    not read for an answer that the limit is lifted.
+    """
+    limit, day = calls_limit(), today()
+    with _uncounted_lock:
+        owed = _uncounted["calls"]
+    if not limit or calls_on(load_state("usage.json", {}), day) + owed < limit:
+        return 0.0
+    return next_midnight()
+
+
+def unreadable(e: ValueError) -> UnavailableError:
+    """The stop for a usage.json that cannot be read, so no call can be counted. Names no folder of yours."""
+    return UnavailableError(
+        f"usage.json in the state folder cannot be read ({e}), so calls to Claude cannot be counted. "
+        "Move the file aside, and a new one is started."
+    )
+
+
+def count_call() -> bool:
+    """Count one call against today's limit before it is made, or refuse it with CallLimitError.
+
+    The check and the count are one change under the state lock, so a crash after it can only
+    over-count. When the lock stays busy, the call goes ahead uncounted and is added to the next
+    count; after UNCOUNTED_LIMIT such calls, calls stop until one can be counted. Returns whether
+    it was written to usage.json, rather than owed.
+    """
+    limit, day = calls_limit(), today()
+    taken = [0]  # the uncounted calls this count adds, taken under the state lock
+
+    def add(log: dict[str, Any]) -> dict[str, Any]:
+        key = day.strftime("%Y-%m")
+        for other, m in log.items():  # old days are pruned: only this month's are kept
+            if other != key and isinstance(m, dict):
+                m.pop("calls_by_day", None)
+        days = log.setdefault(key, {}).setdefault("calls_by_day", {})
+        if limit and days.get(day.isoformat(), 0) >= limit:
+            raise CallLimitError(limit)
+        with _uncounted_lock:
+            taken[0], _uncounted["calls"] = _uncounted["calls"], 0
+        days[day.isoformat()] = days.get(day.isoformat(), 0) + 1 + taken[0]
+        return log
+
+    try:
+        update_state("usage.json", add, {})
+    except StateBusyError as e:
+        busy_call(limit, day, e)
+        return False
+    except ValueError as e:  # usage.json is not JSON
+        raise unreadable(e) from e
+    except BaseException:  # nothing was saved: the calls taken are still owed
+        with _uncounted_lock:
+            _uncounted["calls"] += taken[0]
+        raise
+    return True
+
+
+def give_back(day: date, in_file: bool) -> None:
+    """Take one call off `day`'s count: Claude refused it before doing any work, so it used nothing up.
+
+    Best effort: when the lock stays busy or the file is damaged, the call stays counted, which only over-counts.
+    """
+    if not in_file:
+        with _uncounted_lock:
+            _uncounted["calls"] = max(0, _uncounted["calls"] - 1)
+        return
+
+    def take(log: dict[str, Any]) -> dict[str, Any]:
+        days = log.get(day.strftime("%Y-%m"), {}).get("calls_by_day", {})
+        if days.get(day.isoformat(), 0) > 0:
+            days[day.isoformat()] -= 1
+        return log
+
+    try:
+        update_state("usage.json", take, {})
+    except (StateBusyError, ValueError) as e:
+        logging.getLogger(__name__).warning("a call Claude refused stays counted: %s", e)
+
+
+def busy_call(limit: int, day: date, e: StateBusyError) -> None:
+    """Let a call go ahead uncounted while the state lock stays busy, up to UNCOUNTED_LIMIT of them."""
+    try:
+        done = calls_on(load_state("usage.json", {}), day)  # read without the lock: saves are whole files
+    except ValueError as bad:
+        raise unreadable(bad) from bad
+    with _uncounted_lock:
+        if limit and done + _uncounted["calls"] >= limit:
+            raise CallLimitError(limit) from e
+        if _uncounted["calls"] >= UNCOUNTED_LIMIT:
+            raise UnavailableError(
+                f"calls to Claude stopped: {UNCOUNTED_LIMIT} calls could not be counted against max_calls_per_day, "
+                "as another rolecrawl process held the shared files. Try again in a minute."
+            ) from e
+        _uncounted["calls"] += 1
+        owed = _uncounted["calls"]
+    logging.getLogger(__name__).warning("a call to Claude went uncounted (%d so far): %s", owed, e)
+
+
+@contextmanager
+def one_call() -> Iterator[None]:
+    """One call to Claude, however many requests it makes inside: `verdict` and `research` are one each.
+
+    It is counted by the first request inside it (`counted_request`), so a call refused before it
+    reaches Claude, by the budget or a missing key, is never counted.
+    """
+    outermost = not getattr(_scope, "depth", 0)
+    if outermost:
+        _scope.depth, _scope.counted = 0, False
+    _scope.depth += 1
+    try:
+        yield
+    finally:
+        _scope.depth -= 1
+
+
+@contextmanager
+def counted_request() -> Iterator[None]:
+    """Count a request to Claude just before it is made, unless the call it belongs to is counted already.
+
+    `create` and `_claude_code`, the only places that reach Claude, both use it. So a new kind of
+    call that forgets `one_call` is still counted, once for each request. When the request that
+    counted the call is refused with no work done (signed out, the plan's limit, no credit, no
+    `claude` command), the count is given back: an outage never uses up the day.
+    """
+    inside = getattr(_scope, "depth", 0) > 0
+    if inside and _scope.counted:
+        yield
+        return
+    day = today()
+    in_file = count_call()
+    if inside:
+        _scope.counted = True
+    try:
+        yield
+    except UnavailableError:
+        give_back(day, in_file)
+        if inside:
+            _scope.counted = False
+        raise
+
+
 def create(**request: Any) -> Any:
     """One API request: refused when the month's budget is spent, and its cost recorded when it answers."""
     budget = float(config().get("monthly_budget") or 0)
@@ -163,12 +357,14 @@ def create(**request: Any) -> Any:
             f"this month's API use has reached monthly_budget (${budget:.2f}). Calls start again next month, "
             "or raise monthly_budget in config.toml."
         )
-    try:
-        resp = client().beta.messages.create(**request)
-    except Exception as e:
-        if stop := unavailable(str(e)):
-            raise stop from e
-        raise
+    api = client()  # a missing key or package stops here, before the call is counted
+    with counted_request():
+        try:
+            resp = api.beta.messages.create(**request)
+        except Exception as e:
+            if stop := unavailable(str(e)):
+                raise stop from e
+            raise
     record(str(request.get("model", "")), getattr(resp, "usage", None))
     return resp
 
@@ -276,6 +472,25 @@ CC_COMMON = [
 # Its WebSearch takes no domain filter, so a blocked site can still appear in results; it can't be read.
 CC_BLOCKED = [rule for d in BLOCKED for rule in (f"WebFetch(domain:{d})", f"WebFetch(domain:*.{d})")]
 CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch", "--disallowedTools", *CC_BLOCKED]
+# The most turns one research call takes on Claude Code (decision 0010, C4), light or deep. It is a brake on
+# a call that loops, set well above what a research should need; it is no budget. A call that reaches it
+# ends as an ordinary error, so that research fails and the rest carries on.
+MAX_TURNS = 50
+
+
+def _read_answer(r: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    """Claude Code's JSON answer, or the error it reports: a stop when no call can work, else a ClaudeError."""
+    try:
+        out: dict[str, Any] = json.loads(r.stdout)
+    except json.JSONDecodeError as e:
+        said = (r.stderr or r.stdout).strip()[:200]
+        raise unavailable(said) or ClaudeError(f"Claude Code answered with something unreadable ({said})") from e
+    if out.get("subtype") == "error_max_turns":
+        raise ClaudeError(f"Claude used all {MAX_TURNS} of its turns before it finished, so this call stopped.")
+    if out.get("is_error"):
+        said = str(out.get("result") or "Claude Code reported an error")[:300]
+        raise unavailable(said) or ClaudeError(said)
+    return out
 
 
 def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:
@@ -285,28 +500,23 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
     # A new, empty folder readable by you alone, in the system's temporary folder: no CLAUDE.md, AGENTS.md,
     # hooks or memory of the folder rolecrawl started in, or of any folder above it, reaches Claude.
     cwd = tempfile.mkdtemp(prefix="rolecrawl-claude-")
-    # check=False: a failure is read from the JSON on stdout, which has the useful message.
-    try:
-        r = subprocess.run(
-            cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=CC_ENV, cwd=cwd, check=False
-        )
-    except subprocess.TimeoutExpired:
-        # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
-        raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
-    except FileNotFoundError:
-        raise SignInError(
-            'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
-        ) from None
-    finally:  # after a timeout too: subprocess.run has ended the call by then
-        shutil.rmtree(cwd, ignore_errors=True)
-    try:
-        out = json.loads(r.stdout)
-    except json.JSONDecodeError as e:
-        said = (r.stderr or r.stdout).strip()[:200]
-        raise unavailable(said) or ClaudeError(f"Claude Code answered with something unreadable ({said})") from e
-    if out.get("is_error"):
-        said = str(out.get("result") or "Claude Code reported an error")[:300]
-        raise unavailable(said) or ClaudeError(said)
+    # The answer is read inside the count too: a refusal found there gives the count back (counted_request).
+    with counted_request():
+        # check=False: a failure is read from the JSON on stdout, which has the useful message.
+        try:
+            r = subprocess.run(
+                cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=CC_ENV, cwd=cwd, check=False
+            )
+        except subprocess.TimeoutExpired:
+            # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
+            raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
+        except FileNotFoundError:
+            raise SignInError(
+                'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
+            ) from None
+        finally:  # after a timeout too: subprocess.run has ended the call by then
+            shutil.rmtree(cwd, ignore_errors=True)
+        out = _read_answer(r)
     if schema:
         found: dict[str, Any] = out.get("structured_output") or json.loads(out.get("result") or "{}")
         return found
@@ -358,6 +568,7 @@ def _check(resp: Any) -> None:
         raise ClaudeError("ran out of output tokens")
 
 
+@one_call()
 def verdict(
     rules: str,
     prompt: str,
@@ -395,6 +606,7 @@ def verdict(
     return found
 
 
+@one_call()
 def writing(
     rules: str, prompt: str, *, model: str, effort: str | None = None, max_tokens: int = 16000, timeout: float = 600
 ) -> str:
@@ -415,6 +627,7 @@ def writing(
     return "".join(b.text for b in resp.content if b.type == "text")
 
 
+@one_call()
 def research(
     rules: str,
     prompt: str,
@@ -433,7 +646,8 @@ def research(
     `timeout` applies to the Claude Code backend; the SDK has its own.
     """
     if backend() == "claude-code":
-        return _claude_code(["--model", model, *CC_WEB, "--append-system-prompt", rules], prompt, schema, timeout)
+        args = ["--model", model, *CC_WEB, "--max-turns", str(MAX_TURNS), "--append-system-prompt", rules]
+        return _claude_code(args, prompt, schema, timeout)
     tools: list[dict[str, Any]] = [
         {"type": "web_search_20260318", "name": "web_search", "max_uses": max_searches, "blocked_domains": BLOCKED},
         {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": max_searches, "blocked_domains": BLOCKED},

@@ -143,8 +143,9 @@ To edit a draft, open the folder from your computer over SFTP or an SSH remote e
 | No payment method on the Console account | When the credit runs out, requests stop. Nothing is charged |
 | A monthly spend limit on the key's workspace, in the Console | Stops everything using that key |
 | `monthly_budget` in `config.toml` | rolecrawl adds up its own calls and stops at this figure |
+| `max_calls_per_day` in `config.toml` | rolecrawl counts its calls each day and stops at this number until midnight, on either backend |
 
-Use all three. `Status.md` shows the month's total after each run. A typical month of one daily run and thirty drafts on a mid-priced model costs tens of dollars. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) allow several times that, so the limits matter.
+Use all of them. `Status.md` shows the month's total after each run. A typical month of one daily run and thirty drafts on a mid-priced model costs tens of dollars. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) allow several times that, so the limits matter.
 
 If your Claude plan includes monthly API credit, claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
 

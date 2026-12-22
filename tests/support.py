@@ -46,6 +46,40 @@ def posix_only(why: str) -> Callable[[Any], Any]:
     return unittest.skipIf(sys.platform == "win32", f"Linux and macOS only (decision 0012): {why}")
 
 
+def windows_only(why: str) -> Callable[[Any], Any]:
+    """Run a test on Windows alone, saying what only Windows does (decision 0012, section 11)."""
+    return unittest.skipUnless(sys.platform == "win32", f"Windows only (decision 0012): {why}")
+
+
+# The pull requests of decision 0012 that come after its CI (I), each making a system do what a test asks.
+LATER_PIECES = {
+    "J": "Claude Code on Windows",
+    "K": "browsers and page counts on macOS and Windows",
+    "L": "scheduling on macOS",
+    "M": "scheduling on Windows",
+    "N": "desktop alerts on macOS",
+    "O": "notes only in the cloud",
+}
+
+
+def until_piece(piece: str, why: str, *platforms: str) -> Callable[[Any], Any]:
+    """Skip a test on `platforms` (sys.platform values) until pull request `piece` of decision 0012 is built.
+
+    For a test that fails there because the product code waits for that later piece, not because the test
+    assumes Linux. The piece removes the skip when it lands: search for until_piece("<letter>".
+    """
+    if piece not in LATER_PIECES or not platforms or not set(platforms) <= {"darwin", "win32"}:
+        raise ValueError(f"until_piece needs a piece of {sorted(LATER_PIECES)} and darwin or win32, not {piece!r}")
+    named = " and ".join({"darwin": "macOS", "win32": "Windows"}[p] for p in platforms)
+    reason = f"on {named}, waits for pull request {piece} of decision 0012 ({LATER_PIECES[piece]}): {why}"
+    return unittest.skipIf(sys.platform in platforms, reason)
+
+
+# The top of the file system this test runs on: / on Linux and macOS, the drive, such as C:, on Windows. A path under
+# it is absolute on every system, where "/srv/x" has no drive and so is not absolute on Windows.
+TOP = Path(Path.cwd().anchor)
+
+
 # Every variable that moves one of rolecrawl's folders, cleared for a test that sets its own.
 FOLDER_VARIABLES = (
     "ROLECRAWL_HOME",

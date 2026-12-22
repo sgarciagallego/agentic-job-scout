@@ -4,14 +4,26 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, ClassVar
+from unittest import mock
 
-from rolecrawl import files
+from rolecrawl import files, llm
 
-from .support import posix_only, until_piece
+from .support import posix_only, windows_only
+
+# Where every test here finds the faked Claude Code, so none depends on whether this machine has one.
+CLAUDE = str(Path(tempfile.gettempdir(), "bin", "claude"))
+FIND_CLAUDE = llm.claude_program  # the real search, for the tests of it
+
+
+def setUpModule() -> None:
+    patch = mock.patch.object(llm, "claude_program", return_value=CLAUDE)
+    patch.start()
+    unittest.addModuleCleanup(patch.stop)
 
 
 class ClaudeBackends(unittest.TestCase):
@@ -45,7 +57,7 @@ class ClaudeBackends(unittest.TestCase):
             v = llm.verdict("rules", "advert", self.SCHEMA, model="sonnet", context="evidence")
         self.assertEqual(v, {"decision": "include"})
         cmd = run.call_args.args[0]
-        self.assertEqual(cmd[:2], ["claude", "-p"])
+        self.assertEqual(cmd[:2], [CLAUDE, "-p"])
         self.assertIn("--json-schema", cmd)
         self.assertTrue(run.call_args.kwargs["input"].startswith("evidence"))
 
@@ -484,7 +496,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
 
     def test_a_verdict_is_given_the_exact_command_with_no_tools_and_nothing_of_yours(self) -> None:
         cmd, _, _, _ = self.call("verdict")
-        expected = ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", "", "--system-prompt"]
+        expected = [CLAUDE, "-p", "--output-format", "json", "--model", "sonnet", "--tools", "", "--system-prompt"]
         expected += ["RULES", *self.ISOLATION, "--json-schema", json.dumps(ClaudeBackends.SCHEMA)]
         self.assertEqual(cmd, expected)
 
@@ -492,14 +504,14 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
         from rolecrawl import llm
 
         cmd, _, _, _ = self.call("research")
-        start = ["claude", "-p", "--output-format", "json", "--model", "sonnet"]
+        start = [CLAUDE, "-p", "--output-format", "json", "--model", "sonnet"]
         limit = ["--max-turns", str(llm.MAX_TURNS)]
         self.assertEqual(cmd, [*start, *llm.CC_WEB, *limit, "--append-system-prompt", "RULES", *self.ISOLATION])
         self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch")
 
     def test_writing_is_given_the_exact_command_with_no_tools_and_nothing_of_yours(self) -> None:
         cmd, _, _, _ = self.call("writing")
-        start = ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", ""]
+        start = [CLAUDE, "-p", "--output-format", "json", "--model", "sonnet", "--tools", ""]
         self.assertEqual(cmd, [*start, "--system-prompt", "RULES", *self.ISOLATION])
 
     def test_every_call_turns_off_memory_and_instruction_files_and_keeps_the_headless_mark(self) -> None:
@@ -545,12 +557,24 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
             with self.subTest(kind):
                 self.assertEqual(self.call(kind)[3]["mode"], 0o700)
 
-    @until_piece("J", "the temporary folder Claude starts in is inside your home folder there", "win32")
+    @posix_only("Windows keeps the temporary folder in your profile, a known limit decision 0011 names for TMPDIR")
     def test_every_calls_folder_is_outside_your_home_folder(self) -> None:
         for kind in ("verdict", "research", "writing"):
             with self.subTest(kind):
                 cwd = self.call(kind)[2]
                 self.assertFalse(cwd.resolve().is_relative_to(Path.home().resolve()), f"{cwd} is in your home")
+
+    def test_every_calls_folder_is_in_the_temporary_folder_with_instruction_files_kept_out(self) -> None:
+        # What holds wherever the temporary folder is, inside your home folder too: on Windows, or with TMPDIR there.
+        for kind in ("verdict", "research", "writing"):
+            with self.subTest(kind):
+                cmd, env, cwd, _ = self.call(kind)
+                self.assertEqual(cwd.parent.resolve(), Path(tempfile.gettempdir()).resolve())
+                self.assertEqual(env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")  # CLAUDE.md files above it
+                settings = json.loads(cmd[cmd.index("--settings") + 1])
+                options = [config["options"]["instructionFiles"] for config in settings["pluginConfigs"].values()]
+                self.assertEqual(options, ["managed-only", "managed-only"])  # AGENTS.md and rule files above it
+                self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "project")  # whose folder is the empty one
 
     def test_the_folder_is_removed_when_claude_times_out(self) -> None:
         import subprocess
@@ -570,8 +594,123 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
         self.assertEqual(llm.CC_ENV, llm.claude_env(llm.ENV))
 
 
+class FindingClaudeCode(unittest.TestCase):
+    """Claude Code is started by the full path shutil.which finds, never by bare name (decision 0012, section 6)."""
+
+    @posix_only("nvm's own layout, which rolecrawl searches on Linux and macOS only")
+    def test_claude_code_only_in_an_nvm_folder_is_started_by_its_full_path(self) -> None:
+        import subprocess
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            nvm, bare = Path(tmp, "nvm"), Path(tmp, "bin")
+            node_bin = nvm / "versions" / "node" / "v22.1.0" / "bin"
+            node_bin.mkdir(parents=True)
+            bare.mkdir()
+            claude = node_bin / "claude"
+            files.write_text(claude, "#!/bin/sh\n")
+            claude.chmod(0o755)
+            # In a child process, so llm.ENV is built on import from a bare PATH, as a scheduled run's is.
+            done = subprocess.run(
+                [sys.executable, "-c", "from rolecrawl import llm; print(llm.claude_program())"],
+                env=os.environ | {"NVM_DIR": str(nvm), "PATH": str(bare), "PYTHONPATH": str(files.SHIPPED.parent)},
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+                check=True,
+            )
+            self.assertEqual(done.stdout.strip(), str(claude))
+            out = SimpleNamespace(stdout=json.dumps({"result": "notes"}), stderr="")
+            with (
+                mock.patch.object(llm, "claude_program", FIND_CLAUDE),
+                mock.patch.dict(llm.ENV, {"PATH": str(node_bin)}),
+                mock.patch.object(llm, "backend", return_value="claude-code"),
+                mock.patch("rolecrawl.llm.subprocess.run", return_value=out) as run,
+            ):
+                llm.writing("rules", "evidence", model="sonnet")
+        self.assertEqual(run.call_args.args[0][:2], [str(claude), "-p"])
+
+    def test_nvm_s_folder_is_searched_off_windows_only(self) -> None:
+        with tempfile.TemporaryDirectory() as nvm:
+            Path(nvm, "versions", "node", "v22.1.0", "bin").mkdir(parents=True)
+            for platform, expected in (("linux", 1), ("darwin", 1), ("win32", 0)):
+                with (
+                    self.subTest(platform),
+                    mock.patch.object(sys, "platform", platform),
+                    mock.patch.dict(os.environ, {"NVM_DIR": nvm}),
+                ):
+                    self.assertEqual(len(llm.node_dirs()), expected)
+
+    def test_an_npm_install_on_windows_stops_with_how_to_install_claude_exe(self) -> None:
+        for name in ("claude.cmd", "CLAUDE.BAT"):
+            with (
+                self.subTest(name),
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch("rolecrawl.llm.shutil.which", return_value=str(Path(tempfile.gettempdir(), name))),
+                self.assertRaises(llm.SignInError) as stop,
+            ):
+                FIND_CLAUDE()
+            self.assertEqual(
+                str(stop.exception),
+                f"Claude Code here is an npm install ({name}), which rolecrawl cannot start safely on Windows. "
+                "Install Claude Code with its Windows installer, which gives claude.exe: "
+                "irm https://claude.ai/install.ps1 | iex",
+            )
+        native = str(Path(tempfile.gettempdir(), "claude.exe"))
+        with mock.patch.object(sys, "platform", "win32"), mock.patch("rolecrawl.llm.shutil.which", return_value=native):
+            self.assertEqual(FIND_CLAUDE(), native)
+
+    @windows_only("PATHEXT, which finds claude.cmd and claude.exe by the bare name, is Windows' own")
+    def test_on_windows_the_real_search_refuses_claude_cmd_and_takes_claude_exe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(llm.ENV, {"PATH": tmp}):
+            files.write_text(Path(tmp, "claude.cmd"), "@echo off\n")
+            with self.assertRaises(llm.SignInError) as stop:
+                FIND_CLAUDE()
+            self.assertIn("(claude.cmd)", str(stop.exception))
+            Path(tmp, "claude.exe").write_bytes(b"MZ")
+            self.assertEqual(Path(FIND_CLAUDE()).name.lower(), "claude.exe")
+
+    def test_the_search_uses_the_path_claude_code_is_given(self) -> None:
+        with mock.patch("rolecrawl.llm.shutil.which", return_value=CLAUDE) as which:
+            self.assertEqual(FIND_CLAUDE(), CLAUDE)
+        which.assert_called_once_with("claude", path=llm.ENV["PATH"])
+        self.assertEqual(llm.CC_ENV["PATH"], llm.ENV["PATH"])
+
+    def test_claude_code_found_nowhere_stops_before_it_is_started_and_gives_its_count_back(self) -> None:
+        with (
+            mock.patch.object(llm, "claude_program", FIND_CLAUDE),
+            mock.patch("rolecrawl.llm.shutil.which", return_value=None),
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run") as run,
+            mock.patch("rolecrawl.llm.tempfile.mkdtemp") as made,
+            mock.patch.object(llm, "give_back") as given_back,
+            mock.patch.object(llm, "count_call", return_value=True),
+            self.assertRaises(llm.SignInError) as stop,
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(str(stop.exception), llm.MISSING)
+        self.assertIn("is missing where rolecrawl runs", llm.MISSING)
+        run.assert_not_called()
+        made.assert_not_called()
+        given_back.assert_called_once()
+
+    def test_answers_are_read_as_utf8_with_any_bad_byte_replaced(self) -> None:
+        from types import SimpleNamespace
+
+        out = SimpleNamespace(stdout=json.dumps({"result": "Zoë – Café"}), stderr="")
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=out) as run,
+        ):
+            self.assertEqual(llm.writing("rules", "evidence", model="sonnet"), "Zoë – Café")
+        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
+        self.assertEqual(run.call_args.kwargs["errors"], "replace")
+
+
 class NodeForHooks(unittest.TestCase):
-    """The daily timer starts with a bare PATH, so the newest Node from nvm is added for Claude Code's hooks."""
+    """A scheduled run starts with a bare PATH, so the newest Node from nvm is added for Claude Code and the prose check."""
 
     def test_the_newest_node_wins_by_version_number_not_by_name(self) -> None:
         import tempfile
@@ -750,6 +889,7 @@ class DailyCallLimit(unittest.TestCase):
             ),
             "a tuple": "def go():\n    subprocess.run(('claude', '-p'))\n",
             "a name found on the path": "def go():\n    subprocess.run([shutil.which('claude'), '-p'])\n",
+            "the path llm finds": "def go():\n    subprocess.run([llm.claude_program(), '-p'])\n",
             "a shell string": "def go():\n    os.system('claude -p hello')\n",
             "another SDK method": "def go(api):\n    api.beta.messages.batches.create()\n",
             "the client reached from another module": "def go():\n    llm.client().completions.create()\n",
@@ -1058,6 +1198,7 @@ def mock_month(month: str) -> Any:
 # Where a "claude" program name or the anthropic SDK may appear, by file and enclosing function, and why.
 CLAUDE_ALLOWED = {
     ("llm.py", "_claude_code", "program"),  # builds and runs claude -p, inside counted_request
+    ("llm.py", "claude_program", "program"),  # only finds the command with shutil.which, for _claude_code
     ("init.py", "check_tools", "program"),  # only looks for the command with shutil.which, never runs it
     ("llm.py", "client", "sdk"),  # makes the one client, which only create uses
     ("llm.py", "create", "sdk"),  # sends each API request, inside counted_request
@@ -1073,6 +1214,8 @@ def reach_kind(node: Any) -> str:
     import re
 
     if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.match(r"claude(\s|$)", node.value):
+        return "program"
+    if isinstance(node, ast.Call) and ast.unparse(node.func) in ("claude_program", "llm.claude_program"):
         return "program"
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         names = [a.name for a in node.names] + [getattr(node, "module", None) or ""]

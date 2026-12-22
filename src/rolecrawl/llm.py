@@ -5,9 +5,9 @@
 - "claude-code" (default): headless Claude Code (`claude -p`) on your own login. Uses the
   Claude plan you already have (Pro, Max, Team), with no API key and no extra bill.
 - "api": the Anthropic API through the official `anthropic` SDK. Needs the SDK installed
-  (`pip install anthropic`, or the `api` extra) and a key in `ANTHROPIC_API_KEY`; the
-  daily timer loads it from `~/.config/rolecrawl/env`. Billed per token by the
-  Claude Console, separately from any claude.ai plan.
+  (`pip install anthropic`, or the `api` extra) and a key in `ANTHROPIC_API_KEY`, which
+  every command loads from the `env` file in your settings folder (`files.load_env`) unless
+  it is already set. Billed per token by the Claude Console, separately from any claude.ai plan.
 
 Three kinds of call, the same on both backends:
 
@@ -40,6 +40,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from collections.abc import Iterator
@@ -415,9 +416,15 @@ def newest_node(nvm: Path) -> list[str]:
     return [str(p) for p in sorted((nvm / "versions/node").glob("*/bin"), key=version)][-1:]
 
 
-# The daily timer starts with a bare PATH. Add Node (from nvm, if that's where it is) so
-# Claude Code's plugin hooks can run instead of failing noisily.
-_node = newest_node(nvm_dir())
+def node_dirs() -> list[str]:
+    """nvm's newest Node bin folder, off Windows only: nvm for Windows keeps a different layout."""
+    return [] if sys.platform == "win32" else newest_node(nvm_dir())
+
+
+# A scheduled run and the watcher start with a bare PATH. Add the newest Node from nvm, if that's where it
+# is: an npm install of Claude Code puts `claude` in that folder, and the prose check runs `node` from it.
+# Claude Code's own hooks and plugins no longer run in rolecrawl's calls (CC_SETTINGS, decision 0011).
+_node = node_dirs()
 # ROLECRAWL_HEADLESS marks every claude -p this starts, so the project's own Claude Code hooks
 # (.claude/hooks/) do nothing inside it. Without it, a headless run in this folder fires the Stop
 # hook, which runs the tests, which can start more headless runs, without end.
@@ -493,12 +500,35 @@ def _read_answer(r: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     return out
 
 
+MISSING = (
+    'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
+)
+
+
+def claude_program() -> str:
+    """The full path of the `claude` command, searched for on ENV's PATH, or a stop that says what to install.
+
+    On Windows an npm install gives only claude.cmd, which Windows runs through cmd.exe and its shell rules,
+    with no escaping from Python: the --json-schema argument holds quotes and braces. So that stops too.
+    """
+    found = shutil.which("claude", path=ENV["PATH"])
+    if not found:
+        raise SignInError(MISSING)
+    if sys.platform == "win32" and Path(found).suffix.lower() in (".cmd", ".bat"):
+        raise SignInError(
+            f"Claude Code here is an npm install ({Path(found).name}), which rolecrawl cannot start safely on Windows. "
+            "Install Claude Code with its Windows installer, which gives claude.exe: irm https://claude.ai/install.ps1 | iex"
+        )
+    return found
+
+
 def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:
-    cmd = ["claude", "-p", "--output-format", "json", *args, *CC_COMMON]
-    if schema:
-        cmd += ["--json-schema", json.dumps(schema)]
     # The answer is read inside the count too: a refusal found there gives the count back (counted_request).
     with counted_request():
+        # By its full path, found for each call, never by bare name (decision 0012, section 6).
+        cmd = [claude_program(), "-p", "--output-format", "json", *args, *CC_COMMON]
+        if schema:
+            cmd += ["--json-schema", json.dumps(schema)]
         # A new, empty folder readable by you alone, in the system's temporary folder: no CLAUDE.md, AGENTS.md,
         # hooks or memory of the folder rolecrawl started in, or of any folder above it, reaches Claude. Made
         # only once the call is counted, so a call the day's limit stops leaves no folder behind.
@@ -506,15 +536,22 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
         # check=False: a failure is read from the JSON on stdout, which has the useful message.
         try:
             r = subprocess.run(
-                cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=CC_ENV, cwd=cwd, check=False
+                cmd,
+                input=prompt,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",  # Claude Code speaks UTF-8; Windows' own code page would garble the answer
+                errors="replace",
+                timeout=timeout,
+                env=CC_ENV,
+                cwd=cwd,
+                check=False,
             )
         except subprocess.TimeoutExpired:
             # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
             raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
-        except FileNotFoundError:
-            raise SignInError(
-                'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".'
-            ) from None
+        except FileNotFoundError:  # removed between finding it and starting it
+            raise SignInError(MISSING) from None
         finally:  # after a timeout too: subprocess.run has ended the call by then
             shutil.rmtree(cwd, ignore_errors=True)
         out = _read_answer(r)

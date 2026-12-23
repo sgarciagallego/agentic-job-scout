@@ -23,6 +23,10 @@ For a source not listed here, look for a readable form before falling back to HT
 | Documenting architecture decisions, the GDS Way | Not looked for: the ordinary page was read | <https://gds-way.digital.cabinet-office.gov.uk/standards/architecture-decisions.html> | 2026-12-22 |
 | OpenSSF, Security-Focused Guide for AI Code Assistant Instructions | <https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md> | <https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions> | 2026-12-21 |
 | OpenSSF Best Practices badge criteria | <https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md> | <https://www.bestpractices.dev/en/criteria/0> | 2026-12-21 |
+| Google, engineering practices: what to look for in a review, the standard of review, small changes, change descriptions | <https://raw.githubusercontent.com/google/eng-practices/master/review/reviewer/looking-for.md>, and `reviewer/standard.md`, `developer/small-cls.md`, `developer/cl-descriptions.md` in the same folder | <https://google.github.io/eng-practices/> | 2026-12-23 |
+| GitHub, Open Source Guides, best practices for maintainers | <https://raw.githubusercontent.com/github/opensource.guide/main/_articles/best-practices.md> | <https://opensource.guide/best-practices/> | 2026-12-23 |
+| GitHub, about code owners | <https://docs.github.com/api/article/body?pathname=/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners> | <https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners> | 2026-12-23 |
+| GitHub, setting guidelines for repository contributors | <https://docs.github.com/api/article/body?pathname=/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors> | <https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors> | 2026-12-23 |
 | OpenSSF Scorecard checks | <https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md> | <https://scorecard.dev/> | 2026-12-21 |
 
 <a id="agents"></a>
@@ -136,6 +140,18 @@ For a source not listed here, look for a readable form before falling back to HT
 | NO_COLOR | <https://raw.githubusercontent.com/jcs/no_color/master/index.md> | <https://no-color.org/> | 2026-12-21 |
 | FORCE_COLOR | None found: HTML only | <https://force-color.org/> | 2026-12-21 |
 
+<a id="usability-and-accessibility"></a>
+
+## 🧭 Usability and accessibility
+
+WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation).
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| Nielsen Norman Group, 10 usability heuristics for user interface design | None found: HTML only | <https://www.nngroup.com/articles/ten-usability-heuristics/> | 2026-12-23 |
+| W3C, WCAG2ICT: applying WCAG 2.2 to documents and software outside the web | None found: HTML only | <https://www.w3.org/TR/wcag2ict-22/> | 2026-12-23 |
+| Obsidian, colour variables and their default values | <https://raw.githubusercontent.com/obsidianmd/obsidian-developer-docs/main/en/Reference/CSS%20variables/Foundations/Colors.md> | <https://docs.obsidian.md/Reference/CSS+variables/Foundations/Colors> | 2026-12-23 |
+
 <a id="code-files-and-releases"></a>
 
 ## 📁 Code, files and releases
@@ -144,6 +160,12 @@ For a source not listed here, look for a readable form before falling back to HT
 |---|---|---|---|
 | PEP 8 | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0008.rst>, and the same pattern by number | <https://peps.python.org/pep-0008/> | 2026-12-21 |
 | PEP 257 | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0257.rst> | <https://peps.python.org/pep-0257/> | 2026-12-21 |
+| PEP 20 | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0020.rst> | <https://peps.python.org/pep-0020/> | 2026-12-23 |
+| Google, Python style guide | <https://raw.githubusercontent.com/google/styleguide/gh-pages/pyguide.md> | <https://google.github.io/styleguide/pyguide.html> | 2026-12-23 |
+| Google, shell style guide | <https://raw.githubusercontent.com/google/styleguide/gh-pages/shellguide.md> | <https://google.github.io/styleguide/shellguide.html> | 2026-12-23 |
+| Python, `subprocess` (arguments as a list, and no shell) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/subprocess.rst> | <https://docs.python.org/3/library/subprocess.html> | 2026-12-23 |
+| Python, `unittest` (a test case on its own) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.rst> | <https://docs.python.org/3/library/unittest.html> | 2026-12-23 |
+| Python, `unittest.mock` (where to patch) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.mock.rst> | <https://docs.python.org/3/library/unittest.mock.html> | 2026-12-23 |
 | PyPA, writing pyproject.toml | <https://packaging.python.org/en/latest/_sources/guides/writing-pyproject-toml.rst.txt> | <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/> | 2026-12-21 |
 | PyPA, making a PyPI-friendly README (relative paths do not resolve on PyPI) | <https://packaging.python.org/en/latest/_sources/guides/making-a-pypi-friendly-readme.rst.txt> | <https://packaging.python.org/en/latest/guides/making-a-pypi-friendly-readme/> | 2026-12-22 |
 | setuptools, dynamic metadata | <https://setuptools.pypa.io/en/latest/_sources/userguide/pyproject_config.rst.txt> | <https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html> | 2026-12-22 |

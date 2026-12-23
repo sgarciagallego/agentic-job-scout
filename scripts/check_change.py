@@ -13,6 +13,9 @@ ever run as part of a command. Run it on your own branch before opening a pull r
 The tier comes from the changed paths and the title's type, not from judgement. It is the least a
 change can be: the author may declare a higher one. The rules, and the paths behind each, are the
 tables below; workflow.md describes them, and a test checks the two agree.
+
+The checklists a pull request must tick come from scripts/areas.toml beside this file, which gives
+every file in the repository its areas.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -129,6 +133,13 @@ CLOSES = re.compile(
 TIER_LINE = re.compile(r"^\s*(?:[-*]\s*)?\**Tier:?\**:?\s*\**(Ship|Show|Ask)\b", re.I | re.M)
 GOLDEN_LINE = re.compile(r"Golden run on `?([0-9a-f]{7,40})`?", re.I)
 ORDER = {"Ship": 0, "Show": 1, "Ask": 2}
+AREAS_FILE = "scripts/areas.toml"
+# A checkbox in the pull request's body: whether it is ticked, and what its line says.
+BOX = re.compile(r"^\s*[-*+]\s+\[(?P<mark>[ xX])\]\s+(?P<text>.+)$", re.M)
+# Four words in a row in the code, such as "No role matches that name": text for a person, not a key or a pattern.
+SENTENCE = re.compile(r"(?:[A-Za-z][\w'\u2019-]*[,.:;]? ){3}[A-Za-z]")
+# The fewest words that say why a checklist does not apply: "n/a" and "not relevant" say nothing.
+REASON_WORDS = 3
 
 
 @dataclass
@@ -151,6 +162,7 @@ class Change:
     pyproject: tuple[dict[str, Any], dict[str, Any]] = ({}, {})  # the whole file, before and after
     head_file: Callable[[str], str | None] = lambda _path: None
     base_file: Callable[[str], str | None] = lambda _path: None  # the tip of the base branch
+    fork_file: Callable[[str], str | None] = lambda _path: None  # the commit the branch started from
 
 
 @dataclass
@@ -158,6 +170,40 @@ class Verdict:
     tier: str
     reasons: list[str]
     errors: list[str]
+    checklists: list[str] = field(default_factory=list)  # the areas the change touches, by name
+
+
+@dataclass(frozen=True)
+class Area:
+    """One area of the repository, from scripts/areas.toml."""
+
+    name: str
+    checklist: str
+    paths: tuple[str, ...]
+    calls: tuple[str, ...] = ()
+    sentences: bool = False
+    sentences_elsewhere: tuple[str, ...] = ()
+
+
+def read_areas(text: str | None) -> list[Area]:
+    """The areas in a copy of scripts/areas.toml, or none when it is missing or cannot be read."""
+    try:
+        return [
+            Area(
+                name=a["name"],
+                checklist=a["checklist"],
+                paths=tuple(a["paths"]),
+                calls=tuple(a.get("calls", ())),
+                sentences=bool(a.get("sentences")),
+                sentences_elsewhere=tuple(a.get("sentences_elsewhere", ())),
+            )
+            for a in tomllib.loads(text or "").get("area", [])
+        ]
+    except (tomllib.TOMLDecodeError, KeyError, TypeError, AttributeError):
+        return []  # a pull request's own copy may hold anything; a test checks the real one
+
+
+AREAS = read_areas(Path(__file__).with_name("areas.toml").read_text(encoding="utf-8"))
 
 
 def entries(source: str, name: str) -> dict[str, str]:
@@ -344,7 +390,116 @@ def check(change: Change) -> Verdict:
     errors += table_problems(change)
     errors += body_problems(change, level, reasons)
     errors += golden_problems(change)
-    return Verdict(level, reasons, errors)
+    touched, without = touched_areas(change)
+    errors += [
+        f"{p} has no area in {AREAS_FILE}, so no standard holds it. Add its path to the area whose standard "
+        "fits it. If none fits, find the recognised one first: docs/development/workflow.md, 'When no standard fits'."
+        for p in without
+    ]
+    errors += checklist_problems(change.body, touched)
+    return Verdict(level, reasons, errors, [area.name for area, _ in touched])
+
+
+def areas_of(path: str, areas: list[Area]) -> list[Area]:
+    """The areas a file belongs to, by its path."""
+    return [a for a in areas if matches(path, a.paths)]
+
+
+def signs(area: Area, path: str, source: str | None) -> Counter[tuple[str, str]]:
+    """What in a module belongs to an area, whatever its path: the calls it names, and the sentences.
+
+    Each is a pair: what it is, and what it holds. Layout, comments and docstrings do not count, but for the
+    first paragraph of a docstring a call is given as `__doc__`, which a command shows as its --help.
+    """
+    try:
+        tree = ast.parse(source or "")
+    except SyntaxError:
+        return Counter()
+    found: Counter[tuple[str, str]] = Counter()
+    nodes = list(ast.walk(tree))
+    for node in nodes:
+        if isinstance(node, ast.Call) and any(fnmatch.fnmatchcase(ast.unparse(node.func), p) for p in area.calls):
+            given = ast.dump(node)
+            if "id='__doc__'" in given:
+                given += (ast.get_docstring(tree) or "").split("\n\n")[0]
+            found[f"a call to {ast.unparse(node.func)}", given] += 1
+    if area.sentences and not matches(path, area.sentences_elsewhere):
+        unread = {id(node.value) for node in nodes if isinstance(node, ast.Expr)}  # docstrings
+        for node in nodes:
+            text = node.value if isinstance(node, ast.Constant) and id(node) not in unread else None
+            if isinstance(text, str) and SENTENCE.search(text):
+                found["a sentence someone reads", text] += 1
+    return found
+
+
+def touched_areas(change: Change) -> tuple[list[tuple[Area, str]], list[str]]:
+    """Each area the change touches, with what touches it, and the files that have no area.
+
+    This copy of the map decides. A file it does not know is looked up in the pull request's own copy,
+    which is where a new file's area is added.
+    """
+    own = read_areas(change.head_file(AREAS_FILE))
+    files: dict[Area, list[str]] = {}
+    without = []
+    for path in dict.fromkeys(change.paths):
+        found = areas_of(path, AREAS) or areas_of(path, own)
+        for area in found:
+            files.setdefault(area, []).append(path)
+        if not found and path not in change.deleted:
+            without.append(path)
+    modules = [p for p in change.paths if matches(p, (f"{SRC}*.py",))]
+    sources = [(p, change.fork_file(p), change.head_file(p)) for p in modules]
+    touched = []
+    for area in [*AREAS, *(a for a in files if a not in AREAS)]:
+        if area in files:
+            touched.append((area, listed(files[area])))
+        elif what := signs_changed(area, sources):
+            touched.append((area, what))
+    return touched, without
+
+
+def signs_changed(area: Area, sources: list[tuple[str, str | None, str | None]]) -> str:
+    """What makes a change touch an area that no path of it shows, or "". What only moved does not count."""
+    before: Counter[tuple[str, str]] = Counter()
+    after: Counter[tuple[str, str]] = Counter()
+    where = []
+    for path, old, new in sources:
+        was, now = signs(area, path, old), signs(area, path, new)
+        if was != now:
+            where.append(path)
+        before += was
+        after += now
+    differ = (before - after) + (after - before)
+    return f"{listed(sorted({what for what, _ in differ}))} in {listed(where)}" if differ else ""
+
+
+def listed(items: list[str], most: int = 3) -> str:
+    """The first few items as words, and how many more there are."""
+    shown, more = items[:most], len(items) - most
+    return ", ".join(shown) + (f" and {more} more" if more > 0 else "")
+
+
+def checklist_problems(body: str, touched: list[tuple[Area, str]]) -> list[str]:
+    """Each area the change touches whose checklist is neither ticked nor given a reason."""
+    boxes = [
+        (m.group("mark") != " ", m.group("text").strip("*_ \t\r"))
+        for m in BOX.finditer(re.sub(r"<!--.*?-->", "", body, flags=re.S))
+    ]
+    errors = []
+    for area, what in touched:
+        lines = [
+            (ticked, text[len(area.name) :])
+            for ticked, text in boxes
+            if re.match(rf"{re.escape(area.name)}(?!\w)", text, re.I)
+        ]
+        if any(ticked or len(re.findall(r"\w+", why)) >= REASON_WORDS for ticked, why in lines):
+            continue
+        errors.append(
+            f"This change touches {what} ({area.name}). Go through docs/development/checklists/{area.checklist}, "
+            f"then tick '{area.name}' in the pull request, or write after it why it does not apply."
+            + ("" if lines else f" Its line is missing: add '- [x] {area.name}' to the body.")
+        )
+    return errors
 
 
 def generated_problems(paths: list[str]) -> list[str]:
@@ -509,6 +664,7 @@ def read(base: str, head: str) -> Change:
         pyproject=(project(fork), project(head)),
         head_file=lambda path: show(head, path),
         base_file=lambda path: show(base, path),
+        fork_file=lambda path: show(fork, path),
     )
 
 
@@ -537,6 +693,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Tier: {verdict.tier}")
     for reason in verdict.reasons:
         print(f"  because: {safe(reason)}")
+    if verdict.checklists:
+        print(f"Checklists: {'; '.join(safe(name) for name in verdict.checklists)}")
     for error in verdict.errors:
         print(f"::error::{annotation(error)}")
     if verdict.errors:

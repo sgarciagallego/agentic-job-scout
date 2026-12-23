@@ -16,7 +16,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
-| Rebuild the settings template, the schema and reference's Names and systems sections | `python3 scripts/build_reference.py` |
+| Rebuild the settings template, the schema, reference's Names and systems sections and the workflow's Checklists table | `python3 scripts/build_reference.py` |
 | Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 | The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |
@@ -32,7 +32,7 @@ Find it before you start; CI works it out too and fails a pull request that owes
 | Show | A `fix`, a `refactor`, a small `feat` in one module | An issue with acceptance criteria, tests, docs, the checklists, an independent review |
 | Ask | A new command or setting, a prompt or a schema Claude answers in, a status or role property, or a feat that fetches. Also a dependency, a workflow or check, a breaking change or a convention: what `scripts/check_change.py` makes Ask. Raise a change to Ask yourself when it handles personal data in a new way | All of Show, and a design note in `docs/development/decisions/` the maintainer accepts before any code |
 
-For each area a change touches, go through its checklist in [docs/development/checklists/](docs/development/workflow.md#checklists). In Codex, Copilot and Claude Code each is also a skill in `.agents/skills/`. For Show and Ask, have the `reviewer` subagent read the diff against the acceptance criteria, and the `verifier` run any changed command (`.claude/agents/`).
+For each area a change touches, go through its checklist in [docs/development/checklists/](docs/development/workflow.md#checklists). Tick it in the pull request, or say there why it does not apply. CI fails one left empty. In Codex, Copilot and Claude Code each is also a skill in `.agents/skills/`. For Show and Ask, have the `reviewer` subagent read the diff against the acceptance criteria, and the `verifier` run any changed command (`.claude/agents/`).
 
 ## 📚 Before you change…
 
@@ -58,6 +58,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 
 **Always**
 
+- Follow the recognised standard for whatever you touch: `scripts/areas.toml` maps every file to its area, standard and checklist. When none fits, as for a new kind of file or tool, find the recognised one and read it at its source. Add it to the map before you write the code ([When no standard fits](docs/development/workflow.md#when-no-standard-fits)).
 - Finish with `pre-commit run --all-files` passing, and show its output. In Claude Code, a Stop hook (`.claude/hooks/check-before-stop.sh`) runs it on uncommitted work and sends back any failure.
 - Make anything specific to one person (names, places, skills, rules, preferences) a setting. Add it to `SETTINGS` in `settings.py` and to `docs/configuration.md`, then rebuild the template and schema. Add it to the questions `./rolecrawl init` asks too: `where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`.
 - Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/reference.md#where-your-files-live).

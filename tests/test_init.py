@@ -1444,6 +1444,12 @@ class SetupSteps(unittest.TestCase):
         # The last line of its stderr: the error, after any line it wrote on the way (decision 0003)
         self.assertEqual(s.trace.events[at + 1], "print   x Tracker views  boom")
 
+    def test_what_tracker_says_about_a_snippet_you_changed_is_passed_on(self) -> None:
+        said = "  ! Left ~/Notes/.obsidian/snippets/job-tracker.css as it is, because you changed it\n"
+        s = self.setup("--defaults", tracker=mock.Mock(returncode=0, stderr=said))
+        at = s.trace.events.index("call subprocess.run rolecrawl tracker")
+        self.assertIn("job-tracker.css as it is, because you changed it", " ".join(s.trace.events[at + 2 : at + 4]))
+
     def test_an_existing_setup_leaves_the_tracker_views_and_existing_files_alone(self) -> None:
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
@@ -1916,6 +1922,30 @@ class OutOfDateTrackerViews(unittest.TestCase):
         init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
         self.assertEqual(self.base.read_text(encoding="utf-8"), "my own views\n")
         self.assertFalse(self.backups.exists())
+
+    def test_an_earlier_versions_colours_are_offered_and_your_own_are_left_alone(self) -> None:
+        from rolecrawl import init
+
+        css = self.tracker.paths(self.cfg)[1]
+        css.parent.mkdir(parents=True)
+        ours = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
+        earlier, mine = ours.replace(" 40%,", " 55%,"), ours.replace(" 40%,", " 80%,")  # 55%: as 5.1.0 wrote it
+        for was, answer, defaults, asked, then in (
+            (earlier, True, False, True, ours),
+            (earlier, False, False, True, earlier),
+            (earlier, True, True, False, earlier),
+            (mine, True, False, False, mine),
+            (ours, True, False, False, ours),
+        ):
+            css.write_text(was, encoding="utf-8")
+            with (
+                self.subTest(was=was[600:700], answer=answer, defaults=defaults),
+                mock.patch.object(init, "yes", return_value=answer) as yes,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                init.offer_board_colours(self.cfg, defaults)
+                self.assertEqual(yes.called, asked)
+                self.assertEqual(css.read_text(encoding="utf-8"), then)
 
     def test_a_board_obsidian_has_saved_again_is_not_called_out_of_date(self) -> None:
         from tests.test_tracker import as_obsidian_saves

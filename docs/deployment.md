@@ -348,7 +348,7 @@ Two kinds of update need one more step:
 
 | The update | What to do |
 |---|---|
-| Changes the board, such as the To add column | Rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker` |
+| Changes the board, such as the To add column or the colours | Rewrite the tracker's views: `docker compose exec rolecrawl rolecrawl tracker` |
 | Is a new major version, such as 5.0.0, which can hold a breaking change | Before `up`, stop the old container with `docker compose stop`. Then run `docker compose run --rm rolecrawl init`. It shows what it will convert, backs it up and asks |
 
 In 5.0.0, `init` renames the Generate column to To draft. Until it has run, the watcher waits and says why in `Status.md`.

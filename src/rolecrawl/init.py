@@ -1051,14 +1051,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
     if rename.pending_step(cfg):  # this version's views would mark the rename done before you agreed to it
         ui.hint("Tracker views: left for the rename of the statuses below, which writes them")
         return
-    tracker, env = command("tracker")
-    r = subprocess.run(
-        tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
-    )
-    if r.returncode == 0:
-        ui.ok("Tracker views", "rewritten for the new properties")
-    else:
-        ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
+    write_tracker_views("rewritten for the new properties")
 
 
 def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
@@ -1135,6 +1128,7 @@ def main() -> None:
         write_tracker_views()
     else:
         offer_tracker_views(cfg, d)
+        offer_board_colours(cfg, d)
     say_earlier_files(cfg)
     offer_remove_headings(cfg, d or args.force)
 
@@ -1262,16 +1256,18 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
     return problems
 
 
-def write_tracker_views() -> None:
+def write_tracker_views(detail: str = "") -> None:
     """Write the tracker's Obsidian Bases views with ./rolecrawl tracker, and say how it went."""
-    tracker, env = command("tracker")
-    r = subprocess.run(
-        tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
-    )
+    cmd, env = command("tracker")
+    env |= {"ROLECRAWL_QUIET": "1"}  # only warnings, to pass on what it says about a snippet you changed
+    r = subprocess.run(cmd, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode == 0:
-        ui.ok("Tracker views")
+        ui.ok("Tracker views", detail)
+        for line in r.stderr.splitlines():
+            if tracker.CSS in line:
+                ui.warn(line.strip(" !"))
     else:
-        ui.fail("Tracker views", last_line(r.stderr))
+        ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
 
 
 def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
@@ -1317,6 +1313,24 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
     write_tracker_views()
+
+
+def offer_board_colours(cfg: dict[str, Any], d: bool) -> None:
+    """Offer this version's CSS snippet in place of an earlier version's. One you changed yourself is never touched."""
+    css = tracker.paths(cfg)[1]
+    try:
+        if rename.pending_step(cfg) or not tracker.css_is_earlier(css):
+            return
+        ui.heading("Tracker colours")
+        ui.say(f"{css.name} holds the colours of an earlier version, with no change of yours.")
+        if d or not yes("Write this version's colours?", d, default=True):
+            ui.hint(f"Left as it is. {files.program()} tracker writes them, and the views, whenever you are ready.")
+            return
+        if tracker.css_is_earlier(css):  # read again: you, or a sync, may have changed it during the question
+            tracker.write_css(css)
+            ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
+    except OSError as e:
+        ui.fail(f"{css.name} could not be read or written", str(e))
 
 
 def offer_labels(base: Path, d: bool) -> None:

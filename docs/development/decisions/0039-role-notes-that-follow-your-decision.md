@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-23
+Accepted, 2026-12-23. [0044](0044-properties-with-clear-names.md) changes part of it: `why_not` became `dealbreaker`, `depth` and the tags went, and `init` offers to change the notes that exist.
 
 ## 🧩 Context
 

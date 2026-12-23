@@ -102,9 +102,14 @@ def moved_back(before: Card | None, after: Card, seen: float, now: float, drafti
     if not drafted and after.status == names.SHORTLISTED:
         return None
     yours = before.saved < after.saved <= now + AHEAD and before.rest == after.rest
-    watched = now - WATCHED <= seen <= now + AHEAD and after.saved >= now - WATCHED
+    watched = _was_looking(after, seen, now)
     documents = "" if not drafted else UNSURE if not yours else (waits or TAKE) if watched else LATE
     return Back(came_from, after.saved, documents, research=to_add and yours)
+
+
+def _was_looking(after: Card, seen: float, now: float) -> bool:
+    """Whether the watcher saw a move happen: it had just read the note, and the note was saved just now."""
+    return now - WATCHED <= seen <= now + AHEAD and after.saved >= now - WATCHED
 
 
 def still_watched(back: Back, seen: float, now: float) -> Back:
@@ -124,18 +129,21 @@ def clock_put_right(card: Card, now: float) -> Card:
     return replace(card, saved=now, back=card.back and replace(card.back, since=min(card.back.since, now)))
 
 
-def with_day_applied(before: Card | None, after: Card, text: str) -> Card:
-    """The card as it is now, with the day you moved it to Applied when that is known. `before` is as in moved_back().
+def with_day_applied(before: Card | None, after: Card, text: str, seen: float, now: float) -> Card:
+    """The card as it is now, with the day you moved it to Applied when that is known. `text` is its note.
 
-    It is the day the note was saved with the move, which a sync tool keeps. Nobody knows the day for a card that was
-    in Applied or a later column before, nor for an old copy that arrives late. `text` is its note.
+    `before`, `seen` and `now` are as in moved_back(). It is the day the note was saved with the move, which a sync
+    tool keeps. Nobody knows the day for a card that was in Applied or a later column before, nor for an old copy that
+    arrives late. Nor for one that moved while the watcher was not looking and has other changes too: the last of them
+    set the note's time, days after the move perhaps.
     """
     after = _followed(before, after, text)
     if before is None or after.status != names.APPLIED:
         return after
     if before.status in SENT:
         return replace(after, applied=before.applied)
-    if after.undated or after.saved <= before.saved:
+    known_time = before.rest == after.rest or _was_looking(after, seen, now)
+    if after.undated or after.saved <= before.saved or not known_time:
         return after
     return replace(after, applied=date.fromtimestamp(after.saved).isoformat())
 

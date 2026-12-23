@@ -1023,16 +1023,67 @@ class TheDayYouApplied(Board):
         self.assertEqual(self.applied(index), "2026-12-10")
 
     def test_with_the_watcher_off_it_is_the_day_the_note_was_last_saved(self) -> None:
-        kept, edited = self.ready(name="Kept"), self.ready(name="Edited since")
+        index = self.ready()
         self.at(14)
-        self.drag(kept, "Applied")  # or a sync tool brings it on the 20th, and keeps this time
-        self.drag(edited, "Applied")
-        self.at(16)
-        self.drag(edited, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+        self.drag(index, "Applied")  # or a sync tool brings it on the 20th, and keeps this time
         self.at(20)
         self.watcher = self.start()
-        self.wait(10)
-        self.assertEqual([self.applied(kept), self.applied(edited)], ["2026-12-14", "2026-12-16"])
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.applied(index), "2026-12-14")
+
+    def test_with_the_watcher_off_a_note_that_was_saved_again_since_gets_none(self) -> None:
+        def you(index: Path) -> None:
+            self.drag(index, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+
+        def rolecrawl(index: Path) -> None:  # a run, for an advert that has changed
+            liveness.change_field(index, "advert_changed", "2026-12-16")
+
+        for saves in (you, rolecrawl):
+            with self.subTest(saves.__name__):
+                self.at(10)
+                self.watcher = self.start()
+                index = self.ready(name=f"Acme, {saves.__name__}")
+                self.at(14)
+                self.drag(index, "Applied")
+                self.at(16)
+                saves(index)
+                self.at(20)
+                self.watcher = self.start()
+                self.wait(MINUTE * 3)
+                self.assertEqual(self.applied(index), "")
+
+    def test_nor_does_one_that_a_sync_tool_brings_days_later_with_other_changes(self) -> None:
+        index = self.ready()
+        self.at(14)
+        self.look()
+        self.drag(index, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+        self.dated(index, -2 * 24 * 3600)
+        self.wait(MINUTE * 3)
+        self.assertEqual(self.applied(index), "")
+
+    def test_a_move_that_a_sync_tool_brings_late_waits_its_minute_from_then(self) -> None:
+        def typed(text: str) -> str:
+            return text.replace("applied:", "applied: 2026-12-08")
+
+        for what, edit, to, date_then in (
+            ("nothing more comes", None, "", "2026-12-10"),
+            ("a drag back is on its way", str, "Ready to apply", ""),
+            ("a date is on its way", typed, "Applied", "2026-12-08"),
+        ):
+            with self.subTest(what):
+                self.at(10, 12)
+                index = self.ready(name=f"Acme, {what}")
+                self.at(10, 13)
+                self.look()
+                self.drag(index, "Applied")
+                self.dated(index, -1800)
+                self.wait(MINUTE - 4)
+                self.assertEqual(self.applied(index), "")
+                if edit:
+                    self.drag(index, to, edit)
+                    self.dated(index, -1700)
+                self.wait(MINUTE)
+                self.assertEqual(self.applied(index), date_then)
 
     def test_a_note_from_a_device_whose_clock_is_ahead_has_today_at_the_latest(self) -> None:
         index = self.ready()
@@ -1084,14 +1135,14 @@ class TheDayYouApplied(Board):
             self.drag(index, "Applied")
         self.wait(20)
         self.watcher = self.start()
-        self.wait(30)
-        self.assertEqual(self.applied(soon), "")
+        self.wait(MINUTE - 10)
+        self.assertEqual(self.applied(soon), "")  # it waits a minute of its own
         self.drag(days_later, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
         self.wait(20)
         self.assertEqual([self.applied(soon), self.applied(days_later)], ["2026-12-10", ""])
         self.at(13)
         self.watcher = self.start()
-        self.wait(4)
+        self.wait(MINUTE + 10)
         self.assertEqual(self.applied(days_later), "2026-12-10")
 
     def test_a_disk_that_refuses_the_write_leaves_the_note_whole_and_is_tried_again(self) -> None:
@@ -1145,7 +1196,7 @@ class TheDayYouApplied(Board):
             self.assertTrue(self.watcher.look())
         self.assertEqual(self.applied(index), "")
         ends.set()
-        self.wait(10)
+        self.wait(MINUTE + 10)
         self.assertEqual(self.applied(index), "2026-12-10")
 
     def test_a_card_moved_the_moment_its_date_is_there_is_still_your_move(self) -> None:

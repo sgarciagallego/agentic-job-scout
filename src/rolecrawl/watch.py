@@ -223,7 +223,10 @@ class Watcher:
         self.again_since: dict[str, float] = {}  # when new research was first kept waiting, or inf once you were told
         self.again: tuple[str, Future[undo.Ended]] | None = None  # the role whose company is researched again
         self.pruned: date | None = None  # the day roles that are gone were last forgotten
-        self.date_again: dict[str, float] = {}  # when, by self.clock, to try again to write the day you applied
+        # Cards you moved to Applied: when, by self.clock, to write the day in each one's note, and those it could not be
+        # written in yet.
+        self.date_at: dict[str, float] = {}
+        self.date_refused: set[str] = set()
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -446,7 +449,7 @@ class Watcher:
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)
         else:
             back = card.back and cards.still_watched(card.back, seen, now)
-        card = cards.with_day_applied(before, replace(card, back=back), text)
+        card = cards.with_day_applied(before, replace(card, back=back), text, seen, now)
         moved_on = before is None or replace(before, saved=card.saved) != card or before.saved < card.saved < now
         if moved_on or before is not kept:
             cards.keep(name, card)
@@ -583,27 +586,28 @@ class Watcher:
         """Give a note the day you moved its card to Applied, once it has been still for a minute and has no date.
 
         Only a move the watcher knows of has a day (cards.with_day_applied). It is written once: a date you clear
-        afterwards stays cleared.
+        afterwards stays cleared. The minute is by the watcher's own clock too, as in undo().
         """
         card = cards.known(name)
         if card is None or not card.applied:
+            self.date_at.pop(name, None)
+            self.date_refused.discard(name)
             return
         day = date.fromisoformat(card.applied)
         if day > date.fromtimestamp(now):  # kept by a clock that was ahead, so nobody knows the day
             cards.dated(name)
             return
-        if self.still(index, st, now) < cards.SLIP:
-            return
-        if self.clock() < self.date_again.get(name, float("-inf")):
+        due = self.date_at.setdefault(name, self.clock() + cards.SLIP)
+        if self.clock() < due or self.still(index, st, now) < cards.SLIP:
             return
         try:
             self.write_applied(index, name, day)
         except OSError as e:
-            if name not in self.date_again:  # said once
+            if name not in self.date_refused:  # said once
                 log.warning("cannot fill in the day you applied for %s yet; trying again: %s", name, e)
-            self.date_again[name] = self.clock() + DATE_AGAIN
+            self.date_refused.add(name)
+            self.date_at[name] = self.clock() + DATE_AGAIN
         else:
-            self.date_again.pop(name, None)
             cards.dated(name)
 
     def write_applied(self, index: Path, name: str, day: date) -> None:

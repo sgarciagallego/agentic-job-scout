@@ -39,7 +39,7 @@ jobs:
     permissions:
       contents: read # to check out the workflows whose jobs are the required checks
       issues: write # to open, update and close the audit's issue, and create its label
-      actions: read # to read the workflows' states and their scheduled runs
+      actions: read # to read the workflows' states, their runs and the runs' jobs
       security-events: read # to read the open CodeQL alerts
       pull-requests: read # to read Dependabot's open pull requests
     concurrency:

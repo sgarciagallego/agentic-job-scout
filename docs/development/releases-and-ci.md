@@ -38,7 +38,7 @@ A `feat` or `fix` summary becomes a line in the changelog, so write it for someo
 | `!` or `BREAKING CHANGE:` | Major: 2.0.1 to 3.0.0 | Its type's section, marked breaking |
 | `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `style` | None on their own | Left out |
 
-Merging the release pull request bumps `pyproject.toml` and `.release-please-manifest.json`, writes the `CHANGELOG.md` entry, tags `vX.Y.Z` and publishes the GitHub Release. Nobody edits `CHANGELOG.md` by hand. Settings are in `release-please-config.json`.
+Merging the release pull request bumps `pyproject.toml` and `.release-please-manifest.json`, writes the `CHANGELOG.md` entry, tags `vX.Y.Z` and publishes the GitHub Release. Nobody edits `CHANGELOG.md` by hand. Before merging the release pull request, look at [the last macOS result](#when-the-tests-fail-on-macos), which no merge waits for. Settings are in `release-please-config.json`.
 
 The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI would never run on the release pull request.
 
@@ -46,7 +46,7 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 ## 🔬 CI in detail
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request. It also runs every Wednesday at 06:11 UTC, so `main` is tested when nothing has changed. A new runner image or a Python point release can break it with no commit here.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request. It also runs every Wednesday at 06:11 UTC, so `main` is tested when nothing has changed. A new runner image or a Python point release can break it with no commit here. A pull request merges only once every job passes, but for the tests on macOS, which [are optional](#when-the-tests-fail-on-macos).
 
 | Job | Checks |
 |---|---|
@@ -65,7 +65,28 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 - **A new system.** Add its runner to `ci.yml` and its `Operating System` classifier to `pyproject.toml` together. A test checks that they match.
 - **Only standard runners.** "The use of standard GitHub-hosted runners is free" in a public repository ([billing](https://docs.github.com/api/article/body?pathname=/en/billing/concepts/product-billing/github-actions)).
 
-When a new Python is released, add it to the matrix and the classifiers together; a test checks they match. The test reads the first `python:` list in `ci.yml`, which is the Linux job's, so keep that job first. On macOS and Windows, move the newer of the two Pythons up to it. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script. When a Python reaches its end of life, take it out of all three, and raise `requires-python` past it. The weekly dependencies audit reports either, from [Python's release cycle](https://peps.python.org/api/release-cycle.json). A version joins once its status is `bugfix` or `security`, and leaves at `end-of-life`.
+### When the tests fail on macOS
+
+"Tests on macos-latest" runs on every pull request, and a pull request may merge without it. "During periods of high demand, jobs that run on macOS runners may take longer to start" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/reference/limits)). When GitHub has no Mac free, it cancels the job before its first step. [Decision 0032](decisions/0032-macos-tests-are-optional-for-merging.md) says why no merge waits for that. The run then shows as failed, so open the job to see which it was:
+
+| The macOS job | What it means | What to do |
+|---|---|---|
+| Is still queued | No Mac is free yet | Merge without it |
+| Was cancelled, and has no steps | No Mac came free | Merge without it. To try again, re-run that job from the run's page, "up to 30 days after its initial run" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)) |
+| Was cancelled after its first step, by a newer push | Nothing about the code | Look at the newer run |
+| Failed, or was cancelled at its limit of 12 minutes | The tests fail or hang on macOS | Read its log, and fix the cause in the same pull request. If `main` fails there too, open an issue, or use the audit's |
+
+After a merge, the weekly [repository audit](#what-counts-as-a-finding) reads the last macOS results on `main`. It keeps a failure in its issue until a later run passes. A release does not wait for macOS either. So before merging a release pull request, look at the last macOS result on `main`:
+
+```sh
+python3 scripts/audit.py repository
+```
+
+It prints a finding for each optional check that last failed, or that has no result in 15 days. Fix a failure before the release, or say in the release pull request why it can wait.
+
+### When a new Python is released
+
+Add it to the matrix and the classifiers together; a test checks they match. The test reads the first `python:` list in `ci.yml`, which is the Linux job's, so keep that job first. On macOS and Windows, move the newer of the two Pythons up to it. Add it to the `test` lock in `scripts/lock_requirements.py` too, and run the script. When a Python reaches its end of life, take it out of all three, and raise `requires-python` past it. The weekly dependencies audit reports either, from [Python's release cycle](https://peps.python.org/api/release-cycle.json). A version joins once its status is `bugfix` or `security`, and leaves at `end-of-life`.
 
 ### Pinned and hashed packages
 
@@ -211,7 +232,7 @@ Some drift needs no commit: a setting changed in GitHub's interface, a workflow 
 
 | Audit | When (UTC) | Checks |
 |---|---|---|
-| `repository` | Mondays at 07:23 | The two rulesets against [the settings below](#the-repositorys-settings), and private vulnerability reporting. Every workflow is active, and the scheduled runs of `ci.yml`, `codeql.yml` and `scorecard.yml` passed in the last 15 days. Each audit job passed last time. No CodeQL alert is open, no Scorecard score is under its floor, and no Dependabot pull request has waited over 14 days. The `fedora-tools` group is left out, as it waits for Fedora |
+| `repository` | Mondays at 07:23 | The two rulesets against [the settings below](#the-repositorys-settings), and private vulnerability reporting. Every workflow is active, and the scheduled runs of `ci.yml`, `codeql.yml` and `scorecard.yml` passed in the last 15 days. So did the tests on macOS, the last time they ran on `main`. Each audit job passed last time. No CodeQL alert is open, no Scorecard score is under its floor, and no Dependabot pull request has waited over 14 days. The `fedora-tools` group is left out, as it waits for Fedora |
 | `dependencies` | Mondays at 07:37 | No action a workflow uses is archived. The Claude Code pin is under 30 days behind, and CI tests every supported Python. The alias the review uses gives the model in `REVIEWED_MODELS`. The published images have no fixed critical or high vulnerability, and their provenance verifies |
 | `links` | The 2nd of each month at 07:41 | Every outside link in the written pages, apart from the decisions, answers and has not moved for good. A decision's sources are listed in [Sources](sources.md), which is checked. A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. Some sites refuse the audit (401, 403 or 429), fail after three tries or disallow it in robots.txt. The run's log lists them, and they are not reported |
 | `ratchets` | The 2nd of each month at 07:47 | Each of Ruff's five complexity limits fails one lower, so it sits at the worst function. The coverage floor is less than 2 points under the total |
@@ -242,6 +263,9 @@ The table of audits says what each one checks. These rules settle the less obvio
 **Repository**
 
 - **A cancelled or skipped run counts as neither passed nor failed.** A push to `main` cancels CI's scheduled run, and tests the same code.
+- **An optional check is judged on its own,** by its last result in any run of `ci.yml` on `main`. A failure is a finding, and so is no result in 15 days. A job counts as soon as it ends, though the rest of its run still waits. A job that GitHub cancelled before its first step is no result, and nor is one that a newer push stopped. One stopped at its time limit is a failure, shown as `timed_out`.
+- **Runs of a pull request are left out.** GitHub lists them by the name of their branch, so one from a fork's `main` would count as this repository's.
+- **A scheduled run of `ci.yml` that only optional checks kept from passing is not a finding.** If another job failed too, it is.
 - **An audit job is judged by its latest finished run,** among the last 20 runs of `audit.yml`.
 - **A floor in `SCORECARD_FLOORS` is a score the project has accepted.** A score under it is a finding. So is a check with no floor, and a floor whose check Scorecard no longer reports.
 - **A score of -1 is skipped,** because Scorecard gives it when a check is inconclusive.
@@ -324,7 +348,7 @@ The repository audit checks these. GitHub shows some of them only to an admin, w
 
 | Setting | Why | Checked |
 |---|---|---|
-| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, "What the change owes" included | So nothing reaches `main` untested, including from the maintainer. A required check that no job reports is a finding too, because it blocks every merge | Weekly |
+| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, "What the change owes" included. The exceptions are the two named "Tests on macos-latest", which are optional (`OPTIONAL_CHECKS` in `scripts/audit.py`) | So nothing reaches `main` untested on Linux and Windows, including from the maintainer. [macOS is optional](#when-the-tests-fail-on-macos), because GitHub often has no Mac free. A macOS check that is required again is a finding. So is a required check that no job reports, because it blocks every merge | Weekly |
 | "Protect main" also requires a branch to be up to date with `main` before it merges | Two pull requests can each pass and still break `main` together. Each is tested with the other's changes before it merges | Weekly |
 | Ruleset "Protect release tags" on `v*` tags: no deletion, no force-push, no update | A published version can never be moved or deleted | Weekly |
 | Squash merging only, with the pull request's title and body as the commit | One Conventional Commit per change, which is what release-please reads | `--admin` |

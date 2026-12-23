@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-21
+Accepted, 2026-12-21. Changed in part by [0032](0032-macos-tests-are-optional-for-merging.md), which lets a pull request merge without the tests on macOS.
 
 ## 🧩 Context
 

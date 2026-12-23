@@ -4,6 +4,13 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.7.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.6.0...v5.7.0) (2026-12-23)
+
+
+### Added
+
+* **draft:** make letters read as connected prose, where each sentence leads to the next ([#293](https://github.com/sgarciagallego/rolecrawl/issues/293)) ([42cee4f](https://github.com/sgarciagallego/rolecrawl/commit/42cee4f6c95f5df7fe0a347d7628727fb80312a3))
+
 ## [5.6.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.5.0...v5.6.0) (2026-12-23)
 
 

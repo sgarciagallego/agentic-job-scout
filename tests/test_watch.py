@@ -1046,6 +1046,8 @@ class TheDayYouApplied(Board):
 
         def not_saved(index: Path) -> None:
             with self.cannot_be_saved():
+                self.drag(index, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+                self.wait(10)
                 self.drag(index, "Ready to apply")
                 self.wait(10)
 

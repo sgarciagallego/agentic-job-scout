@@ -394,7 +394,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Fit | `skills`, `values` | "Skills High" and "Values Medium", coloured by rating. A rating the role does not have is left out |
 | Location | `location` | "Remote, UK" |
 | Pay | `pay_min`, `pay_max`, `pay_advertised` | "€60k to €85k", "(market)" after a market estimate, the advert's words such as "€600 per day", or "Pay unknown" |
-| Before the pay, when it applies | `listing`, `closes`, `advert_changed` | "Advert closed". Otherwise "Closes 14 Jan", orange inside a week and red once passed. "Advert changed" once the advert was edited |
+| After the pay, when it applies | `listing`, `closes`, `advert_changed` | "Advert closed". Otherwise "Closes 14 Jan", orange inside a week and red once passed. "Advert changed" once the advert was edited |
 | Motivation | `motivation` | Your sentence. A Shortlisted card without one shows "Add motivation", and a card in another column shows a dash |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |

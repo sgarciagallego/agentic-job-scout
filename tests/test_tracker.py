@@ -199,9 +199,10 @@ class Board(unittest.TestCase):
         used = set(re.findall(r"note\.([a-z_]+)", self.yaml))
         self.assertEqual(used - set(PROPERTIES) - set(roles.STUB_PROPERTIES), set())
 
-    def test_pay_starts_with_a_closed_advert_a_closing_date_or_a_change_only_when_there_is_one(self) -> None:
+    def test_the_pay_comes_first_then_a_closed_advert_a_closing_date_or_a_change_only_when_there_is_one(self) -> None:
         shown = tracker.FORMULAS["pay_card"]
         self.assertTrue(shown.startswith('if(note.listing == "Closed" || note.closes || note.advert_changed, html('))
+        self.assertIn(f'html(escapeHTML(formula.pay.toString()) + " · " + {tracker.NOTICE})', shown)
         self.assertTrue(shown.endswith(", formula.pay)"))  # for most roles, the pay and nothing else
         self.assertNotIn("None stated", self.yaml)
         self.assertNotIn('"Open"', self.yaml)
@@ -235,6 +236,18 @@ class Board(unittest.TestCase):
 
 class EarlierViews(unittest.TestCase):
     """A board an earlier version wrote is told from one you changed, so yours is never rewritten by default."""
+
+    def test_the_two_boards_5_0_0_to_5_5_0_shipped_are_known_and_a_change_to_either_is_yours(self) -> None:
+        # Made by each tag's own code. 5.0.0 to 5.1.2 wrote one file and 5.2.0 to 5.5.0 the other, to the byte, so
+        # versions within each group cannot be told apart. Only labels and the pay column differ between the two.
+        for version in ("5.0.0", "5.5.0"):
+            text = (files.ROOT / "tests" / "pinned" / f"base-{version}.base").read_text(encoding="utf-8")
+            for form in (text, as_obsidian_saves(text)):
+                with self.subTest(version, saved=form != text):
+                    self.assertTrue(tracker.views_are_earlier(form, CFG))
+                    self.assertTrue(tracker.has_follow_up(form))
+                    self.assertFalse(tracker.views_are_earlier(form.replace("Follow up", "Chase"), CFG))
+        self.assertFalse(tracker.has_follow_up(tracker.base_for(CFG)))
 
     def test_an_earlier_versions_board_is_known_in_any_folder_currency_or_form(self) -> None:
         text = views_of_5_5_0()

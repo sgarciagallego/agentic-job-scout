@@ -331,7 +331,7 @@ Links to web pages and email addresses are left as they are. So are lists, table
 
 ## 📋 The board
 
-The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. A field with no value still takes a line on every card. So a closed advert, a closing date and a changed advert have no field of their own. Each shows at the start of Pay, when there is one. That keeps the cards short enough to scan.
+The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. A field with no value still takes a line on every card. So a closed advert, a closing date and a changed advert have no field of their own. Each comes after the pay, when there is one. That keeps the cards short enough to scan.
 
 ### What the board relies on in Obsidian
 

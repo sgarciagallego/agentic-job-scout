@@ -134,7 +134,7 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 ## 🚸 Daily use
 
 1. **After each run** a notification says how many roles were added. On Windows it comes through `notify_url`. Open the tracker's **Pipeline** view.
-2. **Read each new role.** Its card shows how well it fits, the location, the pay and your motivation. A closed advert or a closing date shows beside the pay. Its notes hold the rest:
+2. **Read each new role.** Its card shows how well it fits, the location, the pay and your motivation. A closed advert or a closing date shows after the pay. Its notes hold the rest:
    - `Index`: the summary, a few facts about the company, the fit with its gaps, and what to check before applying
    - `Ad`: the advert word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say

@@ -39,7 +39,7 @@ SHIPPED_CSS = {
     "6726aea8ea9f21393fb23cc0fa87493aeb73fc3a12ab0dfc855d3aaac16fc5f1",  # 2.0.0
     "8a2b79a8b94b7026c696b2c78b94b5dc4ace4bdff437abba55b2c9cbcdb33547",  # 4.0.0
     "521f4c8620f4949857099fee208dd33924041c4d5b3baa88791d0e1770687acf",  # 4.4.0
-    "dc55e2fa96cf1ed8d909ddba74b73156ffad829fff32f2872249da501543108c",  # 5.0.0
+    "dc55e2fa96cf1ed8d909ddba74b73156ffad829fff32f2872249da501543108c",  # 5.0.0 to 5.5.0
     "b7db74f5ba05671375f23f5711661c068a45ea643686ccf1697ce22f49acb3c6",  # 5.1.0
     "59d9345b9311a94e8183cda9cd0442c664881d3dd48e27fb0ebab0d3531721a5",  # after 5.2.0
 }
@@ -47,8 +47,8 @@ SHIPPED_CSS = {
 # statuses (rename.py). So one you changed is told from an earlier version's. Add a line whenever the views change,
 # and keep the others: a test asks for it.
 SHIPPED_VIEWS = {
-    "979f957e2c7e1ddb16e94f80a866c0268ee92c5823961e460155fae7dc78ce3d",  # 5.0.0
-    "001202787a0993f07066955c8c11a97dd9e497486e31ffb068c0ea014c8357bf",  # after 5.5.0
+    "979f957e2c7e1ddb16e94f80a866c0268ee92c5823961e460155fae7dc78ce3d",  # 5.0.0 to 5.5.0
+    "c2a45d1bd9dd48cc8ef2da0a2ffd3231f1bfd9182ef61b3a5dd5392ac6b1a04a",  # after 5.5.0
 }
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
@@ -75,7 +75,7 @@ def rating(prop: str, label: str) -> str:
     return f'if(note.{prop}, "<span class=\'jt-pill jt-r-" + note.{prop}.lower() + "\'>{label} " + note.{prop} + "</span> ", "")'
 
 
-# The first thing in a card's Pay field when the advert is closed, has a closing date or has changed, and nothing for
+# What follows the pay in a card's Pay field when the advert is closed, has a closing date or has changed, and nothing for
 # most. A field of its own would show an empty line on every other card (decision 0039). The date is grey when it is
 # more than a week off, orange inside a week, red once it has passed.
 NOTICE = (
@@ -94,8 +94,8 @@ FORMULAS = {
     # One html() for both: adding two of them together gives their tags as text
     "fit": f'if(note.skills || note.values, html({rating("skills", "Skills")} + {rating("values", "Values")}), "")',
     # What an advert says of its pay is a stranger's text, and yours is plain text: neither is ever read as HTML
-    "pay_card": f'if(note.listing == "Closed" || note.closes || note.advert_changed, html({NOTICE} + '
-    "escapeHTML(formula.pay.toString())), formula.pay)",
+    "pay_card": f'if(note.listing == "Closed" || note.closes || note.advert_changed, html('
+    f'escapeHTML(formula.pay.toString()) + " · " + {NOTICE}), formula.pay)',
     "motivation": f'if({names.MOTIVATION.column}, {names.MOTIVATION.column}, if(note.status == "{names.SHORTLISTED}", '
     'html("<span class=\'jt-pill jt-check\'>Add motivation</span>"), ""))',
     "advert_link": f'if({names.ADVERT.column}, link({names.ADVERT.column}, "Open advert"), "")',

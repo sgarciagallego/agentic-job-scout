@@ -29,7 +29,7 @@ What Obsidian allows:
 
 **A draft reads it inside `<my_notes>`, labelled.** The letter prompt already puts a reason given there first, so no prompt changes. An empty one never stops a draft: the Log and "Reasons to want this job" then say the reason was Claude's.
 
-**The card shows the role, fit, location, pay and motivation.** A closed advert, a closing date or a changed advert goes at the start of Pay when there is one. Each table has at most seven columns.
+**The card shows the role, fit, location, pay and motivation.** A closed advert, a closing date or a changed advert comes after the pay when there is one: "£60k to £75k · Closes 14 Jan". Each table has at most seven columns.
 
 **`Index` reads in the order you decide:** Summary, Fit with the gaps in it, Before you apply, Details, My notes. A section appears, in any of the notes, once it has content. "Before you apply" keeps its name and holds only what to check or do.
 
@@ -57,7 +57,9 @@ We rejected:
 
 - Nothing is breaking. There is no new setting, command or call to Claude.
 - Older notes keep every value and section. You add `motivation` to one yourself, in the note or in the Open roles table.
-- A board you never rewrite works as before, and shows no motivation.
+- A board you never rewrite still works, with two differences. It shows no motivation. Needs a look, Years asked and Posted are blank there for each new role, as new notes do not have them. What to check is in the note.
+- `init` names the Follow up view when it offers the new board. It counts the roles with a follow-up date, a contact or a referral, and suggests no when there is one.
+- A motivation wrapped over several lines is read whole. One in a form that cannot be read for certain is said in the Log, and never called empty.
 - The CSV file gets a `motivation` column after the other properties. The earlier ones stay where they were.
 - A card past Shortlisted with no motivation shows a dash there.
 - The review is still asked for `needs_check`, which nothing reads now. Taking it out changes a prompt and a schema, which needs its own test.

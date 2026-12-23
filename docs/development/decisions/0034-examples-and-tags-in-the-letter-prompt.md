@@ -7,7 +7,7 @@ Accepted, 2026-12-23
 
 ## 🧩 Context
 
-A fault was seen. Of four letters drafted for one person with the present prompt, three opened with almost the same sentence.
+A fault was seen. Of four letters drafted for one person with the present prompt, three opened with almost the same sentence. They were drafted at the same time, so none was told how the others open, which a draft normally is.
 
 The project also had no standard for how a prompt is written. Anthropic publishes a [prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices.md), and a page for [Claude Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6.md), the model the default alias gives on Claude Code. Set against them, the letter prompt had a role, numbered steps and its data in tags. It had no tags around its instructions, no examples, and several rules with no reason.
 

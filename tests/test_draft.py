@@ -295,11 +295,12 @@ class WholeDraft(unittest.TestCase):
         self.assertIn("leaves something they want most unanswered", second)
 
     def test_a_draft_that_keeps_failing_goes_to_draft_failed_with_the_reason_logged(self) -> None:
-        out = self.run_draft([(["CV: 3 pages, expected 2"], [])] * draft.ATTEMPTS)
+        out = self.run_draft([(["CV: 3 pages, expected at most 2"], [])] * draft.ATTEMPTS)
         self.assertFalse(out.ok)
         self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
         self.assertIn(
-            "CV: 3 pages, expected 2", (self.folder / "Application.md").read_text(encoding="utf-8").split("## Log")[1]
+            "CV: 3 pages, expected at most 2",
+            (self.folder / "Application.md").read_text(encoding="utf-8").split("## Log")[1],
         )
         self.assertTrue((self.folder / "Alex Example - Acme.html").exists())  # kept, to fix by hand
 
@@ -756,7 +757,8 @@ class Prompts(unittest.TestCase):
         self.assertIn("At most 330 words", letter)
         self.assertIn("Write in Irish English", letter)
         cv = files.prompt("draft-cv", name="Alex", candidate="x", pages="2", language="Irish English")
-        self.assertIn("exactly 2 pages", cv)
+        self.assertIn("at most 2 pages", cv)
+        self.assertIn("Shorten it by leaving whole facts out", cv)
         self.assertIn("translate nothing", cv)
         self.assertIn("Be strict.", files.prompt("draft-check"))
         for field in draft.LETTER_SCHEMA["required"]:
@@ -945,7 +947,7 @@ class YourEditsAndNotes(WholeDraft):
         letter = self.edit_the_letter()
         with (
             mock.patch.object(render, "to_pdf") as printed,
-            mock.patch.object(check_docs, "check", return_value=(["Cover letter: 2 pages, expected 1"], [])),
+            mock.patch.object(check_docs, "check", return_value=(["Cover letter: 2 pages, expected at most 1"], [])),
             mock.patch.object(llm, "verdict") as claude,
         ):
             out = draft.recheck(self.cfg, self.folder)

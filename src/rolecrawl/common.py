@@ -78,7 +78,7 @@ class Plain(str):
 
 
 def plain(label: Literal["CV", "Cover letter"], template: LiteralString, *numbers: int) -> Plain:
-    """A failure such as "CV: 3 pages, expected 2". The template must be a literal, and only numbers fill it."""
+    """A failure such as "CV: 3 pages, expected at most 2". The template must be a literal, and only numbers fill it."""
     if not all(type(n) is int for n in numbers):
         raise TypeError("only whole numbers can fill a plain failure")
     return Plain(f"{label}: " + template.format(*numbers))

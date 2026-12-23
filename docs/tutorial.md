@@ -9,21 +9,27 @@ By the end, you'll be able to:
 - find out why an advert was dropped
 - change a rule and see what it lets through
 
-It's for anyone deciding whether rolecrawl suits them, before setting it up with their own details. You need to be comfortable typing commands in a terminal.
+It's for anyone deciding whether rolecrawl suits them, before setting it up with their own details. You need to be comfortable typing commands in a terminal. The made-up job seeker is a frontend engineer in the UK. Your own settings can name another kind of software job and another country.
 
-## Background
+<a id="background"></a>
+
+## 💡 Background
 
 rolecrawl works in stages. It collects adverts, drops the ones that break your rules (the gate), has Claude review the rest, and adds the good ones to your tracker. [How the pipeline works](how-it-works.md) explains each stage.
 
-This tutorial uses only the first two. Instead of downloading adverts, it reads 20 saved ones from `tests/golden.json`, the adverts the project's own tests use. Instead of your settings, it uses `tests/config.toml`: Alex Example, a fictional frontend engineer in the UK. The run stops after the gate, so Claude is never asked anything.
+This tutorial uses only the first two. Instead of downloading adverts, it reads 20 saved ones from `tests/golden.json`, the adverts the project's own tests use. Instead of your settings, it uses `tests/config.toml`: those of Alex Example, the made-up job seeker. The run stops after the gate, so Claude is never asked anything.
 
-## Before you begin
+<a id="before-you-begin"></a>
+
+## 📦 Before you begin
 
 - Linux or macOS, with Python 3.12 or later and Git (`python3 --version`, `git --version`)
-- On Windows, these steps work only in WSL, which gives you a Linux system. Nobody has tried that yet. Without WSL, skip to the README's [quick start](../README.md#quick-start)
+- On Windows, these steps work only in WSL, which gives you a Linux system. That is not yet tried. Without WSL, skip to the README's [quick start](../README.md#quick-start)
 - A network connection for step 1 only
 
-## Steps
+<a id="steps"></a>
+
+## 👣 Steps
 
 1. **Get the code.**
 
@@ -32,7 +38,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    cd ~/Projects/rolecrawl
    ```
 
-   If you already have a clone, `cd` into it instead.
+   If you already have a clone, skip this step. In step 2, use its folder in place of `~/Projects/rolecrawl`.
 
 2. **Make a practice home,** so nothing reads or writes your own files. Open a new terminal for this tutorial, and run:
 
@@ -59,7 +65,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    ./rolecrawl run --from ~/sample-adverts.json --no-review
    ```
 
-   It says how many adverts passed the rules, then lists them, best match first. At the time of writing, 12 of the 20 pass:
+   It says how many adverts passed the rules, then lists them, best match first. 12 of the 20 pass:
 
    ```
    Claude would review these 12, best match first:
@@ -70,7 +76,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    ...
    ```
 
-   "Match" counts how many of Alex's `boost_keywords` each advert mentions. Your "Days open" figures are higher than these, because the adverts get older each day.
+   "Match" goes up with each of Alex's `boost_keywords` an advert mentions. It goes down with each skill Alex lacks, and when the advert has been open for months. Your "Days open" figures are higher than these, because the adverts get older each day.
 
 5. **See why the other eight were dropped.** Every advert the gate drops is written to a discards file, with the rule that dropped it:
 
@@ -85,7 +91,13 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
          1 "rule": "restricted elsewhere"
    ```
 
-   Open the file to see each advert's company, title and link beside its rule. Two adverts state pay below Alex's `salary_floor` of 60,000 a year.
+   The file has one advert on each line, with its company (`co`), title and link beside its rule. Its folder is hidden, so print it from here:
+
+   ```sh
+   cat ~/.cache/rolecrawl/listings/*_discards.jsonl
+   ```
+
+   Two adverts state pay below Alex's `salary_floor` of 60,000 a year.
 
 6. **Change a rule and run again.** Remove Alex's salary floor:
 
@@ -104,11 +116,15 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 
    Your own files were never touched.
 
-## Summary
+<a id="summary"></a>
 
-You ran rolecrawl's gate over real adverts as a fictional job seeker. You read which adverts passed and why the rest were dropped, then changed a setting and saw its effect. That's the loop you'll use with your own settings: read the run note's "Check the rules" list, and adjust a rule when it drops a real fit.
+## 🏁 Summary
 
-## Next steps
+You ran rolecrawl's gate over real adverts as a fictional job seeker. You read which adverts passed and why the rest were dropped, then changed a setting and saw its effect. You do the same with your own settings: read the run note's "Check the rules" list, and adjust a rule when it drops a real fit.
+
+<a id="next-steps"></a>
+
+## 📚 Next steps
 
 - [Quick start](../README.md#quick-start): set rolecrawl up with your own details and have Claude review real adverts.
 - [Configuration](configuration.md): every setting, including the rules you tried here.

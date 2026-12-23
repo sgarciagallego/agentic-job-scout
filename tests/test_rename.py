@@ -1,4 +1,4 @@
-"""Tests for the 5.0.0 rename of the status Generate to To draft (rename.py; decision 0012, section 16).
+"""Tests for the 5.0.0 rename of the status Generate to To draft (rename.py; decision 0009).
 
 Each test builds a fictional vault in a temporary folder: a role at every status, two at Generate,
 an archived role and a card you add at Generate, and the tracker's views as 4.x wrote them.

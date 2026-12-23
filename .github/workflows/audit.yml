@@ -1,5 +1,5 @@
 # Scheduled audits: what drifts from the project's standards with no commit, reported to one rolling
-# issue per audit, labelled audit and assigned to the owner (docs/development/decisions/0015).
+# issue per audit, labelled audit and assigned to the maintainer (docs/development/decisions/0015).
 # A finding is an issue, never a red run: a run is red only when its audit could not run.
 #
 # Each audit is a job here, a subcommand of scripts/audit.py and a line of the schedule, which its
@@ -215,7 +215,7 @@ jobs:
         with:
           python-version: "3.13"
       # Opens "Quarterly review, <year> Q<n>" unless that quarter's issue exists, open or closed. Only
-      # the owner edits or closes it.
+      # the maintainer edits or closes it.
       - name: Open the quarter's review issue
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -43,7 +43,7 @@ body:
     attributes:
       label: Design note
       description: For an Ask change, the accepted note in docs/development/decisions/.
-      placeholder: docs/development/decisions/0002-add-an-advert-by-hand.md
+      placeholder: docs/development/decisions/0008-add-an-advert-by-hand.md
   - type: checkboxes
     id: areas
     attributes:

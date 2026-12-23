@@ -1,7 +1,7 @@
 """What differs between Linux, macOS and Windows, typed once: the rows of docs/reference.md's section on them.
 
-Decision 0012 makes rolecrawl run on all three, one pull request at a time. Each one that makes a system
-behave differently adds or changes a row here in the same change, then runs scripts/build_reference.py,
+rolecrawl runs on all three (decision 0012). A change that makes a system behave differently adds or
+changes a row here, then runs scripts/build_reference.py,
 which writes the section "Linux, macOS and Windows" of docs/reference.md from DIFFERENCES.
 
 Each row has a `key`, and tests/test_systems.py holds a check for every key that compares the row with what
@@ -25,7 +25,7 @@ class Difference:
     windows: str
 
 
-# Windows is run-only (decision 0012, section 1): the commit hooks call python3 and the agents' Stop hook is bash.
+# Windows is run-only (decision 0012): the commit hooks call python3 and the agents' Stop hook is bash.
 RUN_ONLY = "Yes, to run it. Developing rolecrawl needs Linux or macOS"
 
 DIFFERENCES = (
@@ -152,7 +152,7 @@ DIFFERENCES = (
     Difference(
         "tested",
         "How it is tested",
-        "In CI on every change, and in daily use",
+        "In CI on every change, and by hand",
         "In CI on every change",
         "In CI on every change",
     ),

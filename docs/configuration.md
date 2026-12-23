@@ -9,7 +9,9 @@ To change a setting that's set, edit the file. Your answers go where each settin
 
 For setup and daily use, see the [README](../README.md). To change prompts and reference lists, see [Customising](customising.md).
 
-## The file format
+<a id="the-file-format"></a>
+
+## 📄 The file format
 
 `config.toml` is [TOML](https://toml.io/en/), the format of Python's own `pyproject.toml`:
 
@@ -17,7 +19,7 @@ For setup and daily use, see the [README](../README.md). To change prompts and r
 # A line starting with # is a comment.
 applicant_name = "Alex Example"          # text goes in quotes
 salary_floor = 60000                     # numbers don't
-job_titles = ["frontend", "web developer*"]
+job_titles = ["software engineer*", "web developer*"]
 doc_bans = [
   { pattern = "—", message = "contains an em dash" },
 ]
@@ -25,7 +27,9 @@ doc_bans = [
 
 In VS Code, the recommended Even Better TOML extension completes setting names and shows each one's help as you type, from `config.schema.json`.
 
-## Mistakes are caught, not ignored
+<a id="mistakes-are-caught-not-ignored"></a>
+
+## 🚨 Mistakes are caught, not ignored
 
 Every run checks `config.toml` before it does anything (`settings.py`). A misspelt key, a number in quotes, a broken pattern or a placeholder left in stops the run. It lists what to fix, for example:
 
@@ -33,34 +37,39 @@ Every run checks `config.toml` before it does anything (`settings.py`). A misspe
 config.toml needs fixing before the pipeline can run:
   - salary_flor: not a setting; did you mean 'salary_floor'?
   - tracker_min_fit: 'medium' is not an option; did you mean 'Medium'?
+Every setting is described in docs/configuration.md.
 ```
 
 `./rolecrawl init` runs the same check without starting a run. Leave a setting out, or commented out, and it takes the default shown in its table.
 
 After changing a search rule, run `python3 -m unittest` if you've changed the code too, and read the next run note's "Check the rules" list.
 
-## Word lists
+<a id="word-lists"></a>
+
+## 🔤 Word lists
 
 The search rules are lists of plain words and phrases, not regular expressions:
 
 | You write | It matches | It never matches |
 |---|---|---|
 | `"java"` | Java, java | JavaScript (whole words only) |
-| `"front end"` | front end, front-end, frontend | |
+| `"back end"` | back end, back-end, backend | |
 | `"next.js"` | Next.js, NextJS | |
 | `"engineer*"` | engineer, engineers, engineering | |
-| `"accessibility or wcag"` | either, counted as one entry | |
+| `"kubernetes or k8s"` | either, counted as one entry | |
 | `'re:\bgo\b'` | a regular expression, for anything the rest cannot say | |
 
 Case never matters. Write a regular expression in 'single quotes', so its backslashes are read as typed; inside "double quotes" each backslash is written twice.
 
-## About you
+<a id="about-you"></a>
+
+## 👤 About you
 
 | Key | Default | What it does |
 |---|---|---|
 | `applicant_name` | required | Your full name, as on your CV. CV and cover letter file names start with it. |
 | `first_name` | first word of `applicant_name` | How the prompts address you. |
-| `candidate` | required | You in one line, for Claude: "a frontend engineer in Leeds". |
+| `candidate` | required | You in one line, for Claude: "a software engineer in Leeds". |
 | `field` | `software engineering` | The kind of work you do. A job whose core is something else is rated Low. |
 | `outside_field` | none | Disciplines outside your field, such as "native mobile" or "data engineering". A must-have in one of them is a hard gap, and `./rolecrawl calibrate` counts how often each comes up in adverts Claude left out. It looks for the words as you wrote them, so a short entry such as "backend" counts more adverts than "backend services". |
 
@@ -71,11 +80,13 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | Key | Default | What it does |
 |---|---|---|
 | `elevator_pitch` | empty | Who you are in two or three sentences, as you'd say it to someone you've just met. The deep research writes letter openings in its voice. |
-| `personal_values` | none | What matters to you in work, such as "accessibility" or "mentoring". The review and the research rate each employer against them (the `values` property), and the research looks for what a company shares with them. |
+| `personal_values` | none | What matters to you in work, such as "mentoring" or "open source". The review and the research rate each employer against them (the `values` property), and the research looks for what a company shares with them. |
 | `personal_interests` | none | Interests outside work you'd happily talk about. Used the same way, and only where there's a true connection. |
 | `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the UK, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./rolecrawl check` warns when a CV leaves it out. Empty leaves it out. |
 
-## Where you live and what you'll take
+<a id="where-you-live-and-what-youll-take"></a>
+
+## 📍 Where you live and what you'll take
 
 | Key | Default | What it does |
 |---|---|---|
@@ -91,7 +102,9 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `employment` | empty | Anything else about employment terms, in words, for Claude, such as "at least 30 hours a week". Claude is given your `employment_types` first, then these words. A file with no `employment_types` sends these words alone. |
 | `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule an advert out when they're the only ones named. Leave them empty unless the defaults get something wrong. |
 
-## What to search for
+<a id="what-to-search-for"></a>
+
+## 🔎 What to search for
 
 | Key | Default | What it does |
 |---|---|---|
@@ -109,14 +122,16 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 
 An entry in `title_exclude`, `core_title_exclude` or `never` can go against `employment_types`, such as `contract*` when you accept contract work. The entry still applies. Each command says which setting holds it, and `./rolecrawl init` offers to take it out when it says nothing else. Words in `employment` that disagree with the list are named too: "permanent only" when you accept contract work, or "permanent or contract" when the list leaves it out.
 
-## How Claude reviews
+<a id="how-claude-reviews"></a>
+
+## 🤖 How Claude reviews
 
 | Key | Default | What it does |
 |---|---|---|
 | `strengths` | required | Your proven strengths. High fit means the core of the job is these. |
 | `adjacent_stack` | none | Tools close to your stack. Requiring one is a soft gap (Medium), not a hard one. |
 | `mission_rule` | mission only breaks ties | How much the company's mission and values count. |
-| `claude_backend` | `claude-code` | `claude-code` runs `claude -p` on your Claude plan, with no key. [The key file](reference.md#the-key-file) says when another account can still be billed. `api` uses the Anthropic API with `ANTHROPIC_API_KEY`, billed per token (see the README). |
+| `claude_backend` | `claude-code` | `claude-code` runs `claude -p` on your Claude plan, with no key. [The key file](reference.md#the-key-file) says when another account can still be billed. `api` uses the Anthropic API with `ANTHROPIC_API_KEY`, billed per token ([Switch Claude backend](operations.md#switch-claude-backend)). |
 | `review_model` | `sonnet` | `sonnet`, `opus`, `haiku` or a full model ID. |
 | `review_effort` | model default | API only: `low`, `medium`, `high`, `xhigh` or `max`. |
 | `max_reviews_per_run` | `100` | Reviews in one run, about 5 minutes. Adverts over the cap are reviewed first next time. |
@@ -124,38 +139,46 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 | `monthly_budget` | `0` (no limit) | API only: US dollars of Claude use a month at which every call stops. A run that reaches it ends with a message, and calls start again next month. See [Spend](how-it-works.md#spend). |
 | `max_calls_per_day` | `400` | Calls to Claude in one day, on either backend, at which every call stops until midnight, local time. A review, a light research, each of a deep research's two steps and each part of a draft count one each. A full run makes about 110, and a draft at most 14. `0` means no limit. `./rolecrawl init` asks for it, as the right number depends on your Claude plan and your other use of it. See [Spend](how-it-works.md#spend). |
 
-## Company research
+<a id="company-research"></a>
+
+## 🏢 Company research
 
 | Key | Default | What it does |
 |---|---|---|
 | `max_research_per_run` | `10` | New roles that get light company research in one run. |
 | `research_minutes` | `12` | Time allowed for that research. |
-| `research_model`, `research_effort` | review's | The model and effort for research. |
+| `research_model`, `research_effort` | review's | The model for research, and on the API its effort. |
 
-## Drafting
+<a id="drafting"></a>
+
+## 📝 Drafting
 
 | Key | Default | What it does |
 |---|---|---|
-| `draft_model`, `draft_effort` | review's | The model and effort for drafting CVs and cover letters. |
+| `draft_model`, `draft_effort` | review's | The model for drafting CVs and cover letters, and on the API its effort. |
 | `writing_guides` | none | Files that say how you write: a voice profile, samples of your own writing, your rules. Claude is given all of them with every draft, so they count for more than anything else in how a letter sounds. Paths can start with `~`. |
 | `draft_workers` | `3` | Roles drafted at the same time when you move several cards to To draft. |
 
-## Files and folders
+<a id="files-and-folders"></a>
+
+## 📁 Files and folders
 
 | Key | Default | What it does |
 |---|---|---|
 | `vault` | required | Your Obsidian vault, or any folder for the notes. |
-| `tracker_folder` | `Job Scout` | The tracker's folder inside the vault. It holds the tracker, `Roles/`, `Archive/` and `Runs/`. Separate folders with `/`, as Obsidian does. On Windows a `\` separates them too; on Linux and macOS it is part of a folder's name. |
+| `tracker_folder` | `Job search` | The tracker's folder inside the vault. When this is not set and the vault has a `Job Scout` folder, the default of older versions, that one is used. It holds the tracker, `Roles/`, `Archive/` and `Runs/`. Separate folders with `/`, as Obsidian does. On Windows a `\` separates them too; on Linux and macOS it is part of a folder's name. |
 | `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. |
-| `master_cv` | none | Your full master CV, which tailored CVs start from. The claim check trusts what's in it. |
+| `master_cv` | none | Your full master CV as an HTML file, which tailored CVs start from. Drafting needs it. The claim check trusts what's in it. |
 | `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. One of your own files must ask for it ([What a draft may hold](applications.md#what-a-draft-may-hold)). Keep it readable by you alone: `chmod 600` on Linux and macOS, your own profile's folders on Windows. |
 | `documents_url` | none | The web address `documents_dir` is served at, when it's on a server with a web server in front of it. Each role's `Application` note then links its documents there, so any of your devices can open them. See [Running on a server](deployment.md#documents). |
-| `tracker_csv_file` | none | A CSV copy of every role, for a spreadsheet, such as `~/Documents/roles.csv`. Each run rewrites it from the vault, after the run note and the documents lists. It must be a full path to a name ending in `.csv`, outside rolecrawl's own folder. See [Export your roles to a spreadsheet](operations.md#export-your-roles-to-a-spreadsheet). |
+| `tracker_csv_file` | none | A CSV copy of every role, for a spreadsheet, such as `~/Documents/roles.csv`. Each run rewrites it from the vault, after the run note and the documents lists. It must be a full path to a name ending in `.csv`, outside rolecrawl's own folder. `./rolecrawl init` does not ask for it. See [Export your roles to a spreadsheet](operations.md#export-your-roles-to-a-spreadsheet). |
 | `documents_dir` | none | A folder outside the vault for tailored CVs, cover letters and form answers, one folder per role, named like the role's folder in the vault. Leave it empty to keep them in each role's own folder in the vault, where they sync to your other devices. |
 
 Paths can start with `~` for your home folder.
 
-## When it runs
+<a id="when-it-runs"></a>
+
+## ⏰ When it runs
 
 | Key | Default | What it does |
 |---|---|---|
@@ -163,17 +186,19 @@ Paths can start with `~` for your home folder.
 | `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day. |
 | `discover_every_days` | `1` | Look for new companies at the start of a run every this many days. `0` turns discovery off. |
 
-After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the timer matches.
+After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the schedule matches.
 
-## Checks on your CV and cover letter
+<a id="checks-on-your-cv-and-cover-letter"></a>
+
+## ✅ Checks on your CV and cover letter
 
 | Key | Default | What it does |
 |---|---|---|
 | `cv_pages`, `letter_pages` | `2`, `1` | Pages each document must have. |
 | `locale` | `en-GB` | Your spelling, such as `en-GB` or `en-US`. The cover letter prose check uses it. The review and company research write in the language it names, such as British English. The names are under `[languages]` in `data/places.toml`. A code missing there is sent as its language and the code, such as "English (en-ZA)". |
-| `prose_check` | none | The path to the technical-storyteller plugin's `prose-check.mjs`. Leave it empty on a machine with Claude Code, which is searched for the installed copy. Without either, the prose check is skipped. |
+| `prose_check` | none | Optional: the path to `prose-check.mjs`, a script that looks for signs of AI writing and wrong spelling in the cover letter. It comes with [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller), a plugin whose page says how to install it, and needs Node.js. Left empty, the copy Claude Code has installed is used. With no copy, the check is skipped. |
 | `signature_phrases` | none | Phrases you use on purpose, so the prose check leaves them alone. |
-| `doc_bans` | a `[TODO` check | Things a CV or letter must never contain. |
+| `doc_bans` | none | Things a CV or letter must never contain. The file `./rolecrawl init` writes for you starts with one: a `[TODO` left in. |
 | `claim_rules` | none | Claims a CV or letter must never make. |
 
 Each `doc_bans` or `claim_rules` entry has a `message` and either `words` (a word list) or `pattern` (a regular expression):
@@ -192,7 +217,9 @@ Optional fields:
 - `in = "CV"` or `in = "Cover letter"` checks one document only (`doc_bans`).
 - `unless` is a regular expression that excuses the sentence.
 
-## Extra sources
+<a id="extra-sources"></a>
+
+## 📡 Extra sources
 
 `watchlist` lists companies to check every run, whatever careers site they use:
 
@@ -212,7 +239,9 @@ manual_check = [
 ]
 ```
 
-## Housekeeping
+<a id="housekeeping"></a>
+
+## 🧹 Housekeeping
 
 | Key | Default | What it does |
 |---|---|---|
@@ -220,11 +249,15 @@ manual_check = [
 | `heartbeat_url` | none | A monitoring address fetched after each run that finishes, with `/fail` added after one that stops. With a service such as Healthchecks.io, you're told when the runs themselves stop. |
 | `keep_run_files_days` | `7` | Days to keep each run's raw adverts and discards. Claude's verdicts are kept for calibration. |
 
-## Updating from an older version
+<a id="updating-from-an-older-version"></a>
+
+## 🔄 Updating from an older version
 
 Older versions used `config.json` and some other setting names. A run stops if it finds them, and `./rolecrawl init` moves them across. [Upgrading from an older version](operations.md#upgrading-from-an-older-version) lists each change.
 
-## Company lists
+<a id="company-lists"></a>
+
+## 📇 Company lists
 
 The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
 

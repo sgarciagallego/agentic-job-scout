@@ -40,7 +40,7 @@ from .common import Config
 
 # Looked for by name on PATH, on Linux and macOS.
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome")
-# Where each browser's installer puts it on macOS, Chrome first (decision 0012, section 6).
+# Where each browser's installer puts it on macOS, Chrome first. An app there is not on PATH.
 MAC_APPS = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",

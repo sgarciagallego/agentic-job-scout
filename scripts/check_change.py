@@ -115,7 +115,7 @@ TABLES = (
     ("src/rolecrawl/publish.py", "PROPERTIES", "docs/reference.md"),
 )
 # release-please's pull request comes from this branch of this repository. It is opened with the
-# owner's personal token, so its author is the owner's login, and the author can't tell it apart:
+# maintainer's personal token, so its author is the maintainer's login, and the author can't tell it apart:
 # a fork can't push to this repository, so the branch's repository and exact name are the test.
 RELEASE_BRANCH = "release-please--branches--main--components--rolecrawl"
 DEPENDABOT = "dependabot[bot]"

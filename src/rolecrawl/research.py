@@ -221,7 +221,7 @@ def find_role(cfg: Config, name: str) -> Path:
     raise ui.no_match(name, hits, cfg["roles_dir"])
 
 
-# Deep research runs in two steps (decision 0010, A2). The web step searches and reads pages and
+# Deep research runs in two steps (decision 0010). The web step searches and reads pages and
 # writes these sections. It is given the advert and the employer's name, never anything about you.
 WEB_PROMPT, WEB_SECTIONS = "research-web", (*roles.COMPANY_SECTIONS, roles.THEIR_WORDS)
 # The writing step has no tools. It reads your evidence, your own words and the web step's

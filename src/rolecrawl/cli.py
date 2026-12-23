@@ -47,7 +47,7 @@ DEPRECATED: dict[str, tuple[str, str]] = {}
 # A command a major release removed, and what to type instead: typing it gets the unknown-command error,
 # with that as its suggestion.
 REMOVED: dict[str, str] = {
-    "claims": f"check {names.CLAIMS_OPTION}",  # removed in 5.0.0 (decision 0012, section 16)
+    "claims": f"check {names.CLAIMS_OPTION}",  # removed in 5.0.0 (decision 0009)
 }
 
 
@@ -182,7 +182,7 @@ def replace_missing() -> None:
     """Give a missing stdout or stderr a place to go, so print, ui and logging never meet None.
 
     Under pythonw.exe, as a Windows task runs the watcher, there is no console and both are None
-    (decision 0012, section 3). What would have gone there is lost; the log file keeps the log lines.
+    (operations.md, Schedule it on Windows). What would have gone there is lost; the log file keeps the log lines.
     """
     for name in ("stdout", "stderr"):
         if getattr(sys, name) is None:

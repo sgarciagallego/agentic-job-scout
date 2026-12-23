@@ -20,6 +20,7 @@ from .common import Config, config
 
 # The board's columns, in order: names.py holds them, with who sets each.
 STATUSES = names.STATUSES
+# Holds the statuses of a card you add too, so the Applied view leaves those out.
 BEFORE_APPLYING = STATUSES[: STATUSES.index(names.APPLIED)]
 DONE = [names.APPLIED, names.REJECTED, names.NOT_APPLYING, names.INTERVIEWING, names.OFFER]
 # The columns a card you add shows in: you add an advert with the plus on To add (roles.stubs). Added is left
@@ -184,7 +185,7 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     """The whole .base file: filters, formulas, column names and the five views."""
     still_open = [f'note.status != "{s}"' for s in DONE]
     y = ["filters:", "  and:", f"    - {q('file.inFolder(' + q(roles_folder) + ')')}", "    - or:"]
-    # Every role's Index, and a card you add while it is in a column of its own (decision 0008, section 7).
+    # Every role's Index, and a card you add while it is in a column of its own (decision 0008).
     y += [f"        - {q(f)}" for f in [INDEX_ONLY, *(f"note.status == {q(s)}" for s in STUB_COLUMNS)]]
     y += ["formulas:"]
     y += [f"  {k}: {q(v)}" for k, v in (FORMULAS | {"pay": pay_formula(symbol)}).items()]

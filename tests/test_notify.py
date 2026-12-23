@@ -137,7 +137,7 @@ HOSTILE = (
     '-e display dialog "x"',
     "«data utf8» ¬ é – 💼",
 )
-# The script osascript is given, spelled out as decision 0012's criterion gives it, so a change to it fails here.
+# The script osascript is given, spelled out, so a change to it fails here.
 SCRIPT = [
     "-e",
     "on run argv",

@@ -1,21 +1,28 @@
 <!-- Diátaxis: reference -->
 # Terminal output and prompts
 
-Read this before changing what a command prints or asks. Everything a person reads goes through `src/rolecrawl/ui.py`; a command never prints ANSI codes of its own. The command line follows the [Command Line Interface Guidelines](https://clig.dev/) in full; [decision 0003](decisions/0003-the-command-line-follows-clig-dev.md) has the audit and the few exceptions.
+Read this before changing what a command prints or asks. Everything a person reads goes through `src/rolecrawl/ui.py`; a command never prints ANSI codes of its own. The command line follows the [Command Line Interface Guidelines](https://clig.dev/), apart from [a few exceptions](#where-rolecrawl-departs-from-cligdev). [Decision 0003](decisions/0003-the-command-line-follows-clig-dev.md) says why it follows them.
 
-## Which stream
+<a id="which-stream"></a>
+
+## 🔀 Which stream
 
 clig.dev's basics: "The primary output for your command should go to `stdout`" and "Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://clig.dev/#the-basics)).
 
-- **Every `ui` helper writes to stderr.** Progress, headings, confirmations, hints, warnings, questions and errors are messages.
-- **A command's result goes to stdout:** the report it was asked for, a list, a path, lines to copy. Write it inside `with ui.result():`, where the same helpers write to stdout, or one plain line at a time with `ui.out(text)`. [Reference](../reference.md#output-and-exit-codes) lists each command's result.
+- **Every `ui` helper writes to stderr,** apart from a question at a terminal ([Questions](#questions)). Progress, headings, confirmations, hints, warnings and errors are messages.
+- **A command's result goes to stdout:** the report it was asked for, a list, a path, lines to copy. Write it inside `with ui.result():`, where the same helpers write to stdout, or one plain line at a time with `ui.out(text)`. [Reference](../reference.md#output-and-exit-codes) lists each command's result. A list puts one record on each line, so another program can read it.
 - **A command whose job is to change something has no result:** what it did is a message. `git` does the same: "Switched to branch" is on stderr.
 - **Logs** (`logging`) go to stderr. In a terminal a line is just the message, with `!` for a warning and `✗` for an error. It has no time or level ("Don't treat `stderr` like a log file"). Off a terminal each line has the date, level and module, as it does in `pipeline.log` and `watch.log`.
+- **No log line is written twice.** `run` and `watch` also write their own log file, unless stderr already goes to it (`common.same_file`). So a Windows task, which redirects nothing, still leaves a log.
+- **A stream may be missing.** Under `pythonw.exe`, which runs the watcher on Windows, Python has no stdout or stderr. `cli.replace_missing` puts a stream that goes nowhere in its place, before anything is printed.
+- **Threads print no result.** Work done in parallel hands its results back to the main thread, which prints them. A thread may log a warning, as one whole line.
 - **`-q` or `--quiet`** (`ROLECRAWL_QUIET`) drops `say`, `heading`, `ok`, `item`, `step`, `pairs` and `hint` on stderr, and `INFO` log lines. Warnings, errors and results always show.
 
-The scheduled run, the watcher's daily run and the container all capture both streams, so moving a line between them never loses it. Tests pin each command's streams: its result on stdout and nothing else.
+The scheduled run, the watcher's daily run and the container all capture both streams, so moving a line between them never loses it. A script would notice, though, so a move is a [breaking change](checklists/settings.md#a-breaking-change). Tests pin each command's streams: its result on stdout and nothing else.
 
-## Output
+<a id="output"></a>
+
+## 💻 Output
 
 | Use | Helper | Looks like |
 |---|---|---|
@@ -32,26 +39,36 @@ The scheduled run, the watcher's daily run and the container all capture both st
 
 These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
 
-- **Colour only for a person.** Styling is on when the stream a line goes to is a terminal, judged for stdout and stderr separately. It is off when that stream is piped or redirected, or with `TERM=dumb`. On Windows the console must also accept escape codes, which `ui` turns on first; one that refuses gets plain text unless `FORCE_COLOR` is set. Setting [`NO_COLOR`](https://no-color.org/) or `ROLECRAWL_NO_COLOR` to any value, or `--no-color`, turns colour off but keeps bold and dim. Setting [`FORCE_COLOR`](https://force-color.org/) turns styling on when output is not a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
-- **Never colour alone.** Every status has its own symbol, and a terminal that cannot show a symbol gets a word (`ok`, `x`).
+- **Styling, symbols and wrapping follow the stream** a line goes to.
+- **Colour only for a person.** Styling is on when the stream a line goes to is a terminal, judged for stdout and stderr separately. It is off when that stream is piped or redirected, or with `TERM=dumb`. On Windows the console must also accept escape codes, which `ui` turns on first. No other module may. A console that refuses gets plain text unless `FORCE_COLOR` is set. Setting [`NO_COLOR`](https://no-color.org/) or `ROLECRAWL_NO_COLOR` to any value, or `--no-color`, turns colour off but keeps bold and dim. Setting [`FORCE_COLOR`](https://force-color.org/) turns styling on when output is not a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
+- **Never colour alone.** Every status has its own symbol, and a terminal that cannot show a symbol gets a word (`ok`, `x`). Any other character that a stream cannot show becomes `?`, and never stops the command (`cli.replace_unshowable`).
 - **Say what changed.** When a command writes a file, it says which one, by its short path.
 - **Brief on success.** One line per thing done; detail only when something needs fixing.
-- **Say something at once.** Before anything slow (the network, Claude, a long wait), say what's happening: "Responsive is more important than fast" ([clig.dev](https://clig.dev/#robustness-guidelines)).
+- **Say what to do next.** Setup and errors name the command to run. `schedule --show` and `Status.md` show how things stand.
+- **Say something at once.** Before anything slow (the network, Claude, a long wait), say what's happening. A wait of minutes shows progress, a line at a time and never an animation. clig.dev: "Responsive is more important than fast" ([clig.dev](https://clig.dev/#robustness-guidelines)).
 
-## Errors and exit codes
+<a id="errors-and-exit-codes"></a>
+
+## 🚨 Errors and exit codes
 
 Stop a command with `sys.exit("message")`. `cli.py` shows the message as a red ✗ line on stderr, last on screen where it's read, and exits with code 1. Write the message for a person: what's wrong, then how to fix it, such as "The salary must be a whole number, such as 60000."
 
-A mistake on the command line is answered by `ui.Parser` (every `ui.parser()`) and `cli.py`: the usage, then the error last. When a command or option is close to one that exists, the error ends "Did you mean …?". A command that needs an argument and gets none shows its description and examples too. A crash links to the bug form with the version and the command filled in.
+A mistake on the command line is answered by `ui.Parser` (every `ui.parser()`) and `cli.py`: the usage, then the error last. When a command or option is close to one that exists, the error ends "Did you mean …?". When nothing is close, an unknown command gets the full list. A command that needs an argument and gets none shows its description and examples too, and where `--help` is.
+
+A crash is a fault in rolecrawl. Its traceback goes to a file, which the message names. The message also links to the bug form, with the version and the command filled in. `ROLECRAWL_DEBUG` shows the traceback on screen too.
 
 | Code | Means |
 |---|---|
 | 0 | Done |
-| 1 | Stopped with a message |
+| 1 | Stopped with a message. When the program that reads a result closes it early, as `head` does, `export` stops with 1 and no message |
 | 2 | The command line was wrong, such as an unknown command (as argparse does) |
 | 130 | Stopped with Ctrl+C or Ctrl+D, with no traceback (128 plus SIGINT's number, as shells report it) |
 
+A new code goes here and in [Reference](../reference.md#output-and-exit-codes), which is for whoever writes a script.
+
 Write every message as the [documentation standard](documentation.md#style) asks, with no negative contractions: "cannot", "never" or "no file there", not "can't" or "isn't". A test reads every string in the code, so a message that uses one fails it (`Messages` in `tests/test_documentation.py`).
+
+A message names a file by the path it really has, from `files.py`, never by a typed `~/.config` path. It differs on Windows, and with `ROLECRAWL_HOME`. A message that says how to install a program takes the words from `init.hint(program)`. One table there, `init.HINTS`, has them for each system.
 
 Name the program with `files.program()`, never by typing `./rolecrawl` into a message. It gives `rolecrawl` for a copy installed with pipx or pip, and `./rolecrawl` in a clone, or `python rolecrawl` in a clone on Windows. The same test checks. Text written into a file that outlives the command follows these rules:
 
@@ -64,9 +81,11 @@ Name the program with `files.program()`, never by typing `./rolecrawl` into a me
 
 Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../reference.md#commands) says.
 
-`--help` and `--version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then where the docs are and how to report a problem.
+`-h`, `--help`, `help <command>`, `-V` and `--version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then where the docs are and how to report a problem. `./rolecrawl` alone lists `init` and `run` first, then the rest, with the same two links.
 
-## Options every command takes
+<a id="options-every-command-takes"></a>
+
+## 🔧 Options every command takes
 
 `cli.py` takes these from anywhere on the line and passes each on as an environment variable, so a command it starts honours them too:
 
@@ -78,21 +97,39 @@ Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../referenc
 
 A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser.
 
-A preview is called `--dry-run`. It shows on stdout what would change, and changes nothing. `add`, `discover` and `tracker` have one, and `migrate` previews unless given `--apply`. `run --dry-run` is the exception: it reviews for real, writes nothing, and reports on stderr. Its preview on stdout is `run --no-review`. `schedule --show` says what is set up. The other commands that change things are explicit, small requests: `restore`, `draft` and `research`. That is clig.dev's "mild" level, listed in decision 0003. Something that is hard to undo is confirmed first, with a flag that confirms it for a script: `init --force`.
+A new option of one command follows these rules:
 
-## Deprecating a command or option
+- **It has a full name,** such as `--quiet`. Only a common one gets a letter too: `-h`, `-V`, `-q` and `-o`.
+- **`-o FILE` or `--output FILE` writes a result to a file,** as clig.dev names it: "Output file." ([clig.dev](https://clig.dev/#arguments-and-flags)). With `-`, it goes to stdout.
+- **A command that reads stdin should say so** when stdin is a terminal, as `run --from -` does. Otherwise it looks stuck.
+- **A role's name is the one thing given without an option,** on the commands that act on a role. `add` takes links the same way.
+- **An option takes a value or it does not.** None has a value you may leave out.
+- **No option takes a password, a key or a token,** and no command asks for one. A command line is kept in the shell's history and shown to other users.
+- **The default suits most people.**
+- **Commands have one level.** A second would need its words to match across every command.
+- **An option never changes its meaning.** A new meaning is a new option.
+
+A preview is called `--dry-run`. It shows on stdout what would change, and changes nothing. `add`, `discover` and `tracker` have one. `migrate` previews unless given `--apply`, and takes `--dry-run` too. It rewrites notes, so a preview first is the safe default, and `--apply` keeps its name. `schedule --show` says what is set up.
+
+Something that is hard to undo is confirmed first, with a flag that confirms it for a script: `init --force`.
+
+<a id="deprecating-a-command-or-option"></a>
+
+## 🌅 Deprecating a command or option
 
 A command or option a user may have typed into a script is an interface. Renaming one follows clig.dev's [Future-proofing](https://clig.dev/#future-proofing): "Keep changes additive where you can" and "Warn before you make a non-additive change". Here that means:
 
 1. **Add the new name in a minor release,** doing exactly what the old one did. The old name keeps working as an alias.
-2. **Warn on each use of the old name,** as clig.dev asks: "when they pass the flag you're looking to deprecate, tell them it's going to change soon", and "tell them how to do it". The warning is one line on stderr, through `ui.warn`, which writes every message there. It says what to type instead and the release that removes it. Nothing on stdout changes, so a script reading the result sees no difference. Logs and journals get the line too, as stderr is where a script's warnings are read.
+2. **Warn on each use of the old name,** as clig.dev asks: "when they pass the flag you're looking to deprecate, tell them it's going to change soon", and "tell them how to do it". The `feat` commit that adds the new name says so, and release-please puts it in the changelog. The warning is one line on stderr, through `ui.warn`, which writes every message there. It says what to type instead and the release that removes it, always in the form "Deprecated: use … instead. … is removed in …" (`cli.deprecation`). Nothing on stdout changes, so a script reading the result sees no difference. Logs and journals get the line too, as stderr is where a script's warnings are read.
 3. **Stop warning once they use the new name.** The new name prints no warning, as clig.dev asks.
 4. **Hide the old name, but document it.** It is left off the list `./rolecrawl` shows. Its `--help` gives the same line under its usage line, and prints no warning on stderr as well. [Reference](../reference.md#deprecated-commands) lists it once, under Deprecated commands, with what replaces it and when it goes.
-5. **Remove it in the next major release,** as [Releases and CI](releases-and-ci.md#versions) asks for a change of name. Typing the old name then gets the error for an unknown command, which suggests the new name.
+5. **Remove it in the next major release,** as [Releases and CI](releases-and-ci.md#versions) asks for a change of name. Typing the old name then gets the error for an unknown command, which suggests the new name. A command's name must match exactly: a shortened one is never accepted.
 
-For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and the release that removes it. `cli.py` prints the warning, and `cli.deprecation(name)` gives the line for its `--help`. A test holds each entry to its row in Reference. To remove one, move it from `DEPRECATED` to `REMOVED`, with what to type instead, and say so in Reference. The first was `claims`, now `check --claims` ([decision 0009](decisions/0009-one-vocabulary.md)), removed in 5.0.0 ([decision 0012](decisions/0012-linux-macos-and-windows.md)).
+For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and the release that removes it. `cli.py` prints the warning, and `cli.deprecation(name)` gives the line for its `--help`. A test holds each entry to its row in Reference. To remove one, move it from `DEPRECATED` to `REMOVED`, with what to type instead, and say so in Reference. For example, `claims` became `check --claims` in 5.0.0.
 
-## Questions
+<a id="questions"></a>
+
+## 💬 Questions
 
 Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). A question looks like this:
 
@@ -107,10 +144,14 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 - **The default is in brackets**, and Enter takes it. With no default, the question says `(optional)`.
 - **Yes or no shows `[Y/n]` or `[y/N]`**, the capital being what Enter answers, and the question names its subject: "Move your data now?", not "Move it now?".
 - **Never require a prompt.** Without a terminal, or with `--no-input`, `ui.ask` and `ui.confirm` stop rather than wait. `./rolecrawl init` with `--no-input` takes every default, as `--defaults` does; without a terminal and without either, it stops and says to use `--defaults`.
-- **The question goes to the terminal.** When stdout is a file or a pipe, the question is written to stderr, so it never lands in the result.
+- **The question goes to the terminal.** At a terminal it is written to stdout, where Python's line editing works. When stdout is a file or a pipe it is written to stderr, so it never lands in the result. The hint is always on stderr.
+- **Only `init` asks.** Every other command takes what it needs from its options and the settings.
+- **Colour in a question is marked for line editing** only when Python has `readline`, which Windows does not. The marks would show as stray characters there (`ui.paint`).
 - **Ctrl+C always works**, at any question.
 
-## Running setup again
+<a id="running-setup-again"></a>
+
+## 🔁 Running setup again
 
 A second `./rolecrawl init` keeps what's set and fills in what's missing, as `npm init` (it is "strictly additive", [npm](https://docs.npmjs.com/cli/v11/commands/npm-init/)) and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
 
@@ -120,6 +161,32 @@ A second `./rolecrawl init` keeps what's set and fills in what's missing, as `np
 
 A new setting that only the user can answer needs a question in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a rerun asks it.
 
-## Checking a change
+<a id="checking-a-change"></a>
+
+## ✅ Checking a change
 
 Tests use `TerminalOutput.Tty`, a `StringIO` that says it's a terminal, to check styling. A command's test captures both streams and checks its result is on stdout and nothing else is. The helpers are tested in `Streams` in `tests/test_ui.py`, and each command in its own tests. To see a change for real without touching your own settings, run it with `scripts/sandboxed.sh`.
+
+<a id="where-rolecrawl-departs-from-cligdev"></a>
+
+## 🧭 Where rolecrawl departs from clig.dev
+
+The exceptions, with the reason for each:
+
+| clig.dev asks for | rolecrawl | Why |
+|---|---|---|
+| Man pages | None | A tool that makes them is a dependency, and a copy kept by hand drifts. `--help` and the docs say the same |
+| `--plain`, when output for people is hard for a program to read | None. The table of `run --no-review` cuts long names to fit | It would be a new option, so it needs a `feat` of its own |
+| `--json` | None | No script is known to need it |
+| A pager for a lot of text | None | No command prints more than a screen or two for a person to read. A longer result, such as `export`, is meant for a file or a pipe |
+| A dry run before a bulk change | None on `restore`, `draft`, `research` and `schedule` | Each is a small thing you asked for by name. That is clig.dev's "mild" level, where "You might want to prompt for confirmation, you might not" ([clig.dev](https://clig.dev/#arguments-and-flags)) |
+| A dry run that changes nothing and prints the result | `run --dry-run` reviews for real, so it uses your plan or your budget. It writes no notes and remembers no adverts, and reports on stderr | `run --no-review` is the preview on stdout |
+| A question before something is replaced | `tracker` replaces its base file and its styles without asking | You asked for exactly that, and it has `--dry-run` |
+| Consent before another program's settings change | `tracker` adds the types of its properties to Obsidian's `types.json` without asking | The same. Every other entry stays |
+| Standard names for options | `migrate --apply` and `init --defaults` keep their own | A new name would break the scripts that use them |
+| No shortened names | An option may be cut short while it is clear, such as `--no-rev`. A command may not | clig.dev's rule is about commands. Python accepts the short options, and refusing them would break whoever types them |
+| `DEBUG` | `ROLECRAWL_DEBUG` | Other tools read `DEBUG` in their own ways. clig.dev also says "Avoid commandeering widely used names" ([clig.dev](https://clig.dev/#environment-variables)) |
+| No secrets in environment variables | `ANTHROPIC_API_KEY` and the two tokens are read from there, or from [the key file](../reference.md#the-key-file) | Anthropic's own library and Claude Code read them there, and a container is set up that way |
+| A single binary | A Python package and a container image | It needs Python anyway |
+
+Two of its other points have no test. No command depends on a server this project runs, so an old version keeps working. Output for people may change in any release, as long as it stays on its stream.

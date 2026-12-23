@@ -1,58 +1,40 @@
 <!-- Diátaxis: explanation -->
 # 0016. Claude Code is never given an API key
 
-## Status
+## 🚦 Status
 
 Accepted, 2026-12-22
 
-The owner chose this rule on 2026-12-22, in the words "Go with A", after an independent review of a first version.
+## 🧩 Context
 
-It supersedes the statements in [decision 0011](0011-claude-code-carries-only-what-rolecrawl-sends.md) and [decision 0012](0012-linux-macos-and-windows.md) that the key reaches every `claude -p`.
+rolecrawl reaches Claude through the backend that `claude_backend` names. `claude-code` runs `claude -p` on the user's plan. `api` uses an API key, and is billed for each call.
 
-## Context
+Claude Code uses an API key ahead of a plan. In print mode, "the key is always used when present" ([authentication](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). A token in `ANTHROPIC_AUTH_TOKEN` comes before the key. `CLAUDE_CODE_OAUTH_TOKEN` is fifth in that order, and the login is seventh.
 
-rolecrawl reaches Claude through one of two backends, chosen by `claude_backend`. On `claude-code` it runs `claude -p`, on your Claude plan or on `CLAUDE_CODE_OAUTH_TOKEN`. On `api` it uses the `anthropic` package with `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`.
+Every command reads the key file ([decision 0012](0012-linux-macos-and-windows.md)). So a key saved for the `api` backend also reached Claude Code. The API account was then billed, with no message, while the settings said to use the plan.
 
-[Decision 0012, section 4](0012-linux-macos-and-windows.md) had every command read the key file, `env` in the settings folder. Before that, only the systemd services loaded it. So a key saved there now reached every command, and through `llm.CC_ENV`, every `claude -p`.
+## 🎯 Decision
 
-Claude Code uses such a key ahead of your plan. Its authentication precedence puts cloud providers first, `ANTHROPIC_AUTH_TOKEN` second and `ANTHROPIC_API_KEY` third. `CLAUDE_CODE_OAUTH_TOKEN` is fifth, and the `/login` subscription is seventh. Of the key it says: "In non-interactive mode (`-p`), the key is always used when present" ([authentication](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). So someone who saved a key before switching backends was billed on the API account at once, with no message.
+We will never pass `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them. `claude_backend` is the only switch, so what rolecrawl spends follows the setting. This replaces what decision 0012 and [decision 0011](0011-claude-code-carries-only-what-rolecrawl-sends.md) assumed about the key.
 
-The owner asked whether a key should switch the backend. It was agreed that the setting stays the only switch, and that Claude Code is not given the saved key.
+- **`CLAUDE_CODE_OAUTH_TOKEN` is always passed,** because it uses the plan.
+- **While a key or token is set, the gateway's address and headers are left out too.** Without its token, a gateway would receive the user's subscription sign-in.
+- **`init` says when a key is set but not used.** So does the message that Claude is signed out.
 
-### The first version, and why it failed
+[Reference](../../reference.md#the-key-file) describes the key file.
 
-The first version withheld a key only when its value equalled the one in the key file. A key exported with any other value was passed on, as a deliberate choice. An independent review found four ways the file's key still reached Claude Code:
+We rejected:
 
-1. **A watcher started before the file changed.** It keeps the key it loaded. After the file changes, or the line goes, its commands inherit a value that no longer matches.
-2. **A key file rolecrawl cannot read.** The comparison found nothing to withhold, though systemd may have loaded the key from it.
-3. **Lines the two parsers read differently.** systemd's `EnvironmentFile=` joins quotes in the middle of a value, takes backslash escapes and continues lines. rolecrawl's reader does none of these, so the values differ.
-4. **Another settings folder.** The unit names the key file chosen when it was installed. The process may resolve a different folder, with no key file in it.
+- **Withholding a key only when it matches the key file.** A rule that depends on where a value came from could not be made safe. Four cases let the key through:
+  - a watcher that started before the file changed
+  - a file that rolecrawl cannot read
+  - a line that systemd reads in another way
+  - a service that uses another settings folder
+- **Letting a key switch the backend.** Money would then follow whatever happens to be in the environment.
 
-Each was an edge case, but each billed the API without a word. A rule that depends on where a value came from could not be made safe.
+## 📈 Consequences
 
-## Decision
-
-We will never pass `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them (`llm.API_CREDENTIALS`, `llm.claude_env`). `CLAUDE_CODE_OAUTH_TOKEN` is always passed. `llm.ENV` keeps both, so the `api` backend and every other program get them as before.
-
-While either is set, we will also leave out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` (`llm.GATEWAY`). With only the address left, "Requests still route through the gateway, but a saved claude.ai login remains the active credential" ([LLM gateway](https://code.claude.com/docs/en/llm-gateway.md)). So the subscription sign-in would go to an address meant for the withheld token. With no token set, both are passed as they are.
-
-When either credential is set on `claude-code`, `./rolecrawl init` says so in one line. The "Claude is signed out" stop adds the same line:
-
-> You have an API key or token set, which Claude Code is not given. To use it with the Anthropic API, set claude_backend = "api" in config.toml.
-
-`init`'s check on the `api` backend accepts either credential, as `llm.client` does.
-
-### What this does not cover
-
-- **A cloud provider in your environment.** `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`, with their credentials, are passed on. Claude Code ranks them first. Withholding them was outside what the owner decided, and is put to them separately.
-- **A cloud provider that authenticates through `ANTHROPIC_AUTH_TOKEN`.** If such a setup exists, the token is withheld while the provider settings pass, so it would stop working. Nobody has confirmed that Claude Code uses the token that way, and it is untested.
-- **Managed settings.** They apply whatever rolecrawl passes, an `apiKeyHelper` there included.
-- **User settings** are already excluded. `--setting-sources project`, with an empty working folder, keeps out any `apiKeyHelper` or `env` block in `~/.claude/settings.json` ([decision 0011](0011-claude-code-carries-only-what-rolecrawl-sends.md)).
-
-## Consequences
-
-- A key saved before switching backends costs nothing on the API.
-- This is a breaking change in 5.0.0. Someone who ran Claude Code on an API key, with no Claude login, sees runs that worked stop with "Claude is signed out". They switch to the `api` backend, or sign in to Claude Code to use their plan. The commit's footer and the upgrade notes in [operations.md](../../operations.md#upgrade) say so.
-- Someone who ran Claude Code through a gateway token loses that route. The `api` backend is supported against Anthropic's own API. Against a gateway it is untested: the key file ignores `ANTHROPIC_BASE_URL`, and rolecrawl's requests use beta features a gateway may refuse.
-- A key in a container's `.env` is unused on the `claude-code` backend. It is named only by the signed-out stop, or by `init` if run there.
-- Docs changed: the reference's key file section and environment variables, the operations guide, the deployment guide, SECURITY.md, the threat model and how-it-works.
+- A key saved for the `api` backend costs nothing while `claude-code` is set.
+- Someone who ran Claude Code on a key or a gateway's token must sign in, or change to the `api` backend. That was a breaking change, released in 5.0.0.
+- The `api` backend is untested against a gateway.
+- Cloud providers and managed settings still apply to Claude Code. A provider that signs in through `ANTHROPIC_AUTH_TOKEN` is untested.

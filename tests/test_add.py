@@ -195,7 +195,7 @@ class PaidFor(Added):
 
 
 class TheStages(Added):
-    """`add.add_advert` runs section 4's stages in order, and none of the steps that belong to a run."""
+    """`add.add_advert` runs its stages in order, and none of the steps that belong to a run."""
 
     NEVER = (
         (publish, "write_run_note"),

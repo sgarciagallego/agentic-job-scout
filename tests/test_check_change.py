@@ -459,7 +459,7 @@ class FromGit(unittest.TestCase):
 
     @posix_only("contributor tooling: the workflow step runs with bash on Linux")
     def test_a_note_accepted_on_the_base_after_the_branch_point_is_found(self) -> None:
-        # The workflow's own step, on a pull request checked out before the owner accepted its note on
+        # The workflow's own step, on a pull request checked out before the maintainer accepted its note on
         # main, judged by a base checkout made after. The event's base.sha would still be the old main.
         with tempfile.TemporaryDirectory() as tmp:
             clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}

@@ -81,7 +81,7 @@ DRAFT_FAILED = "Draft failed"  # the watcher: the reason is in the role's Applic
 READY_TO_APPLY = "Ready to apply"  # the watcher: the drafts are written and checked
 
 # Statuses a major release renamed, each with its new name. `rolecrawl init` renames them in the notes, after a
-# backup, and every other command stops while a role's Index still has one (rename.py; decision 0012, section 16).
+# backup, and every other command stops while a role's Index still has one (rename.py; decision 0009).
 RENAMED = {"Generate": TO_DRAFT}  # 5.0.0 (decision 0009)
 
 

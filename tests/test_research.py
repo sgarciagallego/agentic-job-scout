@@ -396,7 +396,7 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
 
 
 class DeepResearchInTwoSteps(RoleFolder):
-    """Decision 0010, A2: the request that can reach the web never holds anything about you."""
+    """Decision 0010: the request that can reach the web never holds anything about you."""
 
     # A folder's location comes from the review, which reads it against your own country.
     FOLDER = "Acme, Frontend Engineer - Ruritania"

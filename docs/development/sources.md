@@ -3,11 +3,13 @@
 
 Every standard the checklists and development pages cite, in the form an agent reads fastest, with the ordinary page beside it for people. Link the readable form in an agent's instructions and the ordinary page in user-facing docs.
 
-Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. A source that changes is caught by the monthly links audit, and read again in the quarterly review ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
+Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. The monthly links audit reports a link that breaks or moves, and a quotation no longer in its source ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
 
 For a source not listed here, look for a readable form before falling back to HTML. That can be an `llms.txt`, or a `.md` or `.md.txt` form of the page. It can also be a `_sources/` text file, or the raw file in the project's own repository.
 
-## Working practice
+<a id="working-practice"></a>
+
+## 🔀 Working practice
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -23,7 +25,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | OpenSSF Best Practices badge criteria | <https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md> | <https://www.bestpractices.dev/en/criteria/0> | 2026-12-21 |
 | OpenSSF Scorecard checks | <https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md> | <https://scorecard.dev/> | 2026-12-21 |
 
-## Agents
+<a id="agents"></a>
+
+## 🤖 Agents
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -37,12 +41,12 @@ For a source not listed here, look for a readable form before falling back to HT
 | Claude Code, GitHub Actions | <https://code.claude.com/docs/en/github-actions.md> | <https://code.claude.com/docs/en/github-actions> | 2026-12-21 |
 | Claude Code, CLI reference (`--tools`, `--max-turns`, `--max-budget-usd`, `--bare`, `--setting-sources`, `--settings`, `--disable-slash-commands`, `--strict-mcp-config`) | <https://code.claude.com/docs/en/cli-reference.md> | <https://code.claude.com/docs/en/cli-reference> | 2026-12-21 |
 | Claude Code, permissions (`WebFetch(domain:…)`, `dontAsk`, workspace trust in print mode) | <https://code.claude.com/docs/en/permissions.md> | <https://code.claude.com/docs/en/permissions> | 2026-12-21 |
-| Claude Code, headless mode and bare mode | <https://code.claude.com/docs/en/headless.md> | <https://code.claude.com/docs/en/headless> | 2026-12-21 |
+| Claude Code, headless mode and bare mode (print mode loads what is in the working directory and `~/.claude`, as an interactive session does) | <https://code.claude.com/docs/en/headless.md> | <https://code.claude.com/docs/en/headless> | 2026-12-21 |
 | Claude Code, LLM gateways | <https://code.claude.com/docs/en/llm-gateway.md> | <https://code.claude.com/docs/en/llm-gateway> | 2026-12-22 |
 | Claude Code, environment variables | <https://code.claude.com/docs/en/env-vars.md> | <https://code.claude.com/docs/en/env-vars> | 2026-12-21 |
 | Claude Code, settings and their precedence | <https://code.claude.com/docs/en/settings.md> | <https://code.claude.com/docs/en/settings> | 2026-12-21 |
 | Claude Code, settings reference (`disableAllHooks`) | <https://code.claude.com/docs/en/settings-reference.md> | <https://code.claude.com/docs/en/settings-reference> | 2026-12-21 |
-| Claude Code, authentication and where credentials live | <https://code.claude.com/docs/en/authentication.md> | <https://code.claude.com/docs/en/authentication> | 2026-12-21 |
+| Claude Code, authentication and where credentials live (`~/.claude/.credentials.json` on Linux) | <https://code.claude.com/docs/en/authentication.md> | <https://code.claude.com/docs/en/authentication> | 2026-12-21 |
 | Claude Code, MCP and claude.ai connectors | <https://code.claude.com/docs/en/mcp.md> | <https://code.claude.com/docs/en/mcp> | 2026-12-21 |
 | Claude Code, debug your configuration (`--safe-mode`) | <https://code.claude.com/docs/en/debug-your-config.md> | <https://code.claude.com/docs/en/debug-your-config> | 2026-12-21 |
 | Claude Code, the `.claude` directory | <https://code.claude.com/docs/en/claude-directory.md> | <https://code.claude.com/docs/en/claude-directory> | 2026-12-21 |
@@ -58,20 +62,28 @@ For a source not listed here, look for a readable form before falling back to HT
 | Codex, AGENTS.md | <https://learn.chatgpt.com/docs/agent-configuration/agents-md.md> | <https://learn.chatgpt.com/docs/agent-configuration/agents-md> | 2026-12-21 |
 | GitHub Copilot, agent skills | <https://docs.github.com/api/article/body?pathname=/en/copilot/concepts/agents/about-agent-skills> | <https://docs.github.com/en/copilot/concepts/customizations/agent-skills> | 2026-12-21 |
 
-## Security
+<a id="security"></a>
+
+## 🔒 Security
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
 | GitHub Actions, secure use reference | <https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use> | <https://docs.github.com/en/actions/reference/security/secure-use> | 2026-12-21 |
-| OWASP Top 10 for LLM applications, LLM01 prompt injection | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md> | <https://genai.owasp.org/llmrisk/llm01-prompt-injection/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM01 prompt injection (its second scenario: a page's hidden instructions make the model send private text to an address) | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md> | <https://genai.owasp.org/llmrisk/llm01-prompt-injection/> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM02 sensitive information disclosure | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM02_SensitiveInformationDisclosure.md> | <https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM03 supply chain | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM03_SupplyChain.md> | <https://genai.owasp.org/llmrisk/llm032025-supply-chain/> | 2026-12-21 |
-| OWASP Top 10 for LLM applications, LLM05 improper output handling | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM05_ImproperOutputHandling.md> | <https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/> | 2026-12-21 |
+| OWASP Top 10 for LLM applications, LLM05 improper output handling (its second scenario is the same attack) | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM05_ImproperOutputHandling.md> | <https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM06 excessive agency | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md> | <https://genai.owasp.org/llmrisk/llm062025-excessive-agency/> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM09 misinformation | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM09_Misinformation.md> | <https://genai.owasp.org/llmrisk/llm092025-misinformation/> | 2026-12-21 |
 | OWASP Top 10 for LLM applications, LLM10 unbounded consumption | <https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md> | <https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/> | 2026-12-21 |
 | OWASP, Server-Side Request Forgery Prevention Cheat Sheet | <https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md> | <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html> | 2026-12-21 |
+| OWASP, Input Validation Cheat Sheet | <https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Input_Validation_Cheat_Sheet.md> | <https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html> | 2026-12-22 |
+| OWASP, Cross-Site Scripting Prevention Cheat Sheet | <https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.md> | <https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html> | 2026-12-22 |
+| W3C, Content Security Policy Level 3 | Not looked for: the ordinary page was read | <https://www.w3.org/TR/CSP3/> | 2026-12-22 |
+| Chromium, proxy support (the `<-loopback>` rule) | Not looked for: the ordinary page was read | <https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md> | 2026-12-22 |
+| RFC 6761, special-use domain names (`.invalid`) | <https://www.rfc-editor.org/rfc/rfc6761.txt> | <https://www.rfc-editor.org/rfc/rfc6761.html> | 2026-12-22 |
 | OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://community.owasp.org/attacks/CSV_Injection> | 2026-12-22 |
+| GitHub, CodeQL queries for workflows | <https://docs.github.com/api/article/body?pathname=/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | <https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | 2026-12-22 |
 | zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
 | GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference> | 2026-12-21 |
 | GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories> | 2026-12-21 |
@@ -82,7 +94,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | Docker, test before push with GitHub Actions | <https://docs.docker.com/build/ci/github-actions/test-before-push.md> | <https://docs.docker.com/build/ci/github-actions/test-before-push/> | 2026-12-21 |
 | RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-21 |
 
-## The vault and sync tools
+<a id="the-vault-and-sync-tools"></a>
+
+## 📓 The vault and sync tools
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -92,7 +106,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | Self-hosted LiveSync, Hidden File Sync | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/tips/hidden-file-sync.md> | 2026-12-21 |
 | Python, `os.replace` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/os.rst> | <https://docs.python.org/3/library/os.html#os.replace> | 2026-12-21 |
 
-## Writing and documentation
+<a id="writing-and-documentation"></a>
+
+## 📝 Writing and documentation
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -114,7 +130,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | NO_COLOR | <https://raw.githubusercontent.com/jcs/no_color/master/index.md> | <https://no-color.org/> | 2026-12-21 |
 | FORCE_COLOR | None found: HTML only | <https://force-color.org/> | 2026-12-21 |
 
-## Code, files and releases
+<a id="code-files-and-releases"></a>
+
+## 📁 Code, files and releases
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -137,9 +155,11 @@ For a source not listed here, look for a readable form before falling back to HT
 | Greenhouse, job board API | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/job-board.html> | 2026-12-21 |
 | Obsidian help, Bases syntax | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Bases%20syntax.md>, and the same repository for other pages | <https://obsidian.md/help/bases/syntax> | 2026-12-21 |
 
-## Naming
+<a id="naming"></a>
 
-What other tools call an action or a thing, read for [decision 0009](decisions/0009-one-vocabulary.md). clig.dev and GOV.UK's A to Z style guide are under Writing and documentation.
+## 🔤 Naming
+
+What other tools call an action or a thing. clig.dev and GOV.UK's A to Z style guide are under Writing and documentation.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -197,9 +217,11 @@ What other tools call an action or a thing, read for [decision 0009](decisions/0
 | Microsoft, Windows app buttons and check boxes | None found: HTML only | <https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/buttons>, <https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox> | 2026-12-21 |
 | Atlassian Design System, lozenge, button, language and grammar | None found: HTML only | <https://atlassian.design/components/lozenge/usage>, <https://atlassian.design/components/button/usage>, <https://atlassian.design/foundations/content/language-and-grammar> | 2026-12-21 |
 
-## Linux, macOS and Windows
+<a id="linux-macos-and-windows"></a>
 
-Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files live, scheduling, printing, encoding and the other differences between systems.
+## 🌍 Linux, macOS and Windows
+
+Where files live, scheduling, printing, encoding and the other differences between systems.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -289,9 +311,11 @@ Read for [decision 0012](decisions/0012-linux-macos-and-windows.md): where files
 | Claude Code, setup (native Windows installer) | <https://code.claude.com/docs/en/setup.md> | <https://code.claude.com/docs/en/setup> | 2026-12-21 |
 | python-dotenv (existing variables win) | <https://raw.githubusercontent.com/theskumar/python-dotenv/main/README.md> | <https://github.com/theskumar/python-dotenv> | 2026-12-21 |
 
-## Tracker interface and CSV export
+<a id="tracker-interface-and-csv-export"></a>
 
-Read for [decision 0014](decisions/0014-tracker-interface-and-csv-export.md). OWASP's CSV injection page is under Security, clig.dev under Writing and documentation, and PowerShell's approved verbs under Naming.
+## 📤 Tracker interface and CSV export
+
+How other tools show a table in a terminal and write a CSV. OWASP's CSV injection page is under Security, clig.dev under Writing and documentation, and PowerShell's approved verbs under Naming.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -329,9 +353,11 @@ Read for [decision 0014](decisions/0014-tracker-interface-and-csv-export.md). OW
 | GitHub CLI, help formatting (`--json`) | <https://raw.githubusercontent.com/cli/cli/trunk/pkg/cmd/root/help_topic.go> | <https://cli.github.com/manual/gh_help_formatting> | 2026-12-22 |
 | kubectl reference (output formats) | <https://raw.githubusercontent.com/kubernetes/website/main/content/en/docs/reference/kubectl/_index.md> | <https://kubernetes.io/docs/reference/kubectl/> | 2026-12-22 |
 
-## Scheduled audits
+<a id="scheduled-audits"></a>
 
-Read for [decision 0015](decisions/0015-scheduled-audits.md): what drifts with no change, and how other projects check it on a timer. Scorecard's checks, the Best Practices passing criteria, Claude Code's best practices and the GitHub secure use reference are listed above.
+## ⏰ Scheduled audits
+
+What drifts with no change, and how other projects check it on a timer. Scorecard's checks, the Best Practices passing criteria, Claude Code's best practices and the GitHub secure use reference are listed above.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -381,7 +407,9 @@ Read for [decision 0015](decisions/0015-scheduled-audits.md): what drifts with n
 | pipx, tests workflow (daily run) | <https://raw.githubusercontent.com/pypa/pipx/main/.github/workflows/tests.yml> | <https://github.com/pypa/pipx/blob/main/.github/workflows/tests.yml> | 2026-12-22 |
 
 
-## Reference lists
+<a id="reference-lists"></a>
+
+## 📇 Reference lists
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -389,15 +417,19 @@ Read for [decision 0015](decisions/0015-scheduled-audits.md): what drifts with n
 | O*NET 31.1 Database, software skills (the same) | <https://www.onetcenter.org/dl_files/database/db_31_1_csv/software_skills.csv> | <https://www.onetcenter.org/database.html> | 2026-12-22 |
 | O*NET, content licence | None found: HTML only | <https://www.onetcenter.org/license_db.html> | 2026-12-22 |
 
-## Job sources
+<a id="job-sources"></a>
+
+## 📡 Job sources
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
 | We Work Remotely, RSS feed: anyone can use it, with a link back | None found: HTML only. It answers 403 to some automated readers | <https://weworkremotely.com/remote-job-rss-feed> | 2026-12-22 |
 
-## Cover letters
+<a id="cover-letters"></a>
 
-Read for the table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from). Two rows lost their sources in December 2026. Prospects took down "5 things to avoid when writing a cover letter". The National Careers Service page answers 404 to the links audit, though it loads in a browser.
+## 💌 Cover letters
+
+Read for the table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from).
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -407,15 +439,20 @@ Read for the table in [Where the letter's shape comes from](../how-it-works.md#w
 | University of St Andrews, cover letters: support claims with evidence and outcomes | None found: HTML only | <https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/> | 2026-12-22 |
 | University of Pennsylvania, cover letter writing guide: describe your experience in the employer's language | None found: HTML only | <https://careerservices.upenn.edu/cover-letter-writing-guide/> | 2026-12-22 |
 
-## Not yet found in a readable form
+<a id="not-yet-found-in-a-readable-form"></a>
+
+## 🔎 Not yet found in a readable form
 
 | Source | Where it was looked for |
 |---|---|
-| Teal, job tracker | Every page answered 403 or 404, so its stage names in decision 0009 are from search snippets and unverified |
+| Teal, job tracker | Every page answered 403 or 404, so nothing in these pages rests on it |
+| National Careers Service, cover letters | Its page answers 404 to a script, so it is not cited |
 | Material Design 3 (m3.material.io) | Renders only in JavaScript, and `llms.txt` answered 404. Android's pages stand in |
-| Microsoft, which app data belongs in `%APPDATA%` and which in `%LOCALAPPDATA%` for an unpackaged program | Microsoft Learn and the MicrosoftDocs repositories: only the packaged-app page was found. Decision 0012 relies on the known-folder descriptions |
+| Microsoft, which app data belongs in `%APPDATA%` and which in `%LOCALAPPDATA%` for an unpackaged program | Microsoft Learn and the MicrosoftDocs repositories: only the packaged-app page was found. The folders in `files.app_dir` rest on the known-folder descriptions |
 | Apple, notifications from `osascript` and any permission they need | Apple's scripting guide mentions only scripts and Script Editor |
 | Microsoft, Edge's `--print-to-pdf` and `--no-pdf-header-footer` | Microsoft Learn, MicrosoftDocs/edge-developer and Edge-Enterprise: no page documents them |
 | Microsoft, Windows Terminal turning on virtual-terminal processing by itself | Only a user's post in microsoft/terminal discussion 14802 |
-| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Decision 0014 leaves it to a check by hand |
-| LibreOffice, how its Text Import treats a byte order mark | Its Text Import help page names the character set only |
+| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Open an export there to check. If the mark shows as a character, say so in [Export your roles to a spreadsheet](../operations.md#export-your-roles-to-a-spreadsheet) |
+| LibreOffice, how its Text Import treats a byte order mark | Its Text Import help page names the character set only. Check it in the same way |
+| Microsoft Excel, how it reads a UTF-8 CSV with a byte order mark | Microsoft's page says that it opens normally. Nobody has checked it in Excel for this project |
+| Obsidian, what an open tab does when its file is renamed | No page was found. Check it by hand in Obsidian |

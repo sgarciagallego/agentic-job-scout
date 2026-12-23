@@ -566,7 +566,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
             with self.subTest(kind):
                 self.assertEqual(self.call(kind)[3]["mode"], 0o700)
 
-    @posix_only("Windows keeps the temporary folder in your profile, a known limit decision 0011 names for TMPDIR")
+    @posix_only("Windows keeps the temporary folder in your profile, a known limit in the threat model")
     def test_every_calls_folder_is_outside_your_home_folder(self) -> None:
         for kind in ("verdict", "research", "writing"):
             with self.subTest(kind):
@@ -795,7 +795,7 @@ class KeyLeftUnused(unittest.TestCase):
 
 
 class FindingClaudeCode(unittest.TestCase):
-    """Claude Code is started by the full path files.program_path finds, never by bare name (decision 0012)."""
+    """Claude Code is started by the full path files.program_path finds, never by bare name (standards.md, Starting a program)."""
 
     @posix_only("nvm's own layout, which rolecrawl searches on Linux and macOS only")
     def test_claude_code_only_in_an_nvm_folder_is_started_by_its_full_path(self) -> None:
@@ -954,7 +954,7 @@ class NodeForHooks(unittest.TestCase):
 
 
 class DailyCallLimit(unittest.TestCase):
-    """max_calls_per_day counts every call to Claude on both backends, before it is made (decision 0010, C2 and C4)."""
+    """max_calls_per_day counts every call to Claude on both backends, before it is made (decision 0010)."""
 
     DAY = (2026, 12, 21)
 
@@ -1414,7 +1414,7 @@ def mock_month(month: str) -> Any:
 # Where a "claude" program name or the anthropic SDK may appear, by file and enclosing function, and why.
 CLAUDE_ALLOWED = {
     ("llm.py", "_claude_code", "program"),  # builds and runs claude -p, inside counted_request
-    ("llm.py", "claude_program", "program"),  # only finds the command with shutil.which, for _claude_code
+    ("llm.py", "claude_program", "program"),  # only finds the command with files.program_path, for _claude_code
     ("init.py", "check_tools", "program"),  # only looks for the command with shutil.which, never runs it
     ("llm.py", "client", "sdk"),  # makes the one client, which only create uses
     ("llm.py", "create", "sdk"),  # sends each API request, inside counted_request

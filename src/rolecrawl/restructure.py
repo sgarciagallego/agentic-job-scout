@@ -115,7 +115,7 @@ def as_bullets(text: str, label: str = "") -> list[str]:
 
 
 def new_index(text: str, link_line: str) -> str:
-    """An older Index.md in the current layout."""
+    """An older Index.md in the current layout. A title already in the note is carried across as it is."""
     head, _, rest = text.partition("\n---\n")
     top, old = roles.sections(rest)
     skills = frontmatter(text, "skills_fit") or frontmatter(text, "skills")
@@ -156,7 +156,7 @@ def new_index(text: str, link_line: str) -> str:
 
 
 def new_ad(text: str, index: str) -> str:
-    """An older Ad.md as the advert alone, with its link, source and copy date as properties."""
+    """An older Ad.md as the advert alone, with its link, source and copy date as properties. A title already there stays."""
     body = text.partition("\n---\n")[2] if text.startswith("---\n") else text
     title = roles.first_title(body)
     body = roles.without_title(body, title).strip()

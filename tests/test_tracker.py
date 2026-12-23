@@ -189,7 +189,7 @@ class Board(unittest.TestCase):
 
 
 class StubCardsOnTheBoard(unittest.TestCase):
-    """The board as decision 0008, section 7, gives it: a To add column whose plus makes a card you add."""
+    """The board has a To add column whose plus makes a card you add."""
 
     def setUp(self) -> None:
         self.yaml = tracker.base_yaml("J/Roles")

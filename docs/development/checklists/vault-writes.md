@@ -3,34 +3,82 @@
 
 Use this for any change that writes, moves or deletes a note or file in the user's vault. That covers role notes, the board's files, and the status and run notes. The vault is often synced to other devices while the user edits it, so a careless write shows up everywhere. The sources are listed in [Sources](../sources.md).
 
-## Writing a note
+<a id="writing-a-note"></a>
 
-- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `research.write_if_changed`.
+## 📝 Writing a note
+
+- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `research.write_if_changed`. Deep research is the exception: it writes the whole `Company` note again. Text it replaces there and in `Application` is kept under "Earlier research".
   Source: project rule, AGENTS.md's Gotchas: the user may be editing the same note on another device.
 - [ ] **A new note is written once, with everything it needs.** It is never written and then updated seconds later. Research runs before a role's notes are saved for this reason.
-  Source: project incident, [How it works](../../how-it-works.md#company-research): "a second write seconds later can leave Obsidian LiveSync with a conflict".
-- [ ] **A note read before a long wait (Claude, the network) is read again just before it is written.** Only the fields the work owns are changed in that fresh text.
-  Source: project incident, finding 22 of the 2026-12-21 audit. Deep research waited up to 15 minutes and wrote back the `Index` it had read, undoing a card the user moved. [Decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
+  Source: project rule, [How it works](../../how-it-works.md#company-research). Two writes to one note within seconds can leave a sync tool with a conflict.
+- [ ] **A note read before a long wait (Claude, the network) is read again just before it is written.** Only the fields the work owns are changed in that fresh text. A change to many notes at once does the same for each one.
+  Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md). Research can take 25 minutes. Writing back a note read before it would undo a card moved meanwhile.
 - [ ] **A note is written only when its text has changed** (`research.write_if_changed`).
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
-- [ ] **What the user typed is never rewritten.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body.
+- [ ] **What the user typed is never lost.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body. "My notes" in `Index` is the user's: nothing writes below that heading. Where research replaces text, it keeps the old text.
   Source: project rule, [How it works](../../how-it-works.md#the-watcher).
+- [ ] **A note is written in place, with `files.write_text`,** and never through a temporary file and a rename. A rename stops a reader seeing half a note, but still loses an edit saved in between. It gives the note a new file too, so its creation time, extended attributes or a link in its place can change. A view of the user's may sort by creation time. A reader could still, in principle, see half a note.
+  Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md). Obsidian's help does not say how it treats a note replaced by a rename. Nor does it say that a name starting with a dot is left out of the vault.
+- [ ] **A change to writing by rename first shows what Obsidian does with a note that is open,** and with its creation time. The temporary file goes beside the note, under a name that starts with a dot. A rename from another file system can fail.
+  Source: Python, "The operation may fail if *src* and *dst* are on different filesystems" ([os](https://raw.githubusercontent.com/python/cpython/main/Doc/library/os.rst)).
+- [ ] **Line endings are LF on every system,** which `files.write_text` sees to. Otherwise a note synced between Windows and Linux would change in its line endings alone, one more revision.
+  Source: project rule, the docstring of `files.write_text`.
+- [ ] **A file or folder name built from an advert or a setting goes through `files.safe_name`,** so every system can hold it.
+  Source: project rule, [Reference](../../reference.md#in-your-vault).
+- [ ] **Every path of a set is checked with `files.stop_if_too_long` before the first is written,** so Windows never leaves half a role.
+  Source: project rule, [Running and fixing it](../../operations.md#fixing-it).
+- [ ] **Before any read of a note on the watcher's path, `files.placeholder` or `files.in_cloud` is asked.** That covers its start and each look at the board. Reading a note that is only in the cloud would download it behind the user's back. Adding a card and drafting one may download what they need, as the user asked for them.
+  Source: project rule, [Syncing a LiveSync vault](../../vault-sync.md#a-vault-in-icloud-drive-or-onedrive).
+- [ ] **A new kind of note has no title heading, and no code depends on one.** Obsidian shows the file's name as the title. Notes are split at their `##` headings (`roles.sections`). A title made up while converting an older note is left out too.
+  Source: project rule, [How it works](../../how-it-works.md#role-folders).
+- [ ] **A change to a note's template applies to new notes only.** An existing `Application` note keeps everything above its first `##` heading. Otherwise the first run after an update would rewrite every role, unasked.
+  Source: project rule, the docstring of `roles.application_note`.
+- [ ] **A new property with a type has a specific key,** such as `draft_when_added`. Obsidian keeps one type for a key across the whole vault, and the user may have a `draft` of their own.
+  Source: project rule, [decision 0009](../decisions/0009-one-vocabulary.md).
+- [ ] **The board's file is found with `tracker.base_path`,** whatever reads, writes, backs up or prints its name. It may still have an earlier name.
+  Source: project rule, [Rename the board](../../operations.md#rename-the-board).
+- [ ] **A change puts no interface for other destinations between the pipeline and the notes.** The vault is read back and acted on, which no copy such as a CSV can be.
+  Source: project rule, [decision 0014](../decisions/0014-tracker-interface-and-csv-export.md).
 
-## Changing a status
+<a id="changing-a-status"></a>
+
+## 🚦 Changing a status
 
 - [ ] **A status changes only through `draft.set_status(..., only_from=...)`,** which reads the note again and changes it only if it still has the status the work started from. A card the user moved meanwhile stays where they put it. `only_from` is required, and a test in `tests/test_draft.py` fails if anything else calls `set_field` on `status`.
   Source: project rule, AGENTS.md's Gotchas and [How it works](../../how-it-works.md#the-watcher).
+- [ ] **A status and the properties that go with it are written in one write,** through the `fields` of `draft.set_status`. That is one revision for a sync tool. Their text is fixed words, with no quotation mark, backslash or line break.
+  Source: project rule, the docstring of `draft.set_status`.
+- [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `common.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect, so a move made in that instant can still be lost.
+  Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
   Source: project rule, [How it works](../../how-it-works.md#the-watcher).
 
-## Moving and deleting
+<a id="moving-and-deleting"></a>
+
+## 🚚 Moving and deleting
 
 - [ ] **Nothing in the vault is deleted.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored.
-  Source: project rule; [Syncing a LiveSync vault](../../vault-sync.md) warns that "deletions sync too".
-- [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)).
+  Source: project rule; [Syncing a LiveSync vault](../../vault-sync.md) warns that "deletions sync too". A note deleted here while it is edited elsewhere can come back as a conflict.
+- [ ] **A change moves no note where setting a property would do.** To a sync tool, a move is a delete and a new file.
+  Source: project rule, [decision 0008](../decisions/0008-add-an-advert-by-hand.md).
+- [ ] **A file or folder a person may have open is renamed with `files.replace`,** which waits for Windows to let go of it.
+  Source: project rule, the docstring of `files.replace`.
+- [ ] **Files are looked for by name with `files.named`,** never with a pattern made from a raw name. A `[` in a company's name would be read as a pattern.
+  Source: project rule, the docstring of `files.named`.
+- [ ] **rolecrawl never renames the board's file.** The user renames it in Obsidian, which updates their links to it.
+  Source: project rule, [Rename the board](../../operations.md#rename-the-board).
+- [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)). A change that moves nothing, is optional and that no command waits for is not one, such as taking the titles out of older notes.
   Source: project rule, AGENTS.md's Ask first list.
 
-## Testing it
+<a id="testing-it"></a>
+
+## 🧪 Testing it
 
 - [ ] **Tests write to the tests' temporary folder only,** through `CFG`, never to a real vault.
   Source: project rule, AGENTS.md's Gotchas.
+- [ ] **A test shows that a run after an update writes no note whose content is unchanged.**
+  Source: project rule, [Writing a note](#writing-a-note).
+- [ ] **A command that only reports writes no note,** and a test shows it. `calibrate` prints its report, and an older calibration note stays as it is.
+  Source: project rule, [decision 0018](../decisions/0018-tracker-file-names-and-no-title-headings.md).
+- [ ] **Code that reads several properties of every role goes through `publish.tracked_roles`,** not a loop of its own.
+  Source: project rule, [decision 0014](../decisions/0014-tracker-interface-and-csv-export.md).

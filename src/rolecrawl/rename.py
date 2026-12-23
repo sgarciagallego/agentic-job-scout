@@ -1,6 +1,6 @@
 """Rename in your notes the statuses a major release renamed: in 5.0.0, Generate becomes To draft.
 
-Offered by `rolecrawl init`, which lists what will change and asks first (decision 0012, section 16).
+Offered by `rolecrawl init`, which lists what will change and asks first (decision 0009).
 Until it is done (pending_step), every other command stops, and the watcher waits without acting on a
 card. Once it is done, a card at an old name comes from a device that has not synced the new board, and
 the watcher repairs it (watch.Watcher.repair): one drag on such a device never stops the runs.

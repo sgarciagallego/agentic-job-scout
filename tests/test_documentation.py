@@ -86,8 +86,7 @@ def heading_problems(markdown: str, anchor: bool = True, readme: bool = False) -
     """What is wrong with a page's headings: an emoji before each ## and no other, and every plain address kept.
 
     A plain address is the one a heading has without its emoji. AGENTS.md and the design notes have no anchors, so
-    for those `anchor` is False (decision 0019). Pages take this form a few at a time, so no test asks it of every
-    page yet.
+    for those `anchor` is False (decision 0019).
     """
     lines = [line for line in outside_code(markdown).splitlines() if line.strip()]
     ids = [i for line in lines for i in re.findall(r'<a id="([^"]+)"', re.sub(r"`[^`]*`", "", line))]
@@ -188,16 +187,6 @@ def sentences(text: str) -> list[str]:
     return out
 
 
-def plain_pages() -> list[Path]:
-    """The pages the contraction and sentence tests read: every written page but the design notes.
-
-    The rules cover the notes too, but some were accepted before them and are still to be shortened (decision
-    0019). The template is read.
-    """
-    decisions = DOCS / "development" / "decisions"
-    return [p for p in written_pages() if p.parent != decisions or p.name == "template.md"]
-
-
 def words(sentence: str) -> int:
     return len(re.findall(r"[^\W_][\w'\u2019.-]*", sentence))
 
@@ -219,7 +208,7 @@ class Links(unittest.TestCase):
 
 
 class Headings(unittest.TestCase):
-    """Pages take an emoji on each ## a few at a time (decision 0019), so whatever reads a heading takes both forms."""
+    """Each ## has an emoji (decision 0019), and whatever reads a heading takes it with and without one."""
 
     OLD = "# Page\n\n## Commands\n\nOne\n\n### Commands\n\nTwo\n\n## Names\n\nThree\n"
     NEW = (
@@ -338,8 +327,18 @@ class Writing(unittest.TestCase):
         )
         self.assertEqual(AMERICAN.findall(prose("Organise the colour and licence.")), [])
 
+    def test_every_pages_main_headings_have_an_emoji_and_keep_their_address(self) -> None:
+        for page in written_pages():
+            name = page.relative_to(ROOT).as_posix()
+            if name.startswith((".github/", ".claude/", ".agents/")):
+                continue  # GitHub's templates and the agents' own files keep their headings (documentation.md)
+            anchor = name != "AGENTS.md" and "/decisions/" not in name
+            with self.subTest(page=name):
+                found = heading_problems(page.read_text(encoding="utf-8"), anchor=anchor, readme=name == "README.md")
+                self.assertEqual(found, [])
+
     def test_no_negative_contractions_outside_code_and_quotations(self) -> None:
-        for page in plain_pages():
+        for page in written_pages():
             found = sorted({m.group(0) for m in CONTRACTIONS.finditer(prose(page.read_text(encoding="utf-8")))})
             with self.subTest(page=str(page.relative_to(ROOT))):
                 self.assertEqual(found, [], "reword it, or use 'cannot', 'is not' or 'never' (GOV.UK)")
@@ -352,7 +351,7 @@ class Writing(unittest.TestCase):
         self.assertEqual(CONTRACTIONS.findall("They've gone; it should've."), ["They've", "should've"])
 
     def test_sentences_are_25_words_or_fewer(self) -> None:
-        for page in plain_pages():
+        for page in written_pages():
             long = [s for s in sentences(page.read_text(encoding="utf-8")) if words(s) > SENTENCE_WORDS]
             with self.subTest(page=str(page.relative_to(ROOT))):
                 self.assertEqual(long, [], f"split sentences over {SENTENCE_WORDS} words (GOV.UK, use clear language)")
@@ -748,7 +747,7 @@ def board_words(text: str) -> list[re.Match[str]]:
     return list(JOB_SITE_BOARD.finditer(words)) if " " in text.strip() else []
 
 
-# Names retired before they were released (decision 0009, accepted on 2026-12-21), each as a pattern. Decision
+# Names retired before they were released (decision 0009), each as a pattern. Decision
 # notes keep them in their own history; nothing a user reads, and no string in the code, may bring one back.
 RETIRED = {
     "Assess, Assessing, Assess failed": r"\bAssess(ing| failed)?\b",

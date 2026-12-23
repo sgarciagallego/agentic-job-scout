@@ -6,7 +6,7 @@ starts ./rolecrawl run at those times, and a service that watches the board. Eac
 companies first when discovery is due (`discover_every_days`), then collects and reviews straight
 after, so there's one timer, not two.
 
-On macOS and Windows the watcher is the scheduler (decision 0012, section 3): a LaunchAgent, or
+On macOS and Windows the watcher is the scheduler (decision 0012): a LaunchAgent, or
 a Task Scheduler task, starts `watch --runs` at login and starts it again if it stops, and the
 watcher starts each run itself.
 
@@ -37,6 +37,7 @@ from . import files, names, ui
 from .common import LOGS, ROOT, Config, config
 
 UNITS = files.SHIPPED / "systemd"
+# Where systemd looks, whatever XDG_CONFIG_HOME your shell has: systemd may not have the same value.
 USER_UNITS = Path.home() / ".config" / "systemd" / "user"
 TIMER = "rolecrawl.timer"
 WATCHER = "rolecrawl-watch.service"  # acts when you move a card; runs all the time, where the timer runs once a day
@@ -62,11 +63,11 @@ OLD_LOGS = files.xdg("XDG_STATE_HOME", "~/.local/state") / files.OLD_APP / "logs
 CRON_DAYS = {"Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6, "Sun": 0}
 WEEK = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # in date.weekday() order, whatever the locale
 
-# macOS: one LaunchAgent that keeps `watch --runs` going while you are logged in (decision 0012, section 3).
+# macOS: one LaunchAgent that keeps `watch --runs` going while you are logged in (decision 0012).
 LABEL = "rolecrawl.watch"  # after the systemd unit's name: a reverse-domain label would name a domain not ours
 LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"  # "Per-user agents provided by the user", launchd.plist(5)
 THROTTLE = 30  # seconds launchd waits before starting the watcher again, as RestartSec=30 does on Linux
-# Windows: one Task Scheduler task, started at logon in your own session (decision 0012, section 3).
+# Windows: one Task Scheduler task, started at logon in your own session (decision 0012).
 TASK = "rolecrawl\\watch"
 TASK_XMLNS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
 RESTARTS = 255  # the most RestartOnFailure's Count takes (an unsignedByte), one a minute: never a tight loop
@@ -219,7 +220,7 @@ ExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "
 """
 
 # The run's and the watcher's units as 4.x and 5.0 shipped them, whose comment said the key file was
-# "Only for claude_backend "api"". Every command reads it now (decision 0012, section 4).
+# "Only for claude_backend "api"". Every command reads it now (decision 0012).
 KEY_FOR_API_ONLY = (
     '# Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.\n'
     "EnvironmentFile=-%h/.config/rolecrawl/env\n"
@@ -489,7 +490,7 @@ def off_for_system() -> None:
 
 
 def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
-    """schedule, --show and --off where the watcher is the scheduler (decision 0012, section 3)."""
+    """schedule, --show and --off where the watcher is the scheduler (decision 0012)."""
     if turn_off:
         off_for_system()
         return
@@ -546,7 +547,7 @@ def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProc
 
 
 def launchctl(*args: str, quiet: bool = False) -> bool:
-    """Whether launchctl did it."""
+    """Whether launchctl did it. Start and stop with bootstrap and bootout: load and unload are its legacy commands."""
     return tool("launchctl", *args, quiet=quiet).returncode == 0
 
 
@@ -669,6 +670,7 @@ def task_xml(pythonw: Path, user: str, name: str = TASK) -> str:
 
     Built with ElementTree, which escapes every value, so no path or name can change the XML around it.
     InteractiveToken runs it only in your session, with no password stored; LeastPrivilege, never elevated.
+    S4U would run it while you are logged out, but with no access to the network.
     ExecutionTimeLimit PT0S, or Task Scheduler stops it after 72 hours. `name` is TASK but for the CI test that
     registers it for real under a name of its own (tests/test_schedule.py, TaskOnTheWindowsRunner).
     """

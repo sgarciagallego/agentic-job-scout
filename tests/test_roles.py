@@ -411,7 +411,7 @@ class CloudNotes(unittest.TestCase):
 
 
 class DocumentLinks(unittest.TestCase):
-    """A link to a document on this computer is a file URL that system opens (decision 0012, section 7)."""
+    """A link to a document on this computer is a file URL that system opens."""
 
     def test_a_document_is_linked_by_its_file_url_with_every_unsafe_character_quoted(self) -> None:
         document = TOP / "home" / "a b" / "Acme, Eng (UK)" / "CV – Zoë #1.pdf"

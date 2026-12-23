@@ -210,7 +210,7 @@ def without_code(line: str) -> str:
 
 
 class RepositoryAudit(unittest.TestCase):
-    """Each row of the repository audit's table in decision 0015, shown with a planted fault."""
+    """What the repository audit finds (releases-and-ci.md, What counts as a finding), shown with a planted fault."""
 
     def test_a_repository_that_keeps_every_rule_has_no_findings(self) -> None:
         self.assertEqual(findings(clean()), {})
@@ -431,7 +431,7 @@ class RepositoryAudit(unittest.TestCase):
 
 
 class AdminSettings(unittest.TestCase):
-    """--admin reads the settings the job's token cannot, with the owner's login."""
+    """--admin reads the settings the job's token cannot, with an admin's login."""
 
     def admin_answers(self) -> dict[str, Any]:
         answers = clean()
@@ -471,7 +471,7 @@ def finding(name: str) -> Any:
 
 
 class RollingIssue(unittest.TestCase):
-    """Each row of section 6's table: one issue per audit, a comment only for what is new."""
+    """One issue per audit, a comment only for what is new."""
 
     def report(self, gh: FakeGitHub, found: list[Any]) -> list[str]:
         result: list[str] = audit.report(context(gh), SPEC, found)
@@ -781,7 +781,7 @@ def trivy(*ids: str) -> dict[str, Any]:
 
 
 class DependenciesAudit(unittest.TestCase):
-    """Each row of the dependencies audit's table in decision 0015, shown with a planted fault."""
+    """What the dependencies audit finds (releases-and-ci.md, What counts as a finding), shown with a planted fault."""
 
     def setUp(self) -> None:
         self.reports = Path(tempfile.mkdtemp())
@@ -1059,7 +1059,7 @@ def tree(pages: dict[str, str]) -> Path:
 
 
 class LinksAudit(unittest.TestCase):
-    """The links audit's rules in decision 0015, each shown with a planted fault, on a tree of pages."""
+    """The links audit's rules (releases-and-ci.md, What counts as a finding), each shown with a planted fault."""
 
     def found(self, answers: dict[str, Any], page: str = QUOTED) -> tuple[dict[str, str], Any]:
         readme = "See <https://example.com/a> and [b](https://example.com/b).\n"
@@ -1304,7 +1304,7 @@ AT_LIMIT = {"max-complexity": 14, "max-branches": 13, "max-returns": 10, "max-ar
 
 
 class RatchetsAudit(unittest.TestCase):
-    """The ratchets audit's rules in decision 0015, each shown with a planted fault."""
+    """The ratchets audit's rules (releases-and-ci.md, What counts as a finding), each shown with a planted fault."""
 
     def setUp(self) -> None:
         self.root = tree({"pyproject.toml": PYPROJECT, "src/m.py": "def worst():\n\ndef next_one():\n"})
@@ -1375,7 +1375,7 @@ def review(gh: FakeGitHub, day: datetime) -> list[str]:
 
 
 class QuarterlyReview(unittest.TestCase):
-    """The quarterly review issue in decision 0015, section 7: one per quarter, never edited by the job."""
+    """The quarterly review issue in decision 0015: one per quarter, never edited by the job."""
 
     def test_the_title_names_the_quarter_for_a_day_in_each(self) -> None:
         for month, expected in (
@@ -1420,7 +1420,7 @@ class QuarterlyReview(unittest.TestCase):
         for state in ("open", "closed"):
             with self.subTest(state):
                 gh.issues[0]["state"] = state
-                gh.issues[0]["title"] = "Renamed by the owner"
+                gh.issues[0]["title"] = "Renamed by hand"
                 self.assertIn("nothing to do", review(gh, datetime(2027, 2, 20, tzinfo=UTC))[0])
                 self.assertEqual(len(gh.issues), 1)
 
@@ -1469,7 +1469,7 @@ class QuarterlyReview(unittest.TestCase):
 
 
 WORKFLOW = (files.ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
-# Section 5 of the note: every job reads the code and writes its issue; each audit adds only these.
+# releases-and-ci.md, How the audits run: every job reads the code and writes its issue; each audit adds only these.
 EXTRA_PERMISSIONS = {
     "repository": {"actions": "read", "security-events": "read", "pull-requests": "read"},
     "dependencies": {"attestations": "read"},
@@ -1483,7 +1483,7 @@ def job_block(name: str) -> str:
 
 
 class TheWorkflow(unittest.TestCase):
-    """audit.yml runs every audit the script has, on its schedule, with only the permissions the note lists."""
+    """audit.yml runs every audit the script has, on its schedule, with only the permissions it needs."""
 
     def test_nothing_is_granted_by_default(self) -> None:
         self.assertRegex(WORKFLOW, r"(?m)^permissions: \{\}")

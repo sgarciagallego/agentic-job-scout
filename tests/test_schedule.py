@@ -64,7 +64,7 @@ class WithoutSystemd(unittest.TestCase):
 
 
 class KeyFileInTheUnits(unittest.TestCase):
-    """The units load the same key file every command reads, wherever it is (decision 0012, section 4)."""
+    """The units load the same key file every command reads, wherever it is (decision 0012)."""
 
     @posix_only("systemd units are written with POSIX paths")
     def test_the_units_load_the_key_file_from_your_own_folder(self) -> None:
@@ -171,7 +171,7 @@ class EveryLineIsKept(unittest.TestCase):
 
 
 class KeyFileComment(unittest.TestCase):
-    """The units' comment on the key file says what is true now (decision 0012, section 4)."""
+    """The units' comment on the key file says what is true now (decision 0012)."""
 
     def test_the_units_no_longer_say_the_key_file_is_only_for_the_api_backend(self) -> None:
         for name in ("rolecrawl.service", "rolecrawl-watch.service"):
@@ -220,7 +220,7 @@ class KeyFileComment(unittest.TestCase):
 
 
 class LaunchAgent(unittest.TestCase):
-    """On macOS, schedule writes one LaunchAgent that keeps watch --runs going (decision 0012, section 3)."""
+    """On macOS, schedule writes one LaunchAgent that keeps watch --runs going (decision 0012)."""
 
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
@@ -424,7 +424,7 @@ TASK_NS = {"t": schedule.TASK_XMLNS}
 
 
 class LogonTask(unittest.TestCase):
-    """On Windows, schedule registers one task that keeps watch --runs going (decision 0012, section 3)."""
+    """On Windows, schedule registers one task that keeps watch --runs going (decision 0012)."""
 
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
@@ -635,7 +635,7 @@ def decoded(raw: bytes) -> str:
 
 @github_windows_runner_only("registers and deletes a real task with schtasks")
 class TaskOnTheWindowsRunner(unittest.TestCase):
-    """Windows accepts the task XML schedule writes, as its file, and deletes the task again (decision 0012, section 13).
+    """Windows accepts the task XML schedule writes, as its file, and deletes the task again (decision 0012).
 
     It is the product's XML, from task_xml and register_task, with one change: the task's own Settings/Enabled is
     false, as the task must never start here. A disabled task "can be performed only when this setting is True"

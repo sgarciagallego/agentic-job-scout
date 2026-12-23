@@ -3,7 +3,9 @@
 
 The parts of rolecrawl you're most likely to want to change are plain files, not code. They're what Claude is asked, the lists the checks rely on, and the files copied out for you. This page says how to change each one for yourself, and how to check the change worked. For your settings, see [Configuration](configuration.md).
 
-## What you can change
+<a id="what-you-can-change"></a>
+
+## 🎨 What you can change
 
 Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or in Python's `site-packages` when installed. Paths here are relative to that folder, and your own copies use the same paths.
 
@@ -21,13 +23,16 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `data/gap-labels.toml` | What `./rolecrawl calibrate` counts as the gaps that keep ruling roles out | TOML |
 | `data/market-pay.toml` | Which published salary page fits which job titles, for market pay estimates | TOML |
 | `data/models.toml` | What each Claude model costs on the API, for `monthly_budget` | TOML |
+| `data/hosts.toml` | How long to wait between requests to one site, and how often the job feeds are read. The sites rolecrawl never reads are in the code, so no copy changes them | TOML |
 | `templates/Evidence.md` | The `Evidence.md` that `./rolecrawl init` gives you to fill in | Markdown |
 | `templates/master-cv.html` | The master CV that `./rolecrawl init` gives you to fill in, when you have none | HTML |
-| `templates/job-tracker.css` | The colours of the tracker's status pills in Obsidian | CSS |
+| `templates/job-tracker.css` | The colours of the tracker's pills in Obsidian. A status's class is `jt-s-` and the status in lower case with hyphens, such as `jt-s-to-add` for To add | CSS |
 
 Your settings live in `config.toml`, in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows. The files the pipeline writes for you are listed in [Where your files live](reference.md#where-your-files-live). They're JSON because the pipeline writes them, so they're not meant for editing by hand.
 
-## Change a file for yourself
+<a id="change-a-file-for-yourself"></a>
+
+## 🔧 Change a file for yourself
 
 Leave the shipped file as it is, and change your own copy instead. Your copy replaces the shipped one from the next run, and updating the code never touches it. So a `git pull` can never overwrite your changes or clash with them.
 
@@ -38,7 +43,7 @@ Leave the shipped file as it is, and change your own copy instead. Your copy rep
    cp src/rolecrawl/prompts/research-writing.md ~/.config/rolecrawl/prompts/
    ```
 
-   On Windows, copy it into `%APPDATA%\rolecrawl\prompts\` instead. With pipx, download the same file from the repository on GitHub instead, under `src/rolecrawl/`. Pick the tag for your version, such as `v4.3.3`, so it matches the code you run.
+   On Windows, copy it into `%APPDATA%\rolecrawl\prompts\` instead. With pipx, download the same file from the repository on GitHub instead, under `src/rolecrawl/`. Pick the tag for your version, `v` and what `rolecrawl --version` prints, so it matches the code you run.
 
 2. Edit your copy. For a prompt, follow [Prompts](#prompts) below.
 3. Check it, as [Check a change](#check-a-change) describes.
@@ -49,11 +54,13 @@ The catch is that you also miss any improvements to that file. After updating, c
 diff ~/.config/rolecrawl/prompts/research-writing.md src/rolecrawl/prompts/research-writing.md
 ```
 
-On Windows, `fc` compares two files in the same way.
+On Windows, `fc.exe` compares two files in the same way.
 
 Delete your copy to go back to the shipped version. For a change that should reach everyone who uses the tool, edit the shipped file instead and open a pull request.
 
-## Prompts
+<a id="prompts"></a>
+
+## 🤖 Prompts
 
 A prompt file starts with front matter between `+++` lines, written in TOML. It says what the prompt is for and lists its placeholders. The prompt itself follows, in Markdown:
 
@@ -83,13 +90,15 @@ To change a prompt:
 5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
 6. Run `./rolecrawl init`, which checks your prompts' placeholders.
 
-The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`. A copy made before it existed still works and keeps its own wording. To follow `locale`, put `{{language}}` where the copy names a language, and list it under `[placeholders]`.
+The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`.
 
-The review prompt also gained a sentence on location, after "A role that is No is not eligible.". It reads: "A role that is Not stated is still eligible on location: never exclude it for that alone, because it is kept and marked for them to check." Without it, Claude can leave out a role whose advert only says "Remote". A copy of `review.md` made before this lacks the sentence. Add it to your copy in the same place.
+A copy keeps working after an update, but can lack what the shipped prompt now has. Check yours for these:
 
-The review prompt also says when to give each kind of employment, such as "Contract" or "Part-time". A copy made before still gets the kinds you accept, through `{{employment}}`. It lacks the new values, so a note may say "Not stated". To name them, replace the paragraph that starts `employment:` in your copy with the shipped one.
-
-In 5.0.0, the `used_by` line of `draft-cv.md` and `draft-letter.md` says To draft where it said Generate. That line only describes the prompt, and Claude never sees it. A copy made before keeps working, and you can change the word in your copy.
+| Prompt | What a copy can lack | Without it | To add it |
+|---|---|---|---|
+| `review.md` and the research prompts | `{{language}}` | The copy keeps the language it names, whatever `locale` says | Put `{{language}}` where the copy names a language, and list it under `[placeholders]` |
+| `review.md` | The sentence that starts "A role that is Not stated is still eligible on location" | Claude can leave out a role whose advert only says "Remote" | Copy the sentence in, after "A role that is No is not eligible." |
+| `review.md` | When to give each kind of employment, such as "Contract" or "Part-time" | Claude still gets the kinds you accept, but a note may say "Not stated" | Replace the paragraph that starts `employment:` with the shipped one |
 
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
 
@@ -104,17 +113,19 @@ The deep research runs in two steps ([How it works](how-it-works.md#deep-researc
 | `research.md`, then `research-web.md` | The advert, its link, the job title and the employer's name | Yes | `{{name}}` and `{{candidate}}` with "a candidate" and "someone", never from your settings. `{{language}}` from `locale` |
 | `research-writing.md` | Your evidence, your own words and the web step's findings | None | `{{name}}`, `{{candidate}}` and `{{language}}` from your settings |
 
-Light research sends `research.md` alone, filled in the same way. With it go the advert's link, title, employer and first 1,000 characters, and your `country` and `personal_values`.
+Light research sends `research.md` alone, filled in the same way. With it go the advert's link, title, employer and first 1,000 characters, and your `country` and `personal_values`. When you pasted the advert's text, only its first line goes, as the title.
 
 These two prompts are sent where Claude can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.
 
-Before the two steps, one prompt did both: `prompts/research-deep.md`. Your own copy of it is no longer read. Every deep research and `./rolecrawl init` say so until you delete it. To keep your changes:
+A copy of `prompts/research-deep.md`, from an older version, is not read. Every deep research and `./rolecrawl init` say so until you delete it. To keep your changes:
 
 1. Copy the shipped `research-web.md` and `research-writing.md`, as in [Change a file for yourself](#change-a-file-for-yourself).
 2. Move each change to the prompt that now holds its section. The company's sections and "Their words" are in `research-web.md`, and the rest are in `research-writing.md`.
 3. Delete `prompts/research-deep.md` in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows.
 
-## Reference lists
+<a id="reference-lists"></a>
+
+## 📇 Reference lists
 
 The files in `data/` are TOML, with a comment above each part saying what its fields mean.
 
@@ -129,7 +140,9 @@ To make the claim check aware of a tool your field uses, add it to `tools` in `d
 
 The gap labels in `data/gap-labels.toml` are word lists, written the same way as the [word lists in your settings](configuration.md#word-lists). They hold only what counts in any field. For what counts in yours alone, set [`outside_field`](configuration.md#about-you): the calibration report counts it too.
 
-## Check a change
+<a id="check-a-change"></a>
+
+## ✅ Check a change
 
 For your own copies, run `./rolecrawl init`. It lists each copy, loads your reference lists the way a run does, and checks your prompts' placeholders. It also names an old `prompts/research-deep.md`, and leaves it where it is.
 
@@ -141,13 +154,15 @@ python3 -m unittest
 
 They check that every TOML file parses, and that each country points at a real currency and region. They also check that each currency pattern is a valid regular expression, and that every prompt fills in completely. The tests ignore your copies in `~/.config` and check the shipped files.
 
-A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They take about a minute and use your Claude plan or API key:
+A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They call Claude, take about a minute and use your Claude plan or API key:
 
 ```sh
 ROLECRAWL_REVIEW=1 python3 -m unittest
 ```
 
-## For contributors
+<a id="for-contributors"></a>
+
+## 🤝 For contributors
 
 Each setting is described once, in `SETTINGS` in `src/rolecrawl/settings.py`. The comments in `config.toml`, the template `config.example.toml` and the editor schema `config.schema.json` are all made from it. After adding or changing a setting, rebuild the two shipped files:
 
@@ -156,3 +171,5 @@ python3 scripts/build_reference.py
 ```
 
 The tests fail while either file is out of date. A new setting that only the user can answer, such as their right to work, also belongs in the questions `./rolecrawl init` asks. Those are `where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`. Setup asks each of them once, for any config that lacks the setting.
+
+A column that asks for work, such as To draft, never exists without the watcher acting on it. So add the status and the watcher's part in one change. `STATUSES` and `WATCHED` in `names.py` hold them. The columns are in [Statuses](reference.md#statuses).

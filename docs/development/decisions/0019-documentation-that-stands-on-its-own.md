@@ -1,11 +1,11 @@
 <!-- Diátaxis: explanation -->
 # 0019. Documentation that stands on its own
 
-## Status
+## 🚦 Status
 
 Accepted, 2026-12-22
 
-## Context
+## 🧩 Context
 
 A developer who is new to rolecrawl should be able to read any page and act on it. Two habits get in the way. Some pages explain a rule by an event the reader never saw. The design notes also hold rules found nowhere else, and some run to thousands of words.
 
@@ -13,7 +13,7 @@ An accepted note has kept its wording until now, so neither habit could be fixed
 
 Others allow edits. The GDS Way says "updating your existing ADR may be appropriate" for a clarification ([GDS](https://gds-way.digital.cabinet-office.gov.uk/standards/architecture-decisions.html)). Joel Parker Henderson reports that "mutability has worked better for our teams" ([ADR collection](https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/README.md)). Michael Nygard, whose format the notes use, asks for one or two pages, because "Large documents are never kept up to date" ([Nygard](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions)).
 
-## Decision
+## 🎯 Decision
 
 We will write every page for a reader who has only the repository. A page states what is true now and why, and names no conversation, private plan or one-off event. A lesson from a failure is written as a general risk. A date or a version stays only where a fact depends on it. Examples suit anyone who might use the tool.
 
@@ -25,7 +25,7 @@ We will put one emoji before each `##` heading, as the README does, and none in 
 
 `AGENTS.md` and the design notes will have the emoji but no anchor, and links will go to the whole file. Text published by others, generated files and GitHub's forms keep their own headings.
 
-## Consequences
+## 📈 Consequences
 
 - A rule will have one home, and a note can be read in a few minutes.
 - The original wording of a note takes one more step to find: `git log --follow` on its file.

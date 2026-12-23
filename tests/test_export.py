@@ -354,7 +354,7 @@ class RefusedOrFailed(ExportCase):
 
 
 class ReadingAProperty(unittest.TestCase):
-    """Role.value reads a property as Obsidian shows it (decision 0014, section 3)."""
+    """Role.value reads a property as Obsidian shows it (reference.md, CSV export)."""
 
     def test_double_quotes_are_decoded_as_json(self) -> None:
         r = role('---\ncompany: "Quote \\"Q\\" \\\\ Co \\u00e9"\n---\n')

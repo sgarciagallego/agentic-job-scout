@@ -1,6 +1,8 @@
 # rolecrawl
 
-Finds remote roles that fit your skills, adds them to an Obsidian tracker, and checks each application before you send it.
+Finds jobs that fit your skills, adds them to an Obsidian tracker, and checks each application before you send it.
+
+It is for people looking for a software job, remote, hybrid or on-site. If your country is not on its list, [you can add it](docs/customising.md#reference-lists).
 
 You still choose which roles to apply for, and you still press Submit. The pipeline never applies for you.
 
@@ -24,7 +26,7 @@ To see what it does before setting it up, [try it on sample adverts](docs/tutori
 
 | # | Stage | Who | What happens |
 |---|---|---|---|
-| 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list, `companies.json` in your data folder. |
+| 0 | Discover | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list, `companies.json` in your data folder. |
 | 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (1,313 to start, more as discovery finds them) and eight job feeds. |
 | 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
@@ -41,7 +43,7 @@ Stages 0 to 5 run on their own, on the days and at the times you choose. See [Ho
 
 ## 📦️ Prerequisites
 
-rolecrawl runs on Linux, macOS and Windows. Linux is where it is used every day. macOS and Windows are tested by the project's automatic checks on every change. Nobody working on rolecrawl uses them day to day yet, so please [report](https://github.com/sgarciagallego/rolecrawl/issues) anything that fails. [Tested on](docs/operations.md#tested-on) lists what is still to be tried on a real Mac or Windows machine. On Windows, install it with `pipx install rolecrawl`: version 5.0.0 or later, the first to run there. Developing rolecrawl itself needs Linux or macOS (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+rolecrawl runs on Linux, macOS and Windows. Linux is tested in CI and by hand. macOS and Windows are tested in CI only, so please [report](https://github.com/sgarciagallego/rolecrawl/issues) anything that fails. [Tested on](docs/operations.md#tested-on) lists what is still to be tried on a real Mac or Windows machine. On Windows, install it with `pipx install rolecrawl`: version 5.0.0 or later, the first to run there. Developing rolecrawl itself needs Linux or macOS (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 What you need depends on how far you take it:
 
@@ -52,12 +54,14 @@ What you need depends on how far you take it:
 | Have CVs and cover letters drafted | A browser that prints them to PDF: Chromium or Chrome, and on macOS and Windows Edge too. Optionally poppler, which gives the checks the PDFs' text. Your master CV as an HTML file: setup gives you a template | `sudo dnf install chromium poppler-utils` | `sudo apt install chromium poppler-utils` | `brew install --cask google-chrome` and `brew install poppler` | `winget install Google.Chrome`. Poppler is optional: `scoop install poppler` |
 | Run every day and act on the board | systemd on Linux, a login item on macOS, Task Scheduler on Windows; `./rolecrawl schedule` sets it up. On Linux without systemd, it prints a cron line, and you run `./rolecrawl watch` yourself | included | included | included | included |
 
+Python must be 3.12 or later: check with `python3 --version`, or `py --version` on Windows. Debian 12 and Ubuntu 22.04 install an older one, so you need a later release of either.
+
 Claude, one of two ways:
 
-- **Claude Code, logged in** (the default). Reviews, research and drafts run on your Claude plan (Pro, Max or Team), with no API key and no extra bill. On Windows, install it with its Windows installer, which gives `claude.exe`. rolecrawl cannot start an npm install's `claude.cmd` there.
+- **Claude Code, logged in** (the default). Reviews, research and drafts run on your Claude plan (Pro, Max or Team), with no API key and no extra bill. Install it as [its setup page](https://code.claude.com/docs/en/setup) says. Then run `claude` once and sign in on the page it opens in your browser. The free claude.ai plan does not include it. On Windows, install it with its Windows installer, which gives `claude.exe`. rolecrawl cannot start an npm install's `claude.cmd` there.
 - **An Anthropic API key**, billed per token through the Claude Console, separately from any claude.ai plan.
 
-Optional: desktop alerts, through `libnotify` (`notify-send`) on Linux, and built into macOS. Windows has none: set `notify_url` instead ([Alerts](docs/alerts.md)). Also optional: Node.js with a prose-check script, for one extra check on cover letters (`prose_check` in [Configuration](docs/configuration.md)).
+Optional: desktop alerts, through `libnotify` (`notify-send`) on Linux, and built into macOS. Windows has none: set `notify_url` instead ([Alerts](docs/alerts.md)). Also optional: Node.js and the [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller) plugin, for one extra check on cover letters. Without them, that check is skipped (`prose_check` in [Configuration](docs/configuration.md#checks-on-your-cv-and-cover-letter)).
 
 The [Linux, macOS and Windows](docs/reference.md#linux-macos-and-windows) table lists everything else that differs between the three.
 
@@ -76,7 +80,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works; the examples assume this one. You can also install it from PyPI with `pipx install rolecrawl`, version 5.0.0 or later on a Mac. Then type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
+   Any folder works: this one is only an example. You can also install it from PyPI with `pipx install rolecrawl`, version 5.0.0 or later on a Mac. Then type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
 
    On Windows, install it with pipx, as [Install on Windows](docs/operations.md#install-on-windows) says. Then type `rolecrawl` wherever these steps say `./rolecrawl`. From a clone, type `python rolecrawl` instead, or `py rolecrawl` if `python` is not found.
 
@@ -109,7 +113,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Open the tracker.** In Obsidian, open `Tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
+6. **Open the tracker.** In Obsidian, [open your notes folder as a vault](https://obsidian.md/help/manage-vaults), if it is not one yet: `~/Notes`, unless you chose another in setup. Then open `Tracker.base`, which is in the tracker folder inside it, `Job search` by default. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
 
 7. **Start the daily run and the watcher,** if setup did not:
 
@@ -184,7 +188,7 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 
 ## 🔒 Using it securely
 
-rolecrawl runs as you, on your own machine, and reads text from adverts and web pages it does not control.
+rolecrawl runs as you, on your own machine, and reads text from adverts and web pages it does not control. It collects nothing about how you use it. If you set `notify_url` or `heartbeat_url`, it sends messages there, to an address you chose.
 
 - **Keep your secrets readable by you alone:** `config.toml`, which holds `notify_url`, the API key file `env` beside it, and your `secrets_file`. On Linux and macOS, run `chmod 600` on each, and `chmod 700 ~/.config/rolecrawl`. The data, state and cache folders are created readable only by you already. On Windows, keep them in your own `%APPDATA%\rolecrawl\` folder, never in a shared or synced one.
 - **Treat what Claude writes as a draft.** Advert text is passed to Claude marked as data, and drafts are printed with scripts removed. Still read every review, research note and document before you rely on it.
@@ -230,7 +234,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 - **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. Himalayas, Remotive, RemoteOK, Jobicy and [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed) ask for that.
 - **Unofficial endpoints:** Workday job boards and Workable's search are read through the addresses their own careers pages use, which neither publishes as an API. They can change or stop working without notice.
 - **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. Your evidence and your name go only to requests that cannot search or read the web. Of you, those that can are sent only your country, your `personal_values` and your language. An advert you paste is sent to deep research as you pasted it, and its first line, the job title, to light research. So leave out anything about yourself. On the `claude-code` backend, each call starts in an empty folder of its own. Your own Claude Code setup is left out: your CLAUDE.md files, Claude's memory of you, your hooks, skills, plugins and MCP servers ([How it works](docs/how-it-works.md#what-claude-code-is-given)). On a claude.ai sign-in, Claude Code still adds your account's email address to every call, research that reads the web included. The `api` backend sends no such block. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK marks its content as not for AI training, so turn model improvement off if that matters to you.
-- **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
+- **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate. It is used only when you live in the UK and your pay is in pounds.
 - **Tool names:** the list the claim check uses, `data/tools.toml`, includes names from the [O*NET 31.1 Database](https://www.onetcenter.org/database.html), CC BY 4.0, some of them shortened. The file gives the full credit. Others come from the [Stack Overflow Developer Survey](https://survey.stackoverflow.co/2025/technology).
 - **Company lists:** the shipped `data/companies.json`, and the job boards discovery adds to your own `companies.json`, come from these sources. Each job board's `from` field names its source. Only job board addresses are used.
   - The career-ops employer registry, CC BY 4.0. It credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT.
@@ -250,7 +254,7 @@ rolecrawl is a tool you run for your own job search, not a service.
 - **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and keep your vault private.
 - **No warranty,** as the [MIT licence](LICENCE) says.
 
-If your application PDFs carry anything private, such as a password to your portfolio or your home address, share them only with the application itself.
+Your application PDFs may hold something private, such as your home address or a password to your work samples. Share those only with the application itself.
 
 <a id="licence"></a>
 

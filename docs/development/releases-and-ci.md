@@ -67,7 +67,7 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 ### When the tests fail on macOS
 
-"Tests on macos-latest" runs on every pull request, and a pull request may merge without it. "During periods of high demand, jobs that run on macOS runners may take longer to start" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/reference/limits)). When GitHub has no Mac free, it cancels the job before its first step. [Decision 0032](decisions/0032-macos-tests-are-optional-for-merging.md) says why no merge waits for that. The run then shows as failed, so open the job to see which it was:
+`Tests on macos-latest` runs on every pull request, and a pull request may merge without it. "During periods of high demand, jobs that run on macOS runners may take longer to start" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/reference/limits)). When GitHub has no Mac free, it cancels the job before its first step. [Decision 0032](decisions/0032-macos-tests-are-optional-for-merging.md) says why no merge waits for that. The run then shows as failed, so open the job to see which it was:
 
 | The macOS job | What it means | What to do |
 |---|---|---|
@@ -348,7 +348,7 @@ The repository audit checks these. GitHub shows some of them only to an admin, w
 
 | Setting | Why | Checked |
 |---|---|---|
-| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, "What the change owes" included. The exceptions are the two named "Tests on macos-latest", which are optional (`OPTIONAL_CHECKS` in `scripts/audit.py`) | So nothing reaches `main` untested on Linux and Windows, including from the maintainer. [macOS is optional](#when-the-tests-fail-on-macos), because GitHub often has no Mac free. A macOS check that is required again is a finding. So is a required check that no job reports, because it blocks every merge | Weekly |
+| Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, `What the change owes` included. The exceptions are the two named `Tests on macos-latest`, which are optional (`OPTIONAL_CHECKS` in `scripts/audit.py`) | So nothing reaches `main` untested on Linux and Windows, including from the maintainer. [macOS is optional](#when-the-tests-fail-on-macos), because GitHub often has no Mac free. A macOS check that is required again is a finding. So is a required check that no job reports, because it blocks every merge | Weekly |
 | "Protect main" also requires a branch to be up to date with `main` before it merges | Two pull requests can each pass and still break `main` together. Each is tested with the other's changes before it merges | Weekly |
 | Ruleset "Protect release tags" on `v*` tags: no deletion, no force-push, no update | A published version can never be moved or deleted | Weekly |
 | Squash merging only, with the pull request's title and body as the commit | One Conventional Commit per change, which is what release-please reads | `--admin` |

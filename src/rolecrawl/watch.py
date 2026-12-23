@@ -443,7 +443,8 @@ class Watcher:
         else:
             saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
             back = before.back if before else None
-            card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
+            undated = before is None and cards.may_be_old(name, text)
+            card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text), undated=undated)
         if before is None or before.status != status:
             going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)
@@ -593,15 +594,11 @@ class Watcher:
             self.date_at.pop(name, None)
             self.date_refused.discard(name)
             return
-        day = date.fromisoformat(card.applied)
-        if day > date.fromtimestamp(now):  # kept by a clock that was ahead, so nobody knows the day
-            cards.dated(name)
-            return
         due = self.date_at.setdefault(name, self.clock() + cards.SLIP)
         if self.clock() < due or self.still(index, st, now) < cards.SLIP:
             return
         try:
-            self.write_applied(index, name, day)
+            self.write_applied(index, name, date.fromisoformat(card.applied))
         except OSError as e:
             if name not in self.date_refused:  # said once
                 log.warning("cannot fill in the day you applied for %s yet; trying again: %s", name, e)
@@ -796,7 +793,8 @@ class Watcher:
         """
         name = folder.name
         try:
-            log.info("archived %s", roles.archive(self.cfg, folder).name)
+            called = roles.archive(self.cfg, folder).name
+            log.info("archived %s", called)
         except roles.BusyError:
             # Not the alert for a note it cannot read: the note is fine, another program has a file open.
             if name not in self.held:
@@ -807,6 +805,8 @@ class Watcher:
                 log.error("cannot archive %s after %d hours; still trying", name, HELD_LIMIT // 3600)
                 notify.send(self.cfg, names.ALERT + names.CANNOT_ARCHIVE, held_for_good(name))
             return
+        if called != name:  # an older role has the name there, and what is kept is about this one
+            cards.carry(name, called)
         self.let_go(name)
 
     def let_go(self, name: str) -> None:

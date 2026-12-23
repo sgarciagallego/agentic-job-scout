@@ -329,7 +329,7 @@ def own_state_folder(test: unittest.TestCase) -> Path:
         mock.patch.object(common, "STATE", tmp),
         mock.patch.dict(common.SAVED_IN, dict.fromkeys(common.SAVED_IN, tmp)),
         mock.patch.object(cards, "_held", {}),
-        mock.patch.object(cards, "_lost", set()),
+        mock.patch.object(cards, "_lost", {}),
     )
     for patch in patches:
         patch.start()

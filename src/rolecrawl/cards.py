@@ -12,7 +12,7 @@ that nobody else put it where it is. So this keeps, by the name of the role's fo
 
 moved_back() is the one place that decides what a move undoes. Wherever it is not certain, nothing is taken away.
 A cards.json that is lost, damaged or cannot be saved makes it uncertain, and stops nothing else. What came of asking
-Claude is held in memory until it can be saved.
+Claude is held in memory until it can be saved. So is that a card may have left Applied with no date.
 """
 
 from __future__ import annotations
@@ -126,7 +126,8 @@ def clock_put_right(card: Card, now: float) -> Card:
     """
     if card.saved <= now + AHEAD:
         return card
-    return replace(card, saved=now, back=card.back and replace(card.back, since=min(card.back.since, now)))
+    back = card.back and replace(card.back, since=min(card.back.since, now))
+    return replace(card, saved=now, back=back, applied="")  # nobody knows the day of a move by that clock
 
 
 def with_day_applied(before: Card | None, after: Card, text: str, seen: float, now: float) -> Card:
@@ -154,12 +155,16 @@ def _followed(before: Card | None, after: Card, text: str) -> Card:
     A card that was there for less than a minute had slipped. With no known time, or one still to come, which a clock
     that was ahead gave it, it counts as there for long.
     """
-    if before is None:
+    if before is None:  # may_be_old() has said what is known of it
         return after
     was_sent, is_sent = before.status in SENT, after.status in SENT
     sent = 0.0 if not is_sent else before.sent if was_sent else after.saved
     left = was_sent and not is_sent and not 0 <= after.saved - before.sent < SLIP
-    return replace(after, sent=sent, undated=before.undated or (left and yaml_text.read(text, "applied") == ""))
+    return replace(after, sent=sent, undated=before.undated or after.undated or (left and _has_no_date(text)))
+
+
+def _has_no_date(text: str) -> bool:
+    return yaml_text.read(text, "applied") == ""
 
 
 def rest_of(text: str) -> str:
@@ -250,20 +255,26 @@ def keep(role: str, card: Card) -> None:
 def added(role: str) -> None:
     """A new role is about to get this name: what is kept of an older one, which is in Archive, is not about it."""
     _held.pop(role, None)
-    _change(role, lambda _: {})
+    _lost.pop(role, None)
+    if not _change(role, lambda _: {}):
+        _lost[role] = False
 
 
-def told(role: str, status: str, text: str) -> None:
+def told(role: str, status: str, text: str, was: str = "") -> None:
     """rolecrawl itself is about to set this status, in a note with this text: so it is known, and is no move of yours.
 
     draft.set_status calls it for every status it writes. What waits for a card at To add stays while it is researched.
+    `was` is the status the note has until then, which the watcher may not have seen: you can have moved it since.
     """
 
     def change(kept: dict[str, Any]) -> dict[str, Any]:
         entry = kept if status in (names.TO_ADD, names.ADDING) else _over(kept)
-        undated = kept.get("undated") is True  # restored() may have kept this and nothing else
+        before = None if role in _lost else _card(kept)
+        old = _past(role, kept) if before is None else before.undated
+        unseen = was in SENT and (before is None or before.status not in SENT)
+        undated = (old or unseen) and _has_no_date(text)
         card = Card(status, time.time(), rest_of(text), link=link_in(text), undated=undated)
-        card = _followed(_card(kept), card, text)
+        card = _followed(before, card, text)
         return entry | {k: v for k, v in asdict(card).items() if k not in ("back", "applied")}
 
     _know(role, change)
@@ -274,10 +285,22 @@ def link_in(text: str) -> str:
     return yaml_text.read(text, names.ADVERT.key) or ""
 
 
-def restored(role: str) -> None:
-    """A role is about to leave Archive. With nothing known of its card, you may have applied for it long ago."""
-    if known(role) is None:
-        _change(role, lambda kept: kept | {"undated": True})
+def may_be_old(role: str, text: str) -> bool:
+    """Whether a card of which nothing is known may have left Applied or a later column before, with no date in its note.
+
+    What the file says of it, when that is out of date or damaged, is still enough for this.
+    """
+    return _past(role, _entry(role)) and _has_no_date(text)
+
+
+def restored(role: str, text: str) -> None:
+    """A role is about to leave Archive, with this Index note. You may have applied for it long ago.
+
+    That is so unless its card is known: by its advert too, as a later role can have had its name.
+    """
+    card = known(role)
+    if card is None or card.link != link_in(text):
+        _know(role, lambda kept: kept | {"undated": True})
 
 
 def settled(role: str) -> None:
@@ -297,7 +320,7 @@ def taken(role: str) -> None:
 
 def dated(role: str) -> None:
     """The note of a card in Applied has its date, or there is none to give it, so nothing waits to be written there."""
-    _change(role, lambda kept: _without(kept, "applied"))
+    _know(role, lambda kept: _without(kept, "applied"))
 
 
 def forget_all_but(there: Collection[str]) -> None:
@@ -306,7 +329,7 @@ def forget_all_but(there: Collection[str]) -> None:
         return
     for name in {*_held, *_lost} - set(there):
         _held.pop(name, None)
-        _lost.discard(name)
+        _lost.pop(name, None)
     if set(_table()) - set(there):
         _save(lambda table: {name: entry for name, entry in table.items() if name in there})
 
@@ -322,16 +345,20 @@ def carry(was: str, role: str) -> None:
 
     When that cannot be saved, it is called again at each look. An answer held for the new name by then is the later one.
     """
-    entry, lost = _entry(was), was in _lost
+    entry, past = _entry(was), _lost.get(was)
     if role in _held:
         entry = _without(entry, "again") | _answer(_held[role])
     if _save(lambda table: {name: kept for name, kept in table.items() if name != was} | {role: entry}):
         _held.pop(role, None)
-        (_lost.add if lost else _lost.discard)(role)
-    elif came := _dict(entry.get("again")).get("answer"):
-        _held[role] = came
+        since = _lost.pop(role, False)  # what the card did under its new name before this
+        if past is not None or since:
+            _lost[role] = past or since
+        _lost.pop(was, None)
+    else:
+        _lost[role] = _lost.get(role, False) or _past(was, entry)
+        if came := _dict(entry.get("again")).get("answer"):
+            _held[role] = came
     _held.pop(was, None)
-    _lost.discard(was)
 
 
 # ---------- a company that is researched again ----------
@@ -386,8 +413,9 @@ _read: dict[str, Any] = {}
 # What came of asking Claude that cards.json could not take yet, by role, or None once the notes have it. It counts
 # before what the file says, and goes there with the role's next change.
 _held: dict[str, dict[str, Any] | None] = {}
-# Roles whose last known place could not be saved. What the file says of them is out of date, so nothing is known.
-_lost: set[str] = set()
+# Roles whose last known place could not be saved. What the file says of them is out of date, so nothing is known but
+# this: whether each may have left Applied or a later column before, as such a card is never dated.
+_lost: dict[str, bool] = {}
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -448,9 +476,18 @@ def _change(role: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> bo
 def _know(role: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
     """Change what is known of where a card is. When that cannot be saved, nothing is known of it until it can."""
     if _change(role, change):
-        _lost.discard(role)
+        _lost.pop(role, None)
     else:
-        _lost.add(role)
+        _lost[role] = _lost.get(role, False) or _was_there(change(_entry(role)))
+
+
+def _was_there(entry: Mapping[str, Any]) -> bool:
+    return entry.get("status") in SENT or entry.get("undated") is True
+
+
+def _past(role: str, entry: Mapping[str, Any]) -> bool:
+    """Whether a role was ever known in Applied or a later column: from memory when the file is out of date."""
+    return _lost.get(role, _was_there(entry))
 
 
 def _save(change: Callable[[dict[str, dict[str, Any]]], dict[str, dict[str, Any]]]) -> bool:

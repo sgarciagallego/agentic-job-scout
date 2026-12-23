@@ -8,6 +8,7 @@ import errno
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -984,6 +985,245 @@ class TheDayYouApplied(Board):
         self.assertEqual(self.ready(), index)
         self.assertEqual(self.back_to_applied(index), "2026-12-13")
 
+    def test_nor_does_one_that_rolecrawl_moved_on_before_the_watcher_saw_it_in_applied(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        for was, new in (("Applied", "Drafting"), ("Drafting", "Ready to apply")):  # ./rolecrawl draft
+            self.assertTrue(draft.set_status(index, new, only_from=was))
+        self.wait(MINUTE)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def cannot_be_saved(self) -> Any:
+        """cards.json takes no writes, as on a full disk."""
+        return mock.patch.object(common, "update_state", side_effect=OSError(errno.ENOSPC, "No space left on device"))
+
+    def test_nor_does_one_that_left_while_nothing_could_be_saved(self) -> None:
+        def you(index: Path, to: str) -> None:
+            self.drag(index, to)
+            self.wait(10)
+
+        def rolecrawl(index: Path, to: str) -> None:
+            self.assertTrue(draft.set_status(index, to, only_from="Applied"))
+            self.wait(10)
+
+        for what, was, saved, not_saved in (
+            ("it left", "Applied", (), ((you, "Ready to apply"),)),
+            ("rolecrawl moved it on", "Applied", (), ((rolecrawl, "Ready to apply"),)),
+            ("it came and left", "Ready to apply", (), ((you, "Applied"), (you, "Ready to apply"))),
+            ("it had left before", "Applied", ((you, "Ready to apply"),), ((you, "Shortlisted"),)),
+        ):
+            with self.subTest(what):
+                self.at(10)
+                index = self.ready(was, f"Acme, {what}")
+                for move, to in saved:
+                    move(index, to)
+                with self.cannot_be_saved():
+                    for move, to in not_saved:
+                        move(index, to)
+                self.wait(MINUTE)
+                self.assertEqual(self.back_to_applied(index), "")
+
+    def test_one_that_was_never_there_or_had_slipped_while_nothing_could_be_saved_is_dated(self) -> None:
+        for slip in (False, True):
+            with self.subTest(slip=slip):
+                self.at(10)
+                index = self.ready("Shortlisted", f"Acme, {slip}")
+                if slip:
+                    self.drag(index, "Applied")
+                    self.wait(10)
+                with self.cannot_be_saved():
+                    self.drag(index, "Ready to apply")
+                    self.wait(10)
+                self.wait(10)
+                self.assertEqual(self.back_to_applied(index), "2026-12-13")
+
+    def test_one_that_left_with_its_date_is_dated_again_once_you_clear_that(self) -> None:
+        def archived(index: Path) -> None:
+            self.drag(index, "Not applying")
+            self.wait(MINUTE * 2)
+            common.saved(cards.CARDS).unlink()
+            roles.restore(self.cfg, index.parent.name)
+
+        def not_saved(index: Path) -> None:
+            with self.cannot_be_saved():
+                self.drag(index, "Ready to apply")
+                self.wait(10)
+
+        for leaves in (archived, not_saved):
+            with self.subTest(leaves.__name__):
+                self.at(10)
+                index = self.ready("Applied", f"Acme, {leaves.__name__}", applied="2026-12-01")
+                leaves(index)
+                self.wait(10)
+                self.drag(index, "Ready to apply", lambda t: t.replace("applied: 2026-12-01", "applied:"))
+                self.wait(10)
+                self.assertEqual(self.back_to_applied(index), "2026-12-13")
+
+    def test_what_may_be_old_stays_so_whatever_else_could_not_be_saved(self) -> None:
+        note = "---\nstatus: Applied\napplied:\n---\n"
+        with self.cannot_be_saved():
+            cards.told(ROLE, "Applied", note)
+            cards.settled(ROLE)
+        self.assertTrue(cards.may_be_old(ROLE, note))
+
+    def test_a_day_is_not_written_from_a_file_that_is_out_of_date(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(10)
+        with self.cannot_be_saved():
+            self.drag(index, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+            self.wait(MINUTE * 2)
+            self.assertEqual(self.applied(index), "")
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def test_a_date_written_while_nothing_could_be_saved_stays_cleared_once_you_clear_it(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(MINUTE - 4)
+        with self.cannot_be_saved():
+            self.wait(10)
+            self.assertEqual(self.applied(index), "2026-12-10")
+        self.drag(index, "Applied", lambda t: t.replace("applied: 2026-12-10", "applied:"))
+        self.wait(MINUTE * 2)
+        self.drag(index, "Ready to apply")
+        self.wait(10)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_nor_is_a_date_you_clear_at_once_written_again_when_that_it_was_could_not_be_saved(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        real, busy = common.update_state, [common.StateBusyError("busy")]
+
+        def once_it_is_there(name: str, change: Any, default: Any) -> Any:
+            if name == cards.CARDS and busy and self.applied(index):
+                raise busy.pop()
+            return real(name, change, default)
+
+        with mock.patch.object(common, "update_state", side_effect=once_it_is_there):
+            while busy and self.now < datetime(2026, 12, 10, 12, 5).timestamp():
+                self.wait(2)
+        self.assertEqual((busy, self.applied(index)), ([], "2026-12-10"))
+        self.drag(index, "Applied", lambda t: t.replace("applied: 2026-12-10", "applied:"))
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def rename(self, index: Path, name: str) -> Path:
+        """You give a role's folder another name."""
+        return index.parent.rename(index.parent.with_name(name)) / index.name
+
+    def test_a_role_whose_folder_you_renamed_is_still_known_as_left_undated(self) -> None:
+        for what, renamed_while in (("saved", contextlib.nullcontext()), ("not saved", self.cannot_be_saved())):
+            with self.subTest(what):
+                self.at(10)
+                index = self.ready("Applied", f"Acme, {what}")
+                self.drag(index, "Ready to apply")
+                self.wait(10)
+                index = self.rename(index, f"Bolt, {what}")
+                with renamed_while:
+                    self.wait(6)
+                self.wait(6)
+                self.assertEqual(self.back_to_applied(index), "")
+                shutil.rmtree(index.parent)  # another with the same advert would be taken for it
+
+    def test_nor_is_what_was_not_saved_of_it_forgotten_when_its_new_name_is_not_either(self) -> None:
+        for looks in (0, 6):  # at its new name before it can be saved again
+            with self.subTest(looks=looks):
+                self.at(10)
+                index = self.ready(name=f"Acme, {looks}")
+                with self.cannot_be_saved():
+                    self.drag(index, "Applied")
+                    self.wait(MINUTE * 2)
+                    self.drag(index, "Ready to apply")
+                    self.wait(10)
+                    index = self.rename(index, f"Bolt, {looks}")
+                    self.wait(looks)
+                self.wait(6)
+                self.assertEqual(self.back_to_applied(index), "")
+                shutil.rmtree(index.parent)
+
+    def test_nor_is_what_it_did_under_its_new_name_before_that_could_be_saved(self) -> None:
+        index = self.ready()
+        with self.cannot_be_saved():
+            index = self.rename(index, "Bolt, Engineer")
+            self.wait(6)
+            self.drag(index, "Applied")
+            self.wait(MINUTE * 2)
+            self.drag(index, "Ready to apply")
+            self.wait(10)
+        self.wait(6)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_nor_is_it_when_only_the_new_name_could_not_be_saved(self) -> None:
+        index = self.ready("Applied")
+        self.drag(index, "Ready to apply")
+        self.wait(10)
+        index = self.rename(index, "Bolt, Engineer")
+        real, busy = common.update_state, [common.StateBusyError("busy")]
+
+        def once(name: str, change: Any, default: Any) -> Any:
+            if name == cards.CARDS and busy:
+                raise busy.pop()
+            return real(name, change, default)
+
+        with mock.patch.object(common, "update_state", side_effect=once):
+            self.wait(6)
+        self.assertEqual(busy, [])
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_a_role_you_rename_within_its_minute_gets_the_day_of_the_move(self) -> None:
+        index = self.ready()
+        self.at(10, 23, 59, 30)
+        self.look()
+        self.drag(index, "Applied")
+        self.wait(20)
+        index = self.rename(index, "Bolt, Engineer")
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_two_roles_of_one_name_in_archive_each_keep_their_own_past(self) -> None:
+        old = self.ready("Applied")
+        self.drag(old, "Not applying")
+        self.wait(MINUTE * 2)
+        new = self.ready()
+        self.drag(new, "Not applying")
+        self.wait(MINUTE * 2)
+        [later] = [d.name for d in roles.archive_dir(self.cfg).iterdir() if d.name != ROLE]
+        for name, date_then in ((ROLE, ""), (later, "2026-12-13")):
+            with self.subTest(name):
+                self.at(10, 18)
+                index = roles.restore(self.cfg, name) / old.name
+                self.wait(6)
+                self.assertEqual(self.back_to_applied(index), date_then)
+
+    def test_a_restored_role_is_not_taken_for_a_later_one_of_its_name_that_you_deleted(self) -> None:
+        index = self.ready("Applied")
+        self.drag(index, "Not applying")
+        self.wait(MINUTE * 2)
+        self.role("Ready to apply", ROLE, False, False, True, advert="https://jobs.example.com/acme/2")
+        self.wait(6)
+        shutil.rmtree(index.parent)
+        roles.restore(self.cfg, ROLE)
+        self.wait(6)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_a_new_role_has_no_past_even_when_that_could_not_be_saved(self) -> None:
+        saved = contextlib.nullcontext
+        for what, older, newer in (
+            ("of the new one", saved, self.cannot_be_saved),
+            ("of the old one", self.cannot_be_saved, saved),
+        ):
+            with self.subTest(what):
+                self.at(10)
+                index = self.ready("Applied", f"Acme, {what}")
+                with older():
+                    self.drag(index, "Not applying")
+                    self.wait(MINUTE * 2)
+                with newer():
+                    self.ready(name=index.parent.name)
+                self.wait(6)
+                self.assertEqual(self.back_to_applied(index), "2026-12-13")
+
     def test_a_slip_into_applied_or_a_later_column_is_no_application(self) -> None:
         for to in ("Applied", "Interviewing", "Offer", "Rejected"):
             with self.subTest(to):
@@ -1042,6 +1282,17 @@ class TheDayYouApplied(Board):
         self.wait(MINUTE + 10)
         self.assertEqual(self.applied(index), "2026-12-14")
 
+    def test_a_date_that_a_plugin_writes_at_each_save_does_not_count_as_a_change(self) -> None:
+        index = self.ready()
+        self.drag(index, "Ready to apply", lambda t: t.replace("\napplied:", "\nmodified: 2026-12-10T12:00\napplied:"))
+        self.wait(6)
+        self.at(14)
+        self.drag(index, "Applied", lambda t: t.replace("2026-12-10T12:00", "2026-12-14T12:00"))
+        self.at(20)
+        self.watcher = self.start()
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.applied(index), "2026-12-14")
+
     def test_with_the_watcher_off_a_note_that_was_saved_again_since_gets_none(self) -> None:
         def you(index: Path) -> None:
             self.drag(index, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
@@ -1049,7 +1300,10 @@ class TheDayYouApplied(Board):
         def rolecrawl(index: Path) -> None:  # a run, for an advert that has changed
             liveness.change_field(index, "advert_changed", "2026-12-16")
 
-        for saves in (you, rolecrawl):
+        def a_property_of_yours(index: Path) -> None:
+            self.drag(index, "Applied", lambda t: t.replace("\napplied:", "\nrecruiter: Ana\napplied:"))
+
+        for saves in (you, rolecrawl, a_property_of_yours):
             with self.subTest(saves.__name__):
                 self.at(10)
                 self.watcher = self.start()
@@ -1256,14 +1510,29 @@ class TheDayYouApplied(Board):
 
     def test_a_day_kept_by_a_clock_that_was_ahead_is_never_written(self) -> None:
         index = self.ready()
+        self.at(10, 23)
+        self.look()
+        self.now += 2 * 3600  # this computer's clock is wrong: for it the move is on the 11th
         self.drag(index, "Applied")
         self.wait(10)
-        self.kept(index, applied="2026-12-11")
+        self.now -= 2 * 3600
+        self.watcher = self.start()
         self.wait(MINUTE * 2)
         self.assertEqual(self.applied(index), "")
+        self.at(11, 0, 30)
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def test_a_move_after_the_clock_was_put_right_has_its_own_day(self) -> None:
+        index = self.ready("Draft failed")
         self.now += 5 * 24 * 3600
-        self.wait(MINUTE * 2)
-        self.assertEqual(self.applied(index), "")
+        self.assertTrue(draft.set_status(index, "Ready to apply", only_from="Draft failed"))
+        self.wait(10)
+        self.now -= 5 * 24 * 3600
+        self.wait(6)
+        self.drag(index, "Applied")
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.applied(index), "2026-12-10")
 
     def test_a_card_that_came_by_a_clock_that_was_ahead_has_not_slipped(self) -> None:
         index = self.ready("Applied")

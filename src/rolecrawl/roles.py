@@ -277,12 +277,13 @@ def restore(cfg: Config, name: str) -> Path:
     if target.exists():
         raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
     index = folder / f"{INDEX}.md"
-    was = frontmatter(files.note_text(index), "status")
+    text = files.note_text(index)
+    was = frontmatter(text, "status")
     try:  # out of Archive, nothing else says that you may have applied for it
         binned.mark_restored(cfg, folder)
     except OSError as e:
         raise SystemExit(binned.not_marked(cfg, folder, e, "the role was not restored")) from e
-    cards.restored(folder.name)
+    cards.restored(folder.name, text)
     # The status first: back on the board as Not applying, it would be archived again within seconds.
     if not set_status(index, names.SHORTLISTED, only_from=was):
         raise SystemExit(f"{folder.name} changed while it was being restored. Run the command again.")

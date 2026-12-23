@@ -180,6 +180,7 @@ The watcher leaves `applied` empty when it cannot know the day. You can type the
 - you moved the card on to another column before the minute was over
 - other changes in the note came with the move, and the watcher was off or a sync tool brought them minutes later
 - a sync tool brought a copy of the note older than the one the watcher last read
+- rolecrawl could not save where the card was, as on a full disk, or when the computer's clock was hours ahead
 - you wrote a comment beside it, as in `applied: # ask Sam`
 
 <a id="moving-a-card-back"></a>

@@ -24,7 +24,9 @@ The watcher reads a status and never a move. Since 0042 it keeps the last status
 - a role restored from `Archive/`, when nothing is known of its card
 - an old copy of the note that a sync tool brings late
 
-The second of these is kept in `cards.json`, by the name of the role's folder, so it outlasts a redraft, `Archive/` and a restore. A stay of less than a minute is a slip, and does not count.
+The second of these is kept in `cards.json` with the rest of 0042's record. So it outlasts a redraft, `Archive/`, a restore and a new name for the role's folder. A stay of less than a minute is a slip, and does not count. A new role starts with none of it, also when an archived one has the same name.
+
+When `cards.json` cannot be saved, what it says of a card is out of date, and no date is written from it. The watcher then only remembers whether the card may have left Applied with no date. If so, it is never dated, also once the file can be saved again.
 
 **It never changes what is there.** The note is read again just before it is written. A date or a comment that the person typed in `applied` stays. A date they clear afterwards stays cleared. When the card moves back, the date stays, as the documents may have been sent. Cleared after that, it leaves the role as if it was never applied for, so a later move is dated.
 
@@ -35,7 +37,7 @@ The second of these is kept in `cards.json`, by the name of the role's folder, s
 | The watcher notices | It needs no trust in a file's time | It is wrong whenever the watcher was off past midnight |
 | **The note was last saved** | It is the day of the move when nothing else in the note has changed. Syncthing and LiveSync keep the time, as 0042 found | A tool that sets a new time gives the day the note arrived |
 
-When something else has changed, the last save may be days after the move. rolecrawl makes such saves itself, when an advert changes. So the date stays empty then, unless the watcher saw the move happen, by the same test as in 0042. A time ahead of the clock counts as today. The day is that of the watcher's own time zone, as every date rolecrawl writes is.
+When something else has changed, the last save may be days after the move. rolecrawl makes such saves itself, when an advert changes. So the date stays empty then, unless the watcher saw the move happen, by the same test as in 0042. A note's time ahead of the clock counts as today. A day kept while the computer's own clock was far ahead is dropped. The day is that of the watcher's own time zone, as every date rolecrawl writes is.
 
 **It is written bare, as `applied: 2026-12-23`.** Obsidian says "Date properties are stored in the following format", and shows that form ([Properties](https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md)). `found` and `closes` are written the same way. So the board's sort, the CSV export and every check read it as they read those.
 
@@ -52,7 +54,7 @@ We rejected:
 - Moving the card is the only step left, and more roles have a date that protects what was sent.
 - The note gets one more write, a minute after the move. It is one more revision for a sync tool.
 - `cards.json` holds the day until the note has it, so a watcher that stops within the minute still writes the right one.
-- Without `cards.json`, a card that had left Applied undated is no longer known as one. The same goes for one that left before this version. Moved to Applied again, it gets the day of that move.
+- A card that left Applied undated where no watcher saw it is not known as one. That is so before this version, on a device that was offline, and when `cards.json` is lost. It is also so when the watcher stops before that file can be saved again. Moved to Applied again, it gets the day of that move.
 - A card moved to Applied some days after the application gets the day of the move. The person can change it.
 - Roles that were in Applied before this version keep their empty dates until someone types them.
 - It is not a breaking change: nobody has to do anything.

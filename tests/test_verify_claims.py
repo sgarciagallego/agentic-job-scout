@@ -705,6 +705,17 @@ class NumbersInOtherLanguages(unittest.TestCase):
                         self.assertEqual(self.both(f"X: 2,5 {word} x", evidence, lang), ([], []))
                         self.assertNotEqual(self.both(f"X: 2,5 {word} x", "2,600", lang), ([], []))
 
+    def test_a_true_number_that_still_fails_passes_once_the_evidence_writes_it_as_the_draft_does(self) -> None:
+        """The two that docs/application-rules.md names, with what it says to do."""
+        for text, evidence, lang in (
+            ("I sorted 1,000 parts a day.", "1.000 Teile am Tag sortiert.", "en"),
+            ("J'ai trié 1 000 pièces par jour.", "sorted 1,000 parts a day", "fr"),
+            ("Ich habe 1'000 Teile am Tag sortiert.", "sorted 1,000 parts a day", "de-CH"),
+        ):
+            with self.subTest(text):
+                self.assertNotEqual(self.check(text, evidence, lang), [])
+                self.assertEqual(self.check(text, f"{evidence}\n{text}", lang), [])
+
     def test_a_short_decimal_the_evidence_does_not_hold_only_warns(self) -> None:
         """A word after it can be a size the check has never heard of, so a true number could be the one that fails."""
         for text in ("Shop mit 1,5 Tsd. Artikeln.", "Mit 3,5 Jahren im Lager.", "Shop mit 1,5 Mio. Artikeln."):

@@ -178,13 +178,39 @@ class YearsBesideASkill(unittest.TestCase):
             ("* Driving: 20+ years", "I have twenty-one years of driving."),
             ("- Photography: weddings, two years; studio, seven years", "I have nine years of photography."),
             ("- Spanish: lived in Spain for six years", "I have six years of Spanish."),
-            ("## Developer, January 2018 to now\n### Shop\n- Built in React.", "I have eight years of React."),
+            ("Used Kubernetes at work from 2018 to 2024.", "I have six years of Kubernetes."),
+            ("Six years of React, at two agencies.", "I have six years' experience in React."),
+            ("- Years of experience: 9, all in React", "I have nine years of React."),
+            ("Two jobs at Acme.", "I have six years' experience with Acme."),
             ("- React: two years", "I have nine years of experience, now in React."),
             ("- React: two years", "I have nine years in React coaching."),
             ("- Critical care: two years", "I have three years of critical care."),  # the file may be a year old
         ):
             with self.subTest(text, evidence=evidence):
                 self.assertEqual(self.check(text, evidence), (0, 0))
+
+    def test_a_total_given_to_a_tool_is_a_warning_in_a_long_file_that_gives_no_tool_its_years(self) -> None:
+        """The numbers and dates of many projects must never add up to years in a tool."""
+        here = Path(__file__).parent
+        for file, first, second, third, job in (
+            ("evidence-without-years.md", "Next.js", "TypeScript", "React", "Frontend engineer"),
+            ("evidence-without-years-accounts.md", "Xero", "Excel", "Power BI", "Accountant"),
+        ):
+            evidence = (here / file).read_text(encoding="utf-8")
+            for text, name, warned in (
+                (f"I bring six years' commercial experience in {first} and {second}.", "Sam - Cover letter", 2),
+                (f"I have 6 years of experience with {third}.", "Sam - Cover letter", 1),
+                (f"I have six years of using {first}.", "Sam - Cover letter", 1),
+                (f"{job} with six years of commercial experience in {second}, {third} and {first}.", "Sam", 3),
+                (f"I have six years of commercial experience, lately in {first}.", "Sam - Cover letter", 0),
+                (f"{job} with six years of commercial experience. Works in {first} and {second}.", "Sam", 0),
+            ):
+                with self.subTest(text, file=file):
+                    self.assertEqual(self.check(text, evidence, name), (0, warned))
+
+    def test_the_length_of_a_job_is_not_years_in_a_tool_used_there(self) -> None:
+        evidence = "## Developer, January 2018 to now\n### Shop\n- Built in React."
+        self.assertEqual(self.check("I have eight years of React.", evidence), (0, 1))
 
     def test_years_the_employer_asks_for_are_not_yours(self) -> None:
         for text in (

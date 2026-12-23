@@ -36,12 +36,14 @@ An untrue line costs the person most. Prospects, a UK careers service, says "Don
 
 **The checks are where the gain is plain.** We put 31 untrue statements into five good applications by hand. The old checks found none, and the new reading found all 31. They were blunt, so subtler ones may pass. The reading was also tried on one long evidence file, of about 50 KB, with twelve applications. It found every serious fault known beforehand, and each failure rested on a real line of the file.
 
-**The check on years only warns.** Six of the 31 gave a career's total to one skill. A first form of the check, which could fail a draft, failed none of them. It warned on five, because each master CV repeated the total beside the skill, so two sources disagreed. It missed "12 years of using Xero", as it did not read "of using". A review then found true sentences that it failed. The form here warns on all six, and on none of 51 true sentences written for evidence kept in different ways. Those shaped the check, so they are no proof for others.
+**The check on years only warns.** Six of the 31 gave a career's total to one skill. A first form of the check, which could fail a draft, failed none of them. It warned on five, because each master CV repeated the total beside the skill, so two sources disagreed. It missed "12 years of using Xero", as it did not read "of using". A review then found true sentences that it failed. A second form only warned. But it added up every number and date in every line that named a tool, with the headings above. A long file reaches any count that way. The long file above gives no tool its years. There the first form had rightly flagged seven of the twelve applications, and the second flagged none.
+
+The form here asks for one line that gives the tool that many years. It warns on all six planted claims. It also warns on such claims against two long invented files, a developer's and an accountant's, which the tests keep. It has not been run on the long file above. It warns on one of 51 true sentences written for evidence kept in different ways: "eight years of React", where only the dates of the job say so. Those sentences shaped the check, so they are no proof for others.
 
 | Check | Fired on good drafts |
 |---|---|
 | The reading, on limits | 0 of 13 applications |
-| Years beside a skill | 0 of 37 letters and 34 CVs |
+| Years beside a skill | 0 of 40 letters and 37 CVs |
 | Words from the examples | 0 of 37 letters |
 
 We rejected:
@@ -58,6 +60,7 @@ This was checked against the [prompts](../checklists/prompts.md), [CVs and cover
 - A draft makes no more calls unless a check fails. The letter prompt is about 250 tokens longer and the CV's about 220. The reading went from 2,190 tokens to 6,484 with 9 KB of evidence, and grows with the file.
 - Letters are about 17 words longer, mostly from saying who else did the work.
 - A limit that is out of date fails a true statement. The failure quotes it, so the person can correct the file or write a note.
+- A true count can warn when no line gives it, such as years in a tool that only the dates of a job show. A line with the years stops it.
 - The check on years reads English only.
 - The test used one model, one backend, English, and evidence of 9 to 11 KB. Only the reading was tried on a longer file. No writing guides were given.
 - A copy of a prompt in `~/.config/rolecrawl/` keeps its wording. A copy of `draft-check.md` that does not ask about limits is never sent the evidence ([Customising](../../customising.md#prompts)).

@@ -511,6 +511,166 @@ class LengthOfOneJob(WholeDraft):
         self.assertIn("the opening says how long one job lasted", letters[1])
 
 
+class WhereToSeeYourWork(unittest.TestCase):
+    """A letter gives each address your master CV puts a private value beside, with the word for that value."""
+
+    BESIDE = '<a href="https://www.you.example/Work/">you.example/work</a> (password: [password])'
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        secrets = self.tmp / "secrets.toml"
+        secrets.write_text('password = "hunter2"\nlogin = "guest"\nphone = "0113 496 0000"\n', encoding="utf-8")
+        secrets.chmod(0o600)
+        self.cfg = CFG | {"master_cv_path": self.tmp / "CV.html", "secrets_file": str(secrets), "writing_guides": []}
+
+    def fails(self, contact: str, *paragraphs: str) -> list[str]:
+        """What the check says of a letter with these paragraphs, when the master CV has this contact line."""
+        page = MASTER.replace('<p class="contact">Leeds</p>', f'<p class="contact">Leeds • {contact}</p>')
+        (self.tmp / "CV.html").write_text(page, encoding="utf-8")
+        letter = self.tmp / "letter.html"
+        letter.write_text(
+            draft.letter_html(self.cfg, "Acme", LETTER | {"paragraphs": list(paragraphs)}), encoding="utf-8"
+        )
+        return draft.work_left_out(self.cfg, letter)
+
+    def test_a_letter_with_the_address_in_any_spelling_and_its_word_passes(self) -> None:
+        for given in (
+            "My work is at [you.example/work](https://you.example/work) (password: [password]).",
+            "My work is at https://www.you.example/work/. The password is [password].",
+            "See http://you.example/work, with [password] as the password.",
+            "See [my portfolio](https://you.example/Work/) (password: [password]).",
+            "See you.example/work (password: [password]).",
+        ):
+            with self.subTest(given):
+                self.assertEqual(self.fails(self.BESIDE, "I plan rotas.", given), [])
+
+    def test_a_letter_that_leaves_out_the_address_the_word_or_both_is_told_what_to_add(self) -> None:
+        for given, missing in (
+            ("Thank you for reading.", "https://www.you.example/Work/ and [password]"),
+            ("My home page is https://you.example.", "https://www.you.example/Work/ and [password]"),
+            ("My work is at https://you.example/work.", "[password]"),
+            ("My work opens with [password].", "https://www.you.example/Work/"),
+            ("See [my work](https://you.example/work?key=[password]).", "https://www.you.example/Work/ and [password]"),
+        ):
+            with self.subTest(given):
+                says = "Cover letter: does not say where to see your work: add {}, as your master CV gives {} beside it"
+                said = says.format(missing, "https://www.you.example/Work/ with [password]")
+                self.assertEqual(self.fails(self.BESIDE, given), [said])
+
+    def test_the_master_cv_may_mark_up_the_address_and_the_word(self) -> None:
+        for contact in (
+            '<strong>you.example/work</strong> (password: <span class="todo">[password]</span>)',
+            '<a class="site"\n  href="https://you.example/work">my\n<em>portfolio</em></a>,\npassword <b>[password]</b>',
+        ):
+            with self.subTest(contact):
+                self.assertEqual(len(self.fails(contact, "Thank you for reading.")), 1)
+                self.assertEqual(self.fails(contact, "See https://you.example/work (password: [password])."), [])
+
+    def test_your_contact_details_above_the_letter_do_not_count_as_the_letter(self) -> None:
+        fails = self.fails(self.BESIDE, "Thank you for reading.")
+        self.assertIn("(password: [password])", (self.tmp / "letter.html").read_text(encoding="utf-8"))
+        self.assertEqual(len(fails), 1)
+
+    def test_a_master_cv_with_no_private_value_asks_for_nothing(self) -> None:
+        plain = (
+            '<a href="https://you.example">you.example</a> • <a href="https://code.example/you">code.example/you</a>'
+        )
+        self.assertEqual(self.fails(plain, "Thank you for reading."), [])
+        self.cfg = self.cfg | {"master_cv_path": None}
+        self.assertEqual(draft.work_left_out(self.cfg, self.tmp / "letter.html"), [])
+
+    def test_square_brackets_with_no_value_in_the_secrets_file_are_your_own_words(self) -> None:
+        for own in (
+            "Thesis: you.example/thesis.pdf [pdf]",
+            '<a href="https://code.example/[you]">code.example/[you]</a>',
+        ):
+            with self.subTest(own):
+                self.assertEqual(self.fails(own, "Thank you for reading."), [])
+
+    def test_a_private_word_that_belongs_to_no_address_asks_for_nothing(self) -> None:
+        for contact in (
+            "[phone]",
+            "[password]",
+            "you.example • [password]",
+            "you.example | [login]",
+            "you.example/[login]",
+            "you.example, [phone]",
+            "<span>you.example</span> <span>[phone]</span>",
+            "you.example, Tel: [phone]",
+            "first.last@mail.example, [login]",
+            '<a href="mailto:first.last@mail.example">first.last@mail.example</a> ([login])',
+            "Built in Node.js (password: [password])",
+            "<!-- <p>you.example (password: [password])</p> --></p><p>[password]",
+            "you.example</p><p>[password]",
+            "you.example has the shops I built for three clients, and [password] opens my old notes",
+            '<a href="https://you.example/?key=[password]">you.example</a> • Bradford',
+        ):
+            with self.subTest(contact):
+                self.assertEqual(self.fails(contact, "Thank you for reading."), [])
+
+    def test_each_address_with_a_private_value_is_asked_for_once(self) -> None:
+        contact = (
+            'code.example/you • <a href="https://you.example/work">Portfolio</a>, password: [password] • '
+            "shop.example (login: [login], password: [password]) • www.you.example/work/ (password: [password])"
+        )
+        fails = self.fails(contact, "See https://you.example/work and shop.example (login: [login]).")
+        self.assertEqual([f.split(": ", 2)[2].split(", as ")[0] for f in fails], ["add [password]", "add [password]"])
+        self.assertIn("gives https://you.example/work with [password]", fails[0])
+        self.assertIn("gives shop.example with [password]", fails[1])
+        self.assertEqual(len(self.fails(contact, "Thank you for reading.")), 3)
+
+    def test_the_failure_names_the_word_and_never_its_value(self) -> None:
+        said = self.fails(self.BESIDE, "Thank you for reading.")
+        self.assertIn("[password]", said[0])
+        self.assertNotIn("hunter2", said[0])
+
+
+class WorkLeftOut(WholeDraft):
+    """A new letter that leaves out where to see your work is written again, and an edit of yours is not held to it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        summary = "<p>Frontend engineer. See you.example/work (password: [password]).</p>"
+        master = Path(self.cfg["master_cv_path"])
+        master.write_text(MASTER.replace("<p>Frontend engineer.</p>", summary), encoding="utf-8")
+        self.closings = ["See you.example/work (password: [password])."]
+
+    def claude(self, _rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+        answer = super().claude(_rules, prompt, schema, **kw)
+        if schema is not draft.LETTER_SCHEMA:
+            return answer
+        closing = self.closings.pop(0) if len(self.closings) > 1 else self.closings[0]
+        return answer | {"paragraphs": [LETTER["paragraphs"][0], closing]}
+
+    def test_the_letter_alone_is_written_again_with_the_reason(self) -> None:
+        self.closings.insert(0, "See my home page at https://you.example.")
+        out = self.run_draft([([], []), ([], [])])
+        self.assertTrue(out.ok, out.bad)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "letter", "coverage"])
+        self.assertIn("add you.example/work and [password]", self.asked[3].split("failed these checks:")[1])
+        self.assertFalse(any("hunter2" in a for a in self.asked))
+
+    def test_a_letter_that_never_gives_it_goes_to_draft_failed_and_the_log_says_what_to_add(self) -> None:
+        self.closings = ["Thank you for reading."]
+        self.assertFalse(self.run_draft([([], [])] * draft.ATTEMPTS).ok)
+        self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
+        log = (self.folder / "Application.md").read_text(encoding="utf-8").split("## Log")[1]
+        self.assertIn("add you.example/work and [password]", log)
+        self.assertNotIn("hunter2", log)
+
+    def test_your_edit_may_leave_it_out(self) -> None:
+        from rolecrawl import check_docs
+
+        self.run_draft([([], [])])
+        letter = self.folder / "Alex Example - Cover letter (Acme).html"
+        edited = letter.read_text(encoding="utf-8").replace("you.example/work", "my site")
+        letter.write_text(edited, encoding="utf-8")
+        with mock.patch.object(render, "to_pdf"), mock.patch.object(check_docs, "check", return_value=([], [])):
+            self.assertTrue(draft.recheck(self.cfg, self.folder).ok)
+
+
 class SafeDocumentNames(WholeDraft):
     """A document's name is built from your name and the company's, so both are made safe first."""
 
@@ -790,6 +950,11 @@ class Prompts(unittest.TestCase):
         ):
             with self.subTest(rule):
                 self.assertIn(rule, body)
+
+    def test_an_address_with_a_private_value_beside_it_is_never_left_to_choice(self) -> None:
+        letter = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
+        self.assertIn("An address with such a word beside it is always in the letter, with the word", letter)
+        self.assertIn("Other addresses are a choice", letter)
 
     def test_the_letter_names_no_gap_and_the_research_tells_you_instead(self) -> None:
         letter, research = (

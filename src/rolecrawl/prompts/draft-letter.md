@@ -83,11 +83,12 @@ The letter, in this order:
    reason out and say less.
 6. Close. One modest line on the part of this job {{name}} would like to do or talk about, which
    takes nothing for granted that the advert does not say, a clear wish to talk, and thanks, in
-   words of their own. Say where to see their work, when the master CV gives an
-   address in its contact details or summary, as full web addresses written as Markdown links.
-   Where the master CV has a value kept private as one word in square brackets, such as
-   [password], write it exactly so: the real value is filled in when the PDF is made, and you
-   never write one.
+   words of their own. Say where to see their work, when the master CV gives an address in its
+   contact details or summary, as full web addresses written as Markdown links. Where the master
+   CV has a value kept private as one word in square brackets, such as [password], write it
+   exactly so: the real value is filled in when the PDF is made, and you never write one. An
+   address with such a word beside it is always in the letter, with the word, since it is the
+   work a reader most needs to see. Other addresses are a choice.
 </structure>
 
 <gaps>
@@ -117,8 +118,8 @@ recently at Norwell Foods. I led the change there from paper run sheets to one s
 and your five depots start the same change this autumn.
 
 Norwell's three depots each wrote a run in their own way, and a lorry could be promised to two
-shops at once. I sat with each depot and kept the paper going
-until the two had matched for a fortnight. Double bookings fell from six a week to none.
+shops at once. I sat with each depot and kept the paper going until the two had matched for a
+fortnight. Double bookings fell from six a week to none.
 
 I drew up the drivers' rotas for the new schedule with the drivers, and trained two of them to
 plan the weekend runs.
@@ -140,8 +141,8 @@ No two boards for it were the same thickness. I measured every board before I cu
 sorted them so that the worst went against the wall. It is waiting for its handrail and is not
 in use yet.
 
-On Saturdays I looked after the tool store, and marked each hook with the
-shape of its tool, and a missing one could be seen from the door.
+On Saturdays I looked after the tool store. I painted the outline of each tool behind its hook,
+and an empty outline tells you which one is missing.
 
 Could I come and show you photographs of the staircase? Thanks for considering me.
 </example>

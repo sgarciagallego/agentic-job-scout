@@ -16,7 +16,8 @@ time, start to finish:
 5. Check them: the checks `./rolecrawl check` runs, then a separate reading of whether the
    letter answers the top three things the employer wants, as far as your evidence allows,
    and whether it or the CV goes against a limit in your evidence. Code looks for words the
-   letter shares with another of your letters or with the prompt's examples.
+   letter shares with another of your letters or with the prompt's examples, and for the place
+   to see your work, when your master CV gives one with a private value.
 6. If a check fails, draft again with the failures listed, up to twice.
 
 Every draft starts from scratch: an earlier draft for the role is moved aside, never read.
@@ -564,6 +565,69 @@ def echoes(paragraphs: list[str], rules: str, given: str) -> list[str]:
     return bad
 
 
+# A web address in a page's text, in full or as "you.example/work". Never part of an email address, nor "Node.js".
+ADDRESS = re.compile(
+    r"(?<![\w@.-])(?:https?://)?(?:[\w-]+\.)+(?!js\b)[^\W\d_]{2,}\b(?![\w.+-]*@)(?:[/?#][^\s<>()\[\]\"\u2019\u201d]*)?",
+    re.I,
+)
+BESIDE = 40  # the most characters between an address and its private word, such as " (password: "
+DIVIDER = re.compile(r"[|\u2022\u00b7]")  # what sets the parts of a contact line apart: a bar, a bullet or a middle dot
+# Private values that are your contact details, which stand near an address and open nothing: [phone], [home_address].
+CONTACT = re.compile(r"(?:^|_)(?:tel|phone|mobile|cell|e?mail|address|post_?code)")
+
+
+def shown(page: str) -> str:
+    """A page's visible text, a line for each block, with each web link's address after the link's own text."""
+    from .check_docs import INLINE  # here, as draft does, so importing draft stays light
+
+    page = re.sub(r"(?is)<!--.*?-->|<(style|script|head)\b.*?</\1>", " ", page)
+    page = re.sub(r"""(?is)<a\b[^>]*?\bhref\s*=\s*["'](https?://[^"'\[]+)["'][^>]*>(.*?)</a>""", r"\2 \1 ", page)
+    page = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", re.sub(r"\s+", " ", page))
+    return html.unescape(re.sub(r"<[^>]*>", "\n", page))
+
+
+def same_address(address: str) -> str:
+    """An address in the form its spellings share: no scheme, "www." or closing slash, in lower case."""
+    return re.sub(r"^(?:https?://)?(?:www\.)?", "", address.lower()).rstrip("/.,;:!?")
+
+
+def work_places(master: str, private: set[str]) -> list[tuple[str, str]]:
+    """Each web address your master CV puts a private value beside, with the value's name: (address, "password").
+
+    `private` has the names of your private values: any other word in square brackets is your own text. The two are in
+    one block, the address first, and never in one piece. A value is beside the nearest address before it.
+    """
+    found: dict[tuple[str, str], str] = {}
+    for line in shown(master).splitlines():
+        for word in PLACEHOLDER.finditer(line):
+            before = list(ADDRESS.finditer(line, 0, word.start()))
+            if not before or word[1] not in private or CONTACT.search(word[1]):
+                continue
+            between = line[before[-1].end() : word.start()]
+            if 0 < len(between) <= BESIDE and not DIVIDER.search(between):
+                found.setdefault((same_address(before[-1][0]), word[1]), before[-1][0].rstrip(".,;:!?"))
+    return [(address, word) for (_, word), address in found.items()]
+
+
+def work_left_out(cfg: Config, letter: Path) -> list[str]:
+    """Failures for a letter that leaves out one of your `work_places`, or the private word that opens it.
+
+    Only the letter's own text counts, not your contact details above it. The word is named, never its value.
+    """
+    text = shown(letter.read_text(encoding="utf-8").split('<div class="letter">', 1)[-1])
+    given = {same_address(a[0]) for a in ADDRESS.finditer(text)}
+    bad = []
+    for address, word in work_places(render.master_html(cfg), render.asked_for(cfg)):
+        missing = [address] if same_address(address) not in given else []
+        missing += [f"[{word}]"] if f"[{word}]" not in text else []
+        if missing:
+            bad.append(
+                f"Cover letter: does not say where to see your work: add {' and '.join(missing)}, as your master CV "
+                f"gives {address} with [{word}] beside it"
+            )
+    return bad
+
+
 def said(e: BaseException) -> str:
     """What went wrong, in words for a note or an alert: our own messages as written, anything else named plainly."""
     if isinstance(e, (DraftError, render.RenderError, llm.ClaudeError, SystemExit)):
@@ -698,7 +762,11 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(docs)
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
-        out.bad += repeats(paragraphs, openings) + echoes(paragraphs, letter_rules, f"{same}\n{this}")
+        out.bad += (
+            repeats(paragraphs, openings)
+            + echoes(paragraphs, letter_rules, f"{same}\n{this}")
+            + work_left_out(cfg, letter_path)
+        )
         read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index), lacked(files.note_text(application_path)))
         out.bad, out.warn = out.bad + read[0], out.warn + read[1]
         if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):

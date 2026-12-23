@@ -86,8 +86,12 @@ APPROVALS = 0
 TAG_RULESET = "Protect release tags"
 TAG_RULES = ("deletion", "non_fast_forward", "update")
 TAG_TARGET = "refs/tags/v*"
-REQUIRED_FROM = ("ci.yml", "change-rules.yml")  # every job in these is a required check
-SCHEDULED = ("ci.yml", "codeql.yml", "scorecard.yml")
+CI = "ci.yml"
+REQUIRED_FROM = (CI, "change-rules.yml")  # every job in these is a required check, but for the next line's
+# How the name of each optional check starts: it runs, and a pull request may merge without it (decision 0032).
+OPTIONAL_CHECKS = ("Tests on macos-latest, ",)
+OPTIONAL_RUNS = 100  # the most of CI's runs on main read for them; it stops once each check has a result
+SCHEDULED = (CI, "codeql.yml", "scorecard.yml")
 SCHEDULE_DAYS = 15
 AUDIT_WORKFLOW = "audit.yml"
 AUDIT_RUNS = 20
@@ -444,12 +448,16 @@ def when(stamp: str) -> datetime:
 # The repository audit
 
 
+def is_optional(check: str) -> bool:
+    return check.startswith(OPTIONAL_CHECKS)
+
+
 def required_checks(root: Path = ROOT) -> list[str]:
-    """The `name:` of every job in the workflows whose jobs are all required, the matrix expanded."""
+    """The `name:` of every job in REQUIRED_FROM that is not optional, the matrix expanded."""
     names: list[str] = []
     for workflow in REQUIRED_FROM:
         names += job_names((root / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))
-    return names
+    return [name for name in names if not is_optional(name)]
 
 
 def job_names(text: str) -> list[str]:
@@ -517,7 +525,7 @@ def ruleset_basics(ruleset: dict[str, Any], targets: Iterable[str], rules: Itera
 
 
 def main_ruleset(ruleset: dict[str, Any], expected: list[str]) -> list[Finding]:
-    """Squash only, no approvals needed, up to date, and exactly the required checks CI's jobs give."""
+    """Squash only, no approvals needed, up to date, and exactly the checks of CI's jobs that are not optional."""
     found = ruleset_basics(ruleset, MAIN_TARGETS, MAIN_RULES)
     rules = rules_of(ruleset)
     pr = rules.get("pull_request")
@@ -542,7 +550,15 @@ def main_ruleset(ruleset: dict[str, Any], expected: list[str]) -> list[Finding]:
                 )
             )
     for check in required:
-        if check not in expected:
+        if is_optional(check):
+            found.append(
+                Finding(
+                    key("ruleset:optional", check),
+                    f"{MAIN_RULESET} requires {code(check)}, which is optional (`OPTIONAL_CHECKS`). "
+                    "Remove it, or a pull request waits whenever GitHub has no machine for it.",
+                )
+            )
+        elif check not in expected:
             found.append(
                 Finding(
                     key("ruleset:extra", check),
@@ -614,6 +630,16 @@ def run_link(repo: str, run_id: object) -> str:
     return f"[run {int(str(run_id))}]({SERVER}/{repo}/actions/runs/{int(str(run_id))})"
 
 
+def jobs_of(ctx: Context, run: dict[str, Any]) -> list[dict[str, Any]]:
+    return ctx.gh.get_all(f"/repos/{ctx.repo}/actions/runs/{int(run['id'])}/jobs", "jobs")
+
+
+def failed_on_optional_only(ctx: Context, run: dict[str, Any]) -> bool:
+    """Whether optional checks alone kept a run from passing: check_optional judges those."""
+    ended = [j for j in jobs_of(ctx, run) if j.get("conclusion") not in (*PASSED, "skipped")]
+    return bool(ended) and all(is_optional(str(j.get("name"))) for j in ended)
+
+
 def check_schedules(ctx: Context) -> list[Finding]:
     """The latest scheduled run of each workflow passed, and one came in the last SCHEDULE_DAYS."""
     found = []
@@ -624,7 +650,8 @@ def check_schedules(ctx: Context) -> list[Finding]:
             if r.get("status") == "completed" and r.get("conclusion") not in NOT_A_RESULT
         ]
         runs.sort(key=lambda r: when(r["created_at"]), reverse=True)
-        if runs and runs[0].get("conclusion") not in PASSED:
+        failed = bool(runs) and runs[0].get("conclusion") not in PASSED
+        if failed and not (workflow == CI and failed_on_optional_only(ctx, runs[0])):
             found.append(
                 Finding(
                     key("schedule", workflow, "failed"),
@@ -643,13 +670,63 @@ def check_schedules(ctx: Context) -> list[Finding]:
     return found
 
 
+def tested(run: dict[str, Any], job: dict[str, Any]) -> bool:
+    """Whether a job's end says anything about the code.
+
+    GitHub cancels a job it finds no machine for, and such a job has no steps. A push cancels the whole run.
+    """
+    if job.get("conclusion") == "cancelled":
+        return bool(job.get("steps")) and run.get("conclusion") != "cancelled"
+    return job.get("conclusion") not in NOT_A_RESULT
+
+
+def check_optional(ctx: Context) -> list[Finding]:
+    """Each optional check passed the last time it ran on main, in the last SCHEDULE_DAYS: no merge waits for it."""
+    names = [
+        n for n in job_names((ctx.root / ".github" / "workflows" / CI).read_text(encoding="utf-8")) if is_optional(n)
+    ]
+    latest: dict[str, tuple[str, object]] = {}
+    runs = [
+        r
+        for r in runs_of(ctx, CI, per_page=OPTIONAL_RUNS)
+        if r.get("status") == "completed" and ctx.now - when(r["created_at"]) <= timedelta(days=SCHEDULE_DAYS)
+    ]
+    for run in sorted(runs, key=lambda r: when(r["created_at"]), reverse=True):
+        for job in jobs_of(ctx, run):
+            if job.get("name") in names and job["name"] not in latest and tested(run, job):
+                latest[job["name"]] = (str(job.get("conclusion")), run["id"])
+        if len(latest) == len(names):
+            break
+    found = []
+    for name in names:
+        if name not in latest:
+            found.append(
+                Finding(
+                    key("optional", name, "missing"),
+                    f"The optional check {code(name)} has no result on main in the last {SCHEDULE_DAYS} days. GitHub "
+                    f"may have had no machine for it. Re-run that job in the latest run of `{CI}` on main.",
+                )
+            )
+        elif latest[name][0] not in PASSED:
+            conclusion, run_id = latest[name]
+            found.append(
+                Finding(
+                    key("optional", name, "failed"),
+                    f"The optional check {code(name)} last ended {code(conclusion)} on main, in "
+                    f"{run_link(ctx.repo, run_id)}. No merge waits for it: read its log, and fix the cause before the "
+                    "next release.",
+                )
+            )
+    return found
+
+
 def check_audit_runs(ctx: Context) -> list[Finding]:
     """For each of audit.yml's jobs, the latest run of it that finished, among the last AUDIT_RUNS, passed."""
     latest: dict[str, tuple[str, object]] = {}
     runs = [r for r in runs_of(ctx, AUDIT_WORKFLOW, per_page=AUDIT_RUNS) if r.get("status") == "completed"]
     runs.sort(key=lambda r: when(r["created_at"]), reverse=True)
     for run in runs[:AUDIT_RUNS]:
-        for job in ctx.gh.get_all(f"/repos/{ctx.repo}/actions/runs/{int(run['id'])}/jobs", "jobs"):
+        for job in jobs_of(ctx, run):
             if job.get("conclusion") not in NOT_A_RESULT and job.get("name") not in latest:
                 latest[job["name"]] = (job.get("conclusion") or "", run["id"])
     return [
@@ -769,6 +846,7 @@ REPOSITORY_CHECKS: tuple[Callable[[Context], list[Finding]], ...] = (
     check_private_reporting,
     check_workflows,
     check_schedules,
+    check_optional,
     check_audit_runs,
     check_codeql,
     check_scorecard,
@@ -780,7 +858,7 @@ REPOSITORY_CHECKS: tuple[Callable[[Context], list[Finding]], ...] = (
     "repository",
     "Audit: repository",
     "23 7 * * 1",
-    "The rulesets, private reporting, workflows and their scheduled runs, CodeQL, Scorecard and Dependabot.",
+    "The rulesets, private reporting, workflows, their scheduled runs and optional checks, CodeQL, Scorecard and Dependabot.",
     admin_option=True,
 )
 def repository(ctx: Context) -> list[Finding]:

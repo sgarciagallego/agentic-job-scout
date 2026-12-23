@@ -3,7 +3,7 @@
 
 Every change to rolecrawl follows this page, whoever or whatever makes it. How much a change owes depends on its risk, in three tiers. The tier comes from the paths a change touches and its commit type, not from anyone's judgement, and CI works it out and checks it.
 
-The tiers are adapted from [Ship / Show / Ask](https://martinfowler.com/articles/ship-show-ask.html). There, Ship merges with no review, and Show opens a pull request for feedback but merges without waiting. Ask waits for feedback before merging. Here `main` only takes changes through a pull request with CI passing, so every tier opens one; the tier decides what that pull request owes.
+The tiers are adapted from [Ship / Show / Ask](https://martinfowler.com/articles/ship-show-ask.html). There, Ship merges with no review, and Show opens a pull request for feedback but merges without waiting. Ask waits for feedback before merging. Here `main` only takes changes through a pull request with every required check passing, so every tier opens one. The tier decides what that pull request owes.
 
 <a id="which-tier"></a>
 
@@ -55,7 +55,7 @@ A definition of done is "a formal description of the state of the Increment when
 
 ### Ship
 
-- [ ] `pre-commit run --all-files` passes, and CI is green.
+- [ ] `pre-commit run --all-files` passes, and so does every required check in CI. The tests on macOS are optional, and [a failure there is still looked at](releases-and-ci.md#when-the-tests-fail-on-macos).
 - [ ] The pull request body says `Tier: Ship`.
 - [ ] The checklist of each area the change touches is gone through, and [ticked or answered](#which-checklists-a-pull-request-owes) in the pull request. CI checks.
 

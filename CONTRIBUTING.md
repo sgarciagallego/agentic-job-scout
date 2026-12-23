@@ -151,7 +151,7 @@ CI runs the tests on macOS and Windows too ([decision 0012](docs/development/dec
 
 What to know before you write one:
 
-- **Keep all three systems passing.** Someone on Linux cannot run the Windows tests, so a Windows failure shows only in CI.
+- **Keep all three systems passing.** Someone on Linux cannot run the Windows tests, so a Windows failure shows only in CI. The tests on macOS are optional, as GitHub often has no Mac free. When they fail, open the job: one with no steps never ran, and you can leave it. Otherwise, fix what failed ([how](docs/development/releases-and-ci.md#when-the-tests-fail-on-macos)).
 - **Test each system's branch on Linux too.** `on_system("win32")` from `tests/support.py` sets `sys.platform`. It also clears the variables that move rolecrawl's folders, such as `APPDATA`, and sets only those you pass.
 - **Mark only what a system lacks,** such as file modes, systemd and cron paths, or the contributor tools. Windows has no file modes.
 - **A test that changes the machine,** such as one that registers a real task, uses `github_windows_runner_only("why")`. It runs only on a Windows machine that GitHub hosts and throws away.
@@ -174,7 +174,7 @@ Write them as [Conventional Commits](https://www.conventionalcommits.org/), such
 2. **After changing the review prompt, `review.py`, `llm.py` or a model,** push, then run the golden review cases on that commit. Paste the result in the pull request. The maintainer also runs them on `main` in each quarterly review. They run again when the weekly dependencies audit reports that the review's alias moved.
 3. **Open the pull request against `main`** from the template. Name the tier, the issue, the design note for Ask and the pages you changed. Tick each checklist the change owes, or say after its name why it does not apply. CI names the ones it needs ([how](docs/development/workflow.md#which-checklists-a-pull-request-owes)).
 
-GitHub Actions runs the same checks on every pull request, on Python 3.12 to 3.15. It also installs the wheel to check it works outside a clone, and checks every commit message. Show and Ask changes also get an independent review against their acceptance criteria, and the maintainer reads every Ask change. Replies can take a few days.
+GitHub Actions runs the same checks on every pull request, on Python 3.12 to 3.15. It also installs the wheel to check it works outside a clone, and checks every commit message. All of these must pass before a merge, but for [the tests on macOS](docs/development/releases-and-ci.md#when-the-tests-fail-on-macos). Show and Ask changes also get an independent review against their acceptance criteria, and the maintainer reads every Ask change. Replies can take a few days.
 
 ### Audit issues
 
@@ -187,7 +187,7 @@ Some drift needs no commit, such as a setting changed in GitHub or a workflow Gi
 
 ### Releases
 
-[release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`. It works out the next version from the commits: `fix` for a patch, `feat` for a minor version, `!` for a major one. It bumps `pyproject.toml` and adds the changelog entry. Nobody edits the entry by hand. The maintainer merges the pull request, which tags the version and publishes the GitHub Release.
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open, updated on every push to `main`. It works out the next version from the commits: `fix` for a patch, `feat` for a minor version, `!` for a major one. It bumps `pyproject.toml` and adds the changelog entry. Nobody edits the entry by hand. The maintainer looks at [the last macOS result](docs/development/releases-and-ci.md#when-the-tests-fail-on-macos), then merges the pull request, which tags the version and publishes the GitHub Release.
 
 <a id="licence"></a>
 

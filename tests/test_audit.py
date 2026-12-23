@@ -58,6 +58,20 @@ def run(run_id: int, conclusion: str | None, days: float, status: str = "complet
     return {"id": run_id, "status": status, "conclusion": conclusion, "created_at": ago(days)}
 
 
+MAC = "Tests on macos-latest, Python 3.12"
+NEWER_MAC = "Tests on macos-latest, Python 3.15"
+
+
+def job(name: str, conclusion: str | None, started: bool = True) -> dict[str, Any]:
+    """A job as GitHub lists it. One that never had a machine has no steps, as in the runs GitHub cancelled itself."""
+    steps = [{"name": "Set up job", "status": "completed", "conclusion": "success"}] if started else []
+    return {"name": name, "conclusion": conclusion, "steps": steps}
+
+
+def macs(older: str = "success", newer: str = "success", started: bool = True) -> dict[str, Any]:
+    return {"jobs": [job("Lint and types", "success"), job(MAC, older, started), job(NEWER_MAC, newer, started)]}
+
+
 def main_ruleset() -> dict[str, Any]:
     return {
         "id": 1,
@@ -113,6 +127,7 @@ def clean() -> dict[str, Any]:
             ]
         },
         f"{R}/actions/workflows/ci.yml/runs": {"workflow_runs": [run(11, "success", 5)]},
+        f"{R}/actions/runs/11/jobs": macs(),
         f"{R}/actions/workflows/codeql.yml/runs": {"workflow_runs": [run(12, "success", 6)]},
         f"{R}/actions/workflows/scorecard.yml/runs": {"workflow_runs": [run(13, "success", 7)]},
         f"{R}/actions/workflows/audit.yml/runs": {"workflow_runs": [run(40, "success", 7)]},
@@ -215,7 +230,7 @@ class RepositoryAudit(unittest.TestCase):
     def test_a_repository_that_keeps_every_rule_has_no_findings(self) -> None:
         self.assertEqual(findings(clean()), {})
 
-    def test_the_required_checks_are_the_fourteen_jobs_of_ci_and_change_rules(self) -> None:
+    def test_the_required_checks_are_the_jobs_of_ci_and_change_rules_but_for_macos(self) -> None:
         self.assertEqual(
             audit.required_checks(),
             [
@@ -224,8 +239,6 @@ class RepositoryAudit(unittest.TestCase):
                 "Tests on Python 3.13",
                 "Tests on Python 3.14",
                 "Tests on Python 3.15",
-                "Tests on macos-latest, Python 3.12",
-                "Tests on macos-latest, Python 3.15",
                 "Tests on windows-latest, Python 3.12",
                 "Tests on windows-latest, Python 3.15",
                 "Install the wheel",
@@ -248,6 +261,27 @@ class RepositoryAudit(unittest.TestCase):
         answers = clean()
         answers[f"{R}/rulesets/1"]["rules"][3]["parameters"]["required_status_checks"].append({"context": "Old job"})
         self.assertEqual(list(findings(answers)), ["ruleset:extra:Old%20job"])
+
+    def test_every_optional_check_is_a_job_of_ci(self) -> None:
+        ci = audit.job_names((files.ROOT / ".github" / "workflows" / audit.CI).read_text(encoding="utf-8"))
+        self.assertEqual([name for name in ci if audit.is_optional(name)], [MAC, NEWER_MAC])
+        for start in audit.OPTIONAL_CHECKS:
+            with self.subTest(start):
+                self.assertTrue([name for name in ci if name.startswith(start)], "no job of ci.yml has this name")
+
+    def test_a_macos_check_that_is_required_again_is_a_finding_that_says_it_is_optional(self) -> None:
+        answers = clean()
+        answers[f"{R}/rulesets/1"]["rules"][3]["parameters"]["required_status_checks"].append({"context": MAC})
+        found = findings(answers)
+        self.assertEqual(list(found), ["ruleset:optional:Tests%20on%20macos-latest%2C%20Python%203.12"])
+        self.assertIn("optional", *found.values())
+        self.assertNotIn("no job", *found.values())
+
+    def test_a_windows_check_that_is_no_longer_required_is_a_finding(self) -> None:
+        answers = clean()
+        windows = {"context": "Tests on windows-latest, Python 3.12"}
+        answers[f"{R}/rulesets/1"]["rules"][3]["parameters"]["required_status_checks"].remove(windows)
+        self.assertEqual(list(findings(answers)), ["ruleset:required:Tests%20on%20windows-latest%2C%20Python%203.12"])
 
     def test_merges_other_than_squash_approvals_or_stale_branches_are_findings(self) -> None:
         answers = clean()
@@ -314,7 +348,62 @@ class RepositoryAudit(unittest.TestCase):
         answers = clean()
         runs = [run(22, "cancelled", 1), run(23, None, 0, status="in_progress"), run(11, "success", 8)]
         answers[f"{R}/actions/workflows/ci.yml/runs"] = {"workflow_runs": runs}
+        answers[f"{R}/actions/runs/22/jobs"] = macs("cancelled", "cancelled")
         self.assertEqual(findings(answers), {})
+
+    def ci_runs(self, *runs: tuple[dict[str, Any], dict[str, Any]]) -> dict[str, str]:
+        """The findings when CI's runs on main are these, each with its jobs."""
+        answers = clean()
+        answers[f"{R}/actions/workflows/ci.yml/runs"] = {"workflow_runs": [made for made, _ in runs]}
+        answers.update({f"{R}/actions/runs/{made['id']}/jobs": jobs for made, jobs in runs})
+        return findings(answers)
+
+    def test_a_ci_run_that_failed_only_for_want_of_a_mac_gives_no_finding(self) -> None:
+        waited = (run(24, "failure", 1), macs("cancelled", "cancelled", started=False))
+        self.assertEqual(self.ci_runs(waited, (run(11, "success", 8), macs())), {})
+
+    def test_a_ci_run_that_failed_on_another_job_too_is_still_a_finding(self) -> None:
+        jobs = macs("cancelled", "cancelled", started=False)
+        jobs["jobs"][0]["conclusion"] = "failure"
+        found = self.ci_runs((run(24, "failure", 1), jobs), (run(11, "success", 8), macs()))
+        self.assertEqual(list(found), ["schedule:ci.yml:failed"])
+
+    def test_a_failed_ci_run_whose_jobs_say_nothing_is_still_a_finding(self) -> None:
+        found = self.ci_runs((run(24, "startup_failure", 1), {"jobs": []}), (run(11, "success", 8), macs()))
+        self.assertEqual(list(found), ["schedule:ci.yml:failed"])
+
+    def test_tests_that_fail_on_macos_are_one_finding_that_names_the_check_and_links_the_run(self) -> None:
+        found = self.ci_runs((run(24, "failure", 1), macs("failure")), (run(11, "success", 8), macs()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+        self.assertIn(f"`{MAC}`", *found.values())
+        self.assertIn(f"(https://github.com/{REPO}/actions/runs/24)", *found.values())
+
+    def test_a_macos_failure_stays_a_finding_while_later_runs_have_no_mac(self) -> None:
+        waited = (run(25, "failure", 1), macs("cancelled", "cancelled", started=False))
+        found = self.ci_runs(waited, (run(24, "failure", 4), macs("failure")), (run(11, "success", 8), macs()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+
+    def test_a_macos_failure_in_a_run_that_a_push_cancelled_is_a_finding(self) -> None:
+        found = self.ci_runs((run(24, "cancelled", 1), macs("failure", "cancelled")), (run(11, "success", 8), macs()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+
+    def test_a_macos_job_stopped_after_it_started_in_a_run_nobody_cancelled_is_a_finding(self) -> None:
+        found = self.ci_runs((run(24, "failure", 1), macs("cancelled")), (run(11, "success", 8), macs()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+
+    def test_a_macos_failure_that_a_later_run_passes_gives_no_finding(self) -> None:
+        self.assertEqual(self.ci_runs((run(25, "success", 1), macs()), (run(24, "failure", 4), macs("failure"))), {})
+
+    def test_no_mac_in_fifteen_days_is_a_finding_for_each_check(self) -> None:
+        waited = (run(24, "failure", 1), macs("cancelled", "cancelled", started=False))
+        found = self.ci_runs(waited, (run(11, "success", 16), macs()))
+        self.assertEqual(
+            list(found),
+            [
+                "optional:Tests%20on%20macos-latest%2C%20Python%203.12:missing",
+                "optional:Tests%20on%20macos-latest%2C%20Python%203.15:missing",
+            ],
+        )
 
     def test_no_scheduled_run_in_fifteen_days_is_a_finding(self) -> None:
         answers = clean()
@@ -1574,6 +1663,12 @@ class TheSettingsPageAgrees(unittest.TestCase):
         for label in labels:
             with self.subTest(label):
                 self.assertTrue([r for r in rows if label in r[0]], f"no row of the settings table names {label!r}")
+
+    def test_the_settings_table_names_the_checks_that_are_optional(self) -> None:
+        row = next(r for r in settings_rows() if f'"{audit.MAIN_RULESET}"' in r[0])
+        for start in audit.OPTIONAL_CHECKS:
+            with self.subTest(start):
+                self.assertIn(start.rstrip(", "), row[0])
 
     def test_every_row_is_checked_by_the_script_or_is_a_file_in_the_repository(self) -> None:
         labels = [*audit.WEEKLY_SETTINGS, audit.DEPENDABOT_ALERTS, *(s.label for s in audit.ADMIN_SETTINGS)]

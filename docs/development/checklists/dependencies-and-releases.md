@@ -72,3 +72,5 @@ Use this for a new dependency, and for a change to anything in `pyproject.toml` 
   Source: [Conventional Commits 1.0](https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md); [Semantic Versioning](https://raw.githubusercontent.com/semver/semver/master/semver.md).
 - [ ] **A new Python version is added to the CI matrix and the classifiers together.** A test checks they match.
   Source: project rule, [CI in detail](../releases-and-ci.md#ci-in-detail).
+- [ ] **Before a release pull request is merged, the last macOS result on `main` has been read.** No merge waits for those tests, so a failure is fixed first, or the pull request says why it can wait.
+  Source: project rule, [When the tests fail on macOS](../releases-and-ci.md#when-the-tests-fail-on-macos).

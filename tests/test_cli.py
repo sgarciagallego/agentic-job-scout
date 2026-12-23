@@ -271,6 +271,24 @@ class OptionsForEveryCommand(unittest.TestCase):
         for args in (["-o/home/roles.csv"], ["-tthe.txt"], ["-cAhold"], ["--", "-h"], ["-"], ["-nl5"]):
             self.assertFalse(cli.asks_for_help(args), args)
 
+    def test_a_full_name_with_one_hyphen_adds_nothing(self) -> None:
+        from rolecrawl import add
+
+        err = io.StringIO()
+        with (
+            mock.patch.dict(os.environ),  # cli.run sets how it was started, in both
+            mock.patch.object(sys, "argv", ["rolecrawl"]),
+            mock.patch.object(add, "config", return_value={}),
+            mock.patch.object(add, "add_advert") as added,
+            mock.patch.object(add, "setup_logging"),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["add", "-company=Acme", "https://jobs.example.com/acme/1"])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("Did you mean --company?", " ".join(err.getvalue().split()))
+        added.assert_not_called()
+
     def test_the_version_and_the_help_have_a_letter(self) -> None:
         for letter, option in (("-V", "--version"), ("-h", "--help")):
             shown = []

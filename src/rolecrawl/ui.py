@@ -355,6 +355,32 @@ class Parser(argparse.ArgumentParser):
         letters = [names.SHORT[a] for a in args if a in names.SHORT and names.SHORT[a] not in args]
         return super().add_argument(*letters, *args, **kwargs)
 
+    def parse_known_args(self, args: Any = None, namespace: Any = None) -> Any:
+        """argparse's reading of the command line, once no full name in it was typed with one hyphen."""
+        given = list(sys.argv[1:] if args is None else args)
+        for typed in given[: given.index("--")] if "--" in given else given:
+            if self.one_hyphen(typed):
+                self.error(f"unrecognized arguments: {typed}")
+        return super().parse_known_args(given, namespace)
+
+    def one_hyphen(self, typed: str) -> str:
+        """The full name that `typed` is with a hyphen missing, whole or cut short, or "".
+
+        argparse would read -company=Acme as -c with the value "ompany=Acme", and carry on. Letters that this
+        command has, and that take no value, are never one: -sh is -s and -h.
+        """
+        word = typed.split("=", 1)[0]
+        if len(word) < 3 or word.startswith("--") or not word.startswith("-"):
+            return ""
+        flags = {o[1] for a in self._actions if a.nargs == 0 for o in a.option_strings if not o.startswith("--")}
+        if set(typed[1:]) <= flags:
+            return ""
+        return next((o for o in self.full_names() if o.startswith(f"-{word}")), "")
+
+    def full_names(self) -> list[str]:
+        """Every full name this command takes, with those every command takes."""
+        return [o for a in self._actions for o in a.option_strings if o.startswith("--")] + GLOBAL_FLAGS
+
     def error(self, message: str) -> NoReturn:
         given = sys.argv[1:]
         sys.stdout.flush()
@@ -366,10 +392,9 @@ class Parser(argparse.ArgumentParser):
             print("\nexamples:\n" + "\n".join(f"  {e}" for e in self.examples), file=sys.stderr)
         hint = ""
         if message.startswith("unrecognized arguments:"):
-            options = [o for a in self._actions for o in a.option_strings if o.startswith("--")]
-            options += GLOBAL_FLAGS  # --no-color and the like belong to every command
             for word in message.split(":", 1)[1].split():
-                if hint := suggest(word, options):
+                meant = self.one_hyphen(word)
+                if hint := f" Did you mean {meant}?" if meant else suggest(word, self.full_names()):
                     break
         error(f"{message[0].upper()}{message[1:]}.{hint} {self.prog} --help shows the options and examples.")
         raise SystemExit(2)

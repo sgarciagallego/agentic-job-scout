@@ -35,7 +35,8 @@ SHORT_INTRO = (
 JOINED = (
     "**Joining letters.** After the command, letters can share one hyphen: `run -nq` is "
     "`run --dry-run --quiet`. One that takes a value goes last, with its value after it: "
-    "`run -nl 5` or `run -nl5`. An equals sign goes with the long form only: `--limit=5`."
+    "`run -nl 5` or `run -nl5`. Keep the equals sign for the long form: `--limit=5`. "
+    "A full name with one hyphen, such as `-limit`, is refused, even when cut short."
 )
 SYSTEMS_HEADING = "Linux, macOS and Windows"
 # The README's prerequisites say the same, and tests/test_systems.py checks both.

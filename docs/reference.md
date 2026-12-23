@@ -240,7 +240,7 @@ One letter means one thing in every command, and does exactly what the long form
 | `-r` | `--runs` | `watch` |
 | `-1` | `--once` | `watch` |
 
-**Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. An equals sign goes with the long form only: `--limit=5`.
+**Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. Keep the equals sign for the long form: `--limit=5`. A full name with one hyphen, such as `-limit`, is refused, even when cut short.
 
 These have no letter:
 
@@ -250,7 +250,7 @@ These have no letter:
 | `--no-input` | Every command | The same |
 | `--no-review` | `run` | The same. `-n` is `--dry-run`, which does review |
 | `--no-discover` | `run` | The same |
-| `--apply` | `migrate` | It rewrites your role notes without a question, so typing it in full is how you confirm. `-a` also means `--all` in other tools |
+| `--apply` | `migrate` | `migrate` asks no question, so typing this in full is how you confirm. `-a` also means `--all` in other tools |
 
 <a id="role-properties"></a>
 

@@ -33,14 +33,16 @@ Two single-purpose tools settle a letter each. [wget](https://www.gnu.org/softwa
 **2. Every option also has a letter, unless there is a reason against it.** clig.dev decides how each letter is chosen, but not how many there are.
 
 - **One letter means one thing in the whole program.** The letters are in one table, `SHORT` in `names.py`. The help, joined letters, the reference and the tests all follow from it.
-- **The standard letter comes first,** then one a well-known tool uses for the same thing, then the first letter of the name.
+- **A letter comes from a documented standard where one gives it.** Else it is the one a well-known tool uses in the same way. Else it is the plain first letter of the name. `-D`, `-C` and `-x` are exceptions, because the first letter was taken.
 - **An option with no letter gives its reason,** in `NO_SHORT` beside it.
 - **Letters can be joined after a command,** as in `run -nq`. [POSIX](https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap12.html) asks for this in its guideline 5.
+- **A full name typed with one hyphen is refused,** before anything is fetched or paid for. Otherwise `-company=Acme` would be `-c` with the company "ompany=Acme". This covers a name cut short too, so a value that looks like one needs a space: `-t ext`, not `-text`.
 
 [Short options](../../reference.md#short-options) lists every letter, and each option without one. The ones that are not plain from the name:
 
 | Letter | Why this one |
 |---|---|
+| `-f`, `--force` | clig.dev has it for commands "which are doing something destructive that usually require user confirmation". `init` asks before it moves or converts notes, and this answers yes for a script |
 | `-y`, `--defaults` | What `npm init` uses to skip its questions. `-d` is `--draft` |
 | `-i`, `--from` | The file read in, as `-o` is the file written. `-f` is `--force` |
 | `-d`, `--draft` | As in `gh pr create`. clig.dev has it for debug, which here is a variable, `ROLECRAWL_DEBUG` |
@@ -55,7 +57,9 @@ Rejected:
 | Letters for the common options only | It is clig.dev's advice, and it keeps letters free. This program has few options, and `-a`, `-p`, `-u` and `-v` stay free |
 | The same letter for different options in different commands | You would have to remember which command you are in |
 | A letter for the `--no-…` options | By custom they have none. `-n` for `--no-review` would also be a costly mix-up with `--dry-run`, which reviews |
-| A letter for `migrate --apply` | It rewrites role notes without asking. Typing the name in full is how you confirm, and `-a` means `--all` elsewhere |
+| A letter for `migrate --apply` | `migrate` asks no question, so typing the name in full is how you confirm. `-a` also means `--all` elsewhere |
+
+`init --force` can start `migrate --apply`, so the two can do the same work. The difference is what stands before it. `init` says what it will change and asks, and `--force` is the known way to skip a question. `migrate` has only the option itself between the preview and the change. Both copy the Roles folder to the backups folder before they rewrite role notes. That copy leaves out notes elsewhere in the vault, where only the links to those roles are corrected.
 
 This was checked against the [terminal output](../checklists/terminal-output.md) and [documentation](../checklists/documentation.md) checklists.
 

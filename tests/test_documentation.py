@@ -712,16 +712,43 @@ class LongAndShortOptions(unittest.TestCase):
         self.assertEqual(self.parse(run, "--lim=5"), self.parse(run, "--limit", "5"))
         self.assertEqual(self.parse(run, "--no-"), {"exit": 2})  # it could be either
 
-    def test_a_long_name_typed_with_one_hyphen_never_starts_the_command(self) -> None:
-        # Its first letter can now be an option, so it must never start the command with that alone. It is an error, or
-        # the help, as in -show, which has an h.
+    def test_a_long_name_typed_with_one_hyphen_is_refused_with_the_right_one(self) -> None:
+        # -company=Acme must never be read as -c with the company "ompany=Acme", which is fetched and paid for.
+        from rolecrawl import names
+
         for command, parser in command_parsers().items():
-            rest = ["https://example.com/1"] if command == "add" else ["x"] if command == "check" else []
-            for option in command_options()[command] - {"--text", "--company", "--output", "--from"}:
-                with self.subTest(command=command, option=option):
-                    with contextlib.redirect_stdout(io.StringIO()):
-                        read = self.parse(parser, option[1:], *rest)
-                    self.assertTrue("exit" in read or read["unknown"], read)
+            needed = [["x"] if a.nargs in (None, "+") else [] for a in parser._actions if not a.option_strings]
+            rest = [word for words in needed for word in words]
+            for option in command_options()[command].union(names.EVERY_COMMAND):
+                for typed in (option[1:], f"{option[1:]}=5", f"{option[1:-1]}=5", option[1:-1]):
+                    err = io.StringIO()
+                    with self.subTest(command=command, typed=typed):
+                        with (
+                            mock.patch("sys.argv", ["command", typed, *rest]),
+                            contextlib.redirect_stderr(err),
+                            self.assertRaises(SystemExit) as stop,
+                        ):
+                            parser.parse_known_args([typed, *rest])
+                        self.assertEqual(stop.exception.code, 2)
+                        self.assertIn(f"Did you mean {option}?", err.getvalue())
+
+    def test_a_value_joined_to_its_letter_and_joined_letters_are_not_refused(self) -> None:
+        parsers = command_parsers()
+        for command, argv, name, value in (
+            ("run", ["-l5"], "limit", 5),
+            ("run", ["-nl5"], "limit", 5),
+            ("run", ["-ilistings.json"], "source", "listings.json"),
+            ("export", ["-oroles.csv"], "output", "roles.csv"),
+            ("export", ["-ooutput.csv"], "output", "output.csv"),
+            ("add", ["-ttext.txt", "x"], "text", "text.txt"),
+            ("add", ["-cCompany", "x"], "company", "Company"),
+            ("add", ["x", "--", "-company"], "urls", ["x", "-company"]),
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.parse(parsers[command], *argv).get(name), value)
+        with contextlib.redirect_stdout(io.StringIO()) as out:  # -s and -h, though --show starts the same
+            self.assertEqual(self.parse(parsers["schedule"], "-sh"), {"exit": 0})
+        self.assertIn("usage:", out.getvalue())
 
 
 class OneNameForEachAction(unittest.TestCase):

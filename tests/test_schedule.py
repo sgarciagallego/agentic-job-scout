@@ -363,6 +363,26 @@ class SystemdUnits(unittest.TestCase):
         self.assertIn("Runs ", self.out.getvalue())
         self.assertIn("each run would happen twice", self.out.getvalue())
 
+    def test_every_way_to_type_a_line_that_starts_the_runs_is_seen(self) -> None:
+        for command, starts in (
+            ("rolecrawl watch --runs", True),
+            ("rolecrawl watch --ru >> log 2>&1", True),
+            ("rolecrawl watch -r", True),
+            ("rolecrawl watch -qr", True),
+            ("rolecrawl watch -q -r", True),
+            ("rolecrawl -q watch -r1", True),
+            ("sh -c 'rolecrawl watch -r'", True),
+            ("python3 -m rolecrawl run -q", True),
+            ("rolecrawl watch", False),
+            ("rolecrawl watch -1q", False),
+            ("rolecrawl watch --once", False),
+            ("rolecrawl watch && rm -r old", False),
+            ("tar -r rolecrawl", False),
+        ):
+            read = subprocess.CompletedProcess(["crontab"], 0, f"@reboot {command}\n", "")
+            with self.subTest(command=command), mock.patch.object(schedule, "tool", return_value=read):
+                self.assertEqual(schedule.cron_runs(), [f"@reboot {command}"] if starts else [])
+
     def test_a_long_reason_keeps_its_end_from_a_whole_word(self) -> None:
         r = subprocess.CompletedProcess(["x"], 1, "", "word " * 100 + "the end")
         self.assertTrue(schedule.reason(r).startswith("… word "))

@@ -257,7 +257,7 @@ NO_SHORT: dict[str, str] = {
     "--no-input": "The same",
     "--no-review": "The same. `-n` is `--dry-run`, which does review",
     "--no-discover": "The same",
-    "--apply": "It rewrites your role notes without a question, so typing it in full is how you confirm. "
+    "--apply": "`migrate` asks no question, so typing this in full is how you confirm. "
     "`-a` also means `--all` in other tools",
 }
 

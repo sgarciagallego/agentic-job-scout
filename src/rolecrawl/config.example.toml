@@ -297,5 +297,8 @@ doc_bans = [
 # Days to keep each run's raw adverts.
 # keep_run_files_days = 7
 
+# Days that what rolecrawl takes away waits in the bin, before it is deleted for good; 0 keeps it.
+# keep_binned_days = 30
+
 # Exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }.
 # fx_to_usd = {}

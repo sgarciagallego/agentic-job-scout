@@ -262,7 +262,8 @@ def index_notes(cfg: Config, archived: bool = False) -> list[Path]:
 
 def restore(cfg: Config, name: str) -> Path:
     """Bring an archived role back to the board, as Shortlisted. `name` is, or uniquely contains, its folder's name."""
-    from .draft import set_status  # here: draft imports this module
+    from . import binned  # here: both import this module
+    from .draft import set_status
     from .liveness import frontmatter
 
     hits = [d for d in sorted(archive_dir(cfg).glob("*")) if d.is_dir() and name.lower() in d.name.lower()]
@@ -277,6 +278,10 @@ def restore(cfg: Config, name: str) -> Path:
         raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
     index = folder / f"{INDEX}.md"
     was = frontmatter(files.note_text(index), "status")
+    try:  # out of Archive, nothing else says that you may have applied for it
+        binned.mark_restored(cfg, folder)
+    except OSError as e:
+        raise SystemExit(binned.not_marked(cfg, folder, e, "the role was not restored")) from e
     # The status first: back on the board as Not applying, it would be archived again within seconds.
     if not set_status(index, names.SHORTLISTED, only_from=was):
         raise SystemExit(f"{folder.name} changed while it was being restored. Run the command again.")
@@ -517,6 +522,32 @@ def company_facts(research: dict[str, Any], most: int = 3) -> str:
 def documents_folder(cfg: Config, name: str) -> Path:
     """Where this role's tailored documents are saved: its own folder, or one of the same name in documents_dir."""
     return Path(cfg["apps_dir"] if cfg.get("apps_dir") else cfg["roles_dir"]) / name
+
+
+# How much of the company's name goes into a document's name. Cut there, before the name is built, so the
+# letter's closing ")" always stays and the checks still find it. With your name it keeps a document's name
+# well inside the 255 bytes Linux allows for one name, for any Latin-script name.
+COMPANY_IN_NAME = 100
+
+
+def draft_names(applicant: str, company: str) -> tuple[str, str]:
+    """The file names a draft gives the pages of its CV and its cover letter.
+
+    Both are built from your name and the company's, so each is made safe: a "/" in a company would otherwise make
+    a folder, and a ":" is refused on Windows.
+    """
+    employer = company[:COMPANY_IN_NAME]
+    cv = files.safe_name(f"{applicant} - {employer}", 250, suffix=".html")
+    return cv, files.safe_name(f"{applicant} - Cover letter ({employer})", 250, suffix=".html")
+
+
+def drafted_names(applicant: str, company: str) -> set[str]:
+    """Every file name a draft may have given those two pages, with the ones from before names were made safe."""
+    return {
+        *draft_names(applicant, company),
+        f"{applicant} - {company}.html",
+        f"{applicant} - Cover letter ({company}).html",
+    }
 
 
 def document_files(cfg: Config, name: str) -> list[Path]:

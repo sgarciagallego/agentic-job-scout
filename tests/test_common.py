@@ -484,7 +484,15 @@ class SharedStateFiles(unittest.TestCase):
     def test_the_shared_files_are_the_ones_the_design_names(self) -> None:
         self.assertEqual(
             common.SHARED_STATE,
-            {"seen.json", "fingerprints.json", "companies.json", "usage.json", "market_pay.json", "robots.json"},
+            {
+                "seen.json",
+                "fingerprints.json",
+                "companies.json",
+                "usage.json",
+                "market_pay.json",
+                "robots.json",
+                "bin.json",
+            },
         )
 
     def test_save_state_never_writes_a_shared_file_directly(self) -> None:

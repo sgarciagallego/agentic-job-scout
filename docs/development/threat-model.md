@@ -27,7 +27,7 @@ It describes the current code. Each mitigation names the function or file that d
 | Asset | Where | Harm if lost or leaked |
 |---|---|---|
 | Your evidence and master CV | `evidence_file`, `master_cv` | Your work history, contact details and address |
-| Drafted CVs and cover letters | The role's folder, or `documents_dir` | The same, tailored to an employer |
+| Drafted CVs and cover letters | The role's folder, or `documents_dir`, with earlier ones in `.bin` and `Earlier documents` | The same, tailored to an employer |
 | Your settings | `config.toml` | Salary floor, places, values and the rules you set |
 | The API key or Claude token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
@@ -67,6 +67,7 @@ Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 | The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file and line numbers, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
 | Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
+| An earlier draft is deleted after `keep_binned_days`, so copies of your CV do not pile up. The log line names the role and the date, never what was in it | `binned.empty` ([decision 0041](decisions/0041-a-bin-that-empties-after-30-days.md)) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
 | The CSV export is written only when asked, by `export` or by `tracker_csv_file`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder`, `settings.problems` |
@@ -209,7 +210,8 @@ Moving a card to To draft starts a draft, and to Not applying moves a folder. A 
 | An added advert puts a job board on the list that later runs read only if the board is on a supported ATS | `common.add_companies` |
 | Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
 | A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
-| Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
+| Nothing in the vault is deleted, but for an earlier draft once its days in the bin are over | `roles.archive` moves; `roles.restore` brings back; `binned.put` moves an earlier draft to the bin |
+| The bin deletes only the files that `About this.txt` lists, one by one, in a folder that still has the name it was given. It never follows a link. A file name in that list cannot lead out of its folder, as only names found in the folder count | `binned._delete`, `binned._listed`, `binned._real_folder`; `NeverDeleted` in `tests/test_binned.py` |
 | Drafting and adding stop at the day's limit of calls and, on the API, at the month's budget | `llm.count_call`, `llm.create` |
 
 ### Building the tool

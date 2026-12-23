@@ -421,11 +421,11 @@ class LongPaths(unittest.TestCase):
                 self.assertEqual({m for (_, m), _ in check.call_args_list}, {move})
                 self.assertEqual(check.call_args.args[0].suffix, ".html")  # the letter, and the CV after it
 
-    def test_a_draft_stops_when_only_setting_the_earlier_draft_aside_would_be_too_long(self) -> None:
+    def test_a_draft_stops_when_only_putting_the_earlier_draft_in_the_bin_would_be_too_long(self) -> None:
         from rolecrawl import draft
 
         def deeper(path: Path, _move: str) -> str | None:
-            return "too long" if ".earlier-drafts" in path.parts else None
+            return "too long" if ".bin" in path.parts else None
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "Acme, Engineer - Remote"
@@ -1080,6 +1080,9 @@ class Encoding(unittest.TestCase):
             "common._undone": "a note write_note could not write",
             "common._finish": "a note write_note left cut short",
             "common._keep": "the backups folder",
+            "binned._fill": "the bin: what is said there about the files, which is no note",
+            "binned._move": "the bin, for a file from another disk",
+            "binned.mark": "a hidden text file beside a role's documents, which counts even when it is empty",
             "check_docs.prose_check": "a temporary folder",
             "draft.draft": "a new CV and letter",
             "export.write": "the CSV file you name",

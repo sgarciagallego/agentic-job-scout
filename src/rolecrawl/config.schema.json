@@ -641,6 +641,12 @@
       "description": "Days to keep each run's raw adverts.",
       "default": 7
     },
+    "keep_binned_days": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Days that what rolecrawl takes away waits in the bin, before it is deleted for good; 0 keeps it.",
+      "default": 30
+    },
     "fx_to_usd": {
       "type": "object",
       "additionalProperties": {

@@ -433,6 +433,7 @@ manual_check = []
 
 # Days to keep each run's raw adverts.
 keep_run_files_days = 7
+keep_binned_days = 30
 
 # Exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }.
 # fx_to_usd = {}

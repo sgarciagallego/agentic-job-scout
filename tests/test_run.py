@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, common, direct, export, files, llm, notify, publish, research, roles, run, ui
+from rolecrawl import binned, changes, common, direct, export, files, llm, notify, publish, research, roles, run, ui
 
 from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
 
@@ -196,6 +196,7 @@ class Pipeline:
             "files.make_dir": (files, "make_dir", t.fake("make_dir")),
             "roles.flat_notes": (roles, "flat_notes", t.fake("flat_notes", self.flat)),
             "roles.refresh_documents": (roles, "refresh_documents", t.fake("refresh_documents")),
+            "binned.empty": (binned, "empty", t.fake("binned.empty")),
             "changes.load": (changes, "load", t.fake("changes.load", {})),
             "changes.flag_edited": (changes, "flag_edited", t.fake("changes.flag_edited", ["Bolt"])),
             "changes.remember": (changes, "remember", t.fake("changes.remember")),
@@ -248,6 +249,7 @@ FINISH = [
     "call write_run_note",
     "call refresh_documents",
     "call prune",
+    "call binned.empty",
     "call notify",
     "call llm.spent",
     "call write_status",
@@ -360,6 +362,7 @@ class PipelineSteps(unittest.TestCase):
             },
         )
         fakes["prune"].assert_called_once_with(p.cfg["keep_run_files_days"])
+        fakes["binned.empty"].assert_called_once_with(p.cfg)
         fakes["notify"].assert_called_once_with(["Acme.md"], stats)
         fakes["write_status"].assert_called_once_with(p.cfg, "2026-12-21 09:30", 1, 1.25)
         fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)

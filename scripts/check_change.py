@@ -135,11 +135,13 @@ GOLDEN_LINE = re.compile(r"Golden run on `?([0-9a-f]{7,40})`?", re.I)
 ORDER = {"Ship": 0, "Show": 1, "Ask": 2}
 AREAS_FILE = "scripts/areas.toml"
 # A checkbox in the pull request's body: whether it is ticked, and what its line says.
-BOX = re.compile(r"^\s*[-*+]\s+\[(?P<mark>[ xX])\]\s+(?P<text>.+)$", re.M)
+BOX = re.compile(r"\s*[-*+]\s+\[(?P<mark>[ xX])\]\s+(?P<text>.+)$")
 # Four words in a row in the code, such as "No role matches that name": text for a person, not a key or a pattern.
 SENTENCE = re.compile(r"(?:[A-Za-z][\w'\u2019-]*[,.:;]? ){3}[A-Za-z]")
-# The fewest words that say why a checklist does not apply: "n/a" and "not relevant" say nothing.
-REASON_WORDS = 3
+# What people write in place of a reason. Kept short: the reviewer reads the rest.
+NO_REASON = re.compile(
+    r"\b(?:n a|na|no|none|tbd|todo|(?:(?:it|this) )?(?:does not|doesn t|doesnt) apply|not (?:applicable|relevant|needed))\b"
+)
 
 
 @dataclass
@@ -181,6 +183,7 @@ class Area:
     checklist: str
     paths: tuple[str, ...]
     calls: tuple[str, ...] = ()
+    defines: tuple[str, ...] = ()
     sentences: bool = False
     sentences_elsewhere: tuple[str, ...] = ()
 
@@ -194,6 +197,7 @@ def read_areas(text: str | None) -> list[Area]:
                 checklist=a["checklist"],
                 paths=tuple(a["paths"]),
                 calls=tuple(a.get("calls", ())),
+                defines=tuple(a.get("defines", ())),
                 sentences=bool(a.get("sentences")),
                 sentences_elsewhere=tuple(a.get("sentences_elsewhere", ())),
             )
@@ -406,7 +410,7 @@ def areas_of(path: str, areas: list[Area]) -> list[Area]:
 
 
 def signs(area: Area, path: str, source: str | None) -> Counter[tuple[str, str]]:
-    """What in a module belongs to an area, whatever its path: the calls it names, and the sentences.
+    """What in a module belongs to an area, whatever its path: the calls it names, its definitions and the sentences.
 
     Each is a pair: what it is, and what it holds. Layout, comments and docstrings do not count, but for the
     first paragraph of a docstring a call is given as `__doc__`, which a command shows as its --help.
@@ -429,7 +433,22 @@ def signs(area: Area, path: str, source: str | None) -> Counter[tuple[str, str]]
             text = node.value if isinstance(node, ast.Constant) and id(node) not in unread else None
             if isinstance(text, str) and SENTENCE.search(text):
                 found["a sentence someone reads", text] += 1
+    for node in tree.body:
+        for name in defined(node):
+            full = f"{Path(path).stem}.{name}"
+            if any(fnmatch.fnmatchcase(full, p) for p in area.defines):
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node) is not None:
+                    node.body = node.body[1:]
+                found[f"the definition of {full}", ast.dump(node)] += 1
     return found
+
+
+def defined(node: ast.stmt) -> list[str]:
+    """The names a statement at a module's top level gives a function, a class or a value."""
+    if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+        return [node.name]
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+    return [t.id for t in targets if isinstance(t, ast.Name)]
 
 
 def touched_areas(change: Change) -> tuple[list[tuple[Area, str]], list[str]]:
@@ -479,12 +498,31 @@ def listed(items: list[str], most: int = 3) -> str:
     return ", ".join(shown) + (f" and {more} more" if more > 0 else "")
 
 
+def checkboxes(body: str) -> list[tuple[bool, str]]:
+    """Each checkbox in the body: whether it is ticked, and its text with the indented lines below it."""
+    boxes: list[tuple[bool, str]] = []
+    open_box = False
+    for line in re.sub(r"<!--.*?-->", "", body, flags=re.S).splitlines():
+        if m := BOX.match(line):
+            boxes.append((m.group("mark") != " ", m.group("text").strip("*_` \t")))
+            open_box = True
+        elif open_box and line.strip() and line[0].isspace():
+            ticked, text = boxes[-1]
+            boxes[-1] = ticked, f"{text} {line.strip()}"
+        else:
+            open_box = False
+    return boxes
+
+
+def gives_a_reason(text: str) -> bool:
+    """Whether anything is said besides stock phrases such as "n/a", however short it is."""
+    words = " ".join(re.findall(r"[^\W_]+", text.lower()))
+    return bool(NO_REASON.sub("", words).strip())
+
+
 def checklist_problems(body: str, touched: list[tuple[Area, str]]) -> list[str]:
     """Each area the change touches whose checklist is neither ticked nor given a reason."""
-    boxes = [
-        (m.group("mark") != " ", m.group("text").strip("*_ \t\r"))
-        for m in BOX.finditer(re.sub(r"<!--.*?-->", "", body, flags=re.S))
-    ]
+    boxes = checkboxes(body)
     errors = []
     for area, what in touched:
         lines = [
@@ -492,11 +530,12 @@ def checklist_problems(body: str, touched: list[tuple[Area, str]]) -> list[str]:
             for ticked, text in boxes
             if re.match(rf"{re.escape(area.name)}(?!\w)", text, re.I)
         ]
-        if any(ticked or len(re.findall(r"\w+", why)) >= REASON_WORDS for ticked, why in lines):
+        if any(ticked or gives_a_reason(why) for ticked, why in lines):
             continue
         errors.append(
             f"This change touches {what} ({area.name}). Go through docs/development/checklists/{area.checklist}, "
-            f"then tick '{area.name}' in the pull request, or write after it why it does not apply."
+            f"then tick '{area.name}' in the pull request. If it does not apply, say why after its name or on an "
+            f"indented line below, such as '- [ ] {area.name}: typo fix'. 'N/A' or 'does not apply' alone gives no reason."
             + ("" if lines else f" Its line is missing: add '- [x] {area.name}' to the body.")
         )
     return errors
@@ -516,7 +555,7 @@ def generated_problems(paths: list[str]) -> list[str]:
 
 
 def tests_and_docs_problems(change: Change) -> list[str]:
-    """A feat or fix to the code without its tests, and a feat without its docs."""
+    """A feat or fix to the code without its tests, and a feat without its docs. A design note is not its docs."""
     errors = []
     paths = change.paths
     m = HEADER.match(change.title)
@@ -524,9 +563,15 @@ def tests_and_docs_problems(change: Change) -> list[str]:
     touches_code = any(p.startswith(SRC) and p.endswith(".py") for p in paths)
     if kind in ("feat", "fix") and touches_code and not any(p.startswith("tests/") for p in paths):
         errors.append(f"A {kind} that changes code in {SRC} needs its tests changed too, in tests/test_<module>.py.")
-    if kind == "feat" and not any(p.startswith("docs/") or p == "README.md" for p in paths):
+    pages = [
+        p
+        for p in paths
+        if p == "README.md" or (p.startswith("docs/") and not p.startswith("docs/development/decisions/"))
+    ]
+    if kind == "feat" and not pages:
         errors.append(
-            "A feat needs its docs: change the README or a page in docs/ (docs/development/documentation.md)."
+            "A feat needs its docs: change the README or a page in docs/, besides the design note "
+            "(docs/development/documentation.md, 'Where a change goes')."
         )
     return errors
 

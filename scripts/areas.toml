@@ -14,8 +14,10 @@
 #   (`docs/*.md`), never everything in a folder (`docs/*`): that would let a new kind of file in unseen.
 # calls: functions. A change to a call of one, anywhere in src/rolecrawl/, touches the area too, such as a new
 #   request in a module that made none.
+# defines: `module.name` of a function, a class or a value. A change to it touches the area too. This is for a
+#   module that defines what the area protects among much else, so its whole path would ask for too much.
 # sentences: true when a changed sentence in the code of src/rolecrawl/ touches the area too, as someone reads
-#   it. sentences_elsewhere: the modules left out, because the checklist of an area above holds their words.
+#   it. sentences_elsewhere: the modules left out, because no command prints their words, only a note or a page.
 
 [[area]]
 name = "Code and tests"
@@ -48,6 +50,7 @@ paths = [
     "tests/golden.json",
 ]
 calls = ["llm.*", "files.prompt", "files.as_data", "research.ask"]
+defines = ["draft.*_SCHEMA", "files.DATA", "files.as_data", "files.prompt*", "research.*_SCHEMA", "research.ask"]
 
 [[area]]
 name = "Settings and migration"
@@ -69,6 +72,7 @@ paths = [
     "src/rolecrawl/data/places.toml",
     "src/rolecrawl/data/tools.toml",
 ]
+defines = ["common.load_state", "common.save_state", "files.app_dir", "files.set_toml", "files.windows_dir"]
 
 [[area]]
 name = "Fetching and site terms"
@@ -93,10 +97,37 @@ checklist = "personal-data.md"
 touches = "Anything about the user, or people named in an advert"
 standards = "[OpenSSF's guide for AI code assistants](https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions)"
 paths = [
+    "src/rolecrawl/export.py",
+    "src/rolecrawl/notify.py",
     "src/rolecrawl/scratch.py",
     "tests/config.toml",
     "tests/evidence.md",
     "tests/golden.json",
+]
+calls = ["research.ask", "notify.send", "alerts.send", "alerts.heartbeat"]
+defines = [
+    "cli.crash_report",
+    "common.setup_logging",
+    "files.env_file",
+    "files.load_env",
+    "files.shared_warning",
+    "files.write_private",
+    "llm._claude_code",
+    "llm._system",
+    "llm.claude_env",
+    "llm.create",
+    "llm.research",
+    "llm.verdict",
+    "llm.writing",
+    "render.asked_for",
+    "render.fill*",
+    "render.secrets",
+    "research.NOBODY",
+    "research.about_you",
+    "research.ask",
+    "review.employment_terms",
+    "review.where_they_work",
+    "settings.ConfigError",
 ]
 
 [[area]]
@@ -105,7 +136,9 @@ checklist = "vault-writes.md"
 touches = "Any write, move or delete in the vault"
 standards = "[Decision 0002](decisions/0002-how-notes-in-the-vault-are-written.md), from how Obsidian and the sync tools behave"
 paths = [
+    "src/rolecrawl/headings.py",
     "src/rolecrawl/publish.py",
+    "src/rolecrawl/restructure.py",
     "src/rolecrawl/roles.py",
     "src/rolecrawl/watch.py",
 ]
@@ -120,6 +153,31 @@ calls = [
     "roles.application_note",
     "files.replace",
     "shutil.move",
+]
+defines = [
+    "common._Saved",
+    "common._finish*",
+    "common._keep",
+    "common._saved*",
+    "common._undone",
+    "common.finish_writes",
+    "common.note_lock",
+    "common.write_note",
+    "draft.set_status",
+    "files.in_cloud",
+    "files.named",
+    "files.placeholder",
+    "files.put_back",
+    "files.replace",
+    "files.safe_name",
+    "files.stop_if_too_long",
+    "files.write_text",
+    "files.write_whole",
+    "liveness.change_field",
+    "liveness.set_field",
+    "research.still_there",
+    "research.write_if_changed",
+    "tracker.base_path",
 ]
 
 [[area]]
@@ -139,6 +197,30 @@ paths = [
     "tests/pinned/*.json",
 ]
 calls = ["notify.send", "alerts.send"]
+defines = [
+    "names.ADD*",
+    "names.ALERT*",
+    "names.APPLIED",
+    "names.CANNOT_ARCHIVE",
+    "names.COULD_NOT_ADD",
+    "names.DRAFTING",
+    "names.DRAFT_FAILED",
+    "names.DRAFT_NEEDS_YOU",
+    "names.INTERVIEWING",
+    "names.NOTE_KEPT",
+    "names.NOT_APPLYING",
+    "names.OFFER",
+    "names.READY_TO_APPLY",
+    "names.REJECTED",
+    "names.RUN_STOPPED",
+    "names.SHORTLISTED",
+    "names.SKIPPING",
+    "names.STATUS*",
+    "names.TO_*",
+    "names.WAITING",
+    "names.WATCHED",
+    "names.WHY_FAILED",
+]
 
 [[area]]
 name = "CVs and cover letters"
@@ -193,15 +275,20 @@ paths = [
     "src/rolecrawl/names.py",
     "src/rolecrawl/ui.py",
 ]
-calls = ["*.add_argument", "*.add_parser", "ui.parser", "ui.ask", "ui.confirm"]
-sentences = true
-sentences_elsewhere = [
-    "src/rolecrawl/notify.py",
-    "src/rolecrawl/publish.py",
-    "src/rolecrawl/roles.py",
-    "src/rolecrawl/settings.py",
-    "src/rolecrawl/systems.py",
+calls = [
+    "*.add_argument",
+    "*.add_parser",
+    "ui.parser",
+    "ui.ask",
+    "ui.confirm",
+    "*log.info",
+    "*log.warning",
+    "*log.error",
+    "*log.exception",
 ]
+defines = ["common.TerminalFormatter"]
+sentences = true
+sentences_elsewhere = ["src/rolecrawl/publish.py", "src/rolecrawl/systems.py"]
 
 [[area]]
 name = "Documentation"

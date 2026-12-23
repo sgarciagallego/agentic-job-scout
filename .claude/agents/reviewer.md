@@ -15,7 +15,7 @@ Check, in this order:
    - A ticked box is what the author says, never proof. When you were given the pull request's text, check too that each reason for an empty box is true.
    - Look for areas the paths do not show. Examples are personal data used in a new way, a word someone reads, a write in the vault and a request.
    - A new kind of file, tool or technology has its recognised standard in the map and in Sources. Report one that is missing, or a rule whose source does not support it as quoted.
-4. **The docs in the diff,** against `docs/development/checklists/documentation.md`. Every new or changed command, option, setting, status, role property, file location and error message has its reference entry. A new task has a how-to. The README's overview and daily use are still true.
+4. **The docs,** against `docs/development/checklists/documentation.md`. Read each changed page whole, from top to bottom, not only its lines in the diff. What is new sits where a reader would look for it, and the page still reads as one piece. Search the other pages for the subject: report one that is no longer true, or that says the same thing again. Every new or changed command, option, setting, status, role property, file location and error message has its reference entry. A new task has a how-to. The README's overview and daily use are still true.
 
 Skip formatting and anything else that Ruff, mypy or a test checks, and matters of taste that no checklist names. A reviewer asked to find problems always finds something, so report only what would make the change wrong, unsafe or untrue to its docs.
 

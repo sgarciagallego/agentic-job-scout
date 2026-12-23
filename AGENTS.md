@@ -65,7 +65,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/rolecrawl/` wins.
 - Update the README and `docs/` in the same change, in British English, plainly, with short sections and tables, no em dashes and no negative contractions. Write for a reader who has only the repository: no conversation, private plan or one-off event. Give each `##` heading an emoji, and an anchor except in a design note ([Emojis in headings](docs/development/documentation.md#emojis-in-headings)). Leave `CHANGELOG.md` alone: release-please writes it from `feat` and `fix` commit summaries, so write those for a user.
 - Follow the rules for CVs and cover letters in [docs/application-rules.md](docs/application-rules.md).
-- Give every user-facing change what [documentation.md](docs/development/documentation.md#what-every-change-owes) says it owes. That's a reference entry for each new or changed command, option, setting, status, role property, file location and error message. It's also a how-to for each new task, and a README that is still true.
+- Give every user-facing change what [documentation.md](docs/development/documentation.md#what-every-change-owes) says it owes. That's a reference entry for each new or changed command, option, setting, status, role property, file location and error message. It's also a how-to for each new task, and a README that is still true. Write each into the page and section where a reader would look for it, never as a "new feature" note at the end. Then read the whole page again ([Where a change goes](docs/development/documentation.md#where-a-change-goes)).
 
 **Ask first**
 

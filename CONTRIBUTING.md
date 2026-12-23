@@ -106,8 +106,6 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 - **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
 - **Style:** PEP 8 with lines wrapped at 120 characters, a docstring on every module, and type hints on every function ([Standards](docs/development/standards.md)). Use `logging` for diagnostics, and `ui.py` for what a person reads ([Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists. They never read your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
-- **Checklists:** go through the [checklist](docs/development/workflow.md#checklists) for each area you touch. Each item gives its rule and its source. In the pull request, tick each one, or say after its name why it does not apply. CI names the ones a change needs ([how](docs/development/workflow.md#which-checklists-a-pull-request-owes)).
-- **Something new to the project,** such as a new kind of file or tool, starts with its recognised standard ([When no standard fits](docs/development/workflow.md#when-no-standard-fits)).
 - **After adding or changing a setting** in `settings.py`, a name in `names.py`, a difference between systems in `systems.py` or an area in `scripts/areas.toml`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml`, `config.schema.json`, and the Names section and the section "Linux, macOS and Windows" of `docs/reference.md`. It also rebuilds the Checklists section of the workflow page ([For contributors](docs/customising.md#for-contributors)).
 - **To build the wheel as a release does,** install `requirements/build.txt` in a virtual environment. Then run `python -m build --no-isolation` with its Python. The files go in `dist/`, which Git ignores.
 - **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit:
@@ -137,8 +135,9 @@ Every change follows [the workflow](docs/development/workflow.md). In short:
    `scripts/check_change.py` tells you ([Which tier](docs/development/workflow.md#which-tier)). That is the least it can be: raise it yourself when a checklist says to, such as for personal data handled in a new way.
 2. **For Ask, write a design note first,** and wait for it to be accepted ([Share ideas](#share-ideas)).
 3. **For Show and Ask, open an issue** with the Planned change form, with acceptance criteria someone else can check.
-4. **Make the change on its own branch,** with tests and docs in the same change.
-5. **Check it,** then open the pull request.
+4. **Read the [checklist](docs/development/workflow.md#checklists) for each area you touch.** Each item gives its rule and its source. Something new to the project, such as a kind of file or a tool, starts with [its recognised standard](docs/development/workflow.md#when-no-standard-fits).
+5. **Make the change on its own branch,** with tests and docs in the same change.
+6. **Check it,** then open the pull request.
 
 ### Report a bug
 
@@ -163,7 +162,7 @@ What to know before you write one:
 
 ### Docs
 
-Update the docs in the same change, as [What every change owes](docs/development/documentation.md#what-every-change-owes) says. Give a reference entry for every new command, option, setting, status, role property, file location and error message, and a how-to for every new task. Leave [CHANGELOG.md](CHANGELOG.md) alone: it's written from commit messages when a release is made.
+Update the docs in the same change, as [What every change owes](docs/development/documentation.md#what-every-change-owes) says. Give a reference entry for every new command, option, setting, status, role property, file location and error message, and a how-to for every new task. Write each into the page and section where a reader would look for it, then read the whole page again ([Where a change goes](docs/development/documentation.md#where-a-change-goes)). Leave [CHANGELOG.md](CHANGELOG.md) alone: it's written from commit messages when a release is made.
 
 ### Commit messages
 
@@ -173,7 +172,7 @@ Write them as [Conventional Commits](https://www.conventionalcommits.org/), such
 
 1. **Check it:** `pre-commit run --all-files` must pass.
 2. **After changing the review prompt, `review.py`, `llm.py` or a model,** push, then run the golden review cases on that commit. Paste the result in the pull request. The maintainer also runs them on `main` in each quarterly review. They run again when the weekly dependencies audit reports that the review's alias moved.
-3. **Open the pull request against `main`** from the template. Name the tier, the issue, the design note for Ask, the pages you changed and the checklists you went through.
+3. **Open the pull request against `main`** from the template. Name the tier, the issue, the design note for Ask and the pages you changed. Tick each checklist the change owes, or say after its name why it does not apply. CI names the ones it needs ([how](docs/development/workflow.md#which-checklists-a-pull-request-owes)).
 
 GitHub Actions runs the same checks on every pull request, on Python 3.12 to 3.15. It also installs the wheel to check it works outside a clone, and checks every commit message. Show and Ask changes also get an independent review against their acceptance criteria, and the maintainer reads every Ask change. Replies can take a few days.
 

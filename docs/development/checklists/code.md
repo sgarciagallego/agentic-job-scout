@@ -17,8 +17,8 @@ Use this for any change to Python or shell code, and to its tests. Ruff, mypy an
   Source: PEP 257, 'The one-line docstring should NOT be a "signature" reiterating the function/method parameters' ([PEP 257](https://raw.githubusercontent.com/python/peps/main/peps/pep-0257.rst)).
 - [ ] **New state that changes is passed along or held by an object, not in a module's global.** Where a global is the right choice, such as a cache, a comment says why.
   Source: Google's Python style guide, "Avoid mutable global state" ([Google](https://raw.githubusercontent.com/google/styleguide/gh-pages/pyguide.md)).
-- [ ] **Another program gets its arguments as a list, never through a shell,** and is started by the path `files.program_path` finds.
-  Source: Python, `subprocess`: without a shell, "all characters, including shell metacharacters, can safely be passed to child processes" ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/subprocess.rst)); project rule, [Linux, macOS and Windows](../standards.md#linux-macos-and-windows).
+- [ ] **Another program is started by the path `files.program_path` finds.**
+  Source: project rule, [Linux, macOS and Windows](../standards.md#linux-macos-and-windows).
 - [ ] **It works on Linux, macOS and Windows,** or the page on their differences says where it does not.
   Source: project rule, [Linux, macOS and Windows](../standards.md#linux-macos-and-windows).
 - [ ] **A shell script quotes its variables and sends its errors to stderr.**

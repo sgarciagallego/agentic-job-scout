@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -206,6 +207,11 @@ class WhatEachTierOwes(unittest.TestCase):
         c = change("feat(gate): x", "src/rolecrawl/gate.py", "tests/test_gate.py", body="Tier: Show\nCloses #1")
         self.assertIn("needs its docs", errors(c))
 
+    def test_a_design_note_is_not_the_docs_a_feat_owes(self) -> None:
+        paths = ("src/rolecrawl/gate.py", "tests/test_gate.py", NOTE)
+        self.assertIn("needs its docs", errors(change("feat(gate): x", *paths, body=ASK_BODY)))
+        self.assertNotIn("needs its docs", errors(change("feat(gate): x", *paths, "README.md", body=ASK_BODY)))
+
     def test_a_missing_or_understated_tier_fails(self) -> None:
         self.assertIn("Say the tier", errors(change("docs: x", "README.md")))
         self.assertIn("this is Ask tier", errors(change("docs: x", "AGENTS.md", body="Tier: Ship")))
@@ -376,6 +382,15 @@ class EveryFile(unittest.TestCase):
                 with self.subTest(area=area.name, pattern=pattern):
                     self.assertTrue(any(cc.matches(p, (pattern,)) for p in paths), "remove it from the map")
 
+    def test_every_definition_in_the_map_is_still_in_its_module(self) -> None:
+        for area in cc.AREAS:
+            for pattern in area.defines:
+                with self.subTest(area=area.name, pattern=pattern):
+                    module = files.ROOT / "src" / "rolecrawl" / f"{pattern.split('.')[0]}.py"
+                    one = replace(area, calls=(), sentences=False, defines=(pattern,))
+                    found = cc.signs(one, f"src/rolecrawl/{module.name}", module.read_text(encoding="utf-8"))
+                    self.assertTrue(found, "remove it from the map, or give its new name")
+
 
 class TheMap(unittest.TestCase):
     """The map, the checklists, the template, the form and the workflow page name the same areas."""
@@ -431,21 +446,41 @@ class TheChecklistsAreAnswered(unittest.TestCase):
         self.assertEqual(
             errors(c),
             "This change touches src/rolecrawl/gate.py, tests/test_gate.py (Code and tests). Go through "
-            "docs/development/checklists/code.md, then tick 'Code and tests' in the pull request, or write after it "
-            "why it does not apply.",
+            "docs/development/checklists/code.md, then tick 'Code and tests' in the pull request. If it does not "
+            "apply, say why after its name or on an indented line below, such as '- [ ] Code and tests: typo fix'. "
+            "'N/A' or 'does not apply' alone gives no reason.",
         )
         missing = errors(change("fix(gate): x", GATE, GATE_TEST, body=SHOW_BODY, boxes=""))
         self.assertIn("Its line is missing: add '- [x] Code and tests' to the body.", missing)
 
-    def test_a_reason_answers_an_empty_box_and_a_word_or_two_does_not(self) -> None:
+    def test_a_true_reason_answers_an_empty_box_however_short(self) -> None:
         for line in (
             "- [ ] Code and tests: only a comment changes",
             "* [ ] **Code and tests** (a renamed file, nothing else)",
+            "- [ ] Code and tests: typo fix",
+            "- [ ] Code and tests: renamed file",
+            "- [ ] Code and tests: N/A, comments only",
+            "- [ ] `Code and tests`: typo fix",
+            "- [x] `Code and tests`",
+            "- [ ] Code and tests\n  typo fix",
+            "- [ ] Code and tests:\r\n  - only a comment\r\n    changes\r\n",
         ):
             with self.subTest(line):
                 self.assertEqual(self.owed(GATE, GATE_TEST, boxes=line), [])
+
+    def test_a_stock_phrase_or_no_box_does_not_answer(self) -> None:
         for line in (
+            "- [ ] Code and tests",
             "- [ ] Code and tests: n/a",
+            "- [ ] Code and tests: N/A - n/a",
+            "- [ ] Code and tests: does not apply",
+            "- [ ] Code and tests: this doesn\u2019t apply.",
+            "- [ ] Code and tests: not applicable, not relevant",
+            "- [ ] Code and tests: tbd tbd tbd",
+            "- [ ] Code and tests\n  n/a",
+            "- [ ] Code and tests\n  - [ ] Documentation: typo fix",
+            "- [ ] Code and tests\n\nThis paragraph is about something else.",
+            "- [x] ~~Code and tests~~",
             "- [ ] Code and tests <!-- say why it does not apply -->",
             "<!-- - [x] Code and tests -->",
             "- [x] Code and testsuites",
@@ -473,8 +508,17 @@ class TheChecklistsAreAnswered(unittest.TestCase):
         said, reworded = 'X = "No role matches that name."\n', 'X = "No role has that name."\n'
         self.assertEqual(self.in_code(said, reworded), ["Terminal output and commands"])
         self.assertEqual(self.in_code("", said), ["Terminal output and commands"])
-        # On a role's note, the board's checklist holds the words, and its path has asked for that already.
-        self.assertNotIn("Terminal output and commands", self.in_code(said, reworded, "src/rolecrawl/roles.py"))
+        for module in ("roles", "notify", "settings"):  # each stops a command, or logs to the terminal
+            with self.subTest(module):
+                owed = self.in_code(said, reworded, f"src/rolecrawl/{module}.py")
+                self.assertIn("Terminal output and commands", owed)
+
+    def test_words_for_the_notes_alone_are_not_terminal_output_but_a_log_line_is(self) -> None:
+        path = "src/rolecrawl/publish.py"
+        note = self.in_code('X = "No new roles fit today."\n', 'X = "No roles fit your skills today."\n', path)
+        self.assertEqual(note, ["Vault writes and sync safety", "The board, notes and alerts"])
+        logged = self.in_code('log.info("not added: %s", x)\n', 'log.info("left out: %s", x)\n', path)
+        self.assertIn("Terminal output and commands", logged)
 
     def test_code_nobody_reads_as_text_is_not_terminal_output(self) -> None:
         for before, after in (
@@ -500,6 +544,25 @@ class TheChecklistsAreAnswered(unittest.TestCase):
         self.assertEqual(self.in_code("", "write_note(path, text)\n"), ["Vault writes and sync safety"])
         self.assertEqual(self.in_code("", "llm.ask(prompt)\n"), ["Prompts and golden cases"])
         self.assertEqual(self.in_code("", "settings.get(key)\n"), [])
+
+    def test_the_code_that_defines_what_an_area_protects_touches_it(self) -> None:
+        for module, code, area in (
+            ("common", "def write_note(path, text):\n    pass\n", "Vault writes and sync safety"),
+            ("files", "def replace(src, dst):\n    pass\n", "Vault writes and sync safety"),
+            ("names", 'APPLIED = "Applied"\n', "The board, notes and alerts"),
+            ("llm", "def writing(prompt):\n    pass\n", "Personal data"),
+            ("notify", "def send(cfg, title):\n    pass\n", "Personal data"),
+            ("files", "def load_env():\n    pass\n", "Personal data"),
+            ("research", "LIGHT_SCHEMA: dict = {}\n", "Prompts and golden cases"),
+        ):
+            with self.subTest(module=module, area=area):
+                self.assertIn(area, self.in_code("", code, f"src/rolecrawl/{module}.py"))
+
+    def test_a_change_beside_a_definition_does_not_touch_its_area(self) -> None:
+        before = 'def write_note(path, text):\n    """Save it."""\n    save(path)\n\nX = 1\n'
+        after = 'X = 2\n\n# moved\ndef write_note(path, text):\n    """Save the note."""\n    save(path)\n'
+        self.assertEqual(self.in_code(before, after, "src/rolecrawl/common.py"), ["Fetching and site terms"])
+        self.assertEqual(self.in_code("", "def write_note(path, text):\n    pass\n"), [])  # another module's own
 
     def test_text_that_only_moves_between_modules_is_no_change(self) -> None:
         said, other = 'X = "No role matches that name."\n', "src/rolecrawl/pay.py"

@@ -57,7 +57,7 @@ A definition of done is "a formal description of the state of the Increment when
 
 - [ ] `pre-commit run --all-files` passes, and CI is green.
 - [ ] The pull request body says `Tier: Ship`.
-- [ ] The checklist of each area the change touches is gone through. Its box in the pull request is ticked, or its line says why it does not apply. [CI checks](#which-checklists-a-pull-request-owes).
+- [ ] The checklist of each area the change touches is gone through, and [ticked or answered](#which-checklists-a-pull-request-owes) in the pull request. CI checks.
 
 ### Show
 
@@ -65,7 +65,8 @@ Everything in Ship, and:
 
 - [ ] An issue with acceptance criteria exists, opened with the "Planned change" form, and the pull request closes it with `Closes #123`, `Fixes #123` or `Resolves #123`. CI checks for a closing keyword and the number of an issue in this repository, other than the pull request's own. It cannot check the issue's criteria.
 - [ ] Tests cover the change, in `tests/test_<module>.py`, without the network, Claude or anyone's own folders. A `feat` or `fix` that changes code in `src/` changes `tests/` too; CI checks.
-- [ ] Every new or changed command, option, setting, status, role property, file location and error message a user can meet has its reference entry. Every new task a user can do has a how-to. The README's overview and daily use are still true ([Documentation](documentation.md#what-every-change-owes)). A `feat` changes `docs/` or the README; CI checks.
+- [ ] Every new or changed command, option, setting, status, role property, file location and error message a user can meet has its reference entry. Every new task a user can do has a how-to. The README's overview and daily use are still true ([Documentation](documentation.md#what-every-change-owes)). A `feat` changes `docs/` or the README, besides its design note; CI checks.
+- [ ] What is new is [part of the pages where a reader would look for it](documentation.md#where-a-change-goes). Each changed page has been read from top to bottom.
 - [ ] An independent review has been done against the issue's acceptance criteria (see [Review](#review)), and what it found is fixed or answered in the pull request.
 - [ ] The title is a Conventional Commit, with a `feat` or `fix` summary written for someone using the tool. It becomes the commit on `main`. So CI checks its type is one the commit-msg hook allows, in lowercase, and that it is at most 100 characters.
 
@@ -88,7 +89,7 @@ Everything in Show, and:
 4. **Make the change** on its own branch, with tests and docs in the same change.
 5. **Check it:** `pre-commit run --all-files`, then `python3 scripts/check_change.py`, as [Which tier](#which-tier) shows.
 6. **[Review](#review) it** independently for Show and Ask, and fix what it finds.
-7. **Open the pull request** from the template. An agent asks the person it works for before it commits, pushes or opens one. A contributor does not have to ask.
+7. **Open the pull request** from the template, and [tick or answer each checklist](#which-checklists-a-pull-request-owes) it owes. An agent asks the person it works for before it commits, pushes or opens one. A contributor does not have to ask.
 
 <a id="checklists"></a>
 
@@ -117,17 +118,19 @@ Every file in the repository belongs to one area or more. Each area follows a re
 
 ## 🧾 Which checklists a pull request owes
 
-`scripts/areas.toml` maps every tracked file to its areas. CI reads the changed files, finds their areas, and fails unless the box of each one is ticked. A box that does not apply stays empty, and its line says why, in three words or more:
+CI finds the areas of the changed files, and fails until the box of each one is ticked or answered. A box that does not apply stays empty and says why, after its name or on an indented line below:
 
 ```markdown
 - [x] Code and tests
-- [ ] Settings and migration: only a comment in init.py changes
+- [ ] Settings and migration: typo fix
 ```
 
+A short reason is enough when it is true. "N/A" or "does not apply" alone gives none, so CI refuses it. A name may be in bold or code font, but one struck through does not count.
+
 - **To see which you owe,** run `scripts/check_change.py` as [Which tier](#which-tier) shows. It names each area, what touched it and the line to tick.
-- **A path does not show everything.** So a changed sentence in the code counts as terminal output too, since someone reads it. A call that fetches, writes to the vault or asks Claude counts in any module. Text that is only moved does not.
+- **A path does not show everything.** So a changed sentence in the code counts as terminal output too, since someone reads it. A call that fetches, writes to the vault or asks Claude counts in any module. So does a change to the code that defines what an area protects, such as `common.write_note`. Text that is only moved does not.
 - **You answer for what a script cannot see.** Personal data handled in a new way is one example. A label of one word is another. Tick those boxes too.
-- **Ticking means you went through the list,** and the [reviewer](#review) checks that the change keeps it.
+- **Tick a box only after going through its list.** The [reviewer](#review) checks the change, not the box.
 - **release-please's and Dependabot's pull requests are exempt.** Nobody writes their text.
 
 In an agent that reads [Agent Skills](https://agentskills.io/specification.md), each checklist is also a skill in `.agents/skills/`. The agent loads it when the change calls for it. A skill only points at its checklist and never restates a rule, so the two cannot disagree.
@@ -153,7 +156,7 @@ A test fails when a tracked file has no area. When the file is of a kind the pro
 
 The author of a change cannot be its reviewer. An agent's review of an agent's work is a second reading, not an independent one, so the maintainer still reads every Ask change.
 
-- **The reviewer** (`.claude/agents/reviewer.md`) is a subagent with read-only tools and a context of its own. Give it the issue's acceptance criteria and the diff (`git diff origin/main...HEAD`). It reports gaps that affect correctness. It also opens the checklist of each area and confirms that the change keeps the standard, with the file and line that shows it. A ticked box is what the author says, never proof. It checks each reason given for an empty box, and looks for areas a script cannot see. It skips style. Claude Code's best practices recommend this shape: review "against SPEC.md, check every requirement is implemented and the listed edge cases have tests, report gaps that affect correctness and skip style" ([Claude Code](https://code.claude.com/docs/en/best-practices.md)).
+- **The reviewer** (`.claude/agents/reviewer.md`) is a subagent with read-only tools and a context of its own. Give it the issue's acceptance criteria and the diff (`git diff origin/main...HEAD`). It reports gaps that affect correctness. It also opens the checklist of each area and confirms that the change keeps the standard, with the file and line that shows it. It reads each changed page whole. A ticked box is what the author says, never proof. It checks each reason given for an empty box, and looks for areas a script cannot see. It skips style. Claude Code's best practices recommend this shape: review "against SPEC.md, check every requirement is implemented and the listed edge cases have tests, report gaps that affect correctness and skip style" ([Claude Code](https://code.claude.com/docs/en/best-practices.md)).
 - **The verifier** (`.claude/agents/verifier.md`) runs the changed command through `scripts/sandboxed.sh`, in a temporary home with no network and no Claude. It reports what it printed and wrote, in that home and in the project folder. A hook in its front matter refuses any other shell command ([Claude Code](https://code.claude.com/docs/en/sub-agents.md)). Claude Code runs a project subagent's hooks only once you have accepted the workspace trust dialog.
 - **In another agent,** give a fresh session the same instructions: the files are plain Markdown.
 

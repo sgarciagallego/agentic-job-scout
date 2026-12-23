@@ -103,6 +103,8 @@ paths = [
     "src/rolecrawl/scratch.py",
     "tests/config.toml",
     "tests/evidence.md",
+    "tests/evidence-without-years.md",
+    "tests/evidence-without-years-accounts.md",
     "tests/golden.json",
 ]
 calls = ["research.ask", "notify.send", "alerts.send", "alerts.heartbeat"]

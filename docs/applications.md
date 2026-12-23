@@ -83,6 +83,7 @@ Then, with the card in **Ready to apply**:
 
 1. Open the role's `Application` note. Its Documents section links the PDFs, and its Log says what was checked and what to reread.
    A number that "comes only from the advert" is one of the employer's figures in the letter. Check its sentence claims nothing for you.
+   A line that "may go beyond your evidence" quotes your own limit beside it. Reword the sentence if a reader would believe more than is true.
 2. Read "Used in the letter" at the top of "Reasons to want this job". The reasons are inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
 3. Read both documents and change anything you would never say yourself.
 
@@ -136,6 +137,7 @@ A letter that is well tailored and nothing more could have been written for any 
 1. Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./rolecrawl init` asks for them). The research uses them to find what you share with a company.
 2. Point `writing_guides` at a voice profile and samples of your own writing. They are given to Claude with every draft.
 3. Give `Evidence.md` a line on what each project changed, even in words ("the monthly report now takes an hour, not two days"). A letter can only give a result your evidence has. Without one, it falls back on describing how the work was done.
+   Say what limits it in the same line: not in use yet, shared, your own estimate. The drafts [keep to those limits](application-rules.md#the-limits-your-evidence-gives).
 4. Mention an interest only where it connects to the company or the work. One true line is enough.
 5. Read each draft aloud and change anything you would never say yourself.
 

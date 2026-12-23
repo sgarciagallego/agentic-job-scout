@@ -17,7 +17,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `prompts/research-writing.md` | The writing step of the deep research: the application's sections, from your evidence | Markdown with front matter |
 | `prompts/draft-letter.md` | How a cover letter is written, and in what order | Markdown with front matter |
 | `prompts/draft-cv.md` | How your master CV is tailored to a role | Markdown with front matter |
-| `prompts/draft-check.md` | How a drafted letter is read against what the employer wants | Markdown with front matter |
+| `prompts/draft-check.md` | How a drafted letter is read against what the employer wants, and both documents against the limits in your evidence | Markdown with front matter |
 | `data/places.toml` | Countries, states and their codes, towns with several names, regions, currencies, exchange rates and the names of languages | TOML |
 | `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
 | `data/gap-labels.toml` | What `./rolecrawl calibrate` counts as the gaps that keep ruling roles out | TOML |
@@ -105,6 +105,9 @@ A copy keeps working after an update, but can lack what the shipped prompt now h
 | `draft-letter.md` and `research-writing.md` | The sentences from "Give their total experience" or "It gives their total experience" to "than they are." | A letter can open with how long your last job lasted, and fail its check | Copy them in, in place of what the copy says about what you do now |
 | `draft-letter.md` | "A fact, such as years of experience, may be in every letter", and the sentence after it | Claude can leave your total out because your other letters give it | Copy the shipped rule that starts "You are told how other letters" over yours |
 | `draft-letter.md` | The `<examples>` part, with four short openings, and the tags around the other parts | Your copy works as before. Claude has your rules, with no examples of how much openings can differ | Copy the `<examples>` part in, above your rules. Or copy the shipped prompt again and make your changes in it |
+| `draft-letter.md` and `draft-cv.md` | The three rules that start "Before you use a piece of work", "Give a count of years" and "Work done through an agency" | A draft can pass over a limit your evidence gives, and fail its check | Copy the three rules in |
+| `draft-letter.md` | Two of the four examples, which used to close with nearly the same words | A letter can close its opening with those words too | Copy the shipped `<examples>` part over yours |
+| `draft-check.md` | The part that starts "Last, when there is an `<evidence>` block", and `beyond` in the last paragraph | The reading works as before. It is not sent your evidence, and does not look for limits | Copy both in, or copy the shipped prompt again |
 
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
 

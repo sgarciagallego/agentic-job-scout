@@ -50,7 +50,7 @@ An advert can carry instructions for Claude, hidden or plain.
 | Claude answers in a schema, and the code reads only its fields | `review.SCHEMA`, `research.LIGHT_SCHEMA`, the schemas in `draft.py` |
 | The review holds Claude to its own answer on location | `review.settle_location` |
 | The drafting prompts say everything given is data | `prompts/draft-cv.md`, `prompts/draft-letter.md` |
-| A draft's advert, prepared sections, company profile and other openings, and the coverage reading's wants and letter, each go in a block they cannot close. None can open another, such as `<my_notes>`, or a part of the letter's instructions, such as `<rules>`, nor can a failed check a retry quotes | `draft.outside` and `draft.unblocked` (`BLOCKS`), in `draft.brief`, `draft.draft` and `draft.read_coverage` |
+| A draft's advert, prepared sections, company profile and other openings each go in a block they cannot close. So do the coverage reading's wants, letter, CV, evidence and notes. None can open another, such as `<my_notes>`, or a part of the letter's instructions, such as `<rules>`, nor can a failed check a retry quotes | `draft.outside` and `draft.unblocked` (`BLOCKS`), in `draft.brief`, `draft.draft` and `draft.read_coverage` |
 | Text above `Index`'s "My notes" heading cannot pass for your notes, which the letter prompt follows | `draft.my_notes`, read from the last line with that heading; `roles.inert` escapes a `##` line from Claude |
 
 Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).

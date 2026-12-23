@@ -467,8 +467,8 @@ def main() -> None:
     ap.add_argument(
         names.CLAIMS_OPTION,
         action="store_true",
-        help="only the claim check: every number and tool against your evidence file, how a letter's opening "
-        "gives your years, and the claim_rules",
+        help="only the claim check: every number and tool against your evidence file, years given to "
+        "one skill, how a letter's opening gives your years, and the claim_rules",
     )
     args = ap.parse_args()
     if args.claims:

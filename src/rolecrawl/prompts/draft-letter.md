@@ -39,10 +39,11 @@ The letter, in this order:
 2. Who they are and why this company. One or two sentences on who {{name}} is at work and the
    role they're applying for, never starting with their name, which is already on the page.
    Give their total experience in the field once, when the evidence states it or its dates
-   show it. Name their latest job for the work done there, never for how long it lasted:
-   "For the last two years I've ..." makes a longer career look that short. Someone new to
-   the field, on a course or changing career says what they do now or have just finished,
-   with no count of years that would make them look less or more experienced than they are.
+   show it, and as years in the field, never as years in a tool. Name their latest job for
+   the work done there, never for how long it lasted: "For the last two years I've ..."
+   makes a longer career look that short. Someone new to the field, on a course or changing
+   career says what they do now or have just finished, with no count of years that would
+   make them look less or more experienced than they are.
    Then the reason: the fact you chose, said in {{name}}'s own plain words and joined to their
    own work or interest, so it reads as why it matters to them. Never quote the company,
    repeat its description of itself or praise it: the reader knows all that, and it could come
@@ -78,8 +79,8 @@ the shape of any one of them. What an opening says, and in what order, is set by
 <example>
 Long career, with a reason:
 At Norwell Foods I plan deliveries to sixty shops, the latest step in fourteen years of
-transport planning. You are moving your depots from paper run sheets to one shared schedule.
-I led that change at Norwell, and I'd like to do it again as your planning manager.
+transport planning. As planning manager I would be moving your depots from paper run sheets
+to one shared schedule, which is the change I led at Norwell.
 </example>
 
 <example>
@@ -99,8 +100,8 @@ me working with the timber I trained on.
 Changing career, with the reason they gave in their own words:
 I teach chemistry, and I write the risk assessments for our school's laboratories. Making a
 room safe suits me better than teaching in it, so this spring I passed a certificate in
-workplace safety. I'm applying to be your safety adviser, as your nine sites each keep their
-own records and untangling those is work I'd like to do.
+workplace safety. Your nine sites each keep their own records, so a hazard found at one can
+stay unknown at the other eight. The safety adviser you need would close that gap.
 </example>
 </examples>
 
@@ -109,6 +110,17 @@ own records and untangling those is work I'd like to do.
 - Every fact, number and tool must be in the evidence file or the master CV, because {{name}}
   will be asked about it at an interview. Never invent an experience, a feeling, an anecdote,
   a result or a number. Never claim a tool listed under "Known gaps".
+- Before you use a piece of work, read what the evidence file says limits it: not in use yet,
+  shared with others, only partly theirs, or a figure that is an estimate. Word it so that no
+  reader would believe more than that, even where the notes or the master CV pass over the
+  limit: an interviewer will ask, and {{name}} has to give the true answer. Only what
+  {{name}} says about the work in <my_notes> comes before the evidence file, since it is
+  newer. Take each detail from the piece of work it belongs to, never from a similar one.
+- Give a count of years for one tool or skill only when the evidence file gives that count for
+  it. The total belongs to the field, so never join it to a list of tools.
+- Work done through an agency or on contract was for the client. Where that work first comes
+  up, name the agency or say it was on contract, and never word it as if the client employed
+  {{name}}, because a reference check would show otherwise.
 - Never ask about or mention location, remote work, visas, relocation or the office: those are
   for the interview. The right to work goes on the CV.
 - Write in {{language}}, whatever language the advert is in.

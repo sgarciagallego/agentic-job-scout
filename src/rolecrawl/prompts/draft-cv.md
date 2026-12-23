@@ -25,6 +25,16 @@ The master CV is the truth and the limit. Tailoring means choosing and ordering,
   advert asks for, and add nothing that isn't in the master CV or the evidence file.
 - Never add a tool, a number, an employer, a date, a result or a responsibility that isn't
   in the master CV or the evidence file. Never claim anything listed under "Known gaps".
+- Before you use a piece of work, read what the evidence file says limits it: not in use yet,
+  shared with others, only partly theirs, or a figure that is an estimate. Word it so that no
+  reader would believe more than that, even where the master CV passes over the limit: an
+  interviewer will ask, and {{name}} has to give the true answer. Only what {{name}} says
+  about the work in a <my_notes> block comes before the evidence file, since it is newer. Take
+  each detail from the piece of work it belongs to, never from a similar one.
+- Give a count of years for one tool or skill only when the evidence file gives that count for
+  it. The total belongs to the field, so never join it to a list of tools.
+- Work done through an agency or on contract was for the client: never word it as if the client
+  employed {{name}}.
 - Keep every link as a full web address, and keep any placeholder such as
   <span class="todo">[password]</span> exactly as it is: the real value is filled in when
   the PDF is made.

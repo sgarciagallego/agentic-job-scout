@@ -30,6 +30,8 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
   Source: that section.
 - [ ] **The claim check fails any number or tool missing from `Evidence.md` and the master CV.** A number found only in the role's `Ad` note fails on the CV and in a letter's sentence that says "I", "me" or "my". Elsewhere in a letter it is a warning. So is a tool's name that opens a letter's sentence as an ordinary word could (`also_words` in `data/tools.toml`). That one still fails when the advert names the tool or the sentence is about the writer. Never loosen it to make a draft pass.
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
+- [ ] **A statement against a limit fails only when code finds both quotations,** one in the draft and one in the evidence. Less than that is a warning. So is a count of years beside a skill, which code cannot be sure of. A true statement must never be blocked, as a failure costs the user a draft.
+  Source: [What only a new draft is checked for](../../application-rules.md#what-only-a-new-draft-is-checked-for); Anthropic, "If it can't find a quote, it must retract the claim" ([Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations.md)).
 - [ ] **A page count that cannot be read fails the document,** and says so. It is never guessed.
   Source: project rule, [Running and fixing it](../../operations.md#fixing-it).
 - [ ] **A rule only one person needs is a setting (`claim_rules`, `doc_bans`, `writing_guides`), not code.**

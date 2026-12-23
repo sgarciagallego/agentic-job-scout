@@ -103,7 +103,7 @@ class MovedCards(RoleBoard):
     def test_a_failed_draft_is_reported_without_quoting_your_letter(self) -> None:
         self.role("Acme", "To draft")
         quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
-        failed = draft.Outcome(bad=[quote, "Cover letter: 2 pages, expected 1"])
+        failed = draft.Outcome(bad=[quote, "Cover letter: 2 pages, expected at most 1"])
         with (
             mock.patch.object(draft, "generate", return_value=failed),
             mock.patch.object(notify, "send") as send,
@@ -127,7 +127,7 @@ class MovedCards(RoleBoard):
 
         self.role("Acme", "To draft")
         quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
-        failed = draft.Outcome(bad=[plain("CV", "{} pages, expected {}", 3, 2), quote])
+        failed = draft.Outcome(bad=[plain("CV", "{} pages, expected at most {}", 3, 2), quote])
         with (
             mock.patch.object(draft, "generate", return_value=failed),
             mock.patch.object(notify, "send") as send,
@@ -138,9 +138,9 @@ class MovedCards(RoleBoard):
             w.pool.shutdown(wait=True)
             w.finished()
         message = send.call_args.args[2]
-        self.assertTrue(message.endswith("The first: CV: 3 pages, expected 2."), message)
+        self.assertTrue(message.endswith("The first: CV: 3 pages, expected at most 2."), message)
         self.assertNotIn("Leeds", message + "\n".join(logs.output))
-        self.assertIn("CV: 3 pages, expected 2", "\n".join(logs.output))
+        self.assertIn("CV: 3 pages, expected at most 2", "\n".join(logs.output))
 
     def test_when_claude_cannot_be_reached_drafting_pauses_with_one_alert_not_one_a_card(self) -> None:
         for name in ("Acme", "Bolt", "Core"):

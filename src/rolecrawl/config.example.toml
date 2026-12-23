@@ -246,10 +246,10 @@ evidence_file = "~/Career/Evidence.md"
 # What the check command tests before you send an application. Each rule is { words = [...] } or {
 # pattern = '...' }, with a message; see docs/configuration.md for the optional fields.
 
-# Pages a CV must have.
+# The most pages a CV may have.
 # cv_pages = 2
 
-# Pages a cover letter must have.
+# The most pages a cover letter may have.
 # letter_pages = 1
 
 # The language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your

@@ -6,7 +6,8 @@
 
 Each argument is a role's folder in documents_dir, or any part of its name that matches
 only one folder. Checks:
-- the CV and cover letter have the page counts in config.toml (cv_pages, letter_pages);
+- the CV and cover letter have at most the pages config.toml allows (cv_pages, letter_pages), and a
+  last page that is nearly empty is a warning;
 - no [name] placeholder is left without a value in secrets_file;
 - none of the `doc_bans` in config.toml (for example a tool you only tested, kept off the CV);
 - the cover letter asks nothing about location or logistics, and the CV states your
@@ -209,6 +210,34 @@ def pdf(path: str) -> tuple[int | None, str | None]:
     return pages, (_output([tool, "-enc", "UTF-8", path, "-"]) if tool else None)
 
 
+LAST_PAGE_LEAST = 25  # per cent: under this, a document's last page looks nearly empty
+
+
+def last_page_used(path: str) -> int | None:
+    """How far down its last page a PDF's text goes, in per cent of its fullest page. None without poppler, or one page.
+
+    Read from the place of each word, which pdftotext gives. The fullest page stands for the space inside
+    the margins, so it holds for any paper and any style. A footer is left out: words in the same place on
+    every page, whatever their numbers, below all the other text. A line of the CV that happens to repeat has
+    other text below it on some page, so it still counts.
+    """
+    tool = files.program_path("pdftotext")
+    pages = ((_output([tool, "-bbox", "-enc", "UTF-8", path, "-"]) if tool else None) or "").split("<page ")[1:]
+    placed = []
+    for text in pages:
+        words = re.findall(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">(.*?)</word>', text)
+        placed.append({(x, float(top), float(low), re.sub(r"\d+", "#", word)) for x, top, low, word in words})
+    repeated = set.intersection(*placed) if placed else set()
+    end = max(
+        (low for page in placed for _, _, low, _ in page - repeated), default=0.0
+    )  # where the document's own text ends
+    used = []
+    for page in placed:
+        body = [(top, low) for _, top, low, _ in page if low <= end]
+        used.append(max(low for _, low in body) - min(top for top, _ in body) if body else 0.0)
+    return round(100 * used[-1] / max(used)) if len(used) > 1 and max(used) else None
+
+
 # The failure for a PDF whose pages cannot be counted: about the file, so a draft is not written again for it.
 UNCOUNTED = "cannot count the pages of the PDF: re-render it, or install poppler for pdfinfo"
 
@@ -402,8 +431,8 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         (cv, _cfg["cv_pages"], "CV"),
         (letter, _cfg["letter_pages"], "Cover letter"),
     ]
-    for p, want, label in documents:
-        # These three are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
+    for p, most, label in documents:
+        # These are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
         if not p.exists():
             bad.append(plain(label, "no PDF next to the HTML (export or print it to PDF)"))
             continue
@@ -412,10 +441,14 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
             bad.append(plain(label, "the HTML is newer than the PDF, so re-render it"))
         pages, text = pdf(str(p))
         bad += placeholder_fails(label, source_html, text)
-        if pages is None:
+        if not pages:  # None, or a PDF that says it has none
             bad.append(plain(label, UNCOUNTED))
-        elif pages != want:
-            bad.append(plain(label, "{} page, expected {}" if pages == 1 else "{} pages, expected {}", pages, want))
+        elif pages > most:
+            bad.append(plain(label, "{} pages, expected at most {}", pages, most))
+        elif pages > 1 and (used := last_page_used(str(p))) is not None and used < LAST_PAGE_LEAST:
+            early_warn.append(
+                plain(label, "the last page is only {}% full: shorten it to end on the page before", used)
+            )
         where = ""
         if text is None:  # no text from pdftotext: the HTML the PDF was printed from stands in, and the report says so
             from_html = True

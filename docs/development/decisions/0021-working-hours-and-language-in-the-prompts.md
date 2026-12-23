@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22. Changed in part by [0033](0033-a-letter-gives-the-whole-length-of-experience.md), which says how a letter's opening gives someone's experience.
+Accepted, 2026-12-22. Changed in part by [0033](0033-a-letter-gives-the-whole-length-of-experience.md), which says how a letter's opening gives someone's experience, and by [0037](0037-short-summaries-and-a-page-limit.md), which makes `cv_pages` a limit.
 
 ## 🧩 Context
 

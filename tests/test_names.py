@@ -85,7 +85,7 @@ def alerts(roles: Path) -> list[list[str]]:
             w.wait_to_add("Fill in Evidence.md first.")
             w.tell_failed(roles / "Acme.md", watch.NO_LINK)
             ended: Future[draft.Outcome] = Future()
-            ended.set_result(draft.Outcome(bad=["Cover letter: 2 pages, expected 1"]))
+            ended.set_result(draft.Outcome(bad=["Cover letter: 2 pages, expected at most 1"]))
             w.drafting["Acme, Engineer"] = ended
             w.finished()
             index = roles / "Bolt, Engineer" / "Index.md"

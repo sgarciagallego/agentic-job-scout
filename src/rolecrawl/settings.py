@@ -193,8 +193,8 @@ SETTINGS: dict[str, Setting] = {
     "run_times": S("times", ["07:00"], 'times of day to run, 24-hour, such as ["07:00"] or ["07:00", "13:00"]'),
     "discover_every_days": S("number", 1, "days between searches for new companies; 0 for never"),
     # Checks on your CV and cover letter
-    "cv_pages": S("number", 2, "pages a CV must have"),
-    "letter_pages": S("number", 1, "pages a cover letter must have"),
+    "cv_pages": S("number", 2, "the most pages a CV may have"),
+    "letter_pages": S("number", 1, "the most pages a cover letter may have"),
     "locale": S(
         "text",
         "en-GB",

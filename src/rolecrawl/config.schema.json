@@ -456,13 +456,13 @@
     "cv_pages": {
       "type": "integer",
       "minimum": 0,
-      "description": "Pages a CV must have.",
+      "description": "The most pages a CV may have.",
       "default": 2
     },
     "letter_pages": {
       "type": "integer",
       "minimum": 0,
-      "description": "Pages a cover letter must have.",
+      "description": "The most pages a cover letter may have.",
       "default": 1
     },
     "locale": {

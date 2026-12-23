@@ -194,7 +194,7 @@ After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the sche
 
 | Key | Default | What it does |
 |---|---|---|
-| `cv_pages`, `letter_pages` | `2`, `1` | Pages each document must have. |
+| `cv_pages`, `letter_pages` | `2`, `1` | The most pages each document may have. A shorter one passes. So a short career can have a CV of one page. |
 | `locale` | `en-GB` | Your language and spelling, such as `en-GB` or `en-US`. The review, the company research and the cover letter are written in the language it names, such as British English. A tailored CV keeps the master CV's language. The cover letter prose check uses it too. The names are under `[languages]` in `data/places.toml`. A code missing there is sent as its language and the code, such as "English (en-ZA)". |
 | `prose_check` | none | Optional: the path to `prose-check.mjs`, a script that looks for signs of AI writing and wrong spelling in the cover letter. It comes with [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller), a plugin by rolecrawl's author. Its page says how to install it, and it needs Node.js. Left empty, the copy Claude Code has installed is used. With no copy, the check is skipped. |
 | `signature_phrases` | none | Phrases you use on purpose, so the prose check leaves them alone. |

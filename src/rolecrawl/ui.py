@@ -15,7 +15,8 @@ and FORCE_COLOR conventions (https://no-color.org/, https://force-color.org/):
   errors and results still show.
 - Every status has its own symbol (✓, ✗, !), so nothing depends on seeing the colour, and a
   terminal that can't show the symbols gets words instead.
-- Prose wraps at word boundaries to the terminal's width, up to 88 columns.
+- Prose wraps at word boundaries to the terminal's width, up to 88 columns. A link, a path from short(), an
+  option's name and a command in a shape _COMMAND knows stay in one piece, on a longer line where they have to.
 
 This module imports only names.py from the package, so any module can use it.
 """
@@ -26,7 +27,9 @@ import argparse
 import contextlib
 import difflib
 import io
+import itertools
 import os
+import re
 import sys
 import textwrap
 from collections.abc import Iterator, Sequence
@@ -59,6 +62,16 @@ GLOBAL_FLAGS = ["--no-color", "--no-input", "--quiet"]  # cli.py takes these fro
 _results = False  # True inside `with result():`, where lines are the command's result, for stdout
 # Windows: whether the console behind stdout (1) or stderr (2) took escape codes, asked once each
 _CONSOLES: dict[int, bool] = {}
+# The paths short() has given that hold a space: fill() cannot tell where one ends from the text around it.
+_SPACED: set[str] = set()
+_OPTION = r"--?[A-Za-z][\w-]*(?:[= ]\d+)?"
+_ARGUMENTS = rf"""(?: (?:{_OPTION}|"[^"]*"|<[^>]*>))*"""
+# What to type, as messages write it: a command of rolecrawl's or Docker's, or any word with the options after it.
+_COMMAND = re.compile(
+    rf"(?:python )?\S*\brolecrawl [a-z]+{_ARGUMENTS}|docker compose [a-z]+{_ARGUMENTS}|\S+(?: {_OPTION})+"
+)
+_HELD = "\0"  # stands for a space no line may end at, while text is wrapped
+_CODES = re.compile(r"\033\[[0-9;]*m")
 
 
 def target() -> TextIO:
@@ -194,11 +207,33 @@ def width() -> int:
     return min(columns, WIDTH) if columns > 0 else WIDTH
 
 
+def fill(text: str, first: str = "", rest: str = "") -> str:
+    """`text` wrapped to width(), its first line after `first` and the others after `rest`.
+
+    A link, a path from short(), an option's name and a command in a shape _COMMAND knows are never split, so each
+    can be clicked or copied. A line goes over the width where one is longer. Any other command can break at a space.
+    """
+    return "\n".join(_wrap(text, width(), first, rest))
+
+
+def _wrap(text: str, columns: int, first: str = "", rest: str = "") -> list[str]:
+    for spaced in sorted(_SPACED, key=len, reverse=True):
+        text = text.replace(spaced, spaced.replace(" ", _HELD))
+    text = _COMMAND.sub(lambda found: found[0].replace(" ", _HELD), text)
+    lines = textwrap.wrap(
+        text, columns, initial_indent=first, subsequent_indent=rest, break_on_hyphens=False, break_long_words=False
+    )
+    return [line.replace(_HELD, " ") for line in lines]
+
+
 def short(path: Path | str) -> str:
     """A path with your home folder as ~, as you'd type it."""
     home = str(Path.home())
     p = str(path)
-    return "~" + p[len(home) :] if p == home or p.startswith(home + os.sep) else p
+    shown = "~" + p[len(home) :] if p == home or p.startswith(home + os.sep) else p
+    if " " in shown:
+        _SPACED.add(shown)
+    return shown
 
 
 def path(p: Path | str) -> str:
@@ -216,7 +251,7 @@ def say(text: str = "", indent: str = "") -> None:
     if not text:
         _emit()
         return
-    _emit(textwrap.fill(text, width(), initial_indent=indent, subsequent_indent=indent, break_on_hyphens=False))
+    _emit(fill(text, indent, indent))
 
 
 def heading(text: str) -> None:
@@ -254,7 +289,7 @@ def item(text: str) -> None:
     if _results and not (hasattr(sys.stdout, "isatty") and sys.stdout.isatty()):
         _emit(f"  {mark} {text}")
         return
-    _emit(textwrap.fill(text, width(), initial_indent=f"  {mark} ", subsequent_indent="    "))
+    _emit(fill(text, f"  {mark} ", "    "))
 
 
 def pairs(rows: list[tuple[str, str]]) -> None:
@@ -272,12 +307,12 @@ def pairs(rows: list[tuple[str, str]]) -> None:
 def step(number: int, text: str) -> None:
     """A numbered step, wrapped so later lines line up under the text."""
     lead = f"  {number}. "
-    _emit(textwrap.fill(text, width(), initial_indent=lead, subsequent_indent=" " * len(lead)))
+    _emit(fill(text, lead, " " * len(lead)))
 
 
 def hint(text: str) -> None:
     """A dim aside, such as what to type."""
-    _emit(paint(textwrap.fill(text, width(), initial_indent="  ", subsequent_indent="  "), DIM))
+    _emit(paint(fill(text, "  ", "  "), DIM))
 
 
 def error(text: str) -> None:
@@ -314,10 +349,7 @@ def ask(question: str, default: str = "", note: str = "", hint: str = "") -> str
     with the default dimmed in brackets, or else `note`, such as "optional"."""
     if hint:  # after a blank line, so the hint reads as part of this question, not the last one
         print(file=sys.stderr)
-        print(
-            paint(textwrap.fill(hint, width(), initial_indent="  ", subsequent_indent="  "), DIM, stream=sys.stderr),
-            file=sys.stderr,
-        )
+        print(paint(fill(hint, "  ", "  "), DIM, stream=sys.stderr), file=sys.stderr)
     return _prompt(question, f"[{default}]" if default else (f"({note})" if note else "")) or default
 
 
@@ -336,13 +368,24 @@ def say_paste(what: str) -> None:
     """Before reading stdin: at a terminal, say what to paste and how to end it, even under --quiet, as a question is."""
     if sys.stdin.isatty():
         end = "Ctrl+Z, then Enter," if sys.platform == "win32" else "Ctrl+D"
-        _emit(textwrap.fill(f"Paste {what}. To end, press {end} on a new line.", width()), essential=True)
+        _emit(fill(f"Paste {what}. To end, press {end} on a new line."), essential=True)
 
 
 def suggest(word: str, choices: Sequence[str]) -> str:
     """Did you mean …?' for the closest of `choices` to a mistyped `word`, or nothing."""
     close = difflib.get_close_matches(word, list(choices), n=1, cutoff=0.6)
     return f" Did you mean {close[0]}?" if close else ""
+
+
+class HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """argparse's layout, with each option's text wrapped as every message is: argparse splits words at a hyphen."""
+
+    def _split_lines(self, text: str, width: int) -> list[str]:
+        # From Python 3.14 the text can hold colour codes, which take no room: wrap without them, then put each
+        # word back as it was. A word that is only codes shows nothing, so it is left out.
+        words = iter([word for word in text.split() if _CODES.sub("", word)])
+        plain = " ".join(_CODES.sub("", text).split())
+        return [" ".join(itertools.islice(words, len(line.split()))) for line in _wrap(plain, width)]
 
 
 class Parser(argparse.ArgumentParser):
@@ -411,7 +454,7 @@ def parser(description: str, examples: list[str] | None = None) -> argparse.Argu
         prog=prog,
         description=shown,
         epilog=f"docs: {DOCS}\nreport a problem: {ISSUES}",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=HelpFormatter,
     )
     if no_colour() and hasattr(built, "color"):  # Python 3.14+ colours help itself and reads only NO_COLOR
         built.color = False

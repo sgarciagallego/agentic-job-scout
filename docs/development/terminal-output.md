@@ -30,7 +30,7 @@ The scheduled run, the watcher's daily run and the container all capture both st
 | Something fine | `ui.ok("Python 3.15", "detail")` | Green ✓, with the detail dimmed |
 | Something to fix | `ui.fail(...)` | Red ✗ |
 | Something worth a look | `ui.warn(...)` | Yellow ! |
-| A list | `ui.item(...)` | A bullet, wrapped. In a result going to a file or a pipe, each item stays on one line, so a long path is never split |
+| A list | `ui.item(...)` | A bullet, wrapped. In a result going to a file or a pipe, each item stays on one line, for a program to read |
 | Numbered steps | `ui.step(1, ...)` | Wrapped lines line up under the text |
 | Names and values | `ui.pairs([(name, value), ...])` | Two aligned columns, each value cut to one line |
 | A side note | `ui.hint(...)` | Dimmed and indented |
@@ -40,6 +40,7 @@ The scheduled run, the watcher's daily run and the container all capture both st
 These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
 
 - **Styling, symbols and wrapping follow the stream** a line goes to.
+- **What a person clicks or copies stays in one piece.** Wrapping never splits a link, an option's name or a path from `ui.short`, in a message or in `--help`. It keeps a command whole in these shapes: `rolecrawl` or `docker compose` with one word, or any single word, and the options after it. An option can have a number as its value. After `rolecrawl` or `docker compose`, text in double quotes or a `<placeholder>` stays too. A line goes over the width where one is longer. Any other command can break at a space, such as one with a second plain word or a file name after an option. To write one in a message, add its shape to `_COMMAND` in `ui.py` and to the `InOnePiece` tests.
 - **Colour only for a person.** Styling is on when the stream a line goes to is a terminal, judged for stdout and stderr separately. It is off when that stream is piped or redirected, or with `TERM=dumb`. On Windows the console must also accept escape codes, which `ui` turns on first. No other module may. A console that refuses gets plain text unless `FORCE_COLOR` is set. Setting [`NO_COLOR`](https://no-color.org/) or `ROLECRAWL_NO_COLOR` to any value, or `--no-color`, turns colour off but keeps bold and dim. Setting [`FORCE_COLOR`](https://force-color.org/) turns styling on when output is not a terminal. When both are set, `NO_COLOR` wins, as in [Python's own rules](https://docs.python.org/3/using/cmdline.html#using-on-controlling-color).
 - **Never colour alone.** Every status has its own symbol, and a terminal that cannot show a symbol gets a word (`ok`, `x`). Any other character that a stream cannot show becomes `?`, and never stops the command (`cli.replace_unshowable`).
 - **Say what changed.** When a command writes a file, it says which one, by its short path.

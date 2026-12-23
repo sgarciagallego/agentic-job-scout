@@ -158,7 +158,8 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | The README names every country in `data/places.toml`, and no other | `tests/test_documentation.py`, `CountriesInReadme` |
 | Every status and role property is in Reference | `tests/test_documentation.py`, `BoardInReference` |
 | `AGENTS.md` is under 200 lines and 32 KiB, and every command and file it names exists | `tests/test_documentation.py`, `AgentInstructions` |
-| Every example command in a `sh` block names a command and long options that exist | `tests/test_documentation.py`, `ExampleCommands` |
+| Every example command in a `sh` block names a command and options that exist, by their full names | `tests/test_documentation.py`, `ExampleCommands` |
+| Every option has a full name, and a letter or a reason for none. No letter means two things | `tests/test_documentation.py`, `LongAndShortOptions` |
 | Every `module.name` in code font in the threat model, Standards, `SECURITY.md` and the checklists is defined in that module. That means at its top level, or in a class as `module.Class.name`. A name it only imports does not count | `tests/test_documentation.py`, `NamesInTheRules` |
 | Each option with a card field uses the word of its label, and an option that starts work uses its command's verb. The Names table is written from `names.py`. The labels of the fields you fill in, the result words and the alerts are in Reference | `tests/test_documentation.py`, `OneNameForEachAction` |
 | The tracker file, the help, result words and alerts are as pinned, so a changed name shows in the diff | `tests/test_names.py`, `WhatAUserSees` |

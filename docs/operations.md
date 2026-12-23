@@ -651,7 +651,7 @@ A role already in the tracker is never reviewed again, whatever `seen.json` says
 1. Write the file somewhere outside rolecrawl's own folder, which it refuses. The vault is allowed, as it holds all of this already. But Obsidian [does not list CSV among the files it opens](https://obsidian.md/help/file-formats), and your sync tool would copy the file to every device:
 
    ```sh
-   ./rolecrawl export -o ~/Documents/roles.csv
+   ./rolecrawl export --output ~/Documents/roles.csv
    ```
 
    Export again whenever you like. A file whose roles have not changed is left as it is.
@@ -668,7 +668,7 @@ tracker_csv_file = "~/Documents/roles.csv"
 
 Each run then rewrites the file once it has written the run note, even a run that adds no role. It is as fresh as the last run. A card you move, or a role that `add` or the watcher adds, shows after the next run. A preview with `--dry-run` or `--no-review` leaves it alone. If the file cannot be written, the run carries on, and its log says why. That is the screen for a run you start, and `pipeline.log` for a timed run.
 
-To send it to another program instead, leave out `-o`. The CSV goes to stdout, with no byte order mark:
+To send it to another program instead, leave out `--output`. The CSV goes to stdout, with no byte order mark:
 
 ```sh
 ./rolecrawl export | head
@@ -903,7 +903,7 @@ Search this page for a few words of the message you see. Where a message names a
 | Setup says "Those answers need changing first" | One of your answers breaks a setting's rules. The list says which; run `./rolecrawl init` again |
 | Setup stops with "Left where it is", "Left where they are" or "Left as it is" | You said no to a move or a rename. Runs stop until it's done, so run `./rolecrawl init` again when you're ready |
 | "… uses …, which are missing from [placeholders]", or "lists …, which the code never fills in" | A mistake in your copy of a prompt. See [Prompts](customising.md#prompts) |
-| `./rolecrawl export` says "… is not a .csv file name" | Give `-o` a file name that ends in `.csv`, such as `~/Documents/roles.csv`. A link named `.csv` to another kind of file is refused too |
+| `./rolecrawl export` says "… is not a .csv file name" | Give `--output` a file name that ends in `.csv`, such as `~/Documents/roles.csv`. A link named `.csv` to another kind of file is refused too |
 | `./rolecrawl export` says "… is inside rolecrawl's own folder, which holds only its code" | Give a path outside the clone or the installed package, such as `~/Documents/roles.csv`. A name typed with no folder, run in the clone, lands in the clone |
 | `./rolecrawl export` says "The folder … does not exist" | Create the folder, or give a path in one that exists. The export never creates folders |
 | `./rolecrawl export` says "… is a folder" | The path names a folder. Add a file name that ends in `.csv` |

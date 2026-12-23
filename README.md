@@ -154,7 +154,7 @@ Statuses run To add → Adding → Shortlisted → To draft → Drafting → Rea
 
 Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived.
 
-To see every role in a spreadsheet, run `./rolecrawl export -o ~/Documents/roles.csv` ([Export your roles to a spreadsheet](docs/operations.md#export-your-roles-to-a-spreadsheet)).
+To see every role in a spreadsheet, run `./rolecrawl export --output ~/Documents/roles.csv` ([Export your roles to a spreadsheet](docs/operations.md#export-your-roles-to-a-spreadsheet)).
 
 ### The run note
 

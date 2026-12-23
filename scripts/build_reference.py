@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Rebuild the files made from the code's tables: config.example.toml and config.schema.json from
-settings.py, the Names section of docs/reference.md from names.py, and its section "Linux, macOS and
-Windows" from systems.py.
+settings.py, the sections Names and Short options of docs/reference.md from names.py, and its section
+"Linux, macOS and Windows" from systems.py.
 
 Run it after adding or changing a setting or a name, from the project folder:
 
   python3 scripts/build_reference.py
 
 The example keeps its values; only its comments and layout follow settings.py. The reference
-page keeps everything outside those two sections. The tests fail while any of them is out of date.
+page keeps everything outside those three sections. The tests fail while any of them is out of date.
 """
 
 from __future__ import annotations
@@ -27,6 +27,16 @@ from rolecrawl import files, names, settings, systems  # noqa: E402 - after the 
 REFERENCE = ROOT / "docs" / "reference.md"
 NAMES_HEADING = "Names"
 INTRO = "Each action has one name on the board and on the command line, so the words you learn on one route find you the other."
+SHORT_HEADING = "Short options"
+SHORT_INTRO = (
+    "One letter means one thing in every command, and does exactly what the long form does. "
+    "In a script, use the long form: it explains itself."
+)
+JOINED = (
+    "**Joining letters.** After the command, letters can share one hyphen: `run -nq` is "
+    "`run --dry-run --quiet`. One that takes a value goes last, with its value after it: "
+    "`run -nl 5` or `run -nl5`. An equals sign goes with the long form only: `--limit=5`."
+)
 SYSTEMS_HEADING = "Linux, macOS and Windows"
 # The README's prerequisites say the same, and tests/test_systems.py checks both.
 SYSTEMS_INTRO = (
@@ -68,6 +78,43 @@ def names_section() -> str:
     )
 
 
+def commands_with(option: str) -> str:
+    """The commands that take `option`, as the Short options section names them."""
+    if option == "--version":
+        return "`./rolecrawl` alone"
+    if option in names.EVERY_COMMAND:
+        return "Every command"
+    rows = [n.command for n in names.NAMES if n.option == option]
+    rows += [command for command, options in names.COMMAND_LINE_ONLY.items() if option in options]
+    return ", ".join(f"`{c}`" for c in rows)
+
+
+def short_section() -> str:
+    """The Short options section's body: a row for each of names.SHORT, then one for each of names.NO_SHORT."""
+    return "\n".join(
+        [
+            "",
+            "<!-- Written from src/rolecrawl/names.py by scripts/build_reference.py: change it there, then run that. -->",
+            "",
+            SHORT_INTRO,
+            "",
+            "| Short | Long | Taken by |",
+            "|---|---|---|",
+            *(f"| `{letter}` | `{option}` | {commands_with(option)} |" for option, letter in names.SHORT.items()),
+            "",
+            JOINED,
+            "",
+            "These have no letter:",
+            "",
+            "| Option | Taken by | Why |",
+            "|---|---|---|",
+            *(f"| `{option}` | {commands_with(option)} | {why} |" for option, why in names.NO_SHORT.items()),
+            "",
+            "",
+        ]
+    )
+
+
 def systems_section() -> str:
     """The section "Linux, macOS and Windows", from its heading to the next: a row for each of systems.DIFFERENCES."""
     rows = [f"| {d.what} | {d.linux} | {d.macos} | {d.windows} |" for d in systems.DIFFERENCES]
@@ -100,9 +147,10 @@ def with_section(text: str, heading: str, body: str) -> str:
 
 
 def reference_text() -> str:
-    """docs/reference.md as it should be: as it is, with its Names section and its systems section written."""
+    """docs/reference.md as it should be: as it is, with the sections that come from tables written."""
     text = REFERENCE.read_text(encoding="utf-8")
     text = with_section(text, NAMES_HEADING, names_section())
+    text = with_section(text, SHORT_HEADING, short_section())
     return with_section(text, SYSTEMS_HEADING, systems_section())
 
 
@@ -111,7 +159,7 @@ def main() -> None:
     (PACKAGE / "config.schema.json").write_text(schema_text(), encoding="utf-8", newline="\n")
     REFERENCE.write_text(reference_text(), encoding="utf-8", newline="\n")
     print(
-        "Rebuilt config.example.toml, config.schema.json, and the Names section and the section "
+        "Rebuilt config.example.toml, config.schema.json, and the sections Names, Short options and "
         '"Linux, macOS and Windows" of docs/reference.md'
     )
 

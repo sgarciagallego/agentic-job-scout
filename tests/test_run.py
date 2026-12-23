@@ -81,7 +81,7 @@ class WaitingForTheNetwork(unittest.TestCase):
             mock.patch("sys.argv", ["rolecrawl run", *options]),
             self.assertRaises(SystemExit) as stop,
         ):
-            run.run()
+            run.run(run.options())
         self.assertIn("Check your network connection", str(stop.exception.code))
 
     def test_a_dry_run_offline_stops_at_once_with_the_message(self) -> None:
@@ -225,7 +225,7 @@ class Pipeline:
             stack.enter_context(mock.patch("sys.argv", ["rolecrawl run", *options]))
             stack.enter_context(t.watching("rolecrawl.run"))
             try:
-                run.run()
+                run.run(run.options())
             except SystemExit as e:
                 self.stop = e
             self.trace.events = [e.replace(str(self.tmp), "<tmp>") for e in self.trace.events]
@@ -690,6 +690,18 @@ class OneRunAtATime(unittest.TestCase):
         with mock.patch("sys.argv", ["run", "--no-review"]), mock.patch.object(run, "whole_run", side_effect=another):
             run.main()
 
+    def test_a_preview_that_stops_reports_nothing_however_it_is_typed(self) -> None:
+        for typed in (["--dry-run"], ["-n"], ["-nl5"], ["--dry"], ["--no-review"], ["--no-rev"]):
+            with (
+                self.subTest(typed=typed),
+                mock.patch("sys.argv", ["run", *typed]),
+                mock.patch.object(run, "whole_run", side_effect=SystemExit("no evidence file")),
+                mock.patch.object(run, "report_stop") as report,
+            ):
+                with self.assertRaisesRegex(SystemExit, "no evidence file"):
+                    run.main()
+                report.assert_not_called()
+
     def test_a_second_run_stops_with_a_message(self) -> None:
         work = common.start_work("run")
         assert work is not None
@@ -787,7 +799,7 @@ class Output(unittest.TestCase):
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            run.run()
+            run.run(run.options())
         return out.getvalue(), err.getvalue()
 
     def test_no_review_prints_only_the_table_on_stdout_from_listings_on_stdin(self) -> None:

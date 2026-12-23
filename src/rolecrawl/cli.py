@@ -34,7 +34,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "export": (
         "export",
         "main",
-        "write every role as a CSV file, for a spreadsheet: {program} export -o ~/Documents/roles.csv",
+        "write every role as a CSV file, for a spreadsheet: {program} export --output ~/Documents/roles.csv",
     ),
     "tracker": ("tracker", "main", "rewrite the Obsidian tracker views, CSS snippet and property types"),
     "migrate": ("migrate", "main", "move one-file role notes into folders (--apply to do it)"),
@@ -83,8 +83,7 @@ def version() -> str:
 GLOBAL_OPTIONS: dict[str, tuple[str, str]] = {
     "--no-color": ("NO_COLOR", "no colour, as NO_COLOR=1 does"),
     "--no-input": ("ROLECRAWL_NO_INPUT", "never ask: take defaults, or stop and say which option to use"),
-    "--quiet": ("ROLECRAWL_QUIET", "only warnings, errors and results (also -q)"),
-    "-q": ("ROLECRAWL_QUIET", ""),
+    "--quiet": ("ROLECRAWL_QUIET", "only warnings, errors and results"),
 }
 
 
@@ -96,16 +95,16 @@ def usage() -> str:
         for name, (_, _, about) in COMMANDS.items()
         if name not in DEPRECATED
     )
-    flags = [f for f, (_, about) in GLOBAL_OPTIONS.items() if about]
+    flags = {names.with_letter(f): about for f, (_, about) in GLOBAL_OPTIONS.items()}
     pad = max(map(len, flags))
-    options = "\n".join(f"  {f:<{pad}}  {GLOBAL_OPTIONS[f][1]}" for f in flags)
+    options = "\n".join(f"  {f:<{pad}}  {about}" for f, about in flags.items())
     return (
         f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] [--no-input] [-q] <command> [options]\n"
         f"       {me} help <command>\n"
-        f"       {me} --version\n\n"
+        f"       {me} --version (or {names.SHORT['--version']})\n\n"
         f"{ui.paint('commands:', ui.BOLD)}\n{rows}\n\n"
         f"{ui.paint('options for every command:', ui.BOLD)}\n{options}\n\n"
-        f"{me} <command> --help shows a command's options and examples.\n"
+        f"{me} <command> --help (or {names.SHORT['--help']}) shows a command's options and examples.\n"
         f"docs: {ui.DOCS}\n"
         f"report a problem: {ISSUES}"
     )
@@ -187,15 +186,24 @@ def refused_folder(e: Exception) -> Path | None:
 def take_global_options(args: list[str]) -> list[str]:
     """The command line without the options for every command, each set as its variable instead.
 
-    What follows a "--" is never an option (POSIX.1-2024, XBD 12.2, guideline 10), so it is left for the command.
+    A letter counts among joined ones too, so -nq is -n and --quiet. What follows a "--" is never an option
+    (POSIX.1-2024, XBD 12.2, guideline 10), so it is left for the command.
     """
     end = args.index("--") if "--" in args else len(args)
     args, rest = args[:end], args[end:]
-    for flag, (variable, _) in GLOBAL_OPTIONS.items():
-        if flag in args:
-            args = [a for a in args if a != flag]
-            os.environ[variable] = "1"
-    args += rest
+    letters = {names.SHORT[flag][1]: flag for flag in GLOBAL_OPTIONS if flag in names.SHORT}
+    left = []
+    for arg in args:
+        joined, value = names.split_letters(arg)
+        given = [arg] if arg in GLOBAL_OPTIONS else [letters[c] for c in joined if c in letters]
+        for flag in given:
+            os.environ[GLOBAL_OPTIONS[flag][0]] = "1"
+        others = "".join(c for c in joined if c not in letters)
+        if not given:
+            left.append(arg)
+        elif others:  # never a lone -, which means stdin
+            left.append(f"-{others}{value}")
+    args = left + rest
     if args[:1] == ["help"] and args[1:2]:  # help <command>, as git help <command> does
         args = [args[1], "--help"]
     return args
@@ -249,8 +257,8 @@ def utf_8(encoding: str) -> bool:
 def asks_for_help(rest: list[str]) -> bool:
     """Whether a command's arguments ask for its help, which then says it is deprecated instead."""
     before = rest[: rest.index("--")] if "--" in rest else rest
-    # argparse also takes --he for --help, and -h among short flags grouped together, as in -hh
-    return any((len(a) > 2 and "--help".startswith(a)) or (a[:1] == "-" != a[1:2] and "h" in a) for a in before)
+    # argparse also takes --he for --help, and -h among joined letters, as in -nh
+    return any((len(a) > 2 and "--help".startswith(a)) or "h" in names.split_letters(a)[0] for a in before)
 
 
 ISSUES = ui.ISSUES

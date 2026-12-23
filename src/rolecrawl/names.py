@@ -1,12 +1,13 @@
 """Each name a user meets in more than one place, typed once: one vocabulary (decision 0009).
 
 The board's columns, the card's fields and their labels, the options and result words of
-`rolecrawl add` that do the same things, the alerts, and the rows of the Names section of
-docs/reference.md. A rename here reaches every place below:
+`rolecrawl add` that do the same things, the alerts, the options' letters, and the rows of the Names
+section of docs/reference.md. A rename here reaches every place below:
 
 - tracker.py builds the base file's columns, filters and card labels from it;
 - roles.py, watch.py, add.py, draft.py and publish.py read statuses, fields, alerts and result words from it;
-- scripts/build_reference.py writes the Names section of docs/reference.md from NAMES;
+- ui.py gives each option its short form from SHORT, and cli.py reads joined ones with it;
+- scripts/build_reference.py writes the Names and Short options sections of docs/reference.md;
 - tests/test_documentation.py holds the CSS snippet, the help, every command's options and the
   other sections of docs/reference.md to it.
 
@@ -220,6 +221,67 @@ COMMAND_LINE_ONLY = {
     "tracker": ("--dry-run",),
     "export": ("--output",),
 }
+
+# The letter of each option, by its long name. ui.Parser adds it to every command that has the option, so one letter
+# means one thing in the whole program (decision 0031). A command's code names the long form only.
+SHORT: dict[str, str] = {
+    "--help": "-h",
+    "--version": "-V",
+    "--quiet": "-q",
+    DRY_RUN: "-n",
+    "--force": "-f",
+    "--output": "-o",
+    "--defaults": "-y",
+    "--from": "-i",
+    "--limit": "-l",
+    "--discover": "-D",
+    DRAFT_OPTION: "-d",
+    TEXT_OPTION: "-t",
+    COMPANY_OPTION: "-c",
+    CLAIMS_OPTION: "-C",
+    "--show": "-s",
+    "--off": "-x",
+    "--runs": "-r",
+    "--once": "-1",
+}
+
+# The options every command takes: --help from argparse, the rest from cli.GLOBAL_OPTIONS.
+EVERY_COMMAND = ("--help", "--no-color", "--no-input", "--quiet")
+
+# The options whose short form is followed by a value: what comes after the letter is the value, not more letters.
+WITH_VALUE = ("--output", "--from", "--limit", TEXT_OPTION, COMPANY_OPTION)
+
+# Each option with no letter, and why. The words go in the reference.
+NO_SHORT: dict[str, str] = {
+    "--no-color": "It turns something off, and by custom such an option is spelled out",
+    "--no-input": "The same",
+    "--no-review": "The same. `-n` is `--dry-run`, which does review",
+    "--no-discover": "The same",
+    "--apply": "It rewrites your role notes without a question, so typing it in full is how you confirm. "
+    "`-a` also means `--all` in other tools",
+}
+
+
+def with_letter(option: str) -> str:
+    """An option as the help shows it: "-q, --quiet", or the long name alone, set in as far, when it has no letter."""
+    return f"{SHORT[option]}, {option}" if option in SHORT else f"    {option}"
+
+
+def split_letters(typed: str) -> tuple[str, str]:
+    """The letters in a short option or in several joined, and the value after them: -nq is ("nq", ""), -l5 ("l", "5").
+
+    Two empty strings when it is anything else, such as a long option, a lone - or a letter no option has.
+    """
+    if not typed.startswith("-") or typed.startswith("--"):
+        return "", ""
+    known, with_value = set(SHORT.values()), {SHORT[o] for o in WITH_VALUE}
+    for at, letter in enumerate(typed[1:], 1):
+        if f"-{letter}" not in known:
+            return "", ""
+        if f"-{letter}" in with_value:
+            return typed[1 : at + 1], typed[at + 1 :]
+    return typed[1:], ""
+
 
 # Deprecated aliases stay in cli.DEPRECATED, and removed commands, such as `claims` for `check --claims`, in
 # cli.REMOVED: one home and one use each, read by cli.py and by the tests.

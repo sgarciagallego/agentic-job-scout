@@ -387,9 +387,10 @@ def main() -> None:
     notify_url and heartbeat_url. One at a terminal (attended) is only shown there, and so is a preview's
     (--dry-run, --no-review), which is never reported.
     """
-    preview = {"--dry-run", "--no-review", "-h", "--help"} & set(sys.argv[1:])
+    args = options()  # read by the parser, so every way to type an option counts: -n, -nq, --dry
+    preview = args.dry_run or args.no_review
     try:
-        run()
+        run(args)
     except AlreadyRunning as e:
         if not preview:
             report_other_run(str(e))
@@ -455,8 +456,7 @@ def report_stop(why: str) -> None:
             log.exception("could not report through %s that the run stopped", way)
 
 
-def run() -> None:
-    args = options()
+def run(args: argparse.Namespace) -> None:
     setup_logging(LOGS / "pipeline.log")
     if args.no_review:  # it pays for nothing, so it holds up no run
         whole_run(args)

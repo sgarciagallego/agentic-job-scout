@@ -17,7 +17,7 @@ and FORCE_COLOR conventions (https://no-color.org/, https://force-color.org/):
   terminal that can't show the symbols gets words instead.
 - Prose wraps at word boundaries to the terminal's width, up to 88 columns.
 
-This module imports nothing else from the package, so any module can use it.
+This module imports only names.py from the package, so any module can use it.
 """
 
 from __future__ import annotations
@@ -31,12 +31,14 @@ import sys
 import textwrap
 from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import NoReturn, TextIO
+from typing import Any, NoReturn, TextIO
 
 try:  # arrow keys and history in prompts; absent on Windows, where input() still works
     import readline
 except ImportError:
     readline = None  # type: ignore[assignment]
+
+from . import names
 
 WIDTH = 88  # the longest line prose is wrapped to, however wide the terminal
 BOLD, DIM, RED, GREEN, YELLOW, CYAN = "1", "2", "31", "32", "33", "36"
@@ -347,6 +349,11 @@ class Parser(argparse.ArgumentParser):
     """argparse, with its mistakes shown as clig.dev asks: what to type instead, and the error last."""
 
     examples: list[str]
+
+    def add_argument(self, *args: Any, **kwargs: Any) -> argparse.Action:
+        """The option with its letter from names.SHORT put first, so that no command types one itself."""
+        letters = [names.SHORT[a] for a in args if a in names.SHORT and names.SHORT[a] not in args]
+        return super().add_argument(*letters, *args, **kwargs)
 
     def error(self, message: str) -> NoReturn:
         given = sys.argv[1:]

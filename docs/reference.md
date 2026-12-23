@@ -9,7 +9,7 @@ This page lists the commands, the board, the notes each role gets, every file ro
 
 In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way. On Windows, a clone's commands are `python rolecrawl <command>`, since Windows runs no shebang line, and every message names them that way.
 
-`./rolecrawl` on its own lists the commands, and `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion.
+`./rolecrawl` on its own lists the commands, and `./rolecrawl --version` or `-V` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` or `-h` shows a command's examples and options. A mistyped command or option gets a suggestion.
 
 In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text, judged for stdout and stderr separately.
 
@@ -57,6 +57,8 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 <a id="commands-1"></a>
 
 ### Commands
+
+Most options here have a letter as well, such as `-n` for `--dry-run`: see [Short options](#short-options).
 
 | Command | What it does |
 |---|---|
@@ -208,6 +210,47 @@ Each action has one name on the board and on the command line, so the words you 
 | Draft the CV and cover letter | Drag the card to To draft | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
 | Check only an application's claims | Not on the board | `./rolecrawl check --claims "<Company>"` |
+
+<a id="short-options"></a>
+
+## 🔡 Short options
+
+<!-- Written from src/rolecrawl/names.py by scripts/build_reference.py: change it there, then run that. -->
+
+One letter means one thing in every command, and does exactly what the long form does. In a script, use the long form: it explains itself.
+
+| Short | Long | Taken by |
+|---|---|---|
+| `-h` | `--help` | Every command |
+| `-V` | `--version` | `./rolecrawl` alone |
+| `-q` | `--quiet` | Every command |
+| `-n` | `--dry-run` | `add`, `run`, `discover`, `migrate`, `tracker` |
+| `-f` | `--force` | `init` |
+| `-o` | `--output` | `export` |
+| `-y` | `--defaults` | `init` |
+| `-i` | `--from` | `run` |
+| `-l` | `--limit` | `run` |
+| `-D` | `--discover` | `run` |
+| `-d` | `--draft` | `add` |
+| `-t` | `--text` | `add` |
+| `-c` | `--company` | `add` |
+| `-C` | `--claims` | `check` |
+| `-s` | `--show` | `schedule` |
+| `-x` | `--off` | `schedule` |
+| `-r` | `--runs` | `watch` |
+| `-1` | `--once` | `watch` |
+
+**Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. An equals sign goes with the long form only: `--limit=5`.
+
+These have no letter:
+
+| Option | Taken by | Why |
+|---|---|---|
+| `--no-color` | Every command | It turns something off, and by custom such an option is spelled out |
+| `--no-input` | Every command | The same |
+| `--no-review` | `run` | The same. `-n` is `--dry-run`, which does review |
+| `--no-discover` | `run` | The same |
+| `--apply` | `migrate` | It rewrites your role notes without a question, so typing it in full is how you confirm. `-a` also means `--all` in other tools |
 
 <a id="role-properties"></a>
 

@@ -29,7 +29,8 @@ migration), that problem is at or near the top even if no requirement names it. 
 | # | What they want (the advert's own words, quoted) | {{name}}'s best evidence (from the evidence file only) | Strength |
 Strength is Strong, Partial or Gap. For the evidence, name the project and what it shows,
 with its result where the evidence file gives one; never invent experience or a result. For
-a Gap, give the nearest thing the evidence does show. A letter must answer the top three.
+a Gap, give the nearest thing the evidence does show, named as what it was. The letter is built on
+the top three.
 
 ## Must-haves against the evidence
 A table: | Must-have (from the advert) | Evidence (from the evidence file only) | Strength |
@@ -39,13 +40,20 @@ the same way. For one they lack, put the nearest thing the evidence does show (a
 of the same kind, the same work in another setting), or "None".
 
 ## Gaps for the letter
-For each item under "What they want most" marked Gap or Partial, note the facts the letter can
-use: what is missing, the nearest evidence, and anything in the evidence file that shows them
-closing it. Write notes and not a finished sentence, because the letter has to join them to the
-work around them. An item in the top three is never left out of a letter, even as a gap: silence
-on what the job is for reads as not having noticed. Then list each nice-to-have they lack as
-"Leave out", with the evidence to lead with instead. A reader takes a nice-to-have that isn't
-mentioned as one they don't have; naming it spends the letter on it.
+For {{name}} to read before they apply, because the letter itself never says what they lack: a
+busy reader takes that as a reason to stop. For each item under "What they want most" marked Gap
+or Partial, and each must-have marked Gap, a "###" heading with the item, once, then three short
+points:
+- **What is missing:** plainly, in a line.
+- **In the letter:** the nearest work the evidence shows, named as what it was, with anything
+  that limits it. When nothing is near, write "Leave it out", and the strength to use the space
+  for.
+- **If they ask:** an honest answer for {{name}} to have ready, in the first person: what they
+  have not done, the nearest they have, and how they are closing the gap if the evidence says
+  so. No promise, and no more than the evidence holds.
+Start with a line "Say it in the letter:" for a gap only when the advert asks applicants to
+address it, or when the law requires what is missing for this job, such as a licence, and say
+which. Last, list the nice-to-haves they lack in one line as "Leave out".
 
 ## Who to address and tone
 The name of the hiring manager or the person the advert says to contact, only if the advert
@@ -71,29 +79,34 @@ line never counts towards a close match. Otherwise "Match: partial" when at leas
 matches, or "Match: none".
 
 ## How the letter could open
-Two drafts of a letter's first paragraph. Each is short, so that the reader soon reaches the
-work, and connected: every sentence takes up something from the one before. The first sentence
-says plainly who {{name}} is at work and the role they're applying for, joined and not listed.
-It gives their total experience in the field once, when the evidence states it or its dates show
-it. If it names their latest job, it does so for the work done there, never for how long it
-lasted. Someone new to the field, on a course or changing career says what they do now or have
-just finished, with no count of years that would make them look less or more experienced than
-they are. Never start with their name ("My name is", "I'm {{name}}"): it's already on the
-letter. Then why this company, at more length when the match is close. Build it on one concrete
-fact from the reasons above about the company's product or problem, said in {{name}}'s own plain
-words, leading to one piece of their own work or a real interest that is close to it, and what
-that was and has in common with it. Connect only what the evidence connects. Give no promise of
-what they will do for the company, and no guess at what it needs or what its news means for it:
-a reader takes those as self-regard. A belief about the work may come in only when it is their
-own, from the about-you block, and is about the people the work is for. Never invent one, or
-make it larger than they did. Never quote the company, and never repeat its own description of
-itself back to it. No praise, and no words like "passionate", "inspired", "excited", "love" or
-"deeply". Never invent something they did (an event they went to, something they built with this
-company's product). A sentence that would work for another company isn't specific enough: a
-value on its own ("I value open communication") always fails that test, so a value only appears
-beside the fact that shows it. First person, plain words. Where the about-you block has an
-elevator pitch, write in its voice: its rhythm, its words, its warmth. Under each draft, link
-the source of the fact it uses.
+Two drafts of a letter's first paragraph, the case in brief: who {{name}} is, the role, the
+strongest thing they bring to what this job is for, and why this job. Two or three plain,
+connected sentences, where each takes up something from the one before.
+
+The first sentence says who {{name}} is at work and the role they're applying for, joined and
+not listed. It gives their total experience in the field once, when the evidence states it or
+its dates show it. If it names their latest job, it does so for the work done there, never for
+how long it lasted. Someone new to the field, on a course or changing career says what they do
+now or have just finished, with no count of years that would make them look less or more
+experienced than they are. Never start with their name ("My name is", "I'm {{name}}"): it's
+already on the letter.
+
+Then one draft leads with the piece of work closest to the main problem of the job, beside one
+fact the advert gives about this job, and never announced as "the closest I've done". The other
+leads with the reason: one concrete fact from the reasons above about the company's product or
+problem, in {{name}}'s own plain words, and the work or real interest of theirs that is close to
+it. Connect only what the evidence connects.
+Say nothing about what they lack. Give no promise of what they will do for the company, and no
+guess at what it needs or what its news means for it: a reader takes those as self-regard. A
+belief about the work may come in only when it is their own, from the about-you block, and is
+about the people the work is for. Never invent one, or make it larger than they did. Never
+quote the company, and never repeat its own description of itself back to it. No praise, and no
+words like "passionate", "inspired", "excited", "love" or "deeply". Never invent something they
+did (an event they went to, something they built with this company's product). A sentence that
+would work for another company isn't specific enough: a value on its own ("I value open
+communication") always fails that test, so a value only appears beside the fact that shows it.
+First person, plain words. Where the about-you block has an elevator pitch, write in its voice:
+its rhythm, its words, its warmth. Under each draft, link the source of the fact it uses.
 
 ## Questions to ask them
 Three or four good questions for an interview, based on the findings. Questions about

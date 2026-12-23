@@ -246,10 +246,14 @@ def master_html(cfg: Config) -> str:
 # The settings that hold your own words, and the prompts a draft is written from.
 OWN_WORDS = ("candidate", "elevator_pitch", "personal_values", "personal_interests", "right_to_work")
 PROMPTS = ("draft-letter", "draft-cv")
-# Lines naming a placeholder that those prompts shipped with in 4.0.0 to 4.1.0, so a copy made then may have them.
-EARLIER_EXAMPLES = (
+# Every line naming a placeholder that those prompts have shipped with, today's too (a test checks). A copy made from
+# any version may have one, and the next change to a prompt must not make it look like a line of your own.
+SHIPPED_EXAMPLES = (
     "   for the portfolio as [password], write [password] exactly so; never write a real one.",
+    "   kept private as one word in square brackets, such as [password], write it exactly so:",
+    "   CV has a value kept private as one word in square brackets, such as [password], write it",
     '  <span class="todo">[password]</span> exactly as it is if the master CV has one.',
+    '  <span class="todo">[password]</span> exactly as it is: the real value is filled in when',
 )
 
 
@@ -269,7 +273,7 @@ def asked_for(cfg: Config) -> set[str]:
     for name in PROMPTS:
         mine, shipped = files.find(f"prompts/{name}.md"), files.SHIPPED / f"prompts/{name}.md"
         if mine != shipped:
-            known = {*shipped.read_text(encoding="utf-8").split("\n"), *EARLIER_EXAMPLES}
+            known = {*shipped.read_text(encoding="utf-8").split("\n"), *SHIPPED_EXAMPLES}
             lines = mine.read_text(encoding="utf-8", errors="replace").split("\n")
             own += [line for line in lines if line not in known]
     text = "\n".join(own)

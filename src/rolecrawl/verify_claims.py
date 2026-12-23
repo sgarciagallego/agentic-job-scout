@@ -2,7 +2,7 @@
 
   ./rolecrawl check --claims "Acme"    any unique part of a role's folder name in documents_dir
 
-Five checks, all on the HTML (what you'll render), sentence by sentence:
+Six checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
    appear in Evidence.md or the master CV. A number that makes a claim is always checked,
@@ -16,18 +16,19 @@ Five checks, all on the HTML (what you'll render), sentence by sentence:
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
-   you haven't used something ("new to", "haven't", "not yet") are skipped, because naming a
-   gap honestly is fine. So are a letter's greeting and the employer's own name. In a letter,
-   a name that opens a sentence as an ordinary word could ("Swift replies matter") is a warning,
-   unless the advert names the tool or the sentence says "I", "my", "we" or "our".
+   you haven't used something ("new to", "haven't", "not yet") are skipped, because they claim
+   nothing (check 6 looks at them). So are a letter's greeting and the employer's own name. In
+   a letter, a name that opens a sentence as an ordinary word could ("Swift replies matter") is
+   a warning, unless the advert names the tool or the sentence says "I", "my", "we" or "our".
 3. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
    you must never use, and so on).
 4. The opening of a letter: when its first paragraph says how long one job or stretch lasted
    ("the last two years"), the letter gives a longer count of your years somewhere too.
-
 5. Years beside a tool or a skill: "six years in React" is a warning when your evidence gives a
    skill of that name fewer years, or no line of it gives a tool that many. A total in your
    summary, or the dates of a job where you used the tool, don't count as years in it.
+6. What a letter says you lack: "I haven't led a crew" is a warning, as it gives a reader a reason
+   to stop. A limit on a piece of work ("nobody has used it yet") is not one.
 
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
 to read again. check_docs.py runs this too, among its other checks.
@@ -311,10 +312,14 @@ ADDRESS_NAMES = frozenset({"socket.io"})
 LABEL = re.compile(r"\b(?:e-?mail|phone|tel|mobile|web|website|portfolio|password|and|or|de|la)\b")
 
 
+def names_a_tool(address: str) -> bool:
+    """Whether what reads as a web address is a tool's name, such as ASP.NET."""
+    return address.partition("/")[0].lower() in ADDRESS_NAMES | {t.lower() for t in TOOLS}
+
+
 def without_contacts(s: str) -> str:
     """A sentence without its addresses and phone numbers, which claim nothing."""
-    tools = ADDRESS_NAMES | {t.lower() for t in TOOLS}
-    return BARE.sub(lambda m: m[0] if m[0].partition("/")[0] in tools else " ", REACH.sub(" ", s))
+    return BARE.sub(lambda m: m[0] if names_a_tool(m[0]) else " ", REACH.sub(" ", s))
 
 
 def contact_line(s: str) -> bool:
@@ -559,6 +564,46 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
     return warns
 
 
+# A letter that says what its writer lacks: a few plain forms, in the first person. It has no exceptions, since it only
+# warns, and you can tell at a glance whether the advert or your notes ask for the sentence. "I haven't used it", or
+# "the app", is about a piece of work, so what follows "used" is never "it" or "the".
+_HAD = r"(?:experience|background|training|qualifications?|degree|licen[cs]e|certificate)\b"
+LACKS = re.compile(
+    r"(?:\bI(?: have not| haven['\u2019]t| have never|['\u2019]ve not|['\u2019]ve never)|\bn(?:or|either) have I)"
+    r"(?: yet| ever)? (?:(?:led|managed|run|held|taught|built) (?:a|an|any)\b|worked (?:in|with|as|on an?)\b"
+    r"|used (?!(?:it|them|this|that|these|those|the|my|our)\b)|been (?:trained|responsible|in charge)\b)"
+    rf"|\bI have (?:no|little|(?:only )?limited)(?: (?!gaps?\b)[\w-]+)? {_HAD}"
+    rf"|\bI (?:don['\u2019]t|do not)(?: yet)? have (?:an?|any|much)(?: (?!gaps?\b)[\w-]+){{0,2}} {_HAD}"
+    r"|\bI lack\b|\bI(?:['\u2019]m| am) not (?:yet )?(?:an? )?(?:qualified|registered|certified|trained|licensed)\b"
+    r"|\bthe (?:nearest|closest) (?:thing )?I(?:['\u2019]ve| have)\b",
+    re.I,
+)
+# "I've never led a project that ran late" and "I haven't run a shift without a talk" are strengths. Only the clause
+# with the lack is read for it, as the next one can be about other work: "I haven't led a crew, but I have run jobs
+# without a supervisor".
+NO_LACK = re.compile(r"\bnever\b.* (?:that|who|which)\b|\b(?:without|since)\b", re.I)
+CLAUSE_ENDS = re.compile(r"[,;:]|\s(?:but|though|although|while|and (?:I|have|am))\b", re.I)
+
+
+def lacks(letter: list[str]) -> list[str]:
+    """Warnings for a letter's sentences that say what you lack in plain words, each quoted."""
+    warns = []
+    for s in letter:
+        found = LACKS.search(s)
+        if not found:
+            continue
+        ends = CLAUSE_ENDS.search(s, found.end())
+        if NO_LACK.search(s[found.start() : ends.start() if ends else len(s)]):
+            continue
+        start = max(0, found.start() - 30)
+        quote = ("…" if start else "") + s[start : found.end() + 60].strip(" .")
+        warns.append(
+            f'says what you lack: "{quote}". Leave it out, unless the advert or your notes ask for it, or the law needs '
+            "it for this job"
+        )
+    return warns
+
+
 def check_file(
     path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
@@ -588,8 +633,9 @@ def check_file(
                 continue
             if rule_regex(r).search(s) and not (r.get("unless") and re.search(r["unless"], s, re.I)):
                 (fails if r.get("level", "fail") == "fail" else warns).append(f'{r["message"]}: "{s[:110]}"')
-    # 4. the opening of a letter
+    # 4. the opening of a letter, and 6. what it says you lack
     if not cv:
+        warns += lacks(letter)
         from .draft import letter_paragraphs  # imported here: draft imports check_docs, which imports this module
 
         opening = letter_paragraphs(path.read_text(encoding="utf-8"))[:1]

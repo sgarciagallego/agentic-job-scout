@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-23. It changes part of [0034](0034-examples-and-tags-in-the-letter-prompt.md) (the four examples).
+Accepted, 2026-12-23. It changes part of [0034](0034-examples-and-tags-in-the-letter-prompt.md) (the four examples). Changed in part by [0040](0040-letters-that-make-the-case.md): the shape of the letter, and gaps, which it no longer names.
 
 ## 🧩 Context
 

@@ -107,7 +107,8 @@ Then, with the card in **Ready to apply**:
    A number that "comes only from the advert" is one of the employer's figures in the letter. Check its sentence claims nothing for you.
    A line that "may go beyond your evidence" quotes your own limit beside it. Reword the sentence if a reader would believe more than is true.
 2. Read "Used in the letter" at the top of "Reasons to want this job". Its heading says whether the letter had your motivation. Without one, the reasons are Claude's, inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
-3. Read both documents and change anything you would never say yourself.
+3. Read "Gaps for the letter" in the same note. The letter does not say what you lack, so have the answers there ready for an interview.
+4. Read both documents and change anything you would never say yourself.
 
 ### What a draft may hold
 

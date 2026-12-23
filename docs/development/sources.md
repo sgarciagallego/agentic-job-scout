@@ -478,6 +478,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 |---|---|---|---|
 | Stack Overflow, Developer Survey 2025, technology (the tools in `data/tools.toml`) | None found: HTML only | <https://survey.stackoverflow.co/2025/technology> | 2026-12-22 |
 | O*NET 31.1 Database, software skills (the same) | <https://www.onetcenter.org/dl_files/database/db_31_1_csv/software_skills.csv> | <https://www.onetcenter.org/database.html> | 2026-12-22 |
+| Unicode CLDR 48, how each language writes a number: `decimal`, `group` and the short and long `decimalFormats` (the lists in `verify_claims.py`) | <https://raw.githubusercontent.com/unicode-org/cldr-json/48.0.0/cldr-json/cldr-numbers-full/main/de/numbers.json>, and the same file in each language's folder | <https://github.com/unicode-org/cldr-json> | 2026-12-23 |
 | O*NET, content licence | None found: HTML only | <https://www.onetcenter.org/license_db.html> | 2026-12-22 |
 
 <a id="job-sources"></a>

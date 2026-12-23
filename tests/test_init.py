@@ -1312,9 +1312,28 @@ class SetupSteps(unittest.TestCase):
         from rolecrawl import init
 
         for options, unasked in ((("--force",), True), (("--defaults",), True), ((), False)):
-            with self.subTest(options=options), mock.patch.object(init, "offer_remove_headings") as offer:
+            with (
+                self.subTest(options=options),
+                mock.patch.object(init, "offer_remove_headings", return_value=init.Wanted(lambda *_: "")) as offer,
+            ):
                 self.setup(*options)
                 self.assertIs(bool(offer.call_args.args[1]), unasked)
+
+    def test_only_force_gives_your_notes_the_clearer_properties_without_asking(self) -> None:
+        from rolecrawl import init
+
+        for options, asked in (
+            (("--force",), (False, True)),
+            (("--defaults",), (True, False)),
+            (("--defaults", "--force"), (True, True)),
+            ((), (False, False)),
+        ):
+            with (
+                self.subTest(options=options),
+                mock.patch.object(init, "offer_clear_properties", return_value=init.Wanted(lambda *_: "")) as offer,
+            ):
+                s = self.setup(*options)
+                offer.assert_called_once_with(s.cfg, *asked)
 
     def test_only_force_moves_earlier_drafts_without_asking(self) -> None:
         for options, asked in (
@@ -1772,8 +1791,6 @@ MOVED: dict[str, str] = {
     'advert: "https://example.com/bolt"\n'
     'source: "ashby"\n'
     "copied: 2026-12-21\n"
-    "tags:\n"
-    "  - job-advert\n"
     "---\n"
     "\n"
     "We use React and TypeScript. Fully remote within the UK.\n",

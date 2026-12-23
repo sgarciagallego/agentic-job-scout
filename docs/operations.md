@@ -404,9 +404,9 @@ From 5.1.0, rolecrawl's notes have no title heading, such as "# Acme: Software E
 2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
 3. Say yes to "Take those titles out?". It first says how many notes would change, and how many start with another heading, which stays. If you say no, nothing changes, and the next `init` asks again while a title is left.
 
-It worked when `init` says "Took the title out of" and the number of notes.
+It worked when `init` says "Changed" and the number of notes.
 
-It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title and one blank line after it. Every other byte stays, My notes and the Log included. Each note is copied to `backups/remove-headings-<date>-<time>/` in your data folder first. Each change is a new revision for a sync tool. `--defaults` and `--force` never do it.
+It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title and one blank line after it. Every other byte stays, My notes and the Log included. Each note is copied to `backups/change-notes-<date>-<time>/` in your data folder first. Each change is a new revision for a sync tool. `--defaults` and `--force` never do it.
 
 | Note | What happens |
 |---|---|
@@ -416,6 +416,37 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 | A note that changed a moment ago, or whose role is being drafted | It is left for the next `init` |
 | A card you add | Never touched |
 | `Status.md` | It is not part of this. It loses its title the next time rolecrawl writes it |
+
+<a id="give-older-notes-the-clearer-properties"></a>
+
+### Give older notes the clearer properties
+
+Three properties that older notes have were hard to understand, or of no use. New notes have none of them. Older ones keep theirs unless you change them, and nothing needs it done.
+
+| In an older note | After the change |
+|---|---|
+| `why_not` in `Index`, and the board's Why not column | `dealbreaker`, and Dealbreaker. What you wrote there stays as you wrote it |
+| rolecrawl's own tag, such as `job-role` | It goes. `tags` goes too, unless it has a tag of yours |
+| `depth` in `Company` | It goes. The note's first sentence says "Quick research" or "Full research" instead |
+
+1. If the vault syncs, wait until it has finished.
+2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
+3. Say yes to "Change them now?". It first says how many notes each change is for. If you say no, nothing changes, and the next `init` asks again.
+4. If a view, a search or a template of your own names `why_not` or one of the tags, change it there too.
+
+It worked when `init` says "Changed" and the number of notes. Close the tracker in Obsidian and open it again to see the new column.
+
+It covers `Roles/`, `Archive/`, `Runs/` and the tracker. Every other line stays, and each file is copied to `backups/` in your data folder first. From a script, `./rolecrawl init --defaults --force` does it without asking.
+
+| Case | What happens |
+|---|---|
+| You say no, or have not run `init` | A reason in `why_not` still counts in `calibrate` and is in the CSV export. The tracker's Dealbreaker column is empty for that note |
+| A note has both names, as when another device still has the tracker's older views | The two reasons go on one line in `dealbreaker`, with `; ` between them |
+| One of the two cannot be read for certain, or has a comment beside it | Both stay, both are read, and `init` says how many notes that is |
+| You changed `Tracker.base` | Only the column's name and label change. A label of your own stays |
+| A note that changed a moment ago, or whose role is being drafted | It is left for the next `init` |
+| A card you add, or a note of your own in a role's folder | Never touched |
+| `Status.md` | It is not part of this. It loses its tag the next time rolecrawl writes it |
 
 ### Go back to an older version
 
@@ -443,6 +474,8 @@ An older version stops on a setting it has never heard of, so it needs the older
 
 5. Write the older tracker views with `./rolecrawl tracker`. On a server, run `docker compose run --rm rolecrawl tracker`. If it stops and lists settings as "not a setting", delete those lines from `config.toml` and run it again.
 6. Start the services with `./rolecrawl schedule`. On a server, run `docker compose up -d`.
+
+An older version may know only `why_not`. Your reasons under `dealbreaker` stay in the notes, but its tracker and its `calibrate` leave them out.
 
 To update again later, first run `git switch main` in a clone, or `git -C src switch main` on a server that builds. With a published image, set `ROLECRAWL_IMAGE` to the newer version. Then follow [Upgrade](#upgrade), or [Updating](deployment.md#updating) on a server, and run `init` again.
 
@@ -701,7 +734,7 @@ To send it to another program instead, leave out `--output`. The CSV goes to std
 ./rolecrawl export | head
 ```
 
-The file holds every role's company, title, link, pay, ratings, status, dates, and what you typed in `contact`, `referral` and `why_not`. It holds no text from inside a note, and none of your evidence, CV, drafts or settings. On Linux and macOS it is readable only by you. On Windows it takes its folder's permissions. Keep it out of a folder others can read. A value that starts like a formula has a `'` in front, so a spreadsheet never runs it. [CSV export](reference.md#csv-export) gives every column.
+The file holds every role's company, title, link, pay, ratings, status, dates, and what you typed in `motivation`, `dealbreaker`, `contact` and `referral`. It holds no text from inside a note, and none of your evidence, CV, drafts or settings. On Linux and macOS it is readable only by you. On Windows it takes its folder's permissions. Keep it out of a folder others can read. A value that starts like a formula has a `'` in front, so a spreadsheet never runs it. [CSV export](reference.md#csv-export) gives every column.
 
 <a id="read-a-crash-report"></a>
 
@@ -829,8 +862,8 @@ Search this page for a few words of the message you see. Where a message names a
 | A card shows under Generate, outside the board's columns, or the watcher's log says a role "was at Generate, from a device that has not synced the board since the update" | A device with the views from before 5.0.0 moved it. The board has no Generate column now, so the card sits apart under that name until the watcher renames it To draft, within seconds. Let that device sync |
 | `./rolecrawl init` or `tracker` says a base file "is not used" | You have both `Tracker.base` and `Job search tracker.base`. The first is the tracker. Delete the other in Obsidian if you do not want it |
 | `./rolecrawl init` says the tracker "cannot be read now, so it is left as it is" | The file moved or could not be opened while the question about its labels waited. Check that it is there, then run it again |
-| `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted, or a run kept the shared files busy for a minute. So their titles stay. Run it again later |
-| `./rolecrawl init` stops with "… of your notes … only in the cloud" | You said yes to taking the titles out, and it changes notes only once they are all downloaded. Keep the vault downloaded, then run it again, or say no to carry on without it |
+| `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted, or a run kept the shared files busy for a minute. So they are as they were. Run it again later |
+| `./rolecrawl init` stops with "… of your notes … only in the cloud" | You said yes to changing older notes, and it changes them only once they are all downloaded. Keep the vault downloaded, then run it again, or say no to carry on without it |
 | `./rolecrawl init` stops with "A folder for the copies could not be made", "could not be copied to the backups folder" or "could not be written" | The disk is full, over its quota or failing. No further note was changed. If it says the text could not be put back, copy the file it names over the note. Free some space, then run it again |
 | The board is empty, or `./rolecrawl init` or `tracker` says it shows the roles in another folder | You renamed the tracker's folder, or one above it. See [Rename or move the tracker folder](#rename-or-move-the-tracker-folder) |
 | `./rolecrawl init` says it no longer updates `Calibration.md` | Runs wrote it before 5.1.0. rolecrawl never touches yours: delete it when you like |

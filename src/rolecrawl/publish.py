@@ -32,12 +32,11 @@ log = logging.getLogger(__name__)
 # (decision 0039). Notes from the older one-file layout are moved into folders by ./rolecrawl migrate, which
 # keeps their properties as they are.
 PROPERTIES = [
-    "status", names.MOTIVATION.key, "why_not", "applied",        # yours to edit
+    "status", names.MOTIVATION.key, names.DEALBREAKER.key, "applied",  # yours to edit
     "company", "role", "location", "advert",                      # the role
     "pay_min", "pay_max", "pay_advertised", "pay_basis",         # pay, a year, in your currency
     "skills", "values", "confidence", "employment",              # fit and terms
     "closes", "listing", "advert_changed", "found", "source",    # the advert
-    "tags",
 ]  # fmt: skip
 # Properties a note gets only once there is something to say: changes.mark_tracked adds this one.
 WHEN_KNOWN = {"advert_changed"}
@@ -59,9 +58,7 @@ def frontmatter_block(props: dict[str, Any]) -> list[str]:
         v = props.get(k)
         if v is None and k in WHEN_KNOWN:
             continue
-        if k == "tags":
-            lines += ["tags:"] + [f"  - {tag}" for tag in (v or ["job-role"])]
-        elif v is None or (v == "" and k in DATES):
+        if v is None or (v == "" and k in DATES):
             lines.append(f"{k}:")
         elif isinstance(v, bool):
             lines.append(f"{k}: {str(v).lower()}")
@@ -104,6 +101,16 @@ class Role:
             return said
         lines = yaml_text.as_written(self.text, key)
         return " ".join(lines) if len(lines) > 1 else self.get(key) or "".join(lines)
+
+    @property
+    def dealbreaker(self) -> str:
+        """Why you decided against the role, under the property's name or its earlier one, or both when they differ."""
+        return both_reasons(self.value(names.DEALBREAKER.key), self.value(names.WHY_NOT))
+
+
+def both_reasons(said: str, earlier: str) -> str:
+    """Two reasons on one line, or the first alone when it already says the second."""
+    return said if not earlier or earlier in said.split("; ") else "; ".join(filter(None, (said, earlier)))
 
 
 def tracked_roles(
@@ -561,8 +568,6 @@ def write_run_note(
     lines = [
         "---",
         f"date: {started:%Y-%m-%d}",
-        "tags:",
-        "  - job-run",
         "---",
         "",
         f"- Adverts collected: {stats['collected']}",
@@ -722,8 +727,7 @@ def status_lines(path: Path) -> dict[str, str]:
 def save_status(cfg: Config, lines: dict[str, str]) -> Path:
     """Write Status.md from its lines, in a fixed order, only when something in it changed."""
     path: Path = cfg["tracker_dir"] / "Status.md"
-    out = ["---", "tags:", "  - job-status", "---", ""]
-    out += [f"- **{label}:** {lines[label]}" for label in STATUS_LINES if lines.get(label)]
+    out = [f"- **{label}:** {lines[label]}" for label in STATUS_LINES if lines.get(label)]
     out += [
         "",
         (

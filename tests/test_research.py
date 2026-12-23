@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect, draft, files, llm, research, roles
+from rolecrawl import collect, common, draft, files, llm, research, roles
 
 from .support import CFG, one_day
 
@@ -362,12 +362,20 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
         self.assertEqual(application["People I know"], "Sam, in sales.")
 
     def test_text_and_properties_above_the_first_section_stay_and_the_research_ones_change(self) -> None:
-        self.edit(self.company, ("tags:", "rating: 4\ntags:"), (roles.RESEARCHED, f"{roles.RESEARCHED}\n\nAsk Sam."))
+        quick, full = roles.RESEARCHED["light"], roles.RESEARCHED["deep"]
+        self.edit(self.company, ("---\n\n", "rating: 4\n---\n\n"), (quick, f"{quick}\n\nAsk Sam."))
         top, _, _ = self.research()
-        self.assertIn("\nrating: 4\n", top)
-        self.assertIn("Ask Sam.", top)
-        self.assertIn('\ndepth: "deep"\n', top)
-        self.assertEqual((top.count("depth:"), top.count("researched:"), top.count(roles.RESEARCHED)), (1, 1, 1))
+        self.assertEqual(top, f"---\nresearched: {common.today()}\nrating: 4\n---\n\n{full}\n\nAsk Sam.\n\n")
+
+    def test_a_note_from_before_says_full_research_and_loses_a_depth_that_is_no_longer_true(self) -> None:
+        quick = roles.RESEARCHED["light"]
+        self.edit(
+            self.company, ("---\n\n", 'depth: "light"\ntags:\n  - mine\n---\n\n'), (quick, roles.EARLIER_RESEARCHED)
+        )
+        top, _, _ = self.research()
+        self.assertEqual(
+            top, f"---\nresearched: {common.today()}\ntags:\n  - mine\n---\n\n{roles.RESEARCHED['deep']}\n\n"
+        )
 
     def test_an_edit_inside_a_researched_section_is_kept_under_earlier_research(self) -> None:
         self.edit(self.company, ("Light mission.", "Light mission. Sam says it is real."))

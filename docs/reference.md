@@ -275,7 +275,7 @@ Every new `Index` note has the same properties in the same order, so the tracker
 |---|---|---|
 | Yours to edit | `status` | The board's column |
 | | `motivation` | One rough sentence on why you want the job. Empty until you write it. It may wrap over several lines ([Say why you want the job](applications.md#say-why-you-want-the-job)) |
-| | `why_not` | Why you passed on it. `./rolecrawl calibrate` counts it |
+| | `dealbreaker` | Why you decided against the job. `./rolecrawl calibrate` counts it. In an older note it can be called [`why_not`](operations.md#give-older-notes-the-clearer-properties), which is read too |
 | | `applied` | The date you applied, as `YYYY-MM-DD`. The watcher [fills it in](applications.md#after-you-apply) when you move the card to Applied, and never changes one that is there |
 | The role | `company`, `role` | The company's name and the advert's title. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host |
 | | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
@@ -290,9 +290,10 @@ Every new `Index` note has the same properties in the same order, so the tracker
 | | `advert_changed` | The date a tracked advert last changed. A note gets it when that first happens. Clear it once you have read the change, and the board stops showing it |
 | | `found` | The date the role was added |
 | | `source` | The job board, or `by hand` for a role you added yourself, on the board or with `./rolecrawl add`. The board does not show it |
-| | `tags` | `job-role` |
 
 Older notes can also have `years_asked`, `posted`, `needs_check`, `research`, `follow_up`, `contact` and `referral`. New notes and the board leave them out ([decision 0039](development/decisions/0039-role-notes-that-follow-your-decision.md)). Nothing removes them from a note that has them, and the [CSV export](#csv-export) keeps their columns.
+
+rolecrawl gives no note a tag. `tags` in a note is yours to use. Older notes have a tag of rolecrawl's, such as `job-role`, until you accept [the offer in `init`](operations.md#give-older-notes-the-clearer-properties).
 
 `values` rates how well the employer matches your `personal_values`. The review rates it from the advert. The light research reads the company's own pages, and replaces that rating when it finds enough to say.
 
@@ -307,6 +308,7 @@ Older notes can also have `years_asked`, `posted`, `needs_check`, `research`, `f
 | Header | One line: the columns below, in that order |
 | Order of the columns | It is not the order in a note. A new property goes after the others and before `archived`, so a script that reads columns by position finds the earlier ones where they were |
 | Rows | One a role: `Roles/` by folder name, then `Archive/` by folder name. Cards you add, and folders with no `Index` note, are left out |
+| `why_not` | The same text as `dealbreaker`. It is that property's earlier name, and stays for scripts that read it |
 | `archived` | `true` for a role in `Archive/`, `false` otherwise |
 | `folder` | The role's folder name |
 | Values | As Obsidian shows them. Dates stay `YYYY-MM-DD`, numbers stay digits, checkboxes are `true` or `false`, and an empty property is an empty field |
@@ -322,7 +324,7 @@ pay_min, pay_max, pay_basis, pay_advertised,
 skills, values, confidence, years_asked, needs_check, research,
 status, listing, found, posted, closes, applied, advert_changed,
 follow_up, contact, referral, why_not, tags, motivation,
-archived, folder
+dealbreaker, archived, folder
 ```
 
 The file follows [RFC 4180](https://www.rfc-editor.org/info/rfc4180/), in Python's `excel` dialect. Fields are separated by commas. A field holding a comma, a quote or a line break is put in double quotes, and a quote inside is doubled. Every record ends in CRLF, the last included, on every system. The text is UTF-8.
@@ -370,7 +372,7 @@ Each role is a folder in `Roles/` named "Company, Role - Location". The location
 |---|---|
 | `Index` | The role's properties, which the tracker reads, then Summary, Fit, Before you apply, Details and My notes. Summary has up to three facts about the company, from the light research. Fit ends with the gaps. "Before you apply" holds only what to check or do, such as a currency that was assumed. Details has how the pay was worked out, the years asked, and when and where the advert was found. The pipeline never writes below "My notes" |
 | `Ad` | The advert word for word, and nothing else. Its link, source and copy date are properties. `source` says where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand`. An advert first found on a job feed also has the feed's link, in `found_on`. For Himalayas that is the advert's link too, and `Index` shows the employer's own page |
-| `Company` | One profile of the employer: Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
+| `Company` | One profile of the employer. Its first sentence says "Quick research" when a run or `./rolecrawl add` wrote it, and "Full research" once it was researched for a draft. Then come Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
 | `Application` | What you need to apply: the sections below, then Documents and Log |
 
 None of them has a title. Obsidian shows the file name above the note, and the folder names the role. `Index` has the company and role as properties. With Obsidian's inline title turned off, or in another Markdown viewer, a note starts at its first `##` heading. Notes written before 5.1.0 keep theirs until you accept [the offer in `init`](operations.md#take-the-titles-out-of-older-notes).
@@ -528,8 +530,8 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
 | `backups/rename-statuses-<date>-<time>/` | A copy of the Roles folder, the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it renamed Generate to To draft |
-| `backups/tracker-<date>-<time>/` | A copy of the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it rewrote views that were out of date |
-| `backups/remove-headings-<date>-<time>/` | A copy of each note `./rolecrawl init` took the title out of, made before it changed the note |
+| `backups/tracker-<date>-<time>/` | A copy of the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it rewrote views that were out of date. It has the base file alone when only its folder, a label or a column's name changed |
+| `backups/change-notes-<date>-<time>/` | A copy of each note `./rolecrawl init` gave the clearer properties or took the title out of, made before it changed the note. An older copy is in `remove-headings-<date>-<time>` |
 | `backups/unfinished-notes/` | The full text of each note that was cut off while it was written, and that you had changed or moved since. Each file is named after the role, the note and the time. Delete one once you have what you need from it |
 
 ### History between runs: `~/.local/state/rolecrawl/`
@@ -658,7 +660,8 @@ rolecrawl/                 a clone of the repository
     files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check
     calibrate.py      the calibration report
-    headings.py       init's offer to take the titles out of older notes
+    headings.py       init's offer to take the titles out of older notes, and how it changes a note
+    properties.py     init's offer to give older notes the clearer properties
     export.py         the CSV export of every role
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
     names.py          each name you meet in more than one place: statuses, card fields, result words, alerts

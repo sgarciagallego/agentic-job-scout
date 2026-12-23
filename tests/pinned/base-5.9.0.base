@@ -1,0 +1,152 @@
+filters:
+  and:
+    - "file.inFolder(\"Job Search/Roles\")"
+    - or:
+        - "file.basename == \"Index\""
+        - "note.status == \"To add\""
+        - "note.status == \"Adding\""
+        - "note.status == \"Add failed\""
+formulas:
+  role: "if(note.company, file.asLink(note.company + \", \" + note.role), file.asLink(file.basename))"
+  status_pill: "if(note.status, html(\"<span class='jt-pill jt-s-\" + note.status.lower().replace(\" \", \"-\") + \"'>\" + note.status + \"</span>\"), \"\")"
+  fit: "if(note.skills || note.values, html(if(note.skills, \"<span class='jt-pill jt-r-\" + note.skills.lower() + \"'>Skills \" + note.skills + \"</span> \", \"\") + if(note.values, \"<span class='jt-pill jt-r-\" + note.values.lower() + \"'>Values \" + note.values + \"</span> \", \"\")), \"\")"
+  pay_card: "if(note.listing == \"Closed\" || note.closes || note.advert_changed, html(escapeHTML(formula.pay.toString()) + \" · \" + if(note.listing == \"Closed\", \"<span class='jt-pill jt-l-closed'>Advert closed</span> \", if(note.closes, \"<span class='jt-pill \" + if(note.closes < today(), \"jt-late\", if(note.closes <= (today() + \"7d\"), \"jt-due\", \"jt-soon\")) + \"'>\" + if(note.closes < today(), \"Closed \", \"Closes \") + note.closes.format(\"D MMM\") + \"</span> \", \"\")) + if(note.advert_changed, \"<span class='jt-pill jt-changed'>Advert changed</span> \", \"\")), formula.pay)"
+  motivation: "if(note.motivation, note.motivation, if(note.status == \"Shortlisted\", html(\"<span class='jt-pill jt-check'>Add motivation</span>\"), \"\"))"
+  advert_link: "if(note.advert, link(note.advert, \"Open advert\"), \"\")"
+  pay: "if(note.pay_max, if(note.pay_min, \"£\" + (note.pay_min / 1000).toFixed(0) + \"k to £\", \"Up to £\") + (note.pay_max / 1000).toFixed(0) + \"k\" + if(note.pay_basis == \"Market rate\", \" (market)\", \"\"), if(note.pay_advertised, note.pay_advertised, \"Pay unknown\"))"
+properties:
+  formula.role:
+    displayName: "Role"
+  formula.status_pill:
+    displayName: "Status"
+  formula.fit:
+    displayName: "Fit"
+  note.location:
+    displayName: "Location"
+  formula.pay_card:
+    displayName: "Pay"
+  formula.pay:
+    displayName: "Pay"
+  formula.motivation:
+    displayName: "Motivation"
+  note.motivation:
+    displayName: "Motivation"
+  formula.advert_link:
+    displayName: "Advert link"
+  note.pay_basis:
+    displayName: "Pay based on"
+  note.pay_advertised:
+    displayName: "Advertised pay"
+  note.employment:
+    displayName: "Employment"
+  note.found:
+    displayName: "Found"
+  note.closes:
+    displayName: "Closes"
+  note.applied:
+    displayName: "Applied"
+  note.status:
+    displayName: "Status (edit)"
+  note.skills:
+    displayName: "Skills (edit)"
+  note.values:
+    displayName: "Values (edit)"
+  note.confidence:
+    displayName: "Confidence"
+  note.why_not:
+    displayName: "Why not"
+  note.advert_changed:
+    displayName: "Advert changed on"
+  note.advert:
+    displayName: "Advert link"
+  note.draft_when_added:
+    displayName: "Draft when added"
+views:
+  - type: kanban
+    name: "Pipeline"
+    groupBy:
+      property: note.status
+      direction: ASC
+    groupOrder:
+      - "To add"
+      - "Adding"
+      - "Add failed"
+      - "Shortlisted"
+      - "To draft"
+      - "Drafting"
+      - "Draft failed"
+      - "Ready to apply"
+      - "Applied"
+      - "Interviewing"
+      - "Offer"
+      - "Rejected"
+      - "Not applying"
+    order:
+      - formula.role
+      - formula.fit
+      - note.location
+      - formula.pay_card
+      - formula.motivation
+      - note.advert
+      - note.draft_when_added
+  - type: table
+    name: "Open roles"
+    filters:
+      and:
+        - "file.basename == \"Index\""
+        - "note.status != \"Applied\""
+        - "note.status != \"Rejected\""
+        - "note.status != \"Not applying\""
+        - "note.status != \"Interviewing\""
+        - "note.status != \"Offer\""
+    order:
+      - formula.role
+      - formula.status_pill
+      - note.motivation
+      - formula.fit
+      - note.location
+      - formula.pay_card
+      - formula.advert_link
+    sort:
+      - property: note.status
+        direction: ASC
+      - property: note.found
+        direction: DESC
+  - type: table
+    name: "Applied"
+    filters:
+      and:
+        - "file.basename == \"Index\""
+        - "note.status != \"To add\""
+        - "note.status != \"Adding\""
+        - "note.status != \"Add failed\""
+        - "note.status != \"Shortlisted\""
+        - "note.status != \"To draft\""
+        - "note.status != \"Drafting\""
+        - "note.status != \"Draft failed\""
+        - "note.status != \"Ready to apply\""
+    order:
+      - formula.role
+      - formula.status_pill
+      - note.applied
+      - note.location
+      - formula.advert_link
+    sort:
+      - property: note.applied
+        direction: DESC
+  - type: table
+    name: "All roles"
+    filters:
+      and:
+        - "file.basename == \"Index\""
+    order:
+      - formula.role
+      - formula.status_pill
+      - formula.fit
+      - formula.pay
+      - note.pay_basis
+      - note.confidence
+      - note.why_not
+    sort:
+      - property: note.status
+        direction: ASC

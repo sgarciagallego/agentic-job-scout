@@ -86,7 +86,7 @@ class NoteWithResearch(unittest.TestCase):
         self.assertIn("## Mission\n\nGood widgets.", company)
         self.assertNotIn("Red flags", company)  # nothing found, so no section
         self.assertIn("## Sources\n\n- https://example.org", company)
-        self.assertIn('depth: "light"', company)
+        self.assertIn("\nQuick research by Claude with web search.", company)
         # The research has read the company's own pages, so its values rating replaces the review's.
         self.assertIn('values: "High"', text)
         self.assertIn("- **Values (High):** Open source, which matters to you.", text)
@@ -187,7 +187,7 @@ class NoteProperties(unittest.TestCase):
             path = write_note(reviewed(), CFG | {"roles_dir": Path(tmp)})
             assert path is not None
             head = path.read_text(encoding="utf-8").split("\n---\n")[0]
-        self.assertTrue(head.startswith('---\nstatus: "Shortlisted"\nmotivation:\nwhy_not:\napplied:\ncompany: '))
+        self.assertTrue(head.startswith('---\nstatus: "Shortlisted"\nmotivation:\ndealbreaker:\napplied:\ncompany: '))
         for gone in set(export.COLUMNS) - set(PROPERTIES):
             self.assertNotRegex(head, rf"(?m)^{gone}:")
 
@@ -220,7 +220,7 @@ class NoteProperties(unittest.TestCase):
         self.assertIn("pay_max:", lines)
         self.assertIn("advert_changed: 2026-12-20", lines)
         self.assertIn("found: 2026-12-18", lines)
-        self.assertEqual(lines[-3:], ["  - job-role", "---", ""])
+        self.assertEqual(lines[-3:], ["source:", "---", ""])
 
 
 class NothingActiveInTheNotes(unittest.TestCase):
@@ -598,10 +598,10 @@ BEFORE = {
 # The files each writer added or changed, one after another, from BEFORE.
 CHANGED = {
     "publish": {
-        "Roles/Acme, Web Developer - UK/Ad.md": "c8d53a3c35aad0fac8da0b47efed1bdd805da1e54d668dfc1acf5ad9f47b42dc",
-        "Roles/Acme, Web Developer - UK/Application.md": "29ed048c285a4132a651eea89d0f1d0a4d17f50c73b34b189a572427cc8569bb",
-        "Roles/Acme, Web Developer - UK/Company.md": "440570fbb4720fc6155bf48ce3b0e434cf61199ec88b84aa17ec801f3c945b10",
-        "Roles/Acme, Web Developer - UK/Index.md": "721c4b7696975b14aa688c8be7d0123971a46e91ebb844307c3ad933a6853b1b",
+        "Roles/Acme, Web Developer - UK/Ad.md": "e14cdcc9f0c4bdaa6428d53c8a52a4a2a9f84c8fd7c9fd9559fc7b511bc16505",
+        "Roles/Acme, Web Developer - UK/Application.md": "f136eccdcf5b972d3679660e528a6cc6d58a6a96d666079e5f93243ed8e9554f",
+        "Roles/Acme, Web Developer - UK/Company.md": "dc2c790ae831881600feb8f9584d56dbfcb9dd9ee1e80855cc2cb39abf8ec109",
+        "Roles/Acme, Web Developer - UK/Index.md": "1c6c424842156f2eb800fb74a159d247b10b5f7980588b814614b6e42c41be08",
     },
     "set_status": {
         "Roles/Acme, Frontend Engineer - UK/Index.md": "e3e859ea036005f78cb32b61d3be882342422eee54ec1a17246805b1bc1797e5",

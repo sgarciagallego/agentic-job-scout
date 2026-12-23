@@ -25,10 +25,12 @@ import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import date
+from pathlib import Path
 from typing import Any
 
-from . import common, names, yaml_text
+from . import common, names, roles, yaml_text
 from .binned import SENT
+from .liveness import frontmatter
 
 log = logging.getLogger("cards")
 CARDS = "cards.json"  # in the state folder
@@ -144,7 +146,7 @@ def with_day_applied(before: Card | None, after: Card, text: str, seen: float, n
         return after
     if before.status in SENT:
         return replace(after, applied=before.applied)
-    only_moved = before.rest == after.rest and not _has_a_moment_of_yours(text)
+    only_moved = before.rest == after.rest and not _moments_of_yours(text)
     if after.undated or after.saved <= before.saved or not (only_moved or _was_looking(after, seen, now)):
         return after
     return replace(after, applied=date.fromtimestamp(after.saved).isoformat())
@@ -173,19 +175,29 @@ def rest_of(text: str) -> str:
 
     Letters and digits alone count. Obsidian writes every property again when you drag a card, with other quotes.
     A date or a time in a property that is not rolecrawl's is left out, as a plugin may date each save in one.
+
+    What init changes in an older note (decision 0044) changes nothing here. The reason counts under its earlier name
+    whichever the note has, and rolecrawl's own tag whether or not it is there still: so it was in every note when the
+    version before kept its fingerprints.
     """
+    from .properties import OWN_TAGS  # here: both import this module
+    from .publish import PROPERTIES, Role
+
+    apart = {"status", "tags", names.DEALBREAKER.key, names.WHY_NOT, *_moments_of_yours(text)}
+    values = {key: _value(text, key) for key in {*PROPERTIES, *yaml_text.keys(text)} - apart}
+    values[names.WHY_NOT] = Role(Path(), False, text).dealbreaker
+    tags, own = _value(text, "tags"), OWN_TAGS[roles.INDEX]
+    values["tags"] = tags if re.search(rf"(?<![\w-]){own}(?![\w-])", tags) else f"{own} {tags}"
+    said = [f"{key} {value}" for key, value in sorted(values.items())]
+    return _hash(_words(" ".join([*said, text.partition("\n---")[2]])))
+
+
+def _moments_of_yours(text: str) -> set[str]:
+    """The properties that are not rolecrawl's and hold a date or a time. Their changes are not in rest_of()."""
     from .publish import PROPERTIES  # here: publish imports this module
 
-    keys = sorted({*PROPERTIES, *yaml_text.keys(text)} - {"status"})
-    values = [f"{key} {_value(text, key)}" for key in keys if key in PROPERTIES or not is_moment(_value(text, key))]
-    return _hash(_words(" ".join([*values, text.partition("\n---")[2]])))
-
-
-def _has_a_moment_of_yours(text: str) -> bool:
-    """Whether a property that is not rolecrawl's holds a date or a time. Its changes are not in rest_of()."""
-    from .publish import PROPERTIES  # here: publish imports this module
-
-    return any(is_moment(_value(text, key)) for key in {*yaml_text.keys(text)} - {*PROPERTIES})
+    yours = {*yaml_text.keys(text)} - {*PROPERTIES, "tags", names.WHY_NOT}
+    return {key for key in yours if is_moment(_value(text, key))}
 
 
 def _value(text: str, key: str) -> str:
@@ -319,6 +331,26 @@ def restored(role: str, text: str) -> None:
     card = known(role)
     if card is None or card.link != link_in(text):
         _know(role, lambda kept: kept | {"undated": True})
+
+
+def before_a_rewrite(role: str, text: str, saved: float, seen: float) -> Card | None:
+    """What is known of a card whose note init is about to write again, or None when nothing is.
+
+    `text` is the note as it is, `saved` when it was saved, and `seen` when the watcher last read it. A move that the
+    watcher has not seen yet is judged by that time, and kept. By the time of init's own write, any move, and any old
+    copy a sync tool brought late, would look like one you made just now.
+    """
+    kept, status, now = known(role), frontmatter(text, "status"), time.time()
+    if kept is None or status not in names.STATUSES:
+        return None
+    before = clock_put_right(kept, now)
+    # As the watcher does at its next look (watch.moved_back)
+    card = Card(status, max(before.saved, min(saved, now)), rest_of(text), before.back, link_in(text))
+    if status != before.status:
+        card = replace(card, back=moved_back(before, replace(card, saved=saved), seen, now))
+    card = with_day_applied(before, card, text, seen, now)
+    keep(role, card)
+    return card
 
 
 def settled(role: str) -> None:

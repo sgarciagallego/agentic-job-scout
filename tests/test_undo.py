@@ -26,9 +26,11 @@ from rolecrawl import (
     common,
     draft,
     files,
+    headings,
     llm,
     names,
     notify,
+    properties,
     publish,
     research,
     roles,
@@ -582,7 +584,7 @@ class WhenItIsNotCertain(Board):
 
     def test_a_tag_or_a_property_of_yours_changed_on_a_device_that_was_behind_keeps_the_documents(self) -> None:
         for name, edit in (
-            ("a tag", lambda t: t.replace("  - job-role", "  - job-role\n  - favourite")),
+            ("a tag", lambda t: t.replace("status:", "tags:\n  - favourite\nstatus:", 1)),
             ("a new property", lambda t: t.replace("status:", "recruiter: Sam\nstatus:", 1)),
             ("a changed one", lambda t: t.replace("stars: 3", "stars: 4")),
             ("a list", lambda t: t.replace("  - Ana", "  - Ana\n  - Li")),
@@ -1774,6 +1776,137 @@ class ResearchedAgain(Board):
             self.watcher.again = None
             self.wait(10)
             add_card.assert_called_once()
+
+
+class AfterNotesGetTheirNewNames(Board):
+    """`init` writes every note again with `dealbreaker`: that is no move of yours, and hides none (decision 0044)."""
+
+    def older(self, status: str, name: str = ROLE) -> Path:
+        """A role whose notes are as the version before wrote them, with a reason typed in, and seen by its watcher."""
+        index = self.role(status, name)
+        text = index.read_text(encoding="utf-8")
+        text = re.sub(r"(?m)^dealbreaker:.*$", 'why_not: "Too far"', text)
+        files.write_text(index, text.replace("\n---\n", "\ntags:\n  - job-role\n---\n", 1))
+        self.dated(index, -600)
+        return index
+
+    def init(self) -> None:
+        """What init does to the notes once you say yes."""
+        with mock.patch.object(headings, "BACKUPS", self.root.parent / "backups"):
+            todo = properties.find(self.cfg, headings.notes(self.cfg)).notes
+            done = headings.apply(self.cfg, todo, [properties.brought_up])
+        self.assertEqual(done.left, [])
+
+    def test_a_card_moved_back_right_after_the_update_is_your_move_before_init_and_after_it(self) -> None:
+        for name, runs in (("Acme, before", False), ("Acme, after", True)):
+            with self.subTest(name):
+                index = self.older("Ready to apply", name)
+                self.wait(6)
+                if runs:
+                    self.init()
+                    self.assertIn('dealbreaker: "Too far"', index.read_text(encoding="utf-8"))
+                self.moved_back(index, "Shortlisted")
+                self.assertEqual(self.in_bin(name), {"CV and cover letter": DRAFTED})
+
+    def test_a_move_that_brings_the_new_name_with_it_is_still_your_move(self) -> None:
+        index = self.older("Ready to apply")
+        self.moved_back(index, "Shortlisted", lambda t: t.replace("why_not:", "dealbreaker:"))
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_when_nobody_moved_a_card_nothing_is_done_in_any_column(self) -> None:
+        columns = ("Shortlisted", "Ready to apply", "Draft failed", "Applied", "Interviewing")
+        cards_there = {to: self.older(to, f"Acme, {to}") for to in columns}
+        self.wait(6)
+        for watching in (True, False):
+            with self.subTest(watching=watching):
+                self.init()
+                if not watching:
+                    self.watcher = self.start()
+                self.wait(MINUTE + 10)
+                for status, index in cards_there.items():
+                    self.assert_nothing_went(index)
+                    self.assertEqual(self.status(index), status)
+                    self.assertRegex(index.read_text(encoding="utf-8"), r"(?m)^applied:\s*$")
+                    known = cards.known(index.parent.name)
+                    assert known is not None
+                    self.assertEqual((known.status, known.back, known.applied), (status, None, ""))
+                    files.write_text(index, index.read_text(encoding="utf-8").replace("dealbreaker:", "why_not:"))
+                    self.dated(index, -10)
+
+    def test_a_card_moved_to_applied_before_init_has_the_day_of_that_move(self) -> None:
+        index = self.older("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Applied")  # with the watcher off for the update
+        day = common.today()
+        self.now += 3 * 24 * 3600
+        self.init()
+        self.watcher = self.start()
+        self.wait(MINUTE + 10)
+        self.assertIn(f"\napplied: {day}\n", index.read_text(encoding="utf-8"))
+
+    def test_a_card_moved_back_before_init_is_judged_by_when_it_moved(self) -> None:
+        seen, unseen = self.older("Ready to apply", "Acme, seen"), self.older("Ready to apply", "Acme, unseen")
+        logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(watch, "LOGS", logs))
+        self.wait(6)
+        watch.beat(False, self.now)
+        self.drag(seen, "Shortlisted")
+        self.now += 10
+        self.init()  # the watcher is off for the update
+        self.watcher = self.start()
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin("Acme, seen"), {"CV and cover letter": DRAFTED})
+        watch.beat(False, self.now)
+        self.now += 3600
+        self.drag(unseen, "Shortlisted", lambda t: t.replace("dealbreaker:", "why_not:"))
+        self.now += 3600
+        self.init()
+        watch.beat(False, self.now)
+        self.watcher = self.start()
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.documents(unseen), DRAFTED)
+        self.assertIn("could have been in Applied", self.log_of(unseen))
+
+    def test_an_old_copy_that_came_just_before_init_is_no_move_of_yours(self) -> None:
+        index = self.older("Shortlisted")
+        text, when = index.read_text(encoding="utf-8"), index.stat().st_mtime
+        self.drag(index, "Ready to apply")
+        self.wait(6)
+        files.write_text(index, text)
+        os.utime(index, (when, when))
+        with mock.patch.object(headings, "last_look", return_value=self.now):
+            self.init()
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.assertIn("rolecrawl was not certain that you moved it", self.log_of(index))
+
+    def test_an_archived_role_of_the_same_name_changes_nothing_known_of_the_card(self) -> None:
+        index = self.older("Ready to apply")
+        archived = self.root / "Archive" / ROLE / "Index.md"
+        archived.parent.mkdir(parents=True)
+        files.write_text(archived, index.read_text(encoding="utf-8").replace("Ready to apply", "Not applying"))
+        self.dated(archived, -600)
+        self.wait(6)
+        self.init()
+        self.assertIn("dealbreaker:", archived.read_text(encoding="utf-8"))
+        known = cards.known(ROLE)
+        assert known is not None
+        self.assertEqual((known.status, known.saved), ("Ready to apply", index.stat().st_mtime))
+
+    def test_a_title_taken_out_with_it_leaves_a_later_move_yours(self) -> None:
+        index = self.older("Ready to apply")
+        text = index.read_text(encoding="utf-8").replace("\n---\n\n", "\n---\n\n# Acme: Engineer\n\n", 1)
+        files.write_text(index, text)
+        self.dated(index, -600)
+        self.wait(6)
+        self.now += 10
+        with mock.patch.object(headings, "BACKUPS", self.root.parent / "backups"):
+            headings.apply(self.cfg, [index], [properties.brought_up, headings.title_out])
+        self.assertNotIn("# Acme: Engineer", index.read_text(encoding="utf-8"))
+        self.now += 1
+        self.drag(index, "Shortlisted")  # before the watcher has looked
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
 
 
 class WhatIsKnownOfACard(unittest.TestCase):

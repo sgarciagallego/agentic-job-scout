@@ -251,7 +251,7 @@ PROMPTS = ("draft-letter", "draft-cv")
 SHIPPED_EXAMPLES = (
     "   for the portfolio as [password], write [password] exactly so; never write a real one.",
     "   kept private as one word in square brackets, such as [password], write it exactly so:",
-    "   [password], write it exactly so: the real value is filled in when the PDF is made, and you",
+    "   CV has a value kept private as one word in square brackets, such as [password], write it",
     '  <span class="todo">[password]</span> exactly as it is if the master CV has one.',
     '  <span class="todo">[password]</span> exactly as it is: the real value is filled in when',
 )

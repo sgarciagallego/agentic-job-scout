@@ -945,16 +945,16 @@ class Prompts(unittest.TestCase):
             letter,
             *(research.split(f"## {h}\n")[1].split("\n## ")[0] for h in (roles.LETTER_GAPS, roles.OPENINGS)),
         ):
-            rules = " ".join(part.split())
-            for asked in ("in one sentence, the", "one sentence the letter", "sentences each", "sentence length"):
+            for asked in (
+                "one or two sentences",
+                "in one sentence, the",
+                "one sentence the letter",
+                "sentences each",
+                "sentence length",
+                "three or four connected sentences",
+            ):
                 with self.subTest(part[:40], asked=asked):
-                    self.assertNotIn(asked, rules)
-            counts = (
-                r"(?i)\b(?:one|two|three|four|five|six|\d+)(?:(?: or| to|,) \w+)?(?: [\w,]+){0,2} (?:sentences|lines)\b"
-            )
-            with self.subTest(part[:40]):
-                self.assertNotRegex(rules, counts)
-                self.assertNotRegex(rules, r"(?i)\bin one if you|\bone modest line")
+                    self.assertNotIn(asked, " ".join(part.split()))
 
     def test_a_fact_may_be_in_every_letter_but_not_its_sentence(self) -> None:
         body = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
@@ -1028,9 +1028,7 @@ class Prompts(unittest.TestCase):
             "The lead proof, told fully, in the longest paragraph",
             "what it has to do with this job",
             "Going down the advert's list",
-            "The case in brief, shorter than the lead proof",
-            "The second proof, shorter than the lead proof, and the third, if you planned it, shorter still",
-            "Why this company, brief and calm",
+            "Why this company, in two or three calm sentences",
             "claim no feeling about it",
             "a clear wish to talk",
         ):

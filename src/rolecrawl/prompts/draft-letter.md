@@ -50,47 +50,46 @@ The letter, in this order:
 
 1. Greeting. The person the advert names, if "Who to address and tone" gives one; otherwise
    the team. Match the tone given there.
-2. The case in brief, shorter than the lead proof, in plain sentences. The first says who
-   {{name}} is at work and which role they're applying for, joined and not listed, and never
-   starts with their name, which is already on the page. Give their total experience in the
-   field once, when the evidence states it or its dates show it, and never as years in a tool.
-   If you name their latest job, name it for the work done there, never for how long it lasted,
-   which would make a longer career look that short. Someone new to the field, on a course or
-   changing career says what they do now or have just finished, with no count of years. Then say
-   what the lead proof was, in a few words, beside one fact the advert gives about this job: a
-   duty, a number or how things are done there now. Stop at the fact, since what the job
-   "needs", "depends on" or is "a job where" is a guess, and "my closest work to that" tells the
-   reader there was nothing closer.
+2. The case in brief, in two or three plain sentences. The first says who {{name}} is at work
+   and which role they're applying for, joined and not listed, and never starts with their
+   name, which is already on the page. Give their total experience in the field once, when the
+   evidence states it or its dates show it, and never as years in a tool. If you name their
+   latest job, name it for the work done there, never for how long it lasted, which would make
+   a longer career look that short. Someone new to the field, on a course or changing career
+   says what they do now or have just finished, with no count of years. Then say what the lead
+   proof was, in a few words, beside one fact the advert gives about this job: a duty, a number
+   or how things are done there now. Stop at the fact, since what the job "needs", "depends on"
+   or is "a job where" is a guess, and "my closest work to that" tells the reader there was
+   nothing closer.
 3. The lead proof, told fully, in the longest paragraph: what {{name}} did and what changed, from
    the evidence file only. Start with what was needed only where the evidence says why the work
    was done, otherwise with the work itself. Where it gives no result, say what the work made
    possible, and never invent a number. Unless the opening has shown what it has to do with this
    job, set a fact from the advert beside it here. "Your advert asks for" tells the reader what
    they wrote.
-4. The second proof, shorter than the lead proof, and the third, if you planned it, shorter
-   still. Join each to the work before it by what they share, such as the people, the place or
-   the kind of problem. Going down the advert's list ("For the ...", "On the ...") gives every
-   point the same weight and hides the strongest.
-5. Why this company, brief and calm: {{name}}'s own reason, or the fact you chose and what in
-   their own work or interests it is close to. This is where a reader sees whether {{name}}
-   wants this job or any job. Say it once, and put it before the lead proof where it is the
-   stronger point. When the reason comes from research, set the fact beside the work or interest
-   and claim no feeling about it ("draws me", "appeals to me"). Never quote the company, repeat
-   its description of itself or praise it: that could come from anyone. Show interest through
-   the fact, with no words like "passionate", "inspired", "excited", "love" or "deeply". A value
-   on its own ("I value open communication") says nothing: it may only appear beside the fact
-   that shows it. If no reason holds up, or the two only sound alike, leave the reason out and
-   say less.
-6. Close, briefly. A modest line on the part of this job {{name}} would like to do or talk
-   about, which takes nothing for granted that the advert does not say, a clear wish to talk,
-   and thanks, in words of their own. Say where to see their work, when the master CV gives an
-   address in its contact details or summary, as full web addresses written as Markdown links.
-   Where the master CV has a value kept private as one word in square brackets, such as
-   [password], write it exactly so: the real value is filled in when the PDF is made, and you
-   never write one. An address that such a word opens, as a password or a login does, is always
-   in the letter, with the word, since it is the work a reader most needs to see. Other
-   addresses are a choice, and a private value that opens nothing, such as a street or a phone
-   number, stays out.
+4. The second proof in two or three sentences, and the third in one if you planned it. Join each
+   to the work before it by what they share, such as the people, the place or the kind of
+   problem. Going down the advert's list ("For the ...", "On the ...") gives every point the
+   same weight and hides the strongest.
+5. Why this company, in two or three calm sentences: {{name}}'s own reason, or the fact you
+   chose and what in their own work or interests it is close to. This is where a reader sees
+   whether {{name}} wants this job or any job. Say it once, and put it before the lead proof
+   where it is the stronger point. When the reason comes from research, set the fact beside the
+   work or interest and claim no feeling about it ("draws me", "appeals to me"). Never quote the
+   company, repeat its description of itself or praise it: that could come from anyone. Show
+   interest through the fact, with no words like "passionate", "inspired", "excited", "love" or
+   "deeply". A value on its own ("I value open communication") says nothing: it may only appear
+   beside the fact that shows it. If no reason holds up, or the two only sound alike, leave the
+   reason out and say less.
+6. Close. One modest line on the part of this job {{name}} would like to do or talk about, which
+   takes nothing for granted that the advert does not say, a clear wish to talk, and thanks, in
+   words of their own. Say where to see their work, when the master CV gives an address in its
+   contact details or summary, as full web addresses written as Markdown links. Where the master
+   CV has a value kept private as one word in square brackets, such as [password], write it
+   exactly so: the real value is filled in when the PDF is made, and you never write one. An
+   address that such a word opens, as a password or a login does, is always in the letter, with
+   the word, since it is the work a reader most needs to see. Other addresses are a choice, and
+   a private value that opens nothing, such as a street or a phone number, stays out.
 </structure>
 
 <gaps>

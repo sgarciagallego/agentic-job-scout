@@ -15,26 +15,27 @@ The watcher reads a status and never a move. Since 0042 it keeps the last status
 
 ## 🎯 Decision
 
-**The watcher writes the day of the move in an empty `applied`,** once the note has been unchanged for a minute. The minute is there for a slip, as it is for Not applying. A drag and an edit of `status` count alike.
+**The watcher writes the day of the move in an empty `applied`,** once a minute has passed. The minute is there for a slip, as it is for Not applying. It counts from when the note last changed, and from when the watcher first saw the move. A sync tool can bring a move late, with the copy that takes it back a moment behind. A drag and an edit of `status` count alike.
 
 **Only a move that it knows of counts.** A card with no known earlier status keeps its empty date, and so does one that was in Applied before. Today's date would be wrong there, and a wrong date is worse than none, as nothing shows that it is wrong. For the same reason these get none:
 
 - a card that goes straight to Interviewing, Offer or Rejected, or comes to Applied from there
-- one that slips out of Applied and is back within a minute
+- one that has left any of these columns with no date, however long ago
+- a role restored from `Archive/`, when nothing is known of its card
 - an old copy of the note that a sync tool brings late
 
-Other changes in the note do not matter here, though they do in 0042. That decision takes work away, and this one only fills in what is empty.
+The second of these is kept in `cards.json`, by the name of the role's folder, so it outlasts a redraft, `Archive/` and a restore. A stay of less than a minute is a slip, and does not count.
 
-**It never changes what is there.** The note is read again just before it is written. A date or a comment that the person typed in `applied` stays. A date they clear afterwards stays cleared. When the card moves back, the date stays, as the documents may have been sent.
+**It never changes what is there.** The note is read again just before it is written. A date or a comment that the person typed in `applied` stays. A date they clear afterwards stays cleared. When the card moves back, the date stays, as the documents may have been sent. Cleared after that, it leaves the role as if it was never applied for, so a later move is dated.
 
 **The day is the one on which the note was saved with the card in Applied.** With the watcher running, that is the day of the move. For a move made while it was off, there were two choices:
 
 | The day | For | Against |
 |---|---|---|
 | The watcher notices | It needs no trust in a file's time | It is wrong whenever the watcher was off past midnight |
-| **The note was last saved** | It is the day of the move, unless the note was edited again before the watcher started. Syncthing and LiveSync keep the time, as 0042 found | A tool that sets a new time gives the day the note arrived |
+| **The note was last saved** | It is the day of the move when nothing else in the note has changed. Syncthing and LiveSync keep the time, as 0042 found | A tool that sets a new time gives the day the note arrived |
 
-A note is saved at the move or after it, and before the watcher notices. So the second is the closer of the two, as long as the clock of the device is right. A time ahead of the clock counts as today.
+When something else has changed, the last save may be days after the move. rolecrawl makes such saves itself, when an advert changes. So the date stays empty then, unless the watcher saw the move happen, by the same test as in 0042. A time ahead of the clock counts as today. The day is that of the watcher's own time zone, as every date rolecrawl writes is.
 
 **It is written bare, as `applied: 2026-12-23`.** Obsidian says "Date properties are stored in the following format", and shows that form ([Properties](https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md)). `found` and `closes` are written the same way. So the board's sort, the CSV export and every check read it as they read those.
 
@@ -50,7 +51,8 @@ We rejected:
 
 - Moving the card is the only step left, and more roles have a date that protects what was sent.
 - The note gets one more write, a minute after the move. It is one more revision for a sync tool.
-- `cards.json` holds the day until the note has it, so a watcher that stops within the minute goes on where it was.
+- `cards.json` holds the day until the note has it, so a watcher that stops within the minute still writes the right one.
+- Without `cards.json`, a card that had left Applied undated is no longer known as one. The same goes for one that left before this version. Moved to Applied again, it gets the day of that move.
 - A card moved to Applied some days after the application gets the day of the move. The person can change it.
 - Roles that were in Applied before this version keep their empty dates until someone types them.
 - It is not a breaking change: nobody has to do anything.

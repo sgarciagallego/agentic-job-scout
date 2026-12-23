@@ -159,13 +159,15 @@ Once you have sent the application, move its card to Applied. You can drag the c
 
 A date that is already there is never changed. So type your own when you moved the card on another day than you applied, before or after the watcher fills it in.
 
-When you move the card back, the date stays, as the employer may have your documents. If you did not apply after all, clear it, and [delete `.applied`](#what-is-deleted-and-what-never-is) too.
+When you move the card back, the date stays, as the employer may have your documents. If you did not apply after all, clear it once the card is back, and [delete `.applied`](#what-is-deleted-and-what-never-is) too. The next time you move the card to Applied, it gets a new date.
 
 ### Which day it writes
 
-It writes the day the note was saved with the card in Applied. While the watcher runs, that is the day you moved the card.
+It writes the day the note was saved with the card in Applied. While the watcher runs, that is the day you moved the card. The same is true when it was off, as long as nothing else in the note has changed.
 
-If the watcher was off when you moved it, it can only see when the note was last saved. That is still the day of the move, unless you changed the note again before the watcher started. A sync tool that keeps a note's time, as Syncthing and LiveSync do, changes nothing about this. With a tool that sets a new time, it is the day the note arrived.
+A move on another device counts from when it was made there, if your sync tool keeps a note's time, as Syncthing and LiveSync do. With a tool that sets a new time, it is the day the note arrived.
+
+The day is that of the computer the watcher runs on, in its time zone. A container is on UTC until you set `TZ` ([Quick start](deployment.md#quick-start), step 2). In another zone than yours, a move late in the evening or early in the morning can get the wrong day.
 
 ### When the date stays empty
 
@@ -173,9 +175,12 @@ The watcher leaves `applied` empty when it cannot know the day. You can type the
 
 - the card was already in Applied when the watcher first read it
 - the card went straight to Interviewing, Offer or Rejected, or came to Applied from one of those
+- the card was in one of these four columns before, for a minute or more, and left with no date
+- you restored the role, and the watcher knows nothing of its card from before
 - you moved the card on to another column before the minute was over
-- you dragged the card out of Applied by mistake, and back within a minute
-- a sync tool brought an old copy of the note, saved before the watcher last read it
+- other changes in the note came with the move, and the watcher was off or a sync tool brought them minutes later
+- a sync tool brought a copy of the note older than the one the watcher last read
+- you wrote a comment beside it, as in `applied: # ask Sam`
 
 <a id="moving-a-card-back"></a>
 

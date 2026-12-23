@@ -657,6 +657,15 @@ class OneRunAtATime(unittest.TestCase):
             self.assertEqual(self.alert.call_count, told)
             common.end_work(work)
 
+    def test_the_process_named_is_right_after_a_run_with_a_longer_number_was_cut_off(self) -> None:
+        common._work_file("run").parent.mkdir(parents=True, exist_ok=True)
+        common._work_file("run").write_bytes(b"1812345")
+        with mock.patch.object(os, "getpid", return_value=3121):
+            work = common.start_work("run")
+        assert work is not None
+        self.addCleanup(common.end_work, work)
+        self.assertEqual(common._work_file("run").read_bytes(), b"13121")
+
     def test_a_preview_without_reviews_holds_up_no_run(self) -> None:
         def another(_: object) -> None:
             self.assertEqual(common.work_on("run"), "")

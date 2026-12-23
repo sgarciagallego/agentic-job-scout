@@ -26,8 +26,8 @@ We will hold every rule to one test: it drops an advert only when it is sure. An
 - **Two adverts for one role.** Only an advert that passes can stand in for another, and the other is recorded.
 - **Living in another country.** "You must be based in Germany" is a doubt for someone elsewhere in the region. The wording can be about other applicants, or a time zone.
 - **Pay.** One module, `figures.py`, reads pay for both the floor and the note. A figure in the text counts only when words beside it say it is pay. A plain "$" is your own dollar only when the role is surely in your country.
-- **Rates.** This changes decision 0020 in one way. A day, hour or month rate in the pay field is under `salary_floor` when a full year of it is. A full year is 260 days, 2,080 hours or 14 months, so it errs towards keeping the advert. The note's yearly figure takes 12 months, and gives none for a day or an hour.
-- **Contracts and titles.** Someone who takes contract work also sees roles called only fixed-term. The words of a job title are found in any order.
+- **Rates.** This changes decision 0020: a rate can now be under the floor. A day, hour or month rate in the pay field is under `salary_floor` when a full year of it is. A full year is 260 days, 2,080 hours or 14 months, so it errs towards keeping the advert. The note's yearly figure takes 12 months, and gives none for a day or an hour.
+- **Contracts and titles.** This changes decision 0020 too: someone who takes contract work also sees roles called only fixed-term. The words of a job title are found in any order.
 
 We rejected:
 

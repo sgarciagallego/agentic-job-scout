@@ -1136,6 +1136,7 @@ def start_work(name: str) -> int | None:
     fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
     try:
         _take_os_lock(fd)
+        os.ftruncate(fd, 0)  # work cut off left its number here, and it can be longer than this one
         os.write(fd, b"1%d" % os.getpid())
     except OSError as e:
         os.close(fd)

@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -472,6 +473,25 @@ def only_in_cloud(cloud: set[Path]) -> Iterator[list[Path]]:
         yield read
 
 
+def seconds(work: Callable[[], object]) -> float:
+    """The processor time `work` takes, stopped at once when it is far too long."""
+
+    def stop(*_: object) -> None:
+        raise AssertionError("still going after 5 seconds")
+
+    before = time.process_time()
+    if hasattr(signal, "SIGALRM"):  # Windows has none
+        old = signal.signal(signal.SIGALRM, stop)
+        signal.alarm(5)
+    try:
+        work()
+    finally:
+        if hasattr(signal, "SIGALRM"):
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old)
+    return time.process_time() - before
+
+
 class SystemTools:
     """Stands in for subprocess.run for launchctl, schtasks, crontab and systemctl: records each command, runs nothing.
 
@@ -486,6 +506,7 @@ class SystemTools:
         self.codes = codes or {}
         self.crontab = crontab
         self.states: dict[str, str] = {}
+        self.active = ""  # what systemctl is-active answers
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert isinstance(cmd, list) and not kwargs.get("shell"), cmd
@@ -497,6 +518,8 @@ class SystemTools:
         out = self.crontab if call[0] == "crontab" else ""
         if call[:3] == ["systemctl", "--user", "show"]:
             out = self.states.get(call[3], "")
+        if call[:3] == ["systemctl", "--user", "is-active"]:
+            out = self.active
         return subprocess.CompletedProcess(cmd, code, out, "it said no" if code else "")
 
     def ran(self, *start: str) -> list[list[str]]:

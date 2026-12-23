@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import copy
 import email.utils
 import errno
+import hashlib
 import html
 import http.client
 import ipaddress
@@ -30,7 +32,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any, ClassVar, Literal, LiteralString
 
-from . import files, robots, settings, ui
+from . import files, names, robots, settings, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
@@ -314,6 +316,7 @@ def user_agent() -> str:
 _log = logging.getLogger(__name__)
 MAX_BODY = 50 * 1024 * 1024  # bytes: well above a whole board with every advert's text; past it, no answer
 MAX_REDIRECTS = 5
+ANSWER_SECONDS = 120  # for one whole answer: MAX_BODY needs 3.5 Mbit/s, and a board of 5 MB a tenth of that
 READ_CHUNK = 64 * 1024  # bytes read at a time, so a body is cut off within one chunk of MAX_BODY
 # Named because Python judges them differently from version to version: NAT64 and 6to4 reach IPv4 hosts,
 # a private one included, through a gateway (OWASP's SSRF cheat sheet lists NAT64).
@@ -491,11 +494,26 @@ OPENER = _guarded_opener(_WebRedirects())
 NO_REDIRECT_OPENER = _guarded_opener(_NoRedirects())  # for direct.status, where a redirect means "no such company"
 
 
-def read_capped(r: IO[bytes], url: str) -> bytes | None:
+def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:
+    """A response's body as it arrives, or TimeoutError once it has taken ANSWER_SECONDS.
+
+    `read1` hands over what has arrived. `read` waits for a whole piece, so a site that sends a byte a second
+    would keep the clock from ever being looked at.
+    """
+    end = time.monotonic() + ANSWER_SECONDS
+    while piece := r.read1(READ_CHUNK):
+        yield piece
+        if time.monotonic() > end:
+            host = urllib.parse.urlsplit(url).hostname
+            _log.warning("Stopped reading %s: its answer took over %d seconds", host, ANSWER_SECONDS)
+            raise TimeoutError
+
+
+def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
     """A response's body, read a piece at a time, or None once it passes MAX_BODY, so it never fills the memory."""
     pieces: list[bytes] = []
     size = 0
-    while piece := r.read(READ_CHUNK):
+    for piece in in_time(r, url):
         size += len(piece)
         if size > MAX_BODY:
             _log.warning(
@@ -534,10 +552,15 @@ class _PrivateSite(_ClosedSite):
     """The rules for a site on a private or local network, never connected to: nothing on it may be read."""
 
 
-def _robots_text(body: bytes) -> str:
+def _robots_text(r: http.client.HTTPResponse, origin: str) -> str:
     """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
-    if len(body) > robots.LIMIT:
-        body = body[: max(body.rfind(b"\n"), body.rfind(b"\r")) + 1]
+    body = b""
+    for piece in in_time(r, origin):
+        body += piece
+        if len(body) > robots.LIMIT:
+            body = body[: robots.LIMIT + 1]
+            body = body[: max(body.rfind(b"\n"), body.rfind(b"\r")) + 1]
+            break
     return body.decode("utf-8", "replace")
 
 
@@ -570,7 +593,7 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
     try:
         with OPENER.open(req, timeout=10) as r:
-            return _robots_text(r.read(robots.LIMIT + 1)), r.status
+            return _robots_text(r, origin), r.status
     except urllib.error.HTTPError as e:
         if note_refusal(req.full_url, e):
             _robots_until[origin] = time.time() + (retry_after(e) or 0.0)
@@ -823,25 +846,90 @@ def get_json(url: str, **kw: Any) -> Any:
         return None
 
 
-HIDDEN = re.compile(
-    r'(?is)<(\w+)[^>]*style="[^"]*(display:\s*none|visibility:\s*hidden|font-size:\s*0)[^"]*"[^>]*>.*?</\1>'
-)
+DISK_FULL = "The disk is full, so this stopped. Free some space, then run it again."
+
+
+def disk_full(e: BaseException) -> bool:
+    """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
+    return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
+
+
+MAX_ADVERT = 200_000  # characters kept of one advert's text: Claude is shown the first 14,000, or 16,000 in research
+INVISIBLE = re.compile(r"(?i)display:\s*none|visibility:\s*hidden|font-size:\s*0")
 INVISIBLE_CHARS = re.compile("[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]")
 
 
 def clean(text: str | None) -> str:
-    """Turn advert HTML (sometimes double-escaped) into plain text.
+    """Turn advert HTML (sometimes double-escaped) into plain text, at most MAX_ADVERT characters of it.
 
     Text hidden from human readers is dropped, because it can carry instructions aimed at
-    AI screeners: elements styled invisible, and zero-width characters.
+    AI screeners: elements styled invisible, and zero-width characters. Each step goes over the text
+    once, so an advert written to be slow to read cannot hold up a run.
     """
     t = html.unescape(html.unescape(text or ""))
-    t = re.sub(r"(?s)<(script|style).*?</\1>", "", t)
-    t = HIDDEN.sub("", t)
+    t = _without_hidden(_without_code(t))
     t = INVISIBLE_CHARS.sub("", t)
-    t = re.sub(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t)
-    t = re.sub(r"<[^>]+>", "", t)
-    return re.sub(r"\n\s*\n+", "\n", t).strip()
+    t = _replace_tags(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t)
+    t = _replace_tags(r"<[^>]+>", "", t)
+    return re.sub(r"\n\s*\n+", "\n", t).strip()[:MAX_ADVERT].rstrip()
+
+
+def _replace_tags(pattern: str, by: str, t: str) -> str:
+    """`t` with each tag that matches replaced, looking no further than the last ">".
+
+    Past it every "<" would be followed to the end of the text and match nothing.
+    """
+    end = t.rfind(">") + 1
+    return re.sub(pattern, by, t[:end]) + t[end:]
+
+
+def _without_code(t: str) -> str:
+    """`t` without its scripts and style sheets. One that is never closed stays."""
+    kept, at = [], 0
+    unclosed = set()  # with no closing tag after one opening tag, there is none after a later one either
+    for tag in re.finditer(r"<(script|style)", t):
+        name = tag[1]
+        if tag.start() < at or name in unclosed:
+            continue
+        end = t.find(f"</{name}>", tag.end())
+        if end < 0:
+            unclosed.add(name)
+            continue
+        kept.append(t[at : tag.start()])
+        at = end + len(f"</{name}>")
+    return "".join([*kept, t[at:]])
+
+
+def _without_hidden(t: str) -> str:
+    """`t` without each element styled invisible, up to its first closing tag. One that is never closed stays."""
+    if not INVISIBLE.search(t):
+        return t
+    closing: dict[str, list[tuple[int, int]]] = {}
+    for tag in re.finditer(r"</(\w+)>", t):
+        closing.setdefault(tag[1].lower(), []).append(tag.span())
+    kept, at = [], 0
+    looked = 0  # no tag that opens before here is still to be tried
+    ends = 0
+    for style in re.finditer(r'(?i)style="', t):
+        if style.start() < at:
+            continue
+        quote = t.find('"', style.end())
+        if quote < 0:
+            break
+        if not INVISIBLE.search(t, style.end(), quote):
+            continue
+        # The tag that holds the style opens after the last ">" before it, and ends at the first one after its value.
+        opens = max(looked, t.rfind(">", looked, style.start()) + 1)
+        looked = style.start()
+        if ends < quote and (ends := t.find(">", quote)) < 0:
+            break
+        for tag in re.compile(r"<(\w+)").finditer(t, opens, looked):
+            closes = closing.get(tag[1].lower(), [])
+            if (n := bisect.bisect(closes, (ends, 0))) < len(closes):
+                kept.append(t[at : tag.start()])
+                at = looked = closes[n][1]
+                break
+    return "".join([*kept, t[at:]])
 
 
 def _place_words() -> re.Pattern[str]:
@@ -857,11 +945,16 @@ _PLACE_WORDS = _place_words()
 
 
 def key(job: Job) -> str:
-    """Company and title, normalised, to catch the same role posted on several boards."""
+    """Company and title, normalised, to catch the same role posted on several boards.
+
+    A name made only of place words, or of letters outside a to z, stays as it is: without one, every such employer
+    would share a key.
+    """
 
     def norm(s: str | None) -> str:
-        s = _PLACE_WORDS.sub(" ", re.sub(r"\(.*?\)", " ", (s or "").lower()))
-        return re.sub(r"[^a-z0-9]+", " ", s).strip()
+        whole = (s or "").lower()
+        bare = _PLACE_WORDS.sub(" ", re.sub(r"\(.*?\)", " ", whole))
+        return re.sub(r"[^a-z0-9]+", " ", bare).strip() or " ".join(whole.split())
 
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
 
@@ -882,11 +975,27 @@ def save_state(name: str, value: Any) -> None:
 
     A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
     """
-    p = saved(name)
-    files.make_dir(p.parent)
-    tmp = p.with_name(f".{name}.tmp")
-    files.write_text(tmp, json.dumps(value, ensure_ascii=False, indent=1))
-    files.replace(tmp, p)  # waits a moment if another program has the file open, as Windows refuses then
+    files.write_whole(saved(name), json.dumps(value, ensure_ascii=False, indent=1))
+
+
+def read_reviews(path: Path) -> list[Job]:
+    """The verdicts in one day's reviews file, or none when there is no file yet.
+
+    A damaged file is renamed to end in .damaged, with a warning, so that it stops nothing and its text is kept.
+    """
+    try:
+        verdicts = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    except ValueError:
+        verdicts = None
+    if isinstance(verdicts, list) and all(isinstance(j, dict) for j in verdicts):
+        return verdicts
+    aside, n = path.with_name(f"{path.name}.damaged"), 1
+    while aside.exists():
+        n += 1
+        aside = path.with_name(f"{path.name}.damaged-{n}")
+    files.replace(path, aside)
+    _log.warning("%s is damaged, so its verdicts are left out. It is kept as %s", path, aside.name)
+    return []
 
 
 # One lock for the files more than one process reads, changes and writes: a run, the watcher (and the run
@@ -1007,6 +1116,302 @@ def note_lock() -> Iterator[None]:
         with suppress(StateBusyError):
             held.enter_context(locked(NOTE_LOCK_WAIT))
         yield
+
+
+# ---------- work that takes minutes ----------
+
+# In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
+# system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the
+# work began and has not ended. So a card in Drafting that another computer is working on, which leaves nothing here, is
+# never taken for one left behind.
+WORKING = "working"
+
+
+def _work_file(name: str) -> Path:
+    return STATE / WORKING / f"{hashlib.sha256(name.encode('utf-8', 'surrogateescape')).hexdigest()[:32]}.lock"
+
+
+def start_work(name: str) -> int | None:
+    """Say that this program is at work on `name`, until end_work. None when it, or another program, already is."""
+    files.make_dir(STATE / WORKING)
+    fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        _take_os_lock(fd)
+        os.ftruncate(fd, 0)  # work cut off left its number here, and it can be longer than this one
+        os.write(fd, b"1%d" % os.getpid())
+    except OSError as e:
+        os.close(fd)
+        if e.errno in _BUSY:
+            return None
+        raise
+    return fd
+
+
+def end_work(fd: int) -> None:
+    """Say that the work start_work gave `fd` for has ended."""
+    try:
+        os.ftruncate(fd, 0)
+        _give_back_os_lock(fd)
+    finally:
+        os.close(fd)
+
+
+def work_on(name: str) -> str:
+    """ "going" while a program on this computer is at work on `name`, "cut" when one stopped partway, else ""."""
+    try:
+        fd = os.open(_work_file(name), os.O_RDWR)
+    except FileNotFoundError:
+        return ""
+    try:
+        _take_os_lock(fd)
+        cut = os.fstat(fd).st_size > 0
+        _give_back_os_lock(fd)
+    except OSError as e:
+        if e.errno in _BUSY:
+            return "going"
+        raise
+    finally:
+        os.close(fd)
+    return "cut" if cut else ""
+
+
+HUNG_AFTER = 150 * 60  # seconds: the same limit as watch.RUN_LIMIT and the systemd timer's
+
+
+def hung_run() -> tuple[str, bool]:
+    """What to say of a run still going after HUNG_AFTER, or "", and whether it is said for the first time.
+
+    A file beside its lock remembers which run was told of, as each later run is a program of its own.
+    """
+    path = _work_file("run")
+    try:
+        began = path.stat().st_mtime
+        if time.time() - began < HUNG_AFTER or work_on("run") != "going":
+            return "", False
+        with path.open("rb", buffering=0) as f:
+            f.seek(1)  # Windows locks the first byte
+            number = f.read(20).decode("ascii", "replace")
+        told, run = path.with_suffix(".told"), f"{number} {began}"
+        first = not told.exists() or told.read_text(encoding="utf-8") != run
+        if first:
+            files.write_whole(told, run)
+    except OSError:
+        return "", False
+    return (
+        f"A run started at {datetime.fromtimestamp(began):%Y-%m-%d %H:%M} is still going, so no other run can start. "
+        f"If it hangs, end process {number}, or restart the computer. The next run then starts as usual."
+    ), first
+
+
+def forget_work(name: str) -> None:
+    """Take away the mark of work on `name` that was cut off, once nothing waits for it any more."""
+    try:
+        cut = _work_file(name).stat().st_size > 0
+    except FileNotFoundError:
+        return
+    if cut and (fd := start_work(name)) is not None:  # None: the work is going on
+        end_work(fd)
+
+
+# ---------- writing a note ----------
+
+# In STATE: the text of each note being written, and the text it replaces, for as long as the write takes (decision
+# 0023). It is a role's private text, so only you can read it.
+WRITING = "writing"
+RETRY_AFTER = 60.0  # seconds before a note the disk refused is tried again: each try is a revision for a sync tool
+_refused: dict[str, float] = {}  # saved texts that could not be dealt with, by file name, and when
+
+
+@dataclass
+class _Saved:
+    """A note's saved text: where the note is, the text it had (None for a new note), and the text it is to have."""
+
+    note: Path
+    old: bytes | None
+    new: bytes
+
+    @classmethod
+    def read(cls, path: Path) -> _Saved | None:
+        """The saved text in `path`, or None when it is damaged."""
+        try:
+            saved = json.loads(path.read_bytes())
+            note, old, new = Path(saved["note"]), saved["old"], saved["new"].encode("utf-8")
+            old = None if old is None else old.encode("utf-8", "surrogateescape")
+            return cls(note, old, new) if note.is_absolute() and "\0" not in str(note) else None
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            return None
+
+    def cut(self, now: bytes) -> bool:
+        """Whether `now` is what a write that was cut off leaves: nothing, or the start of either text.
+
+        However old it is: every word in it stands in the saved text, so finishing it loses none. NULs at the end are left out, as a file system can put them there when the power goes.
+        """
+        left = now.rstrip(b"\0")
+        return now not in (self.old, self.new) and (self.new.startswith(left) or (self.old or b"").startswith(left))
+
+
+def _saved_text(note: Path) -> Path:
+    """Where the text of a note is saved while the note is written."""
+    return STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
+
+
+def write_note(path: Path, text: str) -> None:
+    """Write a note, or any other file in the vault, so that a write that fails or is cut off loses nothing (decision 0023).
+
+    Writing in place empties the note first. So its text is saved in the state folder before the note is touched. A
+    write that fails puts the old text back. One cut off by a stopped program is finished by finish_writes.
+    """
+    new = text.encode("utf-8")  # text that UTF-8 cannot hold stops here, with nothing touched
+    with note_lock():
+        old = path.read_bytes() if path.exists() else None
+        copy = _saved_text(path)
+        if copy.exists() and (left := _Saved.read(copy)) and old not in (left.old, left.new):
+            # The caller read a note that was cut off, so its text lacks what the saved one has.
+            raise OSError(
+                errno.EBUSY, "an earlier write of this note was cut off, and has to be finished first", str(path)
+            )
+        saved = {
+            "note": str(path.absolute()),
+            "old": None if old is None else old.decode("utf-8", "surrogateescape"),
+            "new": new.decode("utf-8"),
+        }
+        files.write_private(copy, json.dumps(saved))
+        try:
+            files.write_text(path, text, flush=True)
+        except BaseException as e:  # Ctrl+C too
+            # Not found: the note's folder moved at that moment, so nothing was opened and nothing emptied.
+            if isinstance(e, FileNotFoundError) or _undone(path, old):
+                _forget(copy)
+            else:
+                _log.error("%s may be cut short: the disk refused its text back. rolecrawl will write it again", path)
+            raise
+        _forget(copy)
+
+
+def _undone(path: Path, old: bytes | None) -> bool:
+    """Leave a note as it was before a write that failed. Whether that worked."""
+    if old is not None:
+        return files.put_back(path, old)
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        return False
+    return True
+
+
+def _forget(copy: Path) -> None:
+    """Remove a saved text. One that cannot be removed is found again by finish_writes, and does no harm."""
+    with suppress(OSError):
+        copy.unlink(missing_ok=True)
+
+
+def finish_writes() -> None:
+    """Finish each note that a stopped program or a full disk left cut short, from its saved text (decision 0023).
+
+    Every command calls this as it starts, and the watcher at each look. It writes only in the vault config.toml names
+    now, and only over a note that is still cut short. A note that somebody changed since, or that has gone, is left
+    alone: its text goes to the backups folder, and a warning and an alert name both. It never raises: a saved text
+    it cannot deal with is logged and left for later.
+    """
+    if not _saved_texts():
+        return
+    try:
+        cfg = files.read_toml(config_path())  # not config(): settings with a mistake elsewhere still name the vault
+        vault = Path(str(cfg.get("vault") or "")).expanduser()
+        if not vault.is_absolute() or not vault.is_dir():  # such as a drive that is not connected: it may come back
+            return
+        with locked(NOTE_LOCK_WAIT):  # another program may be in the middle of a write
+            told = [text for copy in _saved_texts() if (text := _finish_or_log(copy, vault))]
+    except (OSError, RuntimeError, SystemExit, StateBusyError):  # no settings yet, or no lock: the next start tries
+        return
+    from . import notify  # here: notify imports this module
+
+    for text in told:  # after the lock, as an alert can wait for the network
+        _tell(ui.warn, logging.WARNING, text)
+        notify.send(cfg, names.ALERT + names.NOTE_KEPT, text)
+
+
+def _saved_texts() -> list[Path]:
+    return sorted((STATE / WRITING).glob("*.json"))
+
+
+def _tell(show: Callable[[str], object], level: int, text: str) -> None:
+    """Say something in the log, or on screen for a command, which has not set its log up yet."""
+    if logging.root.handlers or not sys.stderr.isatty():
+        _log.log(level, "%s", text)
+    else:
+        show(text)
+
+
+def _finish_or_log(copy: Path, vault: Path) -> str:
+    """_finish, with a text it cannot deal with logged once and left for RETRY_AFTER seconds."""
+    if time.monotonic() - _refused.get(copy.name, float("-inf")) < RETRY_AFTER:
+        return ""
+    try:
+        told = _finish(copy, vault)
+    except Exception as e:  # noqa: BLE001 - one bad file must never stop a command
+        if copy.name not in _refused:
+            _tell(ui.warn, logging.WARNING, _waits(copy, e))
+            _log.debug("why", exc_info=e)
+        _refused[copy.name] = time.monotonic()
+        return ""
+    _refused.pop(copy.name, None)
+    return told
+
+
+def _waits(copy: Path, e: Exception) -> str:
+    """One line for a note that cannot be finished yet, naming it, or its saved text when that cannot be read."""
+    saved = None
+    with suppress(OSError):
+        saved = _Saved.read(copy)
+    name = f"{saved.note.parent.name}/{saved.note.name}" if saved else ui.short(copy)
+    why = getattr(e, "strerror", None) or type(e).__name__
+    return (
+        f"{name} was being written when rolecrawl stopped, and cannot be finished yet ({why}). Its text is safe, and "
+        "rolecrawl tries again at its next start"
+    )
+
+
+def _finish(copy: Path, vault: Path) -> str:
+    """Deal with one saved text. Returns what to tell the person, or "" when there is nothing to tell."""
+    saved = _Saved.read(copy)
+    if saved is None:  # cut off itself, and it is whole on the disk before its note is touched: so the note is well
+        copy.unlink(missing_ok=True)
+        return ""
+    note, name = saved.note, f"{saved.note.parent.name}/{saved.note.name}"
+    if files.in_cloud(note):  # reading it would download it: it waits
+        return ""
+    target = note.resolve()  # so a link that leads out of the vault is never written through
+    if not target.is_relative_to(vault.resolve()):
+        return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not in your vault now")
+    try:
+        now = target.read_bytes()
+    except (FileNotFoundError, NotADirectoryError):  # deleted or moved since, or stopped before it was made
+        return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not there now")
+    if now not in (saved.old, saved.new):
+        if not saved.cut(now):
+            why = f"{name} was being written when rolecrawl stopped, and has changed since, so it was left as it is"
+            return _keep(copy, saved, why)
+        files.write_text(target, saved.new.decode("utf-8"), flush=True)
+        text = "was being written when rolecrawl stopped, and has its full text now"
+        if now.strip(b"\0"):
+            text += ". If you deleted lines from its end since then, they are back"
+        _tell(ui.say, logging.INFO, f"{name} {text}")
+    copy.unlink(missing_ok=True)
+    return ""
+
+
+def _keep(copy: Path, saved: _Saved, why: str) -> str:
+    """Move a saved text to the backups folder, and say why and where."""
+    note, stamp = saved.note, f"{datetime.now():%Y-%m-%d-%H%M%S}"
+    name, n = f"{note.parent.name}, {note.stem}"[:90], 0
+    while (
+        kept := BACKUPS / "unfinished-notes" / files.safe_name(f"{name} {stamp}{n or ''}", suffix=note.suffix)
+    ).exists():
+        n -= 1
+    files.write_private(kept, saved.new.decode("utf-8"))
+    copy.unlink(missing_ok=True)
+    return f"{why}. The full text is in {ui.short(kept)}"
 
 
 def holding_lock() -> bool:

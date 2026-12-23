@@ -23,6 +23,7 @@ from __future__ import annotations
 import getpass
 import os
 import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -451,6 +452,9 @@ def main() -> None:
     ap.add_argument("--off", action="store_true", help="stop the scheduled runs")
     args = ap.parse_args()
     cfg = config()
+    if in_image():
+        in_container(cfg, args.show)
+        return
     if watcher_is_scheduler():
         watcher_schedule(cfg, args.show, args.off)
         return
@@ -464,16 +468,7 @@ def main() -> None:
         return
     if args.show:
         with ui.result():  # what was asked for: stdout
-            if shutil.which("systemctl") and is_on():
-                ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
-                if when := next_run():
-                    ui.ok(f"Next run: {when}")
-                if systemctl("is-active", WATCHER, quiet=True):
-                    ui.ok("The board is being watched")
-                else:
-                    ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
-            else:
-                not_scheduled(cfg)
+            show_linux(cfg)
         return
     python = python_for(cfg)
     if not shutil.which("systemctl"):
@@ -481,6 +476,7 @@ def main() -> None:
         ui.say("No systemd here. Add these lines with crontab -e instead:")
         for line in cron_line(cfg, python):
             ui.out(f"  {line}")  # lines to copy: stdout, on their own
+        ui.say(watch_yourself())
         sys.exit(0)
     stop_for(install(cfg, python))
     ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
@@ -489,6 +485,58 @@ def main() -> None:
             f"Next run: {when}",
             "up to 10 minutes after the time set, so runs are spread out rather than all starting at once",
         )
+
+
+def show_linux(cfg: Config) -> None:
+    """What starts the runs on Linux, as systemd and your crontab say now: the timer, cron lines, both or neither."""
+    cron = cron_runs()
+    on = tool("systemctl", "--user", "is-enabled", TIMER, quiet=True) if shutil.which("systemctl") else None
+    # With no answer at all, as under su, a timer file still says that it may be on.
+    if on and (on.returncode == 0 or (not on.stdout.strip() and (USER_UNITS / TIMER).exists())):
+        r = tool("systemctl", "--user", "is-active", TIMER, quiet=True)
+        if r.returncode == 0:
+            ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+            if when := next_run():
+                ui.ok(f"Next run: {when}")
+            if systemctl("is-active", WATCHER, quiet=True):
+                ui.ok("The board is being watched")
+            else:
+                ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
+            warn_of_two(cron)
+            return
+        if r.stdout.strip():  # a state, such as inactive: systemd answered
+            ui.warn(
+                "The timer is installed but not started, so it starts no run",
+                f"{files.program()} schedule starts it, or says why systemd will not",
+            )
+        else:
+            ui.warn(f"systemd did not answer, so whether the timer runs is not known ({reason(r)})")
+        if not cron:
+            return
+    if not cron:
+        not_scheduled(cfg)
+        return
+    ui.say("cron starts the runs, by these lines of your crontab. run_days and run_times do not change them:")
+    for line in cron:
+        ui.out(f"  {line}")
+    ui.hint("Whether the cron service itself is running is not checked here.")
+    if watcher_alive():
+        ui.ok("The board is being watched")
+    else:
+        ui.warn("Nothing is watching the board", f"keep {files.program()} watch running for the cards you move")
+
+
+def in_container(cfg: Config, show: bool) -> None:
+    """schedule in rolecrawl's own container: what the container does already, and with --show whether it does."""
+    if not show:
+        ui.say(IN_IMAGE)
+        return
+    with ui.result():  # what was asked for: stdout
+        if watcher_alive():
+            ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+            ui.ok("The board is being watched")
+        else:
+            ui.say(f"Not running. {IN_IMAGE}")
 
 
 def stop_for(problem: str) -> None:
@@ -505,6 +553,25 @@ def not_scheduled(cfg: Config) -> None:
 def watcher_is_scheduler() -> bool:
     """Whether the watcher starts the runs on this system, started at login, rather than a systemd timer or cron."""
     return sys.platform in ("darwin", "win32")
+
+
+def in_image() -> bool:
+    """Whether this is rolecrawl's own container, where watch --runs starts the runs and nothing can be installed.
+
+    Told by the state folder the Dockerfile sets, together with the file Docker or Podman leaves in a container.
+    """
+    marked = any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
+    return marked and os.environ.get("XDG_STATE_HOME") == "/data/state"
+
+
+IN_IMAGE = (
+    "In the container, docker compose up -d starts the runs and watches the board, so there is nothing to schedule."
+)
+
+
+def watch_yourself() -> str:
+    """What cron leaves to you: it starts the runs, and cannot keep the watcher going."""
+    return f"cron starts the runs only. For the cards you add or move, keep {files.program()} watch running too."
 
 
 def can_install() -> bool:
@@ -573,7 +640,10 @@ def watcher_alive() -> bool:
 
 def reason(r: subprocess.CompletedProcess[str]) -> str:
     """Why a system program failed, in its own words."""
-    return (r.stderr or r.stdout or "").strip()[-200:] or f"exit code {r.returncode}"
+    words = (r.stderr or r.stdout or "").strip()
+    if len(words) > 400:  # the end says why, from a whole word on
+        words = "… " + words[-400:].partition(" ")[2]
+    return words or f"exit code {r.returncode}"
 
 
 def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProcess[str]:
@@ -704,11 +774,25 @@ def launchd_off() -> str:
     return ""
 
 
-def cron_warning() -> None:
-    """Warn when your crontab runs rolecrawl too, from before, which would run each day twice. It is never edited."""
+# A cron line that starts the runs: `rolecrawl run`, or `watch --runs`, which starts them itself. Not a backup of
+# rolecrawl's folder, nor `watch` alone, which only acts on the board.
+CRON_RUN = re.compile(r"rolecrawl['\"]?(?:\s+-\S+)*\s+(?:run(?=[\s;&|>]|$)|watch\s[^;&|]*--runs\b)")
+
+
+def cron_runs() -> list[str]:
+    """The lines of your crontab that start the runs. It is read, never edited."""
     r = tool("crontab", "-l", quiet=True)  # exit 1 with no crontab at all
-    ours = [line for line in r.stdout.splitlines() if "rolecrawl" in line and not line.lstrip().startswith("#")]
-    if r.returncode == 0 and ours:
+    lines = r.stdout.splitlines() if r.returncode == 0 else []
+    return [line.strip() for line in lines if CRON_RUN.search(line) and not line.lstrip().startswith("#")]
+
+
+def cron_warning() -> None:
+    """Warn when your crontab runs rolecrawl too, from before, which would run each day twice."""
+    warn_of_two(cron_runs())
+
+
+def warn_of_two(cron: list[str]) -> None:
+    if cron:
         ui.warn(
             "Your crontab runs rolecrawl too, so each run would happen twice",
             "remove its rolecrawl lines with crontab -e",

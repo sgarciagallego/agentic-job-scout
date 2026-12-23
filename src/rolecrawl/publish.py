@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import files, names, roles, settings
+from . import common, files, gate, names, roles, settings
+from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
 from .notify import desktop
-from .settings import matcher
+from .settings import matcher, title_matcher
 
 log = logging.getLogger(__name__)
 
@@ -129,7 +130,7 @@ def tracked_roles(
     """Every tracked role, in Roles/ by folder name, then with `archived` in Archive/ by folder name.
 
     Each Index note is read only when it is reached, so a caller that stops early reads no further. A note
-    that cannot be read (OSError, UnicodeDecodeError, or files.InCloud for one only in the cloud) is raised, or with
+    that cannot be read (OSError, files.NotTextError, or files.InCloud for one only in the cloud) is raised, or with
     `on_error` passed to it and skipped. So a note never counts as empty, and a role is never tracked twice.
     Only the export passes `on_error`.
 
@@ -140,7 +141,7 @@ def tracked_roles(
     for p in roles.index_notes(cfg, archived):
         try:
             text = files.read_note(p)
-        except (OSError, UnicodeDecodeError, files.InCloud) as e:
+        except (OSError, files.NotTextError, files.InCloud) as e:
             if on_error is None:
                 raise
             on_error(p, e)
@@ -402,11 +403,11 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     if index.exists():
         return None
     folder.mkdir(parents=True, exist_ok=True)
-    files.write_text(folder / f"{roles.AD}.md", roles.ad_note(job))
+    common.write_note(folder / f"{roles.AD}.md", roles.ad_note(job))
     light = roles.light_sections(job["research"]) if job.get("research") else None
-    files.write_text(folder / f"{roles.COMPANY}.md", roles.company_note(light, "light" if light else ""))
-    files.write_text(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
-    files.write_text(index, roles.with_sections(top, index_body(job)))
+    common.write_note(folder / f"{roles.COMPANY}.md", roles.company_note(light, "light" if light else ""))
+    common.write_note(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
+    common.write_note(index, roles.with_sections(top, index_body(job)))
     return index
 
 
@@ -555,6 +556,11 @@ def write_run_note(
         f"- Passed the rules: {stats['gated']}",
         f"- Reviewed by Claude: {stats['reviewed']}",
         f"- Added to the tracker: {len(added)}",
+        *(
+            [f"- Left for the next run, as Claude was out of reach: {left}"]
+            if (left := stats.get("left_for_next"))
+            else []
+        ),
         "",
     ]
     if added:
@@ -620,26 +626,50 @@ def write_run_note(
             + [f"- {k}: {v}" for k, v in sorted(stats["dropped"].items(), key=lambda x: -x[1])]
             + [""]
         )
-    # Audit: drops that look like your kind of role, so a wrong rule shows up instead of losing jobs silently.
-    yours = matcher(cfg["core_titles"] or cfg["job_titles"])
-    risky = [
-        d
-        for d in stats.get("discards", [])
-        if yours.search(d["title"]) and d["rule"] not in ("location", "not remote", "not in reach")
-    ]
-    if risky:
-        lines += [
-            "## Check the rules",
-            "",
-            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.toml` needs changing.",
-            "",
-        ]
-        lines += [f"- {d['rule']}: [{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})" for d in risky[:25]]
-        lines += [""]
+    lines += rule_lines(cfg, stats.get("discards", []))
     p: Path = cfg["runs_dir"] / f"{today()}.md"
     with note_lock():  # never between `init` reading the note and writing it without its title
-        files.write_text(p, "\n".join(lines))
+        common.write_note(p, "\n".join(lines))
     return p
+
+
+def rule_lines(cfg: Config, discards: list[dict[str, Any]]) -> list[str]:
+    """ "Check the rules": dropped roles that look like your kind, so a wrong rule shows instead of losing jobs silently.
+
+    A role dropped for its place is listed only when the place is on none of the lists: one line for each place, and
+    at most PLACES_SHOWN of them.
+    """
+    yours = matcher(cfg["core_titles"]) if cfg["core_titles"] else title_matcher(cfg["job_titles"])
+    drops = [d for d in discards if yours.search(d["title"]) and d["rule"] != gate.LISTED_TWICE]
+    risky = [d for d in drops if d["rule"] not in gate.PLACE_RULES][:25]
+    unknown: dict[str, list[dict[str, Any]]] = {}
+    for d in drops:
+        if d["rule"] in gate.PLACE_RULES and d.get("place") == "unknown":
+            unknown.setdefault(d["loc"], []).append(d)
+
+    def role(d: dict[str, Any]) -> str:
+        return f"[{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})"
+
+    lines = ["## Check the rules", ""] if risky or unknown else []
+    if risky:
+        lines += [
+            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.toml` needs changing.",
+            "",
+            *[f"- {d['rule']}: {role(d)}" for d in risky],
+            "",
+        ]
+    if unknown:
+        lines += [
+            "Roles dropped for a place rolecrawl does not know. If you could reach one, add it to `commutable`. Places it knows are left out.",
+            "",
+        ]
+        for place, there in list(unknown.items())[:PLACES_SHOWN]:
+            more = f", and {len(there) - 1} more there" if len(there) > 1 else ""
+            lines.append(f"- {md_text(place)}: {role(there[0])}{more}")
+        if len(unknown) > PLACES_SHOWN:
+            lines.append(f"- {len(unknown) - PLACES_SHOWN} more places, in the day's discards file")
+        lines.append("")
+    return lines
 
 
 def schedule_words(cfg: Config) -> str:
@@ -649,13 +679,14 @@ def schedule_words(cfg: Config) -> str:
     return f"{when} at {' and '.join(cfg['run_times'])}"
 
 
+PLACES_SHOWN = 10  # in "Check the rules": a list much longer than this is not read
 STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now", "Only in the cloud")
 
 
 def status_lines(path: Path) -> dict[str, str]:
     """What Status.md says now, by label, so a run and the watcher each change their own lines only."""
     found = {}
-    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+    for line in files.note_text(path).splitlines() if path.exists() else []:
         m = re.match(r"- \*\*(.+?):\*\* (.*)$", line)
         if m and m.group(1) in STATUS_LINES:
             found[m.group(1)] = m.group(2)
@@ -678,9 +709,9 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
         "",
     ]
     text = "\n".join(out)
-    if not path.exists() or path.read_text(encoding="utf-8") != text:  # every write is a revision for a sync tool
+    if not path.exists() or files.note_text(path) != text:  # every write is a revision for a sync tool
         path.parent.mkdir(parents=True, exist_ok=True)
-        files.write_text(path, text)
+        common.write_note(path, text)
     return path
 
 
@@ -705,6 +736,19 @@ def write_status(
             budget = float(cfg.get("monthly_budget") or 0)
             lines["Claude API this month"] = f"${spent:.2f}" + (f" of ${budget:.2f}" if budget else "")
         return save_status(cfg, lines)
+
+
+def tell_hung_run(cfg: Config, when: str) -> bool:
+    """Say in Status.md, and once in an alert, that a run has gone on for too long. Whether one has."""
+    why, first = common.hung_run()
+    if first:
+        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, why)
+        alerts.heartbeat(cfg, ok=False, detail=why)
+        try:
+            write_status(cfg, when, problem=why)
+        except (OSError, ValueError, common.StateBusyError):
+            log.exception("could not write in the status note that a run goes on for too long")
+    return bool(why)
 
 
 def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0) -> Path:

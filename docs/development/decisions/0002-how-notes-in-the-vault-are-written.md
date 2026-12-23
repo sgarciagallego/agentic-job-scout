@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-21
+Accepted, 2026-12-21. Extended by [0023](0023-a-note-is-never-lost-to-a-cut-write.md), which covers a full disk and a stopped program.
 
 ## 🧩 Context
 

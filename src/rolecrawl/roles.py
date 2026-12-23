@@ -24,7 +24,7 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from . import files, names
-from .common import Config, Job, note_lock, today
+from .common import Config, Job, note_lock, today, write_note
 
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
 NOTES = (INDEX, AD, COMPANY, APPLICATION)
@@ -260,7 +260,7 @@ def restore(cfg: Config, name: str) -> Path:
     if target.exists():
         raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
     index = folder / f"{INDEX}.md"
-    was = frontmatter(index.read_text(encoding="utf-8"), "status")
+    was = frontmatter(files.note_text(index), "status")
     # The status first: back on the board as Not applying, it would be archived again within seconds.
     if not set_status(index, names.SHORTLISTED, only_from=was):
         raise SystemExit(f"{folder.name} changed while it was being restored. Run the command again.")
@@ -553,7 +553,7 @@ def log_line(text: str, line: str) -> str:
 
 def _refreshed(cfg: Config, index: Path, note: Path) -> tuple[str, str]:
     """An Application note as it is, and as it should be with its documents listed."""
-    old = note.read_text(encoding="utf-8") if note.exists() else ""
+    old = files.note_text(note) if note.exists() else ""
     return old, application_note(cfg, name_of(index), existing=old)
 
 
@@ -572,6 +572,6 @@ def refresh_documents(cfg: Config) -> int:
         with note_lock():  # read again, and held until it is written, so nothing the watcher logs is lost
             old, text = _refreshed(cfg, index, p)
             if old != text:
-                files.write_text(p, text)
+                write_note(p, text)
                 changed += 1
     return changed

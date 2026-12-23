@@ -155,6 +155,16 @@ class NewBoardsInLiveness(unittest.TestCase):
         # This Breezy id mixes letters and digits with no long number in it, so job_ids reads none
         self.assertIn('listing: "Open"', self.br.read_text(encoding="utf-8"))
 
+    def test_a_role_is_never_closed_by_a_board_with_an_advert_that_could_not_be_read(self) -> None:
+        misses: dict[str, int] = {}
+        with (
+            mock.patch.object(liveness, "load_state", side_effect=lambda *_: misses),
+            mock.patch.object(liveness, "save_state"),
+        ):
+            for _ in range(3):
+                liveness.check(self.cfg, [], {"teamtailor:acme": {"count": 4, "ok": True, "left_out": 1}})
+        self.assertIn('listing: "Open"', self.tt.read_text(encoding="utf-8"))
+
     def test_a_role_with_a_feeds_link_is_checked_on_the_employers_own_page(self) -> None:
         note = index(self.cfg["roles_dir"], "https://himalayas.app/companies/acme/jobs/dev")
         page = "- **Employer's own page:** [recruitee](<https://acme.recruitee.com/o/1234567-dev>). More."

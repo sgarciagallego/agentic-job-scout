@@ -12,6 +12,7 @@ any of them with `fx_to_usd` in config.toml (units of US dollars per unit of the
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from . import files
@@ -49,6 +50,8 @@ def names(key: str) -> Any:
 ELSEWHERE: list[str] = names("elsewhere")
 SHARED: dict[str, list[str]] = names("shared_names")
 STATES: dict[str, list[str]] = names("states")
+STATE_CODES: dict[str, list[str]] = names("state_codes")
+SAME_TOWN: list[list[str]] = names("same_town")
 
 
 # Currencies written with a "$" besides the US dollar, so a plain "$" may mean one of them.
@@ -150,19 +153,84 @@ def elsewhere(c: dict[str, Any]) -> list[str]:
     out = [p for name, other in COUNTRIES.items() if name != c["name"] for p in other["places"]]
     out += [s for name, states in STATES.items() if name != c["name"] for s in states]
     out += [*ELSEWHERE, *other_regions(c), *([] if c["eu"] else EU_TERMS)]
-    return not_yours(c, out)
+    return not_yours(c, every_name(out))
+
+
+def lives_elsewhere(c: dict[str, Any], near: re.Pattern[str]) -> list[str]:
+    """Countries and towns outside yours that an advert can ask you to live in. States stay out: they are too common.
+
+    A country with a place in reach of you (`near`) stays out as well.
+    """
+    states = {s for of_one in STATES.values() for s in of_one}
+    others = [o["places"] for name, o in COUNTRIES.items() if name != c["name"]]
+    out = [p for them in others if not any(near.search(p) for p in every_name(them)) for p in them if p not in states]
+    return not_yours(c, every_name([*out, *ELSEWHERE]))
 
 
 def reachable(c: dict[str, Any], states: bool = True) -> re.Pattern[str]:
-    """Words that mean a location includes you: the country, its states if asked, its region or anywhere."""
-    words = [*c["places"], *(STATES.get(c["name"], []) if states else []), *region_terms(c), *ANYWHERE]
-    return place_pattern(words)
+    """Words that mean a location includes you: the country, its region or anywhere.
+
+    With `states`, its states count too, and so do its towns by their other names. A name that is only the end of
+    another place's does not, such as Ireland in "Northern Ireland".
+    """
+    words = [*region_terms(c), *ANYWHERE]
+    return at_home(c, words) if states else place_pattern([*c["places"], *words])
 
 
-def place_pattern(words: list[str]) -> re.Pattern[str]:
-    """Any of these place names as whole words.
+def at_home(c: dict[str, Any], more: Iterable[str] = ()) -> re.Pattern[str]:
+    """Names in your own country: its places, by every name they have, and its states. `more` are words to add."""
+    return place_pattern([*every_name(c["places"]), *STATES.get(c["name"], []), *more], longer=every_place())
+
+
+def every_name(towns: list[str]) -> list[str]:
+    """These names, with the other names each town in SAME_TOWN has."""
+    return [*towns, *(n for same in SAME_TOWN if set(same) & set(towns) for n in same if n not in towns)]
+
+
+def every_place() -> list[str]:
+    """Every name of a country, state or town in the file."""
+    return [
+        *(p for c in COUNTRIES.values() for p in c["places"]),
+        *(s for states in STATES.values() for s in states),
+        *ELSEWHERE,
+    ]
+
+
+def beyond(c: dict[str, Any]) -> list[str]:
+    """Every name in the file but those of your own country's states, which hold its name rightly: "South Australia"."""
+    mine = STATES.get(c["name"], [])
+    return [p for p in every_place() if p not in mine]
+
+
+def state_code(codes: Iterable[str]) -> re.Pattern[str]:
+    """One of these state codes, in capitals and where an address has it: "Perth, WA", "Milton QLD 4064" or "NSW"."""
+    codes = "|".join(codes)
+    if not codes:
+        return re.compile(r"(?!)")
+    return re.compile(
+        rf"(?:^|[,(/|]\s*|(?<=[A-Z])-|\s-\s|(?<=[a-z])\s)(?:{codes})(?=\s*(?:$|[,()/|]|\d{{4}})|\s-\s|-[A-Z][a-z])"
+    )
+
+
+def own_codes(c: dict[str, Any]) -> list[str]:
+    """The codes of your own country's states."""
+    return STATE_CODES.get(c["name"], [])
+
+
+def other_codes(c: dict[str, Any]) -> list[str]:
+    """The codes of other countries' states, without any that is also a state's of yours or your country's own code."""
+    mine = {*own_codes(c), c["code"]}
+    return [code for name, codes in STATE_CODES.items() if name != c["name"] for code in codes if code not in mine]
+
+
+def place_pattern(words: list[str], longer: Iterable[str] = ()) -> re.Pattern[str]:
+    """Any of these place names as whole words, but not as the end of one of the `longer` names.
 
     Lookarounds, not \\b: \\b needs a letter after the last character, so "U.S." would never match
     before a space or a bracket.
     """
-    return re.compile(r"(?<!\w)(" + "|".join(map(re.escape, words)) + r")(?!\w)", re.I)
+    apart = {
+        w: "".join(rf"(?<!{re.escape(n[: -len(w)])})" for n in sorted(set(longer) - set(words)) if n.endswith(f" {w}"))
+        for w in words
+    }
+    return re.compile(r"(?<!\w)(" + "|".join(apart[w] + re.escape(w) for w in words) + r")(?!\w)", re.I)

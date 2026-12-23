@@ -25,6 +25,8 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -33,6 +35,7 @@ from . import changes, direct, export, files, llm, names, places, research, role
 from . import notify as alerts
 from .collect import JOB_FEEDS, collect
 from .common import (
+    DISK_FULL,
     LISTINGS,
     LOGS,
     REVIEWS,
@@ -40,13 +43,17 @@ from .common import (
     Job,
     StateBusyError,
     config,
+    disk_full,
+    end_work,
     key,
     load_state,
     locked,
     never_read,
+    read_reviews,
     save_state,
     setup_logging,
     slug_ok,
+    start_work,
     today,
     update_state,
 )
@@ -54,7 +61,7 @@ from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards
 from .pay import pay
-from .publish import known_roles, note_name, notify, publish, write_run_note, write_status
+from .publish import known_roles, note_name, notify, publish, tell_hung_run, write_run_note, write_status
 from .review import review
 from .settings import ConfigError
 
@@ -305,26 +312,37 @@ def save_verdicts(batch: list[Job]) -> None:
     out = REVIEWS / f"{today()}_reviewed.json"
     redone = {(j["url"], bool(j.get("by_hand"))) for j in batch}
     with locked():  # from reading the day's file to writing it, so verdicts another process added stay
-        earlier = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
-        kept = [j for j in earlier if (j["url"], bool(j.get("by_hand"))) not in redone]
-        files.write_text(out, json.dumps(kept + batch, ensure_ascii=False, indent=1))
+        kept = [j for j in read_reviews(out) if (j.get("url"), bool(j.get("by_hand"))) not in redone]
+        files.write_whole(out, json.dumps(kept + batch, ensure_ascii=False, indent=1))
 
 
 def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path]:
-    """Write each role to the tracker, and the Index notes written. A role Windows cannot hold is an error.
+    """Write each role to the tracker, and the Index notes written. A role that cannot be written is an error.
 
-    Its path is too long while long paths are off (files.PathTooLong). The rest are still written, and that
-    advert is not remembered, so the next run tries it again once the vault has moved.
+    On Windows its path can be too long while long paths are off (files.PathTooLong), and any system can refuse a
+    name or a folder. The rest are still written, and that advert is not remembered, so the next run tries it again.
+    A full disk stops the run instead, as it would refuse them all: this role and those after it are errors then too.
     """
     added = []
-    for j in to_add:
+    for n, j in enumerate(to_add):
         try:
             if index := publish(j, cfg):
                 added.append(index)
         except files.PathTooLong as e:
             log.error("%s", e.code)
-            j["verdict"]["decision"] = "error"
-            errors.append(j)
+        except OSError as e:
+            if disk_full(e):
+                for unwritten in to_add[n:]:
+                    unwritten["verdict"]["decision"] = "error"
+                errors += to_add[n:]
+                raise
+            log.error(
+                "could not write the role %s, %s: %s. The next run tries it again.", j["co"], j["title"], e.strerror
+            )
+        else:
+            continue
+        j["verdict"]["decision"] = "error"
+        errors.append(j)
     return added
 
 
@@ -358,6 +376,10 @@ def unfilled_evidence(cfg: Config) -> list[str]:
     return sorted(p for p in template if p in evidence.read_text(encoding="utf-8"))
 
 
+class AlreadyRunning(SystemExit):
+    """A stop because another run is going on. It sends an alert only when that one has gone on for too long."""
+
+
 def main() -> None:
     """A run, with any stop reported where you'll see it.
 
@@ -368,6 +390,10 @@ def main() -> None:
     preview = {"--dry-run", "--no-review", "-h", "--help"} & set(sys.argv[1:])
     try:
         run()
+    except AlreadyRunning as e:
+        if not preview:
+            report_other_run(str(e))
+        raise
     except SystemExit as e:
         if isinstance(e.code, str) and not preview:
             report_stop(getattr(e, "summary", e.code))  # a settings error's summary leaves out your values
@@ -376,35 +402,77 @@ def main() -> None:
         if not preview:
             report_stop(str(e))
         raise
-    except Exception:
+    except Exception as e:
         if not preview:
-            report_stop(f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}")
+            unexpected = f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}"
+            report_stop(DISK_FULL if disk_full(e) else unexpected)
         raise
+
+
+def report_other_run(why: str) -> None:
+    """Say in the log and Status.md that an unattended run stopped for another one, which reports for the day."""
+    if attended():
+        return
+    log.warning("%s", why)
+    try:
+        cfg, when = config(), datetime.now().strftime("%Y-%m-%d %H:%M")
+        if not tell_hung_run(cfg, when):
+            write_status(cfg, when, problem=why.splitlines()[0])
+    except (Exception, SystemExit):
+        log.exception("could not write in the status note that the run stopped")
 
 
 def report_stop(why: str) -> None:
     """Say that a run stopped and why, every way that's set up. Never raises: the stop itself is what matters.
 
     A run you started at a terminal has already told you on screen, so only an unattended one
-    (the timer, the watcher, cron) writes Status.md and sends alerts.
+    (the timer, the watcher, cron) writes Status.md and sends alerts. Each is tried whatever became of the others,
+    and Status.md comes last: on a full disk it cannot be written, and the alerts can still be sent.
     """
     if attended():
         return
     try:
         cfg = config()
-        when = datetime.now().strftime("%Y-%m-%d %H:%M")
-        write_status(cfg, when, problem=why.splitlines()[0])
-        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, why.splitlines()[0])
-        alerts.heartbeat(cfg, ok=False, detail=why)
     except ConfigError as e:  # the settings themselves are wrong: name them, never the values they quote
         log.error("could not report that the run stopped: %s", e.summary)
-    except (Exception, SystemExit):
+        return
+    except SystemExit as e:  # no settings, or a mistake in their TOML: one line, as the command itself says it
+        log.error("could not report that the run stopped: %s", e.code)
+        return
+    except Exception:
         log.exception("could not report that the run stopped")
+        return
+    when, first = datetime.now().strftime("%Y-%m-%d %H:%M"), why.splitlines()[0]
+    ways: dict[str, Callable[[], object]] = {
+        "an alert": lambda: alerts.send(cfg, names.ALERT + names.RUN_STOPPED, first),
+        "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=why),
+        "Status.md": lambda: write_status(cfg, when, problem=first),
+    }
+    for way, tell in ways.items():
+        try:
+            tell()
+        except (Exception, SystemExit):
+            log.exception("could not report through %s that the run stopped", way)
 
 
 def run() -> None:
     args = options()
     setup_logging(LOGS / "pipeline.log")
+    if args.no_review:  # it pays for nothing, so it holds up no run
+        whole_run(args)
+        return
+    if (work := start_work("run")) is None:  # both would review the same adverts, and pay for them
+        raise AlreadyRunning(
+            "A run is already going on this computer, so this one stopped. Try again when it has ended."
+        )
+    try:
+        whole_run(args)
+    finally:
+        end_work(work)
+
+
+def whole_run(args: argparse.Namespace) -> None:
+    """Every step of a run, in order."""
     cfg, t0 = config(), time.time()
     for folder in (LISTINGS, REVIEWS, LOGS):
         files.make_dir(folder)
@@ -441,14 +509,23 @@ def run() -> None:
         show_would_review(batch)
         return
 
-    review_and_pay(batch, jobs, cfg)
+    asked = len(batch)
+    batch, stopped = review_and_pay(batch, jobs, cfg)
     to_add, borderline, left_out, errors = sort_verdicts(batch, cfg)
     if args.dry_run:
         log.info("dry run: nothing written")
+        if stopped:
+            sys.exit(stopped_partway(batch, asked, 0, stopped))
         return
 
     to_add = research_new_roles(to_add, left_out, cfg)
-    added = publish_each(to_add, errors, cfg)
+    try:
+        added = publish_each(to_add, errors, cfg)
+    except OSError:  # the disk is full: what is written, or needs no note, is remembered, so it is not paid for again
+        with suppress(OSError, StateBusyError):  # the state folder can be on that disk
+            remember_reviewed(batch, fingerprints)
+            changes.save(fingerprints, loaded)
+        raise
     remember_reviewed(batch, fingerprints)
     changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
     changes.save(fingerprints, loaded)
@@ -468,7 +545,14 @@ def run() -> None:
         "coverage": direct.coverage(batch) if not args.source else None,
         "board_only_history": load_state("board_only.json", {}) if not args.source else {},
     }
+    if stopped:
+        stats["left_for_next"] = asked - len(batch)
     report_run(cfg, stats, added, left_out, borderline, t0)
+    if stopped:
+        why = stopped_partway(batch, asked, len(added), stopped)
+        # Here, as report_stop says nothing of a run at a terminal, and Status.md would show this one as whole
+        write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=why.splitlines()[0])
+        sys.exit(why)
 
 
 def at_least_one(typed: str) -> int:
@@ -545,16 +629,33 @@ def show_would_review(batch: list[Job]) -> None:
     ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
 
 
-def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> None:
-    """Have Claude review the batch, then find the pay for each listing it includes."""
+def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> tuple[list[Job], str]:
+    """Have Claude review the batch, then find the pay for each listing it includes.
+
+    Returns the listings reviewed, and why Claude went out of reach partway, or "". Those left are not remembered as
+    seen, so the next run reviews them. The run stops here when Claude reviewed none.
+    """
+    stopped = ""
     try:
         review(batch, cfg)
     except llm.UnavailableError as e:
-        # Nothing is remembered as seen, so the next run with credit reviews these adverts.
-        sys.exit(f"Stopped before any role was added: {e}")
+        batch = [j for j in batch if j.get("verdict")]
+        if not any(decision(j) != "error" for j in batch):
+            sys.exit(f"Stopped before any role was added: {e}")
+        stopped = str(e)
     for j in batch:
         if decision(j) == "include":
             j["pay_info"] = pay(j, jobs, cfg)
+    return batch, stopped
+
+
+def stopped_partway(batch: list[Job], asked: int, added: int, why: str) -> str:
+    """What a run says when Claude went out of reach after some of its adverts were reviewed."""
+    done = sum(decision(j) != "error" for j in batch)
+    return (
+        f"Stopped partway: {done} of {asked} adverts {'was' if done == 1 else 'were'} reviewed, and {added} "
+        f"role{'s' if added != 1 else ''} added. The next run reviews the rest. {why[:1].upper()}{why[1:]}"
+    )
 
 
 def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], list[Job], list[Job]]:
@@ -569,12 +670,11 @@ def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], 
     for j in to_add:
         p = j["pay_info"]
         log.info(
-            "include %-6s %s, %s: %s to %s (%s)",
+            "include %-6s %s, %s: %s (%s)",
             j["verdict"]["skills_fit"],
             j["co"],
             j["title"],
-            p["pay_min"],
-            p["pay_max"],
+            f"{p['pay_min']} to {p['pay_max']}" if p["pay_max"] else p["pay_advertised"] or "no pay given",
             p["pay_basis"],
         )
     log_without_reasons(errors, closed=False)
@@ -633,7 +733,8 @@ def report_run(
     notify(added, stats)
     spent = llm.spent() if cfg["claude_backend"] == "api" else None
     write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), len(added), spent)
-    alerts.heartbeat(cfg, ok=True)
+    if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
+        alerts.heartbeat(cfg, ok=True)
     log.info("added %d roles in %.0fs", len(added), time.time() - t0)
 
 

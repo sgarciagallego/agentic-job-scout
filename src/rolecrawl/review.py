@@ -133,6 +133,12 @@ def settle_location(v: dict[str, Any], country: str) -> dict[str, Any]:
     return v
 
 
+def unanswered(v: dict[str, Any]) -> list[str]:
+    """The fields SCHEMA requires that a verdict lacks, or holds as another type. Claude Code can answer unchecked."""
+    kinds = {"string": str, "boolean": bool}
+    return [f for f in SCHEMA["required"] if not isinstance(v.get(f), kinds[SCHEMA["properties"][f]["type"]])]
+
+
 def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
     """Claude's verdict on one advert, or {"decision": "error", ...} if the call fails."""
     home = places.country(cfg)
@@ -164,6 +170,8 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         )
         if v.get("decision") not in ("include", "exclude"):
             raise ValueError("no verdict")
+        if missing := unanswered(v):
+            raise ValueError(f"the verdict has no usable {', '.join(missing)}")
         return settle_location(v, home["name"])
     except llm.UnavailableError:
         raise  # no point asking again for the next advert: the run stops and says why
@@ -172,10 +180,26 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
 
 
 def review(jobs: list[Job], cfg: Config, workers: int = 3) -> list[Job]:
-    """Add a `verdict` to each listing, reviewing a few at a time."""
+    """Add a `verdict` to each listing, reviewing a few at a time.
+
+    Once Claude is out of reach no other call is started, and that error is raised when those under way have ended.
+    Each listing reviewed by then has its verdict, as it is paid for, and the others have none.
+    """
     evidence = Path(cfg["evidence_file"]).read_text(encoding="utf-8")
+    for j in jobs:
+        j.pop("verdict", None)  # one from an earlier run, in adverts read with --from
+    stopped: list[llm.UnavailableError] = []
+
+    def give_verdict(j: Job) -> None:
+        if stopped:
+            return
+        try:
+            j["verdict"] = review_one(j, cfg, evidence)
+        except llm.UnavailableError as e:
+            stopped.append(e)
+
     with ThreadPoolExecutor(workers) as ex:
-        verdicts = list(ex.map(lambda j: review_one(j, cfg, evidence), jobs))
-    for j, v in zip(jobs, verdicts, strict=True):
-        j["verdict"] = v
+        list(ex.map(give_verdict, jobs))  # list: so any other error is raised here
+    if stopped:
+        raise stopped[0]
     return jobs

@@ -1,0 +1,163 @@
+"""Tests for figures.py: pay as adverts write it in each country, by the year, month, day and hour."""
+
+from __future__ import annotations
+
+import unittest
+
+from rolecrawl import figures, places
+
+USD = places.rates({})
+
+
+def read(pay: str, currency: str, text: str = "", own: bool = False) -> figures.Reading:
+    return figures.read({"pay": pay, "text": text}, currency, USD, own_dollar=own)
+
+
+class YearlyPay(unittest.TestCase):
+    """A range or a figure for a year, in the forms adverts use."""
+
+    def check(self, currency: str, cases: dict[str, tuple[int | None, int]], own: bool = False) -> None:
+        for pay, expected in cases.items():
+            with self.subTest(pay):
+                self.assertEqual(read(pay, currency, own=own).yearly, expected)
+
+    def test_the_forms_european_adverts_use(self) -> None:
+        self.check(
+            "EUR",
+            {
+                "€40,000 - €50,000": (40000, 50000),
+                "€40.000 - €50.000": (40000, 50000),
+                "40.000 € - 50.000 €": (40000, 50000),
+                "40 000 € - 50 000 €": (40000, 50000),
+                "65.000 - 80.000 €": (65000, 80000),
+                "65.000 € - 80.000 € pro Jahr": (65000, 80000),
+                "EUR 40,000 - 50,000": (40000, 50000),
+                "EUR 40000-50000": (40000, 50000),
+                "40000-50000 EUR": (40000, 50000),
+                "€40-50k": (40000, 50000),
+                "EUR 45k": (None, 45000),
+                "45,000 euro": (None, 45000),
+                "45 k€ brut": (None, 45000),
+                "€40.000,00": (None, 40000),
+            },
+        )
+        self.check("CHF", {"CHF 120'000": (None, 120000)})
+
+    def test_lakh_and_the_rest_of_the_forms_indian_adverts_use(self) -> None:
+        self.check(
+            "INR",
+            {
+                "₹3.5 - 4.5 LPA": (350000, 450000),
+                "INR 5L - 7L CTC": (500000, 700000),
+                "₹6-9 lakhs p.a.": (600000, 900000),
+                "8 LPA": (None, 800000),
+                "₹1.8 LPA": (None, 180000),
+                "Rs 16 lakhs": (None, 1600000),
+                "₹16L - ₹17L": (1600000, 1700000),
+                "INR 1600K - 1700K": (1600000, 1700000),
+                "INR 180000 - 240000 per year": (180000, 240000),
+                "6,00,000 - 8,00,000 INR": (600000, 800000),
+                "Rs 15,00,000": (None, 1500000),
+            },
+        )
+
+    def test_a_dollar_from_your_own_country(self) -> None:
+        self.check(
+            "CAD",
+            {
+                "$115,000 - $135,000": (115000, 135000),
+                "115 000 $ - 130 000 $": (115000, 130000),
+                "$115,000.00 - $135,000.00 CAD": (115000, 135000),
+            },
+            own=True,
+        )
+        self.check(
+            "AUD", {"AUD 175,000 - 195,000 + super": (175000, 195000), "$180k + super": (None, 180000)}, own=True
+        )
+
+    def test_a_number_that_only_stands_near_a_currency_is_not_pay(self) -> None:
+        for text, currency in (
+            ("Two-year service bond of ₹1,00,000.", "INR"),
+            ("Health cover of ₹5 lakh.", "INR"),
+            ("We serve 20 lakh customers.", "INR"),
+            ("Insurance cover of ₹20 lakhs.", "INR"),
+            ("Insurance cover of 20 lakhs.", "INR"),
+            ("Competitive salary, $50,000 life insurance.", "USD"),
+            ("Wir spenden 50.000 € an Vereine.", "EUR"),
+            ("We gave £50,000 to charity.", "GBP"),
+            ("We raised £200m and have 50k users.", "GBP"),
+            ("A gym allowance of €50 a month.", "EUR"),
+            ("Serve 40000 people with CAD tools.", "CAD"),
+        ):
+            with self.subTest(text):
+                self.assertIsNone(read("", currency, text).high)
+
+    def test_a_grade_before_a_salary_does_not_take_its_currency(self) -> None:
+        self.assertEqual(read("Band 3 £40,000", "GBP").yearly, (None, 40000))
+
+    def test_a_bonus_paid_by_the_month_leaves_the_salary_a_years(self) -> None:
+        self.assertEqual(read("", "GBP", "Salary of £50,000 plus monthly bonus.").yearly, (None, 50000))
+
+
+class SalariesInTheText(unittest.TestCase):
+    """A figure in the text counts when the words beside it say it is pay."""
+
+    def test_the_words_beside_a_figure_say_it_is_pay(self) -> None:
+        for text in (
+            "The base salary range for this role is £50,000 to £60,000.",
+            "Salary\n£50,000 - £60,000",
+            "£50,000 - £60,000 basic salary",
+            "£50,000 - £60,000 per annum",
+        ):
+            with self.subTest(text):
+                self.assertEqual(read("", "GBP", text).yearly, (50000, 60000))
+
+    def test_a_higher_sum_elsewhere_in_the_text_leaves_the_floor_unsure(self) -> None:
+        said = read("", "GBP", "Salary: £45,000 in Leeds, £60,000 in London.")
+        self.assertEqual((said.high, said.most), (45000, None))
+
+
+class Rates(unittest.TestCase):
+    """Pay by the month, day or hour keeps its own figures and says what it can come to in a year."""
+
+    def test_each_rate_is_read_with_what_it_is_for(self) -> None:
+        for pay, currency, low, high, per in (
+            ("€600 - €700 per day", "EUR", 600, 700, "day"),
+            ("650 € pro Tag", "EUR", None, 650, "day"),
+            ("720 € Tagessatz", "EUR", None, 720, "day"),
+            ("€620/Tag", "EUR", None, 620, "day"),
+            ("€85 per hour", "EUR", None, 85, "hour"),
+            ("38 € pro Stunde", "EUR", None, 38, "hour"),
+            ("€9,000 per month", "EUR", None, 9000, "month"),
+            ("15000-18000 per month (CHF)", "CHF", 15000, 18000, "month"),
+            ("₹25,000 per month", "INR", None, 25000, "month"),
+            ("Rs. 4,00,000/- per month", "INR", None, 400000, "month"),
+            ("₹4,00,000 (monthly)", "INR", None, 400000, "month"),
+        ):
+            with self.subTest(pay):
+                said = read(pay, currency)
+                self.assertEqual((said.low, said.high, said.per), (low, high, per))
+
+    def test_a_year_is_worked_out_from_a_month_only(self) -> None:
+        self.assertEqual(read("₹25,000 per month", "INR").yearly, (None, 300000))
+        self.assertEqual(read("€600 per day", "EUR").yearly, (None, None))
+
+    def test_the_most_a_rate_can_come_to_allows_for_a_full_year(self) -> None:
+        self.assertEqual(read("€600 per day", "EUR").most, 156000)
+        self.assertEqual(read("€50 per hour", "EUR").most, 104000)
+        self.assertEqual(read("€4,000 per month", "EUR").most, 56000)  # 14 months, as in Spain
+
+    def test_a_rate_in_the_text_is_read_and_never_sure(self) -> None:
+        said = read("", "AUD", "Initial 12 month contract, $950 - $1,050 per day plus super.", own=True)
+        self.assertEqual((said.low, said.high, said.per, said.most), (950, 1050, "day", None))
+        self.assertEqual(said.words, "$950 - $1,050 per day")
+
+    def test_a_yearly_figure_in_the_field_comes_before_a_rate_in_the_text(self) -> None:
+        self.assertEqual(read("€110,000", "EUR", "Tagessatz 500 €.").yearly, (None, 110000))
+
+    def test_pay_that_cannot_be_read_is_quoted_and_no_pay_is_not(self) -> None:
+        self.assertEqual(read("€50 - €60", "EUR"), figures.Reading(words="€50 - €60"))
+        self.assertEqual(read("₹15,000 per month stipend", "INR").words, "₹15,000 per month stipend")
+        self.assertEqual(read("", "GBP", "The rate is £50 - £60.").words, "£50 - £60")
+        for pay in ("", "Competitive", "Not disclosed"):
+            self.assertEqual(read(pay, "GBP").words, "")

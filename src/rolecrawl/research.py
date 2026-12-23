@@ -25,12 +25,13 @@ on both backends, because their terms ban automated collection (see llm.py).
 
 from __future__ import annotations
 
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
 from . import files, llm, names, places, roles, ui
-from .common import Config, config, note_lock, read_evidence
+from .common import Config, config, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
 from .liveness import change_field, frontmatter
 from .publish import Role, company_of
@@ -320,8 +321,8 @@ def deep(name: str) -> Path:
     folder = find_role(cfg, name)
     note = folder / f"{roles.INDEX}.md"
     ad = folder / f"{roles.AD}.md"
-    advert = ad.read_text(encoding="utf-8") if ad.exists() else ""
-    index = note.read_text(encoding="utf-8")
+    advert = files.note_text(ad) if ad.exists() else ""
+    index = files.note_text(note)
     url = frontmatter(index, names.ADVERT.key)
     if not advert and not url:
         raise SystemExit(f"No saved advert or advert link for {folder.name}")
@@ -336,13 +337,13 @@ def deep(name: str) -> Path:
     still_there(note)
     with note_lock():  # never between `init` reading the note and writing it without its title
         profile = folder / f"{roles.COMPANY}.md"
-        old = profile.read_text(encoding="utf-8") if profile.exists() else ""
+        old = files.note_text(profile) if profile.exists() else ""
         researched = {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}
         write_if_changed(profile, roles.company_note(researched, "deep", existing=old))
     application = folder / f"{roles.APPLICATION}.md"
     prepared = {h: found[h] for h in roles.PREPARED if h in found}
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        old = application.read_text(encoding="utf-8") if application.exists() else ""
+        old = files.note_text(application) if application.exists() else ""
         write_if_changed(
             application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
         )
@@ -353,8 +354,8 @@ def deep(name: str) -> Path:
 
 def write_if_changed(path: Path, text: str) -> None:
     """Write a note only when its text differs: every write is a new revision for sync tools such as LiveSync."""
-    if not path.exists() or path.read_text(encoding="utf-8") != text:
-        files.write_text(path, text)
+    if not path.exists() or files.note_text(path) != text:
+        write_note(path, text)
 
 
 def main() -> None:
@@ -365,7 +366,12 @@ def main() -> None:
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
     role = ap.parse_args().role
     ui.say(f'Researching "{role}". This takes a few minutes.')  # before Claude's long silence (clig.dev)
-    ui.out(str(deep(role)))  # the Application note's path, on stdout
+    try:
+        application = deep(role)
+    except llm.ClaudeError as e:  # raised before anything is written; out of reach already says what to do
+        again = "" if isinstance(e, llm.UnavailableError) else " Run it again."
+        sys.exit(f"The research stopped, and no note was changed: {str(e).rstrip('.')}.{again}")
+    ui.out(str(application))  # the Application note's path, on stdout
 
 
 if __name__ == "__main__":

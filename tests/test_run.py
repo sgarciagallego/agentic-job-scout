@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
 import socket
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, direct, export, files, llm, notify, publish, research, roles, run, ui
+from rolecrawl import changes, common, direct, export, files, llm, notify, publish, research, roles, run, ui
 
 from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
 
@@ -129,6 +131,9 @@ class Pipeline:
         self.health = {"ashby:acme": {"count": 5, "ok": True}}
         self.due, self.network, self.flat, self.placeholders = False, "", list[Path](), list[str]()
         self.review_error: Exception | None = None
+        self.refused: dict[str, OSError] = {}  # by company: what the system says when its note is written
+        self.fakes: dict[str, mock.Mock] = {}
+        self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
         self.discards = ""
         self.stop: SystemExit | None = None
 
@@ -146,13 +151,22 @@ class Pipeline:
         def review(batch: list[Any], _cfg: Any) -> None:
             if self.review_error:
                 raise self.review_error
-            for j in batch:
+            for j in batch[: self.reviews]:
                 j["verdict"] = dict(VERDICTS[j["co"]])
+            if self.reviews is not None:
+                raise llm.LimitError("your plan's usage limit is reached.")
+
+        def write(j: dict[str, Any], _cfg: Any) -> str | None:
+            if error := self.refused.get(j["co"]):
+                raise error
+            return f"{j['co']}.md" if j["co"] == "Acme" else None
 
         def load_state(name: str, _default: Any) -> Any:
             return {"seen.json": ["https://example.com/old"], "board_only.json": {"Acme": 1}}[name]
 
         fakes = {
+            "start_work": mock.Mock(return_value=7),
+            "end_work": mock.Mock(),
             "setup_logging": t.fake("setup_logging"),
             "config": t.fake("config", self.cfg),
             "unfilled_evidence": t.fake("unfilled_evidence", self.placeholders),
@@ -168,7 +182,7 @@ class Pipeline:
             "pay": t.fake("pay", {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"}),
             "save_verdicts": t.fake("save_verdicts"),
             "note_name": t.fake("note_name", effect=lambda j: j["co"]),
-            "publish": t.fake("publish", effect=lambda j, _cfg: f"{j['co']}.md" if j["co"] == "Acme" else None),
+            "publish": t.fake("publish", effect=write),
             "update_state": t.fake("update_state"),
             "source_health": t.fake("source_health", {"boards": 1}),
             "check_live": t.fake("check_live", (1, [])),
@@ -193,6 +207,7 @@ class Pipeline:
             "llm.spent": (llm, "spent", t.fake("llm.spent", 1.25)),
             "alerts.heartbeat": (notify, "heartbeat", t.fake("alerts.heartbeat")),
         }
+        self.fakes = fakes | {name: fake for name, (_, _, fake) in modules.items()}
         with contextlib.ExitStack() as stack:
             for name, fake in fakes.items():
                 stack.enter_context(mock.patch.object(run, name, fake))
@@ -217,7 +232,7 @@ class Pipeline:
                 self.trace.events = [e.replace(os.sep, "/") for e in self.trace.events]
             discards = self.tmp / "listings" / "2026-12-21_discards.jsonl"
             self.discards = discards.read_text(encoding="utf-8") if discards.exists() else ""
-        return fakes | {name: fake for name, (_, _, fake) in modules.items()}
+        return self.fakes
 
 
 START = ["call setup_logging", "call config", "call make_dir", "call make_dir", "call make_dir", "call flat_notes"]
@@ -495,6 +510,62 @@ class PipelineSteps(unittest.TestCase):
         self.assertEqual(why, "Stopped before any role was added: out of credit")
         self.assertEqual(p.trace.events[-1], "call review")
 
+    def test_a_run_that_loses_claude_partway_adds_and_remembers_what_was_reviewed_then_stops(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.reviews = 3
+
+        p, fakes = self.run_pipeline("--no-discover", setup=setup)
+        assert p.stop is not None, "the run went on"
+        self.assertEqual(
+            p.stop.code,
+            "Stopped partway: 3 of 5 adverts were reviewed, and 1 role added. The next run reviews the rest. "
+            "Your plan's usage limit is reached.",
+        )
+        acme, bolt, core, dyno, echo = p.passed
+        self.assertEqual([c.args[0] for c in fakes["publish"].call_args_list], [acme])
+        self.assertEqual(fakes["save_verdicts"].call_args.args[0], [acme, bolt, core])
+        self.assertEqual(fakes["changes.remember"].call_args.args[0], [acme, bolt, core])
+        seen = fakes["update_state"].call_args.args[1]([])
+        self.assertIn(core["url"], seen)
+        self.assertFalse({dyno["url"], echo["url"]} & set(seen))
+        stats = fakes["write_run_note"].call_args.args[1]
+        self.assertEqual((stats["reviewed"], stats["left_for_next"]), (3, 2))
+        fakes["alerts.heartbeat"].assert_not_called()  # report_stop sends it, as a stop
+        # At a terminal nothing else would say so in Status.md
+        self.assertEqual(fakes["write_status"].call_args.kwargs, {"problem": p.stop.code})
+
+    def test_a_full_disk_keeps_the_reviews_that_need_no_note_and_those_of_roles_already_written(self) -> None:
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp)
+            p.refused = {"Echo": full}
+            with self.assertRaises(OSError) as raised:
+                p.run("--no-discover")
+        self.assertIs(raised.exception, full)
+        acme, bolt, core, dyno, echo = p.passed
+        seen = p.fakes["update_state"].call_args.args[1]([])
+        for kept in (acme, bolt, core):
+            self.assertIn(kept["url"], seen)
+        for again in (dyno, echo):  # one failed its review, and one has no note yet
+            self.assertNotIn(again["url"], seen)
+        p.fakes["changes.save"].assert_called_once()
+
+    def test_a_run_whose_only_reviews_failed_before_claude_was_lost_adds_nothing(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.passed, p.reviews = [p.passed[3], p.passed[0]], 1
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        self.assertEqual(why, "Stopped before any role was added: your plan's usage limit is reached.")
+        self.assertEqual(p.trace.events[-1], "call review")
+
+    def test_a_dry_run_that_loses_claude_partway_says_so(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.reviews = 1
+
+        p, why = self.stopped("--dry-run", setup=setup)
+        self.assertTrue(why.startswith("Stopped partway: 1 of 5 adverts was reviewed, and 0 roles added."), why)
+        self.assertEqual(p.trace.events[-1], "info dry run: nothing written")
+
     def test_a_run_past_the_day_limit_of_calls_stops_and_names_the_setting(self) -> None:
         def setup(p: Pipeline) -> None:
             p.review_error = llm.CallLimitError(400)
@@ -546,6 +617,81 @@ class PipelineSteps(unittest.TestCase):
         p, why = self.stopped("--no-discover", setup=setup)
         self.assertEqual(why, "No network: try again.")
         self.assertEqual(p.trace.events[-1], "call network_problem")
+
+
+class OneRunAtATime(unittest.TestCase):
+    def setUp(self) -> None:
+        self.state = own_state_folder(self)
+        self.cfg = CFG | {"tracker_dir": self.state}
+        self.enterContext(mock.patch.object(run, "setup_logging"))
+        self.enterContext(mock.patch.object(run, "attended", return_value=False))
+        self.enterContext(mock.patch.object(run, "config", return_value=self.cfg))
+        self.alert = self.enterContext(mock.patch.object(notify, "send"))
+        self.enterContext(mock.patch.object(notify, "heartbeat"))
+
+    def stopped(self) -> str:
+        """What Status.md says after a run that nobody watches stopped for the one going on."""
+        with (
+            mock.patch("sys.argv", ["run"]),
+            self.assertLogs("rolecrawl.run", "WARNING"),
+            self.assertRaises(SystemExit),
+        ):
+            run.main()
+        return (self.state / "Status.md").read_text(encoding="utf-8")
+
+    def test_an_unattended_run_that_stops_for_another_says_so_without_an_alert(self) -> None:
+        work = common.start_work("run")
+        assert work is not None
+        self.addCleanup(common.end_work, work)
+        self.assertIn("A run is already going", self.stopped())
+        self.alert.assert_not_called()
+
+    def test_a_run_that_hangs_is_told_of_once_with_what_to_do(self) -> None:
+        for told in (1, 2):  # a second run that hangs is told of too
+            work = common.start_work("run")
+            assert work is not None
+            began = time.time() - common.HUNG_AFTER - told
+            os.utime(common._work_file("run"), (began, began))
+            for _ in range(3):
+                self.assertIn(f"end process {os.getpid()}", self.stopped())
+            self.assertEqual(self.alert.call_count, told)
+            common.end_work(work)
+
+    def test_the_process_named_is_right_after_a_run_with_a_longer_number_was_cut_off(self) -> None:
+        common._work_file("run").parent.mkdir(parents=True, exist_ok=True)
+        common._work_file("run").write_bytes(b"1812345")
+        with mock.patch.object(os, "getpid", return_value=3121):
+            work = common.start_work("run")
+        assert work is not None
+        self.addCleanup(common.end_work, work)
+        began = time.time() - common.HUNG_AFTER - 1
+        os.utime(common._work_file("run"), (began, began))
+        self.assertIn("end process 3121,", common.hung_run()[0])
+
+    def test_a_preview_without_reviews_holds_up_no_run(self) -> None:
+        def another(_: object) -> None:
+            self.assertEqual(common.work_on("run"), "")
+
+        with mock.patch("sys.argv", ["run", "--no-review"]), mock.patch.object(run, "whole_run", side_effect=another):
+            run.main()
+
+    def test_a_second_run_stops_with_a_message(self) -> None:
+        work = common.start_work("run")
+        assert work is not None
+        with (
+            mock.patch("sys.argv", ["run"]),
+            mock.patch.object(run, "whole_run") as whole,
+            mock.patch.object(run, "report_stop") as report,
+            mock.patch.object(run, "attended", return_value=True),
+        ):
+            with self.assertRaisesRegex(SystemExit, "A run is already going"):
+                run.main()
+            whole.assert_not_called()
+            report.assert_not_called()
+            common.end_work(work)
+            run.main()
+            run.main()  # a run that ended leaves nothing in the way
+        self.assertEqual(whole.call_count, 2)
 
 
 class SharedFilesInARun(unittest.TestCase):
@@ -703,6 +849,23 @@ class Output(unittest.TestCase):
             run.collect_listings(CFG, None)
         self.assertIn("reading today's job boards", said.output[0])
 
+    def test_a_stop_is_reported_every_way_that_still_works(self) -> None:
+        full = OSError(errno.ENOSPC, "No space left on device")
+        for broken in ("write_status", "send", "heartbeat"):
+            with (
+                self.subTest(broken),
+                mock.patch.object(run, "attended", return_value=False),
+                mock.patch.object(run, "config", return_value=CFG),
+                mock.patch.object(run, "write_status") as status,
+                mock.patch.object(notify, "send") as send,
+                mock.patch.object(notify, "heartbeat") as heartbeat,
+                self.assertLogs("rolecrawl.run", "ERROR"),
+            ):
+                {"write_status": status, "send": send, "heartbeat": heartbeat}[broken].side_effect = full
+                run.report_stop("the disk is full")
+                for told in (status, send, heartbeat):
+                    told.assert_called_once()
+
     def test_a_stop_at_a_terminal_is_not_reported_as_unattended_when_stdin_is_a_file(self) -> None:
         with (
             mock.patch("sys.stdin.isatty", return_value=False),
@@ -711,6 +874,16 @@ class Output(unittest.TestCase):
         ):
             run.report_stop("stopped")
         status.assert_not_called()
+
+    def test_a_stop_for_missing_settings_is_one_line_in_the_log_with_no_traceback(self) -> None:
+        with (
+            mock.patch.object(run, "attended", return_value=False),
+            mock.patch.object(run, "config", side_effect=SystemExit("No config.toml: run rolecrawl init")),
+            self.assertLogs("rolecrawl.run", "ERROR") as said,
+        ):
+            run.report_stop("No config.toml")
+        self.assertEqual([r.exc_info for r in said.records], [None])
+        self.assertIn("run rolecrawl init", said.output[0])
 
 
 class CsvCopyAfterARun(unittest.TestCase):

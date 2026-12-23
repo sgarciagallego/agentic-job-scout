@@ -38,7 +38,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `check`, `check --claims`, `draft` | The report for each role |
 | `collect` | How many adverts, and how many sources were down |
 | `run --no-review` | The table of adverts Claude would review. It cuts a company's name at 24 characters and a title at 52, and no option shows them in full |
-| `schedule --show` | When it runs, and whether the board is watched |
+| `schedule --show` | When it runs, and whether the board is watched. On Linux, also a timer that is installed but not started, and any line in your crontab that starts the runs |
 | `schedule`, `init`, on Linux with no systemd | The cron lines to add |
 | `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
 | `migrate`, `tracker --dry-run` | What would change |
@@ -60,7 +60,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 
 | Command | What it does |
 |---|---|
-| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
+| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule). An answer it cannot read is asked again, with an example. Ctrl+C before your settings are written keeps your answers for the next time, and writes no settings |
 | `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. `strengths` has none, so your job titles stand in until you change it. So does a missing `search_terms`, or setup stops and names it. For a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
@@ -77,7 +77,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin, and at a terminal says what to paste and how to end it. It skips the network check a run starts with, and never looks for new companies |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and count them. Nothing is reviewed or saved. It does not read the job feeds: a feed allows only a few readings a day, and they are kept for the runs |
-| `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged |
+| `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged. It also passes over a card changed in the last three seconds |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now, whatever its status. If you move the card just as the draft starts, the command stops and asks you to run it again |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -177,7 +177,9 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Adding, when the watcher stopped after Claude's review | Sets Add failed when it starts again, with "The watcher stopped after Claude's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
-| Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there |
+| Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there. A card that `./rolecrawl draft` is still drafting on this computer stays |
+| Drafting, when `./rolecrawl draft` was killed on this computer | Sets To draft again, so the role is drafted once more |
+| Drafting, when its draft was cut off twice in a row | Sets Draft failed, writes why in the Log, and sends an alert |
 | Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the card was last at instead. So an echo from that device does not draft it again. It remembers which in `watch.json`, as it does for the cards `init` renamed |
 | Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
@@ -218,9 +220,9 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added yourself, on the board or with `./rolecrawl add`. The board does not show it |
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
 | | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
-| Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
+| Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min`. Pay by the day or the hour leaves both empty |
 | | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
-| | `pay_advertised` | The advert's own wording, or empty |
+| | `pay_advertised` | The advert's own wording, or empty. The board shows it when there is no figure for a year |
 | Fit | `skills`, `values`, `confidence` | High, Medium or Low |
 | | `years_asked`, `needs_check`, `research` | A number, and two checkboxes. `research` is ticked once the role has been researched in depth |
 | Progress | `status`, `listing` | The board's column, and Open or Closed |
@@ -330,7 +332,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Location | `location` | "Remote, UK" |
 | Advert | `listing` | Open or Closed |
 | Closes | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
-| Pay | `pay_min`, `pay_max` | "€60k to €85k", "(market)" after a market estimate, or "Pay unknown" |
+| Pay | `pay_min`, `pay_max`, `pay_advertised` | "€60k to €85k", "(market)" after a market estimate, the advert's words such as "€600 per day", or "Pay unknown" |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
@@ -342,13 +344,16 @@ Obsidian prints each field's name above its value on a card, and a dash where th
 
 | What happened | Alert | What the pipeline does |
 |---|---|---|
-| A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | Nothing is remembered as seen, so the next run covers the same adverts |
+| A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before Claude went out of reach are added first |
+| `./rolecrawl watch --runs` stopped a run that was still going after 150 minutes | "The run stopped", with that reason | The next run reads the adverts it did not finish |
+| A run that the watcher did not start is still going after 150 minutes, and a later run or the watcher finds it | "The run stopped", with when that run started and its process number. Once for each such run | No other run starts until it ends. End that process, or restart the computer |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
 | Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting and adding are waiting", once | Each card goes back to To draft or To add. Drafting and adding pause for 30 minutes before trying one again, or until midnight for the day's limit of calls. `Status.md` says "Drafting and adding are waiting" too, with the reason |
 | A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you drag it back to To add |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
 | On Windows, a role's folder in Not applying has been refused a move to `Archive/` for 2 hours | "A card cannot be archived", once for that folder, naming it | The watcher tries again at every look. Once the folder moves, or its card leaves Not applying, a later refusal waits 2 hours afresh. So does a restarted watcher |
+| A note was being written when rolecrawl stopped, and has been changed since, or is not there | "A note could not be finished", naming the note and the file with its full text | The note stays as it is. Copy what is missing from the file in `backups/unfinished-notes/` |
 
 Alerts go to `notify_url`, and to a desktop notification: through `notify-send` on Linux, where it is installed, and through `osascript` on macOS. Windows shows no desktop alerts from rolecrawl, so set `notify_url` there. A run you start yourself at a terminal shows its stop on screen instead, and leaves `Status.md` as it was. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
@@ -367,7 +372,7 @@ The project folder holds only the code and the files that ship with it. Everythi
 
 The sections below name each folder by its Linux and macOS path. On Windows, read each one as the folder beside it in this table. [Linux, macOS and Windows](#linux-macos-and-windows) lists everything else that differs. If your Windows profile roams, `config.toml` follows you to another machine. Check there that the folder `vault` names exists.
 
-If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders are created readable only by you. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
+If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders, and a new `config.toml`, are created readable only by you. A settings folder or `config.toml` that is already there keeps the permissions it has. To close them to others, run `chmod 700` on the folder and `chmod 600` on the file. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
 On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends, even when it ran out of time. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
 
@@ -431,12 +436,14 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 |---|---|
 | `companies.json` | The job boards your runs found, added to the shipped list |
 | `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it |
+| `reviews/<date>_reviewed.json.damaged` | A reviews file that could not be read, set aside as it was. The calibration report leaves its verdicts out. Delete it if you do not need them |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
 | `backups/rename-statuses-<date>-<time>/` | A copy of the Roles folder, the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it renamed Generate to To draft |
 | `backups/tracker-<date>-<time>/` | A copy of the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it rewrote views that were out of date |
 | `backups/remove-headings-<date>-<time>/` | A copy of each note `./rolecrawl init` took the title out of, made before it changed the note |
+| `backups/unfinished-notes/` | The full text of each note that was cut off while it was written, and that you had changed or moved since. Each file is named after the role, the note and the time. Delete one once you have what you need from it |
 
 ### History between runs: `~/.local/state/rolecrawl/`
 
@@ -453,12 +460,15 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
+| `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
+| `init_answers.json` | What you answered in a setup you stopped halfway, your name and lowest salary included. The next `./rolecrawl init` offers them as defaults, and removes the file once your settings are written |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
+| `working/` | A small file for each role drafted on this computer, one for the watcher and one for the run. Each is locked while that work goes on, so a draft that was cut off is known from one still going. The names are codes, and the files hold no text of yours. Never delete one while rolecrawl runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |
 | `logs/discover.log` | What each discovery sweep did. When a run starts the sweep, everything it prints goes here, results and messages alike, whether or not the run has `-q` |
-| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it, and so does `./rolecrawl schedule --show` on macOS and Windows |
+| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so. The container's health check reads it, and so does `./rolecrawl schedule --show` on macOS and Windows, in the container, and on Linux when cron starts the runs |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
@@ -494,9 +504,9 @@ These folder and file names are made from the company, the role, the location an
 
 | Rule | What it means |
 |---|---|
-| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[`, `]` and `%%`, and control characters. A tab or line break becomes a space |
+| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[`, `]` and `%%`, and control characters. So are characters no one can see: zero-width spaces and the marks that set a text's direction. Those that join an emoji, or the letters of a word in Persian or Hindi, stay. A tab or line break becomes a space |
 | Spaces | Runs of spaces are closed up |
-| Length | A role's folder name is cut at 120 characters. Only the first 100 characters of a company go into a document's name |
+| Length | A role's folder name is cut at 120 characters. Only the first 100 characters of a company go into a document's name. A name of over 255 bytes is cut to 240, as most systems take no more: 85 Chinese characters are 255 bytes |
 | The end of a folder's name | Dots and spaces there are dropped, after the cut |
 | Names Windows keeps for devices | `CON`, `NUL` and the rest get a `_` after them, before a dot too: `NUL.txt` becomes `NUL_.txt` |
 | Nothing left | The name is `Untitled` |
@@ -539,11 +549,13 @@ rolecrawl/                 a clone of the repository
     cli.py            the commands, each mapped to a module's main()
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the schedule from run_days and run_times
+    answers.py        reads and checks each answer to init
     relocate.py, rename.py   init's moves of files and statuses from older versions
     run.py            stages 0 to 5 and the follow-up checks
     add.py            adds one advert you found, for the command and the board
     discover.py       stage 0: company discovery, started by run.py when due
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
+    figures.py        how adverts write pay, read for the gate and for pay.py
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep

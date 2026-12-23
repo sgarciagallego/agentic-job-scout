@@ -42,6 +42,8 @@ The master CV is the limit. Tailoring chooses and orders what is in it, and adds
 
 The contact details are copied from your master CV as they are. So the last two are for you to put there.
 
+The template prints on A4. For the United States and Canada, change `size: A4` to `size: letter` in your master CV. A letter borrows the same styles, so it follows.
+
 <a id="what-the-checks-test"></a>
 
 ## ✅ What the checks test

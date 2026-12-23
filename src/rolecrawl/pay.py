@@ -23,9 +23,9 @@ import time
 import urllib.parse as up
 from typing import Any
 
-from . import files, places
+from . import figures, files, places, settings
 from .common import Config, Job, StateBusyError, get, load_state, update_state
-from .gate import amounts, as_dollars, coded_dollars, pay_range
+from .gate import Rules, advert_pay, in_your_country
 from .settings import matcher
 
 # data/market-pay.toml: where the salary source applies, and which of its pages fits a title.
@@ -92,25 +92,14 @@ def market(job_title: str) -> dict[str, Any] | None:
     return None
 
 
-# An advert that says which dollar it means, by a code or a symbol such as "US$" or "CA$".
-NAMED_DOLLAR = re.compile(rf"\b(?:{'|'.join(['USD', *places.OTHER_DOLLARS])})|(?<![A-Za-z])(?:US|CA|C|AU|A|NZ|S)\$")
-
-
-def your_dollars(job: Job, home: dict[str, Any]) -> tuple[Job, str]:
-    """The listing with a plain "$" read as your own dollar when the role is in your country, and what to say of it.
-
-    For the note alone: the gate never guesses, as a wrong guess could drop an advert. Nothing changes when
-    your currency is no dollar or is the US one, or when the advert names a dollar.
-    """
-    code, field, text = home["currency"], job["pay"], job["text"][:6000]
-    stated = field if field.strip() else text
-    if code not in places.OTHER_DOLLARS or "$" not in stated or NAMED_DOLLAR.search(stated):
-        return job, ""
-    here = places.place_pattern([*home["places"], *places.STATES.get(home["name"], [])]).search(job["loc"])
-    if here and not places.place_pattern(places.elsewhere(home)).search(job["loc"]):
-        mine = job | ({"pay": as_dollars(field, code)} if field.strip() else {"text": as_dollars(text, code)})
-        return mine, f' The advert gives only "$", read as {code} because the role is in {home["name"]}: check it.'
-    return job, ' The advert gives only "$", read as US dollars: check it.' if "$" in field else ""
+def dollar_note(job: Job, rules: Rules) -> str:
+    """What to say of a "$" that names no dollar, read as advert_pay reads it. Nothing when yours is no dollar."""
+    if rules.currency not in places.OTHER_DOLLARS or not figures.unnamed_dollar(job):
+        return ""
+    if in_your_country(job["loc"], rules):
+        home = places.country(rules.cfg)["name"]
+        return f' The advert gives only "$", read as {rules.currency} because the role is in {home}: check it.'
+    return ' The advert gives only "$", read as US dollars: check it.' if "$" in job["pay"] else ""
 
 
 # The fixed values of a note's pay_basis property.
@@ -122,6 +111,17 @@ ADVERTISED, COMPANY, MARKET, UNKNOWN = (
 )
 
 
+def rate_note(said: figures.Reading, code: str) -> str:
+    """How a rate relates to a year, for the note: nothing for yearly pay."""
+    if said.per == "year" or said.high is None:
+        return ""
+    if said.per == "month":
+        return " The year shown is 12 months of it."
+    most = places.money(said.high * figures.IN_A_YEAR[said.per], code)
+    how = "260 days" if said.per == "day" else "40 hours in each of 52 weeks"
+    return f" That is at most {most} a year, for {how}."
+
+
 def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, Any]:
     """Pay for an included role, in the note's standard form.
 
@@ -129,16 +129,20 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     above), pay_advertised (the advert's own wording, or "") and detail (a sentence on
     where the figures came from, for the note's body).
     """
-    cfg = cfg or {}
-    home = places.country(cfg)
-    code, usd = home["currency"], places.rates(cfg)
+    rules = Rules(settings.with_defaults({"job_titles": []} | (cfg or {})))
+    home = places.country(rules.cfg)
+    code = home["currency"]
     advertised = job["pay"].strip()
-    read, unsure = your_dollars(job, home)
-    low, high = pay_range(read, code, usd)
-    if high:
-        converted = bool(advertised) and not amounts(coded_dollars(read["pay"]), code, usd)
-        detail = f"Stated in the advert ({advertised}), converted to {code}." if converted else "Stated in the advert."
-        detail += unsure
+    said = advert_pay(job, rules)
+    low, high = said.yearly
+    if said.high:
+        advertised = advertised or (said.words if said.per != "year" else "")
+        detail = "Stated in the advert"
+        if said.converted:
+            detail += f" ({advertised}), converted to {code}"
+        elif said.per != "year":
+            detail += f" ({advertised})"
+        detail += "." + rate_note(said, code) + dollar_note(job, rules)
         return {
             "pay_min": low,
             "pay_max": high,
@@ -146,19 +150,22 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             "pay_advertised": advertised,
             "detail": detail,
         }
+    advertised = advertised or said.words
+    unread = (
+        f'The advert states pay, but rolecrawl could not read it as a year\'s: "{said.words}". ' if said.words else ""
+    )
     same: list[tuple[str, str, tuple[int | None, int | None]]] = []
     doubts: list[str] = []
     for j in all_jobs:
         if j["co"] != job["co"] or j["url"] == job["url"] or len(same) == 3:
             continue
-        read, unsure = your_dollars(j, home)
-        r = pay_range(read, code, usd)
+        r = advert_pay(j, rules).yearly
         if r[1]:
             same.append((j["title"], j["pay"] or f"up to {places.money(r[1], code)}", r))
-            doubts.append(unsure.replace("The advert gives", "One gives"))
+            doubts.append(dollar_note(j, rules).replace("The advert gives", "One gives"))
     if same:
         lows = [r[0] or r[1] or 0 for _, _, r in same]
-        detail = "The same company's other adverts: " + "; ".join(f"{t}: {p}" for t, p, _ in same) + "."
+        detail = unread + "The same company's other adverts: " + "; ".join(f"{t}: {p}" for t, p, _ in same) + "."
         detail += "".join(dict.fromkeys(doubts))
         return {
             "pay_min": min(lows),
@@ -171,7 +178,7 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     m = market(job["title"]) if covered else None
     if m and m.get("median"):
         detail = (
-            f"UK market rate, not this company's: ITJobsWatch '{m['title']}', permanent adverts, {m['period']}: "
+            f"{unread}UK market rate, not this company's: ITJobsWatch '{m['title']}', permanent adverts, {m['period']}: "
             f"median £{m['median']:,}, middle half £{m['p25']:,} to £{m['p75']:,}, {m['n']} salaries quoted. "
             f"Data CC BY-NC-SA, itjobswatch.co.uk."
         )
@@ -187,5 +194,5 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
         "pay_max": None,
         "pay_basis": UNKNOWN,
         "pay_advertised": advertised,
-        "detail": "No pay data found: ask on the first call.",
+        "detail": f"{unread}Ask on the first call." if unread else "No pay data found: ask on the first call.",
     }

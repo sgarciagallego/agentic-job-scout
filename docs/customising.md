@@ -18,7 +18,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `prompts/draft-letter.md` | How a cover letter is written, and in what order | Markdown with front matter |
 | `prompts/draft-cv.md` | How your master CV is tailored to a role | Markdown with front matter |
 | `prompts/draft-check.md` | How a drafted letter is read against what the employer wants | Markdown with front matter |
-| `data/places.toml` | Countries, states, regions, currencies, exchange rates and the names of languages | TOML |
+| `data/places.toml` | Countries, states and their codes, towns with several names, regions, currencies, exchange rates and the names of languages | TOML |
 | `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
 | `data/gap-labels.toml` | What `./rolecrawl calibrate` counts as the gaps that keep ruling roles out | TOML |
 | `data/market-pay.toml` | Which published salary page fits which job titles, for market pay estimates | TOML |

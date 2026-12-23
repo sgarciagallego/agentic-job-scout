@@ -43,6 +43,15 @@ BOLD, DIM, RED, GREEN, YELLOW, CYAN = "1", "2", "31", "32", "33", "36"
 COLOURS = {RED, GREEN, YELLOW, CYAN}
 DOCS = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands"
 ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"
+PAGES = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/"
+
+
+def page(name: str) -> str:
+    """Where to read a page of docs/: the file in a clone, or its web address, as pip and pipx install no docs."""
+    from . import files  # here: files imports this module
+
+    return f"docs/{name}" if (files.ROOT / "docs").is_dir() else PAGES + name
+
 
 GLOBAL_FLAGS = ["--no-color", "--no-input", "--quiet"]  # cli.py takes these from any command line
 _results = False  # True inside `with result():`, where lines are the command's result, for stdout

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import changes, common, files, gate, init, migrate, roles, settings, ui
+from rolecrawl import answers, changes, common, files, gate, init, migrate, roles, settings, ui
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing, posix_only
 
@@ -182,6 +183,154 @@ class SettingsStep(unittest.TestCase):
         self.assertEqual([p.read_bytes() for p in self.root.glob("config.toml.*.bak")], [self.before])
 
 
+class AskedAgain(unittest.TestCase):
+    """An answer init cannot read is asked again, and stopping halfway keeps the answers (init.keeping_answers)."""
+
+    FLOOR = "What's the lowest yearly salary you'd take, in CAD?"
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = self.root / "settings" / "config.toml"
+        self.enterContext(mock.patch.dict(common.SAVED_IN, {init.STOPPED_FILE: self.root}))
+        self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
+
+    def answer(self, typed: dict[str, list[str]], stop_at: str = "") -> tuple[str, dict[str, str]]:
+        """A new setup at a terminal, answered from `typed` and then by Enter: what it said, and each default shown."""
+        shown: dict[str, str] = {}
+
+        def ask(question: str, default: str = "", *_: Any, **__: Any) -> str:
+            shown[question] = default
+            if question == stop_at:
+                raise KeyboardInterrupt
+            waiting = typed.get(question)
+            if waiting:
+                return waiting.pop(0) or default
+            return default or ("testing" if question == "What are you best at?" else "")
+
+        said = io.StringIO()
+        with (
+            mock.patch("rolecrawl.ui.ask", side_effect=ask),
+            mock.patch("rolecrawl.ui.confirm", return_value=False),
+            contextlib.redirect_stderr(said),
+        ):
+            try:
+                with init.keeping_answers(False):
+                    init.settings_file(False)
+            except KeyboardInterrupt:
+                said.write("stopped")
+        return " ".join(said.getvalue().split()), shown
+
+    def test_each_answer_it_cannot_read_is_asked_again_and_setup_finishes(self) -> None:
+        typed = {
+            "Which country do you live in?": ["Canadia", "Canada"],
+            "Which currency should pay be shown in?": ["loonies", ""],
+            self.FLOOR: ["a lot", "$110,000"],
+            "Which job titles are you looking for?": [",", "ios* or android*, mobile developer"],
+            "Which language and spelling should your letters use?": ["/vault", "fr-CA"],
+            "Where should the tracker's notes go?": ["Notes", str(self.root / "Notes")],
+            "Where should your Evidence.md go?": ["~/cv.pdf", str(self.root / "Evidence.md")],
+            "Where's your master CV, as an HTML file?": [str(self.root / "cv.docx"), ""],
+            "Which days should it run?": ["sometimes", "Mon, Thu"],
+            "At what times?": ["7am", "07:30"],
+            "How should it reach Claude?": ["chatgpt", "claude code"],
+            "How many calls to Claude a day, at most?": ["lots", "300"],
+        }
+        said, _ = self.answer(typed)
+        self.assertEqual([left for left in typed.values() if left], [])
+        self.assertIn("Did you mean Canada?", said)
+        cfg = files.read_toml(self.path)
+        self.assertEqual((cfg["country"], cfg["salary_floor"], cfg["locale"]), ("Canada", 110000, "fr-CA"))
+        self.assertEqual(cfg["evidence_file"], str(self.root / "Evidence.md"))
+        self.assertEqual(Path(cfg["master_cv"]), self.root / "Master CV.html")
+        self.assertEqual((cfg["run_days"], cfg["run_times"]), (["Mon", "Thu"], ["07:30"]))
+        self.assertEqual((cfg["claude_backend"], cfg["max_calls_per_day"]), ("claude-code", 300))
+        self.assertEqual(cfg["job_titles"], ["ios* or android*", "mobile developer"])
+        self.assertEqual(cfg["search_terms"], ["ios", "android", "mobile developer"])  # a site would search for the *
+        self.assertEqual(settings.problems(cfg), [])
+
+    def test_stopping_keeps_the_answers_and_the_next_setup_offers_them(self) -> None:
+        typed = {"What's your full name?": ["Priya Tremblay"], "Which country do you live in?": ["Canada"]}
+        said, _ = self.answer(typed | {self.FLOOR: ["lots", ""]}, stop_at="What's your field?")
+        self.assertIn("No settings were written. Your answers are kept", said)
+        self.assertFalse(self.path.exists())
+        _, shown = self.answer({})
+        self.assertEqual(shown["What's your full name?"], "Priya Tremblay")
+        self.assertEqual(shown["Which country do you live in?"], "Canada")
+        self.assertEqual(files.read_toml(self.path)["applicant_name"], "Priya Tremblay")
+        self.assertFalse((self.root / init.STOPPED_FILE).exists())  # nothing left once the settings are written
+
+    def test_a_refused_answer_is_never_the_default_the_next_time(self) -> None:
+        self.answer({"Which country do you live in?": ["Canada"], self.FLOOR: ["lots"]}, stop_at="What's your field?")
+        _, shown = self.answer({})
+        self.assertEqual(shown[self.FLOOR], "0")
+
+    def test_an_accepted_default_is_not_kept_so_it_follows_a_country_changed_later(self) -> None:
+        self.answer({}, stop_at="What's your field?")
+        _, shown = self.answer({"Which country do you live in?": ["Germany"]})
+        self.assertEqual(shown["Which currency should pay be shown in?"], "EUR")
+
+    def test_settings_that_cannot_be_written_keep_the_answers(self) -> None:
+        refused = PermissionError(errno.EACCES, "Permission denied", str(self.path))
+        with mock.patch.object(init, "save", side_effect=refused), self.assertRaises(PermissionError):
+            self.answer({"What's your full name?": ["Priya Tremblay"]})
+        self.assertEqual(init.stopped_answers()["What's your full name?"], "Priya Tremblay")
+
+    def test_a_folder_that_cannot_be_written_to_stops_setup_before_the_first_question(self) -> None:
+        refused = PermissionError(errno.EACCES, "Permission denied", str(self.root))
+        with (
+            mock.patch("tempfile.TemporaryFile", side_effect=refused),
+            mock.patch.object(init, "new_config", side_effect=AssertionError("asked a question")),
+            self.assertRaises(PermissionError),
+        ):
+            init.settings_file(False)
+
+    def test_a_damaged_file_of_answers_is_no_reason_to_stop(self) -> None:
+        for text in ("{", "[1]"):
+            (self.root / init.STOPPED_FILE).write_text(text, encoding="utf-8")
+            with self.subTest(text):
+                self.assertEqual(init.stopped_answers(), {})
+
+    def test_a_default_that_cannot_be_read_ends_a_setup_nobody_answers(self) -> None:
+        def refuse(_: str) -> None:
+            raise ValueError("Not that.")
+
+        with self.assertRaises(SystemExit) as stop:
+            init.ask_until_read("Which?", "x", True, refuse)
+        self.assertEqual(stop.exception.code, "Not that.")
+
+    def test_with_no_terminal_a_question_ends_setup_instead_of_waiting(self) -> None:
+        with mock.patch("rolecrawl.ui.interactive", return_value=False), self.assertRaises(SystemExit) as stop:
+            init.ask_until_read("Which?", "", False, answers.country)
+        self.assertIn("no terminal", str(stop.exception.code))
+
+    @posix_only("Windows has no such permissions")
+    def test_new_settings_are_private_and_ones_already_there_keep_their_rights(self) -> None:
+        self.answer({})
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)
+        self.path.chmod(0o644)
+        self.path.parent.chmod(0o755)
+        init.save(self.path, files.read_toml(self.path))
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o755)
+
+    def test_the_summary_line_offered_says_an_ios_developer(self) -> None:
+        self.assertEqual([init.article(w) for w in ("iOS developer", "UX designer")], ["an", "a"])
+
+
+class PathsInAnOlderFile(unittest.TestCase):
+    """Settings from before init checked paths: setup names what cannot work, and writes no template there."""
+
+    def test_no_html_template_is_written_under_another_kind_of_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()) as said:
+            evidence, master = Path(tmp, "Evidence.md"), Path(tmp, "cv.docx")
+            evidence.mkdir()
+            found = init.copy_templates({"evidence_file": str(evidence), "master_cv_path": master})
+            self.assertFalse(master.exists())
+        self.assertEqual(found, ["the master CV", "Evidence.md"])
+        self.assertIn("correct master_cv in config.toml", " ".join(said.getvalue().split()))
+
+
 class EntriesToCorrect(SettingsStep):
     """What to correct that stops nothing is named, and the file is left as it is."""
 
@@ -314,8 +463,8 @@ class Setup(unittest.TestCase):
         "floor": "55000",
         "titles": "data analyst, analytics engineer",
         "strengths": "SQL, dashboards in Looker",
-        "career_dir": "~/Jobs",
-        "master_cv": "~/Jobs/CV.pdf",
+        "evidence_file": "~/Jobs/Evidence.md",
+        "master_cv": "~/Jobs/CV.html",
         "documents_dir": "~/Jobs/Applications",
         "notes_dir": "~/Vault",
         "tracker_folder": "Job Scout",
@@ -591,17 +740,6 @@ class Setup(unittest.TestCase):
         self.assertNotIn("max_calls_per_day", changes)
         self.assertEqual(raw["max_calls_per_day"], 900)
         self.assertNotIn(question, asked)
-
-    def test_a_calls_a_day_answer_that_is_no_number_stops_and_says_what_to_type(self) -> None:
-        from rolecrawl import init
-
-        with (
-            mock.patch("builtins.print"),
-            mock.patch.object(init, "ask", return_value="lots"),
-            self.assertRaises(SystemExit) as stop,
-        ):
-            init.calls_a_day(False)
-        self.assertIn("such as 400, or 0 for no limit", str(stop.exception.code))
 
     def test_runs_stop_while_old_one_file_notes_remain(self) -> None:
         from rolecrawl import run
@@ -1220,7 +1358,7 @@ class SetupSteps(unittest.TestCase):
         )
         self.assertNotIn("call schedule.retired", s.trace.events)
         self.assertEqual(
-            s.trace.events[-len(NEXT) - 9 : -len(NEXT)],
+            s.trace.events[-len(NEXT) - 11 : -len(NEXT)],
             [
                 *WHEN,
                 "ask Run it on a schedule, and watch the board for cards you move?",
@@ -1229,8 +1367,21 @@ class SetupSteps(unittest.TestCase):
                 "call schedule.cron_line",
                 "out   0 7 * * * run",
                 "out   * * * * * watch",
+                "print cron starts the runs only. For the cards you add or move, keep rolecrawl watch running",
+                "print too.",
             ],
         )
+
+    def test_in_the_image_setup_offers_no_schedule_and_names_what_starts_the_runs(self) -> None:
+        from rolecrawl import schedule
+
+        with mock.patch.object(schedule, "in_image", return_value=True):
+            s = self.setup(existed=True)
+        self.assertFalse([e for e in s.trace.events if e.startswith("ask Run it on a schedule")])
+        self.assertNotIn("call schedule.install", s.trace.events)
+        said = " ".join(e.removeprefix("print ") for e in s.trace.events)
+        self.assertIn("docker compose up -d", said)
+        self.assertNotIn("rolecrawl schedule", said)
 
     def test_problems_found_on_the_way_stop_setup_at_the_end_naming_each_one(self) -> None:
         tmp = Path(tempfile.mkdtemp())
@@ -1487,10 +1638,10 @@ class MovingRoleNotes(unittest.TestCase):
                 "out ",
                 "out 3 roles to move; links to them in 1 notes to update.",
                 f"print   ok Backed up the Roles folder to {ui.short(v.root / backup)}",
+                "print   ok Updated links in 1 notes",
                 "print   ok Moved Acme, Engineer - UK",
                 "print   ok Moved Bolt, Engineer - UK",
                 "print   ok Moved Core, Engineer - UK",
-                "print   ok Updated links in 1 notes",
                 "print Done. Run rolecrawl init to bring the notes up to the current layout.",
             ],
         )

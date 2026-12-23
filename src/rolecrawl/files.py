@@ -19,6 +19,7 @@ This module imports nothing else from the package, so any module can use it.
 
 from __future__ import annotations
 
+import errno
 import glob
 import importlib
 import importlib.resources
@@ -30,9 +31,10 @@ import sys
 import time
 import tomllib
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 # The files that ship with the code: prompts/, data/, templates/, systemd/ and the settings template
 # and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
@@ -273,15 +275,48 @@ def shared_warning(path: Path) -> str | None:
     return f"{path} can be read by other users: run chmod 600 {path}"
 
 
-def write_text(path: Path, text: str) -> None:
+def write_text(path: Path, text: str, flush: bool = False) -> None:
     """Write `text` to `path` in place, as UTF-8 with LF line endings on every system (decision 0012).
 
     Path.write_text would use the system's encoding and newline: on Windows before Python 3.15, the ANSI
     code page and CRLF. Every file rolecrawl writes goes through here, so a note synced between Windows
     and Linux never differs only in its encoding or line endings. Reading needs no help: text mode reads
-    CRLF as LF everywhere. The write is in place, as decision 0002 keeps it for notes.
+    CRLF as LF everywhere. The write is in place, as decision 0002 keeps it for notes. A file in the vault goes
+    through common.write_note, which calls this with `flush`, so the text is on the disk when it returns.
     """
-    path.write_text(text, encoding="utf-8", newline="\n")
+    if not flush:
+        path.write_text(text, encoding="utf-8", newline="\n")
+        return
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+        to_disk(f)
+
+
+# What fsync answers on a file system that has no way to do it: a network drive or a FUSE one.
+CANNOT_FLUSH = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}
+
+
+def to_disk(f: IO[Any]) -> None:
+    """Have the system write what is in an open file to the disk now, where the file system can."""
+    f.flush()
+    try:
+        os.fsync(f.fileno())
+    except OSError as e:
+        if e.errno not in CANNOT_FLUSH:
+            raise
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a new file only you can read (0600), and have it on the disk. One that fails leaves no part of it."""
+    make_dir(path.parent)
+    try:
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+            f.write(text.encode("utf-8"))
+            to_disk(f)
+    except BaseException:
+        with suppress(OSError):
+            path.unlink(missing_ok=True)
+        raise
 
 
 def put_back(path: Path, before: bytes) -> bool:
@@ -289,6 +324,8 @@ def put_back(path: Path, before: bytes) -> bool:
     try:
         if path.read_bytes() != before:
             path.write_bytes(before)
+            with path.open("rb+") as f:
+                to_disk(f)
         return path.read_bytes() == before
     except OSError:
         return False
@@ -336,6 +373,17 @@ def replace(src: Path, dst: Path) -> None:
         time.sleep(REPLACE_POLL)
 
 
+def write_whole(path: Path, text: str) -> None:
+    """Write a file of rolecrawl's own through a temporary file and a rename, so it is never left half written.
+
+    Never a file in the vault: decision 0002 says why.
+    """
+    make_dir(path.parent)
+    tmp = path.with_name(f".{path.name}.tmp")
+    write_text(tmp, text)
+    replace(tmp, path)  # waits a moment if another program has the file open, as Windows refuses then
+
+
 def held_here() -> bool:
     """Whether a PermissionError from a rename can mean another program holds the file: on Windows only."""
     return sys.platform == "win32"
@@ -377,6 +425,32 @@ class InCloud(SystemExit):
     """A stop for a note that is only in the cloud and could not be read, which says how to download it."""
 
 
+class NotTextError(SystemExit, ValueError):
+    """A stop for a note that is not UTF-8 text, naming it. The watcher catches it as a ValueError, and goes on.
+
+    `summary` is the same without the path to the vault, for an alert or a log.
+    """
+
+    def __init__(self, path: Path) -> None:
+        says = (
+            "{} is not UTF-8 text, so it cannot be read. Save it again as UTF-8, or put back an earlier copy from "
+            "your sync tool's history or a backup."
+        )
+        super().__init__(says.format(path))
+        self.summary = says.format(f"{path.parent.name}/{path.name}")
+
+
+def note_text(path: Path) -> str:
+    """A note's text, or a stop that names the note when another program saved it in another encoding.
+
+    Never skipped: a role left out of what is tracked would be added a second time.
+    """
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise NotTextError(path) from e
+
+
 def read_note(path: Path) -> str:
     """A note's text. A note only in the cloud that the system did not download for the read stops, saying so.
 
@@ -384,7 +458,7 @@ def read_note(path: Path) -> str:
     that for a read. Where it refuses instead, the stop names the note, so it is never taken for an empty one.
     """
     try:
-        return path.read_text(encoding="utf-8")
+        return note_text(path)
     except OSError as e:
         if in_cloud(path):
             raise InCloud(
@@ -441,7 +515,18 @@ def long_paths() -> bool:
 # What a file or folder name built from outside text (a company, a title, your name) must never hold:
 # control characters, the characters Windows reserves, and Obsidian's link characters # ^ [ ]. _closed takes out %% too. Microsoft's
 # "Naming Files, Paths, and Namespaces" lists the reserved characters and names.
-UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]]')
+# Half of a surrogate pair goes too: no file system here takes it.
+UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]\ud800-\udfff]')
+# Characters no one can see, which make two names look the same or show one backwards: zero-width spaces and joiners,
+# and the marks that set a direction. U+200C and U+200D stay between two characters outside ASCII, as Persian and
+# many Indian languages spell words with them, and an emoji such as a family is several joined.
+UNSEEN = re.compile(
+    "[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"
+    "|(?<![^\x00-\x7f])[\u200c\u200d]|[\u200c\u200d](?![^\x00-\x7f])"
+)
+# The longest name in bytes that Linux file systems take, and what a longer one is cut to, so that a suffix a sync
+# tool or a program adds still fits. A name that fits is never cut: it may be a role's folder already.
+NAME_BYTES, CUT_BYTES = 255, 240
 # Windows' device names, which it refuses as a name in any case, even with an extension after them.
 RESERVED = frozenset(
     ["CON", "PRN", "AUX", "NUL"] + [f"{dev}{n}" for dev in ("COM", "LPT") for n in [*"0123456789", "¹", "²", "³"]]
@@ -454,7 +539,7 @@ def _closed(text: str) -> str:
     A tab or line break becomes a space first, so "Senior\tEngineer" keeps its two words apart. "%%", which starts
     a comment in Obsidian, goes last: taking out what stood between two "%" would make one.
     """
-    kept = UNSAFE.sub("", re.sub(r"[\t\n\v\f\r]", " ", text))
+    kept = UNSEEN.sub("", UNSAFE.sub("", re.sub(r"[\t\n\v\f\r]", " ", text)))
     return re.sub(r"\s{2,}", " ", re.sub("%{2,}", "", kept))
 
 
@@ -479,6 +564,8 @@ def name_part(text: str) -> str:
 def safe_name(text: str, limit: int = 120, empty: str = "Untitled", suffix: str = "") -> str:
     """`text` then `suffix` as a file or folder name every system can hold, at most `limit` characters.
 
+    One of more than NAME_BYTES bytes in UTF-8, as 120 Chinese characters are, is cut to CUT_BYTES.
+
     `empty` stands in when nothing of `text` is left. The same rule on Linux, macOS and Windows, so a vault
     synced to Windows never holds a name it can't open. A name that held none of the characters it removes
     comes back unchanged. `suffix` (".html") is kept whole, so a cut never reaches it and a dot before it stays.
@@ -491,7 +578,11 @@ def safe_name(text: str, limit: int = 120, empty: str = "Untitled", suffix: str 
         return body if suffix else body.rstrip(". ")
 
     body = trimmed(_closed(text)) or empty
-    return trimmed(_unreserved(body, body + suffix)) + suffix
+    name = trimmed(_unreserved(body, body + suffix)) + suffix
+    if len(name.encode()) > NAME_BYTES:
+        room = len(name.encode()[: CUT_BYTES - len(suffix.encode())].decode(errors="ignore"))
+        name = trimmed(name) + suffix
+    return name
 
 
 def named(folder: Path, name: str, rest: str) -> list[Path]:

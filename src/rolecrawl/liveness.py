@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, names, roles
-from .common import Config, Job, load_state, note_lock, save_state
+from .common import Config, Job, load_state, note_lock, save_state, write_note
 
 # Every status before you apply: these are the roles worth knowing have closed.
 CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
@@ -85,10 +85,10 @@ def set_field(text: str, field: str, value: str | bool) -> str:
 def change_field(note: Path, field: str, value: str | bool) -> None:
     """Set one property in a note as it is now, under the lock, so no other change to it is lost."""
     with note_lock():
-        before = note.read_text(encoding="utf-8")
+        before = files.note_text(note)
         after = set_field(before, field, value)
         if after != before:  # every write is a new revision for a sync tool
-            files.write_text(note, after)
+            write_note(note, after)
 
 
 def employer_page(text: str) -> str:
@@ -111,7 +111,8 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
 def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tuple[int, list[str]]:
     """Mark tracked roles Closed after two misses on a board that answered. Returns (checked, closed)."""
     live = {i for j in jobs for i in job_ids(j["url"])}
-    ok_boards = {k.lower() for k, h in health.items() if h["ok"]}
+    # One advert that could not be read may be the role's own, so that board proves nothing today
+    ok_boards = {k.lower() for k, h in health.items() if h["ok"] and not h.get("left_out")}
     misses = load_state("missing.json", {})
     closed, checked = [], 0
     for p in roles.index_notes(cfg):

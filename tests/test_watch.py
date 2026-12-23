@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -14,9 +17,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, notify, roles, watch
+from rolecrawl import common, draft, files, liveness, notify, research, roles, watch
 
-from .support import CFG, held_files, only_in_cloud
+from .support import CFG, held_files, only_in_cloud, own_state_folder
 
 
 class RoleBoard(unittest.TestCase):
@@ -265,6 +268,330 @@ class MovedCards(RoleBoard):
         self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
         self.assertEqual(Path(popen.call_args.kwargs["stdout"].name), Path(logs) / "pipeline.log")
         self.assertFalse("ROLECRAWL_QUIET" in popen.call_args.kwargs["env"])  # -q never thins pipeline.log
+
+
+class RunsThatNeverEnded(RoleBoard):
+    """A daily run cut off with its watcher, one that never ends, and a clock that was wrong."""
+
+    SLOT = f"{datetime.now():%Y-%m-%d} 00:00"
+
+    def setUp(self) -> None:
+        super().setUp()
+        own_state_folder(self)
+        self.enterContext(mock.patch.object(watch, "LOGS", Path(self.tmp.name)))
+        self.cfg |= {"run_times": ["00:00"], "vault": self.tmp.name, "tracker_dir": self.roles.parent}
+        self.popen = self.enterContext(mock.patch("subprocess.Popen"))
+        self.popen.return_value.poll.return_value = None
+
+    def test_a_run_cut_off_with_the_watcher_is_started_again_once_that_day(self) -> None:
+        common._work_file("run").parent.mkdir()
+        for started in (1, 2, 2, 2):  # each watcher is stopped during its run, which leaves its mark
+            w = self.watcher()
+            common._work_file("run").write_bytes(b"1")
+            w.daily_run()
+            w.daily_run()
+            self.assertEqual(self.popen.call_count, started)
+
+    def test_a_run_that_outlived_its_watcher_is_waited_for_and_not_started_again(self) -> None:
+        self.watcher().daily_run()
+        w = self.watcher()
+        work = common.start_work("run")
+        assert work is not None
+        w.daily_run()
+        common.end_work(work)
+        w.daily_run()
+        self.popen.assert_called_once()
+
+    def test_a_run_that_outlived_its_watcher_and_ended_while_none_ran_is_not_started_again(self) -> None:
+        self.watcher().daily_run()
+        work = common.start_work("run")
+        assert work is not None
+        common.end_work(work)
+        self.watcher().daily_run()
+        self.popen.assert_called_once()
+
+    def test_a_run_that_outlived_its_watcher_and_hangs_is_told_of_once(self) -> None:
+        work = common.start_work("run")
+        assert work is not None
+        self.addCleanup(common.end_work, work)
+        began = time.time() - watch.RUN_LIMIT - 1
+        os.utime(common._work_file("run"), (began, began))
+        with mock.patch.object(notify, "send") as send, mock.patch.object(notify, "heartbeat"):
+            for w in (self.watcher(), self.watcher()):
+                w.daily_run()
+                w.daily_run()
+        send.assert_called_once()
+        self.popen.assert_not_called()
+        self.assertIn("end process", (self.roles.parent / "Status.md").read_text(encoding="utf-8"))
+
+    def test_a_slot_in_the_hour_that_comes_twice_runs_once(self) -> None:
+        self.cfg["run_times"] = ["00:30", "01:30"]
+        w = self.watcher()
+        with mock.patch.object(watch, "load_state", return_value={"last_run": "2026-10-25 01:30"}):
+            for minute in (0, 29, 30, 59):  # the clocks went back at 02:00, to 01:00
+                self.assertIsNone(w.due(datetime(2026, 10, 25, 1, minute)))
+
+    def test_a_run_that_ended_is_not_started_again(self) -> None:
+        for code in (0, 1):
+            with self.subTest(code):
+                common.save_state("watch.json", {})
+                self.popen.reset_mock()
+                self.popen.return_value.poll.return_value = code
+                w = self.watcher()
+                w.daily_run()
+                self.assertTrue(w.run_ended())
+                self.watcher().daily_run()
+                self.popen.assert_called_once()
+
+    def test_a_run_cut_off_on_an_earlier_day_is_not_started_again(self) -> None:
+        common.save_state("watch.json", {"last_run": self.SLOT, "run_started": "2026-01-02 00:00"})
+        self.watcher().daily_run()
+        self.popen.assert_not_called()
+
+    def test_a_last_run_saved_while_the_clock_was_ahead_holds_up_no_run(self) -> None:
+        common.save_state("watch.json", {"last_run": "2099-01-01 00:00"})
+        w = self.watcher()
+        w.daily_run()
+        self.popen.assert_called_once()
+        self.assertEqual(watch.watch_state()["last_run"], self.SLOT)
+
+    def test_a_run_past_the_limit_is_stopped_and_said_every_way(self) -> None:
+        w = self.watcher()
+        w.clock = lambda: 1000.0
+        w.daily_run()
+        w.clock = lambda: 1000.0 + watch.RUN_LIMIT - 1
+        self.assertFalse(w.run_ended())
+        w.clock = lambda: 1000.0 + watch.RUN_LIMIT
+        with (
+            mock.patch.object(notify, "send") as send,
+            mock.patch.object(notify, "heartbeat") as beat,
+            self.assertLogs("watch", "ERROR"),
+        ):
+            self.assertTrue(w.run_ended())
+        self.popen.return_value.kill.assert_called_once()
+        self.assertIn("the run stopped", send.call_args.args[1])
+        self.assertFalse(beat.call_args.kwargs["ok"])
+        self.assertIn("150 minutes", (self.roles.parent / "Status.md").read_text(encoding="utf-8"))
+        self.assertEqual(watch.watch_state()["run_started"], "")
+
+    def test_the_limit_is_the_one_the_systemd_timer_has(self) -> None:
+        unit = (Path(watch.__file__).parent / "systemd" / "rolecrawl.service").read_text(encoding="utf-8")
+        self.assertIn(f"TimeoutStartSec={watch.RUN_LIMIT // 60}min", unit)
+
+
+class DraftsCutOff(RoleBoard):
+    """A draft stopped by Ctrl+C or killed, and one still going, beside a watcher."""
+
+    HOLD = (
+        "import pathlib, sys, time; from rolecrawl import common; common.STATE = pathlib.Path(sys.argv[2]); "
+        "assert common.start_work(sys.argv[1]) is not None; print('at work', flush=True); time.sleep(60)"
+    )
+
+    def setUp(self) -> None:
+        super().setUp()
+        own_state_folder(self)
+
+    def another_program(self, name: str) -> subprocess.Popen[str]:
+        """A real process at work on `name`, as ./rolecrawl draft or another watcher is."""
+        env = os.environ | {"PYTHONPATH": str(Path(watch.__file__).parents[1])}
+        cmd = [sys.executable, "-c", self.HOLD, name, str(common.STATE)]
+        p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.kill)
+        assert p.stdout is not None
+        self.assertEqual(p.stdout.readline(), "at work\n")
+        return p
+
+    def status(self, index: Path) -> str:
+        return liveness.frontmatter(index.read_text(encoding="utf-8"), "status")
+
+    def test_a_draft_that_is_killed_is_queued_again_and_one_still_going_is_left_alone(self) -> None:
+        index = self.role("Acme", "Drafting")
+        p = self.another_program("draft Acme")
+        w = self.watcher()
+        w.recover()
+        w.look()
+        self.assertEqual(self.status(index), "Drafting")
+        p.kill()
+        p.wait()
+        w.look()
+        self.assertEqual(self.status(index), "To draft")
+
+    def cut_off(self, name: str) -> None:
+        """Leave the mark of a draft whose program was killed."""
+        p = self.another_program(f"draft {name}")
+        p.kill()
+        p.wait()
+
+    def test_a_draft_that_brings_the_watcher_down_is_tried_twice_and_then_fails(self) -> None:
+        index = self.role("Acme", "To draft")
+        with (
+            mock.patch.object(draft, "generate") as generate,
+            mock.patch.object(notify, "send") as send,
+            mock.patch.object(watch.Watcher, "finished"),  # each watcher is stopped before it hears of the draft
+        ):
+            for _ in range(5):
+                w = self.watcher()
+                w.recover()
+                self.settle(index)
+                w.look()
+                w.pool.shutdown(wait=True)
+        self.assertEqual(generate.call_count, 2)
+        self.assertEqual(self.status(index), "Draft failed")
+        send.assert_called_once()
+        self.assertIn("cut off twice", (index.parent / "Application.md").read_text(encoding="utf-8"))
+
+    def test_a_draft_that_ended_or_a_card_you_moved_has_its_second_try_again(self) -> None:
+        for how in ("ended", "moved"):
+            with self.subTest(how), mock.patch.object(draft, "generate", return_value=draft.Outcome()):
+                common.save_state("watch.json", {"cut_drafts": [how]})
+                index = self.role(how, "To draft" if how == "ended" else "Applied")
+                w = self.watcher()
+                w.look()
+                w.pool.shutdown(wait=True)
+                w.finished()
+                self.assertEqual(watch.watch_state()["cut_drafts"], [])
+                index.unlink()
+
+    def test_an_old_mark_never_takes_a_draft_another_computer_starts_later(self) -> None:
+        self.cut_off("Acme")
+        index = self.role("Acme", "Applied")
+        w = self.watcher()
+        w.look()
+        self.assertTrue(draft.set_status(index, "Drafting", only_from="Applied"))  # synced from the other computer
+        self.settle(index)
+        w.look()
+        self.assertEqual(self.status(index), "Drafting")
+
+    def settle(self, index: Path) -> None:
+        long_ago = time.time() - 60
+        os.utime(index, (long_ago, long_ago))
+
+    def test_a_card_another_computer_is_drafting_is_left_alone(self) -> None:
+        w = self.watcher()
+        w.recover()
+        index = self.role("Acme", "Drafting")
+        w.look()
+        self.assertEqual(self.status(index), "Drafting")
+
+    def test_a_draft_that_ended_here_leaves_nothing_that_looks_cut_off(self) -> None:
+        self.role("Acme", "To draft")
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+        self.assertEqual(common.work_on("draft Acme"), "")
+
+    def test_a_draft_that_ends_without_a_result_goes_to_draft_failed(self) -> None:
+        index = self.role("Acme", "To draft")
+        with (
+            mock.patch.object(draft, "generate", side_effect=files.NotTextError(index)),
+            mock.patch.object(notify, "send") as send,
+            self.assertLogs("watch"),
+        ):
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+            w.finished()
+        send.assert_called_once()
+        self.assertEqual(self.status(index), "Draft failed")
+
+    def draft_command(self, **generate: Any) -> None:
+        with (
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch.object(draft, "generate", **generate),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            draft.main()
+
+    def test_ctrl_c_puts_the_card_back_where_it_was(self) -> None:
+        for n, (was, back) in enumerate((("Shortlisted", "Shortlisted"), ("Drafting", "To draft"))):
+            with self.subTest(was):
+                index = self.role(f"Acme{n}", was)
+                with mock.patch.object(research, "find_role", return_value=index.parent):
+                    self.assertRaises(KeyboardInterrupt, self.draft_command, side_effect=KeyboardInterrupt)
+                self.assertEqual(self.status(index), back)
+                self.assertEqual(common.work_on(f"draft Acme{n}"), "")
+                log = (index.parent / "Application.md").read_text(encoding="utf-8")
+                self.assertIn("the draft was stopped before it finished.", log)
+
+    def test_a_role_already_being_drafted_is_not_drafted_twice(self) -> None:
+        index = self.role("Acme", "Drafting")
+        self.another_program("draft Acme")
+        with (
+            mock.patch.object(research, "find_role", return_value=index.parent),
+            self.assertRaisesRegex(SystemExit, "already being drafted"),
+        ):
+            self.draft_command(side_effect=AssertionError)
+        self.assertEqual(self.status(index), "Drafting")
+
+    def test_a_second_watcher_stops_and_says_so(self) -> None:
+        self.another_program("watcher")
+        with (
+            mock.patch("sys.argv", ["watch", "--once"]),
+            mock.patch.object(watch, "config", return_value=self.cfg),
+            mock.patch.object(watch, "setup_logging"),
+            mock.patch.object(watch, "watch") as look,
+            self.assertRaisesRegex(SystemExit, "already running"),
+        ):
+            watch.main()
+        look.assert_not_called()
+
+
+class NotesLeftCutShort(RoleBoard):
+    def test_each_look_finishes_them_before_it_reads_a_card(self) -> None:
+        index = self.role("Acme", "To draft", settled=False)
+        whole = index.read_text(encoding="utf-8")
+        index.write_bytes(b"")
+
+        def finish() -> None:
+            if not index.stat().st_size:
+                index.write_text(whole, encoding="utf-8")
+                os.utime(index, (time.time() - 60,) * 2)
+
+        w = self.watcher()
+        with (
+            mock.patch.object(watch, "finish_writes", side_effect=finish) as finished,
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
+        ):
+            w.look()
+            w.look()
+            w.pool.shutdown(wait=True)
+        self.assertEqual(finished.call_count, 2)
+        generate.assert_called_once()
+
+
+class NotesFromAWrongClock(RoleBoard):
+    def test_a_note_dated_days_ahead_is_acted_on_once_it_has_been_unchanged_a_moment(self) -> None:
+        index = self.role("Acme", "To draft")
+        ahead = time.time() + 3 * 24 * 3600
+        os.utime(index, (ahead, ahead))
+        w = self.watcher()
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
+            w.clock = lambda: 100.0
+            w.look()
+            w.clock = lambda: 100.0 + watch.SETTLE - 0.5
+            w.look()
+            generate.assert_not_called()  # it may still be being written
+            w.clock = lambda: 100.0 + watch.SETTLE
+            w.look()
+            w.pool.shutdown(wait=True)
+        generate.assert_called_once()
+
+    def test_a_role_dated_ahead_still_has_its_minute_to_be_dragged_back_from_not_applying(self) -> None:
+        index = self.role("Acme", '"Not applying"')
+        ahead = time.time() + 3 * 24 * 3600
+        os.utime(index, (ahead, ahead))
+        w = self.watcher()
+        for clock, there in (
+            (100.0, True),
+            (100.0 + watch.ARCHIVE_AFTER - 1, True),
+            (100.0 + watch.ARCHIVE_AFTER, False),
+        ):
+            w.clock = lambda now=clock: now  # type: ignore[misc]  # bound now, not when it is called
+            w.look()
+            self.assertEqual(index.exists(), there)
 
 
 class EditedDrafts(MovedCards):
@@ -1174,12 +1501,12 @@ class UnwrittenCards(StubBoard):
         real = files.write_text
         left = [1]
 
-        def write(path: Path, text: str) -> None:
+        def write(path: Path, text: str, **how: bool) -> None:
             if path.parent == self.roles and '"Add failed"' in text and left[0]:
                 left[0] -= 1
                 path.write_text("", encoding="utf-8")
                 raise OSError(28, "No space left on device")
-            real(path, text)
+            real(path, text, **how)
 
         return self.enter(mock.patch.object(files, "write_text", side_effect=write))
 

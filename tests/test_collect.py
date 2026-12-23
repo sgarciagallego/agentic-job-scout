@@ -5,15 +5,16 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import logging
 import unittest
 from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, common, gate
+from rolecrawl import changes, collect, common, figures, gate, places
 from rolecrawl.common import Job
 
-from .support import CFG, own_state_folder
+from .support import CFG, GOLDEN, own_state_folder, seconds
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -730,19 +731,19 @@ class LeverPay(unittest.TestCase):
         salary = {"min": 40000, "max": 60000, "currency": "USD", "interval": "per-year-salary"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
         self.assertEqual(job["pay"], "40000-60000 USD per year")
-        self.assertEqual(gate.pay_range(job, "USD"), (40000, 60000))
+        self.assertEqual(figures.read(job, "USD", places.rates({})).yearly, (40000, 60000))
 
     def test_an_hourly_wage_is_never_read_as_a_salary(self) -> None:
         salary = {"min": 30, "max": 45, "currency": "USD", "interval": "per-hour-wage"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
         self.assertEqual(job["pay"], "30-45 per hour (USD)")
-        self.assertEqual(gate.pay_range(job, "USD"), (None, None))
+        self.assertEqual(figures.read(job, "USD", places.rates({})).yearly, (None, None))
 
-    def test_a_monthly_salary_in_the_yearly_range_is_never_read_as_a_year(self) -> None:
+    def test_a_monthly_salary_is_read_as_twelve_months_never_as_a_year(self) -> None:
         salary = {"min": 15000, "max": 18000, "currency": "CHF", "interval": "per-month-salary"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
         self.assertEqual(job["pay"], "15000-18000 per month (CHF)")
-        self.assertEqual(gate.pay_range(job, "CHF"), (None, None))
+        self.assertEqual(figures.read(job, "CHF", places.rates({})).yearly, (180000, 216000))
 
     def test_a_range_with_missing_parts_leaves_them_out(self) -> None:
         job = read("lever", [self.posting(salaryRange={"max": 60000, "currency": "GBP", "min": None})])[0]
@@ -1443,6 +1444,169 @@ def ld_json(*postings: dict[str, Any]) -> str:
         f'<script type="application/ld+json">{json.dumps(p | {"@type": "JobPosting"})}</script>' for p in postings
     )
     return f"<html><head>{blocks}</head><body>Jobs</body></html>"
+
+
+class OddAdverts(unittest.TestCase):
+    """One advert that cannot be read costs neither the others nor the run, and a warning names its source."""
+
+    def collected(self, ats: str, pages: dict[str, Any], slug: str = "acme") -> tuple[list[Any], Any, list[str]]:
+        """What a run collects from one job board that answers with `pages`: the listings, its health, the warnings."""
+        _, get = answered(pages)
+        with (
+            mock.patch.object(collect, "get", side_effect=get),
+            mock.patch("rolecrawl.common.get", side_effect=get),
+            mock.patch.object(collect, "load_companies", return_value=[{"ats": ats, "slug": slug}]),
+            mock.patch.object(collect, "feeds_due", return_value=False),
+            self.assertLogs("rolecrawl", "WARNING") as logged,
+        ):
+            logging.getLogger("rolecrawl").warning("nothing else")  # assertLogs fails when nothing is logged
+            jobs, health = collect.collect()
+        return jobs, health[f"{ats}:{slug}"], [r.getMessage() for r in logged.records[1:]]
+
+    def test_an_advert_with_a_part_that_is_not_text_is_left_out_and_the_rest_are_kept(self) -> None:
+        good = {"title": "Dev", "absolute_url": "https://a.example/1", "content": "<p>Build.</p>"}
+        url = next(iter(BOARDS["greenhouse"]))
+        odd: tuple[Any, ...] = (
+            good | {"absolute_url": ["https://a.example/2"]},
+            good | {"absolute_url": {"@id": "x"}},
+            good | {"absolute_url": None},
+            good | {"title": 7},
+            good | {"title": ["Dev"]},
+            good | {"title": None},
+            good | {"content": ["Build."]},
+            {"absolute_url": "https://a.example/2"},
+            1,
+            None,
+            "x",
+        )
+        for advert in odd:
+            with self.subTest(advert=advert):
+                jobs, health, said = self.collected("greenhouse", {url: {"jobs": [good, advert]}})
+                self.assertEqual([j["url"] for j in jobs], ["https://a.example/1"])
+                self.assertTrue(health["ok"])
+                self.assertEqual(health["left_out"], 1)
+                self.assertEqual(len(said), 1)
+                self.assertTrue(said[0].startswith("left out 1 advert from greenhouse:acme: "), said)
+
+    def test_a_workday_posting_that_is_odd_or_has_no_path_costs_only_itself(self) -> None:
+        good = {"title": "Frontend Engineer", "externalPath": "/job/Leeds/Frontend_R-1", "locationsText": "Leeds"}
+        odd = [None, 7, {"title": "Frontend Engineer"}, good | {"externalPath": ["x"]}]
+        with (
+            mock.patch.object(
+                collect, "get_json", side_effect=lambda _url, **k: {"jobPostings": [*odd, good]} if "data" in k else {}
+            ),
+            mock.patch.object(collect, "load_companies", return_value=[{"ats": "workday", "slug": "acme/wd5/Careers"}]),
+            mock.patch.object(collect, "feeds_due", return_value=False),
+            self.assertLogs("rolecrawl", "WARNING") as logged,
+        ):
+            jobs, _ = collect.collect()
+        self.assertEqual(
+            [j["url"] for j in jobs], ["https://acme.wd5.myworkdayjobs.com/Careers/job/Leeds/Frontend_R-1"]
+        )
+        self.assertIn("left out 4 adverts from workday:acme/wd5/Careers: ", logged.records[0].getMessage())
+
+    def test_a_board_with_no_advert_that_can_be_read_counts_as_down(self) -> None:
+        url = next(iter(BOARDS["greenhouse"]))
+        jobs, health, said = self.collected("greenhouse", {url: {"jobs": [{"name": "Dev"}, {"name": "Ops"}]}})
+        self.assertEqual((jobs, health["ok"]), ([], False))
+        self.assertTrue(said[0].startswith("left out 2 adverts from greenhouse:acme: "), said)
+
+    def test_an_answer_in_an_unknown_form_names_its_board(self) -> None:
+        url = next(iter(BOARDS["greenhouse"]))
+        jobs, health, said = self.collected("greenhouse", {url: [1, 2]})
+        self.assertEqual((jobs, health), ([], {"count": 0, "ok": False}))
+        self.assertEqual(said, ["could not read greenhouse:acme: its answer was in a form rolecrawl does not know"])
+
+    def test_a_careers_page_keeps_its_other_adverts(self) -> None:
+        page = "https://careers.acme.example/jobs"
+        html = ld_json(
+            {"title": "A", "url": "https://careers.acme.example/1"},
+            {"title": "B", "url": ["https://careers.acme.example/2"]},
+            {"title": "C", "url": "https://careers.acme.example/3", "jobLocation": 7},
+        )
+        jobs, _, said = self.collected("careers", {page: html}, slug=page)
+        self.assertEqual([j["title"] for j in jobs], ["A"])
+        self.assertIn(f"left out 2 adverts from careers:{page}: ", said[0])
+
+    def test_no_control_character_reaches_a_listing_and_every_language_does(self) -> None:
+        for char in ("\x00", "\x07", "\x1b", "\x7f", "\x81", "\x9d", "\ufffe", "\uffff", "\ud83d", "\udc00"):
+            with self.subTest(repr(char)):
+                odd = f"a{char}b"
+                j = collect.job("x", odd, odd, odd, "", odd, odd, odd, odd, [odd])
+                self.assertEqual({j[k] for k in ("co", "title", "loc", "url", "pay", "employment", "text")}, {"ab"})
+                self.assertEqual(j["based"], "ab")
+        for char in ("\r", "\v", "\f"):  # these part two words, so a space takes their place
+            with self.subTest(repr(char)):
+                self.assertEqual(collect.job("x", "", f"a{char}b", "", "", "")["title"], "a b")
+        self.assertEqual(collect.job("x", "", "", "", "", "", text="a\r\nb\tc")["text"], "a\nb\tc")
+        for kept in (
+            "Café, São Paulo",
+            "日本語",
+            "العربية",
+            "می\u200cخواهم",
+            "👩\U0001f3fd\u200d💻",
+            "£70,000 – €80,000",
+        ):
+            with self.subTest(kept):
+                self.assertEqual(collect.job("x", "", kept, "", "", "")["title"], kept)
+
+    def test_a_page_in_windows_1252_keeps_its_euro_signs_and_quotation_marks(self) -> None:
+        j = collect.job(
+            "x", "", "We\x92re hiring", "", "", "", "\x8060,000 \x96 \x8070,000", text="<p>\x93Go\x94\x85</p>"
+        )
+        self.assertEqual((j["title"], j["pay"], j["text"]), ("We’re hiring", "€60,000 – €70,000", "“Go”…"))
+
+    def test_a_title_a_company_or_a_place_of_any_length_never_holds_up_the_rules(self) -> None:
+        long = "Senior Frontend Engineer " + "(" * 80_000
+        for field in ("co", "title", "loc", "pay"):
+            parts = {"co": "Acme", "title": "Frontend Engineer", "loc": "UK", "pay": ""} | {field: long}
+            if field == "pay":
+                parts["pay"] = "1" * 80_000
+            with self.subTest(field):
+
+                def read(parts: dict[str, str] = parts) -> None:
+                    j = collect.job(
+                        "x", parts["co"], parts["title"], parts["loc"], "", "https://a.example/1", parts["pay"]
+                    )
+                    self.assertTrue(j["title"].startswith(("Frontend", "Senior")))  # cut, never left out
+                    common.key(j)
+                    gate.gate([j], CFG, set(), set(), [])
+
+                self.assertLess(seconds(read), 2)
+        with self.assertRaises(ValueError):  # a link that is cut leads nowhere, so read_each leaves that advert out
+            collect.job("x", "Acme", "Dev", "", "", "https://a.example/" + "a" * 5_000)
+
+    def test_the_golden_adverts_read_as_they_did(self) -> None:
+        for case in GOLDEN:
+            j = case["job"]
+            with self.subTest(j["url"]):
+                for part in ("co", "title", "loc", "url", "pay", "employment", "text"):
+                    self.assertEqual(collect.printable(j.get(part)), j.get(part) or "")
+                self.assertEqual(common.clean(j["text"]), j["text"].strip())
+
+
+class HostilePages(unittest.TestCase):
+    """A page written to be slow to read is read as fast as any other of its size."""
+
+    def test_job_markup_and_links_are_found_whatever_stands_around_them(self) -> None:
+        page = """<script>var a = 1;</script><SCRIPT id=x type='application/ld+json'>{"@type": "JobPosting", "title": "A"}</Script>
+        <script <script type="application/ld+json">[{"@type": "JobPosting", "title": "B"}]</script>
+        <a href="/jobs/1">A</a><a href='/about'>B</a><a href="/careers/">C</a><a href="/x/roles/2#apply">D</a>
+        <script type="application/ld+json">{"@type": "JobPosting", "title": "never closed"}"""
+        self.assertEqual([p["title"] for p in collect.job_postings(page)], ["A", "B"])
+        self.assertEqual(collect.job_links(page), ["/jobs/1"])
+
+    def test_a_page_written_to_be_slow_takes_under_a_second(self) -> None:
+        for unit in ('<script type="application/ld+json">', "<script ", "<script", '<a href="/jobs/', "/jobs/", "<a "):
+            for start in ("", 'href="'):
+                page = start + unit * (200_000 // len(unit))
+                with self.subTest(unit=unit, start=start):
+                    self.assertLess(seconds(lambda: (collect.job_postings(page), collect.job_links(page))), 1)  # noqa: B023 - called at once
+
+    def test_an_employers_page_full_of_greenhouse_addresses_takes_under_a_second(self) -> None:
+        page = "greenhouse.io/embed/job_board?" * 7_000
+        self.assertLess(seconds(lambda: collect.GREENHOUSE_EMBED.search(page)), 1)
+        self.assertEqual(collect.GREENHOUSE_EMBED.findall("greenhouse.io/embed/job_app?a=1&for=acme"), ["acme"])
 
 
 class OneAdvertFromItsPage(unittest.TestCase):

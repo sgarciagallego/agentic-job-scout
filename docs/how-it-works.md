@@ -54,7 +54,11 @@ A part a source leaves out, such as a city, a work setup or a currency, is left 
 
 Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note's `posted` stays empty.
 
-Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB is cut off, and a proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review.
+Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB, or one that takes over two minutes to arrive, is cut off. A proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review. The first 200,000 characters of an advert's text are kept, over ten times what Claude is shown.
+
+An advert with no title or no link is left out. So is one with a part in a form rolecrawl cannot read. The log says how many were left out and from which source, and the rest are kept. A role you track on that job board is not marked closed that day, as the advert left out may be its own. Control characters are removed from every advert, as a note or a terminal could read them as commands. Text in any language stays, and so do emoji. The one loss is in the advert's own text. Two characters no one can see are removed there, U+200C and U+200D, as hidden text can use them. Persian and some Indian languages spell words with them, and a joined emoji can come apart.
+
+A company, a title, the pay or the employment is cut at 500 characters, and a place at 5,000. An advert with a cut part is read like any other. One whose link is over 5,000 characters is left out.
 
 <a id="2-gate"></a>
 
@@ -62,41 +66,50 @@ Job boards have no way to say what's new since yesterday, so everything is fetch
 
 Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the first rule it breaks:
 
-1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" survives "platform".
+1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A job title of two or three words is found in any order, with up to one other word between them. So "iOS developer" finds "Software Developer, iOS" too. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" survives "platform".
 2. **Within reach:** this applies if you'd take hybrid or on-site work (`work_setup`).
-   - A location that names one of your `commutable` places skips the remote rules that follow.
+   - A location that names one of your `commutable` places skips the remote rules that follow. A town's other names count, such as Bangalore for Bengaluru, when `same_town` in `data/places.toml` lists them.
    - A location marked "Hybrid" or "On-site" must be a kind you picked.
    - A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**.
    - If you left remote out, every other role is dropped as **not in reach**.
 3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
+   - A state of your own country passes when the advert plainly says it is remote. So does its code, as in "Perth, WA".
+   - A town on no list passes too when the advert plainly says it is remote, with a doubt for the review. "Leipzig" with "up to 100% remote" is one.
+   - A town known to be abroad is dropped, and so is one with another country's state code, such as "Denver, CO". Your own country's name or code wins over a state's, as in "Chennai, TN, IN".
 4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.
    - The location must name a country, a state or a town that `data/places.toml` lists, and nothing in your country, its region or anywhere.
    - A place on no list is only unknown. "Galway (Remote)" goes on to the review with a doubt.
    - A name that your country shares with another, such as London for someone in Canada, never drops an advert.
+   - A name inside a longer one does not count: "Northern Ireland" is not Ireland.
    - "EU" counts only for countries in the EU, so it fails for the UK.
    - If you set `locations_ok`, it replaces the list: a remote advert is then dropped when its location names any place outside yours.
-5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
+5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere. "Work from home", "WFH", "Homeoffice" and "Télétravail" in the location say the same.
 6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
    - The job board's own field is read first. "Contract or permanent" passes if you accept either.
    - "Perm", "unlimited", "indefinite" and "open-ended" in the field mean permanent. "Full-time, Contract" can be either, so the field alone never drops it. "Full-time contract" is a contract.
    - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35", the UK's tax terms for contract work.
+   - A role called only fixed-term or temporary passes when you accept contract work, as many employers mean the same by both.
+   - The French "temps plein" is full-time, and "temps partiel" part-time.
    - "This is not a contract role" is ignored. If you accept permanent work, a text that says "permanent" passes.
    - An advert that says "full-time" too is never dropped for "part-time" in its text.
    - Pay by the day or the hour never drops an advert here.
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship or a "Remote (US)" label.
-   - Working hours never drop an advert. US hours are passed on to the review as a doubt.
+   - Working hours never drop an advert. US hours are passed on to the review as a doubt, unless you live in North America.
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
+   - Another country in your own region never drops an advert here. Words such as "must be based in Germany" go to the review as a doubt.
    - A sentence that also names a place you can work from ("based in the US or the UK") passes.
    - So does a company that is only based abroad.
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
+   - It is the same reading as [the note's](#4-pay).
+   - Pay by the day, hour or month counts only from the pay field, and only when a full year of it is under the floor. A full year is 260 days, 2,080 hours or 14 months.
 10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-The rules look for English words. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, US working hours and a US pension in the benefits are two more.
+The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
 <a id="3-review"></a>
 
@@ -179,17 +192,28 @@ Claude Code still adds its own instructions, its tool descriptions, the empty fo
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Only a yearly Lever range counts as pay, so its hourly or monthly rates are never read as a year's.
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Lever's hourly and monthly ranges are read as rates.
 2. The same company's other adverts that state pay.
 3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
+Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA".
+
+A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
+
+| The advert gives | The note says |
+|---|---|
+| Pay for a year | The range |
+| Pay for a month | Twelve months of it, and the advert's words |
+| Pay by the day or the hour | The advert's words, and the most it can come to in a year: 260 days, or 2,080 hours |
+| Pay that cannot be read, such as "€50 - €60" | The advert's words, and that it could not be read |
+
 Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
 
-When your own currency is another dollar, an advert's plain "$" may be either. If the role is in your country, the note reads it as yours. If not, it reads US dollars. Either way it says so and asks you to check. The gate never makes that guess: it reads US dollars, which are worth more, so it drops nothing by mistake.
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. The note says which, and asks you to check. The gate reads it the same way.
 
-The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures.
+The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
 
 <a id="5-publish"></a>
 
@@ -245,7 +269,7 @@ When Claude is out of reach, the card goes back to To add, and drafting and addi
 
 A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
 
-A failed write can empty a note. So when the write was to a card you added, or changed the status in a role's `Index`, its text is put back at once. If the disk refuses that too, the watcher's log names the note. Take its text from your sync tool's history or a backup.
+A write that fails leaves the card as it was ([A write that is cut off](#a-write-that-is-cut-off)).
 
 #### When a card can be paid for twice
 
@@ -255,7 +279,7 @@ The watcher can still repeat Claude's work on a card by itself when:
 - it stops after the review, before `watch.json` could be saved
 - the shared files stay busy, or a check stops the add. Each try can repeat the review and research, up to three tries in a row
 - the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
-- it stops during a draft. A card left in Drafting goes back to To draft when the watcher starts, and is drafted again
+- it stops during a draft, or `./rolecrawl draft` is killed. The card goes back to To draft once, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
 - Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 
 <a id="role-folders"></a>
@@ -381,12 +405,13 @@ Each deep research is two calls to Claude. `max_research_per_run` and `research_
 
 `./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)). It reads every card you add in `Roles/` too ([From the board](#from-the-board)).
 
-Seven rules keep it safe beside a sync tool and beside you:
+Eight rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
 - A card you add is left alone until it has been unchanged for 30 seconds, so you have finished typing.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
+- One watcher runs at a time on a computer. A second one stops with a message, so no card is acted on twice.
 - Each card is handled on its own. A role whose `Index` cannot be read or acted on is reported once and skipped. The container's health check fails until it can be. An unreadable card you add, or a note that is only in the cloud, is skipped too, and the watcher still counts as healthy.
 - Windows refuses to move a file that another program has open. So there, moving a folder or replacing a saved file waits up to two seconds for it. A role in Not applying whose folder is still held stays on the board. The folder moves whole or not at all, so nothing is ever half moved. The log says so once, and the next look tries again. After 2 hours, one alert names the folder, and the watcher keeps trying.
 - A role moved out of `Roles/` while it's being researched or drafted is left where you put it. Its notes and card are not written back, the watcher's log says so, and no alert is sent. Drafts already saved in `documents_dir` stay there.
@@ -399,7 +424,7 @@ Archived roles are off the board because the tracker only reads `Roles/`. They a
 
 On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)).
 
-With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
+With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. So is a run that was cut off because the watcher stopped, at most once a day. A run that outlived its watcher is waited for, and is started again only if it was cut off too. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. Only one run goes on at a time on a computer: a second stops with a message, as both would pay for the same reviews. A run with `--no-review` pays for nothing, so it holds up no other. The watcher stops a run it started that is still going after 150 minutes. An alert and a line in `Status.md` say so. It never stops a run it did not start. For one that goes on as long, one alert and `Status.md` name the process to end. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
 macOS and Windows can also start a program at a set time, and rolecrawl does not use that. The LaunchAgent and the Task Scheduler task only start the watcher when you log in, and the watcher starts each run. So each system has one thing to install, and both share one rule for a missed run. Both are set to run only while you are logged in, so no run starts while you are logged out.
 
@@ -471,6 +496,27 @@ The lock covers these:
 
 The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart. On NFS, for example, Linux [turns this lock into a byte-range lock on the whole file](https://man7.org/linux/man-pages/man2/flock.2.html). A mount option can keep such locks local to one computer, and another computer then never sees them.
 
+### A draft that is cut off
+
+- **Ctrl+C on `./rolecrawl draft`** puts the card back where it was. A card that was in Drafting already goes to To draft.
+- **A draft that is killed,** or lost when the computer stops, leaves its card in Drafting. The watcher moves it to To draft, and drafts it again. That happens once, as each draft is paid for. Cut off a second time in a row, the card goes to Draft failed, with an alert. With no watcher running, that waits until one starts. Or run `./rolecrawl draft` again.
+- **A draft still going** is left alone. A second draft of the same role on that computer stops with a message.
+- **A draft on another computer** that shares the vault is left alone too, except when the watcher starts. It then takes every card in Drafting for its own.
+
+To tell these apart, each draft and the watcher lock a small file in `working/`, in your state folder. The system releases the lock however the program ends.
+
+### A write that is cut off
+
+A note is emptied before it is filled, so a full disk or a stopped program could leave it empty. rolecrawl saves the text in your state folder first, in `writing/`, readable only by you. The saved text is removed once the note is whole.
+
+- **A write that fails** leaves the note as it was.
+- **A note that was cut off** is finished when the next command starts, or at the watcher's next look. That takes a few seconds when the watcher starts again by itself.
+- **A note you changed in the meantime** is left as it is. So is one that is no longer in the vault your settings name. One that is not there, because it was moved, deleted or never made, is not made again. A warning and an alert name the note, and the file in your backups folder that has its full text.
+- **Lines you deleted from the end of a cut note** come back once, as nothing tells them from lines the stop cut off. The message says so.
+- **A note that is only in the cloud** waits until it is downloaded. A vault on a drive that is not connected waits too.
+
+When the disk is still full, rolecrawl tries again a minute later at the earliest. The board's files and `.obsidian/types.json` are written the same way. So is each note `./rolecrawl init` changes, such as one whose links it corrects. [Decision 0023](development/decisions/0023-a-note-is-never-lost-to-a-cut-write.md) says why it works this way.
+
 Notes are written with LF line endings on every system, Windows included. Obsidian's editor joins lines with LF when it saves. So opening a note there makes no new revision for your sync tool over line endings alone.
 
 <a id="spend"></a>
@@ -483,7 +529,7 @@ A day is the local calendar day. Once the day's count reaches the limit, every f
 
 There is one count for everything. So a flood of cards can use up the day, and then your own drafts and the next run stop until midnight too.
 
-- A run that reaches it while reviewing stops with the message, as below.
+- A run that reaches it while reviewing keeps what was reviewed, then stops with the message, as below.
 - A run that reaches it during company research has already reviewed every advert. It finishes, and writes the new roles without research. Its log says the research stopped. Each role is researched in depth when you draft it.
 - The watcher puts the card back and pauses drafting and adding until midnight, with one alert. A watcher started at the limit waits until midnight too, with no alert. Raise the limit, and it starts again at its next look.
 - `rolecrawl add` lists the remaining links as `skipped`.
@@ -494,13 +540,28 @@ If the state lock stays busy, a call goes ahead uncounted and is added to the ne
 
 On Claude Code, each research call also stops after 50 turns. That is a brake on a call that loops, well above what a research needs. A research that reaches it fails on its own, like any failed call.
 
+<a id="what-the-api-costs"></a>
+
+**What the API costs.** These are estimates, not bills. They use the default model, Sonnet 5.5, and [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing) of 22 December 2026. The amounts of text come from the prompts rolecrawl ships. An advert was taken as 5,000 to 14,000 characters, and the evidence as about 8,000. The biggest unknown is how much Claude thinks before it answers.
+
+| Work | About, in US dollars |
+|---|---|
+| One review | 0.01 to 0.05 |
+| Light research on one new role, up to 10 web searches | 0.10 to 0.40 |
+| A first full run: 100 reviews and 10 roles researched | 2 to 9 |
+| One draft, with its research | 0.50 to 2 |
+
+A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
+
 On the `api` backend, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. Three things stop a run cleanly, instead of failing one advert at a time:
 
 - The day's count of calls reaches `max_calls_per_day`, on either backend. Every further call is refused until midnight.
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
 - Anthropic answers that the account is out of credit or over its own spend limit.
 
-A run stopped this way before any role is added remembers nothing as seen. So the next run reviews the same adverts. `Status.md` shows the month's total after each run.
+A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed while reviewing keeps none of that run's reviews, so they are paid for again.
+
+A review that comes back with a part missing counts as failed. That advert is not remembered either. `Status.md` shows the month's total after each run.
 
 The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([Customising](customising.md)).
 
@@ -513,7 +574,7 @@ You hear once about each thing that needs you, such as a run that stopped or a d
 Two things tell you when no alert can:
 
 - `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted or why drafting and adding are waiting. It is rewritten only when one of those changes.
-- `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. Nothing running here can report that.
+- `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. A stop is reported there and by an alert before `Status.md` is written, and one that fails never stops the others. So a full disk is still reported. Nothing running here can report that.
 
 <a id="calibration"></a>
 

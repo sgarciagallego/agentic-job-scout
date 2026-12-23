@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from rolecrawl import discover, files
@@ -88,6 +89,24 @@ class Registry(unittest.TestCase):
         get_json.assert_not_called()
         board.assert_not_called()
         search.assert_not_called()
+
+
+class OddBoards(unittest.TestCase):
+    def test_a_board_with_an_odd_advert_keeps_the_others_and_an_odd_answer_is_no_answer(self) -> None:
+        good = {"title": "Engineer", "location": {"name": "Leeds"}, "locationsText": "Leeds"}
+        odd: list[Any] = [None, 1, "x", {}, good | {"title": ["x"]}, good | {"location": "Leeds", "title": 7}]
+        for ats, slug in (("greenhouse", "acme"), ("workday", "acme/wd5/Careers")):
+            with (
+                self.subTest(ats),
+                mock.patch.object(discover, "get_json", return_value={"jobs": [*odd, good]}),
+                mock.patch.object(discover, "workday_search", return_value=[*odd, good]),
+            ):
+                found = discover.light({"ats": ats, "slug": slug}, {"search_terms": ["engineer"]})
+                assert found is not None
+                self.assertEqual([(j["title"], j["loc"]) for j in found if j["title"]], [("Engineer", "Leeds")])
+        for answer in ([1, 2], "x", 7, {"jobs": 7}, {"error": "x"}, None):
+            with self.subTest(answer=answer), mock.patch.object(discover, "get_json", return_value=answer):
+                self.assertIsNone(discover.light({"ats": "greenhouse", "slug": "acme"}, {}))
 
 
 class Preview(unittest.TestCase):

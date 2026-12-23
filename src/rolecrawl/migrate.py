@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from . import changes, files, restructure, roles, ui
-from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state
+from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, note_lock, write_note
 from .liveness import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
@@ -134,18 +134,20 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
     for note in vault.rglob("*.md"):
         if ".obsidian" in note.parts or ".trash" in note.parts:
             continue
-        t = note.read_text(encoding="utf-8")
-        new = pattern.sub(
-            lambda m: (
-                f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
-                f"{m.group(2) or ''}{m.group(3) or '|' + m.group(1)}]]"
-            ),
-            t,
-        )
-        if new != t:
-            changed += 1
-            if apply:
-                files.write_text(note, new)
+        with note_lock():
+            if (t := restructure.text_to_relink(note)) is None:
+                continue
+            new = pattern.sub(
+                lambda m: (
+                    f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
+                    f"{m.group(2) or ''}{m.group(3) or '|' + m.group(1)}]]"
+                ),
+                t,
+            )
+            if new != t:
+                changed += 1
+                if apply:
+                    write_note(note, new)
     return changed
 
 
@@ -173,6 +175,9 @@ def main() -> None:
     ui.ok(f"Backed up the Roles folder to {ui.short(backup)}")
     fps = load_state("fingerprints.json", {})
     loaded = copy.deepcopy(fps)
+    # Before any note moves: one that has moved is planned no more, so a later run would not come back for its links.
+    renames = {m["old"].stem: m["name"] for m in moves if not m["skip"]}
+    ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, renames, apply=True)} notes")
     done: dict[str, str] = {}  # old note name: new folder name, for each note moved so far
     try:
         for m in moves:
@@ -180,9 +185,8 @@ def main() -> None:
                 move(cfg, m, backup, fps, done)
     finally:
         # Even if a note fails partway, the ones already moved (their old files deleted) get their
-        # fingerprints and links updated, or a re-run, which no longer sees them, could never fix them.
+        # fingerprints updated, or a re-run, which no longer sees them, could never fix them.
         changes.save(fps, loaded)  # only the renamed entries, merged with what a run stored meanwhile
-        ui.ok(f"Updated links in {relink(Path(cfg['vault']), cfg, done, apply=True)} notes")
     ui.say(f"Done. Run {files.program()} init to bring the notes up to the current layout.")
 
 
@@ -217,12 +221,12 @@ def move(cfg: Config, m: dict[str, Any], backup: Path, fps: dict[str, Any], done
     docs = m["docs_old"]
     ad_file = docs / "Job advert.md" if docs else None
     deep_file = docs / "Company research.md" if docs else None
-    files.write_text(folder / f"{roles.AD}.md", advert(ad_file, url))
+    write_note(folder / f"{roles.AD}.md", advert(ad_file, url))
     light = ["## Overview", "", out["Company research"], ""] if out.get("Company research") else None
-    files.write_text(folder / f"{RESEARCH}.md", research_note(light, deep_research(deep_file)))
+    write_note(folder / f"{RESEARCH}.md", research_note(light, deep_research(deep_file)))
     # A note with no body keeps one blank line after its properties, not two.
     kept = keep.rstrip() + "\n\n" if keep.strip() else "\n"
-    files.write_text(folder / f"{roles.INDEX}.md", head + sep + kept + "\n".join(footer(cfg, m["name"])))
+    write_note(folder / f"{roles.INDEX}.md", head + sep + kept + "\n".join(footer(cfg, m["name"])))
 
     if docs:
         moved = backup / "Documents" / docs.name

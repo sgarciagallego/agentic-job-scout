@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 
+from rolecrawl import files
 from rolecrawl.gate import Rules, drop_reason, gate, requirements, where_doubt
+from rolecrawl.settings import title_matcher
 
 from .support import CFG, GOLDEN, listing
 
@@ -20,6 +23,16 @@ class GoldenGate(unittest.TestCase):
                 passed, dropped = gate([job], CFG, set(), set())
                 got = "pass" if passed else "drop"
                 self.assertEqual(got, case["expect_gate"], f"dropped for: {next(iter(dropped), '')}")
+
+    def test_the_tutorial_gives_the_numbers_its_own_run_prints(self) -> None:
+        page = (files.ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8")
+        passed, dropped = gate([dict(case["job"]) for case in GOLDEN], CFG, set(), set())
+        self.assertIn(f"{len(passed)} of the {len(GOLDEN)} pass", page)
+        self.assertIn(f"would review these {len(passed)},", page)
+        rules = {rule: int(n) for n, rule in re.findall(r'(\d+) "rule": "([^"]+)"', page)}
+        self.assertEqual(rules, dropped)
+        without_floor, _ = gate([dict(case["job"]) for case in GOLDEN], CFG | {"salary_floor": 0}, set(), set())
+        self.assertIn(f"This time {len(without_floor)} adverts pass", page)
 
 
 class GateRules(unittest.TestCase):
@@ -139,7 +152,7 @@ GOLDEN_GATE: dict[str, tuple[str | None, object, object, object]] = {
     "wayflyer": (None, [], 5, ""),
     "Newsweek": (None, [], None, ""),
     "givedirectly": ("missing a must-mention word", "-", "-", "-"),
-    "Civica": ("pay under floor", "-", "-", "-"),
+    "Civica": (None, ["Angular"], None, ""),
     "Reedsy": ("missing a must-mention word", "-", "-", "-"),
     "plentific": ("remote elsewhere", "-", "-", "-"),
     "Much Better Adventures": (None, [], None, ""),
@@ -314,6 +327,196 @@ class GateForOneAdvert(unittest.TestCase):
         job = listing(loc="France (remote)", employment="Contract", pay="£40,000")
         self.assertEqual(drop_reason(dict(job), Rules(CFG)), "remote elsewhere")
         self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "employment type")
+
+
+class SameRoleTwice(unittest.TestCase):
+    """One employer's adverts with the same title, in several countries."""
+
+    CFG: ClassVar[dict[str, Any]] = CFG | {
+        "country": "Ireland",
+        "currency": "",
+        "locations_ok": [],
+        "locations_blocked": [],
+    }
+
+    def run_gate(self, *locs: str, **over: str) -> tuple[list[str], list[tuple[str, str]]]:
+        log: list[dict[str, Any]] = []
+        text = "We use React. This role is fully remote."
+        jobs = [listing(loc=loc, url=f"https://example.com/{i}", text=text, **over) for i, loc in enumerate(locs)]
+        passed, dropped = gate(jobs, self.CFG, set(), set(), log)
+        self.assertEqual(sum(dropped.values()), len(log))  # nothing goes without a line
+        return [j["loc"] for j in passed], [(d["rule"], d["loc"]) for d in log]
+
+    def test_an_advert_a_rule_drops_does_not_hide_its_twin(self) -> None:
+        passed, log = self.run_gate("Remote (US)", "Remote, Ireland")
+        self.assertEqual((passed, [loc for _, loc in log]), (["Remote, Ireland"], ["Remote (US)"]))
+
+    def test_a_second_advert_that_passes_is_logged_as_listed_twice(self) -> None:
+        self.assertEqual(
+            self.run_gate("Remote, Ireland", "Dublin (Remote)"),
+            (["Remote, Ireland"], [("listed twice", "Dublin (Remote)")]),
+        )
+
+    def test_the_one_with_no_doubt_about_its_place_is_kept(self) -> None:
+        self.assertEqual(
+            self.run_gate("Remote (Tuam)", "Remote, Ireland"),
+            (["Remote, Ireland"], [("listed twice", "Remote (Tuam)")]),
+        )
+
+    def test_employers_named_after_places_are_not_one_employer(self) -> None:
+        jobs = [
+            listing(co=co, url=f"https://example.com/{co}") for co in ("Remote Germany", "Cork Remote", "\u682a\u5f0f")
+        ]
+        self.assertEqual(len(gate(jobs, CFG, set(), set())[0]), 3)
+
+
+class PlacesAtHome(unittest.TestCase):
+    """A town or state of your own country, and a place on no list, is never dropped as if it were abroad."""
+
+    REMOTE = "We use React. This role is fully remote within Australia."
+
+    def why(self, country: str, loc: str, text: str = REMOTE, **over: Any) -> str | None:
+        built_in = {"currency": "", "salary_floor": 0, "locations_ok": [], "locations_blocked": []}
+        return drop_reason(listing(loc=loc, text=text), Rules(CFG | built_in | {"country": country} | over))
+
+    def doubt(self, country: str, loc: str) -> str:
+        cfg = CFG | {"country": country, "currency": "", "locations_ok": [], "locations_blocked": []}
+        return where_doubt(listing(loc=loc, text=self.REMOTE), Rules(cfg))
+
+    def test_a_state_or_its_code_is_in_your_country(self) -> None:
+        for country, locs in {
+            "Australia": ("Perth, WA", "Hobart, TAS", "Parramatta NSW 2150", "Perth WA", "Queensland", "NSW"),
+            "Canada": ("Calgary, AB", "Edmonton, Alberta", "CA-AB-Calgary", "Montréal, QC"),
+            "United States": ("Denver, CO", "Ohio"),
+        }.items():
+            for loc in locs:
+                with self.subTest(loc):
+                    self.assertIsNone(self.why(country, loc))
+                    self.assertEqual(self.doubt(country, loc), "")
+
+    def test_a_town_on_no_list_passes_with_a_doubt_when_the_advert_is_plainly_remote(self) -> None:
+        for country, loc, text in (
+            ("Australia", "Perth", self.REMOTE),
+            ("Germany", "Leipzig", "React. Bis zu 100% remote m\u00f6glich."),
+            ("Germany", "Leipzig", "React. Up to 100% remote possible."),
+        ):
+            with self.subTest(text):
+                self.assertIsNone(self.why(country, loc, text))
+                self.assertIn("cannot tell which country", self.doubt(country, loc))
+        self.assertEqual(self.why("Germany", "Leipzig", "React. Some of us work remotely."), "location")
+
+    def test_a_place_known_to_be_abroad_still_drops(self) -> None:
+        for country, loc in (
+            ("Australia", "Seattle, WA"),
+            ("Australia", "Denver, CO"),
+            ("United Kingdom", "Perth, WA"),
+            ("Ireland", "Berlin"),
+            ("Germany", "Kenya"),
+        ):
+            with self.subTest(loc):
+                self.assertEqual(self.why(country, loc), "location")
+
+    def test_a_word_in_capitals_is_not_a_state(self) -> None:
+        for loc in ("Hybrid, ON-SITE", "REMOTE OR HYBRID", "WORK IN OFFICE"):
+            with self.subTest(loc):
+                self.assertFalse(Rules(CFG | {"country": "Canada", "locations_ok": []}).own_code.search(loc))
+                self.assertFalse(Rules(CFG | {"country": "United States", "locations_ok": []}).own_code.search(loc))
+
+    def test_other_words_for_remote_in_the_location(self) -> None:
+        for country, loc in (
+            ("India", "Work from home"),
+            ("India", "WFH"),
+            ("Germany", "Deutschland, 100% Homeoffice"),
+            ("Canada", "Qu\u00e9bec (T\u00e9l\u00e9travail)"),
+        ):
+            with self.subTest(loc):
+                self.assertIsNone(self.why(country, loc, "We use React."))
+
+    def test_one_name_of_a_town_in_reach_stands_for_the_others(self) -> None:
+        office = {"commutable": ["Bengaluru", "Munich"], "work_setup": ["remote", "hybrid", "on-site"]}
+        for loc in ("Bangalore, Karnataka", "IN-KA-Bangalore", "M\u00fcnchen (Hybrid)"):
+            with self.subTest(loc):
+                self.assertIsNone(self.why("India", loc, "We use React in the office.", **office))
+
+    def test_northern_ireland_is_not_ireland(self) -> None:
+        self.assertEqual(self.why("Ireland", "Remote, Northern Ireland"), "remote elsewhere")
+        self.assertEqual(self.why("United Kingdom", "Remote, New South Wales"), "remote elsewhere")
+        self.assertIsNone(self.why("United Kingdom", "Remote, Northern Ireland"))
+        self.assertIsNone(self.why("Ireland", "Remote, UK and Ireland"))
+        self.assertIsNone(self.why("Australia", "South Australia", "React. Work remotely."))
+
+    def test_a_list_of_your_own_still_decides_alone(self) -> None:
+        for loc in ("Perth, WA", "Perth", "Queensland"):
+            with self.subTest(loc):
+                self.assertEqual(self.why("Australia", loc, locations_ok=["Sydney", "Remote"]), "location")
+        text = "React. You must be based in New Zealand. Remote."
+        self.assertIsNone(self.why("Australia", "Remote", text, locations_ok=["Sydney", "Remote"]))
+
+    def test_an_advert_that_asks_you_to_live_in_another_country_of_your_region_is_a_doubt(self) -> None:
+        for country, loc, text, doubted in (
+            ("Ireland", "Remote", "You must be based in Germany.", True),
+            ("Ireland", "Remote", "You must live in Austria.", True),
+            ("Ireland", "Remote", "Only open to candidates based in France.", True),
+            ("Ireland", "Remote", "You must be based in UK&I.", True),
+            ("Ireland", "Remote", "Must be based in Germany. If you live in another EU country, we hire you.", True),
+            ("Canada", "Remote", "You must be located within US time zones.", True),
+            ("Canada", "Remote (US or Canada)", "US candidates must live in the US.", True),
+            ("Ireland", "Remote", "You must be based in the EU.", False),
+            ("Ireland", "Remote", "You need the right to work in Germany.", False),
+            ("Ireland", "Remote", "If you are based in Germany, read our privacy notice.", False),
+            ("Ireland", "Remote", "We are based in Berlin.", False),
+        ):
+            with self.subTest(text):
+                cfg = CFG | {"country": country, "currency": "", "locations_ok": [], "locations_blocked": []}
+                job = listing(loc=loc, text=f"React. Remote. {text}")
+                self.assertIsNone(drop_reason(job, Rules(cfg)))
+                self.assertEqual("the advert says" in where_doubt(job, Rules(cfg)), doubted)
+
+    def test_your_own_country_wins_over_a_states_code(self) -> None:
+        for country, loc in (
+            ("India", "Chennai, TN, IN"),
+            ("Germany", "Halle, SA, DE"),
+            ("Germany", "Halle, SA, Germany"),
+        ):
+            with self.subTest(loc):
+                self.assertIsNone(self.why(country, loc))
+        self.assertEqual(self.why("United Kingdom", "Chennai, TN, IN"), "location")
+
+    def test_a_country_with_a_town_in_reach_raises_no_doubt(self) -> None:
+        reach = {"commutable": ["Zurich"], "work_setup": ["remote", "hybrid"]}
+        cfg = CFG | {"country": "Germany", "currency": "", "locations_ok": [], "locations_blocked": []} | reach
+        job = listing(loc="Remote", text="React. Remote. You must be based in Switzerland.")
+        self.assertEqual(where_doubt(job, Rules(cfg)), "")
+
+    def test_us_hours_are_no_doubt_in_north_america(self) -> None:
+        for country, doubted in (("Canada", False), ("Ireland", True)):
+            job = listing(loc="Remote", text="React. Core hours are 10 to 3 in the EST time zone.")
+            cfg = CFG | {"country": country, "currency": "", "locations_ok": [], "locations_blocked": []}
+            self.assertEqual("US clock" in where_doubt(job, Rules(cfg)), doubted)
+
+
+class TitlesInAnyOrder(unittest.TestCase):
+    """A job title of two or three words is found in another order, with one word between."""
+
+    def test_the_words_of_a_title_in_another_order(self) -> None:
+        found = title_matcher(["iOS developer", "mobile engineer", "Android developer", "mobile developer"])
+        for title in (
+            "Software Developer, iOS",
+            "iOS Software Developer",
+            "Senior Software Engineer, Mobile",
+            "Mobile App Developer",
+            "Senior Developer - Android",
+            "iOS Developer",
+        ):
+            with self.subTest(title):
+                self.assertTrue(found.search(title))
+        for title in ("Developer Relations Lead for iOS", "Software Developer", "Mobile Product Manager"):
+            with self.subTest(title):
+                self.assertFalse(found.search(title))
+
+    def test_an_expression_of_your_own_is_read_as_written(self) -> None:
+        self.assertFalse(title_matcher(["re:iOS developer"]).search("Developer, iOS"))
+        self.assertTrue(title_matcher("web developer or data engineer*").search("Engineer, Data"))
 
 
 class RestrictedElsewhere(unittest.TestCase):
@@ -531,8 +734,20 @@ class EmploymentTypes(unittest.TestCase):
             for field in fields:
                 with self.subTest(field):
                     self.assertFalse(self.dropped([kind], employment=field))
-                    self.assertTrue(self.dropped([k for k in kinds if k != kind], employment=field))
+                    others = [k for k in kinds if k != kind and (kind, k) != ("fixed-term", "contract")]
+                    self.assertTrue(self.dropped(others, employment=field))
         self.assertFalse(self.dropped(["permanent", "part-time"], employment="parttime_permanent"))
+
+    def test_a_fixed_term_passes_when_you_take_contracts(self) -> None:
+        for advert in ({"employment": "Fixed Term"}, {"text": self.TEXT + "A 12 month fixed term contract."}):
+            with self.subTest(advert):
+                self.assertFalse(self.dropped(["permanent", "contract"], **advert))
+                self.assertTrue(self.dropped(["permanent"], **advert))
+
+    def test_temps_plein_is_full_time_and_temps_partiel_part_time(self) -> None:
+        self.assertFalse(self.dropped(["permanent"], employment="Temps plein"))
+        self.assertTrue(self.dropped(["permanent"], employment="Temps partiel"))
+        self.assertFalse(self.dropped(["permanent", "part-time"], employment="Temps partiel"))
 
     def test_a_choice_passes_when_you_accept_either(self) -> None:
         for field in (
@@ -566,9 +781,21 @@ class EmploymentTypes(unittest.TestCase):
         self.assertTrue(self.dropped(["contract"], text=self.TEXT + "This is a permanent position."))
         self.assertFalse(self.dropped(["contract"], text=self.TEXT + "Permanent residents may apply."))
 
-    def test_a_small_figure_by_the_hour_day_or_month_is_never_under_the_floor(self) -> None:
+    def test_a_rate_that_can_reach_the_floor_is_never_under_it(self) -> None:
         cfg = CFG | {"employment_types": ["contract"], "salary_floor": 50000}
         for rate in ("£500 per day", "£450-£550 a day", "£60/hr", "£9,000 per month"):
             with self.subTest(rate):
                 job = listing(employment="Contract", pay=rate, text=self.TEXT)
                 self.assertIsNone(drop_reason(job, Rules(cfg)))
+
+    def test_a_rate_is_under_the_floor_only_when_a_full_year_of_it_is(self) -> None:
+        cfg = CFG | {"employment_types": ["contract"], "salary_floor": 50000}
+        for rate, text, why in (
+            ("£180 per day", "", "pay under floor"),
+            ("£20 per hour", "", "pay under floor"),
+            ("£3,800 per month", "", None),  # 14 months of it would reach the floor
+            ("", "Pay is £180 per day. ", None),
+        ):
+            with self.subTest(rate + text):
+                job = listing(employment="Contract", pay=rate, text=text + self.TEXT)
+                self.assertEqual(drop_reason(job, Rules(cfg)), why)

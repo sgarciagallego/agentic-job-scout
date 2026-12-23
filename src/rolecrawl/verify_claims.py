@@ -2,7 +2,7 @@
 
   ./rolecrawl check --claims "Acme"    any unique part of a role's folder name in documents_dir
 
-Three checks, all on the HTML (what you'll render), sentence by sentence:
+Four checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
    appear in Evidence.md or the master CV. A number that makes a claim is always checked,
@@ -22,6 +22,8 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    unless the advert names the tool or the sentence says "I", "my", "we" or "our".
 3. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
    you must never use, and so on).
+4. The opening of a letter: when its first paragraph says how long one job or stretch lasted
+   ("the last two years"), the letter gives a longer count of your years somewhere too.
 
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
 to read again. check_docs.py runs this too, among its other checks.
@@ -314,6 +316,78 @@ def contact_line(s: str) -> bool:
     return len(s) < 120 and bool(REACH.search(s)) and not re.search(r"\b[a-z]", LABEL.sub(" ", without_contacts(s)))
 
 
+WORDS = [
+    "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+    "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty",
+]  # fmt: skip
+COUNT = rf"(?P<n>\d{{1,2}}|(?:twenty|thirty|forty)-\w+|{'|'.join(WORDS[1:])})"
+YEARS = (
+    r"(?:(?:just|over|about|around|almost|nearly|more than)\s+){0,2}"
+    rf"(?<![\w-]){COUNT}\+?[\s-]years?\b"
+    r"(?P<whole>['’]?\s+(?:of\s+)?(?:\w+\s+){0,2}experience\b)?"  # how someone gives all the years they have
+)
+YEARS_LINE = (
+    rf"\byears['’]?\s+(?:of\s+)?(?:\w+\s+){{0,2}}experience\W{{1,6}}{COUNT}\b"  # as Evidence.md's template has it
+)
+LAST = r"(?:the|my)\s+(?:last|past)\s+"
+# How an opening says how long one job or stretch lasted. The sentence is always about you.
+STRETCHES = [
+    re.compile(p, re.I)
+    for p in (
+        rf"\b(?:for\s+(?:{LAST})?|(?:over|in)\s+{LAST}){YEARS},?\s+(?-i:I)\b",
+        rf"(?-i:\bI\b)[^,;:]*?\b(?:(?:for|over|in)\s+{LAST}|(?:spent|finished)\s+(?:{LAST})?){YEARS}",
+        rf"{YEARS}\s+(?:at|with)\s+(?-i:(?P<name>[A-Z][\w.+#]*))",
+    )
+]
+# Before the years: someone else did it ("your" is fine in "your platform role").
+SOMEONE_ELSE = re.compile(
+    r"\b(?:how|that|which|who|you|they|he|she|their|his|her|your(?!(?: \w+){0,3} (?:role|job|post|position)\b)"
+    r"|(?:and|as|while|because|where) (?-i:(?!I\b)[A-Z])\w*|admir\w+|watch\w*|notic\w+|saw|seen?|enjoy\w*|(?<!['’]d )(?<!would )liked?)\b",
+    re.I,
+)
+# On either side: the years went on a course, a plan, time away from work, or something read, followed or used.
+NOT_WORK = re.compile(
+    r"\b(?:follow\w*|read|(?-i:I)(?:['’]ve| have)? used?|degree|course|university|college|school|bootcamp"
+    r"|stud(?:y|ied|ying)|learn(?:t|ed|ing)?|plan|roadmap|budget|contract|caring|cared|away from|career break|parental leave)\b",
+    re.I,
+)
+
+
+def count(m: re.Match[str]) -> int:
+    """The years a match of YEARS gives, in digits or words. "Twenty-five" counts as more than twenty."""
+    n = m["n"].lower()
+    return int(n) if n.isdigit() else WORDS.index(n.partition("-")[0]) + ("-" in n)
+
+
+def one_job_long(opening: str, letter: list[str], supported: str) -> str:
+    """The sentence of a letter's first paragraph that gives the length of one job, or "" when there is none.
+
+    Also "" when a sentence about you gives a longer count of years, or the count is one your evidence gives as years of
+    experience. A doubtful case passes: a failure costs a draft.
+    """
+    yours = " ".join(s for s in letter if FIRST_PERSON.search(s) or "experience" in s)
+    if re.search(r"\bdecades?\b|\bsince (?:19|20)\d\d\b", yours):
+        return ""
+    longest = max((count(m) + bool(m["whole"]) for m in re.finditer(YEARS, yours, re.I)), default=0)
+    totals = {count(m) for m in re.finditer(YEARS, supported, re.I) if m["whole"]}
+    totals |= {count(m) for m in re.finditer(YEARS_LINE, supported, re.I)}
+    for s in filter(FIRST_PERSON.search, re.split(rf"{NOT_A_TITLE}(?<=[.!?])\s+", opening)):
+        for m in filter(None, (p.search(s) for p in STRETCHES)):
+            before = re.sub(r"\bI(?:['’]m| am) an? .*? who\b", "I", re.split(r"[,;:]", s[: m.start("n")])[-1])
+            clause = before + re.split(r"[,;:]| and | but ", s[m.start("n") :])[0]
+            tool = m.groupdict().get("name") in {t.split()[0] for t in TOOLS}  # "two years with React" is a skill
+            if not (
+                m["whole"]
+                or tool
+                or count(m) in totals
+                or longest > count(m)
+                or SOMEONE_ELSE.search(before)
+                or NOT_WORK.search(clause)
+            ):
+                return s
+    return ""
+
+
 def check_file(
     path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
@@ -323,7 +397,8 @@ def check_file(
     own_nums = numbers_in(supported)
     known_nums = own_nums | numbers_in(advert)
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
-    for sentence in text_of(path):
+    letter = text_of(path)
+    for sentence in letter:
         s = without_contacts(sentence)
         # 1. numbers
         counted = "" if contact_line(sentence) else s
@@ -340,6 +415,16 @@ def check_file(
                 continue
             if rule_regex(r).search(s) and not (r.get("unless") and re.search(r["unless"], s, re.I)):
                 (fails if r.get("level", "fail") == "fail" else warns).append(f'{r["message"]}: "{s[:110]}"')
+    # 4. the opening of a letter
+    if not cv:
+        from .draft import letter_paragraphs  # imported here: draft imports check_docs, which imports this module
+
+        opening = letter_paragraphs(path.read_text(encoding="utf-8"))[:1]
+        if s := one_job_long(" ".join(" ".join(opening).split()), letter, supported):
+            fails.append(
+                "the opening says how long one job lasted, which can make a career look that short: say what you did "
+                f'there, and give your total experience if your evidence states it: "{s[:110]}"'
+            )
     return sorted(set(fails)), sorted(set(warns))
 
 

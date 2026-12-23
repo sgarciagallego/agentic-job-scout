@@ -71,29 +71,27 @@ line never counts towards a close match. Otherwise "Match: partial" when at leas
 matches, or "Match: none".
 
 ## How the letter could open
-Two short drafts of a letter's first paragraph, of at most 80 words each. Each makes one point,
-why this person wants this job, in connected prose: a sentence starts from something the one
-before it said and takes it a step further, so the reader never has to work out what two facts
-have to do with each other. It carries only the facts that point needs. Never make one fact the
-cause or the purpose of another unless the evidence file does. Word why they want the job, and
-what a fact may mean for the company, as a hope or a guess, in different words in each draft.
-Who {{name}} is at work and the role they're applying for come early, as part of the point. It
-gives their total experience in the field once, when the evidence states it or its dates show
-it. It names their latest job only when the reason builds on it, and then for the work done
-there, never for how long it lasted. Someone new to the field, on a course or changing career
-says what they do now or have just finished, with no count of years that would make them look
-less or more experienced than they are. Never start with their name ("My name is", "I'm
-{{name}}"): it's already on the letter. Then why this company, at more length when the match is
-close. Build it on one concrete fact from the reasons above about the company's product or
-problem, said in {{name}}'s own plain words, and let it lead to their own work or interest: what
-they have done or care about that makes that fact matter to them. Never quote the company, and
-never repeat its own description of itself back to it. No praise, and no words like
-"passionate", "inspired", "excited", "love" or "deeply". Never invent something they did (an
-event they went to, something they built with this company's product). A sentence that would
-work for another company isn't specific enough: a value on its own ("I value open
-communication") always fails that test, so a value only appears beside the fact that shows it.
-First person, plain words. Where the about-you block has an elevator pitch, write in its voice:
-its rhythm, its words, its warmth. Under each draft, link the source of the fact it uses.
+Two short drafts of a letter's first paragraph, each of three or four connected sentences, where
+every sentence takes up something from the one before. The first says plainly who {{name}} is at
+work and the role they're applying for, joined and not listed. It gives their total experience
+in the field once, when the evidence states it or its dates show it. If it names their latest
+job, it does so for the work done there, never for how long it lasted. Someone new to the field,
+on a course or changing career says what they do now or have just finished, with no count of
+years that would make them look less or more experienced than they are. Never start with their
+name ("My name is", "I'm {{name}}"): it's already on the letter. Then why this company, at more
+length when the match is close. Build it on one concrete fact from the reasons above about the
+company's product or problem, said in {{name}}'s own plain words, leading to one piece of their
+own work or a real interest that is close to it, and what that was and has in common with it.
+Connect only what the evidence connects. Give no beliefs about how work should be done, no
+promise of what they will do for the company, and no guess at what it needs or what its news
+means for it: a reader takes those as self-regard. Never quote the company, and never repeat its
+own description of itself back to it. No praise, and no words like "passionate", "inspired",
+"excited", "love" or "deeply". Never invent something they did (an event they went to, something
+they built with this company's product). A sentence that would work for another company isn't
+specific enough: a value on its own ("I value open communication") always fails that test, so a
+value only appears beside the fact that shows it. First person, plain words. Where the about-you
+block has an elevator pitch, write in its voice: its rhythm, its words, its warmth. Under each
+draft, link the source of the fact it uses.
 
 ## Questions to ask them
 Three or four good questions for an interview, based on the findings. Questions about

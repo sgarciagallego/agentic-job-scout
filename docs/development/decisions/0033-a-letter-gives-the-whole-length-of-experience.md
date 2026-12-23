@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-23. It changes part of [0021](0021-working-hours-and-language-in-the-prompts.md). Changed in part by [0038](0038-letters-as-connected-prose.md), which names the latest job in the opening only when the reason builds on it.
+Accepted, 2026-12-23. It changes part of [0021](0021-working-hours-and-language-in-the-prompts.md).
 
 ## 🧩 Context
 

@@ -3,11 +3,11 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-23. It changes part of [0033](0033-a-letter-gives-the-whole-length-of-experience.md) (when the latest job is named) and [0034](0034-examples-and-tags-in-the-letter-prompt.md) (the four examples).
+Proposed, 2026-12-23. It changes part of [0034](0034-examples-and-tags-in-the-letter-prompt.md) (the four examples).
 
 ## 🧩 Context
 
-A drafted letter could read as separate facts in a row, its opening above all. Three things pushed it there. The prompt packed experience, latest job, role, company fact and reason into one paragraph, and gave each fact "one or two sentences". The research handed over openings and gap sentences in the same shape. And a check on sentences over 30 words said "consider splitting".
+A drafted letter could read as separate facts in a row. The prompt gave each fact "one or two sentences", the research handed over ready-made sentences, and a check on sentences over 30 words said "consider splitting".
 
 Guidance on flow is about links, not length:
 
@@ -17,40 +17,39 @@ Guidance on flow is about links, not length:
 
 ## 🎯 Decision
 
-**Both prompts ask for connected prose.** Each sentence starts from something just said. The opening makes one point and holds fewer facts. Gaps reach the letter as notes, not sentences. Two facts are joined as cause and effect only when the evidence does so. All four examples are reworded to match.
+- **Each sentence takes up something from the one before.** Only what the evidence connects is connected.
+- **The opening is plain.** One sentence says who the person is and the role. Then a company fact leads to one piece of their own work, and what the two have in common.
+- **The work shows the ability.** No beliefs about how work should be done, no promises, and no guesses at what the company needs. A small liking is welcome.
+- **Four signs of AI writing are left out, with nothing put in their place.** A colleague is never named.
+- **Gaps reach the letter as notes,** and sentence length is not checked.
 
-**Sentence length is not checked.** In the test below, the warning would have come up for 7 of the 12 letters the reader preferred, and 8 of the 12 others. So it told nothing apart.
+**How it was tested.** Eight invented people in different fields, letters by Sonnet 5.6 on Claude Code, read blind by Opus. What would pass was written down before each round.
 
-**The test.** What would pass was written down first. Six invented people, one new to work, each had two letters from each version, by Sonnet 5.6 on Claude Code. Opus read each pair blind and whole. The wording was changed four times before this result.
+**A person's choice went against the scoring.** An earlier wording won 9 of 12 pairs with the blind reader, on every measure set. A person then read three of those pairs blind, and chose the old letter in two. One new letter sounded overconfident. It opened on the writer's outlook, where the old one said plainly who they were. So that wording was dropped, and the blind reader's preference counts as a weak guide.
 
-| Measure, in 12 pairs | Old | New |
+**The wording written after that,** against the old one. The blind reader was given the person's choices as a guide to taste:
+
+| Measure | Old | New |
 |---|---|---|
-| Each sentence leads to the next | 2 | 10 |
-| Sounds more like a person | 4 | 8 |
-| Would rather receive | 3 | 9 |
-| Statements the evidence denies, or does not hold | 0, 6 | 0, 4 |
-| Of those, invented causes or links | 2 | 1 |
-| How alike openings are (0 to 1, lower is better) | 0.185 | 0.140 |
-| Longest letter, in words | 306 | 319 |
+| Statements the evidence does not hold, in 16 letters | 16 | 0 |
+| Of those, invented causes or links | 10 | 0 |
+| More full of itself, in 10 pairs (1 tie) | 9 | 0 |
+| Would rather receive, in 10 pairs | 8 | 2 |
+| Wants answered: yes, partly, no | 48, 0, 0 | 44, 3, 1 |
 
-**One fault is left.** Ten of the 12 new openings say "I imagine", to guess what the employer's news means for them. The reader saw one person's letters at a time, so never met the habit. A wording without guesses was preferred in 4 of 6 pairs, with as many statements at fault as the old. It missed one limit set beforehand, by one want answered only partly, so it is not taken here.
+It missed the pass mark on preference. The reader said it joined the company fact to the work with a bare "and", and had lost the person's likings. **The wording here mends those two, and is not measured.** Four letters were written with it. A reading by hand found three small slips. One claimed a reaction to the company's news, one called student nurses new staff, and one added a "so".
 
-**Signs of AI writing were tried in two ways, and neither is taken.** The signs came from [Wikipedia's list](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing), which is "descriptive", and [a study of how models write](https://arxiv.org/html/2410.16107v2). Two of the people were given writing guides of their own for this.
+We rejected:
 
-| Tried | Preferred | Statements at fault | Why not |
-|---|---|---|---|
-| A section on eight signs in the letter prompt | 10 of 16 | 8, against 5 without | Five invented links, against one |
-| That, then a second call that edits the letter | 12 of 16, against the section alone | 6, against 8 | It kept all five links |
-| The edit alone, with the signs in its own prompt | 2 of 8 | 1, against 2 | It cut the joins that led from one sentence to the next |
-
-The edit took about 11 seconds, 10,400 tokens in and 1,800 out for each letter. Neither way kept a guide's voice better or worse in four sets, which is too few to tell.
+- **A longer section on eight signs of AI writing.** Preferred in 10 of 16 pairs, but with five invented links against one. It asked the writer to join and rework. The short rule only removes, and had little to do: "rather than" stood in 2 of 16 old letters and none of the new. The signs come from [Wikipedia's list](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing), which is "descriptive", and [a study of how models write](https://arxiv.org/html/2410.16107v2).
+- **A second call that edits the letter.** It lost 6 of 8 pairs, for about 11 seconds and 12,200 tokens each.
 
 This was checked against the [prompts](../checklists/prompts.md), [CVs and cover letters](../checklists/applications.md), [code](../checklists/code.md) and [documentation](../checklists/documentation.md) checklists.
 
 ## 📈 Consequences
 
 - Nothing is breaking, and there is no new setting, call or dependency.
-- A letter's request is about 1,000 tokens longer, and took about 4 seconds more.
-- The blind reader is not steady. The same letters gave a different count of faults in another reading, so small differences can be chance.
-- The test used one model, one backend, English, and evidence of about 10 KB. It read first drafts, before any check.
+- "I'd like to do more of" stood in 8 of the 16 measured openings. The mended wording asks for fresh words, and four letters are too few to show it works.
+- The blind reader is not steady. It has given the old letters from 6 to 16 faults in different readings.
+- The test used one model, one backend, English, and first drafts before any check. The last round gave nobody a writing guide.
 - A copy of either prompt in `~/.config/rolecrawl/` keeps its wording ([Customising](../../customising.md#prompts)).

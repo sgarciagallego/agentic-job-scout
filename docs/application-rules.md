@@ -13,17 +13,24 @@ One page, at most 330 words, three to five short paragraphs. With a higher `lett
 
 It reads as connected prose. Each sentence picks up something from the one before, so a reader sees why they are told each thing. Facts that belong together share a sentence, however long or short that makes it. Joining them never adds anything: one fact is the cause or the purpose of another only when your evidence says so. [Decision 0038](development/decisions/0038-letters-as-connected-prose.md) has the reasons and the test.
 
+It leaves out four habits that make writing sound like AI, and never names a colleague:
+
+- a third item that is only there to round off a list
+- a correction of something nobody said
+- a closing line that sums up a paragraph
+- a tail that says what a fact shows
+
 In this order:
 
 1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"), otherwise the team. Match the company's tone. "Hi Priya" and a friendly sign-off suit an informal company. "Dear Priya" and "Kind regards" suit a formal or regulated one.
 2. **Who you are and why them.**
-   - It makes one point: why you want this job. It holds only the facts that point needs, and the rest wait for part 3.
-   - Who you are at work, and the role you're applying for, come early in it.
+   - One plain sentence says who you are at work, and the role you're applying for.
    - Your total experience in the field, once, when your evidence states it or its dates show it. It's given as years in the field, never as years in a tool.
-   - Your latest job is named here only when the reason builds on it. It's named for the work you did there, never for how long it lasted. "For the last two years" makes a longer career look that short.
+   - Your latest job is named for the work you did there, never for how long it lasted. "For the last two years" makes a longer career look that short.
    - If you're new to the field, on a course or changing career, it says what you do now or have just finished. It then gives no count of years.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
-   - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words, and leads to your own work or interest, so it reads as why it matters to you.
+   - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words, and leads to one piece of your own work or an interest, with what the two have in common. It may end on a modest wish for such work.
+   - It gives no beliefs about how work should be done, no promises, and no guess at what the company needs. A small liking of yours is welcome.
    - Never a quotation from their site, never their own description of themselves, never praise.
    - A value on its own ("I value open communication") fits any company, so it only appears beside the fact that shows it.
    - If no reason holds up, the letter leaves it out and says less.

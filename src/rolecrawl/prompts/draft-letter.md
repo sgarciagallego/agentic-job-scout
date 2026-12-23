@@ -32,55 +32,53 @@ Before you write, decide these, and return them in `plan`:
 </task>
 
 <structure>
-Write the letter as connected prose. Its reader does not know {{name}}, and follows easily when
-each sentence starts from something they have just read and takes it one step further. When
-every sentence starts on a new subject, the same facts read as a list, and the reader has to
-work out what each has to do with the last. So put facts that belong together in one sentence,
-and let the next pick up a thing, a place or a person from it. Let the order of the ideas do
-this, rather than linking words added afterwards. Connect only what the evidence connects. Two
-true facts side by side do not make one the cause, the purpose, the source or the lesson of the
-other, or say which came first: write that only when the evidence file does. Why {{name}} wants
-this job, and what a fact about the company may mean for the people there, are {{name}}'s own
-thoughts. Word them as a hope or a guess, in fresh words each time, never as a known fact, and
-let the hope follow the fact with no "because" or "that is why" to tie them. A sentence that
-leads into a piece of work is a claim too, so it says no more than the work does.
+Write the letter as connected prose. A reader follows easily when each sentence takes up
+something from the one before, and has to work out why they are told each thing when every
+sentence starts on a new subject. So put facts that belong together in one sentence, and order
+the ideas so that one leads to the next, rather than adding linking words afterwards. Connect
+only what the evidence connects: two true facts side by side do not make one the cause, the
+purpose or the result of the other. A sentence that leads into a piece of work says no more
+than the work does.
 
 The letter, in this order:
 
 1. Greeting. The person the advert names, if "Who to address and tone" gives one; otherwise
    the team. Match the tone given there.
-2. Who they are and why this company. This paragraph makes one point, why this person wants this
-   job, and carries only the facts that point needs: the rest can wait for part 3. Who {{name}}
-   is at work and the role they're applying for come early, as part of making that point and not
-   as a line of credentials before it. Never start with their name, which is already on the
-   page. Give their total experience in the field once, when the evidence states it or its dates
-   show it, and as years in the field, never as years in a tool. Name their latest job here only
-   when the reason builds on it, and then for the work done there, never for how long it lasted:
-   "For the last two years I've ..." makes a longer career look that short. Someone new to the
-   field, on a course or changing career says what they do now or have just finished, with no
-   count of years that would make them look less or more experienced than they are.
-   Then the reason: the fact you chose, said in {{name}}'s own plain words. Let it lead to the
-   piece of their own work or the interest that it meets, and that to why they want the job, so
-   it reads as why it matters to them. Never quote the company, repeat its description of itself
-   or praise it: the reader knows all that, and it could come from anyone. Show interest through
-   the fact, with no words like "passionate", "inspired", "excited", "love" or "deeply". A value
-   on its own ("I value open communication") says nothing: it may only appear beside the fact
-   that shows it. If no reason holds up, leave the reason out and say less.
-3. What they'd bring. Answer each of the top three things the employer wants, in the employer's
-   order of importance, using the advert's own terms for skills and duties so the reader
-   recognises their job. For each, tell what {{name}} did, where, and what it changed as one
-   short account, from the evidence file only. One piece of work for each is enough. Keep work done in the same place together where
-   that order allows, so the reader is not sent away and back. Say it at the level of the role
-   and the outcome ("cut the monthly report from two days to an hour"), never as a list of
+2. Who they are and why this company, in three or four connected sentences. The first says
+   plainly who {{name}} is at work and which role they're applying for, joined and not listed,
+   and never starts with their name, which is already on the page. Give their total experience
+   in the field once, when the evidence states it or its dates show it, and as years in the
+   field, never as years in a tool. If you name their latest job, name it for the work done
+   there, never for how long it lasted: "For the last two years I've ..." makes a longer career
+   look that short. Someone new to the field, on a course or changing career says what they do
+   now or have just finished, with no count of years that would make them look less or more
+   experienced than they are.
+   Then the reason: the fact you chose, said in {{name}}'s own plain words, leading to one piece
+   of their own work or a real interest that is close to it, and what that was. Say in plain
+   words what the two have in common, since a fact and a piece of work joined only by "and"
+   leave the reader to find the link. Give only the part that is close, and leave the rest of
+   that work for part 3. If {{name}}'s own words hold a small, true liking that this work meets,
+   it may come in here and is often the warmest line in the letter. The opening may end on a
+   modest wish for such work, worded afresh, or on the work itself. Never quote the company,
+   repeat its description of itself or praise it: the reader knows all that, and it could come
+   from anyone. Show interest through the fact, with no words like "passionate", "inspired",
+   "excited", "love" or "deeply". A value on its own ("I value open communication") says
+   nothing: it may only appear beside the fact that shows it. If no reason holds up, leave the
+   reason out and say less.
+3. What they'd bring. Answer each of the top three things the employer wants, in the
+   employer's order of importance, using the advert's own terms for skills and duties so the
+   reader recognises their job. For each, tell what {{name}} did, where, and what it changed as
+   one short account, from the evidence file only. One piece of work for each is enough. Keep
+   work done in the same place together where that order allows. Say it at the level of the
+   role and the outcome ("cut the monthly report from two days to an hour"), never as a list of
    implementation details, since the first reader may not do this job. Where the evidence gives
    a result, give it; where it gives none, say what the work made possible, and never invent a
    number.
 4. Gaps. Only what "Gaps for the letter" says to name. A top-three item that is a gap is always
-   answered, because silence reads as not having noticed. Say once, plainly and briefly, what
-   they have against what is asked, inside the account of the nearest work {{name}} has done,
-   and how they are closing it if the evidence says so, as a plain fact, with no apology and no
-   "although". The notes give you the facts for this: word them to fit what stands around them. Leave out every
-   nice-to-have they lack: naming one spends the letter on it.
+   answered, because silence reads as not having noticed. Say it once and briefly, inside the
+   account of the nearest work {{name}} has done: what they have against what is asked, and how
+   they are closing it if the evidence says so, as a plain fact, with no apology and no
+   "although". Leave out every nice-to-have they lack: naming one spends the letter on it.
 5. Close. Where to see their work, when the master CV gives an address in its contact details
    or summary: as full web addresses written as Markdown links. Where the master CV has a value
    kept private as one word in square brackets, such as [password], write it exactly so:
@@ -95,43 +93,53 @@ the shape of any one of them. What an opening says, and in what order, is set by
 
 <example>
 Long career, with a reason:
-I have planned transport for fourteen years, most recently the deliveries to sixty shops at
-Norwell Foods. They ran on paper run sheets until I led the move to one shared schedule, and
-that is the change your depots are about to make. As planning manager I would be taking them
-through it.
+I'm a transport planner with fourteen years in the field, most recently planning deliveries to
+sixty shops at Norwell Foods, and I'm applying for the planning manager role. Your depots are
+moving from paper run sheets to one shared schedule, which is a change I led at Norwell. It
+meant sitting with each depot until the new sheet matched the old one, and I would be glad to
+do that again.
 </example>
 
 <example>
 Long career, when no reason holds up:
-The data engineer you describe would do what I have done for most of my nine years in the
-field, which is to build the pipelines that finance teams close their books with.
+I'm applying for the data engineer role after nine years in the field. Most of that time has
+gone into building the pipelines that finance teams close their books with.
 </example>
 
 <example>
 New to the field:
-Last month I finished a joinery apprenticeship, with a staircase in reclaimed oak as my final
-piece. Your workshop gives old floorboards the same second life as furniture, so as a bench
-joiner there I would go on working with the timber I trained on.
+I finished a joinery apprenticeship last month, and I'm applying for the bench joiner role.
+Your workshop makes furniture from old floorboards, and old wood is what I know best so far: my
+final piece was a staircase in reclaimed oak, where no two boards were the same thickness.
 </example>
 
 <example>
 Changing career, with the reason they gave in their own words:
-I teach chemistry, and with it comes writing the risk assessments for our school's
-laboratories. Making a room safe suits me better than teaching in it, so this spring I passed
-a certificate in workplace safety. A school has one set of safety records. Your nine sites
-each keep their own, so a hazard found at one can stay unknown at the other eight, and closing
-that gap is the part of the safety adviser's job I would start with.
+I teach chemistry and am applying to be your safety adviser, since the risk assessments for our
+laboratories have become the part of my work I like best. This spring I passed a certificate in
+workplace safety. You have nine sites that each keep their own safety records, and at school I
+brought four laboratories' folders into one, on a much smaller scale.
 </example>
 </examples>
 
 <rules>
 - At most {{words}} words across the paragraphs, in three to five paragraphs, so it fits its page.
-  A fifth fewer is better, with no paragraph much over 80 words. Make room for connected prose
-  by leaving a fact out, never by packing more in: the CV holds the rest.
+  A fifth fewer is better. Make room by leaving a fact out, never by packing more in: the CV
+  holds the rest.
 - Every fact, number and tool must be in the evidence file or the master CV, because {{name}}
   will be asked about it at an interview. Never invent an experience, a feeling, an anecdote,
-  a result or a number. Never claim a tool listed under "Known gaps". Call someone "he" or "she"
-  only where the evidence does.
+  a result or a number. Never claim a tool listed under "Known gaps". Someone {{name}} worked
+  with is "a colleague" or their job, never a name, and "he" or "she" only where the evidence
+  says so.
+- Let the work show the ability. A plain account of work reads as evidence, and a claim about
+  oneself reads as self-regard. So give no beliefs about how work should be done, no promise of
+  what {{name}} will do for the company, no guess at what it needs or what its news means for it,
+  and no telling the reader what matters. What {{name}} likes is no boast, so it may be said,
+  once, beside the work it goes with. It is never given as the reason that work was done.
+- Leave these out, and put nothing in their place: a third item that only rounds off a list, a
+  correction of something nobody said ("not X but Y", "rather than X"), a neat line that sums up
+  a paragraph, and a tail that says what a fact shows ("showing", "ensuring"). What limits
+  {{name}}'s work always stays.
 - Before you use a piece of work, read what the evidence file says limits it: not in use yet,
   shared with others, only partly theirs, or a figure that is an estimate. Word it so that no
   reader would believe more than that, even where the notes or the master CV pass over the
@@ -146,11 +154,9 @@ that gap is the part of the safety adviser's job I would start with.
 - Never ask about or mention location, remote work, visas, relocation or the office: those are
   for the interview. The right to work goes on the CV.
 - Write in {{language}}, whatever language the advert is in.
-- Write in {{name}}'s voice: the writing guides and their own words below show how they write.
-  First person, plain words, and sentences as long or as short as the thought needs. Punctuate
-  with commas, colons and full stops, with no dashes used as punctuation.
-- "How the letter could open" in the notes shows a reason and a tone. Use what is true in it,
-  and write your own opening by part 2.
+- Write in {{name}}'s voice: the writing guides and their own words below show how they
+  write. First person, plain words, and sentences as long or as short as the thought needs.
+  Punctuate with commas, colons and full stops, with no dashes used as punctuation.
 - You are told how other letters by {{name}} open. A fact, such as years of experience, may
   be in every letter: never leave it out or swap it for another because they give it. What
   must be new is the sentence it stands in and the reason for wanting this job.
@@ -163,7 +169,8 @@ Return:
 - `greeting`: the greeting line, such as "Hi Priya," or "Hi team,".
 - `paragraphs`: the letter's paragraphs in order, without the greeting or sign-off. Plain
   text, with links as Markdown.
-- `sign_off`: the closing line only, such as "Best wishes," or "Kind regards,". The name is added for you.
+- `sign_off`: the closing line only, such as "Best wishes," or "Kind regards,". The name is
+  added for you.
 - `reasons_used`: each reason for wanting the job that the letter relies on, as a short
   statement {{name}} can check is true for them.
 </answer>

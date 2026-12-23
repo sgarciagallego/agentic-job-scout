@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+import time
 import unittest
 from typing import Any, ClassVar
 
 from rolecrawl import files
-from rolecrawl.gate import Rules, drop_reason, gate, requirements, where_doubt
+from rolecrawl.gate import Rules, drop_reason, gate, open_to_you, requirements, where_doubt
 from rolecrawl.settings import title_matcher
 
 from .support import CFG, GOLDEN, listing
@@ -697,6 +698,63 @@ class TextNamesYourCountry(unittest.TestCase):
                 doubt = where_doubt(job, self.rules(country))
                 self.assertIn("only the advert's text says people in yours can apply", doubt)
                 self.assertNotIn("cannot tell", doubt)
+
+    def test_a_check_of_whoever_is_hired_and_a_privacy_notice_are_not_about_this_job(self) -> None:
+        limit = "You must be based in the United States. "
+        for text in (
+            "Acme is required to verify your right to work in the UK and will do so before you start.",
+            "Everyone hired will have to verify identity and eligibility to work in the UK.",
+            "We check your right to work in the UK on your first day.",
+            "For candidates residing in the EEA, UK, and Switzerland, please see our recruitment privacy notice.",
+            "UK-based candidates can read our data protection policy.",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.why("United Kingdom", limit + text, "Remote"), "restricted elsewhere")
+                self.assertIsNotNone(self.why("United Kingdom", text))
+        for text in (
+            "You must be able to prove your right to work in the UK.",
+            "We verify references, so you must be based in the UK.",
+            "You must be based in the UK. See our privacy notice.",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(self.why("United Kingdom", text))
+
+    def test_a_list_is_read_however_its_lines_and_capitals_are_written(self) -> None:
+        for text in (
+            "MUST BE BASED IN GERMANY OR THE UK.",
+            "MUST BE BASED IN GERMANY OR IN THE UK AND IRELAND.",
+            "You must be based in:\n- Germany,\n- Spain,\n- UK",
+            "Based in:\n\n\u2022 Germany\n\u2022 UK\n",
+            f"You must be based in {', '.join(['Bosnia and Herzegovina'] * 30)}, or the UK.",
+        ):
+            with self.subTest(text[:50]):
+                self.assertIsNone(self.why("United Kingdom", text))
+
+    def test_no_text_can_hold_up_a_run(self) -> None:
+        # Each took seconds to minutes, or can be read in two ways at every step. An advert's text is cut at 200,000
+        # characters. The slowest takes about a tenth of a second, so the limit leaves room for a slow machine.
+        rules = self.rules("United Kingdom")
+        for before, again in (
+            ("MUST BE BASED IN ", "ALPHA OR "),
+            ("MUST BE BASED IN ", "ALPHA OR IN "),
+            ("MUST BE BASED IN ", "THE ALPHA AND "),
+            ("", "MUST BE BASED IN ALPHA OR "),
+            ("", "WORK IN UK HQ,"),
+            ("must be based in", "\n"),
+            ("must be based in:", "\n"),
+            ("must be based in:", "\n- "),
+            ("must be based in Aa", " "),
+            ("must be based in ", "country - A, "),
+            ("Based in ", "UK, "),
+            ("", "\nBased in UK, "),
+            ("", "verify your right to work in the UK "),
+            ("", "not "),
+        ):
+            with self.subTest(before + again):
+                text = (before + again * (200_000 // len(again)))[: 200_000 - 6] + " x UK."
+                start = time.perf_counter()
+                open_to_you(text, rules)
+                self.assertLess(time.perf_counter() - start, 5)
 
     def test_it_wins_over_a_limit_to_another_country_in_the_text(self) -> None:
         limit = "US staff must be authorized to work in the US."

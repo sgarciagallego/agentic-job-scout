@@ -79,6 +79,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - The advert's own text wins over its location, here and in the next rule, when it says people in your country may do the job. It asks them to live there, or to have the right to work there. "Based in the UK, Germany or Spain" keeps "Berlin (Remote)" for someone in the UK, with a doubt for the review.
      - The advert or its location must say plainly that the role is remote.
      - A mention is not enough: an office, customers, a team or working hours in your country. Nor is "anywhere in Europe except the UK".
+     - Nor is a privacy notice, or a line that the employer will verify the right to work of whoever it hires.
      - "Remote within the UK" in the text does not count, nor does a whole region such as Europe.
      - If you set `locations_ok`, that list decides alone.
 4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.

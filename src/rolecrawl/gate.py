@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from itertools import islice
 from typing import Any
 
 from . import figures, places
@@ -72,12 +73,17 @@ NICE_HEADING = re.compile(
     r"(?i)nice[- ]to[- ]have|bonus points|preferred qualifications|plus if|it would be great|"
     r"extra credit|bonus\b"
 )
-# How an advert lists places: names in capitals, apart by commas or "or", and at times one to a line after a colon.
-A_PLACE = r"(?:the )?(?-i:(?:(?:[A-Z]\.){2,}|[A-Z][\w'\u2019-]*)(?: [A-Z][\w'\u2019-]*)*)"
-BETWEEN = r"(?:\s*[,/;|&(]\s*(?:(?:and|or) )?| (?:and/or|and|or) )(?:(?:in|from) )?"
-NEW_LINE = r"\s*\n\s*(?:[-*\u2022\u2013]\s*)?"
+# An advert is a stranger's text, so nothing here may take long on any of it. Each list is read a step at a time with
+# atomic groups, (?>...) and *+, which never go back for a second way to read the same words: "OR" as a name, say.
+A_WORD = r"(?!(?:AND|And|OR|Or) )[A-Z][\w'\u2019-]*+"
+A_PLACE = rf"(?>(?:the )?(?-i:(?:(?:[A-Z]\.){{2,}}|{A_WORD})(?: {A_WORD})*+))"
+BETWEEN = r"(?>(?:\s*+[,/;|&(]\s*+(?:(?:and|or) )?| (?:and/or|and|or) )(?:(?:in|from) )?)"
+NEW_LINE = r"(?>[ \t]*+[,;]?[ \t]*+\n\s*+(?:[-*\u2022\u2013]\s*+)?)"
 # "a country where we employ people - the UK, Germany": the words before a list.
 COUNTRIES = r"(?:[\w'\u2019]+ ){0,5}?(?:countr(?:y|ies)|locations?)\b[^.;:\n\u2013\u2014(]{0,80}?"
+# How far after "you must be based in" a list is read, and how many times in one advert: room for every country in
+# Europe, and more often than any real advert says it.
+LIST_LENGTH, TIMES_READ = 1000, 100
 # After a country's name, these make it an office, a market or a working day there, or leave the country out.
 NOT_TO_LIVE_IN = (
     r"(?:[ -](?:based|time)\b|"
@@ -100,6 +106,11 @@ MAY_APPLY = (
     rf"\b(?:candidates|applicants) (?:who (?:are )?)?(?:currently )?{LIVING} (?:in|within)|"
     rf"(?<!if )\byou(?: are|['\u2019]re) (?:currently |already )?{LIVING} (?:in|within)"
 )
+# The same at the start of a line, where the rest of the line has to show that it is not about the company.
+STARTS = re.compile(
+    rf"(?P<line>^[ \t*\u2022\u2013-]*+(?:based|located|resident|residing|living) (?:in|within)(?=[ :]))|{MAY_APPLY}",
+    re.I | re.M,
+)
 # A no just before such wording, in the same clause: "not open to people in the UK". "We cannot sponsor, so you must
 # have the right to work in the UK" and "do not apply unless you live in the UK" say yes.
 NOT_OPEN = re.compile(
@@ -107,6 +118,14 @@ NOT_OPEN = re.compile(
     r"(?:(?!\b(?:unless|without|only|so|and|but|must|should)\b)[^.,;:!?\n]){0,60}$",
     re.I,
 )
+# Wording that employers put in every advert, about whoever they hire: a check just before it ("we are required to verify
+# your right to work in the UK"), or a privacy notice in the rest of the sentence. It does not open this job to anyone.
+CHECKED = re.compile(
+    r"\b(?:verify|verifies|verifying|verification of|(?:check|checks|checking) (?:your|their|the))\b"
+    r"(?:(?!\b(?:must|so|you)\b)[^.,;:!?\n]){0,60}$",
+    re.I,
+)
+PRIVACY = re.compile(r"[^.!?\n]{0,150}?\b(?:privacy|data protection)\b", re.I)
 YEARS = re.compile(r"(\d{1,2})\s*\+?\s*(?:-\s*\d+\s*)?years", re.I)
 MIN_TEXT_FOR_STACK_CHECK = 300  # shorter adverts are often truncated feeds: not evidence of anything
 STALE_PENALTY = 4
@@ -166,7 +185,7 @@ class Rules:
         # With a list of your own, what the text rules out stays as it was too.
         self.lives_elsewhere = NEVER if self.own_places else residence_pattern(places.lives_elsewhere(home, self.near))
         # With a list of your own, only that list says which places you take.
-        self.open_here = NEVER if self.own_places else open_pattern(places.in_text(home))
+        self.open_here = None if self.own_places else OpenHere(places.in_text(home))
         in_country = "|".join(map(re.escape, home["places"]))
         self.remote_here = re.compile(
             rf"remote,? but (candidates|applicants) must be based in (the )?({in_country})|"
@@ -273,32 +292,54 @@ def residence_pattern(names: list[str]) -> re.Pattern[str]:
     )
 
 
-def open_pattern(home: str) -> re.Pattern[str]:
+class OpenHere:
     """Wording that says people in your country may do the job: they are to live there, or have the right to work there.
 
-    `home` is an expression for your country's names. A mere mention does not match: an office, customers, a team
+    `home` is an expression for your country's names. A mere mention does not count: an office, customers, a team
     or working hours there.
     """
-    more = rf"(?:{BETWEEN}{A_PLACE})*"
-    here = rf"(?:the )?(?:(?:republic of|mainland|greater) )?{home}(?!['\u2019]s\b)(?!{more}{NOT_TO_LIVE_IN})"
-    in_a_row = rf"(?:(?:either|one of|any of) )?(?:{A_PLACE}{BETWEEN})*{here}"
-    after_words = rf"{COUNTRIES}\s*(?:[\u2013\u2014(]| - )\s*(?:{A_PLACE}{BETWEEN})*{here}"
-    after_colon = rf"(?:{COUNTRIES})?\s*:\s*(?:[-*\u2022\u2013]\s*)?(?:{A_PLACE}(?:{BETWEEN}|{NEW_LINE}))*{here}"
-    listed = rf",?(?: {after_words}|(?: |(?=:)){after_colon}"
-    # A line of its own, "Based in the UK or Ireland", is a requirement; "Based in London, we build" is the company.
-    alone = rf"{more}[ ,]*(?:[.;]?[ \t]*$|(?:[\u2013\u2014-] ?)?(?:with|and able|and eligible)\b)"
-    return re.compile(
-        rf"(?:{MAY_APPLY}){listed}| {in_a_row})|"
-        rf"^[ \t*\u2022\u2013-]*(?:based|located|resident|residing|living) (?:in|within){listed}| {in_a_row}{alone})|"
-        rf"\bbe {home}[- ]based\b|"
-        rf"{home}[- ](?:right to work|work(?:ing)? (?:permit|visa|rights|authori[sz]ation)|based (?:candidates|applicants))\b",
-        re.I | re.M,
-    )
+
+    def __init__(self, home: str) -> None:
+        more = rf"(?:{BETWEEN}{A_PLACE}){{0,10}}"
+        here = rf"(?:the )?(?:(?:republic of|mainland|greater) )?{home}(?!['\u2019]s\b)(?!{more}{NOT_TO_LIVE_IN})"
+        in_a_row = rf"(?:(?:either|one of|any of) )?(?>{A_PLACE}{BETWEEN})*{here}"
+        after_words = rf"{COUNTRIES}(?: ?[\u2013\u2014(] ?| - )(?>{A_PLACE}{BETWEEN})*{here}"
+        after_colon = rf"(?:{COUNTRIES})? ?:\s*+(?:[-*\u2022\u2013]\s*+)?(?>{A_PLACE}(?:{NEW_LINE}|{BETWEEN}))*{here}"
+        listed = rf",?(?: {after_words}|(?: |(?=:)){after_colon}| {in_a_row}"
+        # A line of its own, "Based in the UK or Ireland", is a requirement; "Based in London, we build" is the company.
+        rest = rf"(?>{BETWEEN}{A_PLACE})*[ ,]*+(?:[.;]?[ \t]*+$|(?:[\u2013\u2014-] ?)?(?:with|and able|and eligible)\b)"
+        self.named = re.compile(home, re.I)
+        self.list = re.compile(f"{listed})", re.I)
+        self.line = re.compile(rf"{listed}{rest})", re.I | re.M)
+        self.phrase = re.compile(
+            rf"(?:\bbe {home}[- ]based|"
+            rf"{home}[- ](?:right to work|work(?:ing)? (?:permit|visa|rights|authori[sz]ation)|based (?:candidates|applicants)))\b",
+            re.I,
+        )
+
+    def said(self, text: str) -> str:
+        """The first words in an advert's text that say so, or '' when none do."""
+        if not self.named.search(text):
+            return ""
+        lists = (
+            (start, (self.line if start["line"] else self.list).match(text, start.end(), start.end() + LIST_LENGTH))
+            for start in islice(STARTS.finditer(text), TIMES_READ)
+        )
+        found = [(start.start(), m.end()) for start, m in lists if m]
+        found += [m.span() for m in islice(self.phrase.finditer(text), TIMES_READ)]
+        return next((text[a:b] for a, b in found if not self.unsaid(text, a, b)), "")
+
+    def unsaid(self, text: str, start: int, end: int) -> bool:
+        """Whether the words around some that match take them back, or show that they are not about this job."""
+        before = max(0, start - 80)
+        return bool(
+            NOT_OPEN.search(text, before, start) or CHECKED.search(text, before, start) or PRIVACY.match(text, end)
+        )
 
 
 def open_to_you(text: str, r: Rules) -> bool:
     """Whether the advert's own text says that people in your country may do the job."""
-    return any(not NOT_OPEN.search(text, max(0, m.start() - 80), m.start()) for m in r.open_here.finditer(text))
+    return bool(r.open_here and r.open_here.said(text))
 
 
 def restricted_elsewhere(text: str, r: Rules) -> bool:

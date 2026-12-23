@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-23. Changed in part by [0038](0038-letters-as-connected-prose.md), which rewords the four examples.
+Accepted, 2026-12-23. Changed in part by [0038](0038-letters-as-connected-prose.md), which rewords the four examples, and by [0040](0040-letters-that-make-the-case.md), which replaces them with three short letters.
 
 ## 🧩 Context
 

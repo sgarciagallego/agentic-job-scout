@@ -14,8 +14,8 @@ time, start to finish:
 3. Tailor your master CV to the role, following prompts/draft-cv.md.
 4. Save both as HTML in the role's documents folder and print them to PDF.
 5. Check them: the checks `./rolecrawl check` runs, then a separate reading of whether the
-   letter answers the top three things the employer wants, and whether it or the CV goes
-   against a limit in your evidence. Code looks for words the letter shares with another of
+   letter answers the top three things the employer wants, as far as your evidence allows,
+   and whether it or the CV goes against a limit in your evidence. Code looks for words the letter shares with another of
    your letters or with the prompt's examples.
 6. If a check fails, draft again with the failures listed, up to twice.
 
@@ -30,7 +30,7 @@ import html
 import logging
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -165,14 +165,23 @@ def guides(cfg: Config) -> str:
     return "\n\n".join(parts)
 
 
-def top_wants(application: str, most: int = 3) -> list[str]:
-    """The first few things under "What they want most", each in the advert's words: the table's second column."""
+def want_rows(application: str) -> list[list[str]]:
+    """The rows of the table under "What they want most", each as its cells: rank, want, evidence, strength."""
     table = roles.sections(application)[1].get(roles.WANT, "")
     rows = [
         [c.strip() for c in line.strip().strip("|").split("|")] for line in table.splitlines() if line.startswith("|")
     ]
-    wants = [r[1] for r in rows if len(r) >= 3 and not set(r[1]) <= set("-: ") and r[0].strip("# ").isdigit()]
-    return wants[:most]
+    return [r for r in rows if len(r) >= 3 and not set(r[1]) <= set("-: ") and r[0].strip("# ").isdigit()]
+
+
+def top_wants(application: str, most: int = 3) -> list[str]:
+    """The first few things under "What they want most", each in the advert's words."""
+    return [r[1] for r in want_rows(application)[:most]]
+
+
+def lacked(application: str) -> frozenset[str]:
+    """The things under "What they want most" that the research rates a Gap: you have not done them."""
+    return frozenset(r[1] for r in want_rows(application) if r[-1].strip("*_ ").lower() == "gap")
 
 
 def master_parts(cfg: Config) -> tuple[str, str]:
@@ -260,7 +269,7 @@ def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
 # in any spelling Claude could take for it, with a full-width less-than sign (U+FF1C) too.
 BLOCKS = re.compile(
     r"[<\uff1c](\s*/?\s*(?:about_them|evidence|master_cv|guide|advert|application_notes|company|my[\s_-]?notes"
-    r"|other_openings|wants|letter|cv|task|structure|examples?|rules|answer)\b)",
+    r"|other_openings|wants|letter|cv|task|structure|gaps|examples?|rules|answer)\b)",
     re.I,
 )
 
@@ -458,11 +467,16 @@ def beyond_limits(found: dict[str, Any], paragraphs: list[str], work: Work) -> t
 
 
 def coverage(
-    cfg: Config, wants: list[str], paragraphs: list[str], work: Work | None = None
+    cfg: Config,
+    wants: list[str],
+    paragraphs: list[str],
+    work: Work | None = None,
+    gaps: Collection[str] = (),
 ) -> tuple[list[str], list[str]]:
     """What a separate reading finds wrong with the drafts, as failures and warnings. Both empty when it finds nothing.
 
-    It asks what the letter leaves unanswered and, given your `work`, what goes against its limits.
+    It asks what the letter leaves unanswered and, given your `work`, what goes against its limits. A want in
+    `gaps` that it leaves out is a warning: with nothing near it in your evidence, the letter is right to be silent.
 
     A want the reading leaves out is asked about once more on its own. One still left out
     fails the draft as the check's gap, not the letter's: it starts "Coverage check", so it
@@ -479,12 +493,18 @@ def coverage(
     for want, answered in answers.items():
         if answered is None:
             bad.append(f'Coverage check: the check never said whether it answers something they want most: "{want}"')
-        elif answered == "No":
+        elif answered == "No" and want not in gaps:
             bad.append(f'Cover letter: leaves something they want most unanswered: "{want}"')
     if found.get("specific") is False:
         bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
     fails, warns = beyond_limits(found, paragraphs, work) if work else ([], [])
-    return bad + fails, warns
+    left_out = [
+        f"Cover letter: leaves out something they want most that your evidence lacks: {want}. "
+        f'"{roles.LETTER_GAPS}" in the Application note has an answer to have ready'
+        for want, answered in answers.items()
+        if answered == "No" and want in gaps
+    ]
+    return bad + fails, left_out + warns
 
 
 def sentences(text: str) -> list[str]:
@@ -674,7 +694,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         out.bad, out.warn = check_docs.check(docs)
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += repeats(paragraphs, openings) + echoes(paragraphs, letter_rules, f"{same}\n{this}")
-        read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index))
+        read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index), lacked(files.note_text(application_path)))
         out.bad, out.warn = out.bad + read[0], out.warn + read[1]
         if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):
             break  # it passed, or only the coverage check or the page count fell short: a new draft would fix nothing

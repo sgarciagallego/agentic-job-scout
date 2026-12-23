@@ -493,7 +493,7 @@ Some of the sources for the shape of the letter and the CV. The table in [Where 
 |---|---|---|---|
 | The Careers Group, University of London, cover letters guide (2020, on UCL's site): no flattery, and specific enough to fail the competitor test | None found: PDF only. It answers 403 to a request with no user agent | <https://www.ucl.ac.uk/study/sites/study/files/cover_letters_and_personal_statements.pdf> | 2026-12-22 |
 | The Careers Group, effective cover letters (2019, on UCL's site): the same advice in other words | None found: PDF only | <https://www.ucl.ac.uk/study/sites/study/files/effective_cover_letters_ucg_2019.pdf> | 2026-12-22 |
-| Prospects, cover letters: use the advert's keywords | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/cover-letters/> | 2026-12-22 |
+| Prospects, cover letters: use the advert's keywords, and do not draw attention to weaknesses | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/cover-letters/> | 2026-12-23 |
 | Prospects, how to write a CV: do not exaggerate, as claims are tested at interview. No longer than two A4 pages, and a concise profile | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/how-to-write-a-cv> | 2026-12-23 |
 | National Careers Service, CV sections: two pages or fewer, and a profile of a few short lines | None found: HTML only | <https://nationalcareers.service.gov.uk/careers-advice/cv-sections> | 2026-12-23 |
 | Digital Trade blog, GOV.UK, what a good job application looks like: be clear about your own part in a team's work | None found: HTML only | <https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/> | 2026-12-23 |
@@ -504,6 +504,9 @@ Some of the sources for the shape of the letter and the CV. The table in [Where 
 | MIT, guidelines for technical writing: vary sentence patterns and length, and space out key ideas | None found: HTML only | <https://web.mit.edu/21w732/www/Handouts/guideline-tech-write.htm> | 2026-12-23 |
 | Wikipedia, signs of AI writing (CC BY-SA): observations, not rules | <https://en.wikipedia.org/w/index.php?title=Wikipedia:Signs_of_AI_writing&action=raw> | <https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing> | 2026-12-23 |
 | Reinhart and others, Do LLMs write like humans? (2025): models write in a dense, noun-heavy style | <https://arxiv.org/html/2410.16107v2> | <https://pnas.org/doi/10.1073/pnas.2422455122>, not read | 2026-12-23 |
+| Amy Gallo, How to Write a Cover Letter, Harvard Business Review, on the University of Virginia's site: start with why you want the job | None found: HTML only | <https://economics.virginia.edu/node/1791> | 2026-12-23 |
+| Lily Zhang, The Muse (2020): do not point out the experience you lack | None found: HTML only. It answers 403 to some automated readers | <https://www.themuse.com/advice/dear-job-seekers-stop-apologizing-for-the-experience-you-dont-have> | 2026-12-23 |
+| Adam Grant, how to acknowledge your weaknesses: the case for naming a gap | None found: HTML only | <https://adamgrant.substack.com/p/in-a-job-interview-this-is-how-to> | 2026-12-23 |
 
 <a id="not-yet-found-in-a-readable-form"></a>
 

@@ -16,6 +16,8 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
   Source: those sections.
 - [ ] **The letter reads as connected prose, and joining facts claims nothing new.** No rule or check asks for short sentences or a set number of them.
   Source: [decision 0038](../decisions/0038-letters-as-connected-prose.md).
+- [ ] **The letter never says what the person lacks, and never hints that they have it.** A gap is named only where [What the letter says about gaps](../../application-rules.md#what-the-letter-says-about-gaps) allows it. A limit on a piece of work stays.
+  Source: that section, and [decision 0040](../decisions/0040-letters-that-make-the-case.md).
 - [ ] **The letter asks nothing about location, remote work, visas or the office.** The check fails a question that surely asks. One that only holds such a word is a warning.
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
 

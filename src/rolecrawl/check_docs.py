@@ -14,8 +14,8 @@ only one folder. Checks:
   right_to_work if config.toml has one;
 - the cover letter passes the technical-storyteller prose check, in the spelling `locale` names;
 - every number and tool in both documents is backed by your evidence_file, a letter never
-  opens with only the length of one job, and none of the claim rules in config.toml is
-  broken (verify_claims.py).
+  opens with only the length of one job or says what you lack (a warning), and none of the
+  claim rules in config.toml is broken (verify_claims.py).
 Exits non-zero if anything fails.
 """
 

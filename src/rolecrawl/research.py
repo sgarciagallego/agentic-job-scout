@@ -8,14 +8,15 @@ Two depths:
   certifications such as B Corp, recent news and red flags. It's researched before the notes
   are written, so they're written once. Every point carries its source link.
 - Deep (by hand, before drafting): `./rolecrawl research "<Company>"` rewrites the role's
-  Company.md in more depth and fills its Application.md. On top of the light research it maps each must-have in the advert to
-  the evidence for it, says which gaps are worth naming in a letter, picks out the company's
-  own words, lists reasons to want the job that you confirm before any of them go in a letter,
-  drafts two openings that tell the company why you're writing to them in particular, and
-  says who to address and how formally. It reads your pitch, values and interests from
-  config.toml, to find what you share with the company. It runs in two steps, so the request
-  that reads web pages never holds your evidence: a web step researches the employer from the
-  advert alone, and a writing step with no tools reads its findings beside your evidence.
+  Company.md in more depth and fills its Application.md. On top of the light research it maps each
+  must-have in the advert to the evidence for it, tells you what the letter leaves out about each
+  gap, with an honest answer to have ready, picks out the company's own words, lists reasons to
+  want the job that you confirm before any of them go in a letter, drafts two openings that tell
+  the company why you're writing to them in particular, and says who to address and how formally.
+  It reads your pitch, values and interests from config.toml, to find what you share with the
+  company. It runs in two steps, so the request that reads web pages never holds your evidence: a
+  web step researches the employer from the advert alone, and a writing step with no tools reads
+  its findings beside your evidence.
 
 Research gets web search and web fetch only: no files, no commands, no MCP servers, on
 Claude Code or the Anthropic API as `claude_backend` says (see llm.py). Web pages are

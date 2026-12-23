@@ -373,7 +373,7 @@ The deep research (`./rolecrawl research`, or the first step of a draft) fills t
 |---|---|
 | What they want most | The four to six things the employer most wants, ranked, each with your best evidence |
 | Must-haves against the evidence | Every other stated requirement, rated Strong, Partial or Gap |
-| Gaps for the letter | The facts for each gap worth naming, as notes the letter is worded from, and the nice-to-haves to leave out |
+| Gaps for the letter | For you, as [the letter never says what you lack](application-rules.md#what-the-letter-says-about-gaps). For each gap in the list above: what is missing, what the letter can use, and an honest answer to have ready |
 | Their words | The company's own phrases, quoted with sources, for you to read |
 | Who to address and tone | A name only when the advert gives one, and how formal to be |
 | Reasons to want this job | Concrete facts about the product or the team's problem, tied to your own work or interests, for you to check |

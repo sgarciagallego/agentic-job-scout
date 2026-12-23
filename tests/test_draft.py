@@ -68,7 +68,7 @@ class Pieces(unittest.TestCase):
         prompt = files.prompt_file("draft-letter", shipped=True)[1]
         shown = [draft.words_of(e.partition(":\n")[2]) for e in re.findall(r"(?s)<example>(.*?)</example>", prompt)]
         runs = [{tuple(e[i : i + 4]) for i in range(len(e) - 3)} for e in shown]
-        self.assertEqual(len(runs), 4)
+        self.assertEqual(len(runs), 3)
         for i, a in enumerate(runs):
             for b in runs[i + 1 :]:
                 self.assertEqual(a & b, set())
@@ -722,20 +722,20 @@ class Prompts(unittest.TestCase):
     def test_the_letter_prompt_keeps_each_kind_of_content_in_a_tag_of_its_own(self) -> None:
         body = files.prompt_file("draft-letter", shipped=True)[1]
         tags = re.findall(r"(?m)^<(/?\w+)>$", body)
-        parts = ["task", "structure", "examples", "rules", "answer"]
+        parts = ["task", "structure", "gaps", "examples", "rules", "answer"]
         self.assertEqual([t for t in tags if t.strip("/") != "example"], [t for p in parts for t in (p, f"/{p}")])
         for part in {t.strip("/") for t in tags}:
             with self.subTest(part):  # text from an advert cannot pass for a part of the instructions
                 self.assertTrue(draft.unblocked(f"<{part}>").startswith("&lt;"))
 
-    def test_the_example_openings_are_few_varied_and_never_to_be_copied(self) -> None:
+    def test_the_example_letters_are_few_varied_and_never_to_be_copied(self) -> None:
         body = files.prompt_file("draft-letter", shipped=True)[1]
         before, shown = body.split("<examples>")[0], body.split("<examples>")[1].split("</examples>")[0]
         lead = " ".join(shown.split("<example>")[0].split())
         self.assertIn("invented people", lead)
         self.assertIn("none of it may appear in the letter", lead)
         self.assertIn("Do not follow the shape of any one of them", lead)
-        self.assertIn("What an opening says, and in what order, is set by part 2 above", lead)
+        self.assertIn("what a letter says, and in what order, is set by the parts above", lead)
         examples = re.findall(r"(?s)<example>\n([^\n]+):\n(.*?)\n</example>", shown)
         self.assertEqual(shown.count("<example>"), len(examples))
         self.assertIn(len(examples), range(3, 6))
@@ -744,7 +744,8 @@ class Prompts(unittest.TestCase):
             "Long career",
             "New to the field",
             "Changing career, with the reason they gave",
-            "no reason holds up",
+            "which she lacks and leaves out",
+            "work that is not finished",
         ):
             self.assertIn(stage, stages)
         openings = [text for _, text in examples]
@@ -758,6 +759,40 @@ class Prompts(unittest.TestCase):
                 for word in re.findall(r'"(\w+)', banned[1]):
                     self.assertNotIn(word, text.lower())
                 self.assertEqual(verify_claims.one_job_long(" ".join(text.split()), [text], ""), "")
+                self.assertEqual(verify_claims.lacks(" ".join(text.split()).split(". "), "", ""), [])
+                self.assertNotRegex(text.lower(), "your advert|draws me|closest")
+                self.assertIn(len(text.split("\n\n")), range(3, 6))
+
+    def test_the_letter_is_built_on_one_lead_proof_and_a_reason_with_room_of_its_own(self) -> None:
+        body = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
+        for rule in (
+            "the main problem of this job",
+            "The lead proof, told fully, in the longest paragraph",
+            "what it has to do with this job",
+            "Going down the advert's list",
+            "Why this company, in two or three calm sentences",
+            "claim no feeling about it",
+            "a clear wish to talk",
+        ):
+            with self.subTest(rule):
+                self.assertIn(rule, body)
+
+    def test_the_letter_names_no_gap_and_the_research_tells_you_instead(self) -> None:
+        letter, research = (
+            " ".join(files.prompt_file(p, shipped=True)[1].split()) for p in ("draft-letter", "research-writing")
+        )
+        for rule in (
+            "The letter never says what {{name}} lacks",
+            "named as exactly what it was",
+            "Never let a reader assume they have what is missing",
+            "A limit is not a gap: it stays wherever that work is used",
+            "Name a gap only when the advert asks applicants to address it, when the law requires",
+        ):
+            with self.subTest(rule):
+                self.assertIn(rule, letter)
+        self.assertIn("the letter itself never says what they lack", research)
+        self.assertIn("an honest answer for {{name}} to have ready", research)
+        self.assertNotIn("silence", research)
 
     def test_both_drafting_prompts_keep_to_the_limits_the_evidence_gives(self) -> None:
         for prompt in ("draft-letter", "draft-cv"):
@@ -784,12 +819,11 @@ class Prompts(unittest.TestCase):
             "never starts with their name",
             "Never quote the company, repeat its description of itself or praise it",
             "it may only appear beside the fact that shows it",
-            "If no reason holds up, leave the reason out and say less",
+            "If no reason holds up, or the two only sound alike, leave the reason out and say less",
             "from the evidence file only",
             "never as a list of implementation details",
             "never invent a number",
             "with no apology",
-            "Leave out every nice-to-have they lack",
             "you never write one",
             "in three to five paragraphs",
             "Never invent an experience, a feeling, an anecdote, a result or a number",
@@ -1185,6 +1219,20 @@ class CoverageCheck(unittest.TestCase):
             bad, _ = draft.coverage(CFG, ["Lead a migration"], ["Hi."])
         self.assertEqual(len(bad), 1, bad)
         self.assertTrue(bad[0].startswith("Cover letter"), bad)
+
+    def test_a_want_your_evidence_lacks_may_be_left_out_and_you_are_told(self) -> None:
+        found = {"items": [{"want": "a", "answered": "No", "sentence": ""}] * 2, "specific": True, "why_generic": ""}
+        with mock.patch.object(llm, "verdict", return_value=found):
+            bad, warn = draft.coverage(CFG, ['"Lead a crew"', '"Train staff"'], ["Hi."], gaps={'"Lead a crew"'})
+        self.assertEqual(bad, ['Cover letter: leaves something they want most unanswered: ""Train staff""'])
+        self.assertEqual(len(warn), 1, warn)
+        self.assertIn('your evidence lacks: "Lead a crew". "Gaps for the letter"', warn[0])
+
+    def test_only_a_want_the_research_rates_a_gap_may_be_left_out(self) -> None:
+        rows = '| # | What | Evidence | Strength |\n|---|---|---|---|\n| 1 | "a" | x | Gap |\n| 2 | "b" | x | Partial |\n| 3 | "c" | y | **Gap** |\n'
+        note = roles.with_sections("# x\n", {roles.WANT: rows})
+        self.assertEqual(draft.lacked(note), {'"a"', '"c"'})
+        self.assertEqual(draft.lacked("# x\n"), frozenset())
 
     def test_every_want_answered_passes(self) -> None:
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}

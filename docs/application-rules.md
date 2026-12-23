@@ -9,6 +9,8 @@ The first three sections are the defaults. They come from the prompts `draft-let
 
 ## 💌 What goes in the letter
 
+The letter makes the case for meeting you. It gives the strongest thing you bring, what that has to do with this job, and why you want it.
+
 One page, at most 330 words, three to five short paragraphs. A fifth fewer, about 265, is better. With a higher `letter_pages`, the limit is 330 words for each page.
 
 It reads as connected prose. Each sentence picks up something from the one before, so a reader sees why they are told each thing. Facts that belong together share a sentence, however long or short that makes it. Joining them never adds anything: one fact is the cause or the purpose of another only when your evidence says so. [Decision 0038](development/decisions/0038-letters-as-connected-prose.md) has the reasons and the test.
@@ -25,23 +27,46 @@ It leaves out four habits that make writing sound like AI:
 In this order:
 
 1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"), otherwise the team. Match the company's tone. "Hi Priya" and a friendly sign-off suit an informal company. "Dear Priya" and "Kind regards" suit a formal or regulated one.
-2. **Who you are and why them.**
-   - One plain sentence says who you are at work, and the role you're applying for.
+2. **The case in brief,** in two or three plain sentences.
+   - The first says who you are at work, and the role you're applying for.
    - Your total experience in the field, once, when your evidence states it or its dates show it. It's given as years in the field, never as years in a tool.
    - Your latest job is named for the work you did there, never for how long it lasted. "For the last two years" makes a longer career look that short.
    - If you're new to the field, on a course or changing career, it says what you do now or have just finished. It then gives no count of years.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
-   - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words, and leads to one piece of your own work or an interest, with what the two have in common. It may end on a modest wish for such work.
-   - It makes no promises, and no guess at what the company needs. A small liking of yours is welcome. So is one belief about the work, when it's in your own words and about the people the work is for.
+   - Then the strongest thing you bring, beside the part of this job it meets.
+3. **The lead proof,** the longest paragraph. It's the one piece of your work closest to the main problem of the job. It says what was needed, what you did and what changed. A fact from the advert is set beside it, so the reader sees what it has to do with this job.
+4. **A second proof,** shorter, that shows a different strength, and a third only if it adds another. Each is joined to the one before by what they share, not by the order of the advert's list. Between them, the proofs answer each of the top three things under "What they want most" that you have work for.
+5. **Why this company,** in two or three calm sentences. It can come before the lead proof when it's the stronger point.
+   - Your own reason comes first, when you gave one in [`motivation`](applications.md#say-why-you-want-the-job) or "My notes".
+   - Otherwise it's one concrete fact about the company's product, or the problem this team is working on. Beside it stands what in your own work or interests is close to it. It claims no feeling you never gave.
    - Never a quotation from their site, never their own description of themselves, never praise.
    - A value on its own ("I value open communication") fits any company, so it only appears beside the fact that shows it.
    - If no reason holds up, the letter leaves it out and says less.
-3. **What you'd bring.** The top three things under "What they want most". Each is answered with what you did, where, and what it changed, in the advert's own terms for skills and duties. It's told at the level of the role and its outcome, not as a list of implementation details. Work done in the same place is told together, where the order allows.
-4. **Gaps,** only where the research's "Gaps for the letter" says so.
-   - One of the top three that you lack is always answered, once and briefly, with no apology. It's told with the nearest thing you've done, and how you're closing the gap if your evidence says so.
-   - A nice-to-have you lack is left out.
-   - Where you have the same kind of experience, such as another database where the advert says "ideally PostgreSQL", say what you've done, as a strength.
-5. **Close:** where to see your work, availability and a thank-you. Your right to work goes on the CV, not here.
+6. **Close:** one modest line on the part of the job you'd like to do, and a wish to talk. Then where to see your work, and thanks. Your right to work goes on the CV, not here.
+
+Work is told at the level of the role and its outcome, not as a list of implementation details. Skills and duties you have are named in the advert's own terms. The letter makes no promises, and no guess at what the company needs. A small liking of yours is welcome. So is one belief about the work, when it's in your own words and about the people the work is for.
+
+<a id="what-the-letter-says-about-gaps"></a>
+
+### What the letter says about gaps
+
+The letter never says what you lack. It gives a busy reader a reason to stop, and uses space a strength could have.
+
+| The employer wants | The letter |
+|---|---|
+| Something you've done | Answers it with that work |
+| Something you lack, with real work near it | Gives that work, named as exactly what it was, such as "I trained two apprentices" for "has led a crew" |
+| Something you lack, with nothing near it | Leaves it out |
+
+It never hints that you have what is missing. A limit on a piece of work, such as "it isn't in use yet", is not a gap, and stays.
+
+A gap is named only when one of these holds:
+
+- The advert asks applicants to address it.
+- The law requires what is missing for this job, such as a licence.
+- You ask for it under "My notes".
+
+You're told about each gap instead. "Gaps for the letter" in the role's `Application` note says what is missing, what the letter can use, and an honest answer to have ready if they ask. [Decision 0040](development/decisions/0040-letters-that-make-the-case.md) has the reasons and the test.
 
 The whole letter keeps to [the limits your evidence gives](#the-limits-your-evidence-gives).
 
@@ -115,10 +140,10 @@ Install poppler for the PDFs' own text: see [Before you begin](applications.md#b
 
 ### What only a new draft is checked for
 
-- **It answers the advert.** A separate reading, by Claude with no part in writing it, asks two things. Is each of the top three things the employer wants answered with a specific piece of your work? It answers Yes, Partly or No, and a gap the letter admits counts as Partly. Would the reason for applying still be true with another company's name swapped in? A want answered No fails the draft, and so does a reason that fits any company. Partly passes.
+- **It answers the advert.** A separate reading, by Claude with no part in writing it, asks two things. Is each of the top three things the employer wants answered with a specific piece of your work? It answers Yes, Partly or No, and the nearest thing you've done counts as Partly. Would the reason for applying still be true with another company's name swapped in? A want answered No fails the draft, and so does a reason that fits any company. Partly passes. A want that the research rates a Gap may be left out. The Log then says so, as a warning: "leaves out something they want most that your evidence lacks".
 - **The reading is complete.** A want it gives no answer for is asked about once more, on its own. If the second reading also leaves it out, the draft fails with "Coverage check: the check never said whether it answers". The letter is not written again for that, since the gap is in the check.
 - **It keeps to your evidence's limits.** The same reading compares the letter and the CV with `Evidence.md` and with "My notes" in the role's `Index`. It looks for statements that go against [a limit given there](#the-limits-your-evidence-gives), and quotes both the statement and the limit. The document that makes the statement fails when it cannot be true and both quotations are really there, word for word. Anything less sure is a warning, such as a quotation with a word changed: "may go beyond your evidence, so read it again". A statement that neither document makes, even nearly, is dropped. Each statement is listed once, even when it goes against two limits. What your evidence does not mention is left to the claim check.
-- **Its words are its own.** The prompt shows Claude a few example openings by invented people. A run of five words or more from one of them fails the letter, and it is written again. Common phrases pass, and so do words that stand in your evidence, your CV or the advert.
+- **Its words are its own.** The prompt shows Claude a few short example letters by invented people. A run of five words or more from one of them fails the letter, and it is written again. Common phrases pass, and so do words that stand in your evidence, your CV or the advert.
 - **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft. A fact, such as your years of experience, may be in every letter. The sentence it stands in and the reason for wanting the job are what must be new.
 
 ### The claim check
@@ -127,8 +152,9 @@ It runs with every draft, and `./rolecrawl check --claims "<Company>"` runs it o
 
 - **Numbers:** every number must appear in your evidence. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May") and phone numbers. A decimal is checked too, such as "version 4.1". A number joined to a letter before it, such as "v4.1", is not read, in the draft or the evidence. Web and email addresses are left out, and the words beside them are checked. The numbers on a contact line are not checked. A contact line is under 120 characters and has no words in lower case beside its labels. It holds an email address, an international phone number, or an `http` or `www` address. Tools are read on every line. Numbers written as words ("seven sites") are not checked, apart from years beside a skill, below.
 - **Numbers from the advert:** a number found only in the advert is the employer's figure, never yours. The advert is the role's `Ad` note, with the company and job title from its `Index`. A letter that says "I cut costs by 40%" because the advert says 40% claims a result you never had, so it fails. On the CV such a number always fails, since every line there is about you. In the cover letter it fails when its sentence says "I", "me" or "my". In any other sentence of the letter it is a warning to reread, such as "your 300 staff". A warning never fails the draft or starts a new one.
-- **Tools:** every technology named must be in your evidence. Sentences that admit a gap ("I haven't used Express") are fine. A letter's greeting is not checked, since a surname can be a tool's name ("Dear Ms Jenkins"). Nor is the employer's full name, so "Grafana Labs" is fine in a letter to them, and "I ran Grafana" is not. Some names are ordinary words too, such as Swift, Go and Express. In a letter, one that opens a sentence is a warning to reread ("Swift replies matter"). It still fails when the advert names the tool, or the sentence says "I", "me", "my", "we", "us" or "our". On the CV it always fails. The names are in `data/tools.toml`, and [you can add your own](customising.md#reference-lists).
+- **Tools:** every technology named must be in your evidence. A sentence that says you have not used one ("I haven't used Express") claims nothing, so this check passes it. A letter's greeting is not checked, since a surname can be a tool's name ("Dear Ms Jenkins"). Nor is the employer's full name, so "Grafana Labs" is fine in a letter to them, and "I ran Grafana" is not. Some names are ordinary words too, such as Swift, Go and Express. In a letter, one that opens a sentence is a warning to reread ("Swift replies matter"). It still fails when the advert names the tool, or the sentence says "I", "me", "my", "we", "us" or "our". On the CV it always fails. The names are in `data/tools.toml`, and [you can add your own](customising.md#reference-lists).
 - **Years beside a tool or skill:** "nine years in critical care" is a warning when your evidence seems to give that skill fewer years, as in `- Critical care: two years`. So is a count beside a tool when no single line of your evidence gives that tool as many. The tools are those in `data/tools.toml`, and any name your evidence has too, such as "six years' experience in Xero". A total in your summary is not years in a tool, and nor are the dates of a job where you used it. Figures and words both count. It never fails a draft, since people write their years in many ways and a true count must pass. The check adds up every line that lists the skill, such as `- React: two years`. It reads dates on the line too, such as "2018 to 2024". It lets one year more through, as your file may be a year old. Your line for the whole career counts too, such as "Years of professional experience: 9, all in teaching". Years the employer asks for are left out. A looser sentence is left to the separate reading, which can fail it, such as "seven years of building sites in React".
+- **What you lack:** a letter's sentence that says so in plain words is a warning, such as "I haven't led a crew" or "two years against the five you ask for". The warning quotes it. It passes where [a gap belongs in a letter](#what-the-letter-says-about-gaps). That is when the advert asks applicants about gaps or names the same licence, or your notes for the role ask for it. A limit on a piece of work is not reported, such as "no passenger has used it yet". The check reads English only, and says nothing of a gap put less plainly.
 - **The opening of the cover letter:** a first paragraph that says how long one job or stretch lasted, such as "for the last two years I've built sites", fails. It passes when the letter gives a longer count of your years anywhere, such as "six years of experience". It also passes when the count is one your evidence gives as years of experience. A sentence it is unsure of passes, such as one about a course, time away from work or another company. It misses some on purpose: "I've worked at Acme for two years" and "After two years building sites at Acme".
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 

@@ -262,7 +262,7 @@ class Claims(unittest.TestCase):
 
     def test_a_rule_that_skips_gaps_fails_a_claim_and_passes_a_sentence_that_admits_the_gap(self) -> None:
         self.assertEqual(len(self.ruled("I used Zebra daily.", skip_if_gap=True)[0]), 1)
-        self.assertEqual(self.ruled("I have not used Zebra yet.", skip_if_gap=True), ([], []))
+        self.assertEqual(self.ruled("I have not used Zebra yet.", skip_if_gap=True)[0], [])
         self.assertEqual(len(self.ruled("I have not used Zebra yet.")[0]), 1)  # a rule that does not skip them
 
     def test_a_rule_with_no_level_is_a_failure_and_one_set_to_warn_is_a_warning(self) -> None:
@@ -643,7 +643,7 @@ class AdvertNumbers(unittest.TestCase):
         self.assertEqual(len(fails), 1, fails)
         self.assertTrue(fails[0].startswith(f"number {number} comes only from the advert"), fails)
         self.assertIn("remove it or use a figure from your evidence", fails[0])
-        self.assertEqual(warns, [])
+        self.assertEqual([w for w in warns if "number" in w], [])
 
     def assert_warns(self, sentence: str, number: str) -> None:
         fails, warns = self.check(f"<p>{sentence}</p>")
@@ -815,6 +815,85 @@ class LengthOfOneJob(unittest.TestCase):
         self.assertEqual(self.fails("I'm a web developer applying for the platform role.", self.OPENING), [])
         self.assertEqual(self.fails(self.OPENING, name="Sam Lee - Northwind.html"), [])
         self.assertEqual(self.fails(), [])
+
+
+class WhatALetterSaysYouLack(unittest.TestCase):
+    """A letter that says what its writer lacks is a warning, never a failure, and only in plain first-person words."""
+
+    LACKS = (
+        "I haven't led a crew, but I've trained two apprentices.",
+        "I haven\u2019t yet run a kitchen where people can order at any time.",
+        "I have not yet held a budget.",
+        "Nor have I worked on a programme of 60 sites.",
+        "I've never worked in a hospice.",
+        "I have no experience of renal care.",
+        "I have only limited commercial experience.",
+        "I don't have a teaching qualification.",
+        "Although I lack a degree, I learn quickly.",
+        "I'm not yet qualified as a buyer.",
+        "The nearest I've come to that is a school kitchen.",
+        "I have one year of Sage against the five you ask for.",
+        "In charger work I have two years, against the five years your advert asks for.",
+    )
+    LIMITS_AND_STRENGTHS = (
+        "It isn't in use yet, so no passenger has used it.",
+        "The app is waiting for sign-off, so I haven't used it with travellers.",
+        "The scanners came in the same year, so I can't say how much was the talks.",
+        "I haven't measured the effect.",
+        "The network operator has not connected the supply.",
+        "I haven't missed a deadline in nine years.",
+        "I have not had a complaint.",
+        "I've never led a project that ran late.",
+        "I haven't run a shift without a handover.",
+        "I have no doubt that rotas matter.",
+        "I trained two apprentices, in a team of six led by another electrician.",
+        "The nearest station to the depot was closed.",
+        "You have not yet chosen a system.",
+    )
+
+    def said(self, sentence: str, advert: str = "", notes: str = "", name: str = "Alex - Cover letter (Acme)") -> Any:
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / f"{name}.html"
+            page.write_text(f"<body><p>{html.escape(sentence)}</p></body>", encoding="utf-8")
+            return verify_claims.check_file(page, "", advert, [], notes=notes)
+
+    def test_a_sentence_that_says_what_you_lack_is_a_warning_with_the_words(self) -> None:
+        for sentence in self.LACKS:
+            with self.subTest(sentence):
+                fails, warns = self.said(sentence)
+                self.assertEqual(fails, [])
+                self.assertEqual(len(warns), 1, warns)
+                self.assertIn("says what you lack", warns[0])
+        self.assertIn("haven't led a crew", self.said(self.LACKS[0])[1][0])
+
+    def test_a_limit_on_a_piece_of_work_a_strength_and_the_employer_pass(self) -> None:
+        for sentence in self.LIMITS_AND_STRENGTHS:
+            with self.subTest(sentence):
+                self.assertEqual(self.said(sentence), ([], []))
+
+    def test_a_cv_is_not_read_for_it(self) -> None:
+        self.assertEqual(self.said(self.LACKS[0], name="Alex - Acme"), ([], []))
+
+    def test_a_gap_the_advert_asks_applicants_about_passes(self) -> None:
+        for advert in (
+            "If you don't meet every requirement, tell us why you would still be right.",
+            "Please explain any gaps in your experience in your letter.",
+        ):
+            with self.subTest(advert):
+                self.assertEqual(self.said(self.LACKS[0], advert), ([], []))
+        self.assertEqual(len(self.said(self.LACKS[0], "Tell us why you want the job.")[1]), 1)
+
+    def test_a_licence_the_advert_names_passes_and_another_gap_beside_it_does_not(self) -> None:
+        advert = "You must hold a driving licence."
+        self.assertEqual(self.said("I don't have a full driving licence yet.", advert), ([], []))
+        self.assertEqual(len(self.said("I don't have a full driving licence yet.", "Drive our vans.")[1]), 1)
+        self.assertEqual(len(self.said(self.LACKS[0], advert)[1]), 1)
+
+    def test_a_gap_your_own_notes_ask_for_passes(self) -> None:
+        self.assertEqual(self.said(self.LACKS[0], notes="Say plainly that I have never led a crew."), ([], []))
+        for other in ("Mention the crew at Saltby.", "Don't mention the bakery."):
+            with self.subTest(other):
+                self.assertEqual(len(self.said(self.LACKS[0], notes=other)[1]), 1)
 
 
 class Command(unittest.TestCase):

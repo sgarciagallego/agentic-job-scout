@@ -136,6 +136,7 @@ COULD_NOT_ADD = "an advert could not be added"
 SKIPPING = "a card is being skipped"
 CANNOT_ARCHIVE = "a card cannot be archived"  # Windows: a role's folder still refused after HELD_LIMIT
 NOT_AGAIN = "a company was not researched again"  # a role moved back to To add keeps the research it had
+RESEARCH_WAITING = "new research is waiting"  # a role's notes could not take it for watch.SAY_IT_WAITS
 NOTE_KEPT = "a note could not be finished"  # cut off by a stop, and changed or moved since: common.finish_writes
 ALERTS = (
     RUN_STOPPED,
@@ -143,6 +144,7 @@ ALERTS = (
     WAITING,
     COULD_NOT_ADD,
     NOT_AGAIN,
+    RESEARCH_WAITING,
     ADD_WAITING,
     SKIPPING,
     CANNOT_ARCHIVE,

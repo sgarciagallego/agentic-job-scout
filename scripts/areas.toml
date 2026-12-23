@@ -222,6 +222,7 @@ defines = [
     "names.OFFER",
     "names.READY_TO_APPLY",
     "names.REJECTED",
+    "names.RESEARCH_WAITING",
     "names.RUN_STOPPED",
     "names.SHORTLISTED",
     "names.SKIPPING",

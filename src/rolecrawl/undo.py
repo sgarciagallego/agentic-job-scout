@@ -46,6 +46,11 @@ UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details
 CUT_OFF = f"rolecrawl stopped while Claude was at work on it. Move the card to {names.TO_ADD} to try again."
 NOT_SAVED = "rolecrawl could not save that it asks Claude, so it did not. Check that the disk is not full."
 NO_BIN = "The bin cannot be used. The Log in the role's Application note says why."
+# What an alert says of new research that has waited long for its notes. The reason can name files, so it is in the logs.
+STILL_WAITS = (
+    "what came of researching its company again cannot be written to its notes yet. Close them in other programs, and "
+    "check that the disk is not full. rolecrawl keeps trying, and the watcher's log says why."
+)
 
 
 # ---------- the CV and cover letter ----------
@@ -217,11 +222,12 @@ def cut_off(role: str) -> None:
     cards.answered(role, _stays(CUT_OFF))
 
 
-def say_it_waits(cfg: Config, role: str, why: str) -> bool:
-    """Say in the Log that new research has waited long for its notes. Returns whether the Log took it."""
+def say_it_waits(cfg: Config, role: str, why: str) -> None:
+    """Say in the Log that new research has waited long for its notes, unless the Log is in the one that is held."""
     folder = Path(cfg["roles_dir"]) / role
     line = f"the company was researched again, and what came of it is not in its notes yet. {why} rolecrawl keeps trying, and a draft waits for it."
-    return folder.is_dir() and _log(cfg, folder, line)
+    if folder.is_dir():
+        _log(cfg, folder, line)
 
 
 def _why(e: BaseException) -> str:
@@ -355,9 +361,8 @@ def _binned(cfg: Config, folder: Path, index: str, answer: Mapping[str, Any], no
     line = "the company was researched again."
     if notes.loses:
         why = f"You moved the card back to {names.TO_ADD}, and the company was researched again."
-        aside = binned.put_since(cfg, folder.name, binned.RESEARCH, asked) or binned.put(  # there since a stop
-            cfg, folder, binned.RESEARCH, why, notes.loses, copies=True
-        )
+        there = binned.put_since(cfg, folder.name, binned.RESEARCH, asked, notes.loses)  # since a stop
+        aside = there or binned.put(cfg, folder, binned.RESEARCH, why, notes.loses, copies=True)
         line += f" Copies of its notes from before are in the bin, {_where(cfg, aside)}"
     if notes.yours:
         line += f' What may hold words of yours is under "{roles.EARLIER}" in its note.'

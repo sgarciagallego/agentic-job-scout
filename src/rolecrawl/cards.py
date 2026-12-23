@@ -243,8 +243,13 @@ def once_called(link: str, is_there: Callable[[str], bool]) -> str:
 
 
 def carry(was: str, role: str) -> None:
-    """Keep what is known of a role under the new name of its folder, what came of asking Claude above all."""
+    """Keep what is known of a role under the new name of its folder, what came of asking Claude above all.
+
+    When that cannot be saved, it is called again at each look. An answer held for the new name by then is the later one.
+    """
     entry, lost = _entry(was), was in _lost
+    if role in _held:
+        entry = _without(entry, "again") | _answer(_held[role])
     if _save(lambda table: {name: kept for name, kept in table.items() if name != was} | {role: entry}):
         _held.pop(role, None)
         (_lost.add if lost else _lost.discard)(role)

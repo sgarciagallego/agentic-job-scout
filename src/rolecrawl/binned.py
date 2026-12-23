@@ -137,14 +137,29 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path], copie
     return Item(item, until)
 
 
-def put_since(cfg: Config, role: str, what: str, when: float) -> Item | None:
-    """What put() moved there for a role since `when`, the last of it: for work that was stopped before it said so."""
+def put_since(cfg: Config, role: str, what: str, when: float, copied: Sequence[Path] = ()) -> Item | None:
+    """What put() moved there for a role since `when`, the last of it: for work that was stopped before it said so.
+
+    A stop, or a drive that drops out, can leave a folder with its text and not its files. So one counts only with every
+    file it lists, and with a copy of each of the notes `copied` that is the same to the byte.
+    """
     since = datetime.fromtimestamp(when).replace(microsecond=0)  # a folder's name has whole seconds
     for item in reversed(_folders(folder(cfg) / role)):
         then = _binned_at(item.name)
-        if then and then >= since and item.name.partition(" ")[2].startswith(what):
+        if then and then >= since and item.name.partition(" ")[2].startswith(what) and _whole(item, copied):
             return Item(item, _until(cfg, then, clock_is_behind=_listed(item) is None)[0])
     return None
+
+
+def _whole(item: Path, copied: Sequence[Path]) -> bool:
+    """Whether a folder of the bin has all the files it lists, and the notes `copied` as they are now."""
+    listed = _names_in(_list_in(item))
+    if not listed or not all(_real_file(item / name) for name in listed):
+        return False
+    try:
+        return all((item / name).read_bytes() == p.read_bytes() for p, name in _names(copied).items())
+    except OSError:  # no copy of one, or it cannot be read: then it is not known to be there
+        return False
 
 
 def keep(cfg: Config, home: Path, old: Sequence[Path], dated: str = "") -> Item:
@@ -512,17 +527,24 @@ def _listed(item: Path) -> set[str] | None:
 
     It must name the folder it is in, so one that someone renamed, moved or copied is theirs.
     """
+    lines = _list_in(item)
+    return _names_in(lines) if _plain(f"{_FOLDER}{item.parent.name}/{item.name}") in lines else None
+
+
+def _list_in(item: Path) -> list[str]:
+    """The lines of About this.txt from its list of files on. None of them when there is no list, or it is not read."""
     about = item / ABOUT
     try:
         if not _real_file(about) or files.in_cloud(about):  # never downloaded to find out
-            return None
+            return []
         lines = _plain(about.read_text(encoding="utf-8")).split("\n")
-        start = lines.index(_LIST)
+        return lines[lines.index(_LIST) :]
     except (OSError, ValueError):
-        return None
-    if _plain(f"{_FOLDER}{item.parent.name}/{item.name}") not in lines[start:]:
-        return None
-    return {x[2:] for x in lines[start:] if x.startswith("- ")} - {ABOUT}
+        return []
+
+
+def _names_in(lines: list[str]) -> set[str]:
+    return {x[2:] for x in lines if x.startswith("- ")} - {ABOUT}
 
 
 def _folders(parent: Path) -> list[Path]:

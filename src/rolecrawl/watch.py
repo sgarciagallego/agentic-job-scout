@@ -83,7 +83,7 @@ LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
 MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a role you applied for
 UNDO_AGAIN = 60.0  # seconds before it is tried again to move what a card moved back takes away, such as a held file
-SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held file above all, before the Log says so
+SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held file above all, before you are told
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
@@ -215,7 +215,7 @@ class Watcher:
         self.undo_at: dict[str, float] = {}
         self.undo_again: dict[str, float] = {}
         self.again_at: dict[str, float] = {}
-        self.again_since: dict[str, float] = {}  # when new research was first kept waiting, or inf once its Log says so
+        self.again_since: dict[str, float] = {}  # when new research was first kept waiting, or inf once you were told
         self.again: tuple[str, Future[undo.Ended]] | None = None  # the role whose company is researched again
         self.pruned: date | None = None  # the day roles that are gone were last forgotten
 
@@ -553,8 +553,10 @@ class Watcher:
                 log.warning("the new research of %s is not in its notes yet; trying again: %s", name, ended.why)
             self.again_at[name] = self.clock() + UNDO_AGAIN
             since = self.again_since.setdefault(name, self.clock())
-            if self.clock() - since >= SAY_IT_WAITS and undo.say_it_waits(self.cfg, name, ended.why):
-                self.again_since[name] = float("inf")  # said once in the Log too
+            if self.clock() - since >= SAY_IT_WAITS:
+                self.again_since[name] = float("inf")  # once
+                undo.say_it_waits(self.cfg, name, ended.why)
+                notify.send(self.cfg, names.ALERT + names.RESEARCH_WAITING, f"{name}: {undo.STILL_WAITS}")
 
     def tell_not_again(self, name: str, why: str) -> None:
         """One alert for a role whose research stays as it was, in fixed words that quote nothing."""

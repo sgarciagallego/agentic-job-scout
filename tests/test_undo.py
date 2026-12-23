@@ -856,6 +856,69 @@ class AStopHalfway(Board):
                 self.assertEqual(self.log_of(index).count("its CV and cover letter are in the bin, `"), 1)
                 self.assertIn("They map hospitals", roles.sections(self.note(index))[1][roles.EARLIER])
 
+    def test_one_before_the_copies_were_in_the_bin_takes_no_research_without_them(self) -> None:
+        def none(item: Path, called: dict[Path, str]) -> None:
+            pass
+
+        def one_cut_off(item: Path, called: dict[Path, str]) -> None:
+            for p, name in called.items():
+                (item / name).write_bytes(p.read_bytes()[:40])
+
+        def all_but_one(item: Path, called: dict[Path, str]) -> None:
+            for p, name in list(called.items())[1:]:
+                (item / name).write_bytes(p.read_bytes())
+
+        for copied in (none, one_cut_off, all_but_one):
+            for ends in (KeyboardInterrupt, binned.BinError):  # the watcher is killed, or the bin's drive drops out
+                with self.subTest(copied.__name__, ends=ends.__name__):
+                    self.claude.reset_mock()
+                    index = self.role("Shortlisted", f"Acme, {copied.__name__} {ends.__name__}", documents=False)
+                    before = self.note(index, roles.COMPANY)
+                    fill = mock.patch.object(binned, "_fill", side_effect=self.stopped(copied, ends))
+                    with fill, self.assertLogs("watch"):
+                        self.moved_back(index, "To add")
+                    self.assertEqual(self.note(index, roles.COMPANY), before)
+                    self.watcher = self.start()
+                    self.wait(MINUTE * 2)
+                    self.assertIn("New mission.", self.note(index, roles.COMPANY))
+                    self.claude.assert_called_once()
+                    self.assertEqual(self.in_bin(index.parent.name)["Research"], ["Application.md", "Company.md"])
+                    [said] = re.findall(r"`[^`]*/(\.bin/[^`]*)`", self.log_of(index))
+                    self.assertEqual((self.root / said / "Company.md").read_text(encoding="utf-8"), before)
+
+    def stopped(
+        self, copied: Callable[[Path, dict[Path, str]], None], ends: type[BaseException], says: bool = True
+    ) -> Any:
+        """binned._fill as a kill, or a drive that drops out, leaves it: nothing is tidied. `says` is for its text."""
+
+        def fill(item: Path, called: dict[Path, str], about: str, *_: Any) -> None:
+            if says:
+                files.write_text(item / binned.ABOUT, about)
+            copied(item, called)
+            raise ends("stopped")
+
+        return fill
+
+    def test_an_item_of_the_bin_without_its_files_is_not_said_to_have_the_documents(self) -> None:
+        def nothing(_: Path, called: dict[Path, str]) -> None:
+            for p in called:
+                p.unlink()  # as when you move them yourself meanwhile
+
+        for says in (True, False):
+            with self.subTest(says=says):
+                index = self.role("Ready to apply", f"Acme, {says}")
+                self.wait(6)
+                self.drag(index, "Shortlisted")
+                fill = mock.patch.object(binned, "_fill", side_effect=self.stopped(nothing, KeyboardInterrupt, says))
+                with fill, self.assertRaises(KeyboardInterrupt):
+                    self.wait(MINUTE + 10)
+                watch.beat(False, self.now)
+                self.watcher = self.start()
+                self.wait(MINUTE + 10)
+                self.assertEqual(self.in_bin(index.parent.name), {"CV and cover letter": []})
+                self.assertNotIn("are in the bin", self.log_of(index))
+                self.assertIn("Its CV and cover letter are not in", self.log_of(index))
+
     def test_documents_you_took_away_yourself_are_not_said_to_be_in_an_older_item_of_the_bin(self) -> None:
         index = self.role("Ready to apply")
         self.moved_back(index, "Shortlisted")
@@ -1436,6 +1499,34 @@ class ResearchedAgain(Board):
         self.claude.assert_called_once()
         self.assertIn("New mission.", self.note(index, roles.COMPANY))
 
+    def test_new_research_that_waits_long_sends_one_alert_whatever_note_is_held(self) -> None:
+        write = research.write_if_changed
+        for held in ("Company.md", "Application.md"):
+            with self.subTest(held):
+                self.alert.reset_mock()
+                index = self.role("Shortlisted", f"Acme, {held}", documents=False)
+
+                def refuse(path: Path, text: str, name: str = held) -> None:
+                    if path.name == name:
+                        raise PermissionError(13, "used by another process", str(path))
+                    write(path, text)
+
+                refused = mock.patch.object(research, "write_if_changed", side_effect=refuse)
+                with refused, self.assertLogs("watch", "WARNING"):
+                    self.moved_back(index, "To add")
+                    self.wait(watch.SAY_IT_WAITS / 2)
+                    self.alert.assert_not_called()
+                    self.wait(watch.SAY_IT_WAITS * 3)
+                    self.alert.assert_called_once()
+                    title, message = self.alert.call_args.args[1:]
+                    self.assertEqual(title, "rolecrawl: new research is waiting")
+                    self.assertTrue(message.startswith(f"{index.parent.name}: "), message)
+                    self.assertNotIn(str(self.root), message)
+                self.wait(MINUTE + 10)
+                self.assertEqual(self.status(index), "Shortlisted")
+                self.assertIn("New mission.", self.note(index, roles.COMPANY))
+                self.alert.assert_called_once()
+
     def test_each_long_wait_is_said_in_the_log(self) -> None:
         index = self.role("Shortlisted", documents=False)
         for times in (1, 2):
@@ -1731,6 +1822,26 @@ class WhatIsKnownOfACard(unittest.TestCase):
         cards.carry("Bolt", "Core")
         self.assertEqual(cards.again("Core")[1], {"research": NEW})
         self.assertEqual(cards.again("Bolt"), (False, None))
+
+    def test_an_answer_held_for_a_renamed_role_wins_over_what_was_saved_before_it(self) -> None:
+        full = OSError(28, "No space left on device")
+        for came, then in (({"research": NEW}, (False, {"research": NEW})), (None, (False, None))):
+            with self.subTest(came=came):
+                cards.told("Acme", "Adding", f'---\nadvert: "{LINK}"\n---\n')
+                self.assertTrue(cards.ask("Acme"))
+                with mock.patch.object(common, "update_state", side_effect=full):
+                    cards.answered("Acme", {"research": NEW})
+                    cards.carry("Acme", "Bolt")
+                    if came is None:
+                        cards.ended("Bolt")
+                    cards.carry("Acme", "Bolt")  # at each look, until it can be saved
+                    self.assertEqual(cards.again("Bolt"), then)
+                cards.carry("Acme", "Bolt")
+                self.assertEqual(cards.again("Bolt"), then)
+                self.assertEqual(cards.once_called(LINK, lambda name: name == "Bolt"), "")
+                known = cards.known("Bolt")
+                assert known is not None
+                self.assertEqual(known.status, "Adding")
 
     def test_a_date_or_a_time_in_a_property_of_yours_changes_no_fingerprint(self) -> None:
         note = "---\nstatus: Shortlisted\nmine: {}\n---\n\nText\n"

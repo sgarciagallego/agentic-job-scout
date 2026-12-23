@@ -9,7 +9,10 @@ rolecrawl tells you once about each thing that needs you, such as a run that sto
 
 Set `notify_url` in `config.toml` to a web address that accepts messages. It is sent one JSON message when something needs you: `{"title": "...", "message": "...", "text": "title: message"}`. A run you start yourself, with its messages on a terminal, shows its stop on screen and sends no alert.
 
-Work that stays stuck ends in an alert too, never only in a line of a log. One example is a role's folder that Windows refuses to move to `Archive/`. After 2 hours you get one alert naming it, and rolecrawl keeps trying.
+Work that stays stuck ends in an alert too, never only in a line of a log. You get one alert naming the role, and rolecrawl keeps trying. Two examples:
+
+- After 2 hours, a role's folder that Windows refuses to move to `Archive/`.
+- After 10 minutes, new research that a role's notes cannot take, as another program has one open or the disk is full.
 
 | Service | Set `notify_url` to | Notes |
 |---|---|---|

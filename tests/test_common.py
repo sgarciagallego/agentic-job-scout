@@ -681,7 +681,7 @@ class LogFiles(unittest.TestCase):
         for module, name in ((run, "pipeline.log"), (watch, "watch.log")):
             with self.subTest(name), mock.patch.object(module, "setup_logging", side_effect=SystemExit) as logs:
                 with mock.patch("sys.argv", [name]), self.assertRaises(SystemExit):
-                    (module.run if module is run else module.main)()
+                    run.run(run.options()) if module is run else module.main()
                 logs.assert_called_once_with(common.LOGS / name)
 
 

@@ -241,6 +241,65 @@ class OptionsForEveryCommand(unittest.TestCase):
             self.assertEqual(cli.take_global_options(["research", "-q", "--", "-q"]), ["research", "--", "-q"])
             self.assertEqual(os.environ["ROLECRAWL_QUIET"], "1")
 
+    def take(self, *args: str) -> tuple[list[str], bool]:
+        """What is left for the command from `args`, and whether --quiet was among them."""
+        with mock.patch.dict(os.environ, without_keys(), clear=True):
+            os.environ.pop("ROLECRAWL_QUIET", None)
+            return cli.take_global_options(list(args)), "ROLECRAWL_QUIET" in os.environ
+
+    def test_quiet_is_found_among_joined_letters(self) -> None:
+        for typed in ("-nq", "-qn"):
+            self.assertEqual(self.take("run", typed), (["run", "-n"], True))
+        self.assertEqual(self.take("-q", "run"), (["run"], True))
+        self.assertEqual(self.take("run", "-qq"), (["run"], True))  # never a lone -, which means stdin
+        self.assertEqual(self.take("run", "-nql5"), (["run", "-nl5"], True))
+
+    def test_a_q_in_a_value_or_beside_an_unknown_letter_is_not_quiet(self) -> None:
+        for args in (
+            ["add", "-tq.txt", "-"],
+            ["add", "-cAcquia", "x"],
+            ["run", "-zq"],
+            ["run", "-quiet"],
+            ["add", "-"],
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(self.take(*args), (args, False))
+
+    def test_an_h_in_a_value_does_not_ask_for_help(self) -> None:
+        for args in (["-nh"], ["-h"], ["--he"], ["-1h"]):
+            self.assertTrue(cli.asks_for_help(args), args)
+        for args in (["-o/home/roles.csv"], ["-tthe.txt"], ["-cAhold"], ["--", "-h"], ["-"], ["-nl5"]):
+            self.assertFalse(cli.asks_for_help(args), args)
+
+    def test_a_full_name_with_one_hyphen_adds_nothing(self) -> None:
+        from rolecrawl import add
+
+        err = io.StringIO()
+        with (
+            mock.patch.dict(os.environ),  # cli.run sets how it was started, in both
+            mock.patch.object(sys, "argv", ["rolecrawl"]),
+            mock.patch.object(add, "config", return_value={}),
+            mock.patch.object(add, "add_advert") as added,
+            mock.patch.object(add, "setup_logging"),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["add", "-company=Acme", "https://jobs.example.com/acme/1"])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("Did you mean --company?", " ".join(err.getvalue().split()))
+        added.assert_not_called()
+
+    def test_the_version_and_the_help_have_a_letter(self) -> None:
+        for letter, option in (("-V", "--version"), ("-h", "--help")):
+            shown = []
+            for typed in (letter, option):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    cli.main([typed])
+                shown.append(out.getvalue())
+            self.assertEqual(shown[0], shown[1])
+            self.assertIn(f"{option} (or {letter})", cli.usage())
+        self.assertIn("  -q, --quiet     only", cli.usage())
+
 
 class DeprecatedAlias(unittest.TestCase):
     """The mechanism for the next renamed command, held with a made-up alias now that none is deprecated."""

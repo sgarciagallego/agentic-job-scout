@@ -1,7 +1,7 @@
 """Write every tracked role as a CSV file, for a spreadsheet: a copy of the vault, never read back.
 
   ./rolecrawl export                             the CSV on stdout
-  ./rolecrawl export -o ~/Documents/roles.csv    the CSV in a file, with a byte order mark for Excel
+  ./rolecrawl export --output ~/Documents/roles.csv    the CSV in a file, with a byte order mark for Excel
 
 With tracker_csv_file set, run.py rewrites that file the same way after each run. The vault is the record and
 is only read here (decision 0014). The columns are the role
@@ -184,10 +184,9 @@ def export(cfg: Config, output: Path | None) -> Written:
 def main() -> None:
     parser = ui.parser(
         "Write every role in the tracker as a CSV file, for a spreadsheet. The vault is never changed.",
-        [f"{files.program()} export -o {EXAMPLE}", f"{files.program()} export | head"],
+        [f"{files.program()} export --output {EXAMPLE}", f"{files.program()} export | head"],
     )
     parser.add_argument(
-        "-o",
         "--output",
         metavar="FILE",
         help="write the CSV to FILE, a name that ends in .csv, instead of stdout; - is stdout",

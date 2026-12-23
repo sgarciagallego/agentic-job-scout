@@ -95,12 +95,35 @@ Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../referenc
 | `--no-input` | `ROLECRAWL_NO_INPUT` |
 | `-q`, `--quiet` | `ROLECRAWL_QUIET` |
 
-A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser.
+A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser, and in `EVERY_COMMAND` in `names.py`. Its name and letter follow the steps below.
 
-A new option of one command follows these rules:
+### Adding an option
 
-- **It has a full name,** such as `--quiet`. Only a common one gets a letter too: `-h`, `-V`, `-q` and `-o`.
-- **`-o FILE` or `--output FILE` writes a result to a file,** as clig.dev names it: "Output file." ([clig.dev](https://clig.dev/#arguments-and-flags)). With `-`, it goes to stdout.
+1. **Give it a full name,** such as `--quiet`, and never a letter only. clig.dev: "Have full-length versions of all flags", as the full version "is useful in scripts where you want to be verbose and descriptive" ([clig.dev](https://clig.dev/#arguments-and-flags)). Use the standard name where there is one. The command's `add_argument` gives this name alone.
+2. **Choose its letter.** Every option has one, except those that start with `--no-`, as their obvious letter, `-n`, is `--dry-run` ([decision 0031](decisions/0031-a-short-form-for-each-option.md)). Take the first of these that is free:
+
+   - the letter a documented standard gives, such as `-n` or `-f` in clig.dev
+   - the one a well-known tool uses in the same way
+   - the first letter of the name, or its capital where the small one is taken, as with `-D` and `-C`
+
+   A letter means one thing in the whole program, and no command has both a letter and its capital. So a slip between them stops with an error. Leave `-p` (port), `-u` (user) and `-v` (verbose or version) free, as they mean that in other tools. `-x` for `--off` is the one letter chosen another way: `-o` was taken, and `-O` is too like it.
+3. **Enter it in `names.py`:**
+
+   | Table | What goes there |
+   |---|---|
+   | `SHORT` | Its letter. `ui.Parser` adds it to the command, so `--help` shows both |
+   | `WITH_VALUE` | The option, when it has a letter and takes a value. Joined letters, such as `-nl5`, are read with it |
+   | `NO_SHORT` | A `--no-…` option, with the reason it has no letter |
+   | `NAMES` or `COMMAND_LINE_ONLY` | A row in `NAMES` when the board does the same thing, or else the option under its command |
+
+4. **Document it** in the [Commands](../reference.md#commands) table of Reference, by its full name. Examples, scripts and cron lines use full names too. Then run `python3 scripts/build_reference.py`, which writes the letter into [Short options](../reference.md#short-options).
+5. **Run the tests.** `LongAndShortOptions` in `tests/test_documentation.py` fails when a name, a letter or a table entry is missing, or when a letter has two meanings. `CommandsInReference` fails when Reference leaves the option out.
+
+`ui.Parser` refuses a full name typed with one hyphen, and suggests the right one. Without that, `-company=Acme` would be `-c` with a value of "ompany=Acme". Code that looks for an option in text someone typed elsewhere, as `schedule` does with your crontab, reads letters with `names.split_letters`. A command asks its parser, never `sys.argv`.
+
+### What an option may do
+
+- **`--output FILE` writes a result to a file,** as clig.dev names it: "Output file." ([clig.dev](https://clig.dev/#arguments-and-flags)). With `-`, it goes to stdout.
 - **A command that reads stdin should say so** when stdin is a terminal, as `run --from -` does. Otherwise it looks stuck.
 - **A role's name is the one thing given without an option,** on the commands that act on a role. `add` takes links the same way.
 - **An option takes a value or it does not.** None has a value you may leave out.
@@ -183,6 +206,7 @@ The exceptions, with the reason for each:
 | A dry run that changes nothing and prints the result | `run --dry-run` reviews for real, so it uses your plan or your budget. It writes no notes and remembers no adverts, and reports on stderr | `run --no-review` is the preview on stdout |
 | A question before something is replaced | `tracker` replaces its base file and its styles without asking | You asked for exactly that, and it has `--dry-run` |
 | Consent before another program's settings change | `tracker` adds the types of its properties to Obsidian's `types.json` without asking | The same. Every other entry stays |
+| One-letter options only for the common ones | Every option has one, except the `--no-…` ones | There is one rule to remember. One table holds the letters, so none is used twice |
 | Standard names for options | `migrate --apply` and `init --defaults` keep their own | A new name would break the scripts that use them |
 | No shortened names | An option may be cut short while it is clear, such as `--no-rev`. A command may not | clig.dev's rule is about commands. Python accepts the short options, and refusing them would break whoever types them |
 | `DEBUG` | `ROLECRAWL_DEBUG` | Other tools read `DEBUG` in their own ways. clig.dev also says "Avoid commandeering widely used names" ([clig.dev](https://clig.dev/#environment-variables)) |

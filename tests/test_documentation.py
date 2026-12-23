@@ -10,6 +10,7 @@ import argparse
 import ast
 import contextlib
 import importlib
+import io
 import pkgutil
 import re
 import unicodedata
@@ -494,8 +495,8 @@ class _Parsed(BaseException):
         self.parser = parser
 
 
-def command_options() -> dict[str, set[str]]:
-    """Every command in COMMANDS, with the options its --help shows (besides --help itself)."""
+def command_parsers() -> dict[str, argparse.ArgumentParser]:
+    """Every command in COMMANDS, with its own parser. Parse with parse_known_args: parse_args only stops here."""
     from rolecrawl import cli, ui
 
     real = ui.parser
@@ -523,8 +524,16 @@ def command_options() -> dict[str, set[str]]:
                 parsed = stopped.parser
             else:
                 raise AssertionError(f"{name} finished without building its parser through ui.parser")
-        out[name] = {o for a in parsed._actions for o in a.option_strings if o.startswith("--")} - {"--help"}
+        out[name] = parsed
     return out
+
+
+def command_options() -> dict[str, set[str]]:
+    """Every command in COMMANDS, with the options its --help shows (besides --help itself)."""
+    return {
+        name: {o for a in parser._actions for o in a.option_strings if o.startswith("--")} - {"--help"}
+        for name, parser in command_parsers().items()
+    }
 
 
 def reference_commands(deprecated: bool = False) -> dict[str, set[str]]:
@@ -622,6 +631,148 @@ def build_reference() -> Any:
     return build
 
 
+class LongAndShortOptions(unittest.TestCase):
+    """Every option has a full name and a letter, except that a --no-… option has no letter (decision 0031)."""
+
+    def parse(self, parser: argparse.ArgumentParser, *argv: str) -> dict[str, object]:
+        """What a command reads from `argv`, or the error it stops with."""
+        err = io.StringIO()
+        with mock.patch("sys.argv", ["command", *argv]), contextlib.redirect_stderr(err):
+            try:
+                args, left = parser.parse_known_args(argv)
+            except SystemExit as e:
+                return {"exit": e.code}
+        return {**vars(args), "unknown": left}
+
+    def test_no_option_has_a_letter_only(self) -> None:
+        # clig.dev: "Have full-length versions of all flags." A script explains itself with them.
+        from rolecrawl import cli, names
+
+        for option in (*cli.GLOBAL_OPTIONS, *names.SHORT, *names.NO_SHORT, *names.EVERY_COMMAND):
+            self.assertRegex(option, r"^--[a-z][a-z-]+$")
+        for command, parser in command_parsers().items():
+            for action in parser._actions:
+                if action.option_strings:
+                    with self.subTest(command=command, options=action.option_strings):
+                        self.assertTrue(any(o.startswith("--") for o in action.option_strings))
+
+    def test_every_option_has_a_letter_unless_it_starts_with_no(self) -> None:
+        from rolecrawl import cli, names
+
+        self.assertEqual({"--help", *cli.GLOBAL_OPTIONS}, set(names.EVERY_COMMAND))
+        everywhere = {"--version", *names.EVERY_COMMAND}
+        options = everywhere.union(*command_options().values())
+        self.assertEqual(sorted(names.NO_SHORT), sorted(o for o in options if o.startswith("--no-")))
+        self.assertEqual(sorted(names.SHORT), sorted(o for o in options if not o.startswith("--no-")))
+        self.assertTrue(all(names.NO_SHORT.values()))
+        for command, parser in command_parsers().items():
+            for action in parser._actions:
+                if action.option_strings:
+                    long = action.option_strings[-1]
+                    with self.subTest(command=command, option=long):
+                        letter = [names.SHORT[long]] if long in names.SHORT else []
+                        self.assertEqual(action.option_strings, [*letter, long])
+
+    def test_a_letter_means_one_thing_in_the_whole_program(self) -> None:
+        from rolecrawl import names
+
+        letters = list(names.SHORT.values())
+        self.assertEqual(sorted(letters), sorted(set(letters)))
+        for letter in letters:
+            self.assertRegex(letter, r"^-[A-Za-z0-9]$")
+        self.assertEqual({"-p", "-u", "-v"} & set(letters), set(), "these mean something else in most tools")
+
+    def test_a_letter_written_beside_a_full_name_in_the_docs_is_its_own(self) -> None:
+        from rolecrawl import names
+
+        beside = re.compile(r"`(-\w)(?: [^`]*)?`(?:,| \||,? or| for) `(--[a-z][a-z-]+)")
+        found = 0
+        for page in example_pages():
+            for letter, option in beside.findall(page.read_text(encoding="utf-8")):
+                found += 1
+                with self.subTest(page=page.name, option=option):
+                    self.assertEqual(letter, names.SHORT.get(option))
+        self.assertGreater(found, 0, "the pages show no letter beside its name, so this checks nothing")
+
+    def test_no_command_has_both_a_letter_and_its_capital(self) -> None:
+        # A slip between -d and -D then stops with an error, and never does something else.
+        from rolecrawl import names
+
+        everywhere = {names.SHORT[o] for o in names.EVERY_COMMAND if o in names.SHORT}
+        for command, options in command_options().items():
+            letters = everywhere | {names.SHORT[o] for o in options if o in names.SHORT}
+            with self.subTest(command=command):
+                self.assertEqual({c for c in letters if c.isupper() and c.lower() in letters}, set())
+
+    def test_the_options_whose_letter_takes_a_value_are_listed(self) -> None:
+        from rolecrawl import names
+
+        actions = [a for p in command_parsers().values() for a in p._actions if a.option_strings]
+        taking = {a.option_strings[-1] for a in actions if a.nargs is None}
+        self.assertEqual(taking & set(names.SHORT), set(names.WITH_VALUE))
+
+    def test_each_letter_does_what_its_long_form_does(self) -> None:
+        from rolecrawl import names
+
+        for command, parser in command_parsers().items():
+            needed = [["x"] if a.nargs in (None, "+") else [] for a in parser._actions if not a.option_strings]
+            rest = [word for words in needed for word in words]
+            for option in command_options()[command] & set(names.SHORT):
+                value = ["5"] if option in names.WITH_VALUE else []
+                with self.subTest(command=command, option=option):
+                    long = self.parse(parser, option, *value, *rest)
+                    self.assertNotIn("exit", long)
+                    self.assertNotEqual(long, self.parse(parser, *rest))
+                    self.assertEqual(self.parse(parser, names.SHORT[option], *value, *rest), long)
+                    self.assertEqual(self.parse(parser, names.SHORT[option] + "".join(value), *rest), long)
+
+    def test_long_names_cut_short_still_mean_what_they_did(self) -> None:
+        run = command_parsers()["run"]
+        for cut, whole in (("--no-rev", "--no-review"), ("--no-d", "--no-discover"), ("--dr", "--dry-run")):
+            with self.subTest(cut=cut):
+                self.assertEqual(self.parse(run, cut), self.parse(run, whole))
+        self.assertEqual(self.parse(run, "--lim=5"), self.parse(run, "--limit", "5"))
+        self.assertEqual(self.parse(run, "--no-"), {"exit": 2})  # it could be either
+
+    def test_a_long_name_typed_with_one_hyphen_is_refused_with_the_right_one(self) -> None:
+        # -company=Acme must never be read as -c with the company "ompany=Acme", which is fetched and paid for.
+        from rolecrawl import names
+
+        for command, parser in command_parsers().items():
+            needed = [["x"] if a.nargs in (None, "+") else [] for a in parser._actions if not a.option_strings]
+            rest = [word for words in needed for word in words]
+            for option in command_options()[command].union(names.EVERY_COMMAND):
+                for typed in (option[1:], f"{option[1:]}=5", f"{option[1:-1]}=5", option[1:-1]):
+                    err = io.StringIO()
+                    with self.subTest(command=command, typed=typed):
+                        with (
+                            mock.patch("sys.argv", ["command", typed, *rest]),
+                            contextlib.redirect_stderr(err),
+                            self.assertRaises(SystemExit) as stop,
+                        ):
+                            parser.parse_known_args([typed, *rest])
+                        self.assertEqual(stop.exception.code, 2)
+                        self.assertIn(f"Did you mean {option}?", err.getvalue())
+
+    def test_a_value_joined_to_its_letter_and_joined_letters_are_not_refused(self) -> None:
+        parsers = command_parsers()
+        for command, argv, name, value in (
+            ("run", ["-l5"], "limit", 5),
+            ("run", ["-nl5"], "limit", 5),
+            ("run", ["-ilistings.json"], "source", "listings.json"),
+            ("export", ["-oroles.csv"], "output", "roles.csv"),
+            ("export", ["-ooutput.csv"], "output", "output.csv"),
+            ("add", ["-ttext.txt", "x"], "text", "text.txt"),
+            ("add", ["-cCompany", "x"], "company", "Company"),
+            ("add", ["x", "--", "-company"], "urls", ["x", "-company"]),
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.parse(parsers[command], *argv).get(name), value)
+        with contextlib.redirect_stdout(io.StringIO()) as out:  # -s and -h, though --show starts the same
+            self.assertEqual(self.parse(parsers["schedule"], "-sh"), {"exit": 0})
+        self.assertIn("usage:", out.getvalue())
+
+
 class OneNameForEachAction(unittest.TestCase):
     """Each name a user meets comes from names.py, and every place that shows it agrees (decision 0009)."""
 
@@ -661,6 +812,8 @@ class OneNameForEachAction(unittest.TestCase):
         build = build_reference()
         reference = (DOCS / "reference.md").read_text(encoding="utf-8")
         self.assertEqual(reference, build.reference_text(), "run python3 scripts/build_reference.py")
+        for option in (*build.names.SHORT, *build.names.NO_SHORT):
+            self.assertTrue(build.commands_with(option), option)
         for row in build.names.NAMES:
             self.assertIn(row.command, command_options())
 
@@ -1123,7 +1276,7 @@ def example_command_problems(markdown: str, options: dict[str, set[str]]) -> lis
 
     `options` maps each command to its long options, as command_options() gives them. Only blocks marked sh
     are read. Each line is read on its own, after its indent and a `$ ` prompt, and only up to the first
-    #, |, && or ;. A short option such as -n is not checked, as command_options() gives only long ones.
+    #, |, && or ;. A short option such as -n is a problem too: an example uses the long form (decision 0031).
     """
     problems = []
     for block in re.findall(r"(?ms)^\s*```sh[ \t]*\n(.*?)^\s*```", markdown):
@@ -1139,6 +1292,8 @@ def example_command_problems(markdown: str, options: dict[str, set[str]]) -> lis
                 problems.append(f"{line}: no command {command}")
             elif unknown := sorted(given - options[command] - {"--help"}):
                 problems.append(f"{line}: {command} has no {', '.join(unknown)}")
+            if short := [w for w in words[1:] if re.match(r"-[A-Za-z0-9]", w)]:
+                problems.append(f"{line}: use the long form of {', '.join(short)}")
     return problems
 
 
@@ -1155,6 +1310,11 @@ class ExampleCommands(unittest.TestCase):
         for page in example_pages():
             with self.subTest(page=str(page.relative_to(ROOT))):
                 self.assertEqual(example_command_problems(page.read_text(encoding="utf-8"), options), [])
+
+    def test_the_example_check_catches_a_short_form(self) -> None:
+        sample = "```sh\n./rolecrawl run -n --limit 5\n./rolecrawl add - < links.txt\n```\n"
+        problems = example_command_problems(sample, {"run": {"--dry-run", "--limit"}, "add": set()})
+        self.assertEqual(problems, ["./rolecrawl run -n --limit 5: use the long form of -n"])
 
     def test_the_example_check_catches_a_gone_option_and_reads_only_sh_blocks(self) -> None:
         options = {"run": {"--dry-run"}, "add": {"--draft"}}

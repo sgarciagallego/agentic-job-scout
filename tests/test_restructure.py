@@ -179,10 +179,10 @@ class OlderRoleFolders(unittest.TestCase):
     def test_index_body_has_the_fixed_sections_with_each_fact_once(self) -> None:
         index = self.convert()["Index"]
         headings = [ln[3:] for ln in index.splitlines() if ln.startswith("## ")]
-        self.assertEqual(headings, ["Summary", "Fit", "Gaps", "Before you apply", "My notes"])
+        self.assertEqual(headings, ["Summary", "Fit", "Before you apply", "My notes"])
         self.assertIn("## Summary\n\nWidgets for schools.", index)
         self.assertIn("- **Skills (Medium):** React is the core of the job.", index)
-        self.assertIn("- GraphQL, not evidenced\n- Leading a team", index)
+        self.assertIn("- **Gap:** GraphQL, not evidenced.\n- **Gap:** leading a team.", index)
         self.assertIn("- **Terms:** A London visit each month.", index)
         self.assertIn("- **Check:** Whether applicants in the UK are accepted.", index)
         self.assertNotIn("Listed as", index)
@@ -205,7 +205,7 @@ class OlderRoleFolders(unittest.TestCase):
         company, application = notes["Company"], notes["Application"]
         self.assertIn("## Mission\n\nWidgets for every school.", company)
         self.assertIn("## Recent news\n\n- Raised a seed round.\n- Opened a Leeds office.", company)
-        self.assertIn("## Red flags\n\nNot found", company)
+        self.assertNotIn("Red flags", company)
         self.assertIn("- https://example.org/about\n- https://example.org/blog", company)
         self.assertIn("### The company\n\nA longer profile of Acme.", company.split("## Earlier research")[1])
         self.assertIn("researched: 2026-12-18", company)
@@ -213,7 +213,7 @@ class OlderRoleFolders(unittest.TestCase):
         both = '## Who to address and tone\n\nNot named in the advert.\n\nInformal: "come and build with us".'
         self.assertIn(both, application)
         self.assertIn("## Questions to ask them\n\nHow big is the team?", application)
-        self.assertIn(f"## {roles.WANT}\n\n{roles.NOT_PREPARED}", application)
+        self.assertNotIn(roles.WANT, application)
         self.assertIn("moved to the current note layout.", application.split("## Log")[1])
 
     def test_links_to_the_older_notes_follow_them(self) -> None:

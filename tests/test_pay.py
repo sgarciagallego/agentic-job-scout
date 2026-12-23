@@ -91,7 +91,7 @@ class Dollars(unittest.TestCase):
 
     def range_of(self, cfg: dict[str, Any], **job: str) -> tuple[Any, ...]:
         p = pay(listing(**job), [], cfg)
-        return p["pay_min"], p["pay_max"], p["detail"]
+        return p["pay_min"], p["pay_max"], p["detail"], p["check"]
 
     def test_a_dollar_code_in_the_pay_field_owns_every_dollar_sign_in_it(self) -> None:
         usd = places.rates(self.RATES)
@@ -104,36 +104,38 @@ class Dollars(unittest.TestCase):
     def test_a_plain_dollar_sign_is_yours_when_the_role_is_in_your_country_and_the_note_says_so(self) -> None:
         for job in ({"pay": "$80,000 - $100,000"}, {"pay": "", "text": "We pay $80,000 to $100,000."}):
             with self.subTest(job):
-                low, high, detail = self.range_of(self.CANADA, loc="Remote, Alberta", **job)
+                low, high, detail, check = self.range_of(self.CANADA, loc="Remote, Alberta", **job)
                 self.assertEqual((low, high), (80000, 100000))
-                self.assertIn("read as CAD because the role is in Canada: check it", detail)
+                self.assertIn("read as CAD because the role is in Canada", check)
+                self.assertNotIn("read as", detail)  # said once, under Before you apply
 
     def test_a_plain_dollar_sign_stays_american_when_the_role_may_be_elsewhere(self) -> None:
         for loc in ("Remote", "Canada or United States (Remote)"):
             with self.subTest(loc):
-                low, high, detail = self.range_of(self.CANADA, loc=loc, pay="$70,000 - $84,000")
+                low, high, detail, check = self.range_of(self.CANADA, loc=loc, pay="$70,000 - $84,000")
                 self.assertEqual((low, high), (100000, 120000))
-                self.assertIn('converted to CAD. The advert gives only "$", read as US dollars: check it.', detail)
+                self.assertTrue(detail.endswith("converted to CAD."))
+                self.assertEqual(check, 'The advert gives only "$", read as US dollars.')
 
     def test_an_advert_that_names_its_dollar_raises_no_doubt(self) -> None:
         for field in ("US$70,000", "CA$100,000", "$70,000 USD", "$100,000 CAD"):
             with self.subTest(field):
-                _, high, detail = self.range_of(self.CANADA, loc="Canada", pay=field)
+                _, high, _, check = self.range_of(self.CANADA, loc="Canada", pay=field)
                 self.assertEqual(high, 100000)
-                self.assertNotIn("check it", detail)
+                self.assertEqual(check, "")
 
     def test_a_dollar_named_in_the_text_says_nothing_about_a_filled_pay_field(self) -> None:
         for text in ("We raised US$20M.", "You will use CAD tools."):
             with self.subTest(text):
-                low, high, detail = self.range_of(self.CANADA, loc="Canada", pay="$80,000 - $100,000", text=text)
+                low, high, _, check = self.range_of(self.CANADA, loc="Canada", pay="$80,000 - $100,000", text=text)
                 self.assertEqual((low, high), (80000, 100000))
-                self.assertIn("read as CAD", detail)
+                self.assertIn("read as CAD", check)
 
     def test_the_companys_other_adverts_carry_the_same_doubt(self) -> None:
         other = listing(url="https://example.com/2", loc="Canada", pay="$80,000 - $100,000")
         p = pay(listing(loc="Canada"), [other], self.CANADA)
         self.assertEqual((p["pay_min"], p["pay_max"]), (80000, 100000))
-        self.assertIn("read as CAD", p["detail"])
+        self.assertIn('Another advert of theirs gives only "$", read as CAD', p["check"])
 
     def test_the_floor_reads_the_dollar_as_the_note_does(self) -> None:
         cfg = CFG | self.CANADA | {"currency": "", "salary_floor": 95000, "locations_ok": [], "locations_blocked": []}
@@ -145,7 +147,7 @@ class Dollars(unittest.TestCase):
     def test_someone_paid_in_pounds_sees_no_change(self) -> None:
         self.assertEqual(
             self.range_of(self.RATES, pay="$90,000 - $120,000"),
-            (72000, 96000, "Stated in the advert ($90,000 - $120,000), converted to GBP."),
+            (72000, 96000, "Stated in the advert ($90,000 - $120,000), converted to GBP.", ""),
         )
 
 

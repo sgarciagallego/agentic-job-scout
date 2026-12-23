@@ -165,13 +165,14 @@ With `--text`, these come from what you give:
 | Title | The first line of the text that is not empty, up to 120 characters |
 | Company | `--company`. Without it, the job board's name for the company when the link is on a job board rolecrawl reads. Otherwise the link's host, without `www.` |
 
-A role added by hand is always written, even where a run would have left it out. Its `Index` note's "Before you apply" starts with these points:
+A role added by hand is always written, even where a run would have left it out. Its `Index` note gets these points:
 
-| Point | When | What it says |
-|---|---|---|
-| Added by hand | Always | Each reason a run would have left it out, with the setting behind each rule and threshold. With no reason: "A run would have added it too." |
-| Location rules | The advert gives no location | "The location rules were not checked: the advert gives no location." |
-| Later runs | The company's adverts are not on a job board rolecrawl reads | To add its careers page to `watchlist`, so every run checks it |
+| Point | Where | When | What it says |
+|---|---|---|---|
+| Added by hand | First in "Before you apply" | A run would have left it out | Each reason, with the setting behind each rule and threshold |
+| Added by hand | Details | A run would have added it | "A run would have added it too." |
+| Location rules | "Before you apply" | The advert gives no location | "The location rules were not checked: the advert gives no location." |
+| Later runs | Details | The company's adverts are not on a job board rolecrawl reads | To add its careers page to `watchlist`, so every run checks it |
 
 <a id="statuses"></a>
 
@@ -256,22 +257,30 @@ Each action has one name on the board and on the command line, so the words you 
 
 ## 🔖 Role properties
 
-Every `Index` note has the same properties in the same order, so the tracker can sort and filter them. The list lives in `PROPERTIES` in `publish.py`. The [CSV export](#csv-export) has a column for each, in this order. A new property adds a column, so its place in the list matters to a script that reads columns by position.
+Every new `Index` note has the same properties in the same order, so the tracker can sort and filter them. The ones you edit come first. The list lives in `PROPERTIES` in `publish.py`.
 
 | Group | Property | Values |
 |---|---|---|
-| The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added yourself, on the board or with `./rolecrawl add`. The board does not show it |
-| Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
-| | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
+| Yours to edit | `status` | The board's column |
+| | `motivation` | One rough sentence on why you want the job. Empty until you write it. It may wrap over several lines ([Say why you want the job](applications.md#say-why-you-want-the-job)) |
+| | `why_not` | Why you passed on it. `./rolecrawl calibrate` counts it |
+| | `applied` | The date you applied |
+| The role | `company`, `role` | The company's name and the advert's title. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host |
+| | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
+| | `advert` | The advert's link |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min`. Pay by the day or the hour leaves both empty |
-| | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
 | | `pay_advertised` | The advert's own wording, or empty. The board shows it when there is no figure for a year |
-| Fit | `skills`, `values`, `confidence` | High, Medium or Low |
-| | `years_asked`, `needs_check`, `research` | A number, and two checkboxes. `research` is ticked once the role has been researched in depth |
-| Progress | `status`, `listing` | The board's column, and Open or Closed |
-| | `found`, `posted`, `closes`, `applied`, `advert_changed` | Dates. `closes` is the closing date, when the advert or its job board gives one |
-| Follow-up | `follow_up`, `contact`, `referral`, `why_not` | A date, text, a checkbox and text |
+| | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
+| Fit and terms | `skills`, `values`, `confidence` | High, Medium or Low |
+| | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
+| The advert | `closes` | The closing date, when the advert or its job board gives one |
+| | `listing` | Open or Closed |
+| | `advert_changed` | The date a tracked advert last changed. A note gets it when that first happens. Clear it once you have read the change, and the board stops showing it |
+| | `found` | The date the role was added |
+| | `source` | The job board, or `by hand` for a role you added yourself, on the board or with `./rolecrawl add`. The board does not show it |
 | | `tags` | `job-role` |
+
+Older notes can also have `years_asked`, `posted`, `needs_check`, `research`, `follow_up`, `contact` and `referral`. New notes and the board leave them out ([decision 0039](development/decisions/0039-role-notes-that-follow-your-decision.md)). Nothing removes them from a note that has them, and the [CSV export](#csv-export) keeps their columns.
 
 `values` rates how well the employer matches your `personal_values`. The review rates it from the advert. The light research reads the company's own pages, and replaces that rating when it finds enough to say.
 
@@ -283,14 +292,26 @@ Every `Index` note has the same properties in the same order, so the tracker can
 
 | Part | What it holds |
 |---|---|
-| Header | One line: the [role properties](#role-properties) in their order, then `archived` and `folder` |
+| Header | One line: the columns below, in that order |
+| Order of the columns | It is not the order in a note. A new property goes after the others and before `archived`, so a script that reads columns by position finds the earlier ones where they were |
 | Rows | One a role: `Roles/` by folder name, then `Archive/` by folder name. Cards you add, and folders with no `Index` note, are left out |
 | `archived` | `true` for a role in `Archive/`, `false` otherwise |
 | `folder` | The role's folder name |
 | Values | As Obsidian shows them. Dates stay `YYYY-MM-DD`, numbers stay digits, checkboxes are `true` or `false`, and an empty property is an empty field |
 | Pay | `pay_min` and `pay_max` are a year, in the currency your settings give. There is no currency column |
 | Lists | The items in one field, joined with `; `. An item of your own that holds `; ` cannot be told apart from two items |
-| Text over several lines | Kept, with its line breaks, inside quotes |
+| Text over several lines | Kept, with its line breaks, inside quotes. A value that wraps over several lines of the note's properties is joined into one line |
+
+The columns, in order:
+
+```text
+company, role, advert, source, location, employment,
+pay_min, pay_max, pay_basis, pay_advertised,
+skills, values, confidence, years_asked, needs_check, research,
+status, listing, found, posted, closes, applied, advert_changed,
+follow_up, contact, referral, why_not, tags, motivation,
+archived, folder
+```
 
 The file follows [RFC 4180](https://www.rfc-editor.org/info/rfc4180/), in Python's `excel` dialect. Fields are separated by commas. A field holding a comma, a quote or a line break is put in double quotes, and a quote inside is doubled. Every record ends in CRLF, the last included, on every system. The text is UTF-8.
 
@@ -335,16 +356,16 @@ Each role is a folder in `Roles/` named "Company, Role - Location". The location
 
 | Note | What's in it |
 |---|---|
-| `Index` | The role's properties, which the tracker reads, then Summary, Fit, Gaps, Before you apply and My notes. The pipeline never writes below "My notes" |
+| `Index` | The role's properties, which the tracker reads, then Summary, Fit, Before you apply, Details and My notes. Summary has up to three facts about the company, from the light research. Fit ends with the gaps. "Before you apply" holds only what to check or do, such as a currency that was assumed. Details has how the pay was worked out, the years asked, and when and where the advert was found. The pipeline never writes below "My notes" |
 | `Ad` | The advert word for word, and nothing else. Its link, source and copy date are properties. `source` says where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand`. An advert first found on a job feed also has the feed's link, in `found_on`. For Himalayas that is the advert's link too, and `Index` shows the employer's own page |
 | `Company` | One profile of the employer: Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
 | `Application` | What you need to apply: the sections below, then Documents and Log |
 
 None of them has a title. Obsidian shows the file name above the note, and the folder names the role. `Index` has the company and role as properties. With Obsidian's inline title turned off, or in another Markdown viewer, a note starts at its first `##` heading. Notes written before 5.1.0 keep theirs until you accept [the offer in `init`](operations.md#take-the-titles-out-of-older-notes).
 
-Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing.
+The sections come in the same order in every role. One with nothing in it is left out, so a missing "Red flags" means that none were found. A new `Application` note has no section until its role is prepared. Notes from earlier versions keep the sections they have: "Gaps" on its own, and "Not found" or "Not prepared yet" where there is nothing.
 
-What you type into `Company` or `Application` is kept. A section of your own stays, below the ones above. So does text above the first section, in Log or under Documents. When research or a new draft replaces a section, the old text moves to **Earlier research**, the note's last section. It is dated, and named after the section it came from. rolecrawl cannot tell your edits from older research there, so it keeps both. Delete what you do not need: drafting never reads it. For remarks of your own, use "My notes" in `Index`, which rolecrawl never writes to and drafting does read.
+What you type into `Company` or `Application` is kept. A section of your own stays, below the ones above. So does text above the first section, in Log or under Documents. When research or a new draft replaces a section, the old text moves to **Earlier research**, the note's last section. It is dated, and named after the section it came from. rolecrawl cannot tell your edits from older research there, so it keeps both. Delete what you do not need: drafting never reads it. Say why you want the job in the `motivation` property. For other remarks of your own, use "My notes" in `Index`. rolecrawl never writes to either, and drafting reads both.
 
 The deep research (`./rolecrawl research`, or the first step of a draft) fills these sections of the `Application` note:
 
@@ -370,16 +391,25 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | On the card | From | Shows |
 |---|---|---|
 | Company and role | `company`, `role` | A link to the role's `Index` |
-| Skills | `skills` | High, Medium or Low, coloured by rating |
-| Values | `values` | High, Medium or Low, coloured by rating, or a dash for a role not rated yet |
+| Fit | `skills`, `values` | "Skills High" and "Values Medium", coloured by rating. A rating the role does not have is left out |
 | Location | `location` | "Remote, UK" |
-| Advert | `listing` | Open or Closed |
-| Closes | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
 | Pay | `pay_min`, `pay_max`, `pay_advertised` | "€60k to €85k", "(market)" after a market estimate, the advert's words such as "€600 per day", or "Pay unknown" |
+| After the pay, when it applies | `listing`, `closes`, `advert_changed` | "Advert closed". Otherwise "Closes 14 Jan", orange inside a week and red once passed. "Advert changed" once the advert was edited |
+| Motivation | `motivation` | Your sentence. A Shortlisted card without one shows "Add motivation", and a card in another column shows a dash |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
-Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows too, as the advert's link and a dash. A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed. "Needs a look" and "Advert changed" are in the table views, under "To check". The other views are Open roles, Applied, Follow up and All roles.
+Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows too, as the advert's link and a dash. A value takes one line, cut at the card's edge. A card shows its values but is not where you edit them: open it, or use a table view. A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed.
+
+The board always shows every column, the empty ones too. Obsidian has no setting to hide an empty column and keep the order.
+
+The other views are tables, of seven columns at most:
+
+| View | Roles | For |
+|---|---|---|
+| Open roles | Not yet applied for | Comparing them side by side, and typing a motivation |
+| Applied | From Applied on | When you applied, and where each one is now |
+| All roles | Every role | How the pay was worked out, how confident the review was, and why you passed on a role |
 
 <a id="alerts"></a>
 
@@ -529,7 +559,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 
 | File | What it is |
 |---|---|
-| `<tracker_folder>/Tracker.base` | The tracker: Pipeline, Open roles, Applied, Follow up and All roles. A tracker made before 5.1.0 has `Job search tracker.base`, which is used until you [rename it](operations.md#rename-the-board). With both, `Tracker.base` is used. Only `./rolecrawl tracker` and `./rolecrawl init` write this file: a run and the watcher never do |
+| `<tracker_folder>/Tracker.base` | The tracker: Pipeline, Open roles, Applied and All roles. A tracker made before 5.1.0 has `Job search tracker.base`, which is used until you [rename it](operations.md#rename-the-board). With both, `Tracker.base` is used. Only `./rolecrawl tracker` and `./rolecrawl init` write this file: a run and the watcher never do |
 | `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, the month's API spend, and any notes only in the cloud. A run that stops at a terminal does not write it |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
@@ -603,6 +633,7 @@ rolecrawl/                 a clone of the repository
     changes.py        edited advert detection
     research.py       company research, light and deep
     roles.py          the role folder layout: Index, Ad, Company and Application
+    yaml_text.py      reads a property you typed, in each form YAML allows
     restructure.py    brings role folders from an older layout to that one
     places.py         countries, regions and currencies, from data/places.toml
     files.py          the editable files: your copies, prompts, and writing config.toml

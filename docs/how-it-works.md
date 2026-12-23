@@ -52,7 +52,7 @@ No crawler sees every job, so the run note's **Coverage** section measures the g
 
 A part a source leaves out, such as a city, a work setup or a currency, is left out of the advert's location and pay. So a remote role with no city reads "(Remote)".
 
-Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note's `posted` stays empty.
+Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note gives no posting date.
 
 Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB, or one that takes over two minutes to arrive, is cut off. A proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review. The first 200,000 characters of an advert's text are kept, over ten times what Claude is shown.
 
@@ -141,7 +141,7 @@ By default it goes through your Claude Code login (`claude -p`). With `claude_ba
   - four or more must-haves that are gaps of any kind, soft skills included, as the job is then not centred on your strengths
   - work that is mostly outside your `field`, or more than 1 year short overall
 
-When Claude is unsure, it rates the gap soft and sets `needs_check`. So the role reaches you with a yellow "Needs a look" pill instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
+When Claude is unsure, it rates the gap soft. So the role reaches you, with what would change its mind under "Before you apply", instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
 
 The review is tested on saved adverts with known verdicts, all for web jobs. So it is less tested for other kinds of work.
 
@@ -161,7 +161,7 @@ Claude also answers whether the role is open to someone living in your country, 
 |---|---|
 | Yes | Nothing more |
 | No | The role is left out, with the quoted words as the reason |
-| Not stated | The role is kept and marked "Needs a look", with "whether applicants in your country are accepted" as the thing to check |
+| Not stated | The role is kept. Its location usually reads "country not stated", and "Before you apply" asks you to confirm it |
 
 The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. Working hours in another time zone can make it a No. That is only when the advert names neither your country, nor its region, nor anywhere in the world. Otherwise they are a note on the role. An advert whose only location is the word "Remote", with no such hours, is Not stated. So is a hybrid or on-site role that names no place.
 
@@ -217,9 +217,9 @@ A figure in the text counts only when words beside it say it is pay, such as "sa
 
 Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
 
-When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. The note says which, and asks you to check. The gate reads it the same way.
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. "Before you apply" says which, and asks you to check. The amount stays in Details. The gate reads it the same way.
 
-The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
+The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under Details. The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
 
 <a id="5-publish"></a>
 
@@ -292,7 +292,7 @@ The watcher can still repeat Claude's work on a card by itself when:
 
 ## 📁 Role folders
 
-Each role is a folder of four notes, each with one job: `Index`, `Ad`, `Company` and `Application` ([Role notes](reference.md#role-notes) lists what each holds). Every role has the same sections in the same order, with "Not found" or "Not prepared yet" where there is nothing, so you always know where to look.
+Each role is a folder of four notes, each with one job: `Index`, `Ad`, `Company` and `Application` ([Role notes](reference.md#role-notes) lists what each holds). The sections come in the same order in every role, and each appears once it has content ([decision 0039](development/decisions/0039-role-notes-that-follow-your-decision.md)).
 
 Each fact has one home:
 
@@ -331,7 +331,7 @@ Links to web pages and email addresses are left as they are. So are lists, table
 
 ## 📋 The board
 
-The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. Anything that needs a closer look, such as "Needs a look" and "Advert changed", is in the table views instead, under "To check". That keeps the cards short enough to scan.
+The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. A field with no value still takes a line on every card. So a closed advert, a closing date and a changed advert have no field of their own. Each comes after the pay, when there is one. That keeps the cards short enough to scan.
 
 ### What the board relies on in Obsidian
 
@@ -368,7 +368,7 @@ The same advert can appear more than once in a run with slightly different text.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it leaves the role's `Index` as it is, apart from ticking `research` in an older one that has it. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 
@@ -440,7 +440,7 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 
 See [Drafting and checking an application](applications.md) for the steps, and [The rules for CVs and cover letters](application-rules.md) for what goes in a letter. How it's built:
 
-- **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words, your `writing_guides`, and anything you wrote under "My notes" in the role's `Index`. What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own. So nothing in them can pass for your notes, your writing guides or part of the instructions. The coverage reading gets the wants, the letter, the CV, your evidence and your notes the same way.
+- **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words and your `writing_guides`. Then comes what you wrote in the role's `Index`: your `motivation`, and anything under "My notes". What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own. So nothing in them can pass for your notes, your writing guides or part of the instructions. The coverage reading gets the wants, the letter, the CV, your evidence and your notes the same way.
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header and styles. So every letter looks like your CV, and no draft can break the layout.
 - **The CV is chosen from the master.** Its length follows the master too, up to `cv_pages` ([decision 0037](development/decisions/0037-short-summaries-and-a-page-limit.md)). Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
 - **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check. The same request compares the letter and the CV with your evidence, and lists statements that go against a limit given there. Code then looks for both quotations, so a limit that Claude made up fails nothing. It costs no further call. It does send the evidence and the CV once more with each round of checks. That is about 4,300 tokens with 9 KB of evidence, and more with a longer file. The reading is not asked for work that your evidence never mentions. The claim check looks for that in numbers and tools, and your own reading does the rest.

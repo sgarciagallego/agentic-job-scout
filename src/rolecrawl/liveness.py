@@ -75,8 +75,10 @@ def set_field(text: str, field: str, value: str | bool) -> str:
     """Set one frontmatter property, adding it if missing. Booleans are written bare, text quoted."""
     head, sep, body = text.partition("\n---")
     line = f"{field}: {str(value).lower()}" if isinstance(value, bool) else f'{field}: "{value}"'
-    if re.search(rf"^{field}:", head, re.M):
-        head = re.sub(rf"^{field}:.*$", line, head, flags=re.M)
+    # The indented lines below it, when you or an editor wrapped the old value, go with it: they would join the new one
+    whole = rf"(?m)^{field}:.*(?:\n(?:[ \t]*\n)*[ \t]+\S.*)*$"
+    if re.search(whole, head):
+        head = re.sub(whole, lambda _: line, head)
     else:
         head += "\n" + line
     return head + sep + body
@@ -92,9 +94,13 @@ def change_field(note: Path, field: str, value: str | bool) -> None:
 
 
 def employer_page(text: str) -> str:
-    """The employer's own page an Index note shows beside its advert's link, or "" (publish.before_you_apply)."""
-    before = roles.sections(text)[1].get(roles.BEFORE, "")
-    m = re.search(rf"^- \*\*{EMPLOYER_PAGE}:\*\* \[[^\]]*\]\(<?([^>)\s]+)", before, re.M)
+    """The employer's own page an Index note shows beside its advert's link, or "" (publish.details).
+
+    A note from before decision 0039 has it under "Before you apply".
+    """
+    found = roles.sections(text)[1]
+    shown = "\n".join(found.get(h, "") for h in (roles.DETAILS, roles.BEFORE))
+    m = re.search(rf"^- \*\*{EMPLOYER_PAGE}:\*\* \[[^\]]*\]\(<?([^>)\s]+)", shown, re.M)
     return m.group(1) if m else ""
 
 

@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -23,10 +24,10 @@ from .support import fixture_vault, held_files, index_note, posix_only, vault_ha
 
 # One export of the fixture vault (support.fixture_vault) to stdout, byte for byte. A file has the BOM first.
 FIXTURE_CSV = (
-    b"company,role,advert,source,location,employment,pay_min,pay_max,pay_basis,pay_advertised,skills,values,confidence,years_asked,needs_check,research,status,listing,found,posted,closes,applied,advert_changed,follow_up,contact,referral,why_not,tags,archived,folder\r\n"
-    b'Acme,Frontend Engineer,https://jobs.ashbyhq.com/acme/1111aaaa-2222-3333-4444-555566667777,ashby,"Remote, UK",Full time,60000,75000,Advertised,"\xc2\xa360,000 to \xc2\xa375,000",High,Medium,High,3,false,false,Shortlisted,Open,2026-12-01,2026-11-28,,,,,,false,,job-role,false,"Acme, Frontend Engineer - UK"\r\n'
-    b'"Quote ""Q"" \\ Co","Engineer, Platform",https://boards.greenhouse.io/quoteco/jobs/7654321,greenhouse,"Remote, worldwide",Contract,,,Not stated,,Medium,High,Medium,,true,true,Applied,Open,2026-12-02,,,2026-12-10,,,"Jo O\'Neil, hiring manager",true,,job-role; priority,false,"Quote Q Co, Engineer, Platform - Remote"\r\n'
-    b'\'@Home Ltd,Designer,https://jobs.lever.co/athome/abcdef12-3456-7890-abcd-ef1234567890,by hand,\'-Remote,Full time,40000,,Estimated,,Low,Low,Low,,false,false,Not applying,Closed,2026-11-20,2026-11-15,,,,,,false,"\'=HYPERLINK(""https://evil.example"",""Too junior"")",job-role,true,"\'@Home Ltd, Designer - UK"\r\n'
+    b"company,role,advert,source,location,employment,pay_min,pay_max,pay_basis,pay_advertised,skills,values,confidence,years_asked,needs_check,research,status,listing,found,posted,closes,applied,advert_changed,follow_up,contact,referral,why_not,tags,motivation,archived,folder\r\n"
+    b'Acme,Frontend Engineer,https://jobs.ashbyhq.com/acme/1111aaaa-2222-3333-4444-555566667777,ashby,"Remote, UK",Full time,60000,75000,Advertised,"\xc2\xa360,000 to \xc2\xa375,000",High,Medium,High,3,false,false,Shortlisted,Open,2026-12-01,2026-11-28,,,,,,false,,job-role,,false,"Acme, Frontend Engineer - UK"\r\n'
+    b'"Quote ""Q"" \\ Co","Engineer, Platform",https://boards.greenhouse.io/quoteco/jobs/7654321,greenhouse,"Remote, worldwide",Contract,,,Not stated,,Medium,High,Medium,,true,true,Applied,Open,2026-12-02,,,2026-12-10,,,"Jo O\'Neil, hiring manager",true,,job-role; priority,,false,"Quote Q Co, Engineer, Platform - Remote"\r\n'
+    b'\'@Home Ltd,Designer,https://jobs.lever.co/athome/abcdef12-3456-7890-abcd-ef1234567890,by hand,\'-Remote,Full time,40000,,Estimated,,Low,Low,Low,,false,false,Not applying,Closed,2026-11-20,2026-11-15,,,,,,false,"\'=HYPERLINK(""https://evil.example"",""Too junior"")",job-role,,true,"\'@Home Ltd, Designer - UK"\r\n'
 )
 
 # OWASP's two examples of CSV injection (CSV_Injection.md): a link that leaks other cells, and a DDE command.
@@ -117,9 +118,18 @@ class Exporting(ExportCase):
         self.assertNotIn(b"\n", out.replace(b"\r\n", b""))  # the fixture holds no line break inside a value
         self.assertEqual(out.count(b"\r\n"), 4)
 
+    def test_every_property_has_a_column_and_the_columns_scripts_read_by_position_stay(self) -> None:
+        self.assertEqual(set(PROPERTIES) - set(export.COLUMNS), set())
+        self.assertEqual((export.COLUMNS[0], export.COLUMNS[27], export.COLUMNS[28]), ("company", "tags", "motivation"))
+
+    def test_the_reference_gives_the_columns_in_their_order(self) -> None:
+        page = (files.ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
+        block = page.split("The columns, in order:\n\n```text\n")[1].split("```")[0]
+        self.assertEqual(re.findall(r"\w+", block), [*export.COLUMNS, *export.EXTRA])
+
     def test_the_header_is_the_role_properties_then_archived_and_folder(self) -> None:
         _, out, _ = self.command()
-        self.assertEqual(rows(out)[0], [*PROPERTIES, "archived", "folder"])
+        self.assertEqual(rows(out)[0], [*export.COLUMNS, "archived", "folder"])
 
     def test_rows_are_roles_then_archive_by_folder_name_leaving_out_cards_and_folders_without_an_index(self) -> None:
         _, out, _ = self.command()
@@ -132,18 +142,18 @@ class Exporting(ExportCase):
                 ("'@Home Ltd, Designer - UK", "true"),
             ],
         )
-        self.assertTrue(all(len(r) == len(PROPERTIES) + 2 for r in parsed))
+        self.assertTrue(all(len(r) == len(export.COLUMNS) + 2 for r in parsed))
 
     def test_every_value_reads_back_as_the_note_holds_it_with_a_quote_before_a_formula(self) -> None:
         _, out, _ = self.command()
         parsed = rows(out)[1:]
-        quoted = dict(zip(PROPERTIES, parsed[1], strict=False))
+        quoted = dict(zip(export.COLUMNS, parsed[1], strict=False))
         self.assertEqual(quoted["company"], 'Quote "Q" \\ Co')
         self.assertEqual(quoted["role"], "Engineer, Platform")
         self.assertEqual(quoted["contact"], "Jo O'Neil, hiring manager")
         self.assertEqual(quoted["tags"], "job-role; priority")
         self.assertEqual(quoted["posted"], "")
-        archived = dict(zip(PROPERTIES, parsed[2], strict=False))
+        archived = dict(zip(export.COLUMNS, parsed[2], strict=False))
         self.assertEqual(archived["company"], "'@Home Ltd")
         self.assertEqual(archived["location"], "'-Remote")
         self.assertEqual(archived["why_not"], '\'=HYPERLINK("https://evil.example","Too junior")')
@@ -362,15 +372,26 @@ class ReadingAProperty(unittest.TestCase):
 
     def test_two_single_quotes_inside_single_quotes_are_one(self) -> None:
         self.assertEqual(role("---\ncontact: 'Jo O''Neil'\n---\n").value("contact"), "Jo O'Neil")
+        for block in ("|", ">-", "|+"):
+            text = f"---\nmotivation: {block}\n  My sister\n\n  reads braille.\nrole: x\n---\n"
+            self.assertEqual(role(text).value("motivation"), "My sister reads braille.")
 
-    def test_an_escape_json_refuses_falls_back_to_the_pipelines_reading(self) -> None:
-        r = role('---\nrole: "Caf\\x41 \\_ lead"\n---\n')
-        self.assertEqual(r.value("role"), r.get("role"))
-        self.assertEqual(r.value("role"), "Caf\\x41 \\_ lead")
+    def test_an_escape_only_yaml_has_is_decoded_and_one_it_lacks_is_left_as_the_pipeline_reads_it(self) -> None:
+        self.assertEqual(role('---\nrole: "Caf\\xe9 lead"\n---\n').value("role"), "Café lead")
+        r = role('---\nrole: "Caf\\q lead"\n---\n')
+        self.assertEqual((r.value("role"), r.get("role")), ("Caf\\q lead", "Caf\\q lead"))
 
     def test_a_list_is_joined_with_a_semicolon_and_a_space(self) -> None:
-        r = role("---\ntags:\n  - job-role\n  - \"quoted, one\"\n  - 'it''s'\n-bare\nnext: 1\n---\n")
+        r = role("---\ntags:\n  - job-role\n  - \"quoted, one\"\n  - 'it''s'\nnext: 1\n---\n")
         self.assertEqual(r.value("tags"), "job-role; quoted, one; it's")
+
+    def test_a_value_in_no_form_yaml_has_is_exported_as_it_was_typed(self) -> None:
+        for value, said in (
+            (" My sister\nreads braille.", "My sister reads braille."),
+            ("\n  why: braille", "why: braille"),
+            (" {why: braille}", "{why: braille}"),
+        ):
+            self.assertEqual(role(f"---\nmotivation:{value}\nrole: x\n---\n").value("motivation"), said)
 
     def test_a_missing_or_empty_property_is_empty(self) -> None:
         r = role("---\nposted:\nfound: 2026-12-01\n---\n")
@@ -437,8 +458,8 @@ class FormulaInjection(unittest.TestCase):
         data = export.FORMATS["csv"].render(notes, to_file=True)
         parsed = rows(data)
         self.assertEqual(len(parsed), len(hostile) + 1)
-        self.assertTrue(all(len(r) == len(PROPERTIES) + 2 for r in parsed))
-        company = PROPERTIES.index("company")
+        self.assertTrue(all(len(r) == len(export.COLUMNS) + 2 for r in parsed))
+        company = export.COLUMNS.index("company")
         self.assertEqual([r[company] for r in parsed[1:]], [safe_cell(v) for v in hostile])
         for r in parsed[1:]:
             for cell in r:

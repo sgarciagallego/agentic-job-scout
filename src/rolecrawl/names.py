@@ -97,6 +97,8 @@ def current(status: str) -> str:
 
 # ---------- The rest of the board ----------
 
+MOTIVATION = Field("motivation", "Motivation")  # you: one sentence on why you want the job, read by each draft
+
 SHORTLISTED = "Shortlisted"  # a run, add or restore: a new role that fits
 APPLIED = "Applied"
 INTERVIEWING = "Interviewing"

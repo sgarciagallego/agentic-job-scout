@@ -153,6 +153,16 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
 | Nielsen Norman Group, 10 usability heuristics for user interface design | None found: HTML only | <https://www.nngroup.com/articles/ten-usability-heuristics/> | 2026-12-23 |
+| Nielsen Norman Group, aesthetic and minimalist design | None found: HTML only | <https://www.nngroup.com/articles/aesthetic-minimalist-design/> | 2026-12-23 |
+| Nielsen Norman Group, recognition and recall | None found: HTML only | <https://www.nngroup.com/articles/recognition-and-recall/> | 2026-12-23 |
+| Nielsen Norman Group, progressive disclosure | None found: HTML only | <https://www.nngroup.com/articles/progressive-disclosure/> | 2026-12-23 |
+| Nielsen Norman Group, the Pareto principle | None found: HTML only | <https://www.nngroup.com/articles/pareto-principle/> | 2026-12-23 |
+| Obsidian help, Kanban view | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Layouts/Kanban%20view.md> | <https://obsidian.md/help/bases/views/kanban> | 2026-12-23 |
+| Obsidian help, Bases functions | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Functions.md> | <https://obsidian.md/help/bases/functions> | 2026-12-23 |
+| Obsidian help, Mobile app | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Getting%20started/Mobile%20app.md> | <https://obsidian.md/help/mobile> | 2026-12-23 |
+| Himalayas, job application tracker | None found: HTML only | <https://himalayas.app/docs/job-application-tracker> | 2026-12-23 |
+| Huntr, understanding the job card | None found: HTML only | <https://help.huntr.co/en/articles/12640406-understanding-the-job-card> | 2026-12-23 |
+| Teal, how to track your job applications | None found: HTML only. It refuses some automated readers | <https://help.tealhq.com/en/articles/14435727-how-to-track-your-job-applications> | 2026-12-23 |
 | W3C, WCAG2ICT: applying WCAG 2.2 to documents and software outside the web | None found: HTML only | <https://www.w3.org/TR/wcag2ict-22/> | 2026-12-23 |
 | Obsidian, colour variables and their default values | <https://raw.githubusercontent.com/obsidianmd/obsidian-developer-docs/main/en/Reference/CSS%20variables/Foundations/Colors.md> | <https://docs.obsidian.md/Reference/CSS+variables/Foundations/Colors> | 2026-12-23 |
 
@@ -378,7 +388,7 @@ How other tools show a table in a terminal and write a CSV. OWASP's CSV injectio
 | Scrapy, download time and size limits | <https://raw.githubusercontent.com/scrapy/scrapy/master/docs/topics/settings.rst> | <https://docs.scrapy.org/en/latest/topics/settings.html> | 2026-12-22 |
 | Requests, what `timeout` covers | <https://raw.githubusercontent.com/psf/requests/main/docs/user/quickstart.rst> | <https://requests.readthedocs.io/en/latest/user/quickstart/#timeouts> | 2026-12-22 |
 | Linux, the longest file name | <https://raw.githubusercontent.com/torvalds/linux/master/include/uapi/linux/limits.h> | <https://github.com/torvalds/linux/blob/master/include/uapi/linux/limits.h> | 2026-12-22 |
-| Obsidian help, Properties | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md> | <https://obsidian.md/help/properties> | 2026-12-22 |
+| Obsidian help, Properties | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md> | <https://obsidian.md/help/properties> | 2026-12-23 |
 | Obsidian help, Tags | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Tags.md> | <https://obsidian.md/help/tags> | 2026-12-22 |
 | Obsidian help, Accepted file formats | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/Accepted%20file%20formats.md> | <https://obsidian.md/help/file-formats> | 2026-12-22 |
 | Obsidian help, Settings (inline title) | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/User%20interface/Settings.md> | <https://obsidian.md/help/settings> | 2026-12-22 |

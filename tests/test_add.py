@@ -15,7 +15,21 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, calibrate, changes, collect, common, direct, gate, liveness, llm, publish, research, run
+from rolecrawl import (
+    add,
+    calibrate,
+    changes,
+    collect,
+    common,
+    direct,
+    gate,
+    liveness,
+    llm,
+    publish,
+    research,
+    roles,
+    run,
+)
 from rolecrawl.collect import Advert, Outcome, Route
 from rolecrawl.common import StateBusyError, today
 
@@ -145,8 +159,12 @@ class Added(unittest.TestCase):
         return r.index.read_text(encoding="utf-8")
 
     def before_you_apply(self, r: add.Result) -> list[str]:
-        section = self.index_text(r).split("## Before you apply", 1)[1].split("\n## ", 1)[0]
-        return [line for line in section.splitlines() if line.startswith("- ")]
+        return self.points(r, "Before you apply")
+
+    def points(self, r: add.Result, section: str) -> list[str]:
+        """A section's points in the role's Index, or none when the note has no such section."""
+        text = roles.sections(self.index_text(r))[1].get(section, "")
+        return [line for line in text.splitlines() if line.startswith("- ")]
 
     def seen(self) -> list[str]:
         return list(common.load_state("seen.json", []))
@@ -327,15 +345,16 @@ class AlwaysPublished(Added):
 
     def test_an_advert_a_run_would_add_says_so(self) -> None:
         r = self.add_advert()
-        self.assertEqual(self.before_you_apply(r)[0], "- **Added by hand:** A run would have added it too.")
+        self.assertIn("- **Added by hand:** A run would have added it too.", self.points(r, "Details"))
+        self.assertFalse(any("Added by hand" in p for p in self.before_you_apply(r)))
         self.assertEqual(r.would_drop, [])
 
     def test_pasted_text_with_no_location_says_the_location_rules_were_not_checked(self) -> None:
         self.adverts[PAGE_URL] = pasted_advert()
         r = self.add_advert(PAGE_URL, text=TEXT)
         points = self.before_you_apply(r)
-        self.assertIn("the advert gives no location", points[1])
-        self.assertIn("`watchlist`", points[2])
+        self.assertIn("the advert gives no location", points[0])
+        self.assertTrue(any("`watchlist`" in p for p in self.points(r, "Details")))
         self.assertNotIn("fingerprints.json", [p.name for p in self.state.iterdir()])  # pasted words are no fingerprint
 
     def test_draft_writes_the_index_at_to_draft_in_its_one_write(self) -> None:
@@ -465,7 +484,7 @@ class Companies(Added):
         self.adverts[PAGE_URL] = page_advert()
         r = self.add_advert(PAGE_URL)
         self.assertEqual(self.companies(), [])
-        self.assertTrue(any("`watchlist`" in p for p in self.before_you_apply(r)))
+        self.assertTrue(any("`watchlist`" in p for p in self.points(r, "Details")))
 
     def test_pasted_text_on_a_board_address_adds_that_board_and_no_watchlist_hint(self) -> None:
         self.adverts[BOARD_URL] = Advert(
@@ -473,18 +492,18 @@ class Companies(Added):
         )
         r = self.add_advert(BOARD_URL, text=TEXT)
         self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
-        self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
+        self.assertFalse(any("`watchlist`" in p for p in self.points(r, "Details")))
 
     def test_a_board_page_read_for_its_markup_adds_that_board_and_no_watchlist_hint(self) -> None:
         found = page_advert(BOARD_URL)
         self.adverts[BOARD_URL] = Advert(found.outcome, found.job, Route.CAREERS, [], {"ats": "ashby", "slug": "acme"})
         r = self.add_advert(BOARD_URL)
         self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
-        self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
+        self.assertFalse(any("`watchlist`" in p for p in self.points(r, "Details")))
 
     def test_a_board_advert_never_suggests_watchlist(self) -> None:
         r = self.add_advert()
-        self.assertFalse(any("`watchlist`" in p for p in self.before_you_apply(r)))
+        self.assertFalse(any("`watchlist`" in p for p in self.points(r, "Details")))
 
 
 class DryRun(Added):

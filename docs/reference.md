@@ -220,7 +220,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Adding, when it starts, or once nothing is being added | A stopped watcher, or a rename, left it there. Sets the result it kept for the card. If it kept none, sets To add again |
 | Adding, when the watcher stopped after Claude's review | Sets Add failed when it starts again, with "The watcher stopped after Claude's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
-| Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted |
+| Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted. It writes `.applied` first, as you may have applied for the role |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there. A card that `./rolecrawl draft` is still drafting on this computer stays |
 | Drafting, when `./rolecrawl draft` was killed on this computer | Sets To draft again, so the role is drafted once more |
 | Drafting, when its draft was cut off twice in a row | Sets Draft failed, writes why in the Log, and sends an alert |
@@ -231,7 +231,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 
 Once a day, it also deletes what has been in [the bin](applications.md#the-bin) for longer than `keep_binned_days`, unless a run did so that day. Each thing it deletes gets one line in its log.
 
-When it sees a card in Applied, Interviewing, Offer or Rejected, it writes `.applied` beside the role's documents. So they [never go to the bin](applications.md#what-is-deleted-and-what-never-is), wherever the card goes next.
+When it sees a card in Applied, Interviewing, Offer or Rejected, it writes `.applied` beside the role's documents. When it cannot write there, the file goes beside the role's notes. So the documents [never go to the bin](applications.md#what-is-deleted-and-what-never-is), wherever the card goes next.
 
 <a id="the-board-and-the-command-line"></a>
 <a id="names"></a>
@@ -538,7 +538,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `bin.json` | The day [the bin](applications.md#the-bin) was last looked at |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
 | `init_answers.json` | What you answered in a setup you stopped halfway, your name and lowest salary included. The next `./rolecrawl init` offers them as defaults, and removes the file once your settings are written |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
@@ -570,13 +570,13 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
 | `<tracker_folder>/.bin/<role's folder>/<date>-<time> <what>/` | [The bin](applications.md#the-bin): earlier drafts, for `keep_binned_days`. `About this.txt` in each folder says what is there and when it goes |
 | `.../Earlier documents/<date>-<time>/` | Inside a role's folder: the CV and cover letter from before a new draft, for a role you applied for. A file of your own that had the new draft's name goes there too. Nothing deletes them |
-| `.../.applied` | Inside a role's folder: a hidden text file that says you applied, so its documents [never go to the bin](applications.md#what-is-deleted-and-what-never-is). It is not listed as a document |
+| `.../.applied` | Inside a role's folder: a hidden text file that says you may have applied, so its documents [never go to the bin](applications.md#what-is-deleted-and-what-never-is). It is not listed as a document |
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
 | `<tracker_folder>/Runs/<date>-<time>.md` | One note per run, named by when it started, such as `2026-12-23-1830.md`. If that name is taken, the seconds are added. A note that is there is never replaced. Notes named by the date alone come from earlier versions, and stay as they are |
 | `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it, and `./rolecrawl init` offers to when it is an earlier version's. One you changed here stays, unless you have [your own copy of the template](customising.md#change-a-file-for-yourself), which replaces it. The rename of Generate replaces it too. Whatever replaces one you changed first copies it to `~/.local/share/rolecrawl/backups/` |
 | `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest. It makes `draft_when_added` a checkbox, in every note of the vault |
 
-With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder. `Earlier documents` and `.applied` go there with them, and the bin is `<documents_dir>/.bin/`.
+With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder. `Earlier documents` and `.applied` go there with them, and the bin is `<documents_dir>/.bin/`. While the role's folder there is missing or cannot be written to, `.applied` goes in the one in the vault.
 
 The CV is saved as `<Your name> - <Company>.html` and the letter as `<Your name> - Cover letter (<Company>).html`, each with its PDF beside it.
 

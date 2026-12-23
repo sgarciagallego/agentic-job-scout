@@ -208,12 +208,16 @@ Something goes only when its last day had passed at the look before as well. So 
 
 - its `Index` has a date in `applied`
 - its card is in Applied, Interviewing, Offer or Rejected
-- its documents have `.applied` beside them, a small hidden text file
+- `.applied`, a small hidden text file, is beside its documents or its notes
 - `Archive/` has a role with the same folder name, as you may have applied for that one
 
-The watcher writes `.applied` when it sees the card in one of those four columns. `./rolecrawl draft` does too, before it moves such a card. So a card that has moved on still counts, even when you rename the role's folder. Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in.
+The watcher writes `.applied` when it sees the card in one of those four columns. `./rolecrawl draft` does too, before it moves such a card. So a card that has moved on still counts, even when you rename the role's folder. When `documents_dir` is out of reach, such as on a network drive, the file goes beside the role's notes instead. Until it can be written somewhere, the role is not drafted again.
 
-If you did not apply after all, move the card back, clear `applied`, and then delete `.applied`.
+`./rolecrawl restore` writes it for every role it brings back, as you may have applied for that one. A folder you move out of `Archive/` by hand has no such file.
+
+Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in. Do that too before you move a role's documents by hand, as a hidden file is easy to leave behind.
+
+If you did not apply, move the card back, clear `applied`, and then delete `.applied`.
 
 **Your own files never go to the bin.** Only a page with [the name a draft gives it](reference.md#in-your-vault) goes, with its PDF. It goes even when you edited it, so [keep a copy](#keeping-something-longer-or-deleting-it-sooner) if you need it. Any other page or PDF stays where it is, such as a short version of your CV that you saved beside the draft. If the new draft needs its name, it moves to `Earlier documents`, and the Log says so. A draft from before you changed `company` has another name too, so it stays beside the new one.
 

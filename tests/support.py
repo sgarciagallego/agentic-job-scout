@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -75,29 +76,6 @@ def github_windows_runner_only(why: str) -> Callable[[Any], Any]:
     return unittest.skipIf(
         bool(refused), f"only on a GitHub-hosted Windows runner (decision 0012): {why}. Here {refused}"
     )
-
-
-# The pull requests of decision 0012 that come after its CI (I), each making a system do what a test asks.
-LATER_PIECES = {
-    "K": "browsers and page counts on macOS and Windows",
-    "L": "scheduling on macOS",
-    "M": "scheduling on Windows",
-    "N": "desktop alerts on macOS",
-    "O": "notes only in the cloud",
-}
-
-
-def until_piece(piece: str, why: str, *platforms: str) -> Callable[[Any], Any]:
-    """Skip a test on `platforms` (sys.platform values) until pull request `piece` of decision 0012 is built.
-
-    For a test that fails there because the product code waits for that later piece, not because the test
-    assumes Linux. The piece removes the skip when it lands: search for until_piece("<letter>".
-    """
-    if piece not in LATER_PIECES or not platforms or not set(platforms) <= {"darwin", "win32"}:
-        raise ValueError(f"until_piece needs a piece of {sorted(LATER_PIECES)} and darwin or win32, not {piece!r}")
-    named = " and ".join({"darwin": "macOS", "win32": "Windows"}[p] for p in platforms)
-    reason = f"on {named}, waits for pull request {piece} of decision 0012 ({LATER_PIECES[piece]}): {why}"
-    return unittest.skipIf(sys.platform in platforms, reason)
 
 
 # The top of the file system this test runs on: / on Linux and macOS, the drive, such as C:, on Windows. A path under
@@ -549,3 +527,14 @@ def scheduling_on(
         mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
     ):
         yield home or root / "home"
+
+
+def section(markdown: str, words: str) -> str:
+    """What a page says under the ## heading with these words, whether or not it has an emoji before them.
+
+    It ends at the next ## heading, or at the anchor above that.
+    """
+    start = re.search(rf"^## (?:[^\w\s]+ )?{re.escape(words)}$", markdown, re.M)
+    if not start:
+        raise AssertionError(f"no ## heading says {words!r}")
+    return re.split(r'^(?:<a id="[^"]+"></a>\n+)*## ', markdown[start.end() :], maxsplit=1, flags=re.M)[0]

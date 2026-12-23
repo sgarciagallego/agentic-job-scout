@@ -31,7 +31,7 @@ Use this for a new or changed setting, or a change to what `./rolecrawl init` as
 
 ## A breaking change
 
-- [ ] **Ask the owner first.** A change that makes a user do something is a major version.
+- [ ] **Ask the maintainer first.** A change that makes a user do something is a major version.
   Source: project rule, AGENTS.md's Ask first list; Semantic Versioning, "Major version X ... MUST be incremented if any backward incompatible changes are introduced" ([SemVer](https://raw.githubusercontent.com/semver/semver/master/semver.md)).
 - [ ] **`./rolecrawl init` moves the user's settings and data across.** It never writes over a file, keeps the original, and asks first. Every other command stops until it's done, as they do today while an old `state/` or `runs/` folder exists.
   Source: project rule, AGENTS.md's Ask first list and Gotchas.

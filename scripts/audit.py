@@ -77,7 +77,7 @@ MAX_TEXT = 120  # characters of one untrusted value
 KEY_LINE = re.compile(r"<!-- key: ([^\s<>]+) -->\r?$", re.MULTILINE)  # an edit in the browser saves CRLF
 
 # The repository audit's rules (section 3 of the note). Each is a rule, not an ignore list: changing
-# one is an Ask change that records the owner's decision.
+# one is an Ask change that records the maintainer's decision.
 MAIN_RULESET = "Protect main"
 MAIN_RULES = ("deletion", "non_fast_forward", "pull_request", "required_status_checks")
 MAIN_TARGETS = ("~DEFAULT_BRANCH", "refs/heads/main")
@@ -1047,7 +1047,7 @@ def dependencies(ctx: Context) -> list[Finding]:
 
 def pages(root: Path = ROOT) -> list[Path]:
     """The written pages whose links are checked: those of written_pages() in tests/test_documentation.py,
-    without the decisions. An accepted note is a record kept as it was accepted; a test keeps the two lists equal.
+    without the decisions, whose sources are in sources.md. A test keeps the two lists equal.
     """
     found = [p for p in root.glob("*.md") if p.name not in ("CHANGELOG.md", "CODE_OF_CONDUCT.md")]
     found += [

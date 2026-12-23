@@ -177,12 +177,18 @@ For another draft in place of one you do not like, there is no need to move the 
 - **The rest of `Index`,** as you may have corrected it: the ratings, the pay and the summary. When the new research rates the company's values differently, the Log says so.
 - **The documents of a role you applied for,** or may have ([What is deleted, and what never is](#what-is-deleted-and-what-never-is)).
 - **A draft you changed after you moved the card.** One you changed before that goes to the bin, with your changes in it.
+- **A draft that was still being written when you moved its card.** A card dragged out of Drafting stays where you put it. The draft is finished, as it is paid for, and the Log says that it stays.
 - **Research that you changed, or that an earlier version of rolecrawl wrote.** It moves to "Earlier research", at the end of the same note, and no draft reads it.
+- **The advert you applied to.** The `Ad` note keeps its text when you may have applied, even when the page reads differently now. So does one you wrote in. Any other gets the new text, and the old goes to the bin.
 - **The old research, when the new cannot be had.** The advert may have closed, or its page may not be readable. An alert and the Log say why.
+
+Until the notes have the new research, a card you move to To draft waits there, so that no draft uses the old.
 
 ### When a card moves back and nothing goes
 
-A sync tool or an old copy of a note can move a card too. So nothing is taken away unless it is certain that you moved it ([How it tells](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back)). The Log says when it was not. That is so for the documents of every card you move while the watcher is off, as the card could have been in Applied meanwhile.
+A sync tool or an old copy of a note can move a card too. So nothing is taken away unless it is certain that you moved it ([How it tells](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back)). The Log then says that it was not. That is so for the documents of every card you move while the watcher is off, as the card could have been in Applied meanwhile.
+
+In one case the Log says nothing: rolecrawl did not know where the card was before you moved it to Shortlisted. That happens the first time it reads a card, such as after an update from a version without this. It happens too when [`cards.json`](reference.md#where-your-files-live) was lost, or could not be saved.
 
 To have the documents taken away after all, with the watcher running:
 
@@ -196,10 +202,11 @@ For research, move the card to To add once more.
 
 ## 🚮 The bin
 
-What rolecrawl takes away waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes. Two things put something there:
+What rolecrawl takes away waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes. Three things put something there:
 
 - **You have a role drafted again.** Its earlier draft goes to the bin once Claude has written both the new CV and the new letter. If the draft stops before that, the earlier one is still in its place, and the Log says so.
 - **You [move a card back](#moving-a-card-back).** Its CV and cover letter go, or its research once the new research is there.
+- **You say yes when `./rolecrawl init` offers it.** It does after an update from a version without the bin, for the drafts that version had set aside.
 
 The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's folder when you have not set that. It has a folder for each role, and one in that for each time something was taken away:
 
@@ -218,7 +225,7 @@ The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's
       Company.md
 ```
 
-A `Research` folder holds copies of the role's notes, whole, as they were before the new research.
+A `Research` folder holds copies of the notes that new research took text from, whole, as they were before it. That can be `Company`, `Application` and `Ad`. It is never `Index`, which keeps its text.
 
 `About this.txt` says what the files are, why they are there, when they go and how to put them back. A name that starts with a dot is hidden in Obsidian, and in most file managers on Linux and macOS. To show hidden files there, press Ctrl+H on Linux, or Command+Shift+. on macOS.
 
@@ -263,7 +270,7 @@ The watcher writes `.applied` when it sees the card in one of those four columns
 
 `./rolecrawl restore` writes it for every role it brings back, as you may have applied for that one. A folder you move out of `Archive/` by hand has no such file.
 
-Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in. Do that too before you move a role's documents by hand, as a hidden file is easy to leave behind.
+Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in. Fill it in too when you move the card to Applied on a device that is offline. If you then move it back, the watcher [may never see it there](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). Do that too before you move a role's documents by hand, as a hidden file is easy to leave behind.
 
 If you did not apply, move the card back, clear `applied`, and then delete `.applied`.
 

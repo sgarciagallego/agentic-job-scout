@@ -19,41 +19,22 @@ Being able to undo what a drag did is a basic of good interfaces ([Nielsen Norma
 | Shortlisted, to To add | The advert is read again, the company is researched again, and the old research goes to the bin. The card returns to Shortlisted |
 | Ready to apply or Draft failed, to To add | Both |
 
-It waits a minute, as Not applying does, so a slip can be dragged back. **When the watcher is not certain, nothing is taken away,** and the role's Log says why.
+It waits a minute, as Not applying does, so a slip can be dragged back. What an employer may have stays, by the test of 0041.
 
-**It counts as your move only when all of this holds.** `cards.json` keeps, for each role, the last status known, when the note was saved, and a fingerprint of its other text.
+**When the watcher is not certain that you moved the card, nothing is taken away.** `cards.json` keeps what is known of each card, and [How it works](../../how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back) has the conditions. They rest on two facts:
 
-- That last status is known. After an update nothing is, so the first look only takes notes.
-- rolecrawl did not write the status. `draft.set_status` is the one way it does, and it records each one there.
-- The note was saved after the last time known. Sync tools keep that time ([Syncthing](https://raw.githubusercontent.com/syncthing/docs/main/users/syncing.rst), [LiveSync Bridge](https://github.com/vrtmrz/livesync-bridge/blob/main/PeerStorage.ts)), so an old copy that arrives late is older.
-- Nothing else in the note changed with it. A drag changes the status alone. A copy edited on a device that was behind brings other changes too. Quotes do not count, as Obsidian rewrites them.
+- A drag changes the status and nothing else. We tested it on Obsidian 1.16.2.
+- Sync tools keep the time a note was saved. Syncthing lists it among what is "*always* synchronized" ([Syncthing](https://raw.githubusercontent.com/syncthing/docs/main/users/faq-parts/general.rst)). LiveSync Bridge gives each file it writes the time it came with ([its code](https://raw.githubusercontent.com/vrtmrz/livesync-bridge/main/PeerStorage.ts)).
 
-**Documents need one thing more: the watcher was looking.** It had read the note within two minutes before the move, and saw the move within two minutes. Otherwise the card may have been in Applied meanwhile. Research is never sent to anyone, so a move made while the watcher was off still does it again.
+Documents need one thing more: the watcher was looking, in the two minutes before it saw the move. Otherwise the card may have been in Applied meanwhile. Research is never sent to anyone, so there the move counts whenever it was made.
 
-**What an employer may have stays,** by the test of 0041, wherever the card went in between.
+**The new research is ready before the old goes, and is paid for once.** All that can stop the work is tried before Claude is asked. What comes of asking is kept until the notes have it. A stop during the call ends the try, as it may be paid for.
 
-**A card that moves while something happens to it:**
+**Only text that rolecrawl knows it wrote is taken away.** `cards.json` keeps a fingerprint of each section as it was written. One that has changed since moves to "Earlier research" in its note. The ratings, the pay and the summary in `Index` stay, as you may have corrected them.
 
-| When | Then |
-|---|---|
-| Within the minute | Only where it ends counts |
-| During its draft | The draft finishes and stays, as it is paid for |
-| While its company is researched again | The new research is saved, and the card stays where you put it |
-| After you change a page of the draft | The draft stays, as you are at work on it |
+**A role at To add is not a card you add.** One is an `Index` in its folder, the other a note beside the folders. They take turns, and the day's limit and the wait for Claude hold for both.
 
-A page you edited before the move goes to the bin with your edit in it, whether or not its PDF was printed again. A new draft does the same.
-
-**A role at To add is not a card you add.** One is an `Index` in its folder, the other a note beside the folders. The role goes to Adding while it is researched. It takes its turn with the cards you add, and the day's limit and the wait for Claude hold for both. When the watcher is not certain about a role at To add, it puts the card back where it was.
-
-**The new research is ready before the old goes.** Claude's answer is saved in `cards.json` as it arrives. A stop after that carries on from it, and a stop during the call ends the try. So neither is paid for twice. An advert that has closed or cannot be read stops it before Claude is asked. An advert you pasted is taken from the `Ad` note. When you may have applied for the role, `Ad` keeps the advert as it was then.
-
-**The ratings, the pay and the summary in `Index` stay.** You may have corrected them, and nothing shows whose words they are. The review decided whether to shortlist the role, and you have decided that since. When the new research rates the company's values differently, or finds the role closed to your country, the Log says so.
-
-**Only text that rolecrawl knows it wrote is taken away.** You may have typed in a section of the research. So `cards.json` keeps a fingerprint of each section as it was written. One that has changed since stays in its note, under "Earlier research", where no draft reads it. So does research from before this version.
-
-**In the bin, `Research` holds copies of the whole notes as they were,** under their own names, so putting one back is moving a file. No command reads a note there. In `Application`, the prepared sections go, so the next draft researches the role in depth again. "Used in the letter" moves under "Earlier research" with its letter, and the links under Documents go.
-
-**`Status values.md` makes Obsidian offer every column.** Obsidian has no list of options for a property. It offers the values the vault already has, which its help does not say. We tested it on 1.16.2, in a vault of its own. One note with all of them as a list is enough, but Obsidian then takes `status` for a list everywhere. So `types.json` says it is text. The note is beside the board, outside `Roles/`, so no view and no command counts it. `./rolecrawl tracker` writes it.
+**`Status values.md` makes Obsidian offer every column.** Obsidian has no list of options for a property. It offers the values the vault already has, which its help does not say. One note with all of them as a list is enough. Obsidian would then take `status` for a list everywhere, so `types.json` says it is text.
 
 We rejected:
 
@@ -67,11 +48,10 @@ This was checked against the [code](../checklists/code.md), [vault writes](../ch
 
 ## 📈 Consequences
 
-- A card that is moved back starts again as it was before the work, and the bin has the work for 30 days.
 - The watcher sometimes keeps what you wanted gone. Moving the card forward and back once more, while it runs, takes it away.
-- Two cases can still fool it, and then only the bin helps. A device that was offline may have taken the card to Applied and back. When it syncs within two minutes of the last move, the watcher sees that move alone. And an old copy that another device saves again, with the same words and a new time, looks like your move.
+- [Two cases can still pass for your move](../../how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back), and then only the bin helps.
 - `./rolecrawl watch --once` undoes nothing, as it never waits the minute.
-- A plugin that writes to `Index` on every save makes the watcher uncertain, when it changes the text or one of rolecrawl's own properties.
+- A plugin that writes to `Index` on every save makes the watcher uncertain. One that writes only a date or a time, in a property of its own, does not.
 - Research done again costs one call to Claude, and the next draft pays for the research in depth again.
 - The company facts in the `Index` summary can be older than the `Company` note.
 - `Status values.md` shows Obsidian's warning about a property's type, as it holds a list where every other note has text.

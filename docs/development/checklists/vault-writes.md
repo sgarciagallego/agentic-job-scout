@@ -17,7 +17,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
 - [ ] **What the user typed is never lost.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body. "My notes" in `Index` is the user's: nothing writes below that heading. Where research replaces text, it keeps the old text.
   Source: project rule, [How it works](../../how-it-works.md#the-watcher).
-- [ ] **Every file in the vault is written with `common.write_note`,** which saves its text in the state folder first. So a full disk or a stopped program loses nothing. The steps of `init` go through it too. A test in `tests/test_files.py` fails on any other write that is not in its list. That holds places outside the vault, and the bin, which has no notes.
+- [ ] **Every file in the vault is written with `common.write_note`,** which saves its text in the state folder first. So a full disk or a stopped program loses nothing. The steps of `init` go through it too. A test in `tests/test_files.py` fails on any other write that is not in its list. That holds places outside the vault, and the bin, whose copies are no live notes.
   Source: project rule, [decision 0023](../decisions/0023-a-note-is-never-lost-to-a-cut-write.md).
 - [ ] **The text given to `write_note` is built from the note as it is now,** with every line the user typed. A note that was cut off is finished with that text, however much later.
   Source: project rule, [decision 0023](../decisions/0023-a-note-is-never-lost-to-a-cut-write.md).

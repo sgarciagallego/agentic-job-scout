@@ -299,6 +299,8 @@ def is_ours(role: str, heading: str, text: str) -> bool:
 
 # ---------- the file ----------
 
+# These stand for the file, which draft, publish and the watcher all reach by a role's name alone: so they are the
+# module's, as the file is.
 # cards.json as last read, and which file that was: the watcher asks for every card at each look
 _read: dict[str, Any] = {}
 # What came of asking Claude that cards.json could not take yet, by role, or None once the notes have it. It counts

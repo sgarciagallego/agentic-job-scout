@@ -444,21 +444,24 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 
 [Moving a card back](applications.md#moving-a-card-back) takes work away because one property changed. A sync tool, an old copy of a note and rolecrawl itself can change that property too. So the watcher keeps what it knows of each card in `cards.json`. It takes a move for yours only when all of this is true:
 
-- **It knew where the card was.** The first time it reads a card, it only takes notes.
+- **It knew where the card was.** The first time it reads a card, it only takes notes. A role whose folder you rename is known again by its advert's link.
 - **rolecrawl did not move the card.** Each status it sets is written down there first.
 - **The note was saved after the last time known.** Sync tools keep the time of a note, so an old copy that arrives late is older.
-- **Nothing else changed with the status.** Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too.
+- **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too. Only a date or a time in a property of your own does not count, as a plugin may write one there at each save.
 
-The CV and cover letter need one thing more: the watcher was looking. It had read the note within two minutes before it saw the move, and the note was saved within that time too. Otherwise the card could have been in Applied meanwhile, and an employer could have the documents. Research goes to nobody, so a move made while the watcher was off still counts there.
+The CV and cover letter need one thing more: the watcher was looking. When it saw the move, it had read the note within the last two minutes, and the note was saved within them too. Otherwise the card could have been in Applied meanwhile, and an employer could have the documents. Research goes to nobody, so a move made while the watcher was off still counts there.
+
+Two things can still pass for your move. The bin has the work for 30 days then.
+
+- **A device that was offline took the card to Applied and back.** When it syncs within two minutes of the last move, the watcher sees that move alone. So the documents go to the bin, though an employer may have them. Fill in `applied`, or let the device sync while the card is in Applied, and they stay.
+- **A device saved an old copy again,** with the same words and a new time.
 
 Research done again is paid for once, and nothing is lost on the way:
 
-1. The advert is read, and rolecrawl tries whether it can write to the bin.
+1. The advert and the role's notes are read, and rolecrawl tries whether it can write to the bin. An advert whose text you pasted comes from the `Ad` note, as its page could not be read.
 2. Claude is asked. A watcher that stops during this does not ask again by itself, as the call may be paid for.
-3. The answer is saved in `cards.json`. A stop after this goes on from the answer.
+3. The answer is saved in `cards.json`, or held in memory while the disk is full. It waits there while the notes cannot take it, such as a vault that is away or a file open in another program. After a stop, it goes on from the answer.
 4. Copies of the old notes go to the bin, and then the notes get the new research.
-
-[Decision 0042](development/decisions/0042-a-card-moved-back-undoes-the-work.md) says what can still be mistaken for your move. The bin has the work for 30 days then.
 
 <a id="drafting"></a>
 

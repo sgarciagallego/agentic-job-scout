@@ -715,8 +715,7 @@ def set_aside(cfg: Config, folder: Path, company: str) -> None:
     drafts, others = earlier(cfg, folder, company)
     if drafts and binned.was_sent(cfg, folder.name, files.note_text(index)):
         aside = binned.keep(cfg, docs, [*drafts, *others])
-        said_so = "you applied for this role, so the CV and cover letter from before are in"
-        log_aside(cfg, folder, said_so, aside)
+        log_aside(cfg, folder, "the employer may have the CV and cover letter from before, so they are in", aside)
         return
     if others:
         aside = binned.keep(cfg, docs, others)

@@ -1502,10 +1502,10 @@ def log_taken(cfg: dict[str, Any], home: Path, taken: binned.Taken) -> None:
         return
     said = []
     if taken.kept:
-        said.append(f"files of an earlier draft are in `{binned.where(cfg, taken.kept.folder)}`. {taken.kept.until}.")
+        said.append(f"files from an earlier draft are in `{binned.where(cfg, taken.kept.folder)}`. {taken.kept.until}.")
     if taken.binned:
         said.append(
-            f"an earlier draft is in the bin, `{binned.where(cfg, taken.binned.folder)}`. {taken.binned.until}."
+            f"the files of an earlier draft are in the bin, `{binned.where(cfg, taken.binned.folder)}`. {taken.binned.until}."
         )
     try:
         for line in said:

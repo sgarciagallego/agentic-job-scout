@@ -2299,14 +2299,14 @@ class MovingEarlierDrafts(unittest.TestCase):
         self.assertEqual(len(list((self.root / "Roles/Bolt, Engineer/Earlier documents").glob("*/*.html"))), 1)
         log = (self.root / "Roles/Acme, Engineer/Application.md").read_text(encoding="utf-8")
         self.assertIn(
-            ": an earlier draft is in the bin, `Job search/.bin/Acme, Engineer/2099-12-23-193500 CV and cover letter`. "
+            ": the files of an earlier draft are in the bin, `Job search/.bin/Acme, Engineer/2099-12-23-193500 CV and cover letter`. "
             "They go for good after 22 January 2100.",
             log,
         )
-        self.assertEqual(log.count("an earlier draft is in the bin"), 2)
+        self.assertEqual(log.count("the files of an earlier draft are in the bin"), 2)
         log = (self.root / "Roles/Bolt, Engineer/Application.md").read_text(encoding="utf-8")
         self.assertIn(
-            ": files of an earlier draft are in `Job search/Roles/Bolt, Engineer/Earlier documents/2026-10-01-101500`. "
+            ": files from an earlier draft are in `Job search/Roles/Bolt, Engineer/Earlier documents/2026-10-01-101500`. "
             "They are never deleted.",
             log,
         )

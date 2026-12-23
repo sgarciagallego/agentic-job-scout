@@ -501,7 +501,11 @@ class WholeDraft(DraftCase):
                 kept = [p for p in (self.folder / "Earlier documents").rglob("*") if p.is_file()]
                 self.assertEqual(sorted(p.name for p in kept), ["Alex Example - Acme.html", "Alex Example - Acme.pdf"])
                 self.assertFalse(self.bin.exists())
-                self.assertIn("`Roles/Acme, Frontend Engineer/Earlier documents/", self.logged())
+                self.assertIn(
+                    ": the employer may have the CV and cover letter from before, so they are in "
+                    "`Roles/Acme, Frontend Engineer/Earlier documents/",
+                    self.logged(),
+                )
                 self.assertTrue(self.logged().endswith("They are never deleted."), self.logged())
                 shutil.rmtree(self.folder / "Earlier documents")
 

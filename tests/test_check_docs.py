@@ -567,6 +567,7 @@ class PageCount(unittest.TestCase):
             pages = [page(*lines, *[(word, 800) for word in foot[i : i + 1]]) for i, lines in enumerate((first, last))]
             with (
                 self.subTest(last=last, foot=foot),
+                mock.patch.object(files, "program_path", return_value="pdftotext"),  # read as if poppler is there
                 mock.patch.object(check_docs, "_output", return_value="".join(pages)),
             ):
                 self.assertEqual(check_docs.last_page_used("CV.pdf"), used)
@@ -577,7 +578,11 @@ class PageCount(unittest.TestCase):
         self.assertIsNone(check_docs.last_page_used(str(OBJECT_STREAMS_PDF)))  # two pages with no words
         word = '<page width="1"><word xMin="1.0" yMin="40.0" xMax="2.0" yMax="90.5">x</word></page>'
         for said in (None, "", word):
-            with self.subTest(said), mock.patch.object(check_docs, "_output", return_value=said):
+            with (
+                self.subTest(said),
+                mock.patch.object(files, "program_path", return_value="pdftotext"),
+                mock.patch.object(check_docs, "_output", return_value=said),
+            ):
                 self.assertIsNone(check_docs.last_page_used("CV.pdf"))
         with mock.patch.object(files, "program_path", return_value=None):
             self.assertIsNone(check_docs.last_page_used(str(LAST_PAGE_PDF)))

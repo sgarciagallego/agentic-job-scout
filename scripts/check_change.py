@@ -421,8 +421,11 @@ def signs(area: Area, path: str, source: str | None) -> Counter[tuple[str, str]]
         return Counter()
     found: Counter[tuple[str, str]] = Counter()
     nodes = list(ast.walk(tree))
+    own = own_names(tree)
     for node in nodes:
-        if isinstance(node, ast.Call) and any(fnmatch.fnmatchcase(ast.unparse(node.func), p) for p in area.calls):
+        if isinstance(node, ast.Call) and any(
+            fnmatch.filter(called(node, Path(path).stem, own), pattern) for pattern in area.calls
+        ):
             given = ast.dump(node)
             if "id='__doc__'" in given:
                 given += (ast.get_docstring(tree) or "").split("\n\n")[0]
@@ -441,6 +444,17 @@ def signs(area: Area, path: str, source: str | None) -> Counter[tuple[str, str]]
                     node.body = node.body[1:]
                 found[f"the definition of {full}", ast.dump(node)] += 1
     return found
+
+
+def own_names(tree: ast.Module) -> set[str]:
+    """What a module defines at its top level."""
+    return {name for node in tree.body for name in defined(node)}
+
+
+def called(node: ast.Call, module: str, own: set[str]) -> list[str]:
+    """The names a call goes by: as written, and as `module.name` too when its own module defines it."""
+    written = ast.unparse(node.func)
+    return [written, f"{module}.{written}"] if written in own else [written]
 
 
 def defined(node: ast.stmt) -> list[str]:

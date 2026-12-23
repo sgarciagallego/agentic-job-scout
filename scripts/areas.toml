@@ -13,7 +13,8 @@
 # paths: files. `*` is part of one file or folder name and never crosses a `/`. Name the kind of file
 #   (`docs/*.md`), never everything in a folder (`docs/*`): that would let a new kind of file in unseen.
 # calls: functions. A change to a call of one, anywhere in src/rolecrawl/, touches the area too, such as a new
-#   request in a module that made none.
+#   request in a module that made none. `module.name` covers calls in that module itself. A name imported on its
+#   own, as `from .common import get` does, needs its short form too.
 # defines: `module.name` of a function, a class or a value. A change to it touches the area too. This is for a
 #   module that defines what the area protects among much else, so its whole path would ask for too much.
 # sentences: true when a changed sentence in the code of src/rolecrawl/ touches the area too, as someone reads
@@ -277,7 +278,6 @@ paths = [
 ]
 calls = [
     "*.add_argument",
-    "*.add_parser",
     "ui.parser",
     "ui.ask",
     "ui.confirm",

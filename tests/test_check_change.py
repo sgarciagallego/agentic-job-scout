@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import fnmatch
 import importlib.util
 import os
 import re
@@ -11,7 +13,6 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -355,6 +356,22 @@ def without_area(paths: list[str]) -> list[str]:
 
 
 @unittest.skipUnless((files.ROOT / ".git").exists() and shutil.which("git"), "needs a clone and git")
+def unknown_names(area: Any) -> list[str]:
+    """The names in an area's calls and defines that no module calls or defines."""
+    called: set[str] = set()
+    defined: set[str] = set()
+    for path in (files.ROOT / "src" / "rolecrawl").glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        own = cc.own_names(tree)
+        defined |= {f"{path.stem}.{name}" for name in own}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                called.update(cc.called(node, path.stem, own))
+    return [c for c in area.calls if not fnmatch.filter(called, c)] + [
+        d for d in area.defines if not fnmatch.filter(defined, d)
+    ]
+
+
 class EveryFile(unittest.TestCase):
     """Every tracked file has an area in scripts/areas.toml, so a standard and a checklist hold it (decision 0030)."""
 
@@ -382,14 +399,17 @@ class EveryFile(unittest.TestCase):
                 with self.subTest(area=area.name, pattern=pattern):
                     self.assertTrue(any(cc.matches(p, (pattern,)) for p in paths), "remove it from the map")
 
-    def test_every_definition_in_the_map_is_still_in_its_module(self) -> None:
+    def test_every_name_in_the_map_is_still_in_the_code(self) -> None:
+        # A renamed function would leave its area with nobody noticing.
         for area in cc.AREAS:
-            for pattern in area.defines:
-                with self.subTest(area=area.name, pattern=pattern):
-                    module = files.ROOT / "src" / "rolecrawl" / f"{pattern.split('.')[0]}.py"
-                    one = replace(area, calls=(), sentences=False, defines=(pattern,))
-                    found = cc.signs(one, f"src/rolecrawl/{module.name}", module.read_text(encoding="utf-8"))
-                    self.assertTrue(found, "remove it from the map, or give its new name")
+            with self.subTest(area=area.name):
+                self.assertEqual(unknown_names(area), [], "give its new name in scripts/areas.toml, or remove it")
+
+    def test_a_name_the_code_does_not_have_is_found(self) -> None:
+        area = cc.Area(
+            "x", "x.md", (), calls=("common.get", "common.invented"), defines=("files.replace", "files.invented*")
+        )
+        self.assertEqual(unknown_names(area), ["common.invented", "files.invented*"])
 
 
 class TheMap(unittest.TestCase):
@@ -544,6 +564,11 @@ class TheChecklistsAreAnswered(unittest.TestCase):
         self.assertEqual(self.in_code("", "write_note(path, text)\n"), ["Vault writes and sync safety"])
         self.assertEqual(self.in_code("", "llm.ask(prompt)\n"), ["Prompts and golden cases"])
         self.assertEqual(self.in_code("", "settings.get(key)\n"), [])
+
+    def test_a_call_inside_the_module_that_defines_it_counts_by_its_full_name(self) -> None:
+        before = "def ask(prompt):\n    pass\n\n\ndef light():\n    ask(1)\n"
+        owed = self.in_code(before, before.replace("ask(1)", "ask(2)"), "src/rolecrawl/research.py")
+        self.assertEqual(owed, ["Prompts and golden cases", "Personal data"])
 
     def test_the_code_that_defines_what_an_area_protects_touches_it(self) -> None:
         for module, code, area in (

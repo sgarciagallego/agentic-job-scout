@@ -499,6 +499,11 @@ Some of the sources for the shape of the letter and the CV. The table in [Where 
 | Digital Trade blog, GOV.UK, what a good job application looks like: be clear about your own part in a team's work | None found: HTML only | <https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/> | 2026-12-23 |
 | University of St Andrews, cover letters: support claims with evidence and outcomes | None found: HTML only | <https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/> | 2026-12-22 |
 | University of Pennsylvania, cover letter writing guide: describe your experience in the employer's language | None found: HTML only | <https://careerservices.upenn.edu/cover-letter-writing-guide/> | 2026-12-22 |
+| University of North Carolina, flow: ideas connected at the sentence level, and what is known before what is new | None found: HTML only. It answers some automated readers with an empty page | <https://writingcenter.unc.edu/tips-and-tools/flow/> | 2026-12-23 |
+| Gopen and Swan, The Science of Scientific Writing (1990, on the University of Michigan's site): start a sentence with what links back | None found: PDF only | <https://prod.lsa.umich.edu/content/dam/sweetland-assets/sweetland-documents/Graduates/DWG/The-Science-of-Scientific-Writing.pdf> | 2026-12-23 |
+| MIT, guidelines for technical writing: vary sentence patterns and length, and space out key ideas | None found: HTML only | <https://web.mit.edu/21w732/www/Handouts/guideline-tech-write.htm> | 2026-12-23 |
+| Wikipedia, signs of AI writing (CC BY-SA): observations, not rules | <https://en.wikipedia.org/w/index.php?title=Wikipedia:Signs_of_AI_writing&action=raw> | <https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing> | 2026-12-23 |
+| Reinhart and others, Do LLMs write like humans? (2025): models write in a dense, noun-heavy style | <https://arxiv.org/html/2410.16107v2> | <https://pnas.org/doi/10.1073/pnas.2422455122>, not read | 2026-12-23 |
 
 <a id="not-yet-found-in-a-readable-form"></a>
 

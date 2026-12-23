@@ -9,22 +9,27 @@ The first three sections are the defaults. They come from the prompts `draft-let
 
 ## 💌 What goes in the letter
 
-One page, at most 330 words, three to five short paragraphs. With a higher `letter_pages`, the limit is 330 words for each page. In this order:
+One page, at most 330 words, three to five short paragraphs. With a higher `letter_pages`, the limit is 330 words for each page.
+
+It reads as connected prose. Each sentence picks up something from the one before, so a reader sees why they are told each thing. Facts that belong together share a sentence, however long or short that makes it. Joining them never adds anything: one fact is the cause or the purpose of another only when your evidence says so. [Decision 0038](development/decisions/0038-letters-as-connected-prose.md) has the reasons and the test.
+
+In this order:
 
 1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"), otherwise the team. Match the company's tone. "Hi Priya" and a friendly sign-off suit an informal company. "Dear Priya" and "Kind regards" suit a formal or regulated one.
 2. **Who you are and why them.**
-   - A sentence or two on who you are at work, and the role you're applying for.
+   - It makes one point: why you want this job. It holds only the facts that point needs, and the rest wait for part 3.
+   - Who you are at work, and the role you're applying for, come early in it.
    - Your total experience in the field, once, when your evidence states it or its dates show it. It's given as years in the field, never as years in a tool.
-   - Your latest job is named for the work you did there, never for how long it lasted. "For the last two years" makes a longer career look that short.
+   - Your latest job is named here only when the reason builds on it. It's named for the work you did there, never for how long it lasted. "For the last two years" makes a longer career look that short.
    - If you're new to the field, on a course or changing career, it says what you do now or have just finished. It then gives no count of years.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
-   - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words and joined to your own work or interest, so it reads as why it matters to you.
+   - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words, and leads to your own work or interest, so it reads as why it matters to you.
    - Never a quotation from their site, never their own description of themselves, never praise.
    - A value on its own ("I value open communication") fits any company, so it only appears beside the fact that shows it.
    - If no reason holds up, the letter leaves it out and says less.
-3. **What you'd bring.** The top three things under "What they want most". Each is answered with what you did, where, and what it changed, in the advert's own terms for skills and duties. It's told at the level of the role and its outcome, not as a list of implementation details.
+3. **What you'd bring.** The top three things under "What they want most". Each is answered with what you did, where, and what it changed, in the advert's own terms for skills and duties. It's told at the level of the role and its outcome, not as a list of implementation details. Work done in the same place is told together, where the order allows.
 4. **Gaps,** only where the research's "Gaps for the letter" says so.
-   - One of the top three that you lack is always answered, in a sentence, with no apology. Give the nearest thing you've done, and how you're closing the gap if your evidence says so.
+   - One of the top three that you lack is always answered, once and briefly, with no apology. It's told with the nearest thing you've done, and how you're closing the gap if your evidence says so.
    - A nice-to-have you lack is left out.
    - Where you have the same kind of experience, such as another database where the advert says "ideally PostgreSQL", say what you've done, as a strength.
 5. **Close:** where to see your work, availability and a thank-you. Your right to work goes on the CV, not here.
@@ -84,7 +89,7 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 - No placeholder with a private value, such as `[password]`, is inside a link's address or another attribute. One your master CV has there is fine ([What a draft may hold](applications.md#what-a-draft-may-hold)).
 - The cover letter asks nothing about location, remote work, visas or the office. A question that surely asks about your own terms fails, such as "Is the role remote?". Any other question with one of those words is a warning: "may ask about location or logistics: read it again".
 - The CV states your `right_to_work`, if you set one (a warning).
-- The cover letter passes the prose check, when there is one. That is a script from technical-storyteller, an optional Claude Code plugin by rolecrawl's author. rolecrawl finds the plugin's copy, or uses the one `prose_check` names. More than one sentence over 30 words shows as a warning (`~`), not a failure.
+- The cover letter passes the prose check, when there is one. That is a script from technical-storyteller, an optional Claude Code plugin by rolecrawl's author. rolecrawl finds the plugin's copy, or uses the one `prose_check` names.
 
 A warning never fails a draft or starts a new one. The card still moves to Ready to apply, and the Log in the role's `Application` note lists what to reread.
 

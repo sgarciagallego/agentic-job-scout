@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-23
+Accepted, 2026-12-23. Changed in part by [0038](0038-letters-as-connected-prose.md), which rewords the four examples.
 
 ## 🧩 Context
 

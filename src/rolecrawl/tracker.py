@@ -43,6 +43,13 @@ SHIPPED_CSS = {
     "b7db74f5ba05671375f23f5711661c068a45ea643686ccf1697ce22f49acb3c6",  # 5.1.0
     "59d9345b9311a94e8183cda9cd0442c664881d3dd48e27fb0ebab0d3531721a5",  # after 5.2.0
 }
+# The views_digest of the base file each version wrote, from 5.0.0: an older one is rewritten by the rename of the
+# statuses (rename.py). So one you changed is told from an earlier version's. Add a line whenever the views change,
+# and keep the others: a test asks for it.
+SHIPPED_VIEWS = {
+    "979f957e2c7e1ddb16e94f80a866c0268ee92c5823961e460155fae7dc78ce3d",  # 5.0.0
+    "001202787a0993f07066955c8c11a97dd9e497486e31ffb068c0ea014c8357bf",  # after 5.5.0
+}
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
 
@@ -63,16 +70,20 @@ def pill(prop: str, prefix: str) -> str:
     )
 
 
-def flag(prop: str, css: str, label: str) -> str:
-    return f'if(note.{prop}, html("<span class=\'jt-pill {css}\'>{label}</span>"), "")'
+def rating(prop: str, label: str) -> str:
+    """The HTML of one rating's pill, as text for an html() formula, or "" when there is none: "Skills High"."""
+    return f'if(note.{prop}, "<span class=\'jt-pill jt-r-" + note.{prop}.lower() + "\'>{label} " + note.{prop} + "</span> ", "")'
 
 
-# The closing date as a pill: grey when it's more than a week off, orange inside a week, red once it has passed.
-# Most adverts give none, and an empty field shows as a dash that reads as broken, so that case says so in words.
-CLOSES = (
-    'if(note.closes, html("<span class=\'jt-pill " + '
-    'if(note.closes < today(), "jt-late", if(note.closes <= (today() + "7d"), "jt-due", "jt-soon")) + "\'>" + '
-    'if(note.closes < today(), "Closed ", "Closes ") + note.closes.format("D MMM") + "</span>"), "None stated")'
+# The first thing in a card's Pay field when the advert is closed, has a closing date or has changed, and nothing for
+# most. A field of its own would show an empty line on every other card (decision 0039). The date is grey when it is
+# more than a week off, orange inside a week, red once it has passed.
+NOTICE = (
+    'if(note.listing == "Closed", "<span class=\'jt-pill jt-l-closed\'>Advert closed</span> ", if(note.closes, '
+    '"<span class=\'jt-pill " + if(note.closes < today(), "jt-late", '
+    'if(note.closes <= (today() + "7d"), "jt-due", "jt-soon")) + "\'>" + '
+    'if(note.closes < today(), "Closed ", "Closes ") + note.closes.format("D MMM") + "</span> ", "")) + '
+    'if(note.advert_changed, "<span class=\'jt-pill jt-changed\'>Advert changed</span> ", "")'
 )
 
 FORMULAS = {
@@ -80,17 +91,13 @@ FORMULAS = {
     # has neither, so it shows its own title: the company you typed.
     "role": 'if(note.company, file.asLink(note.company + ", " + note.role), file.asLink(file.basename))',
     "status_pill": pill("status", names.STATUS_CLASS),
-    "skills_pill": pill("skills", "jt-r-"),
-    "values_pill": pill("values", "jt-r-"),
-    "listing_pill": pill("listing", "jt-l-"),
-    "due": CLOSES,
-    "follow_up_due": 'if(note.follow_up && note.follow_up <= today(), html("<span class=\'jt-pill jt-due\'>Follow up</span>"), "")',
-    "flags": " + ".join(
-        [
-            flag("needs_check", "jt-check", "Needs a look"),
-            flag("advert_changed", "jt-changed", "Advert changed"),
-        ]
-    ),
+    # One html() for both: adding two of them together gives their tags as text
+    "fit": f'if(note.skills || note.values, html({rating("skills", "Skills")} + {rating("values", "Values")}), "")',
+    # What an advert says of its pay is a stranger's text, and yours is plain text: neither is ever read as HTML
+    "pay_card": f'if(note.listing == "Closed" || note.closes || note.advert_changed, html({NOTICE} + '
+    "escapeHTML(formula.pay.toString())), formula.pay)",
+    "motivation": f'if({names.MOTIVATION.column}, {names.MOTIVATION.column}, if(note.status == "{names.SHORTLISTED}", '
+    'html("<span class=\'jt-pill jt-check\'>Add motivation</span>"), ""))',
     "advert_link": f'if({names.ADVERT.column}, link({names.ADVERT.column}, "Open advert"), "")',
 }
 
@@ -113,65 +120,53 @@ def earlier_pay_formula(symbol: str) -> str:
 COLUMN_NAMES = {
     "formula.role": "Role",
     "formula.status_pill": "Status",
-    "formula.skills_pill": "Skills",
-    "formula.values_pill": "Values",
+    "formula.fit": "Fit",
     "note.location": "Location",
-    "formula.listing_pill": "Advert",
-    "formula.due": "Closes",
+    "formula.pay_card": "Pay",
     "formula.pay": "Pay",
+    "formula.motivation": names.MOTIVATION.label,
+    names.MOTIVATION.column: names.MOTIVATION.label,
     "formula.advert_link": names.ADVERT.label,
     "note.pay_basis": "Pay based on",
     "note.pay_advertised": "Advertised pay",
     "note.employment": "Employment",
     "note.found": "Found",
-    "note.posted": "Posted",
     "note.closes": "Closes",
     "note.applied": "Applied",
     "note.status": "Status (edit)",
     "note.skills": "Skills (edit)",
     "note.values": "Values (edit)",
-    "formula.follow_up_due": "Follow up",
-    "note.follow_up": "Follow up on",
-    "note.contact": "Contact",
-    "note.referral": "Referral",
-    "note.years_asked": "Years asked",
     "note.confidence": "Confidence",
     "note.why_not": "Why not",
-    "formula.flags": "To check",
-    "note.needs_check": "Needs a look",
     "note.advert_changed": "Advert changed on",
     names.ADVERT.column: names.ADVERT.label,
     names.DRAFT_WHEN_ADDED.column: names.DRAFT_WHEN_ADDED.label,
 }
 
-# The labels these columns had before 5.2.0, for a base file that still has them (relabelled).
-EARLIER_LABELS = {"formula.listing_pill": "Listing", "formula.due": "Due", "formula.advert_link": "Advert"}
+# The labels these columns had before 5.2.0 and from then on, for a base file that still has them (relabelled).
+EARLIER_LABELS = {
+    "formula.listing_pill": ("Listing", "Advert"),
+    "formula.due": ("Due", "Closes"),
+    "formula.advert_link": ("Advert", names.ADVERT.label),
+}
 
 PROPERTY_TYPES = {
     "found": "date",
     "applied": "date",
-    "posted": "date",
     "closes": "date",
-    "follow_up": "date",
-    "referral": "checkbox",
-    "years_asked": "number",
     "pay_min": "number",
     "pay_max": "number",
-    "needs_check": "checkbox",
     "advert_changed": "date",
-    "research": "checkbox",
     names.DRAFT_WHEN_ADDED.key: "checkbox",  # a card you add: draft the role once it is added
 }
 
 # What a card on the board shows, top to bottom: only what decides your next move.
 CARD = [
     "formula.role",
-    "formula.skills_pill",
-    "formula.values_pill",
+    "formula.fit",
     "note.location",
-    "formula.listing_pill",
-    "formula.due",
-    "formula.pay",
+    "formula.pay_card",
+    "formula.motivation",
     # The two fields of a card you add: Obsidian gives a note made with the plus an empty key for each, to fill in.
     names.ADVERT.column,
     names.DRAFT_WHEN_ADDED.column,
@@ -202,7 +197,7 @@ def view(
 
 
 def base_yaml(roles_folder: str, symbol: str = "£") -> str:
-    """The whole .base file: filters, formulas, column names and the five views."""
+    """The whole .base file: filters, formulas, column names and the four views."""
     still_open = [f'note.status != "{s}"' for s in DONE]
     y = ["filters:", "  and:", f"    - {q('file.inFolder(' + q(roles_folder) + ')')}", "    - or:"]
     # Every role's Index, and a card you add while it is in a column of its own (decision 0008).
@@ -220,21 +215,14 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
         [
             "formula.role",
             "formula.status_pill",
-            "formula.skills_pill",
-            "formula.values_pill",
+            names.MOTIVATION.column,  # the property, not the formula: a table's cell is where you can type it
+            "formula.fit",
             "note.location",
-            "formula.listing_pill",
-            "formula.due",
-            "formula.pay",
-            "formula.flags",
-            "note.employment",
-            "note.years_asked",
+            "formula.pay_card",
             "formula.advert_link",
-            "note.posted",
-            "note.found",
         ],
         filters=[INDEX_ONLY, *still_open],
-        sort=[("note.status", "ASC")],
+        sort=[("note.status", "ASC"), ("note.found", "DESC")],
     )
     y += view(
         "table",
@@ -245,36 +233,15 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     )
     y += view(
         "table",
-        "Follow up",
-        [
-            "formula.role",
-            "formula.status_pill",
-            "formula.follow_up_due",
-            "note.applied",
-            "note.follow_up",
-            "note.contact",
-            "note.referral",
-            "formula.advert_link",
-        ],
-        filters=[INDEX_ONLY, f"note.status == {q(names.APPLIED)} || note.status == {q(names.INTERVIEWING)}"],
-        sort=[("note.follow_up", "ASC")],
-    )
-    y += view(
-        "table",
         "All roles",
         [
             "formula.role",
             "formula.status_pill",
-            "formula.skills_pill",
-            "formula.values_pill",
+            "formula.fit",
             "formula.pay",
             "note.pay_basis",
-            "note.location",
-            "note.employment",
             "note.confidence",
             "note.why_not",
-            "formula.advert_link",
-            "note.found",
         ],
         filters=[INDEX_ONLY],
         sort=[("note.status", "ASC")],
@@ -359,12 +326,27 @@ def relabelled(text: str) -> str:
         if re.match(r" {0,2}\S", line):  # any key at this level, one of your own too, ends the column before it
             column = line.strip().removesuffix(":")
         earlier = EARLIER_LABELS.get(column)
-        if earlier and _plain(line.strip()) == f"displayName: {earlier}":
+        if earlier and _plain(line.strip()) == f"displayName: {earlier[0]}":
             lead, end = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
-            lines.append(f"{lead}displayName: {q(COLUMN_NAMES[column])}{end}")
+            lines.append(f"{lead}displayName: {q(earlier[1])}{end}")
         else:
             lines.append(line)
     return "".join(lines)
+
+
+def views_digest(text: str) -> str:
+    """What SHIPPED_VIEWS holds for a base file: the same for any folder and currency, and once Obsidian has saved it.
+
+    Labels and pay columns are compared as relabelled() leaves them. Anything else that differs gives another digest.
+    """
+    pay = {f"  pay: {pay_formula(c['symbol'])}" for c in places.CURRENCIES.values()}
+    lines = ["file.inFolder" if _IN_FOLDER.fullmatch(x) else x for x in map(_plain, relabelled(text).splitlines())]
+    return hashlib.sha256("\n".join("  pay" if x in pay else x for x in lines).encode()).hexdigest()
+
+
+def views_are_earlier(text: str, cfg: Config) -> bool:
+    """Whether a base file is one an earlier version wrote, with no change of yours but its folder or currency."""
+    return views_digest(text) in SHIPPED_VIEWS - {views_digest(base_for(cfg))}
 
 
 def _plain(line: str) -> str:

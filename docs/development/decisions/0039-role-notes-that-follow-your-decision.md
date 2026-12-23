@@ -42,7 +42,7 @@ What Obsidian allows:
 | `years_asked`, `posted` | Nothing decided on them. Details has both |
 | `research` | Nothing read it. The `Company` note says how deep its research is |
 
-**Notes that exist are not rewritten,** and the CSV export keeps a column for each of these. `./rolecrawl init` already offers to rewrite a board that differs, after a copy. It now tells a board you changed from one an earlier version wrote, and for yours it suggests no.
+**Notes that exist are not rewritten,** and the CSV export keeps a column for each of these. So its columns are no longer only the keys in `PROPERTIES`, as [decision 0014](0014-tracker-interface-and-csv-export.md) had it. `./rolecrawl init` already offers to rewrite a board that differs, after a copy. It now tells a board you changed from one an earlier version wrote, and for yours it suggests no.
 
 We rejected:
 
@@ -58,6 +58,6 @@ We rejected:
 - Nothing is breaking. There is no new setting, command or call to Claude.
 - Older notes keep every value and section. You add `motivation` to one yourself, in the note or in the Open roles table.
 - A board you never rewrite works as before, and shows no motivation.
-- The CSV file's columns change order, and `motivation` is new. A script that reads them by name is unaffected.
+- The CSV file gets a `motivation` column after the other properties. The earlier ones stay where they were.
 - A card past Shortlisted with no motivation shows a dash there.
 - The review is still asked for `needs_check`, which nothing reads now. Taking it out changes a prompt and a schema, which needs its own test.

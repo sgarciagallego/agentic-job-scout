@@ -369,6 +369,26 @@ Obsidian updates links when you rename a folder, but not the folder the board re
 4. Run `./rolecrawl init`, and say yes when it offers to point the board at the new folder. It keeps a copy of the board, and any view you changed. `./rolecrawl tracker` does it too, but writes every view again.
 5. Start them again with `./rolecrawl schedule`, or `docker compose up -d`.
 
+<a id="get-the-newer-tracker-views"></a>
+
+### Get the newer tracker views
+
+An update can change what the board and the tables show. Yours stay as they are until you say yes.
+
+1. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`.
+2. Answer "Rewrite the tracker views?". The line above it says which views you have:
+
+   | Your views | Suggested answer | If you say yes |
+   |---|---|---|
+   | From an earlier version, with no change of yours | Yes | You get this version's views |
+   | Changed by you | No | You get this version's views, and lose your changes |
+
+3. Close the tracker in Obsidian and open it again.
+
+It worked when a Shortlisted card shows "Add motivation". Either way, a copy of the old views is kept first in `backups/tracker-<date>-<time>/` in your data folder. `--defaults` never rewrites them.
+
+To keep the views you changed and only add the new field, choose `motivation` in the view's **Properties** menu in Obsidian. Use `init` rather than `./rolecrawl tracker` here: `tracker` writes over the views without asking or keeping a copy.
+
 ### Take the titles out of older notes
 
 From 5.1.0, rolecrawl's notes have no title heading, such as "# Acme: Software Engineer". Older notes keep theirs unless you take them out. Nothing needs it done.
@@ -807,7 +827,8 @@ Search this page for a few words of the message you see. Where a message names a
 | `./rolecrawl init` stops with "A folder for the copies could not be made", "could not be copied to the backups folder" or "could not be written" | The disk is full, over its quota or failing. No further note was changed. If it says the text could not be put back, copy the file it names over the note. Free some space, then run it again |
 | The board is empty, or `./rolecrawl init` or `tracker` says it shows the roles in another folder | You renamed the tracker's folder, or one above it. See [Rename or move the tracker folder](#rename-or-move-the-tracker-folder) |
 | `./rolecrawl init` says it no longer updates `Calibration.md` | Runs wrote it before 5.1.0. rolecrawl never touches yours: delete it when you like |
-| `./rolecrawl init` says the tracker's views differ from this version's | Your views are from an older version, or you edited them. Say yes to rewrite them. A copy of the old views, CSS snippet and `types.json` is kept in `~/.local/share/rolecrawl/backups/` |
+| `./rolecrawl init` says the tracker's file holds the views of an earlier version, or differs from this version's | An update changed them, or you did ([Get the newer tracker views](#get-the-newer-tracker-views)). A copy of the old views, CSS snippet and `types.json` is kept in `~/.local/share/rolecrawl/backups/` |
+| `./rolecrawl init` says the tracker's file "changed during the question" | You or a sync tool edited it before you answered, so it was left as it is. Run `init` again |
 | `./rolecrawl init` says `job-tracker.css` holds the colours of an earlier version | Say yes to write this version's. You are asked only when you have not changed that file |
 | `./rolecrawl init` says `job-tracker.css` "could not be read or written" | The reason follows it, such as a full disk or a file you may not write. Put that right, then run `./rolecrawl init` again |
 | `./rolecrawl tracker` or `init` says it left `job-tracker.css` as it is | You changed that file in the vault, or it cannot be read, so it stays. For this version's colours, delete it and run `./rolecrawl tracker` again |

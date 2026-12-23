@@ -1905,7 +1905,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
         (self.root / ".obsidian").mkdir()
         (self.root / ".obsidian" / "types.json").write_text('{"types": {}}', encoding="utf-8")
         yes = self.offer(True)
-        yes.assert_called_once_with("Rewrite the tracker views?", False, default=True)
+        yes.assert_called_once_with("Rewrite the tracker views?", False, default=False)  # you changed them
         init.write_tracker_views.assert_called_once_with()  # type: ignore[attr-defined]
         kept = list(self.backups.glob(f"tracker-*/{self.tracker.BASE}"))
         self.assertEqual([p.read_text(encoding="utf-8") for p in kept], ["filters:\n  and: []\n# my own edit\n"])
@@ -1953,11 +1953,41 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.base.write_text(as_obsidian_saves(self.tracker.base_for(self.cfg)), encoding="utf-8")
         self.offer(True).assert_not_called()
 
+    OWN_VIEW = '  - type: table\n    name: "My own"\n'
+
+    def test_an_earlier_versions_board_with_no_change_of_yours_is_rewritten_by_default_after_a_copy(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import as_obsidian_saves, views_of_5_5_0
+
+        for text in (views_of_5_5_0(self.cfg), as_obsidian_saves(views_of_5_5_0(self.cfg))):
+            self.base.write_text(text, encoding="utf-8")
+            self.offer(True).assert_called_once_with("Rewrite the tracker views?", False, default=True)
+            kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
+            self.assertIn(text, kept)
+        self.assertEqual(init.write_tracker_views.call_count, 2)  # type: ignore[attr-defined]
+
+    def test_a_board_changed_or_gone_during_the_question_is_left_alone(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import views_of_5_5_0
+
+        ours = views_of_5_5_0(self.cfg)
+        for meanwhile in (lambda: self.base.write_text(ours + self.OWN_VIEW, encoding="utf-8"), self.base.unlink):
+            self.base.write_text(ours, encoding="utf-8")
+
+            def answer(*_: object, then: Any = meanwhile, **__: object) -> bool:
+                then()
+                return True
+
+            with mock.patch.object(init, "yes", side_effect=answer), contextlib.redirect_stderr(io.StringIO()):
+                init.offer_tracker_views(self.cfg, False)
+        init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
+        self.assertFalse(self.backups.exists())
+
     def test_earlier_labels_are_changed_on_yes_and_your_own_view_stays(self) -> None:
         from rolecrawl import init
-        from tests.test_tracker import with_earlier_labels
+        from tests.test_tracker import views_of_5_5_0, with_earlier_labels
 
-        ours = self.tracker.base_for(self.cfg)
+        ours = views_of_5_5_0(self.cfg)
         mine = '  - type: table\n    name: "Mine"\n    order:\n      - formula.due\n'
         self.base.write_text(with_earlier_labels(ours) + mine, encoding="utf-8")
         yes = self.offer(True)
@@ -1969,9 +1999,9 @@ class OutOfDateTrackerViews(unittest.TestCase):
 
     def test_an_edit_made_during_the_question_is_kept_and_is_in_the_copy(self) -> None:
         from rolecrawl import init
-        from tests.test_tracker import with_earlier_labels
+        from tests.test_tracker import views_of_5_5_0, with_earlier_labels
 
-        ours = self.tracker.base_for(self.cfg)
+        ours = views_of_5_5_0(self.cfg) + self.OWN_VIEW
         before = with_earlier_labels(ours)
         self.base.write_text(before, encoding="utf-8")
         mine = '  - type: table\n    name: "Added meanwhile"\n'
@@ -1988,9 +2018,9 @@ class OutOfDateTrackerViews(unittest.TestCase):
 
     def test_a_base_that_goes_during_the_question_is_not_written_again(self) -> None:
         from rolecrawl import init
-        from tests.test_tracker import with_earlier_labels
+        from tests.test_tracker import views_of_5_5_0, with_earlier_labels
 
-        self.base.write_text(with_earlier_labels(self.tracker.base_for(self.cfg)), encoding="utf-8")
+        self.base.write_text(with_earlier_labels(views_of_5_5_0(self.cfg)) + self.OWN_VIEW, encoding="utf-8")
 
         def answer(*_: object, **__: object) -> bool:
             self.base.unlink()
@@ -2001,9 +2031,9 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.assertFalse(self.base.exists())
 
     def test_earlier_labels_stay_on_no_or_with_defaults(self) -> None:
-        from tests.test_tracker import with_earlier_labels
+        from tests.test_tracker import views_of_5_5_0, with_earlier_labels
 
-        before = with_earlier_labels(self.tracker.base_for(self.cfg))
+        before = with_earlier_labels(views_of_5_5_0(self.cfg)) + self.OWN_VIEW
         self.base.write_text(before, encoding="utf-8")
         self.offer(False).assert_called_once()
         self.offer(True, defaults=True)

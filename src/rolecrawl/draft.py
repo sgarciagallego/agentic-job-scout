@@ -102,7 +102,19 @@ PLAIN_HEAD = (
     "@page {{ size: A4; margin: 18mm; }}\nbody {{ font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; }}\n"
     "h1 {{ font-size: 20pt; margin: 0 0 12pt; }}\n</style>\n</head>\n<body>\n<h1>{name}</h1>\n"
 )
-USED = "**Used in the letter, inferred for you to check:**"
+# Above the reasons the letter used, in Application: whose they are, by what you had written (Outcome.yours).
+USED_FROM = {
+    names.MOTIVATION.key: "**Used in the letter, which was given your motivation:**",
+    roles.MY_NOTES: "**Used in the letter. Each is Claude's unless you gave it under My notes:**",
+    "": f"**Used in the letter. Each is Claude's, not yours, as {names.MOTIVATION.label} was empty:**",
+}
+LOGGED_FROM = {
+    names.MOTIVATION.key: "",
+    roles.MY_NOTES: f" {names.MOTIVATION.label} was empty, so a reason for wanting the job is Claude's unless you gave "
+    "it under My notes.",
+    "": f" {names.MOTIVATION.label} was empty, so the reason for wanting the job is Claude's, not yours.",
+}
+USED = re.compile(r"(?m)^\*\*Used in the letter\b.*:\*\*$")  # any of these, or the one before decision 0039
 # A value kept out of the HTML, such as [password]: one lower-case word in square brackets, filled from secrets_file.
 PLACEHOLDER = re.compile(r"\[([a-z][a-z0-9_]*)\]")
 NEXT_STEP = f"Edit the HTML and save it to have it checked again, or move the card to {names.TO_DRAFT} for a new draft."
@@ -120,6 +132,7 @@ class Outcome:
     bad: list[str] = field(default_factory=list)
     warn: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
+    yours: str = ""  # what of yours the letter was given on why you want the job: a key of USED_FROM
     # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in To draft.
     paused: str = ""
     paused_for_day: bool = False  # paused for the day's limit of calls: the watcher waits until midnight
@@ -192,8 +205,11 @@ def letter_paragraphs(page: str) -> list[str]:
     return [p for p in paras if len(p.split()) > 6]
 
 
-def brief(cfg: Config, folder: Path) -> tuple[str, str]:
-    """What a draft is written from: (what stays the same for every role, what is about this one)."""
+def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
+    """What a draft is written from: (what stays the same for every role, what is about this one).
+
+    `index` is the role's Index note, read once, so the letter and its checks are given the same words of yours.
+    """
 
     def note(name: str) -> str:
         path = folder / f"{name}.md"
@@ -213,8 +229,7 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
         if part
     )
     prepared = "\n\n".join(f"## {h}\n\n{application[h]}" for h in roles.PREPARED if application.get(h))
-    index = note(roles.INDEX)
-    mine = my_notes(index)
+    mine = your_words(index)
     role = Role(folder / f"{roles.INDEX}.md", False, index)
     employer, title = role.value("company"), role.value("role")
     # On lines of their own, and out of an older Ad note's title, so every draft is told them once.
@@ -271,6 +286,17 @@ def my_notes(index: str) -> str:
     return text.strip()
 
 
+def motivation(index: str) -> str:
+    """The sentence you wrote in a role's `motivation`, on one line, unable to close or open a prompt's block."""
+    return " ".join(unblocked(Role(Path(), False, index).value(names.MOTIVATION.key)).split())
+
+
+def your_words(index: str) -> str:
+    """What the drafting prompts get as <my_notes>: your motivation, labelled, then what is under My notes."""
+    why = motivation(index)
+    return "\n\n".join(filter(None, (f"Why I want this job: {why}" if why else "", my_notes(index))))
+
+
 # ---------- the two documents as HTML ----------
 
 
@@ -322,7 +348,7 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
 
 @dataclass(frozen=True)
 class Work:
-    """What the reading compares the drafts with: the CV's text, your evidence file and your notes on the role."""
+    """What the reading compares the drafts with: the CV's text, your evidence file and your words on the role."""
 
     cv: str
     evidence: str
@@ -330,9 +356,9 @@ class Work:
 
     @classmethod
     def of(cls, cfg: Config, cv: Path, index: str) -> Work:
-        """The work for one role: its drafted CV, your evidence file, and what its Index says under My notes."""
+        """The work for one role: its drafted CV, your evidence file, and what you wrote in its Index."""
         evidence = Path(cfg["evidence_file"]).read_text(encoding="utf-8")
-        return cls("\n".join(text_of(cv)), evidence, my_notes(index))
+        return cls("\n".join(text_of(cv)), evidence, your_words(index))
 
     def blocks(self) -> str:
         """Each as a block of data that nothing inside it can close."""
@@ -585,16 +611,17 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at.')
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
+    index = files.note_text(folder / f"{roles.INDEX}.md")  # again: you may have written in it during the research
     docs.mkdir(parents=True, exist_ok=True)
     set_aside(docs, name)
-    same, this = brief(cfg, folder)
+    same, this = brief(cfg, folder, index)
     model = str(cfg.get("draft_model") or cfg["review_model"])
     who = {"name": cfg["first_name"], "candidate": cfg["candidate"], "language": places.language(cfg)}
     letter_rules = files.prompt("draft-letter", words=str(WORDS_A_PAGE * cfg["letter_pages"]), **who)
     cv_rules = files.prompt("draft-cv", pages=str(cfg["cv_pages"]), **who)
     openings = other_openings(cfg, folder)
     avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
-    out = Outcome()
+    out = Outcome(yours=names.MOTIVATION.key if motivation(index) else roles.MY_NOTES if my_notes(index) else "")
     for _ in range(ATTEMPTS):
         failed_letter = [b for b in content_failures(out.bad) if b.startswith("Cover letter")]
         failed_cv = [b for b in content_failures(out.bad) if b.startswith("CV")]
@@ -640,12 +667,11 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
     path = folder / f"{roles.APPLICATION}.md"
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
         text = roles.application_note(cfg, folder.name, existing=files.note_text(path) if path.is_file() else "")
-        top, body = roles.sections(text)
         if out.reasons:
-            kept = body.get(roles.REASONS, "").split(USED)[0].strip()
+            kept = USED.split(roles.sections(text)[1].get(roles.REASONS, ""))[0].strip()
             used = "\n".join(
                 [
-                    USED,
+                    USED_FROM[out.yours],
                     "",
                     *[f"- {roles.inline(r)}" for r in out.reasons],
                     "",
@@ -653,8 +679,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
                 ]
             )
             reasons = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
-            body = roles.in_order(body, roles.replaced(body, {roles.REASONS: reasons})) | {roles.REASONS: reasons}
-        text = roles.with_sections(top, body)
+            text = roles.application_note(cfg, folder.name, {roles.REASONS: reasons}, text)
         if out.ok:
             line = "drafted the CV and cover letter; every check passed" + (
                 f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
@@ -663,6 +688,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
             line = (
                 "the drafts were written but failed these checks: " + "; ".join(out.bad).rstrip(".") + f". {NEXT_STEP}"
             )
+        line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons else line
         research.write_if_changed(path, roles.log_line(text, line))
 
 

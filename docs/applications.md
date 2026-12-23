@@ -61,6 +61,26 @@ Edge prints with the options Chromium uses. Microsoft does not document them for
 
 Commands ignore a `CHROME_PATH` line in the `env` file in your settings folder, which is for the API keys only.
 
+<a id="say-why-you-want-the-job"></a>
+
+## 💡 Say why you want the job
+
+One rough sentence of your own does more for a letter than anything Claude can infer. It goes in the role's `motivation` property.
+
+1. Open the card. On a phone, tap it.
+2. Read the facts under Summary. They are what the research found about the company, for you to react to. A role with none was not researched, or nothing was found.
+3. Type a sentence in `motivation`, near the top of the note. Spelling and style do not matter: "My sister uses a braille display, and theirs is the only one she likes."
+4. Move the card to To draft when you are ready.
+
+It worked when the card shows your sentence in place of "Add motivation". If the card shows neither, [get the newer tracker views](operations.md#get-the-newer-tracker-views).
+
+A role added before this property existed has no `motivation` line. Add it in one of two ways:
+
+- **In the table.** Open the tracker's Open roles view and type in the role's Motivation cell. Obsidian adds the property.
+- **In the note.** Run "Add file property" from the command palette, and name it `motivation`.
+
+You can leave it empty. The draft goes on, and the role's Log and "Reasons to want this job" say that the reason was Claude's, not yours. A reason you wrote under "My notes" still counts. Keep "My notes" for instructions, such as a point to make or to leave out.
+
 <a id="drafting"></a>
 
 ## 📝 Drafting
@@ -84,7 +104,7 @@ Then, with the card in **Ready to apply**:
 1. Open the role's `Application` note. Its Documents section links the PDFs, and its Log says what was checked and what to reread.
    A number that "comes only from the advert" is one of the employer's figures in the letter. Check its sentence claims nothing for you.
    A line that "may go beyond your evidence" quotes your own limit beside it. Reword the sentence if a reader would believe more than is true.
-2. Read "Used in the letter" at the top of "Reasons to want this job". The reasons are inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
+2. Read "Used in the letter" at the top of "Reasons to want this job". Its heading says whether the letter had your motivation. Without one, the reasons are Claude's, inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
 3. Read both documents and change anything you would never say yourself.
 
 ### What a draft may hold
@@ -116,7 +136,7 @@ The value is filled in as text only. In a link's address or another attribute it
 | You want | Do this | What happens |
 |---|---|---|
 | To edit the wording yourself | Edit the HTML and save | The watcher sees the HTML is newer than its PDF. It prints it again, runs the checks and writes the result at the end of the `Application` note's Log. Nothing is redrafted: a check that fails is yours to fix. The card follows the result. From Draft failed it moves to Ready to apply when every check passes. From Ready to apply it moves to Draft failed when one does not |
-| A different draft | Write what you want under "My notes" in the role's `Index`, then move the card back to To draft. Give points to make, things to leave out, or your own reason for wanting the job | The new draft is written from scratch with your notes in front of it. A reason you give there is used before any reason inferred from research |
+| A different draft | Write what you want under "My notes" in the role's `Index`, then move the card back to To draft. Give points to make or things to leave out. Your reason for wanting the job goes in [`motivation`](#say-why-you-want-the-job) | The new draft is written from scratch with both in front of it |
 
 Without the watcher, print the PDF yourself after an edit, from your browser's print dialogue. Then run `./rolecrawl check "<Company>"`. It lists what to fix, or says "Ready to send".
 

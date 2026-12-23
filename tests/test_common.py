@@ -845,8 +845,9 @@ class NotesAreWrittenWhole(VaultWrites):
         from rolecrawl import draft, liveness, migrate, publish, research, restructure, roles, tracker
 
         cfg = CFG | {"vault": str(self.vault), "tracker_dir": self.vault, "roles_dir": self.vault / "Roles"}
-        cfg["roles_folder"] = "Roles"
+        cfg |= {"roles_folder": "Roles", "apps_dir": None}
         files.write_text(self.vault / "Daily.md", "Mine. [[Roles/Acme, Engineer - UK/Research]] [[Acme]]\n")
+        files.write_text(self.folder / "CV.pdf", "x")  # a document the Application note does not list yet
         index = self.folder / "Index.md"
         files.write_text(index, '---\nstatus: "To draft"\nlisting: "Open"\n---\n\n## My notes\n\nMine.\n')
         obsidian = self.vault / ".obsidian"

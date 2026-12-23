@@ -1274,7 +1274,8 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     """Offer to rewrite the tracker's views when they differ from this version's, keeping a copy of them first.
 
     They differ after an update that changed the board, or when you edited them yourself, so they are
-    never rewritten without asking. With --defaults they are left as they are.
+    never rewritten without asking. For views you edited, the suggested answer is no. With --defaults they
+    are left as they are.
     """
     base = tracker.base_path(cfg)
     if rename.pending_step(cfg):  # the rename of the statuses writes them, once you agree to it
@@ -1290,20 +1291,30 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     if shown := tracker.misses_roles(text, cfg):
         offer_board_folder(cfg, base, shown, d)
         return
-    if tracker.relabelled(text) != text:
+    earlier = tracker.views_are_earlier(text, cfg)
+    if not earlier and tracker.relabelled(text) != text:
         offer_labels(base, d)
         return
     ui.heading("Tracker views")
-    ui.say(
-        f"{base.name} differs from the views this version writes, such as the {names.TO_ADD} column for adding an "
-        "advert from the board. That is either from an older version, or an edit of your own."
-    )
+    if earlier:
+        ui.say(f"{base.name} holds the views of an earlier version, with no change of yours.")
+    else:
+        ui.say(
+            f"{base.name} differs from the views this version writes, and you have changed it. "
+            "Rewriting it takes your changes off the board."
+        )
     ui.hint(
         f"Rewriting it keeps a copy of it, the CSS snippet and .obsidian/types.json in {ui.short(common.BACKUPS)} "
         f"first. It also makes {names.DRAFT_WHEN_ADDED.key} a checkbox property, in every note of the vault."
     )
-    if d or not yes("Rewrite the tracker views?", d, default=True):
-        ui.hint(f"Left as it is. {files.program()} tracker rewrites them whenever you are ready.")
+    # Enter alone never writes over a change of yours: only a board nobody changed is rewritten by default
+    if d or not yes("Rewrite the tracker views?", d, default=earlier):
+        by_hand = "" if earlier else f" To add only {names.MOTIVATION.label}, choose it in the view's Properties menu."
+        ui.hint(f"Left as it is. Run {files.program()} init again whenever you are ready.{by_hand}")
+        return
+    now = base.read_text(encoding="utf-8", errors="replace") if base.is_file() else ""
+    if earlier and not tracker.views_are_earlier(now, cfg):
+        ui.warn(f"{base.name} changed during the question, so it is left as it is", f"run {files.program()} init again")
         return
     kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
     files.make_dir(kept)

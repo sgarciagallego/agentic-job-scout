@@ -13,6 +13,7 @@ from typing import Any
 from unittest import mock
 
 from rolecrawl import common, files, roles, tracker
+from rolecrawl.export import COLUMNS
 from rolecrawl.publish import PROPERTIES
 
 from .support import CFG
@@ -40,22 +41,29 @@ def with_earlier_labels(base: str) -> str:
     return base
 
 
+def views_of_5_5_0(cfg: dict[str, Any] = CFG) -> str:
+    """The base file version 5.5.0 wrote, for the folder these settings keep the roles in."""
+    text = (files.ROOT / "tests" / "pinned" / "base-5.5.0.base").read_text(encoding="utf-8")
+    return tracker.showing(text, cfg)
+
+
 class Labels(unittest.TestCase):
     """The labels decision 0009 chose, and how a base file made before them gets them."""
 
     def test_one_label_for_each_thing(self) -> None:
         labels = tracker.COLUMN_NAMES
         self.assertEqual(labels["formula.advert_link"], "Advert link")
-        self.assertEqual(labels["formula.due"], "Closes")
-        self.assertEqual([c for c, label in labels.items() if label == "Advert"], ["formula.listing_pill"])
+        self.assertEqual(labels["note.motivation"], labels["formula.motivation"])
         self.assertNotIn("Listing", labels.values())
 
     def test_a_base_with_the_earlier_labels_gets_only_the_new_ones(self) -> None:
-        ours = tracker.base_for(CFG)
+        ours = views_of_5_5_0()
         for form in (str, as_obsidian_saves):
             with self.subTest(form.__name__):
                 before = form(with_earlier_labels(ours))
-                self.assertTrue(tracker.same_views(tracker.relabelled(before), CFG))
+                self.assertEqual(tracker.views_digest(before), tracker.views_digest(ours))
+                self.assertNotIn("Listing", tracker.relabelled(before))
+                self.assertNotIn("Due", tracker.relabelled(before))
         self.assertEqual(tracker.relabelled(ours), ours)
 
     def test_a_base_with_the_earlier_pay_column_gets_the_one_that_shows_a_day_rate(self) -> None:
@@ -83,7 +91,7 @@ class Labels(unittest.TestCase):
                 self.assertEqual(tracker.relabelled(mine), mine)
 
     def test_your_own_label_views_and_columns_stay_as_they_are(self) -> None:
-        mine = with_earlier_labels(tracker.base_for(CFG)).replace('displayName: "Due"', 'displayName: "Deadline"')
+        mine = with_earlier_labels(views_of_5_5_0()).replace('displayName: "Due"', 'displayName: "Deadline"')
         mine += '  - type: table\n    name: "Mine"\n    order:\n      - formula.due\n'
         changed = [
             (a, b) for a, b in zip(mine.splitlines(), tracker.relabelled(mine).splitlines(), strict=True) if a != b
@@ -164,12 +172,10 @@ class Board(unittest.TestCase):
             shown,
             [
                 "formula.role",
-                "formula.skills_pill",
-                "formula.values_pill",
+                "formula.fit",
                 "note.location",
-                "formula.listing_pill",
-                "formula.due",
-                "formula.pay",
+                "formula.pay_card",
+                "formula.motivation",
                 "note.advert",
                 "note.draft_when_added",
             ],
@@ -193,11 +199,75 @@ class Board(unittest.TestCase):
         used = set(re.findall(r"note\.([a-z_]+)", self.yaml))
         self.assertEqual(used - set(PROPERTIES) - set(roles.STUB_PROPERTIES), set())
 
-    def test_due_is_the_closing_date(self) -> None:
-        self.assertIn("note.closes", tracker.FORMULAS["due"])
+    def test_pay_starts_with_a_closed_advert_a_closing_date_or_a_change_only_when_there_is_one(self) -> None:
+        shown = tracker.FORMULAS["pay_card"]
+        self.assertTrue(shown.startswith('if(note.listing == "Closed" || note.closes || note.advert_changed, html('))
+        self.assertTrue(shown.endswith(", formula.pay)"))  # for most roles, the pay and nothing else
+        self.assertNotIn("None stated", self.yaml)
+        self.assertNotIn('"Open"', self.yaml)
         self.assertEqual(tracker.PROPERTY_TYPES["closes"], "date")
-        # Most adverts give no closing date. The card says so, where an empty field would show a dash.
-        self.assertTrue(tracker.FORMULAS["due"].endswith('"None stated")'))
+
+    def test_pay_in_the_adverts_words_is_never_read_as_html(self) -> None:
+        self.assertIn("escapeHTML(formula.pay.toString())", tracker.FORMULAS["pay_card"])
+
+    def test_a_motivation_is_shown_as_plain_text_and_only_a_shortlisted_card_asks_for_one(self) -> None:
+        self.assertEqual(
+            tracker.FORMULAS["motivation"],
+            'if(note.motivation, note.motivation, if(note.status == "Shortlisted", '
+            'html("<span class=\'jt-pill jt-check\'>Add motivation</span>"), ""))',
+        )
+
+    def test_a_motivation_can_be_typed_in_the_open_roles_table(self) -> None:
+        table = self.yaml.split('name: "Open roles"')[1].split("  - type:")[0]
+        self.assertIn("      - note.motivation\n", table)  # the property: a formula's cell cannot be edited
+
+    def test_no_table_has_more_than_seven_columns(self) -> None:
+        for table in self.yaml.split("  - type: table")[1:]:
+            columns = [x for x in table.split("    order:\n")[1].split("    sort:")[0].splitlines() if x.strip()]
+            with self.subTest(table.splitlines()[1]):
+                self.assertLessEqual(len(columns), 7)
+
+    def test_nothing_on_the_board_reads_a_property_new_notes_do_not_have(self) -> None:
+        for key in set(COLUMNS) - set(PROPERTIES):
+            self.assertNotRegex(self.yaml, rf"note\.{key}\b")
+        self.assertNotIn("Follow up", self.yaml)
+
+
+class EarlierViews(unittest.TestCase):
+    """A board an earlier version wrote is told from one you changed, so yours is never rewritten by default."""
+
+    def test_an_earlier_versions_board_is_known_in_any_folder_currency_or_form(self) -> None:
+        text = views_of_5_5_0()
+        pay = tracker.q(tracker.pay_formula("£"))
+        self.assertIn(pay, text)
+        for form in (
+            text,
+            as_obsidian_saves(text),
+            with_earlier_labels(text),
+            text.replace(pay, tracker.q(tracker.pay_formula("$"))),
+            text.replace(pay, tracker.q(tracker.earlier_pay_formula("£"))),
+            tracker.showing(text, CFG | {"roles_folder": "Elsewhere/Roles"}),
+        ):
+            self.assertTrue(tracker.views_are_earlier(form, CFG))
+
+    def test_a_board_you_changed_or_todays_is_not_an_earlier_one(self) -> None:
+        text = views_of_5_5_0()
+        for mine in (
+            text.replace("Pipeline", "My board"),
+            text.replace('"Closes"', '"Deadline"'),
+            text + "    limit: 5\n",
+            "my own views\n",
+            "",
+            tracker.base_for(CFG),
+        ):
+            self.assertFalse(tracker.views_are_earlier(mine, CFG))
+
+    def test_the_list_of_shipped_views_holds_todays(self) -> None:
+        self.assertIn(
+            tracker.views_digest(tracker.base_for(CFG)),
+            tracker.SHIPPED_VIEWS,
+            "The views changed: add their views_digest to SHIPPED_VIEWS in tracker.py, and keep the earlier ones",
+        )
 
 
 class StubCardsOnTheBoard(unittest.TestCase):
@@ -230,7 +300,7 @@ class StubCardsOnTheBoard(unittest.TestCase):
 
     def test_every_table_view_shows_index_notes_only(self) -> None:
         tables = [v for v in self.views if v.startswith("table")]
-        self.assertEqual(len(tables), 4)
+        self.assertEqual(len(tables), 3)
         for view in tables:
             self.assertIn('    filters:\n      and:\n        - "file.basename == \\"Index\\""\n', view)
         self.assertNotIn("filters:", self.views[0])  # the board shows stubs too

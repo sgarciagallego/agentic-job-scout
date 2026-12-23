@@ -371,9 +371,7 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
 
     def test_an_edit_inside_a_researched_section_is_kept_under_earlier_research(self) -> None:
         self.edit(self.company, ("Light mission.", "Light mission. Sam says it is real."))
-        self.edit(
-            self.application, (f"## {roles.REASONS}\n\n{roles.NOT_PREPARED}", f"## {roles.REASONS}\n\nMy own reason.")
-        )
+        self.application.write_text(f"---\ntags:\n---\n\n## {roles.REASONS}\n\nMy own reason.\n", encoding="utf-8")
         _, company, application = self.research()
         self.assertEqual(company["Mission"], "Something about it.")
         self.assertIn("Light mission. Sam says it is real.", company[roles.EARLIER])
@@ -407,11 +405,20 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
             research.deep("Acme")
         self.assertEqual(roles.sections(self.company.read_text(encoding="utf-8"))[1]["Values"], "Light values.")
 
+    def test_the_research_box_is_ticked_only_in_a_note_that_has_one(self) -> None:
+        index = self.folder / "Index.md"
+        before = index.read_text(encoding="utf-8")
+        self.assertIn("\nresearch: false\n", before)
+        for has in (True, False):
+            index.write_text(before if has else before.replace("research: false\n", ""), encoding="utf-8")
+            self.research()
+            self.assertEqual("\nresearch: true\n" in index.read_text(encoding="utf-8"), has)
+
     def test_drafting_never_reads_what_was_replaced(self) -> None:
         self.edit(self.company, ("Light mission.", "Old mission."))
         self.research()
         with mock.patch.object(draft, "master_parts", return_value=("", "")):
-            self.assertNotIn("Old mission.", "".join(draft.brief(self.cfg, self.folder)))
+            self.assertNotIn("Old mission.", "".join(draft.brief(self.cfg, self.folder, "")))
 
 
 class DeepResearchInTwoSteps(RoleFolder):

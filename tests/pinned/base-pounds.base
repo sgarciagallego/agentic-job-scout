@@ -9,12 +9,9 @@ filters:
 formulas:
   role: "if(note.company, file.asLink(note.company + \", \" + note.role), file.asLink(file.basename))"
   status_pill: "if(note.status, html(\"<span class='jt-pill jt-s-\" + note.status.lower().replace(\" \", \"-\") + \"'>\" + note.status + \"</span>\"), \"\")"
-  skills_pill: "if(note.skills, html(\"<span class='jt-pill jt-r-\" + note.skills.lower().replace(\" \", \"-\") + \"'>\" + note.skills + \"</span>\"), \"\")"
-  values_pill: "if(note.values, html(\"<span class='jt-pill jt-r-\" + note.values.lower().replace(\" \", \"-\") + \"'>\" + note.values + \"</span>\"), \"\")"
-  listing_pill: "if(note.listing, html(\"<span class='jt-pill jt-l-\" + note.listing.lower().replace(\" \", \"-\") + \"'>\" + note.listing + \"</span>\"), \"\")"
-  due: "if(note.closes, html(\"<span class='jt-pill \" + if(note.closes < today(), \"jt-late\", if(note.closes <= (today() + \"7d\"), \"jt-due\", \"jt-soon\")) + \"'>\" + if(note.closes < today(), \"Closed \", \"Closes \") + note.closes.format(\"D MMM\") + \"</span>\"), \"None stated\")"
-  follow_up_due: "if(note.follow_up && note.follow_up <= today(), html(\"<span class='jt-pill jt-due'>Follow up</span>\"), \"\")"
-  flags: "if(note.needs_check, html(\"<span class='jt-pill jt-check'>Needs a look</span>\"), \"\") + if(note.advert_changed, html(\"<span class='jt-pill jt-changed'>Advert changed</span>\"), \"\")"
+  fit: "if(note.skills || note.values, html(if(note.skills, \"<span class='jt-pill jt-r-\" + note.skills.lower() + \"'>Skills \" + note.skills + \"</span> \", \"\") + if(note.values, \"<span class='jt-pill jt-r-\" + note.values.lower() + \"'>Values \" + note.values + \"</span> \", \"\")), \"\")"
+  pay_card: "if(note.listing == \"Closed\" || note.closes || note.advert_changed, html(if(note.listing == \"Closed\", \"<span class='jt-pill jt-l-closed'>Advert closed</span> \", if(note.closes, \"<span class='jt-pill \" + if(note.closes < today(), \"jt-late\", if(note.closes <= (today() + \"7d\"), \"jt-due\", \"jt-soon\")) + \"'>\" + if(note.closes < today(), \"Closed \", \"Closes \") + note.closes.format(\"D MMM\") + \"</span> \", \"\")) + if(note.advert_changed, \"<span class='jt-pill jt-changed'>Advert changed</span> \", \"\") + escapeHTML(formula.pay.toString())), formula.pay)"
+  motivation: "if(note.motivation, note.motivation, if(note.status == \"Shortlisted\", html(\"<span class='jt-pill jt-check'>Add motivation</span>\"), \"\"))"
   advert_link: "if(note.advert, link(note.advert, \"Open advert\"), \"\")"
   pay: "if(note.pay_max, if(note.pay_min, \"£\" + (note.pay_min / 1000).toFixed(0) + \"k to £\", \"Up to £\") + (note.pay_max / 1000).toFixed(0) + \"k\" + if(note.pay_basis == \"Market rate\", \" (market)\", \"\"), if(note.pay_advertised, note.pay_advertised, \"Pay unknown\"))"
 properties:
@@ -22,18 +19,18 @@ properties:
     displayName: "Role"
   formula.status_pill:
     displayName: "Status"
-  formula.skills_pill:
-    displayName: "Skills"
-  formula.values_pill:
-    displayName: "Values"
+  formula.fit:
+    displayName: "Fit"
   note.location:
     displayName: "Location"
-  formula.listing_pill:
-    displayName: "Advert"
-  formula.due:
-    displayName: "Closes"
+  formula.pay_card:
+    displayName: "Pay"
   formula.pay:
     displayName: "Pay"
+  formula.motivation:
+    displayName: "Motivation"
+  note.motivation:
+    displayName: "Motivation"
   formula.advert_link:
     displayName: "Advert link"
   note.pay_basis:
@@ -44,8 +41,6 @@ properties:
     displayName: "Employment"
   note.found:
     displayName: "Found"
-  note.posted:
-    displayName: "Posted"
   note.closes:
     displayName: "Closes"
   note.applied:
@@ -56,24 +51,10 @@ properties:
     displayName: "Skills (edit)"
   note.values:
     displayName: "Values (edit)"
-  formula.follow_up_due:
-    displayName: "Follow up"
-  note.follow_up:
-    displayName: "Follow up on"
-  note.contact:
-    displayName: "Contact"
-  note.referral:
-    displayName: "Referral"
-  note.years_asked:
-    displayName: "Years asked"
   note.confidence:
     displayName: "Confidence"
   note.why_not:
     displayName: "Why not"
-  formula.flags:
-    displayName: "To check"
-  note.needs_check:
-    displayName: "Needs a look"
   note.advert_changed:
     displayName: "Advert changed on"
   note.advert:
@@ -102,12 +83,10 @@ views:
       - "Not applying"
     order:
       - formula.role
-      - formula.skills_pill
-      - formula.values_pill
+      - formula.fit
       - note.location
-      - formula.listing_pill
-      - formula.due
-      - formula.pay
+      - formula.pay_card
+      - formula.motivation
       - note.advert
       - note.draft_when_added
   - type: table
@@ -123,21 +102,16 @@ views:
     order:
       - formula.role
       - formula.status_pill
-      - formula.skills_pill
-      - formula.values_pill
+      - note.motivation
+      - formula.fit
       - note.location
-      - formula.listing_pill
-      - formula.due
-      - formula.pay
-      - formula.flags
-      - note.employment
-      - note.years_asked
+      - formula.pay_card
       - formula.advert_link
-      - note.posted
-      - note.found
     sort:
       - property: note.status
         direction: ASC
+      - property: note.found
+        direction: DESC
   - type: table
     name: "Applied"
     filters:
@@ -161,24 +135,6 @@ views:
       - property: note.applied
         direction: DESC
   - type: table
-    name: "Follow up"
-    filters:
-      and:
-        - "file.basename == \"Index\""
-        - "note.status == \"Applied\" || note.status == \"Interviewing\""
-    order:
-      - formula.role
-      - formula.status_pill
-      - formula.follow_up_due
-      - note.applied
-      - note.follow_up
-      - note.contact
-      - note.referral
-      - formula.advert_link
-    sort:
-      - property: note.follow_up
-        direction: ASC
-  - type: table
     name: "All roles"
     filters:
       and:
@@ -186,16 +142,11 @@ views:
     order:
       - formula.role
       - formula.status_pill
-      - formula.skills_pill
-      - formula.values_pill
+      - formula.fit
       - formula.pay
       - note.pay_basis
-      - note.location
-      - note.employment
       - note.confidence
       - note.why_not
-      - formula.advert_link
-      - note.found
     sort:
       - property: note.status
         direction: ASC

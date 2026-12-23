@@ -2,13 +2,14 @@
 
 Every role gets a folder in the tracker's Roles/ folder, named "<Company>, <Role> - <Location>":
 
-  Index.md         the tracker's note: properties, then summary, fit, gaps, what to check and your notes
+  Index.md         the tracker's note: properties, then summary, fit, what to check, details and your notes
   Ad.md            the advert, word for word, and nothing else
   Company.md       one profile of the employer: mission, values, culture, benefits, news, where they hire
   Application.md   what you need to apply: what they want against your evidence, the documents, a log
 
-Each note has one job and the same sections in the same order in every role, and each fact
-has one home: values live in Index's properties, explanations in its body, the employer in
+Each note has one job and its sections in the same order in every role. A section appears
+once it has content, so whatever reads one copes without it (decision 0039). Each fact has
+one home: values live in Index's properties, explanations in its body, the employer in
 Company, and the application in Application. The tracker reads only Index.md.
 
 The tailored CV and cover letter are saved in the role's own folder, beside these notes, so
@@ -29,7 +30,8 @@ from .common import Config, Job, note_lock, today, write_note
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
 NOTES = (INDEX, AD, COMPANY, APPLICATION)
 # Index.md's sections, in order. The pipeline never writes below the last one.
-SUMMARY, FIT, GAPS, BEFORE, MY_NOTES = "Summary", "Fit", "Gaps", "Before you apply", "My notes"
+SUMMARY, FIT, BEFORE, DETAILS, MY_NOTES = "Summary", "Fit", "Before you apply", "Details", "My notes"
+GAPS = "Gaps"  # a section of its own until decision 0039: in Fit now
 # Company.md's sections, in order, and the field of the light research each comes from.
 COMPANY_SECTIONS = {
     "Mission": "stands_for",
@@ -71,6 +73,11 @@ YOUR_NOTES = (
 EARLIER_YOUR_NOTES = ("Yours: the pipeline never writes below this heading.",)
 NOT_FOUND = "Not found"
 NOTHING_LOGGED = "Nothing yet."
+# What a section's text says when the research found nothing for it: such a section is left out.
+_NOTHING = re.compile(r"\s*(?:[-*] )?(?:not|none|nothing) found\.?\s*|\s*(?:[-*] )?none\.?\s*", re.I)
+# What stands in a new Application note until it has a section
+NOTHING_HERE = f"Nothing here yet. Moving the role to {names.TO_DRAFT} prepares the application and drafts the CV and cover letter."
+_NOTHING_HERE = re.compile(r"(?m)^Nothing here yet\. Moving the role to .*(?:\n+|\Z)")
 RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
 # What documents_section writes. Any other line under Documents is yours. The status was Generate before 5.0.0
 _NO_DOCUMENTS = re.compile(
@@ -179,6 +186,11 @@ def replaced(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
         if not {line.strip() for line in was.splitlines()} <= {line.strip() for line in text.splitlines()} | {""}:
             kept = f"{kept or EARLIER_INTRO}\n\n### {heading}, until {today()}\n\n{was}"
     return out | ({EARLIER: kept} if kept else {})
+
+
+def nothing(text: str) -> bool:
+    """Whether a section's text, or a point, says only that nothing was found."""
+    return not text.strip() or bool(_NOTHING.fullmatch(text))
 
 
 def in_order(known: dict[str, str], every: dict[str, str]) -> dict[str, str]:
@@ -429,7 +441,7 @@ def ad_note(job: Job) -> str:
 
 
 def company_note(found: dict[str, str] | None = None, depth: str = "", researched: str = "", existing: str = "") -> str:
-    """Company.md: every section in COMPANY_SECTIONS, "Not found" where the research has nothing.
+    """Company.md: each section in COMPANY_SECTIONS the research found something for.
 
     `found` maps a section's heading to its text. `depth` is "light" from the daily run or
     "deep" from the research before an application, which replaces the light one. What `existing`
@@ -447,10 +459,12 @@ def company_note(found: dict[str, str] | None = None, depth: str = "", researche
         top += f"\nNot researched yet. Moving the role to {names.TO_DRAFT} researches the company first.\n"
     if above.strip():
         top = _researched_top(above, when, depth) or f"{top}\n{above.strip()}\n"
-    empty = NOT_FOUND if found else NOT_RESEARCHED
-    new = replaced(old, found)
-    body = {h: new[h] if new.get(h) not in (None, "", NOT_RESEARCHED) else empty for h in COMPANY_SECTIONS}
-    return with_sections(top, in_order(body, new))
+    new = {
+        h: text
+        for h, text in replaced(old, found).items()
+        if h not in COMPANY_SECTIONS or not (nothing(text) or text == NOT_RESEARCHED)
+    }
+    return with_sections(top, in_order({h: new[h] for h in COMPANY_SECTIONS if h in new}, new))
 
 
 def _researched_top(above: str, when: str, depth: str) -> str:
@@ -479,6 +493,25 @@ def light_sections(research: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+FACTS_FROM = ("stands_for", "news", "culture", "certifications", "values")  # the light research's fields, best first
+SHORTEST_FACT = 40  # characters: a shorter first sentence is read with the next, as "Yes." or "Acme Inc." says little
+
+
+def company_facts(research: dict[str, Any], most: int = 3) -> str:
+    """Up to `most` facts about the company, for you to react to, or "" when the research has none.
+
+    Each is what the light research found, in its own words up to the end of a sentence: never a reason.
+    """
+    facts = []
+    for field in FACTS_FROM:
+        text = " ".join(str(research.get(field) or "").split())
+        if not text or nothing(text) or re.match(r"(?:not|none|nothing) found\b", text, re.I):
+            continue
+        end = re.search(rf"^.{{{SHORTEST_FACT},}}?[.!?](?=\s)", text)
+        facts.append(f"- {inline(end[0] if end else text)}")
+    return "\n".join(["About the company:", "", *facts[:most]]) if facts else ""
+
+
 def documents_folder(cfg: Config, name: str) -> Path:
     """Where this role's tailored documents are saved: its own folder, or one of the same name in documents_dir."""
     return Path(cfg["apps_dir"] if cfg.get("apps_dir") else cfg["roles_dir"]) / name
@@ -494,9 +527,13 @@ def document_files(cfg: Config, name: str) -> list[Path]:
 
 
 def documents_section(cfg: Config, name: str, existing: str = "") -> str:
-    """Application.md's Documents section: a link to each file, then any line of `existing` that is yours."""
+    """Application.md's Documents section: a link to each file, then any line of `existing` that is yours.
+
+    "" when there is neither, except in a note that says there are none, as each did before decision 0039.
+    """
     yours = [_NO_DOCUMENTS.sub("", x) for x in existing.splitlines() if not _is_document_link(x, name)]
-    return "\n\n".join(filter(None, (_document_links(cfg, name), "\n".join(yours).strip())))
+    says_none = any(_NO_DOCUMENTS.match(x) for x in existing.splitlines())
+    return "\n\n".join(filter(None, (_document_links(cfg, name, says_none), "\n".join(yours).strip())))
 
 
 def _is_document_link(line: str, name: str) -> bool:
@@ -512,11 +549,11 @@ def _is_document_link(line: str, name: str) -> bool:
     return label.removesuffix(".md") not in NOTES and target.endswith(f"/{name}/{label}")
 
 
-def _document_links(cfg: Config, name: str) -> str:
-    """A link to each of the role's files, as a vault link or a file:// link outside it, or that there are none."""
+def _document_links(cfg: Config, name: str, says_none: bool) -> str:
+    """A link to each of the role's files, as a vault link or a file:// link outside it, or with `says_none` that line."""
     files = document_files(cfg, name)
     if not files:
-        return f"None yet. Moving the role to {names.TO_DRAFT} drafts the CV and cover letter."
+        return f"None yet. Moving the role to {names.TO_DRAFT} drafts the CV and cover letter." if says_none else ""
     if cfg.get("apps_dir") and cfg.get("documents_url"):
         # Served over the web from another machine: a link any of your devices can open.
         base = str(cfg["documents_url"]).rstrip("/")
@@ -527,28 +564,37 @@ def _document_links(cfg: Config, name: str) -> str:
 
 
 def application_note(cfg: Config, name: str, prepared: dict[str, str] | None = None, existing: str = "") -> str:
-    """Application.md: the prepared sections, then Documents and Log.
+    """Application.md: the prepared sections, then Documents and Log, each once it has content.
 
     `prepared` replaces the sections it names, and what it replaces is kept under EARLIER. Everything
     else in `existing` is kept, so a refresh of the document list doesn't lose the preparation or the
     log. That includes your own sections, below Log, and what stands above the first section: an
-    older note keeps its title, and an update rewrites none.
+    older note keeps its title, and an update rewrites none. The placeholders of an older note stay
+    too, until something is prepared: taking them out alone would be a write for nothing.
     """
     top, old = sections(existing)
     new = replaced(old, prepared or {})
-    top = top if top.strip() else "\n".join(["---", "tags:", "  - job-application", "---", ""])
-    body = {h: new.get(h) or NOT_PREPARED for h in PREPARED}
-    body[DOCUMENTS] = documents_section(cfg, name, new.get(DOCUMENTS, ""))
-    body[LOG] = new.get(LOG) or NOTHING_LOGGED
-    return with_sections(top, in_order(body, new))
+    if prepared:
+        new = {h: text for h, text in new.items() if h not in PREPARED or text != NOT_PREPARED}
+    new[DOCUMENTS] = documents_section(cfg, name, new.get(DOCUMENTS, ""))
+    top = top if top.strip() else "\n".join(["---", "tags:", "  - job-application", "---", "", NOTHING_HERE])
+    return _application(top, new)
+
+
+def _application(top: str, body: dict[str, str]) -> str:
+    """An Application note with its sections in order, without the empty ones, or NOTHING_HERE once it has any."""
+    ours = (*PREPARED, DOCUMENTS, LOG)
+    full = {h: text for h, text in body.items() if text.strip() or h not in ours}
+    if full:
+        top = _NOTHING_HERE.sub("", top)
+    return with_sections(top, in_order({h: full[h] for h in ours if h in full}, full))
 
 
 def log_line(text: str, line: str) -> str:
     """An Application note with one dated line added to the end of its Log, below anything you typed there."""
     top, body = sections(text)
     entries = body.get(LOG, "").removeprefix(NOTHING_LOGGED).strip()
-    body[LOG] = f"{entries}\n- {today()}: {inline(line)}".strip()
-    return with_sections(top, body)
+    return _application(top, body | {LOG: f"{entries}\n- {today()}: {inline(line)}".strip()})
 
 
 def _refreshed(cfg: Config, index: Path, note: Path) -> tuple[str, str]:

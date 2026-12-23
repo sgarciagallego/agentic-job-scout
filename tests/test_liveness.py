@@ -168,8 +168,16 @@ class NewBoardsInLiveness(unittest.TestCase):
     def test_a_role_with_a_feeds_link_is_checked_on_the_employers_own_page(self) -> None:
         note = index(self.cfg["roles_dir"], "https://himalayas.app/companies/acme/jobs/dev")
         page = "- **Employer's own page:** [recruitee](<https://acme.recruitee.com/o/1234567-dev>). More."
-        with note.open("a", encoding="utf-8") as f:
-            f.write(f"\n## Summary\n\n{page.replace('acme', 'other')}\n\n## Before you apply\n\n- **Pay:** x\n{page}\n")
+        before = note.read_text(encoding="utf-8")
+        for section in ("Before you apply", "Details"):  # as older notes hold it, and as new ones do
+            note.write_text(
+                f"{before}\n## Summary\n\n{page.replace('acme', 'other')}\n\n## {section}\n\n- **Pay:** x\n{page}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                liveness.employer_page(note.read_text(encoding="utf-8")), "https://acme.recruitee.com/o/1234567-dev"
+            )
+        self.assertEqual(liveness.employer_page(before), "")  # neither section
         self.assertIn({"ats": "recruitee", "slug": "acme"}, liveness.tracked_boards(self.cfg))
         misses: dict[str, int] = {}
         with (

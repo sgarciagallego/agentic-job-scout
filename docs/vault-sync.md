@@ -135,7 +135,7 @@ Two more things LiveSync does:
 
 ### What rolecrawl does to stay out of the way
 
-rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type under "My notes" in a role's `Index`. Researching a role again does replace the text of its `Company` note and the prepared sections of `Application`. What was there moves to "Earlier research" in the same note, so keep your own remarks in My notes.
+rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type in `motivation` or under "My notes" in a role's `Index`. Researching a role again does replace the text of its `Company` note and the prepared sections of `Application`. What was there moves to "Earlier research" in the same note, so keep your own remarks in My notes.
 
 <a id="a-vault-in-icloud-drive-or-onedrive"></a>
 

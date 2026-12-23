@@ -4,8 +4,8 @@
   ./rolecrawl export --output ~/Documents/roles.csv    the CSV in a file, with a byte order mark for Excel
 
 With tracker_csv_file set, run.py rewrites that file the same way after each run. The vault is the record and
-is only read here (decision 0014). The columns are the role
-properties in publish.PROPERTIES, then EXTRA. Every value is hostile text from an advert or
+is only read here (decision 0014). The columns are COLUMNS,
+then EXTRA. Every value is hostile text from an advert or
 from Claude, so safe_cell keeps a spreadsheet from running it as a formula (OWASP, CSV injection).
 """
 
@@ -26,8 +26,18 @@ from typing import Protocol
 
 from . import files, ui
 from .common import Config, config
-from .publish import PROPERTIES, Role, tracked_roles
+from .publish import Role, tracked_roles
 
+# The columns read from each role's properties: every one in publish.PROPERTIES, and those only older notes have, which
+# may hold what you typed (decision 0039). A new one goes last, so a script that reads by position keeps its columns.
+COLUMNS = (
+    "company", "role", "advert", "source", "location", "employment",
+    "pay_min", "pay_max", "pay_basis", "pay_advertised",
+    "skills", "values", "confidence", "years_asked", "needs_check", "research",
+    "status", "listing", "found", "posted", "closes", "applied", "advert_changed",
+    "follow_up", "contact", "referral", "why_not", "tags",
+    "motivation",
+)  # fmt: skip
 # The columns after the role properties: whether the role is in Archive/, and its folder's name.
 EXTRA = ("archived", "folder")
 # What a cell must not start with, by OWASP's list: a spreadsheet reads these as a formula, or after a tab or line break.
@@ -66,9 +76,9 @@ class Csv:
         """
         out = io.StringIO(newline="")
         writer = csv.writer(out)
-        writer.writerow([*PROPERTIES, *EXTRA])
+        writer.writerow([*COLUMNS, *EXTRA])
         for r in roles:
-            cells = [r.value(k) for k in PROPERTIES] + ["true" if r.archived else "false", r.name]
+            cells = [r.value(k) for k in COLUMNS] + ["true" if r.archived else "false", r.name]
             writer.writerow([safe_cell(c) for c in cells])
         # A lone surrogate (a "\ud800" escape typed in a note, a folder name that is not UTF-8) becomes "?".
         data = out.getvalue().encode("utf-8", errors="replace")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import tomllib
 import unittest
@@ -56,6 +57,82 @@ class Packaging(unittest.TestCase):
         ]
         missing = [f for f in shipped if not any(fnmatch.fnmatch(f, pat) for pat in patterns["rolecrawl"])]
         self.assertEqual(missing, [])
+
+
+def description(readme: str, version: str = "1.2.3") -> str:
+    """What setup.py makes of a README."""
+    spec = importlib.util.spec_from_file_location("rolecrawl_setup", files.ROOT / "setup.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return str(module.description(readme, "https://github.com/o/r", version))
+
+
+class DescriptionOnPyPI(unittest.TestCase):
+    """The package's description is the README, with links that open on pypi.org (decision 0025)."""
+
+    readme = (files.ROOT / "README.md").read_text(encoding="utf-8")
+
+    def test_no_relative_link_or_image_is_left(self) -> None:
+        # Every way Markdown and HTML can give an address, so a README that starts using another is caught here.
+        address = (
+            r"""\]\(\s*<?([^)\s>]+)|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)|\b(?:href|src|srcset)\s*=\s*["']?([^"'\s>]+)"""
+        )
+        found = ["".join(m) for m in re.findall(address, description(self.readme), re.MULTILINE | re.IGNORECASE)]
+        self.assertTrue(found)
+        self.assertEqual([a for a in found if not a.startswith(("https://", "#"))], [])
+
+    # Markdown allows both, but setup.py would put its address before the bracket or the space.
+    UNREAD = re.compile(r"\]\((?:<|\s)")
+    # An image whose alt text may itself hold brackets, which setup.py would take for a link.
+    IMAGE = re.compile(r"!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(([^)\s]+)")
+
+    def test_the_readme_uses_no_form_of_link_that_setup_py_cannot_read(self) -> None:
+        self.assertNotRegex(self.readme, self.UNREAD)
+        for form in ("[a](<docs/x y.md>)", "[a]( docs/x.md)", "[a](\ndocs/x.md)"):
+            with self.subTest(form):
+                self.assertRegex(form, self.UNREAD)
+
+    def test_no_image_is_given_the_address_of_a_page(self) -> None:
+        # A blob address is GitHub's page about the file. Only the raw one is the picture.
+        self.assertEqual([i for i in self.IMAGE.findall(description(self.readme)) if "/blob/" in i], [])
+        self.assertEqual(
+            self.IMAGE.findall(description("![a](docs/a.png)")),
+            ["https://raw.githubusercontent.com/o/r/v1.2.3/docs/a.png"],
+        )
+        self.assertIn("/blob/", self.IMAGE.findall(description("![a [b]](docs/a.png)"))[0])  # the check sees the fault
+
+    def test_a_link_opens_the_file_at_the_tag_of_the_version_built(self) -> None:
+        made = description("[a](docs/x.md#part) [b](LICENCE)", "5.0.1")
+        blob = "https://github.com/o/r/blob/v5.0.1"
+        self.assertEqual(made, f"[a]({blob}/docs/x.md#part) [b]({blob}/LICENCE)")
+
+    def test_an_image_comes_from_the_raw_address_even_inside_a_link(self) -> None:
+        made = description("[![a](docs/a.png)](docs/x.md)")
+        raw, blob = "https://raw.githubusercontent.com/o/r/v1.2.3", "https://github.com/o/r/blob/v1.2.3"
+        self.assertEqual(made, f"[![a]({raw}/docs/a.png)]({blob}/docs/x.md)")
+
+    def test_full_addresses_and_links_within_the_page_stay(self) -> None:
+        text = "[a](https://example.com/x) [b](mailto:a@example.com) [c](#quick-start)"
+        self.assertEqual(description(text), text)
+
+    def test_every_link_within_the_page_finds_its_anchor_as_pypi_writes_it(self) -> None:
+        # readme_renderer, which PyPI uses, puts user-content- before the name in the link only.
+        made = description(self.readme)
+        links = set(re.findall(r"\]\(#([^)]+)\)", made))
+        self.assertTrue(links)
+        for name in links:
+            with self.subTest(name):
+                self.assertIn(f'<a id="user-content-{name}"></a>', made)
+                self.assertIn(f'<a id="{name}"></a>', made)
+
+    def test_the_image_is_built_with_setup_py(self) -> None:
+        copied = re.search(
+            r"^COPY (.*pyproject\.toml.*) \./$", (files.ROOT / "Dockerfile").read_text(encoding="utf-8"), re.M
+        )
+        assert copied, "the Dockerfile does not copy pyproject.toml"
+        self.assertIn("setup.py", copied[1].split())
+        self.assertIn("!setup.py", (files.ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines())
 
 
 PIP = re.compile(r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+(?:install|download)\b(.*)")

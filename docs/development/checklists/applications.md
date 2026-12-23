@@ -12,10 +12,12 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
 - [ ] **A redraft starts from scratch and never reads an earlier version of the letter or CV.**
   Source: [Changing a draft](../../applications.md#changing-a-draft): "Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read".
 - [ ] **The letter follows [What goes in the letter](../../application-rules.md#what-goes-in-the-letter),** and the CV [What goes on the CV](../../application-rules.md#what-goes-on-the-cv).
-  The CV gives full web addresses for every link, and any password a work sample needs, as the letter does. It states `right_to_work` in one line, with no nationality.
+  The CV gives full web addresses for every link, and any password a work sample needs. A letter always gives an address that a private value opens, with the value's name. No other private value is asked for: a home street must never be pushed into a letter. The CV states `right_to_work` in one line, with no nationality.
   Source: those sections.
-- [ ] **The letter reads as connected prose, and joining facts claims nothing new.** No rule or check asks for short sentences or a set number of them.
+- [ ] **The letter reads as connected prose, and joining facts claims nothing new.** No rule or check asks for short sentences, or for a set number of them in the letter as a whole. A rule may say how long one part is, such as two or three sentences.
   Source: [decision 0038](../decisions/0038-letters-as-connected-prose.md).
+- [ ] **The letter never says what the person lacks, and never hints that they have it.** A gap is named only where [What the letter says about gaps](../../application-rules.md#what-the-letter-says-about-gaps) allows it. A limit on a piece of work stays.
+  Source: that section, and [decision 0040](../decisions/0040-letters-that-make-the-case.md).
 - [ ] **The letter asks nothing about location, remote work, visas or the office.** The check fails a question that surely asks. One that only holds such a word is a warning.
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
 

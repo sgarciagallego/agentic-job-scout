@@ -474,7 +474,7 @@ def searches(titles: list[str]) -> list[str]:
 
 
 def _claims(answer: str) -> list[dict[str, Any]]:
-    """Tools you've only tried, as claim rules: the letter's gap paragraph may still name them."""
+    """Tools you've only tried, as claim rules: a sentence that says you haven't used one may still name it."""
     return [
         {"pattern": rf"\b{re.escape(t)}\b", "message": f"claims {t}, which you've only tried", "skip_if_gap": True}
         for t in _words(answer)

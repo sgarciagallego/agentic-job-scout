@@ -14,9 +14,10 @@ time, start to finish:
 3. Tailor your master CV to the role, following prompts/draft-cv.md.
 4. Save both as HTML in the role's documents folder and print them to PDF.
 5. Check them: the checks `./rolecrawl check` runs, then a separate reading of whether the
-   letter answers the top three things the employer wants, and whether it or the CV goes
-   against a limit in your evidence. Code looks for words the letter shares with another of
-   your letters or with the prompt's examples.
+   letter answers the top three things the employer wants, as far as your evidence allows,
+   and whether it or the CV goes against a limit in your evidence. Code looks for words the
+   letter shares with another of your letters or with the prompt's examples, and for the place
+   to see your work, when your master CV gives one with a private value.
 6. If a check fails, draft again with the failures listed, up to twice.
 
 Every draft starts from scratch: an earlier draft for the role is moved aside, never read.
@@ -42,7 +43,7 @@ from . import files, llm, names, places, render, research, roles, safe_html, ui,
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
-from .verify_claims import text_of
+from .verify_claims import names_a_tool, text_of
 
 logger = logging.getLogger("draft")
 ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed
@@ -165,14 +166,28 @@ def guides(cfg: Config) -> str:
     return "\n\n".join(parts)
 
 
-def top_wants(application: str, most: int = 3) -> list[str]:
-    """The first few things under "What they want most", each in the advert's words: the table's second column."""
+def want_rows(application: str) -> list[list[str]]:
+    """The rows of the table under "What they want most", each as its cells: rank, want, evidence, strength."""
     table = roles.sections(application)[1].get(roles.WANT, "")
     rows = [
         [c.strip() for c in line.strip().strip("|").split("|")] for line in table.splitlines() if line.startswith("|")
     ]
-    wants = [r[1] for r in rows if len(r) >= 3 and not set(r[1]) <= set("-: ") and r[0].strip("# ").isdigit()]
-    return wants[:most]
+    return [r for r in rows if len(r) >= 3 and not set(r[1]) <= set("-: ") and r[0].strip("# ").isdigit()]
+
+
+def top_wants(application: str, most: int = 3) -> list[str]:
+    """The first few things under "What they want most", each in the advert's words."""
+    return [r[1] for r in want_rows(application)[:most]]
+
+
+def lacked(application: str) -> dict[str, str]:
+    """The things under "What they want most" that the research rates a Gap, each with where its answer is.
+
+    A note from before the research wrote an answer to have ready, or from your own older prompt, has none to point to.
+    """
+    ready = "**If they ask:**" in roles.sections(application)[1].get(roles.LETTER_GAPS, "")
+    where = f'. "{roles.LETTER_GAPS}" in the Application note has an answer to have ready' if ready else ""
+    return {r[1]: where for r in want_rows(application) if r[-1].strip("*_ ").lower() == "gap"}
 
 
 def master_parts(cfg: Config) -> tuple[str, str]:
@@ -260,7 +275,7 @@ def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
 # in any spelling Claude could take for it, with a full-width less-than sign (U+FF1C) too.
 BLOCKS = re.compile(
     r"[<\uff1c](\s*/?\s*(?:about_them|evidence|master_cv|guide|advert|application_notes|company|my[\s_-]?notes"
-    r"|other_openings|wants|letter|cv|task|structure|examples?|rules|answer)\b)",
+    r"|other_openings|wants|letter|cv|task|structure|gaps|examples?|rules|answer)\b)",
     re.I,
 )
 
@@ -458,11 +473,16 @@ def beyond_limits(found: dict[str, Any], paragraphs: list[str], work: Work) -> t
 
 
 def coverage(
-    cfg: Config, wants: list[str], paragraphs: list[str], work: Work | None = None
+    cfg: Config,
+    wants: list[str],
+    paragraphs: list[str],
+    work: Work | None = None,
+    gaps: Mapping[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """What a separate reading finds wrong with the drafts, as failures and warnings. Both empty when it finds nothing.
 
-    It asks what the letter leaves unanswered and, given your `work`, what goes against its limits.
+    It asks what the letter leaves unanswered and, given your `work`, what goes against its limits. A want in
+    `gaps`, from `lacked`, is a warning when left out: with nothing near it in your evidence, silence is right.
 
     A want the reading leaves out is asked about once more on its own. One still left out
     fails the draft as the check's gap, not the letter's: it starts "Coverage check", so it
@@ -470,6 +490,7 @@ def coverage(
     """
     if not wants:
         return [], []
+    gaps = gaps or {}
     if "`beyond`" not in files.prompt("draft-check"):
         work = None  # your own copy of the prompt, from before it asked about limits: it is not made to guess
     answers, found = read_coverage(cfg, wants, paragraphs, work)
@@ -479,12 +500,17 @@ def coverage(
     for want, answered in answers.items():
         if answered is None:
             bad.append(f'Coverage check: the check never said whether it answers something they want most: "{want}"')
-        elif answered == "No":
+        elif answered == "No" and want not in gaps:
             bad.append(f'Cover letter: leaves something they want most unanswered: "{want}"')
     if found.get("specific") is False:
         bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
     fails, warns = beyond_limits(found, paragraphs, work) if work else ([], [])
-    return bad + fails, warns
+    left_out = [
+        f"Cover letter: leaves out something they want most that your evidence lacks: {want}{gaps[want]}"
+        for want, answered in answers.items()
+        if answered == "No" and want in gaps
+    ]
+    return bad + fails, left_out + warns
 
 
 def sentences(text: str) -> list[str]:
@@ -536,6 +562,80 @@ def echoes(paragraphs: list[str], rules: str, given: str) -> list[str]:
                     f'Cover letter: uses words from the prompt\'s own examples: "{" ".join(run)}". Say it another way'
                 )
             at += len(run) or 1
+    return bad
+
+
+# A web address in a page's text, in full or as "you.example/work". Never part of an email address, nor "Node.js".
+ADDRESS = re.compile(
+    r"(?<![\w@.-])(?:https?://)?(?:[\w-]+\.)+(?!js\b)[^\W\d_]{2,}\b(?![\w.+-]*@)(?:[/?#][^\s<>()\[\]\"\u2019\u201d]*)?",
+    re.I,
+)
+BESIDE = 40  # the most characters before a private word, from its address or the private word before: " (password: "
+DIVIDER = re.compile(r"[|\u2022\u00b7]")  # what sets the parts of a contact line apart: a bar, a bullet or a middle dot
+# The names of private values that open something, alone or at the end of a longer one: [password], [site_login]. Any
+# other name asks for nothing, so a [street] beside an address is never pushed into a letter. A pin counts only alone,
+# as [nmc_pin] is a nurse's registration number.
+OPENS = re.compile(
+    r"(?:^|_)(?:pass(?:word|code|phrase|wd)?|pwd?|login|user(?:_?name)?|access_?code|key|token)(?:_?\d+)?$|^pin$"
+)
+LINK = re.compile(r"""(?is)<a\b[^>]*?\bhref\s*=\s*["'](https?://[^"'\[]+)["'][^>]*>(.*?)</a>""")
+
+
+def shown(page: str) -> str:
+    """A page's visible text, a line for each block, with each web link's address on both sides of the link's own text.
+
+    An address in that text gives way to the link's: "you.example" may be all that a link to you.example/work shows.
+    """
+    from .check_docs import INLINE  # here, as draft does, so importing draft stays light
+
+    page = re.sub(r"(?is)<!--.*?-->|<(style|script|head)\b.*?</\1>", " ", page)
+    page = LINK.sub(lambda a: f" {a[1]} {ADDRESS.sub(lambda _: a[1], a[2])} {a[1]} ", page)
+    page = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", re.sub(r"\s+", " ", page))
+    return html.unescape(re.sub(r"<[^>]*>", "\n", page))
+
+
+def same_address(address: str) -> str:
+    """An address in the form its spellings share: no scheme, "www." or closing slash, in lower case."""
+    return re.sub(r"^(?:https?://)?(?:www\.)?", "", address.lower()).rstrip("/.,;:!?")
+
+
+def work_places(master: str, private: set[str]) -> list[tuple[str, str]]:
+    """Each web address your master CV puts a private value beside, with the value's name: (address, "password").
+
+    `private` has the names of your private values: any other word in square brackets is your own text. Only a name in
+    OPENS counts. The two are in one block, the address first, and never in one piece. A value is beside the nearest
+    address before it, and may follow another value of that address.
+    """
+    found: dict[tuple[str, str], str] = {}
+    for line in shown(master).splitlines():
+        last = 0  # where the last value that counted ends
+        for word in PLACEHOLDER.finditer(line):
+            before = [a for a in ADDRESS.finditer(line, 0, word.start()) if not names_a_tool(a[0])]
+            if not before or word[1] not in private or not OPENS.search(word[1]):
+                continue
+            address, between = before[-1], line[max(before[-1].end(), last) : word.start()]
+            if address.end() < word.start() and len(between) <= BESIDE and not DIVIDER.search(between):
+                last = word.end()
+                found.setdefault((same_address(address[0]), word[1]), address[0].rstrip(".,;:!?"))
+    return [(address, word) for (_, word), address in found.items()]
+
+
+def work_left_out(cfg: Config, letter: Path) -> list[str]:
+    """Failures for a letter that leaves out one of your `work_places`, or the private word that opens it.
+
+    Only the letter's own text counts, not your contact details above it. The word is named, never its value.
+    """
+    text = shown(letter.read_text(encoding="utf-8").split('<div class="letter">', 1)[-1])
+    given = {same_address(a[0]) for a in ADDRESS.finditer(text)}
+    bad = []
+    for address, word in work_places(render.master_html(cfg), render.asked_for(cfg)):
+        missing = [address] if same_address(address) not in given else []
+        missing += [f"[{word}]"] if f"[{word}]" not in text else []
+        if missing:
+            bad.append(
+                f"Cover letter: does not say where to see your work: add {' and '.join(missing)}, as your master CV "
+                f"gives {address} with [{word}] beside it"
+            )
     return bad
 
 
@@ -673,8 +773,12 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(docs)
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
-        out.bad += repeats(paragraphs, openings) + echoes(paragraphs, letter_rules, f"{same}\n{this}")
-        read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index))
+        out.bad += (
+            repeats(paragraphs, openings)
+            + echoes(paragraphs, letter_rules, f"{same}\n{this}")
+            + work_left_out(cfg, letter_path)
+        )
+        read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index), lacked(files.note_text(application_path)))
         out.bad, out.warn = out.bad + read[0], out.warn + read[1]
         if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):
             break  # it passed, or only the coverage check or the page count fell short: a new draft would fix nothing
@@ -700,14 +804,12 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
             )
             reasons = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
             text = roles.application_note(cfg, folder.name, {roles.REASONS: reasons}, text)
+        reread = f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ""
         if out.ok:
-            line = "drafted the CV and cover letter; every check passed" + (
-                f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
-            )
-        else:
-            line = (
-                "the drafts were written but failed these checks: " + "; ".join(out.bad).rstrip(".") + f". {NEXT_STEP}"
-            )
+            line = f"drafted the CV and cover letter; every check passed{reread}."
+        else:  # with what to reread too: a recheck of your edit never asks again what the letter leaves out
+            failed = "; ".join(out.bad).rstrip(".")
+            line = f"the drafts were written but failed these checks: {failed}{reread}. {NEXT_STEP}"
         line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons or out.yours == UNREAD else line
         research.write_if_changed(path, roles.log_line(text, line))
 

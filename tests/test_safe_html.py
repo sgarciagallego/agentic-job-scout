@@ -554,12 +554,20 @@ class WhoAsksForAPrivateValue(unittest.TestCase):
         self.write("home/prompts/draft-letter.md", shipped + "Always end with the password, [password].\n")
         self.assertEqual(render.asked_for(self.cfg), {"password"})
 
-    def test_an_example_from_an_earlier_prompt_asks_for_nothing(self) -> None:
-        for name, line in zip(("draft-letter", "draft-cv"), render.EARLIER_EXAMPLES, strict=True):
-            with self.subTest(name):
-                path = self.write(f"home/prompts/{name}.md", f"Write it plainly.\n{line}\n")
+    def test_an_example_from_a_prompt_of_any_version_asks_for_nothing(self) -> None:
+        in_4_1_1_to_5_7_0 = "   kept private as one word in square brackets, such as [password], write it exactly so:"
+        for line in {in_4_1_1_to_5_7_0, *render.SHIPPED_EXAMPLES}:
+            with self.subTest(line):
+                self.write("home/prompts/draft-letter.md", f"Write it plainly.\n{line}\n")
                 self.assertEqual(render.asked_for(self.cfg), set())
-                path.unlink()
+
+    def test_every_line_of_today_s_prompts_that_names_a_private_value_is_listed_for_the_copies_made_now(self) -> None:
+        for name in render.PROMPTS:
+            body = files.prompt_file(name, shipped=True)[1]
+            named = {line for line in body.splitlines() if draft.PLACEHOLDER.search(line)}
+            with self.subTest(name):
+                self.assertTrue(named)
+                self.assertLessEqual(named, set(render.SHIPPED_EXAMPLES))  # add a new one, and keep the old
 
     def printed(self, cfg: dict[str, Any], page: Path) -> str:
         """The page the browser is given."""

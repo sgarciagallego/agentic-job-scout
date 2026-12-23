@@ -1051,14 +1051,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
     if rename.pending_step(cfg):  # this version's views would mark the rename done before you agreed to it
         ui.hint("Tracker views: left for the rename of the statuses below, which writes them")
         return
-    tracker, env = command("tracker")
-    r = subprocess.run(
-        tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
-    )
-    if r.returncode == 0:
-        ui.ok("Tracker views", "rewritten for the new properties")
-    else:
-        ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
+    write_tracker_views("rewritten for the new properties")
 
 
 def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
@@ -1263,16 +1256,18 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
     return problems
 
 
-def write_tracker_views() -> None:
+def write_tracker_views(detail: str = "") -> None:
     """Write the tracker's Obsidian Bases views with ./rolecrawl tracker, and say how it went."""
-    tracker, env = command("tracker")
-    r = subprocess.run(
-        tracker, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
-    )
+    cmd, env = command("tracker")
+    env |= {"ROLECRAWL_QUIET": "1"}  # only warnings, to pass on what it says about a snippet you changed
+    r = subprocess.run(cmd, env=env, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode == 0:
-        ui.ok("Tracker views")
+        ui.ok("Tracker views", detail)
+        for line in r.stderr.splitlines():
+            if tracker.CSS in line:
+                ui.warn(line.strip(" !"))
     else:
-        ui.fail("Tracker views", last_line(r.stderr))
+        ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
 
 
 def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:

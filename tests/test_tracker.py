@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, roles, tracker
+from rolecrawl import common, files, roles, tracker
 from rolecrawl.publish import PROPERTIES
 
 from .support import CFG
@@ -319,7 +319,31 @@ class BadgeColours(unittest.TestCase):
             r"^\.(jt-[\w-]+) \{ --jt: var\(--color-([\w-]+)-rgb(?:, (\d+), (\d+), (\d+))?\); \}$", css, re.M
         )
         assert text and fill
-        self.assertEqual(len(badges), css.count("--jt: ") - 1)  # every rule was read, but for the default in .jt-pill
+        # Nothing else in the snippet can change the words or what is behind them, such as a second color or an opacity.
+        rules = [
+            (m[1].strip(), m[2])
+            for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+        ]
+        self.assertEqual([selector for selector, _ in rules], [".jt-pill", *(f".{badge}" for badge, *_ in badges)])
+        self.assertEqual(
+            sorted(re.findall(r"([\w-]+):", re.sub(r"\([^;]*", "", rules[0][1]))),
+            sorted(
+                [
+                    "display",
+                    "padding",
+                    "border-radius",
+                    "font-size",
+                    "font-weight",
+                    "line-height",
+                    "white-space",
+                    "--jt",
+                    "color",
+                    "background-color",
+                    "border",
+                ]
+            ),
+            "a new property in .jt-pill: add it here once it cannot lower the contrast, or measure it",
+        )
         for theme, own in OBSIDIAN.items():
             accent, selected_text = own["accents"]
             for badge, name, *fallback in badges:
@@ -369,24 +393,62 @@ class Command(unittest.TestCase):
             "The snippet changed: add its SHA-256 to SHIPPED_CSS in tracker.py, and keep the earlier ones",
         )
 
+    MINE = ".jt-pill { color: red; }\n"
+
+    def snippet(self, text: str) -> Path:
+        """A vault whose snippet holds `text`, and a backups folder of its own, for told()."""
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp, "Job search")}
+        self.enterContext(mock.patch.object(common, "BACKUPS", Path(tmp, "backups")))
+        css = tracker.paths(self.cfg)[1]
+        css.parent.mkdir(parents=True)
+        css.write_text(text, encoding="utf-8")
+        return css
+
+    def told(self, *argv: str) -> str:
+        shown = io.StringIO()
+        with (
+            mock.patch.object(tracker, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["tracker", *argv]),
+            contextlib.redirect_stdout(shown),
+            contextlib.redirect_stderr(shown),
+        ):
+            tracker.main()
+        return " ".join(shown.getvalue().split())
+
+    def copies(self) -> list[str]:
+        return [p.read_text(encoding="utf-8") for p in common.BACKUPS.glob(f"*/{tracker.CSS}")]
+
     def test_a_snippet_you_changed_stays_and_the_command_says_so(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp, "Job search")}
-            css = tracker.paths(cfg)[1]
-            css.parent.mkdir(parents=True)
-            css.write_text(".jt-pill { color: red; }\n", encoding="utf-8")
-            for argv, says in (("--dry-run", "kept, as you changed it"), ("", "because you changed it")):
-                shown = io.StringIO()
-                with (
-                    self.subTest(argv),
-                    mock.patch.object(tracker, "config", return_value=cfg),
-                    mock.patch("sys.argv", ["tracker", *argv.split()]),
-                    contextlib.redirect_stdout(shown),
-                    contextlib.redirect_stderr(shown),
-                ):
-                    tracker.main()
-                    self.assertIn(says, " ".join(shown.getvalue().split()))
-                    self.assertEqual(css.read_text(encoding="utf-8"), ".jt-pill { color: red; }\n")
+        css = self.snippet(self.MINE)
+        self.assertIn("kept, as you changed it", self.told("--dry-run"))
+        self.assertIn("because you changed it", self.told())
+        self.assertEqual(css.read_text(encoding="utf-8"), self.MINE)
+
+    def test_your_own_template_replaces_a_snippet_you_changed_after_a_copy(self) -> None:
+        css = self.snippet(self.MINE)
+        template = css.with_name("template.css")
+        template.write_text(".jt-pill { color: blue; }\n", encoding="utf-8")
+        with mock.patch.object(files, "find", return_value=template):
+            self.assertIn("a copy of it goes to the backups", self.told("--dry-run"))
+            self.assertEqual(self.copies(), [])
+            self.assertIn(f"You had changed {tracker.CSS}", self.told())
+            self.assertEqual(css.read_text(encoding="utf-8"), template.read_text(encoding="utf-8"))
+            self.told()  # the template's own text needs no copy
+        self.assertEqual(self.copies(), [self.MINE])
+
+    def test_the_rename_of_the_statuses_keeps_a_copy_of_a_snippet_you_changed_too(self) -> None:
+        self.snippet(self.MINE)
+        with contextlib.redirect_stderr(io.StringIO()):
+            tracker.write(self.cfg)
+        self.assertEqual(self.copies(), [self.MINE])
+
+    def test_a_snippet_that_cannot_be_read_stays_and_the_command_says_so(self) -> None:
+        css = self.snippet(self.MINE)
+        with mock.patch.object(tracker, "css_digest", side_effect=PermissionError(13, "Permission denied")):
+            self.assertIn("kept, as it cannot be read", self.told("--dry-run"))
+            self.assertIn("because it cannot be read", self.told())
+        self.assertEqual(css.read_text(encoding="utf-8"), self.MINE)
 
     def run_main(self, *argv: str, base: str = "") -> tuple[str, str, list[str]]:
         import contextlib

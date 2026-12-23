@@ -1444,6 +1444,12 @@ class SetupSteps(unittest.TestCase):
         # The last line of its stderr: the error, after any line it wrote on the way (decision 0003)
         self.assertEqual(s.trace.events[at + 1], "print   x Tracker views  boom")
 
+    def test_what_tracker_says_about_a_snippet_you_changed_is_passed_on(self) -> None:
+        said = "  ! Left ~/Notes/.obsidian/snippets/job-tracker.css as it is, because you changed it\n"
+        s = self.setup("--defaults", tracker=mock.Mock(returncode=0, stderr=said))
+        at = s.trace.events.index("call subprocess.run rolecrawl tracker")
+        self.assertIn("job-tracker.css as it is, because you changed it", " ".join(s.trace.events[at + 2 : at + 4]))
+
     def test_an_existing_setup_leaves_the_tracker_views_and_existing_files_alone(self) -> None:
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)

@@ -14,10 +14,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import files, names, places, roles, ui
+from . import common, files, names, places, roles, ui
 from .common import Config, config, write_note
 
 # The board's columns, in order: names.py holds them, with who sets each.
@@ -410,8 +412,17 @@ def own_template() -> bool:
 
 
 def css_is_yours(css: Path) -> bool:
-    """Whether you changed the snippet in the vault itself, so nothing writes over it."""
-    return css.is_file() and not own_template() and css_digest(css) not in SHIPPED_CSS
+    """Whether you changed the snippet in the vault itself: it is no version's, nor your own template's."""
+    shipped = SHIPPED_CSS | {css_digest(files.find(f"templates/{CSS}"))}
+    return css.is_file() and css_digest(css) not in shipped
+
+
+def css_stays(css: Path) -> str:
+    """Why `tracker` leaves the snippet as it is, or "". Your own template replaces one you changed in the vault."""
+    try:
+        return "you changed it" if css_is_yours(css) and not own_template() else ""
+    except OSError:
+        return "it cannot be read"
 
 
 def css_is_earlier(css: Path) -> bool:
@@ -421,8 +432,18 @@ def css_is_earlier(css: Path) -> bool:
     return css_digest(css) in SHIPPED_CSS - {css_digest(files.find(f"templates/{CSS}"))}
 
 
+def copy_css(css: Path) -> None:
+    """Copy the vault's snippet to the backups, and say where."""
+    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
+    files.make_dir(kept)
+    shutil.copy2(css, kept / css.name)
+    ui.warn(f"You had changed {css.name} in the vault", f"a copy of it as it was is in {ui.short(kept)}")
+
+
 def write_css(css: Path) -> None:
-    """Write the CSS snippet over the one in the vault."""
+    """Write the CSS snippet over the one in the vault, after copying one you changed there to the backups."""
+    if css_is_yours(css):
+        copy_css(css)
     css.parent.mkdir(parents=True, exist_ok=True)
     write_note(css, files.find(f"templates/{CSS}").read_text(encoding="utf-8"))
 
@@ -431,7 +452,7 @@ def write(cfg: Config, keep_css: bool = False) -> tuple[Path, Path, Path]:
     """Write the base file and the CSS snippet over the earlier ones, and add rolecrawl's types to types.json.
 
     `keep_css` leaves the snippet as it is. The rename of the statuses never does: a snippet that still names an
-    old status would leave that step to do for ever, and it has copied yours to the backups first.
+    old status would leave that step to do for ever.
     """
     base, css, types_file = paths(cfg)
     types = property_types(types_file)  # first, so a damaged file stops it with nothing written
@@ -456,20 +477,23 @@ def main() -> None:
     shown = misses_roles(base.read_text(encoding="utf-8", errors="replace"), cfg) if base.is_file() else ""
     if shown:  # you renamed the folder: Obsidian never changes a board's filter
         ui.warn(f"The board shows the roles in {shown}", f"these views show {cfg['roles_folder']}")
-    keep_css = css_is_yours(css)
+    stays = css_stays(css)
+    css_fate = f"kept, as {stays}" if stays else "replaced"
+    if not stays and css_is_yours(css):
+        css_fate += ", after a copy of it goes to the backups, as you changed it"
     if args.dry_run:  # the files it would write are the preview's result: stdout
         with ui.result():
             ui.item(f"{ui.short(base)}  replaced")
-            ui.item(f"{ui.short(css)}  {'kept, as you changed it' if keep_css else 'replaced'}")
+            ui.item(f"{ui.short(css)}  {css_fate}")
             ui.item(f"{ui.short(types_file)}  rolecrawl's property types added, yours kept")
         say_unused(cfg)
         ui.hint("Nothing changed. Run it without --dry-run to write them.")
         return
-    write(cfg, keep_css)
+    write(cfg, keep_css=bool(stays))
     ui.ok(f"Wrote {ui.short(base)}", "the board and the other views")
-    if keep_css:
+    if stays:
         ui.warn(
-            f"Left {ui.short(css)} as it is, because you changed it",
+            f"Left {ui.short(css)} as it is, because {stays}",
             f"for this version's colours, delete that file and run {files.program()} tracker again",
         )
     else:

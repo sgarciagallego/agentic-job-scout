@@ -6,7 +6,8 @@ that nobody else put it where it is. So this keeps, by the name of the role's fo
 - the last status known, when the note was saved with it, and a fingerprint of the note's other text;
 - what a card that was moved back waits to have undone;
 - what came of asking Claude while a company is researched again, so nothing is paid for twice;
-- a fingerprint of each section of research rolecrawl wrote, so what you typed there is told from it.
+- a fingerprint of each section of research rolecrawl wrote, so what you typed there is told from it;
+- the day you moved a card to Applied, until its note has that date (decision 0044).
 
 moved_back() is the one place that decides what a move undoes. Wherever it is not certain, nothing is taken away.
 A cards.json that is lost, damaged or cannot be saved makes it uncertain, and stops nothing else. What came of asking
@@ -21,9 +22,11 @@ import re
 import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, replace
+from datetime import date
 from typing import Any
 
 from . import common, names, yaml_text
+from .binned import SENT
 
 log = logging.getLogger("cards")
 CARDS = "cards.json"  # in the state folder
@@ -32,6 +35,7 @@ AHEAD = 60.0  # a note's time further ahead of the clock than this was set by a 
 # The watcher saw a move happen when it had read the note this many seconds ago or less, and the note was saved this
 # many seconds ago or less. Long enough for a sync tool, and for a watcher that starts again after an update.
 WATCHED = 2 * 60.0
+SLIP = 60.0  # seconds: a card dragged to Applied, or out of it, and back within this had slipped
 DRAFTED = (names.READY_TO_APPLY, names.DRAFT_FAILED)  # the columns a finished draft leaves a card in
 # What becomes of the documents of a card that was moved back
 TAKE = "take"
@@ -57,7 +61,9 @@ class Back:
 class Card:
     """Where a role's card was last known to be: its status, when its note was saved, and its other text (rest_of).
 
-    `link` is the advert's, by which a role is known again once you rename its folder.
+    `link` is the advert's, by which a role is known again once you rename its folder. `applied` is the day you moved it
+    to Applied, until its note has that date, or "". `left` is when a card with no such day was last moved out of Applied
+    or a later column, or 0.
     """
 
     status: str
@@ -65,6 +71,8 @@ class Card:
     rest: str
     back: Back | None = None
     link: str = ""
+    applied: str = ""
+    left: float = 0.0
 
 
 def moved_back(before: Card | None, after: Card, seen: float, now: float, drafting: bool = False) -> Back | None:
@@ -111,6 +119,25 @@ def clock_put_right(card: Card, now: float) -> Card:
     if card.saved <= now + AHEAD:
         return card
     return replace(card, saved=now, back=card.back and replace(card.back, since=min(card.back.since, now)))
+
+
+def with_day_applied(before: Card | None, after: Card) -> Card:
+    """The card as it is now, with the day you moved it to Applied when that is known. `before` is as in moved_back().
+
+    It is the day the note was saved with the move, which a sync tool keeps. Nobody knows the day for a card that was
+    in Applied or a later column before, nor for an old copy that arrives late.
+    """
+    if before is None:
+        return after
+    was_sent = before.status in SENT
+    left = after.saved if was_sent and after.status not in SENT and not before.applied else before.left
+    day = ""
+    if after.status == names.APPLIED:
+        if was_sent:
+            day = before.applied
+        elif after.saved > before.saved and after.saved - left >= SLIP:
+            day = date.fromtimestamp(after.saved).isoformat()
+    return replace(after, applied=day, left=left)
 
 
 def rest_of(text: str) -> str:
@@ -170,7 +197,15 @@ def known(role: str) -> Card | None:
     kept = {} if role in _lost else _entry(role)
     try:
         back = Back(**kept["back"]) if kept.get("back") else None
-        card = Card(str(kept["status"]), float(kept["saved"]), str(kept["rest"]), back, str(kept.get("link") or ""))
+        card = Card(
+            status=str(kept["status"]),
+            saved=float(kept["saved"]),
+            rest=str(kept["rest"]),
+            back=back,
+            link=str(kept.get("link") or ""),
+            applied=date.fromisoformat(kept["applied"]).isoformat() if kept.get("applied") else "",
+            left=float(kept.get("left", 0)),
+        )
     except (KeyError, TypeError, ValueError):
         return None
     return card if card.status in names.STATUSES else None
@@ -223,6 +258,11 @@ def taken(role: str) -> None:
         return kept | {"back": back} if back.get("research") else _over(kept)
 
     _know(role, change)
+
+
+def dated(role: str) -> None:
+    """The note of a card in Applied has its date, so nothing waits to be written there."""
+    _change(role, lambda kept: _without(kept, "applied"))
 
 
 def forget_all_but(there: Collection[str]) -> None:

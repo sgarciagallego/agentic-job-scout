@@ -56,6 +56,11 @@ def keys(text: str) -> list[str]:
     return [m[0].rstrip()[:-1].rstrip() for m in found if m]
 
 
+def is_empty(text: str, key: str) -> bool:
+    """Whether a property is missing or has no value, and no comment beside it, which would be words of yours."""
+    return read(text, key) == "" and not any("#" in line for line in as_written(text, key))
+
+
 def as_written(text: str, key: str) -> list[str]:
     """The lines of a property as they are, down to the next one, for showing what read() says None for."""
     lines = [line.strip("\r") for line in text.split("\n---", 1)[0].split("\n")]

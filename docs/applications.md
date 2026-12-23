@@ -1,7 +1,7 @@
 <!-- Diátaxis: how-to -->
 # Drafting and checking an application
 
-How to have a role's CV and cover letter drafted, read them, and change them. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For setup and daily use, see the [README](../README.md).
+How to have a role's CV and cover letter drafted, read them, change them, and keep track of what you sent. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For setup and daily use, see the [README](../README.md).
 
 <a id="before-you-begin"></a>
 
@@ -151,6 +151,32 @@ Every draft starts from scratch. An earlier draft for the role is never read, an
 
 You can keep your answers to an application form in `Form answers.md`, in the role's folder. It is listed under Documents too.
 
+<a id="after-you-apply"></a>
+
+## 📮 After you apply
+
+Once you have sent the application, move its card to Applied. You can drag the card, or change `status` in the role's `Index` note. Once the note has been unchanged for a minute, the watcher writes the day of the move in `applied`. The Applied view is sorted by that date. If you drag the card back within the minute, `applied` stays empty.
+
+A date that is already there is never changed. So type your own when you moved the card on another day than you applied, before or after the watcher fills it in.
+
+When you move the card back, the date stays, as the employer may have your documents. If you did not apply after all, clear it, and [delete `.applied`](#what-is-deleted-and-what-never-is) too.
+
+### Which day it writes
+
+It writes the day the note was saved with the card in Applied. While the watcher runs, that is the day you moved the card.
+
+If the watcher was off when you moved it, it can only see when the note was last saved. That is still the day of the move, unless you changed the note again before the watcher started. A sync tool that keeps a note's time, as Syncthing and LiveSync do, changes nothing about this. With a tool that sets a new time, it is the day the note arrived.
+
+### When the date stays empty
+
+The watcher leaves `applied` empty when it cannot know the day. You can type the date yourself when:
+
+- the card was already in Applied when the watcher first read it
+- the card went straight to Interviewing, Offer or Rejected, or came to Applied from one of those
+- you moved the card on to another column before the minute was over
+- you dragged the card out of Applied by mistake, and back within a minute
+- a sync tool brought an old copy of the note, saved before the watcher last read it
+
 <a id="moving-a-card-back"></a>
 
 ## 🔙 Moving a card back
@@ -270,7 +296,10 @@ The watcher writes `.applied` when it sees the card in one of those four columns
 
 `./rolecrawl restore` writes it for every role it brings back, as you may have applied for that one. A folder you move out of `Archive/` by hand has no such file.
 
-Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in. Fill it in too when you move the card to Applied on a device that is offline. If you then move it back, the watcher [may never see it there](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). Do that too before you move a role's documents by hand, as a hidden file is easy to leave behind.
+The date in `applied` is part of the note, so it goes wherever the note goes, also where a hidden file does not. The watcher [fills it in](#after-you-apply) when you move the card to Applied. Fill it in yourself when no watcher runs, as that date is then what tells rolecrawl. Do so too:
+
+- when you move the card to Applied on a device that is offline. If you then move it back, the watcher [may never see it there](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back)
+- before you move a role's documents by hand, when it is empty, as a hidden file is easy to leave behind
 
 If you did not apply, move the card back, clear `applied`, and then delete `.applied`.
 

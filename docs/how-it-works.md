@@ -456,6 +456,8 @@ Two things can still pass for your move. The bin has the work for 30 days then.
 - **A device that was offline took the card to Applied and back.** When it syncs within two minutes of the last move, the watcher sees that move alone. So the documents go to the bin, though an employer may have them. Fill in `applied`, or let the device sync while the card is in Applied, and they stay.
 - **A device saved an old copy again,** with the same words and a new time.
 
+The day that the watcher writes in `applied` rests on the same record ([After you apply](applications.md#after-you-apply)). Writing a date takes nothing away, so other changes in the note do not count against it there.
+
 Research done again is paid for once, and nothing is lost on the way:
 
 1. The advert and the role's notes are read, and rolecrawl tries whether it can write to the bin. An advert whose text you pasted comes from the `Ad` note, as its page could not be read.

@@ -8,6 +8,7 @@ network blip can't close a role. Only the `listing` property of a note is change
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -71,10 +72,10 @@ def frontmatter(text: str, field: str) -> str:
     return m.group(1) if m else ""
 
 
-def set_field(text: str, field: str, value: str | bool) -> str:
-    """Set one frontmatter property, adding it if missing. Booleans are written bare, text quoted."""
+def set_field(text: str, field: str, value: str | bool | date) -> str:
+    """Set one frontmatter property, adding it if missing. Booleans and dates are written bare, text quoted."""
     head, sep, body = text.partition("\n---")
-    line = f"{field}: {str(value).lower()}" if isinstance(value, bool) else f'{field}: "{value}"'
+    line = f"{field}: {str(value).lower()}" if isinstance(value, bool | date) else f'{field}: "{value}"'
     # The indented lines below it, when you or an editor wrapped the old value, go with it: they would join the new one
     whole = rf"(?m)^{field}:.*(?:\n(?:[ \t]*\n)*[ \t]+\S.*)*$"
     if re.search(whole, head):

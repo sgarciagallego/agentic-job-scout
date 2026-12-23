@@ -3,23 +3,28 @@
 from __future__ import annotations
 
 import contextlib
+import csv
+import errno
 import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from collections.abc import Iterator
 from concurrent.futures import Future
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, common, draft, files, liveness, notify, research, roles, watch
+from rolecrawl import binned, cards, common, draft, export, files, liveness, notify, publish, research, roles, watch
 
 from .support import CFG, held_files, only_in_cloud, own_state_folder
+from .test_undo import MINUTE, ROLE, Board, ended
 
 
 class RoleBoard(unittest.TestCase):
@@ -746,6 +751,337 @@ class TheBin(RoleBoard):
         w.look()
         self.assertTrue((self.roles / "Acme" / ".applied").exists())
         self.assertIn("Applied", index.read_text(encoding="utf-8"))
+
+
+class TheDayYouApplied(Board):
+    """A card you move to Applied: its empty `applied` gets the day of the move (decision 0044)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.at(10)
+        self.watcher = self.start()
+
+    def at(self, day: int, hour: int = 12, minute: int = 0, second: int = 0) -> None:
+        """Set the clock to a time on this day of December 2026."""
+        self.now = datetime(2026, 12, day, hour, minute, second).timestamp()
+
+    def ready(self, status: str = "Ready to apply", name: str = ROLE, applied: str = "") -> Path:
+        """A role the watcher has seen in this column, with this in `applied`."""
+        typed = {"applied": applied} if applied else {}
+        index = self.role(status, name, False, False, True, **typed)
+        self.wait(6)
+        return index
+
+    def applied(self, index: Path) -> str:
+        return publish.Role(index, False, index.read_text(encoding="utf-8")).value("applied")
+
+    @contextlib.contextmanager
+    def changed_just_before_the_write(self, index: Path, was: str, now_is: str) -> Iterator[None]:
+        """You change a note after the look has read it, and before it is read again to be written."""
+        real = common.note_lock
+
+        def lock() -> Any:
+            if lock_taken.call_count == 1:
+                self.drag(index, "Applied", lambda t: t.replace(was, now_is))
+            return real()
+
+        with mock.patch.object(watch, "note_lock", side_effect=lock) as lock_taken:
+            yield
+        lock_taken.assert_called()
+
+    def test_a_drag_and_an_edit_of_the_status_both_fill_it_in_after_a_minute(self) -> None:
+        for typed in ("Applied", '"Applied"'):
+            with self.subTest(typed):
+                index = self.ready(name=f"Acme, {typed.strip(chr(34))} {len(typed)}")
+                self.drag(index, typed)
+                before = index.read_text(encoding="utf-8")
+                self.wait(MINUTE - 4)
+                self.assertEqual(index.read_text(encoding="utf-8"), before)
+                self.wait(10)
+                after = index.read_text(encoding="utf-8")
+                self.assertEqual(after, before.replace("\napplied:\n", "\napplied: 2026-12-10\n"))
+        self.alert.assert_not_called()
+
+    def test_it_is_written_as_every_other_date_is_and_read_as_one(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(MINUTE + 10)
+        text = index.read_text(encoding="utf-8")
+        # As publish writes `found`, and as Obsidian's help shows a date: with no quotes round it
+        self.assertIn("\napplied: 2026-12-10\n", text)
+        self.assertIn("applied: 2026-12-10", publish.frontmatter_block({"applied": "2026-12-10"}))
+        self.assertEqual(liveness.frontmatter(text, "applied"), "2026-12-10")
+        out = export.Csv().render([publish.Role(index, False, text)], to_file=False).decode("utf-8")
+        [row] = csv.DictReader(io.StringIO(out))
+        self.assertEqual(row["applied"], "2026-12-10")
+
+    def test_the_note_is_written_once(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(MINUTE + 10)
+        written = index.stat().st_mtime_ns
+        self.wait(MINUTE * 3)
+        self.watcher = self.start()
+        self.wait(MINUTE * 2)
+        self.assertEqual(index.stat().st_mtime_ns, written)
+
+    def test_a_date_you_typed_is_never_changed(self) -> None:
+        def typed(text: str) -> str:
+            return text.replace("applied:", "applied: 2026-12-01")
+
+        before, with_the_move = self.ready(name="Before", applied="2026-12-01"), self.ready(name="With the move")
+        within, a_word = self.ready(name="Within the minute"), self.ready(name="A word", applied="last week  # by post")
+        for index, edit in ((before, str), (with_the_move, typed), (within, str), (a_word, str)):
+            self.drag(index, "Applied", edit)
+        self.wait(20)
+        self.drag(within, "Applied", typed)
+        for to in ("Applied", "Ready to apply", "Applied"):
+            for index in (before, with_the_move, within, a_word):
+                self.drag(index, to)
+            self.wait(MINUTE * 2)
+            for index in (before, with_the_move, within):
+                self.assertEqual(self.applied(index), "2026-12-01")
+            self.assertIn("applied: last week  # by post\n", a_word.read_text(encoding="utf-8"))
+
+    def test_words_you_typed_beside_an_empty_date_stay(self) -> None:
+        index = self.ready(applied="# ask Sam which day")
+        self.drag(index, "Applied")
+        self.wait(MINUTE * 2)
+        self.assertIn("applied: # ask Sam which day\n", index.read_text(encoding="utf-8"))
+
+    def test_a_note_with_no_such_property_gets_it(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied", lambda t: t.replace("applied:\n", ""))
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_a_slip_dragged_back_within_the_minute_gets_none_and_a_later_move_its_own_day(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(40)
+        self.drag(index, "Ready to apply")
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+        self.at(12)
+        self.look()
+        self.drag(index, "Applied")
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "2026-12-12")
+
+    def test_a_second_try_within_the_minute_is_a_move_too(self) -> None:
+        index = self.ready()
+        for to in ("Applied", "Ready to apply", "Applied"):
+            self.drag(index, to)
+            self.wait(10)
+        self.wait(MINUTE)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_a_card_already_in_applied_or_with_no_known_status_keeps_an_empty_date(self) -> None:
+        there = self.ready("Applied", "Already there")
+        unknown = self.ready(name="Not known")
+        common.saved(cards.CARDS).unlink()  # as after an update from a version that kept none
+        self.drag(unknown, "Applied")
+        self.wait(MINUTE * 2)
+        self.watcher = self.start()
+        self.wait(MINUTE * 2)
+        self.assertEqual([self.applied(there), self.applied(unknown)], ["", ""])
+
+    def test_one_that_slips_out_of_applied_and_is_dragged_back_does_too(self) -> None:
+        for to in ("Ready to apply", "Not applying"):
+            with self.subTest(to):
+                index = self.ready("Applied", f"Acme, {to}")
+                self.drag(index, to)
+                self.wait(30)
+                self.drag(index, "Applied")
+                self.wait(MINUTE * 2)
+                self.assertEqual(self.applied(index), "")
+
+    def test_a_later_column_gives_none_and_neither_does_a_move_from_there_to_applied(self) -> None:
+        for to in ("Interviewing", "Offer", "Rejected"):
+            with self.subTest(to):
+                index = self.ready(name=f"Acme, {to}")
+                for status in (to, "Applied"):
+                    self.drag(index, status)
+                    self.wait(MINUTE * 2)
+                    self.assertEqual(self.applied(index), "")
+
+    def test_one_that_moves_on_from_applied_within_the_minute_gets_none(self) -> None:
+        index = self.ready()
+        for status in ("Applied", "Interviewing"):
+            self.drag(index, status)
+            self.wait(30)
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def test_the_date_stays_when_the_card_moves_back_and_stays_cleared_once_you_clear_it(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(MINUTE * 2)
+        self.drag(index, "Ready to apply")
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "2026-12-10")
+        self.drag(index, "Applied")
+        self.wait(MINUTE * 2)
+        self.drag(index, "Applied", lambda t: t.replace("applied: 2026-12-10", "applied:"))
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def test_a_move_just_before_midnight_has_that_day(self) -> None:
+        index = self.ready()
+        self.at(10, 23, 59, 40)
+        self.look()
+        self.drag(index, "Applied")
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_with_the_watcher_off_it_is_the_day_the_note_was_last_saved(self) -> None:
+        kept, edited = self.ready(name="Kept"), self.ready(name="Edited since")
+        self.at(14)
+        self.drag(kept, "Applied")  # or a sync tool brings it on the 20th, and keeps this time
+        self.drag(edited, "Applied")
+        self.at(16)
+        self.drag(edited, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+        self.at(20)
+        self.watcher = self.start()
+        self.wait(10)
+        self.assertEqual([self.applied(kept), self.applied(edited)], ["2026-12-14", "2026-12-16"])
+
+    def test_a_note_from_a_device_whose_clock_is_ahead_has_today_at_the_latest(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.dated(index, 5 * 24 * 3600)
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_an_old_copy_that_a_sync_tool_brings_late_is_no_move(self) -> None:
+        index = self.ready()
+        self.at(12)
+        self.drag(index, "Ready to apply")
+        self.wait(6)
+        self.drag(index, "Applied")
+        self.dated(index, -24 * 3600)
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def test_words_typed_with_the_move_or_in_the_minute_after_it_are_kept(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied", lambda t: t.replace("I met their designer.", "Sent through their site."))
+        self.wait(40)
+        self.drag(index, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+        self.wait(40)
+        self.assertEqual(self.applied(index), "")  # you may still be typing
+        self.wait(30)
+        self.assertEqual(self.applied(index), "2026-12-10")
+        text = index.read_text(encoding="utf-8")
+        self.assertIn("Sent through their site.", text)
+        self.assertIn("I was a nurse", text)
+
+    def test_what_you_change_in_the_moment_before_the_write_wins(self) -> None:
+        for what, was, now_is, date_then in (
+            ("a date", "applied:", "applied: 2026-12-09", "2026-12-09"),
+            ("a move", "status: Applied", "status: Interviewing", ""),
+            ("a word", "Maps save lives", "I was a nurse", "2026-12-10"),
+        ):
+            with self.subTest(what):
+                index = self.ready(name=f"Acme, {what}")
+                self.drag(index, "Applied")
+                with self.changed_just_before_the_write(index, was, now_is):
+                    self.wait(MINUTE + 4)
+                self.assertIn(now_is, index.read_text(encoding="utf-8"))
+                self.assertEqual(self.applied(index), date_then)
+
+    def test_a_watcher_restarted_within_the_minute_goes_on_with_the_day_of_the_move(self) -> None:
+        soon, days_later = self.ready(name="Soon"), self.ready(name="Days later")
+        for index in (soon, days_later):
+            self.drag(index, "Applied")
+        self.wait(20)
+        self.watcher = self.start()
+        self.wait(30)
+        self.assertEqual(self.applied(soon), "")
+        self.drag(days_later, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
+        self.wait(20)
+        self.assertEqual([self.applied(soon), self.applied(days_later)], ["2026-12-10", ""])
+        self.at(13)
+        self.watcher = self.start()
+        self.wait(4)
+        self.assertEqual(self.applied(days_later), "2026-12-10")
+
+    def test_a_disk_that_refuses_the_write_leaves_the_note_whole_and_is_tried_again(self) -> None:
+        for error, emptied in ((errno.EACCES, False), (errno.ENOSPC, True)):
+            with self.subTest(os.strerror(error)):
+                self.at(10)
+                index = self.ready(name=f"Acme, {error}")
+                self.drag(index, "Applied")
+                self.wait(MINUTE - 4)
+                before, tries = index.read_text(encoding="utf-8"), self.refused(index, error, emptied)
+                with tries as write, self.assertLogs("watch", "WARNING") as logs:
+                    self.wait(MINUTE * 4)
+                    self.assertEqual(index.read_text(encoding="utf-8"), before)
+                    mine = [c for c in write.call_args_list if c.args[0] == index]
+                self.assertIn(len(mine), (3, 4))  # about once a minute, never at each look
+                self.assertEqual(len(logs.output), 1)
+                self.assertIn(f"cannot fill in the day you applied for Acme, {error} yet; trying again", logs.output[0])
+                self.at(11)
+                self.wait(MINUTE + 10)
+                self.assertEqual(self.applied(index), "2026-12-10")
+        self.alert.assert_not_called()
+
+    @contextlib.contextmanager
+    def refused(self, index: Path, error: int, emptied: bool) -> Iterator[mock.Mock]:
+        """The disk refuses to write this note, before anything in it is touched or once it is `emptied`."""
+        real = files.write_text
+
+        def write(path: Path, text: str, flush: bool = False) -> None:
+            if path != index:
+                return real(path, text, flush=flush)
+            if emptied:
+                path.write_text("", encoding="utf-8")
+            raise OSError(error, os.strerror(error))
+
+        with mock.patch.object(files, "write_text", side_effect=write) as refusing:
+            yield refusing
+
+    def test_a_status_that_rolecrawl_sets_is_no_move_of_yours(self) -> None:
+        index = self.ready()
+        self.assertTrue(draft.set_status(index, "Applied", only_from="Ready to apply"))
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def test_a_card_moved_during_its_draft_is_dated_once_that_has_ended(self) -> None:
+        index = self.ready("Drafting")
+        ends = threading.Event()
+        self.watcher.drafting[ROLE] = self.watcher.pool.submit(ended(ends))
+        self.drag(index, "Applied")
+        for _ in range(60):
+            self.now += watch.POLL
+            self.assertTrue(self.watcher.look())
+        self.assertEqual(self.applied(index), "")
+        ends.set()
+        self.wait(10)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_a_card_moved_the_moment_its_date_is_there_is_still_your_move(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        for _ in range(40):
+            if not self.applied(index):
+                self.wait(2)
+        self.now += 1
+        self.drag(index, "To add")
+        self.wait(MINUTE + 10)
+        self.claude.assert_called_once()
+
+    def test_a_damaged_day_in_cards_json_stops_nothing(self) -> None:
+        for damaged in ("soon", 5, ["2026-12-10"]):
+            with self.subTest(damaged):
+                index = self.ready(name=f"Acme, {damaged}")
+                self.drag(index, "Applied")
+                self.wait(10)
+                kept = common.load_state(cards.CARDS, {})
+                kept[index.parent.name]["applied"] = damaged
+                common.save_state(cards.CARDS, kept)
+                self.wait(MINUTE * 2)
+                self.assertEqual(self.applied(index), "")
 
 
 class EditedDrafts(MovedCards):

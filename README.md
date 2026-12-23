@@ -149,13 +149,13 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
    | Back to To add | The same, and the company is researched again. Then the card returns to Shortlisted |
 
 5. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
-6. **After you submit,** move the card to Applied and set `applied`. The **Applied** view lists these roles, the latest first.
+6. **After you submit,** move the card to Applied. A minute later the watcher fills in `applied` with that day, unless it has a date ([After you apply](docs/applications.md#after-you-apply)). The **Applied** view lists these roles, the latest first.
 7. **Check a run note's "Check the rules" list** for real fits a rule dropped.
 8. **Add an advert the runs missed.** On the board, click the plus on the To add column, type the company as the title and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way it is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the board](docs/operations.md#add-an-advert-from-the-board) and [from the command line](docs/operations.md#add-an-advert-from-the-command-line).
 
 Statuses run To add → Adding → Shortlisted → To draft → Drafting → Ready to apply → Applied → Interviewing → Offer. Add failed, Draft failed, Rejected and Not applying sit beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
 
-Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived or undone.
+Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived or undone. You fill in `applied` yourself.
 
 To see every role in a spreadsheet, run `./rolecrawl export --output ~/Documents/roles.csv` ([Export your roles to a spreadsheet](docs/operations.md#export-your-roles-to-a-spreadsheet)).
 

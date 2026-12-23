@@ -73,7 +73,7 @@ The letter, in this order:
 <examples>
 Openings for four invented people, to show how much good ones differ. Their people, companies,
 facts and wording are not {{name}}'s, so none of it may appear in the letter. Do not follow
-the shape of any one of them: begin with whatever is strongest in {{name}}'s own evidence.
+the shape of any one of them. What an opening says, and in what order, is set by part 2 above.
 
 <example>
 Long career, with a reason:
@@ -96,10 +96,11 @@ me working with the timber I trained on.
 </example>
 
 <example>
-Changing career:
-I teach chemistry, and I write the risk assessments for our school's laboratories. This spring
-I passed a certificate in workplace safety to do that work full time. Your safety adviser would
-do it for nine sites that each keep their own records, and untangling those is where I'd start.
+Changing career, with the reason they gave in their own words:
+I teach chemistry, and I write the risk assessments for our school's laboratories. Making a
+room safe suits me better than teaching in it, so this spring I passed a certificate in
+workplace safety. I'm applying to be your safety adviser, as your nine sites each keep their
+own records and untangling those is work I'd like to do.
 </example>
 </examples>
 

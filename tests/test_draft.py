@@ -656,11 +656,17 @@ class Prompts(unittest.TestCase):
         self.assertIn("invented people", lead)
         self.assertIn("none of it may appear in the letter", lead)
         self.assertIn("Do not follow the shape of any one of them", lead)
+        self.assertIn("What an opening says, and in what order, is set by part 2 above", lead)
         examples = re.findall(r"(?s)<example>\n([^\n]+):\n(.*?)\n</example>", shown)
         self.assertEqual(shown.count("<example>"), len(examples))
         self.assertIn(len(examples), range(3, 6))
         stages = " ".join(stage for stage, _ in examples)
-        for stage in ("Long career", "New to the field", "Changing career", "no reason holds up"):
+        for stage in (
+            "Long career",
+            "New to the field",
+            "Changing career, with the reason they gave",
+            "no reason holds up",
+        ):
             self.assertIn(stage, stages)
         openings = [text for _, text in examples]
         self.assertEqual(len({tuple(text.split()[:2]) for text in openings}), len(openings))

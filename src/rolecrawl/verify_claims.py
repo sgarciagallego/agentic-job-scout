@@ -25,8 +25,8 @@ Five checks, all on the HTML (what you'll render), sentence by sentence:
 4. The opening of a letter: when its first paragraph says how long one job or stretch lasted
    ("the last two years"), the letter gives a longer count of your years somewhere too.
 
-5. Years beside a tool or a skill: "six years in React" when your evidence gives a skill of that
-   name fewer years fails. When it gives the tool no years at all, it's a warning.
+5. Years beside a tool or a skill: "six years in React" is a warning when your evidence gives a
+   skill of that name fewer years, or gives a tool none.
 
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
 to read again. check_docs.py runs this too, among its other checks.
@@ -392,52 +392,77 @@ def one_job_long(opening: str, letter: list[str], supported: str) -> str:
     return ""
 
 
-# A skill your evidence gives years for, as its template lists one: "- React: two years, at Acme".
-SKILL_LINE = re.compile(r"(?m)^\s*[-*+]\s+\**(?P<skill>[A-Za-z][^:\n]{1,40}?)\**:\**\s+(?P<rest>.+)$")
-# The years, first on the line: "two years", "about 18 months", "since 2021", "daily at work since 2018".
-SKILL_YEARS = re.compile(
-    rf"(?:(?:just|over|about|around|almost|nearly|more than)\s+){{0,2}}{COUNT}(?P<half> and a half)?"
-    r"\s(?P<unit>years?|months?)\b|(?:[a-z]+\s+){0,4}since\s+(?P<since>(?:19|20)\d\d)\b",
+# A line of your evidence with a label, as its template lists a skill: "- React: two years, at Acme".
+LABELLED = re.compile(r"(?m)^\s*(?:[-*+]\s+)?\**(?P<label>[A-Za-z][^:\n]{1,60}?)\**:\**\s+(?P<rest>.+)$")
+# A label that gives a whole career, as the template's "Years of professional experience" does.
+WHOLE_CAREER = re.compile(r"\b(?:experience|years|career|total)\b", re.I)
+# Every number a line about a skill can give its years in: "2", "8.5", "18 months", "a year", "a decade", "2019".
+AMOUNT = re.compile(
+    rf"(?<![\w.])(?:(?P<year>(?:19|20)\d\d)|(?P<n>\d{{1,2}}(?:\.\d+)?|(?:twenty|thirty|forty)-\w+|an?|{'|'.join(WORDS[1:])})"
+    r"(?P<half>\s+and\s+a\s+half)?\+?(?:[\s-](?P<unit>years?|months?|decades?)\b)?)(?![\w.]*\d)",
     re.I,
 )
-ANY_COUNT = re.compile(rf"\d|\b(?:{'|'.join(WORDS[1:])}|decades?|half)\b", re.I)
-# What stands between the years and the skill they are years of.
+# What stands between the years and the skill they are years of: "of", "in", "of using", "working with".
 YEARS_OF = re.compile(
-    YEARS + r"\s+(?:(?:of|in|with|using|on|writing)|(?:working|building|developing|coding)\s+(?:in|with|on))\s+",
+    YEARS + r"\s+(?:(?:of|in|with|on)\s+)?(?:(?:hands-on|daily)\s+)?"
+    r"(?:(?:using|writing|teaching)\s+|(?:working|building|developing|coding)\s+(?:in|with|on)\s+)?",
     re.I,
 )
 FOR_YEARS = re.compile(rf"\s+(?:for\s+(?:{LAST})?|(?:over|in)\s+{LAST}){YEARS}", re.I)
 NEXT_SKILL = re.compile(r"\s*(?:,\s*and|,|/|&|and)\s+|/", re.I)
 # After a skill's name: nothing more of a name. "React Native" is not React, nor "sales leadership" sales.
 NAME_ENDS = r"(?=\W*$|\s*[,.;:()&/]|\s+(?:and|or|at|on|for|in|with|as|across|to|from|since|through|while|but|by)\b)"
+# A skill later in a list with a count of its own: "eight years in accounts, payroll for two".
+OWN_COUNT = re.compile(
+    rf"\W*(?:(?:for|since|over|in|the|last|past|about|just)\s+)*(?:\d|(?:{'|'.join(WORDS[1:])})\b)", re.I
+)
 ASKED = re.compile(
     r"\byou(?:['’](?:d|re|ve))?\s+(?:\w+\s+)?(?:ask|want|need|look|prefer|require|mention|hope|list)\w*", re.I
 )
 
 
-def skill_years(supported: str) -> dict[str, int]:
-    """The years your evidence gives each skill it lists, rounded up. One it is not plain about is left out."""
-    out: dict[str, int] = {}
-    unclear: set[str] = set()
-    for line in SKILL_LINE.finditer(supported):
-        name = line["skill"].strip()
-        parts = [p.strip() for p in re.split(r",|/|&|\band\b", name)]
-        names = {name.lower(), *(p.lower() for p in parts if p in TOOLS)}
-        m = SKILL_YEARS.match(line["rest"])
-        if not m or ANY_COUNT.search(line["rest"][m.end() :]):
-            unclear |= names  # "two years as a student, then nine on the ward": which one is not ours to say
+def most_years(text: str) -> float:
+    """The most years a line can be read to give: every amount in it together, and from its earliest date to today."""
+    years, dates = 0.0, [date.today().year + 1]
+    for m in AMOUNT.finditer(text):
+        unit = (m["unit"] or "").lower()
+        if m["year"]:
+            dates.append(int(m["year"]))
+        elif m["n"].lower() not in ("a", "an") or unit:
+            word = m["n"].lower()
+            n = 1.0 if word in ("a", "an") else float(word) if word[0].isdigit() else float(count(m))
+            n += 0.5 if m["half"] else 0
+            years += n / 12 if unit.startswith("month") else n * 10 if unit.startswith("decade") else n
+    return years + max(dates) - min(dates)
+
+
+def skill_years(supported: str) -> dict[str, float]:
+    """The most years your evidence can be read to give each skill it lists, all its lines together."""
+    out: dict[str, float] = {}
+    for line in LABELLED.finditer(supported):
+        if WHOLE_CAREER.search(line["label"]) or not (years := most_years(line["rest"])):
             continue
-        if m["since"]:
-            years = date.today().year - int(m["since"]) + 1
-        else:
-            years = count(m) + bool(m["half"])
-            years = -(-years // 12) if m["unit"].lower().startswith("month") else years
-        for n in names:
-            out[n] = max(years, out.get(n, 0))
-    return {n: y for n, y in out.items() if n not in unclear}
+        label = line["label"].strip()
+        parts = [p.strip() for p in re.split(r",|/|&|\band\b", label)]
+        for name in {label.lower(), *(p.lower() for p in parts if p in TOOLS)}:
+            out[name] = out.get(name, 0) + years
+    return out
 
 
-def years_claimed(s: str, skills: dict[str, int]) -> list[tuple[str, int]]:
+def told_of(name: str, supported: str) -> str:
+    """Every line of your evidence that names a tool, with the headings above it, whose dates say how long a job was."""
+    named = re.compile(rf"(?i)(?<!\w){re.escape(name)}(?!\w)")
+    above: dict[int, str] = {}
+    told: dict[str, None] = {}  # in order, each once
+    for line in supported.splitlines():
+        if heading := re.match(r"\s*(#{1,6})\s", line):
+            above = {level: h for level, h in above.items() if level < len(heading[1])} | {len(heading[1]): line}
+        if named.search(line):
+            told |= dict.fromkeys([*above.values(), line])
+    return "\n".join(told)
+
+
+def years_claimed(s: str, skills: dict[str, float]) -> list[tuple[str, int]]:
     """Each skill or tool a sentence joins to a count of years, with the count: "six years in React and CSS"."""
     tools = {t.lower() for t in TOOLS}  # a tool is matched as the list spells it, any other skill in any case
     names = sorted([*TOOLS, *(n for n in skills if n not in tools)], key=len, reverse=True)
@@ -448,47 +473,40 @@ def years_claimed(s: str, skills: dict[str, int]) -> list[tuple[str, int]]:
     ]
     found = []
     for m in YEARS_OF.finditer(s):
-        at = m.end()
+        at, listed = m.end(), False
         while hit := next(((n, h) for n, p in here if (h := p.match(s, at))), None):
+            if listed and OWN_COUNT.match(s, hit[1].end()):
+                break
             found.append((hit[0], count(m)))
             following = NEXT_SKILL.match(s, hit[1].end())
-            at = following.end() if following else len(s)
+            at, listed = following.end() if following else len(s), True
     for m in FOR_YEARS.finditer(s):
         if name := next((n for n, _ in here if re.search(rf"(?i)(?<![\w-]){re.escape(n)}$", s[: m.start()])), None):
             found.append((name, count(m)))
     return found
 
 
-def years_problems(s: str, supported: str, skills: dict[str, int], cv: bool) -> tuple[list[str], list[str]]:
-    """Failures and warnings for years a sentence gives a skill or tool, when your evidence gives fewer or none.
+def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -> list[str]:
+    """Warnings for years a sentence gives a skill or tool, when your evidence seems to give fewer or none.
 
-    It fails only when your evidence lists the skill with its years, the sentence gives at least two more, and
-    nothing else of yours gives as many. A year more may only mean an older file, so that is a warning.
+    Never a failure: people write their years in too many ways for code to be sure, and a true count must pass. One
+    year more is let through, as your file may be a year old.
     """
     if ASKED.search(s) or NEGATED.search(s) or not (cv or FIRST_PERSON.search(s)):
-        return [], []
-    fails, warns = [], []
+        return []
+    warns = []
     for name, years in years_claimed(s, skills):
         given = skills.get(name.lower())
-        if given is not None and years <= given:
-            continue
-        lines = [
-            t for t in re.split(r"\n|(?<=[.;])\s", supported) if re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", t)
-        ]
-        backed = any(count(m) >= years for t in lines for m in re.finditer(YEARS, t, re.I))
+        told = told_of(name, supported)
         if given is None:
-            if not backed:
-                warns.append(
-                    f'gives {name} {years} years, and no line of your evidence gives it that many: "{s[:110]}"'
-                )
-        elif backed or years == given + 1:
-            warns.append(f'gives {name} {years} years, and a line of your evidence gives it {given}: "{s[:110]}"')
-        else:
-            fails.append(
-                f"gives {name} {years} years, and your evidence gives it {given}: give the total as years in your "
-                f'field, not in one skill: "{s[:110]}"'
-            )
-    return fails, warns
+            most = most_years(told)
+        else:  # beside a list that gives it fewer, only a line about the whole career settles it
+            careers = [m[0] for m in LABELLED.finditer(told) if WHOLE_CAREER.search(m["label"])]
+            most = max([given, *map(most_years, careers)])
+        if years > most + 1:
+            has = f"seems to give it {given:.0f}" if given else "gives it no such count"
+            warns.append(f'gives {name} {years} years, and your evidence {has}: "{s[:110]}"')
+    return warns
 
 
 def check_file(
@@ -513,9 +531,7 @@ def check_file(
         tool_fails, tool_warns = tool_problems(s, supported, advert, employer, cv)
         fails += tool_fails
         warns += tool_warns
-        year_fails, year_warns = years_problems(s, supported, skills, cv)
-        fails += year_fails
-        warns += year_warns
+        warns += years_warnings(s, supported, skills, cv)
         # 3. rules
         for r in rules:
             if r.get("skip_if_gap") and NEGATED.search(s):

@@ -127,15 +127,9 @@ EARLIER_TOOLS = [
 
 
 class YearsBesideASkill(unittest.TestCase):
-    """Years of a career given as years in one tool or skill."""
+    """Years of a career given as years in one tool or skill: a warning, never a failure."""
 
-    EVIDENCE = (
-        "- Years of professional experience: 9, all in nursing\n- Critical care: two years\n- Wound care: 18 months\n"
-        "- React: since 2021, at Acme\n- Excel: a year on a course, then four at work\n- HTML and CSS: nine years\n"
-        "Used Svelte on one site."
-    )
-
-    def check(self, text: str, evidence: str = EVIDENCE, name: str = "Sam - Cover letter") -> tuple[int, int]:
+    def check(self, text: str, evidence: str, name: str = "Sam - Cover letter") -> tuple[int, int]:
         """How many failures and warnings one sentence gives."""
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / f"{name}.html"
@@ -143,32 +137,54 @@ class YearsBesideASkill(unittest.TestCase):
             fails, warns = verify_claims.check_file(page, evidence, "", [])
         return len(fails), len(warns)
 
-    def test_a_career_total_given_to_a_skill_with_fewer_years_fails_in_words_or_figures(self) -> None:
+    def test_a_career_total_given_to_a_skill_with_fewer_years_is_a_warning_in_words_or_figures(self) -> None:
+        evidence = (
+            "- Years of professional experience: 9, all in nursing\n- Critical care: two years\n- Wound care: 18 months\n"
+            "- Excel: one year\nUsed Svelte on one site."
+        )
         for text in (
             "I have nine years of critical care.",
             "I bring 9 years' experience in critical care.",
             "I've worked in critical care for nine years.",
             "I have nine years of experience in wound care.",
+            "I have nine years of using Excel.",
+            "I have nine years of working with Excel.",
+            "I have nine years in Svelte.",
         ):
             with self.subTest(text):
-                self.assertEqual(self.check(text), (1, 0))
-        self.assertEqual(self.check("Nurse with nine years in critical care.", name="Sam"), (1, 0))  # a CV has no "I"
-        self.assertEqual(self.check("I have nine years in wound care and critical care."), (2, 0))  # each in a list
+                self.assertEqual(self.check(text, evidence), (0, 1))
+        self.assertEqual(self.check("I have nine years in wound care and critical care.", evidence), (0, 2))
+        self.assertEqual(self.check("Nurse with nine years in critical care.", evidence, name="Sam"), (0, 1))
+        # Your master CV can repeat the total beside the skill, which settles nothing.
+        both = f"{evidence}\nNurse with nine years in critical care."
+        self.assertEqual(self.check("I have nine years of critical care.", both), (0, 1))
 
-    def test_years_your_evidence_supports_pass(self) -> None:
-        for text in (
-            "I have nine years' experience in nursing, now in critical care.",
-            "I have nine years of experience and use React daily.",
-            "I have two years of critical care.",
-            "I have two years of wound care.",
-            "I have nine years in HTML and CSS.",
-            "I've been a nurse for nine years, two of them in critical care.",
-            "I have four years in Excel.",
-            "I have three years with React.",
-            "I spent nine years in critical care sales.",
+    def test_true_years_pass_however_the_evidence_gives_them(self) -> None:
+        total = "- Years of professional experience: 9, all in teaching"
+        for evidence, text in (
+            (f"{total}\n- Teaching: four years, at Elm School", "I have nine years' experience in teaching."),
+            ("Experience: nine years, all in nursing\n- Nursing: four years in Leeds", "I have nine years in nursing."),
+            ("- React: two years, at Acme\n- React: four years, at Brill", "I have six years in React."),
+            ("- Accounts: eight years\n- Payroll: two years", "I have eight years in accounts, payroll for two."),
+            ("- Accounts: eight years\n- Payroll: two years", "I have eight years in accounts, two with payroll."),
+            ("- Accounts: eight years\n- Payroll: two years", "I spent eight years in accounts, payroll since 2024."),
+            ("- Welding: 8.5 years", "I have over eight years of welding."),
+            ("- Welding: eight and a half years", "I have nearly nine years of welding."),
+            ("- Midwifery: 30 months", "I have over two years of midwifery."),
+            ("- Midwifery: over a decade", "I have eleven years in midwifery."),
+            ("- Python: 2015 to 2019 at Orr, 2021 to now at Pell", "I have nine years of using Python."),
+            ("- Excel: a year on a course, then four at work", "I have five years in Excel."),
+            ("**Plumbing:** 12 years, with my apprenticeship", "I've been in plumbing for twelve years."),
+            ("* Driving: 20+ years", "I have twenty-one years of driving."),
+            ("- Photography: weddings, two years; studio, seven years", "I have nine years of photography."),
+            ("- Spanish: lived in Spain for six years", "I have six years of Spanish."),
+            ("## Developer, January 2018 to now\n### Shop\n- Built in React.", "I have eight years of React."),
+            ("- React: two years", "I have nine years of experience, now in React."),
+            ("- React: two years", "I have nine years in React coaching."),
+            ("- Critical care: two years", "I have three years of critical care."),  # the file may be a year old
         ):
-            with self.subTest(text):
-                self.assertEqual(self.check(text)[0], 0)
+            with self.subTest(text, evidence=evidence):
+                self.assertEqual(self.check(text, evidence), (0, 0))
 
     def test_years_the_employer_asks_for_are_not_yours(self) -> None:
         for text in (
@@ -177,13 +193,7 @@ class YearsBesideASkill(unittest.TestCase):
             "Your team has nine years of critical care behind it.",
         ):
             with self.subTest(text):
-                self.assertEqual(self.check(text), (0, 0))
-
-    def test_a_count_that_may_be_true_is_a_warning(self) -> None:
-        self.assertEqual(self.check("I have nine years in Svelte."), (0, 1))  # no years given for it
-        self.assertEqual(self.check("I have three years of critical care."), (0, 1))  # the file may be a year old
-        both = self.EVIDENCE + "\nNurse with nine years in critical care."
-        self.assertEqual(self.check("I have nine years of critical care.", both), (0, 1))  # yours, twice, unlike
+                self.assertEqual(self.check(text, "- Critical care: two years"), (0, 0))
 
 
 class Claims(unittest.TestCase):

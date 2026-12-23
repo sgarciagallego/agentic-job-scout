@@ -1077,9 +1077,33 @@ class LimitsInTheEvidence(unittest.TestCase):
             with self.subTest(limit):
                 self.assertEqual(self.read(self.found(limit=limit))[0], [])
 
-    def test_a_statement_the_draft_does_not_make_is_dropped(self) -> None:
+    def test_a_statement_neither_document_makes_is_dropped(self) -> None:
         self.assertEqual(self.read(self.found(statement="I run the whole bakery")), ([], []))
-        self.assertEqual(self.read(self.found(document="cv")), ([], []))  # it is in the letter, not the CV
+        self.assertEqual(self.read(self.found(statement="")), ([], []))
+
+    def test_a_statement_put_under_the_wrong_document_fails_the_one_that_makes_it(self) -> None:
+        bad, warn = self.read(self.found(document="cv"))
+        self.assertEqual((len(bad), warn), (1, []))
+        self.assertTrue(bad[0].startswith("Cover letter: "), bad)
+
+    def test_a_statement_quoted_with_a_word_changed_is_a_warning(self) -> None:
+        for document in ("letter", "cv"):
+            for statement in (
+                "the allergen chart that the bakery uses every day",
+                "I wrote the allergen chart the shop uses every day",
+            ):
+                with self.subTest(statement, document=document):
+                    bad, warn = self.read(self.found(statement=statement, document=document))
+                    self.assertEqual((bad, len(warn)), ([], 1))
+                    self.assertTrue(warn[0].startswith("Cover letter: "), warn)
+
+    def test_a_statement_against_two_limits_is_listed_once_and_as_a_failure_if_either_is_sure(self) -> None:
+        unsure = self.found(denied=False, limit="The oven refit was led by Priya")
+        for order in ((unsure, self.found()), (self.found(), unsure), (self.found(), self.found())):
+            with self.subTest(order):
+                bad, warn = self.read(*order)
+                self.assertEqual((len(bad), warn), (1, []))
+                self.assertIn("in use yet", bad[0])
 
     def test_a_quotation_cut_with_an_ellipsis_still_counts(self) -> None:
         self.assertEqual(len(self.read(self.found(statement="I wrote the allergen chart ... every day"))[0]), 1)

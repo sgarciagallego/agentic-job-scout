@@ -34,6 +34,7 @@ from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -356,6 +357,7 @@ def read_coverage(
 
 
 QUOTED_WORDS = 3  # fewer could stand anywhere, so they prove nothing: "Excel: one year" is three
+NEARLY = 0.8  # how alike a stretch of a draft and a quotation of it must be, from 0 to 1, to be the same sentence
 
 
 def words_of(text: str) -> list[str]:
@@ -371,23 +373,41 @@ def quoted(part: str, text: str) -> bool:
     return enough and all(f" {p} " in whole for p in pieces if p)
 
 
+def nearly_quoted(part: str, text: str) -> bool:
+    """Whether some stretch of `text` has nearly the words of `part`: one changed, or one or two left out."""
+    words, whole = words_of(part), words_of(text)
+    stretches = (whole[i : i + len(words)] for i in range(max(1, len(whole) - len(words) + 1)))
+    return bool(words) and any(SequenceMatcher(None, words, s, autojunk=False).ratio() >= NEARLY for s in stretches)
+
+
 def beyond_limits(found: dict[str, Any], paragraphs: list[str], work: Work) -> tuple[list[str], list[str]]:
-    """Failures and warnings for the statements a reading says go against a limit in your evidence.
+    """Failures and warnings for the statements a reading says go against a limit in your evidence, each once.
 
     One fails only when the reading says it cannot be true and both its quotations are really there. A
-    reading can be wrong, and a failure costs a draft, so anything less is a warning to reread.
+    reading can be wrong, and a failure costs a draft, so anything less is a warning to reread. A statement
+    that neither document makes, even nearly, is dropped: there is nothing to point at.
     """
-    fails, warns = [], []
+    texts = {"Cover letter": "\n".join(paragraphs), "CV": work.cv}
+    said_of: dict[tuple[str, str], tuple[bool, str]] = {}
     for item in found.get("beyond") or []:
         statement, limit = (" ".join(str(item.get(k) or "").split()) for k in ("statement", "limit"))
-        label, text = ("CV", work.cv) if item.get("document") == "cv" else ("Cover letter", "\n".join(paragraphs))
-        if not quoted(statement, text):
-            continue  # nothing to point at
-        said_so = f'"{statement[:160]}" Your evidence says: "{limit[:200]}"'
-        if item.get("denied") is True and quoted(limit, work.evidence):
-            fails.append(f"{label}: goes against a limit in your evidence: {said_so}")
-        else:
-            warns.append(f"{label}: may go beyond your evidence, so read it again: {said_so}")
+        labels = sorted(
+            texts, key=lambda label: (label == "CV") != (item.get("document") == "cv")
+        )  # the one named first
+        exact = next((label for label in labels if quoted(statement, texts[label])), None)
+        label = exact or next((label for label in labels if nearly_quoted(statement, texts[label])), None)
+        if not label:
+            continue
+        sure = bool(exact) and item.get("denied") is True and quoted(limit, work.evidence)
+        key = label, " ".join(words_of(statement))
+        if key not in said_of or (sure and not said_of[key][0]):
+            said_of[key] = sure, f'"{statement[:160]}" Your evidence says: "{limit[:200]}"'
+    fails = [f"{key[0]}: goes against a limit in your evidence: {s}" for key, (sure, s) in said_of.items() if sure]
+    warns = [
+        f"{key[0]}: may go beyond your evidence, so read it again: {s}"
+        for key, (sure, s) in said_of.items()
+        if not sure
+    ]
     return fails, warns
 
 

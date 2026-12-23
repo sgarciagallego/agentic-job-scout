@@ -87,6 +87,7 @@ To change a prompt:
    - a placeholder in the text that is missing from `[placeholders]`, usually a typo such as `{{nmae}}`
    - a placeholder listed there that the code leaves unfilled
 4. In `review.md`, keep the field names Claude is asked for (`skills_fit`, `decision`, `gaps` and the rest). The code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`. So do the drafting prompts, with the schemas at the top of `draft.py`.
+   In `draft-letter.md`, an example you write should be about an invented person. The prompt tells Claude to use nothing from the examples, and a fact of yours belongs in `Evidence.md`.
 5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
 6. Run `./rolecrawl init`, which checks your prompts' placeholders.
 
@@ -103,6 +104,7 @@ A copy keeps working after an update, but can lack what the shipped prompt now h
 | `review.md` | When to give each kind of employment, such as "Contract" or "Part-time" | Claude still gets the kinds you accept, but a note may say "Not stated" | Replace the paragraph that starts `employment:` with the shipped one |
 | `draft-letter.md` and `research-writing.md` | The sentences from "Give their total experience" or "It gives their total experience" to "than they are." | A letter can open with how long your last job lasted, and fail its check | Copy them in, in place of what the copy says about what you do now |
 | `draft-letter.md` | "A fact, such as years of experience, may be in every letter", and the sentence after it | Claude can leave your total out because your other letters give it | Copy the shipped rule that starts "You are told how other letters" over yours |
+| `draft-letter.md` | The `<examples>` part, with four short openings, and the tags around the other parts | Your copy works as before. Claude has your rules, with no examples of how much openings can differ | Copy the `<examples>` part in, above your rules. Or copy the shipped prompt again and make your changes in it |
 
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
 

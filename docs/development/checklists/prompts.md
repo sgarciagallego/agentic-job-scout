@@ -35,6 +35,31 @@ A change to a file in `src/rolecrawl/prompts/`, a schema Claude answers in, `llm
 - [ ] **A prompt carries nothing specific to one person.** Names, skills, preferences and the language to write in come in through placeholders filled from the settings.
   Source: project rule, AGENTS.md's Never list.
 
+<a id="how-it-is-written"></a>
+
+## 📐 How it is written
+
+These come from Anthropic's [prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices.md) and its page for [Claude Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6.md), the model the default alias `sonnet` gives on Claude Code. On the API, `llm.ALIASES` names the model. They guide a new prompt, and one being changed for another reason. They are no reason on their own to rewrite a prompt.
+
+- [ ] **A prompt that works is changed only for a fault someone saw, or a test that shows a gain.** The pull request names the fault or gives the test. A test compares the old and new prompts on the same invented cases, and what counts as better is written down before the first run.
+  Source: Sonnet 5.6 page, "Run your existing prompts first" and add its text "only where you see the behavior it describes".
+- [ ] **It opens with one sentence that says what Claude does and for whom.**
+  Source: guide, on roles, "Even a single sentence makes a difference".
+- [ ] **Instructions, examples and data each have a tag that names them.** A new tag in a drafting prompt joins `BLOCKS` in `draft.py`, so an advert cannot open or close it.
+  Source: guide, "Use consistent, descriptive tag names across your prompts"; the tag in `BLOCKS` is a project rule.
+- [ ] **Steps that have an order are numbered.**
+  Source: guide, "when the order or completeness of steps matters".
+- [ ] **A rule gives its reason, unless the reason is plain.**
+  Source: guide, "Providing context or motivation behind your instructions".
+- [ ] **A rule says what to do, where that is as clear as what to avoid.** A limit that must hold, such as "never invent a number", stays as it is.
+  Source: guide, "Tell Claude what to do instead of what not to do". Keeping a limit is a project rule.
+- [ ] **Where a style or shape is hard to describe, there are three to five examples in `<example>` tags.** They differ in case and shape, and keep every rule of the prompt. The people in them are invented, and the prompt says that nothing in them may be copied.
+  Source: guide, "Cover edge cases and vary enough"; the last sentence is a project rule.
+- [ ] **It never asks Claude to write out its reasoning.** A field for a choice made, such as `plan`, is fine.
+  Source: Sonnet 5.6 page, "Remove instructions that ask the model to write its reasoning in the response".
+- [ ] **A new prompt that sends 20,000 tokens or more puts the long data above the instructions.** On Claude Code, the rules stay in the system prompt, and the request comes after the data.
+  Source: guide, "Place your long documents and inputs near the top of your prompt"; Sonnet 5.6 page, "Put your rules in the system prompt". [Decision 0034](../decisions/0034-examples-and-tags-in-the-letter-prompt.md) says why the letter prompt keeps its order for now.
+
 <a id="testing-it"></a>
 
 ## 🧪 Testing it

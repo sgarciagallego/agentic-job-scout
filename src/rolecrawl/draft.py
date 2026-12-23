@@ -220,11 +220,11 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
     return same, this
 
 
-# The blocks the drafting and checking prompts are made of. None may open or close inside text you did not write,
+# The blocks the drafting and checking prompts are made of, and the parts of draft-letter.md. None may open or close inside text you did not write,
 # in any spelling Claude could take for it, with a full-width less-than sign (U+FF1C) too.
 BLOCKS = re.compile(
     r"[<\uff1c](\s*/?\s*(?:about_them|evidence|master_cv|guide|advert|application_notes|company|my[\s_-]?notes"
-    r"|other_openings|wants|letter)\b)",
+    r"|other_openings|wants|letter|task|structure|examples?|rules|answer)\b)",
     re.I,
 )
 

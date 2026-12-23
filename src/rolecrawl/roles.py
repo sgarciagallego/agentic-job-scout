@@ -77,7 +77,11 @@ NOTHING_LOGGED = "Nothing yet."
 _NOTHING = re.compile(r"\s*(?:[-*] )?(?:not|none|nothing) found\.?\s*|\s*(?:[-*] )?none\.?\s*", re.I)
 # What stands in a new Application note until it has a section
 NOTHING_HERE = f"Nothing here yet. Moving the role to {names.TO_DRAFT} prepares the application and drafts the CV and cover letter."
-_NOTHING_HERE = re.compile(r"(?m)^Nothing here yet\. Moving the role to .*(?:\n+|\Z)")
+# These two match the sentence alone: what you typed before or after it, on its line too, is yours
+_NOTHING_HERE = re.compile(rf"(?m)^{re.escape(NOTHING_HERE)}[ \t]*(?:\n|\Z)|{re.escape(NOTHING_HERE)}[ \t]*")
+_NO_RESEARCH = re.compile(
+    rf"Not researched yet\. Moving the role to (?:{names.TO_DRAFT}|Generate) researches the company first\."
+)
 RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
 # What documents_section writes. Any other line under Documents is yours. The status was Generate before 5.0.0
 _NO_DOCUMENTS = re.compile(
@@ -476,9 +480,7 @@ def _researched_top(above: str, when: str, depth: str) -> str:
     for line in (f"researched: {when}".rstrip(), f'depth: "{depth}"'):
         key = line.partition(":")[0]
         head = re.sub(rf"(?m)^{key}:.*$", line, head) if re.search(rf"(?m)^{key}:", head) else f"{head}{line}\n"
-    return f"---\n{head}---\n" + re.sub(
-        r"(?m)^Not researched yet\. Moving the role to .*$", RESEARCHED, above[m.end() :]
-    )
+    return f"---\n{head}---\n" + _NO_RESEARCH.sub(RESEARCHED, above[m.end() :])
 
 
 def light_sections(research: dict[str, Any]) -> dict[str, str]:

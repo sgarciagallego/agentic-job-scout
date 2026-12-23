@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, roles
+from rolecrawl import common, draft, files, names, roles
 
 from .support import CFG, TOP, held_files, only_in_cloud, vault_hashes
 
@@ -436,6 +436,33 @@ class SectionsAppearWithContent(unittest.TestCase):
         found = {roles.REASONS: "Widgets.", roles.WANT: "A table."}
         note = roles.application_note(self.cfg, "Acme", found, note + "\n## Interview\n\nTuesday.\n")
         self.assertEqual(list(roles.sections(note)[1]), [roles.WANT, roles.REASONS, roles.LOG, "Interview"])
+
+    BESIDE = ("Mine, above.\n\n{}", "Mine, before. {}", "{} Mine, after.", "{}\nMine, below.", "{}\n\nMine, far below.")
+
+    def test_text_you_typed_beside_that_line_stays_when_it_goes(self) -> None:
+        new = roles.application_note(self.cfg, "Acme")
+        for beside in self.BESIDE:
+            with self.subTest(beside):
+                typed = new.replace(roles.NOTHING_HERE, beside.format(roles.NOTHING_HERE))
+                self.assertEqual(roles.application_note(self.cfg, "Acme", existing=typed), typed)
+                note = roles.log_line(typed, "drafting started.")
+                self.assertNotIn(roles.NOTHING_HERE, note)
+                self.assertIn("\n" + beside.format("").strip() + "\n", note)
+
+    def test_text_you_typed_beside_the_other_placeholders_stays_too(self) -> None:
+        none = f"None yet. Moving the role to {names.TO_DRAFT} drafts the CV and cover letter."
+        waiting = f"Not researched yet. Moving the role to {names.TO_DRAFT} researches the company first."
+        for beside in self.BESIDE:
+            mine = beside.format("").strip()
+            with self.subTest(beside):
+                company = roles.company_note().replace(waiting, beside.format(waiting))
+                company = roles.company_note({"Mission": "Widgets."}, "deep", existing=company)
+                self.assertNotIn(waiting, company)
+                self.assertIn(mine, company)
+                for was in (none, roles.NOTHING_LOGGED, roles.NOT_PREPARED):
+                    note = self.old.replace(was, beside.format(was))
+                    note = roles.application_note(self.cfg, "Acme", {roles.WANT: "A table."}, note)
+                    self.assertIn(mine, roles.log_line(note, "researched."))
 
     def test_an_older_note_full_of_placeholders_is_not_rewritten_by_a_refresh(self) -> None:
         self.assertEqual(roles.application_note(self.cfg, "Acme", existing=self.old), self.old)

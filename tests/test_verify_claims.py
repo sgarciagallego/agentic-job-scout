@@ -617,14 +617,16 @@ class AdvertNumbers(unittest.TestCase):
 class LengthOfOneJob(unittest.TestCase):
     """A letter that opens with how long one job lasted fails, unless it gives a longer count of years too."""
 
-    def fails(self, *paragraphs: str, name: str = "Sam Lee - Cover letter (Northwind).html") -> list[str]:
+    def fails(
+        self, *paragraphs: str, name: str = "Sam Lee - Cover letter (Northwind).html", evidence: str = ""
+    ) -> list[str]:
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / name
             body = "".join(f"<p>{html.escape(p)}</p>" for p in ("Dear team,", *paragraphs))
             page.write_text(
                 f'<p>Sam Lee, 1 High Street, Leeds, UK, for hire</p><div class="letter">{body}</div>', encoding="utf-8"
             )
-            return verify_claims.check_file(page, "", "", [], "Northwind")[0]
+            return verify_claims.check_file(page, evidence, "", [], "Northwind")[0]
 
     OPENING = "For the last two years I've built client sites at Acme."
 
@@ -639,6 +641,7 @@ class LengthOfOneJob(unittest.TestCase):
             "I've spent over two years building client sites that charities use.",
             "I've spent the last two years building tools used by clinics, and your editor is close to that.",
             "I'm applying for your platform role after two years at Acme.",
+            "I'd like to bring what I know to the platform role after two years at Acme.",
             "My two years with Acme taught me to write things down.",
             "I'm a web developer applying for the platform role. In the last two years I rebuilt the booking pages.",
         ):
@@ -663,6 +666,26 @@ class LengthOfOneJob(unittest.TestCase):
         self.assertEqual(len(self.fails(self.OPENING, "The company has traded for ten years.")), 1)
         self.assertEqual(len(self.fails(self.OPENING, "I have one year of experience in support.")), 1)
 
+    def test_a_count_the_evidence_gives_as_years_of_experience_passes(self) -> None:
+        openings = (
+            "I've spent six years building websites for charities.",
+            "For six years I've built websites for charities.",
+            "I've spent six years in frontend, and my latest work was a booking site.",
+        )
+        for evidence in (
+            "Developer with six years of commercial experience and a background in design.",
+            "- Years of professional experience: 6",
+            "- **Years of experience:** six, all in web work",
+        ):
+            for text in openings:
+                with self.subTest(text, evidence=evidence):
+                    self.assertEqual(self.fails(text, evidence=evidence), [])
+            with self.subTest(evidence):  # it only ever passes a sentence, and is never quoted
+                self.assertEqual(self.fails(self.OPENING, evidence=evidence), self.fails(self.OPENING))
+                self.assertEqual(len(self.fails(self.OPENING, evidence=evidence)), 1)
+        for text in openings:
+            self.assertEqual(len(self.fails(text, evidence="Six years at Acme.")), 1)
+
     def test_other_uses_of_years_in_an_opening_pass(self) -> None:
         for text in (
             "I have two years of commercial experience at Acme.",
@@ -670,6 +693,13 @@ class LengthOfOneJob(unittest.TestCase):
             "I admire how Northwind grew over the last two years.",
             "I build client sites, and Northwind grew over the last two years.",
             "Your product has changed a lot over the last two years, and I'd like to help.",
+            "I noticed Northwind opened three offices in the last two years.",
+            "I see Northwind doubled its range over the last two years.",
+            "I like Northwind growing its range over the last two years.",
+            "I've spent the last two years caring for a parent.",
+            "I spent two years away from work.",
+            "I've worked at Acme for two years.",  # these two are missed on purpose
+            "After two years building sites at Acme, I'd like the platform role.",
             "I read that your founder spent two years at Contoso.",
             "I've followed your work for the last two years.",
             "For the last two years I've used your editor every day.",

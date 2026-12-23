@@ -215,9 +215,9 @@ evidence_file = "~/Career/Evidence.md"
 # PDF is made.
 # secrets_file = ""
 
-# A folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's
-# folder.
-documents_dir = "~/Career/Applications"
+# A folder outside the vault for tailored CVs and cover letters, such as '~/Career/Applications';
+# empty keeps them in each role's folder.
+# documents_dir = ""
 
 # The web address documents_dir is served at, if it is; a role's Application note then links there.
 # documents_url = ""

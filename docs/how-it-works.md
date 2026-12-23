@@ -96,7 +96,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship or a "Remote (US)" label.
-   - Working hours never drop an advert. US hours are passed on to the review as a doubt, unless you live in North America.
+   - Working hours never drop an advert here. US hours are passed on to the review as a doubt, unless you live in North America. In the review, hours in another time zone can leave a role out when the advert names no place you can work from ([Eligibility](#eligibility)).
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
    - Another country in your own region never drops an advert here. Words such as "must be based in Germany" go to the review as a doubt.
    - A sentence that also names a place you can work from ("based in the US or the UK") passes.
@@ -157,7 +157,7 @@ Claude also answers whether the role is open to someone living in your country, 
 | No | The role is left out, with the quoted words as the reason |
 | Not stated | The role is kept and marked "Needs a look", with "whether applicants in your country are accepted" as the thing to check |
 
-The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. An advert whose only location is the word "Remote" is Not stated. So is a hybrid or on-site role that names no place.
+The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. Working hours in another time zone can make it a No. That is only when the advert names neither your country, nor its region, nor anywhere in the world. Otherwise they are a note on the role. An advert whose only location is the word "Remote", with no such hours, is Not stated. So is a hybrid or on-site role that names no place.
 
 "For that alone" keeps every other rule. A hybrid role still has to fit `office_days_max`. A hybrid or on-site role is still left out when your `work_setup` leaves that kind out.
 

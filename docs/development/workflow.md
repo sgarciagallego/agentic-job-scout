@@ -123,12 +123,12 @@ The author of a change cannot be its reviewer. An agent's review of an agent's w
 
 ## 🎯 Design notes
 
-Ask changes start with a design note. It keeps the reason for a decision in the repository, beside the code it shaped. It is in [Nygard's format](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions): title, status, context, decision, consequences. Copy [the template](decisions/template.md) to `docs/development/decisions/NNNN-short-title.md`, numbered in order and never reused. The maintainer accepts it by setting its status to Accepted.
+Ask changes start with a design note. It keeps the reason for a decision in the repository, beside the code it shaped. It is in [Nygard's format](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions): title, status, context, decision, consequences. Copy [the template](decisions/template.md) to `docs/development/decisions/NNNN-short-title.md`, numbered in order. A number is never reused, and one may be skipped. The maintainer accepts it by setting its status to Accepted.
 
 - **A note is one or two pages.** It gives the problem, the decision, the reasons, what was rejected and the consequences.
 - **A rule lives on a page, not in a note.** Put rules, limits and lasting facts on the page for their area, and link to it from the note.
 - **An accepted note may be shortened, or corrected for clarity.** That changes none of its number, file name, status, date or decision. A second reader compares the new text with the original before it merges. `git log --follow` on the file finds the original.
-- **A different decision needs a new note.** The old one is then marked Superseded, with a link to the new. No note is ever deleted.
+- **A different decision needs a new note.** The old one is then marked Superseded, with a link to the new. When only part of it changes, it stays Accepted and its status names the new note. No note is ever deleted.
 
 [Decision 0019](decisions/0019-documentation-that-stands-on-its-own.md) says why a note may be edited.
 

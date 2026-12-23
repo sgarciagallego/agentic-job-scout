@@ -397,7 +397,7 @@
     },
     "documents_dir": {
       "type": "string",
-      "description": "A folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's folder.",
+      "description": "A folder outside the vault for tailored CVs and cover letters, such as '~/Career/Applications'; empty keeps them in each role's folder.",
       "default": ""
     },
     "documents_url": {

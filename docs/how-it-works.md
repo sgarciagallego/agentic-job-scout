@@ -454,6 +454,8 @@ Answering the three in turn would give each the same weight. So the letter leads
 
 It never says what you lack. The `Application` note tells you that, with an honest answer to have ready ([What the letter says about gaps](application-rules.md#what-the-letter-says-about-gaps)).
 
+It always gives an address that your master CV puts a private value beside. That is the work a reader most needs to see, and they cannot open it without the value.
+
 ### Where the letter's shape comes from
 
 The letter's shape follows advice from careers services in the UK and the US, and from some charities, recruiters and careers sites. Conventions differ between countries: length, formality, what goes in the header. Change `prompts/draft-letter.md` to suit where you apply (see [Customising](customising.md)). Each point below comes from at least one of these sources:

@@ -33,8 +33,10 @@ from urllib.parse import urlparse
 
 from . import (
     answers,
+    binned,
     calibrate,
     common,
+    draft,
     files,
     headings,
     llm,
@@ -1131,6 +1133,7 @@ def main() -> None:
         offer_tracker_views(cfg, d)
         offer_board_colours(cfg, d)
     say_earlier_files(cfg)
+    move_earlier_drafts(cfg, d, args.force)
     offer_remove_headings(cfg, d or args.force)
 
     ui.say()
@@ -1432,6 +1435,66 @@ def say_earlier_files(cfg: dict[str, Any]) -> None:
             f"rolecrawl no longer updates {calibrate.EARLIER_NOTE}, so you can delete it: "
             f"{files.program()} calibrate prints the report."
         )
+
+
+def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
+    """Offer to move what versions before the bin left in .earlier-drafts to it, where it goes for good after a while.
+
+    No command waits for it: until then the old folders stay as they are. A role whose notes are in an older layout
+    is left until they are converted, as its Index cannot say yet whether you applied.
+    """
+    old = binned.old_drafts(cfg)
+    if not old or restructure.pending(cfg) or rename.pending_step(cfg):
+        return
+    days = cfg["keep_binned_days"]
+    ui.heading("Earlier drafts")
+    ui.say(
+        f"{count(len(old), 'earlier draft is in a hidden folder', 'earlier drafts are in hidden folders')} called "
+        f"{binned.OLD}, which nothing empties. An earlier draft goes to a bin now, "
+        + (f"and is deleted for good after {days} days." if days else "and stays there until you delete it.")
+    )
+    ui.hint(
+        f"The bin is {ui.short(binned.folder(cfg))}."
+        + (" The days start when a draft is moved there." if days else "")
+        + f' Drafts of a role you applied for, or archived, go to "{binned.KEPT}" in its folder. Nothing deletes those.'
+    )
+    if not force and (d or not yes("Move them now?", d, default=True)):
+        ui.hint(
+            f"Nothing changed. Run {files.program()} init again when you are ready, "
+            f"or {files.program()} init --force from a script."
+        )
+        return
+    moved: dict[str, list[binned.Item]] = {}
+    kept, left = 0, 0
+    for folder in old:
+        role = folder.parent.parent.name
+        try:
+            item = binned.take_in(cfg, folder)
+        except (binned.BinError, files.PathTooLong) as e:
+            ui.warn(f"Left an earlier draft of {role} where it is", str(e))
+            left += 1
+            continue
+        if item:
+            moved.setdefault(role, []).append(item)
+        else:
+            kept += 1
+    for role, items in moved.items():
+        try:
+            draft.log(cfg, cfg["roles_dir"] / role, earlier_drafts_moved(cfg, items))
+        except (OSError, SystemExit) as e:  # the drafts are safe, and About this.txt beside them says the same
+            ui.warn(f"The Log of {role} does not say where they are", str(e))
+    if moved:
+        ui.ok(f"Moved {count(sum(map(len, moved.values())), 'earlier draft', 'earlier drafts')} to the bin")
+    if kept:
+        ui.ok(f'Moved {count(kept, "earlier draft", "earlier drafts")} to "{binned.KEPT}"', "nothing deletes them")
+    if left:
+        ui.hint(f"Run {files.program()} init again to move the rest.")
+
+
+def earlier_drafts_moved(cfg: dict[str, Any], items: list[binned.Item]) -> str:
+    """The Log's line for a role whose earlier drafts were moved to the bin."""
+    where = binned.where(cfg, items[0].folder.parent)
+    return f"{count(len(items), 'earlier draft is', 'earlier drafts are')} in the bin, `{where}`. {items[0].until}."
 
 
 def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:

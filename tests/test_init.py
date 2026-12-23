@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import answers, changes, common, files, gate, init, migrate, roles, settings, ui
+from rolecrawl import answers, binned, changes, common, draft, files, gate, init, migrate, roles, settings, ui
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, listing, posix_only
+from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, held_files, index_note, listing, own_state_folder, posix_only
 
 
 class WhereYouWork(unittest.TestCase):
@@ -1302,6 +1302,17 @@ class SetupSteps(unittest.TestCase):
                 self.setup(*options)
                 self.assertIs(bool(offer.call_args.args[1]), unasked)
 
+    def test_only_force_moves_earlier_drafts_without_asking(self) -> None:
+        for options, asked in (
+            (("--force",), (False, True)),
+            (("--defaults",), (True, False)),
+            (("--defaults", "--force"), (True, True)),
+            ((), (False, False)),
+        ):
+            with self.subTest(options=options), mock.patch.object(init, "move_earlier_drafts") as move:
+                s = self.setup(*options)
+                move.assert_called_once_with(s.cfg, *asked)
+
     def test_on_macos_setup_with_every_default_installs_nothing(self) -> None:
         for options in (("--defaults",), ("--defaults", "--force")):
             with self.subTest(options=options):
@@ -2235,6 +2246,122 @@ class ForScripts(unittest.TestCase):
             mock.patch.dict(os.environ, {"ROLECRAWL_NO_INPUT": "1"}),
         ):
             self.assertTrue(init.options().defaults)
+
+
+class MovingEarlierDrafts(unittest.TestCase):
+    """init moves what older versions left in .earlier-drafts to the bin, once you agree."""
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="rolecrawl-drafts-")) / "Job search"
+        self.addCleanup(shutil.rmtree, self.root.parent, True)
+        own_state_folder(self)
+        self.cfg = CFG | {
+            "vault": str(self.root.parent),
+            "tracker_dir": self.root,
+            "roles_dir": self.root / "Roles",
+            "apps_dir": None,
+            "keep_binned_days": 30,
+        }
+        self.role("Acme, Engineer", "Shortlisted", 2)
+        self.role("Bolt, Engineer", "Applied", 1)
+        now = mock.patch.object(binned, "now", return_value=datetime(2099, 12, 23, 19, 35))
+        now.start()
+        self.addCleanup(now.stop)
+
+    def role(self, name: str, status: str, drafts: int) -> None:
+        home = self.root / "Roles" / name
+        for n in range(drafts):
+            old = home / ".earlier-drafts" / f"2026-10-0{n + 1}-101500"
+            old.mkdir(parents=True)
+            files.write_text(old / "Alex Example.html", f"{name} {n}")
+        files.write_text(home / "Index.md", index_note(heading=name, status=f' "{status}"'))
+
+    def move(self, answer: bool | None = None, d: bool = False, force: bool = False) -> str:
+        """Run the step. `answer` is what is said to its question, and None when it must not ask."""
+        err = io.StringIO()
+        asked = mock.Mock(return_value=answer) if answer is not None else mock.Mock(side_effect=AssertionError("asked"))
+        with mock.patch("rolecrawl.ui.confirm", asked), contextlib.redirect_stderr(err):
+            init.move_earlier_drafts(self.cfg, d, force)
+        return " ".join(err.getvalue().split())
+
+    def tree(self) -> dict[str, bytes]:
+        return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+
+    def test_yes_moves_them_and_the_log_says_where_and_until_when(self) -> None:
+        out = self.move(True)
+        self.assertIn("3 earlier drafts are in hidden folders called .earlier-drafts, which nothing empties.", out)
+        self.assertIn("is deleted for good after 30 days", out)
+        self.assertIn("Moved 2 earlier drafts to the bin", out)
+        self.assertIn('Moved 1 earlier draft to "Earlier documents"', out)
+        self.assertEqual(list(self.root.rglob(".earlier-drafts")), [])
+        self.assertEqual(len(list((self.root / ".bin/Acme, Engineer").glob("*/*.html"))), 2)
+        self.assertEqual(len(list((self.root / "Roles/Bolt, Engineer/Earlier documents").glob("*/*.html"))), 1)
+        log = (self.root / "Roles/Acme, Engineer/Application.md").read_text(encoding="utf-8")
+        self.assertIn(
+            ": 2 earlier drafts are in the bin, `Job search/.bin/Acme, Engineer`. "
+            "They go for good after 22 January 2100.",
+            log,
+        )
+        self.assertFalse((self.root / "Roles/Bolt, Engineer/Application.md").exists())
+
+    def test_no_or_defaults_change_nothing(self) -> None:
+        before = self.tree()
+        for out in (self.move(False), self.move(d=True)):
+            self.assertIn("Nothing changed.", out)
+            self.assertIn("init --force from a script", out)
+        self.assertEqual(self.tree(), before)
+
+    def test_force_moves_them_without_asking_and_a_second_time_says_nothing(self) -> None:
+        self.move(d=True, force=True)
+        after = self.tree()
+        self.assertTrue(any(name.startswith(".bin/") for name in after))
+        self.assertEqual(self.move(d=True, force=True), "")
+        self.assertEqual(self.tree(), after)
+
+    def test_one_that_is_held_open_is_left_said_and_moved_next_time(self) -> None:
+        with held_files(None):
+            out = self.move(True)
+        self.assertIn("Left an earlier draft of Acme, Engineer where it is", out)
+        self.assertIn("is open in another program, so nothing was moved. Close it first.", out)
+        self.assertIn("init again to move the rest", out)
+        self.assertNotIn("Moved", out)
+        self.assertEqual(list((self.root / ".bin").iterdir()), [])
+        self.move(True)
+        self.assertEqual(list(self.root.rglob(".earlier-drafts")), [])
+
+    def test_a_stop_halfway_leaves_the_rest_for_the_next_time(self) -> None:
+        real, calls = binned.take_in, list[Path]()
+
+        def take_in(cfg: Any, old: Path) -> Any:
+            calls.append(old)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            return real(cfg, old)
+
+        with mock.patch.object(binned, "take_in", take_in), self.assertRaises(KeyboardInterrupt):
+            self.move(True)
+        self.assertEqual(len(binned.old_drafts(self.cfg)), 2)
+        self.move(True)
+        self.assertEqual(len([n for n in self.tree() if n.endswith(".html")]), 3)
+        self.assertEqual(binned.old_drafts(self.cfg), [])
+
+    def test_with_the_setting_at_0_it_says_that_they_stay(self) -> None:
+        self.cfg["keep_binned_days"] = 0
+        self.assertIn("stays there until you delete it", self.move(True))
+
+    def test_notes_in_an_older_layout_come_first(self) -> None:
+        from rolecrawl import restructure
+
+        before = self.tree()
+        with mock.patch.object(restructure, "pending", return_value=[self.root]):
+            self.assertEqual(self.move(force=True), "")
+        self.assertEqual(self.tree(), before)
+
+    def test_a_log_that_cannot_be_written_stops_nothing(self) -> None:
+        with mock.patch.object(draft, "log", side_effect=OSError(28, "No space left on device")):
+            out = self.move(True)
+        self.assertIn("The Log of Acme, Engineer does not say where they are", out)
+        self.assertIn("Moved 2 earlier drafts to the bin", out)
 
 
 class InstallHints(unittest.TestCase):

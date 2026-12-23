@@ -61,8 +61,12 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## 🚚 Moving and deleting
 
-- [ ] **Nothing in the vault is deleted.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored.
+- [ ] **Nothing in the vault is deleted, except from the bin.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored. Anything else that rolecrawl takes away goes to [the bin](../../applications.md#the-bin) with `binned.put`, and a line in the role's Log says so.
   Source: project rule; [Syncing your vault](../../vault-sync.md) warns that "deletions sync too". A note deleted here while it is edited elsewhere can come back as a conflict.
+- [ ] **What never goes in the bin:** a document of a role the user applied for (`binned.was_sent`), "My notes", `motivation` and an archived role.
+  Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
+- [ ] **When a change to `binned.empty` cannot tell whose a file is, the file stays.** It deletes each file by a name rolecrawl wrote down, never a folder with all it holds, and never through a link. A new case gets its own test in `tests/test_binned.py`.
+  Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md). The Trash specification warns that people "sometimes store important documents in the Trash can, and lose them when it gets cleaned!" ([FreeDesktop.org](https://specifications.freedesktop.org/trash/1.0/)).
 - [ ] **A change moves no note where setting a property would do.** To a sync tool, a move is a delete and a new file.
   Source: project rule, [decision 0008](../decisions/0008-add-an-advert-by-hand.md).
 - [ ] **A file or folder a person may have open is renamed with `files.replace`,** which waits for Windows to let go of it.

@@ -277,11 +277,25 @@ class Watcher:
         self.finished_adding()
         if self.runs:
             self.daily_run()
-        if self.emptied != (day := binned.now().date()):
-            self.emptied = day
-            binned.empty(self.cfg)
+        self.empty_bin()
         self.show()
         return clean
+
+    def empty_bin(self) -> None:
+        """Delete what is past its date in the bin, once a day.
+
+        keep_binned_days is read again first: you may have raised it, or set it to 0, since the watcher started. While
+        the settings cannot be read, nothing is deleted.
+        """
+        if self.emptied == (day := binned.now().date()):
+            return
+        self.emptied = day
+        try:
+            days = config()["keep_binned_days"]
+        except (OSError, SystemExit):
+            log.warning("the bin was not emptied today: config.toml cannot be read, or has a mistake")
+            return
+        binned.empty(self.cfg | {"keep_binned_days": days})
 
     def show(self) -> None:
         """Keep Status.md saying what is being drafted, and that the watcher is alive.

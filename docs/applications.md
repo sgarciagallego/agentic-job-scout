@@ -184,10 +184,10 @@ The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's
 |---|---|
 | To keep one thing for good | Move it out of the bin, or rename its folder there |
 | To delete something at once | Delete its folder. To empty the whole bin, delete `.bin`: it is made again when it is needed |
-| To change how long things wait | Set [`keep_binned_days`](configuration.md#housekeeping) in `config.toml`. It counts for what is in the bin already, too |
+| To change how long things wait | Set [`keep_binned_days`](configuration.md#housekeeping) in `config.toml`. It counts for what is in the bin already, though the date in `About this.txt` stays as it was |
 | To stop the bin emptying itself | Set `keep_binned_days = 0` |
 
-The watcher reads `config.toml` when it starts, so start it again after a change.
+The setting is read each time the bin is looked at, so there is nothing to start again.
 
 ### What is deleted, and what never is
 

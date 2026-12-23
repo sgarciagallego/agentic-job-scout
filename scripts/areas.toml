@@ -98,6 +98,7 @@ checklist = "personal-data.md"
 touches = "Anything about the user, or people named in an advert"
 standards = "[OpenSSF's guide for AI code assistants](https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions)"
 paths = [
+    "src/rolecrawl/binned.py",
     "src/rolecrawl/export.py",
     "src/rolecrawl/notify.py",
     "src/rolecrawl/scratch.py",
@@ -139,6 +140,7 @@ checklist = "vault-writes.md"
 touches = "Any write, move or delete in the vault"
 standards = "[Decision 0002](decisions/0002-how-notes-in-the-vault-are-written.md), from how Obsidian and the sync tools behave"
 paths = [
+    "src/rolecrawl/binned.py",
     "src/rolecrawl/headings.py",
     "src/rolecrawl/publish.py",
     "src/rolecrawl/restructure.py",
@@ -146,6 +148,7 @@ paths = [
     "src/rolecrawl/watch.py",
 ]
 calls = [
+    "binned.*",
     "write_note",
     "common.write_note",
     "write_if_changed",

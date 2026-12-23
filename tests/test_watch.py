@@ -644,6 +644,22 @@ class TheBin(RoleBoard):
         self.assertFalse(item.exists())
         self.assertIn("deleted for good from the bin: Acme/2099-12-23-090000 CV and cover letter", logs.output[0])
 
+    def test_the_days_are_read_again_and_nothing_goes_while_the_settings_have_a_mistake(self) -> None:
+        w = self.watcher()
+        with mock.patch.object(binned, "empty") as empty:
+            with self.on("2026-12-23"), mock.patch.object(watch, "config", return_value={"keep_binned_days": 0}):
+                w.look()
+            empty.assert_called_once_with(self.cfg | {"keep_binned_days": 0})
+            for day, wrong in (("2026-12-24", SystemExit("a mistake")), ("2026-12-25", OSError(13, "refused"))):
+                with (
+                    self.on(day),
+                    mock.patch.object(watch, "config", side_effect=wrong),
+                    self.assertLogs("watch", "WARNING") as logs,
+                ):
+                    self.assertTrue(w.look())
+                self.assertIn("the bin was not emptied today: config.toml", logs.output[0])
+            empty.assert_called_once()
+
     def test_it_waits_while_init_has_work_to_do(self) -> None:
         w = self.watcher()
         with (

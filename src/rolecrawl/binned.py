@@ -510,15 +510,18 @@ def old_drafts(cfg: Config) -> list[Path]:
 
 
 def _written(old: Path) -> list[Path]:
-    """The pages and PDFs in one folder of old drafts."""
-    return [p for p in sorted(old.iterdir()) if _real_file(p) and p.suffix in (".html", ".pdf")]
+    """The pages and PDFs in one folder of old drafts. None when it cannot be read."""
+    try:
+        return [p for p in sorted(old.iterdir()) if _real_file(p) and p.suffix in (".html", ".pdf")]
+    except OSError:
+        return []
 
 
 def take_in(cfg: Config, old: Path) -> Item | None:
     """Move one of old_drafts() to the bin, where its 30 days start now, and remove its folder once that is empty.
 
-    Returns what is in the bin, or None when nothing of it may be. What may not be binned goes to "Earlier documents" beside it: the drafts of a role you applied for, of an
-    archived one and of one with no Index to tell, and a PDF that may be yours.
+    What may not be binned goes to "Earlier documents" beside it: the drafts of a role you applied for, of an archived
+    one and of one with no Index to tell, and a PDF that may be yours. Returns None when that is all there was.
     """
     home, found = old.parent.parent, _written(old)
     drafts = drafts_among(found) if _may_go(cfg, home.name) else []

@@ -131,11 +131,15 @@ class YearsBesideASkill(unittest.TestCase):
 
     def check(self, text: str, evidence: str, name: str = "Sam - Cover letter") -> tuple[int, int]:
         """How many failures and warnings one sentence gives."""
+        fails, warns = self.said(text, evidence, name)
+        return len(fails), len(warns)
+
+    def said(self, text: str, evidence: str, name: str = "Sam - Cover letter") -> tuple[list[str], list[str]]:
+        """The failures and warnings themselves."""
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / f"{name}.html"
             page.write_text(f"<p>{html.escape(text)}</p>", encoding="utf-8")
-            fails, warns = verify_claims.check_file(page, evidence, "", [])
-        return len(fails), len(warns)
+            return verify_claims.check_file(page, evidence, "", [])
 
     def test_a_career_total_given_to_a_skill_with_fewer_years_is_a_warning_in_words_or_figures(self) -> None:
         evidence = (
@@ -207,6 +211,112 @@ class YearsBesideASkill(unittest.TestCase):
             ):
                 with self.subTest(text, file=file):
                     self.assertEqual(self.check(text, evidence, name), (0, warned))
+
+    def test_a_career_total_that_a_summary_puts_beside_tools_is_not_years_in_them(self) -> None:
+        """A draft takes its summary from your master CV's, so the same words there must not vouch for it."""
+        web = (
+            "- Years of professional experience: 6, in web development\nReact (four years), TypeScript (three years)\n"
+            "Frontend engineer with six years' commercial experience in TypeScript and React."
+        )
+        books = (
+            "- Years: 12.5, in finance teams\n- Moved 4 companies to Xero in 2024.\n"
+            "I'm an accountant with over 12 years of experience with Xero and Excel."
+        )
+        for evidence, text, warned in (
+            (web, "Frontend engineer with six years' commercial experience in TypeScript and React.", 2),
+            (web, "Six years' experience in React.", 1),
+            (web, "Six years in React.", 1),
+            (books, "Accountant with 12 years of experience with Xero and Excel.", 2),
+            (books, "12 years of using Xero.", 1),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.check(text, evidence, "Sam"), (0, warned))
+
+    def test_a_career_total_is_read_however_the_line_goes_on(self) -> None:
+        """The template asks for "[number, and in what]", and people write that in many ways."""
+        for total, years in (
+            ("- Years of professional experience: 6 (web development)", "six"),
+            ("- Years of professional experience: about 6, in web development", "six"),
+            ("- Years of professional experience: in web development, 6", "six"),
+            ("- Years of professional experience: six and a half (web development)", "six"),
+            ("- Years of professional experience: 6 years (2 as a lead)", "six"),
+            ("- Years of professional experience: 9 (six years as a lead)", "nine"),
+            ("- Years of professional experience: two decades, in web development", "twenty"),
+            ("- Experience: 6 (web development)", "six"),
+            ("- Experience: about 6, in web development", "six"),
+            ("- Experience: 6 years (2 as a lead)", "six"),
+            ("- Years of professional experience: 6, in web development", "seven"),  # the total may be a year old
+        ):
+            summary = f"Frontend engineer with {years} years' commercial experience in React."
+            with self.subTest(total, years=years):
+                self.assertEqual(self.check(summary, f"{total}\n{summary}", "Sam"), (0, 1))
+
+    def test_a_line_that_is_no_total_leaves_a_true_count_alone(self) -> None:
+        """A label such as "Years" can be about one job, so only a count that fits the total is taken for it."""
+        for lines, years in (
+            ("- Experience: two years in retail", "six"),
+            ("## Acme, Developer\n- Years: 3\n## Birch, Developer\n- Years: 3", "six"),
+            ("- Experience: one agency and two charities", "two"),
+            ("- Years of professional experience: 6, in web development", "five"),
+        ):
+            summary = f"Frontend engineer with {years} years' commercial experience in React."
+            with self.subTest(lines):
+                self.assertEqual(self.check(summary, f"{lines}\n{summary}", "Sam"), (0, 0))
+
+    def test_the_warning_says_what_the_evidence_gives_and_what_to_add(self) -> None:
+        total = "- Years of professional experience: 6, in web development"
+        summary = "Frontend engineer with six years' commercial experience in React."
+        _, (only,) = self.said(summary, f"{total}\n{summary}", "Sam")
+        self.assertIn("only a summary", only)
+        self.assertIn('"React: six years" to Evidence.md', only)
+        self.assertNotIn("no such count", only)
+        self.assertEqual(self.said(summary, f"{total}\n- React: six years\n{summary}", "Sam"), ([], []))  # as it says
+        for words in ("thirty", "twenty-five"):  # in the draft's own words, as the check counts neither exactly
+            long = f"Developer with {words} years' commercial experience in React."
+            with self.subTest(words):
+                evidence = f"- Years of professional experience: {words}\n{long}"
+                _, (warning,) = self.said(long, evidence, "Sam")
+                self.assertIn(f"gives React {words} years", warning)
+                self.assertIn(f'"React: {words} years" to Evidence.md', warning)
+                self.assertEqual(self.said(long, f"{evidence}\n- React: {words} years", "Sam"), ([], []))
+        for evidence, said in (
+            (f"{total}\nReact, CSS.", "gives it no such count"),
+            (f"{total}\nEngineer with two years' experience in React.", "gives it no such count"),
+            (f"{total}\n- React: four years\n{summary}", "seems to give it 4"),
+        ):
+            with self.subTest(evidence):
+                _, (warning,) = self.said(summary, evidence, "Sam")
+                self.assertIn(said, warning)
+
+    def test_true_years_beside_a_career_total_pass(self) -> None:
+        """Each line here gives a tool its years, or no line but it gives a total: a true count must stay quiet."""
+        total = "- Years of professional experience: 6, in web development"
+        summary = "Frontend engineer with six years' commercial experience in React."
+        for evidence, text in (
+            (f"{total}\n- React: six years\n{summary}", summary),
+            (f"{total}\n- Six years' experience in React, at two agencies.", summary),
+            (f"{total}\nEngineer with six years of React, at two agencies.", summary),
+            (f"{total}\n- React (six years), CSS (one year)\n{summary}", summary),
+            (f"{total}\n- React (six years' experience), at two agencies\n{summary}", summary),
+            (f"{total}\n- For six years my main tool has been React.\n{summary}", summary),
+            (f"{total}\n- Used React daily for the last six years.\n{summary}", summary),
+            (f"- Years of professional experience: 6, all in React\n{summary}", summary),
+            (f"- Years: 6, in React and CSS\n{summary}", summary),
+            (f"{total}\n- Years: 6, in React and CSS\n{summary}", summary),
+            (f"- Years: 9 (six years as a lead)\n{summary}", summary),
+            (f"- Experience: one agency and two charities\n{summary}", summary),
+            (f"- Years in payroll: 6\n- Years of Excel: 6\n{summary}", summary),
+            (summary, summary),
+            (
+                f"{total}\nEngineer with four years' experience in React.",
+                "Engineer with four years' experience in React.",
+            ),
+            (f"{total}\n{summary}", "Frontend engineer with six years' commercial experience, lately in React."),
+            (f"{total}\n{summary}", "Six years' commercial experience. Tools: TypeScript, React and CSS."),
+            (f"{total}\n{summary}", "Six years' commercial experience (TypeScript, React, CSS)."),
+        ):
+            with self.subTest(text, evidence=evidence):
+                self.assertEqual(self.check(text, f"{evidence}\nTypeScript, CSS.", "Sam"), (0, 0))
 
     def test_the_length_of_a_job_is_not_years_in_a_tool_used_there(self) -> None:
         evidence = "## Developer, January 2018 to now\n### Shop\n- Built in React."
@@ -514,6 +624,147 @@ class Claims(unittest.TestCase):
                 supported, advert = verify_claims.sources(Path(tmp) / role.name)
         self.assertIn("Acme: Svelte Engineer", advert)
         self.assertNotIn("Svelte", supported)
+
+
+class NumbersInOtherLanguages(unittest.TestCase):
+    """A number is read as the document's language writes it: "1.000" is a thousand in German, and a decimal in English."""
+
+    def check(self, text: str, evidence: str, lang: str = "de", advert: str = "", **letter: str) -> list[str]:
+        """The failures of one sentence on a CV in `lang`, or in a letter when a `locale` is given."""
+        return self.both(text, evidence, lang, advert, **letter)[0]
+
+    def both(
+        self, text: str, evidence: str, lang: str = "de", advert: str = "", **letter: str
+    ) -> tuple[list[str], list[str]]:
+        """The failures and the warnings of the same."""
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / ("Sam Lee - Cover letter.html" if letter else "Sam Lee - Acme.html")
+            tag = f'<html lang="{lang}">' if lang else "<html>"
+            page.write_text(f"<!doctype html>\n{tag}\n<body><p>{html.escape(text)}</p></body>", encoding="utf-8")
+            return verify_claims.check_file(page, evidence, advert, [], **letter)
+
+    def test_a_true_number_passes_in_german_whichever_way_the_evidence_writes_it(self) -> None:
+        for text, *written in (
+            ("Fehler sanken von 9 auf 5 je 1.000 Positionen.", "5 per 1,000 lines", "5 per 1000 lines", "5 je 1.000"),
+            ("Shop mit 1.234.567 Artikeln.", "1,234,567 items", "1234567 items", "1.234.567 Artikel"),
+            ("Kosten um 1.200,50 € gesenkt.", "saved €1,200.50", "saved €1200.50", "1.200,50 € gespart"),
+            ("Ausfälle um 1,5 % gesenkt.", "cut faults by 1.5%", "Ausfälle um 1,5 % gesenkt"),
+            ("Ausschuss auf 3,5, dann auf 2,5 Teile gesenkt.", "scrap down to 3.5, then 2.5 parts"),
+            ("Strecke von 3,125 km vermessen.", "surveyed 3.125 km", "3,125 km vermessen"),
+            ("Budget von €1,5m geführt.", "ran a budget of €1,500,000", "ran a budget of €1.5m"),
+            ("Umstieg auf Version 4.1 und 0.125 Sekunden Ladezeit.", "version 4.1, 0.125 seconds"),
+            ("Lager mit 1,200 Plätzen, seit 2019 in 3 Schichten.", "1200 bays"),  # as English writes it
+        ):
+            for evidence in written:
+                with self.subTest(text, evidence=evidence):
+                    self.assertEqual(self.check(text, evidence), [])
+
+    def test_an_ordinary_word_after_a_number_never_makes_it_another_number(self) -> None:
+        """Words for a size start like others: "tis" is a thousand in Czech, and "Tische" are tables in German."""
+        for lang, text, evidence in (
+            ("de", "Saal mit 40.000 Gästen geführt.", "40 Tische"),
+            ("de", "Saal mit 120 Tischen geführt.", "120,000 visitors"),
+            ("fr", "Accueilli 40000 personnes.", "40 tissus"),
+        ):
+            with self.subTest(text, evidence=evidence):
+                self.assertEqual(len(self.check(text, evidence, lang)), 1)
+
+    def test_a_true_number_that_still_fails_passes_once_the_evidence_writes_it_as_the_draft_does(self) -> None:
+        """The kinds that docs/application-rules.md names, with what it says to do."""
+        for text, evidence, lang in (
+            ("I sorted 1,000 parts a day.", "1.000 Teile am Tag sortiert.", "en"),
+            ("J'ai trié 1 000 pièces par jour.", "sorted 1,000 parts a day", "fr"),
+            ("Ich habe 1'000 Teile am Tag sortiert.", "sorted 1,000 parts a day", "de-CH"),
+            ("Shop mit 150 Tsd. Artikeln.", "a shop with 150,000 items", "de"),
+            ("I ran a shop with 1.5 million items.", "a shop with 1,500,000 items", "en"),
+        ):
+            with self.subTest(text):
+                self.assertNotEqual(self.check(text, evidence, lang), [])
+                self.assertEqual(self.check(text, f"{evidence}\n{text}", lang), [])
+
+    def test_a_short_decimal_the_evidence_does_not_hold_only_warns(self) -> None:
+        """A word after it can be a size the check has never heard of, so a true number could be the one that fails."""
+        for text in ("Shop mit 1,5 Tsd. Artikeln.", "Mit 3,5 Jahren im Lager.", "Shop mit 1,5 Mio. Artikeln."):
+            with self.subTest(text):
+                fails, warns = self.both(text, "1,600 items")
+                self.assertEqual((fails, len(warns)), ([], 1))
+                self.assertIn("is in none of", warns[0])
+        for lang, text in (("de", "Budget von 1,5 Mio. € geführt."), ("es", "Más de 1,5 millones de visitas.")):
+            with self.subTest(text):
+                fails, warns = self.both(text, "€1.5m, 1,500,000 visits", lang)
+                self.assertEqual((fails, len(warns)), ([], 1))
+        fails, warns = self.both("Ich kenne 1,5 Tsd. Artikel.", "React.", advert="Our shop has 1.5 rooms.")
+        self.assertEqual((fails, len(warns)), ([], 1))
+        for text in ("Rund 12,5 Stunden gespart.", "Kosten um 3,5 % gesenkt.", "Von €3,5 auf 3,5 je Teil."):
+            with self.subTest(text):
+                self.assertEqual(len(self.check(text, "none")), 1)
+
+    def test_a_number_the_evidence_does_not_hold_still_fails_in_german(self) -> None:
+        for text, evidence, number in (
+            ("Shop mit 1.000 Artikeln.", "900 items, 1 shop, 100 orders", "1.000"),
+            ("Shop mit 2.000 Artikeln.", "React.", "2.000"),  # no year, though 2000 can be one
+            ("Shop mit 1.234.567 Artikeln.", "1,234 items", "1.234.567"),
+            ("Ausfälle um 3,5 % gesenkt.", "cut faults by 35%", "3,5"),
+            ("Ausfälle um 35 % gesenkt.", "Ausfälle um 3,5 % gesenkt", "35"),
+            ("Strecke von 0.125 km vermessen.", "surveyed 125 km", "0.125"),
+        ):
+            with self.subTest(text):
+                fails = self.check(text, evidence)
+                self.assertEqual(len(fails), 1, fails)
+                self.assertIn(f"number {number} is in none", fails[0])
+        only_theirs = self.check("Shop mit 1.000 Artikeln.", "React.", advert="Our shop has 1,000 items.")
+        self.assertIn("number 1.000 comes only from the advert", " ".join(only_theirs))
+
+    def test_a_full_stop_is_a_decimal_sign_in_english(self) -> None:
+        for lang in ("en", "en-GB", "en-DE", "EN_us"):
+            for text, evidence in (
+                ("Cut the wait to 3.125 seconds.", "3,125 seconds"),
+                ("Cut the wait to 1.5 seconds.", "15 seconds"),
+                ("Kept 1.000 of the gauge.", "1,000 gauges"),
+                ("Moved 3,125 pages.", "3.125 pages"),
+            ):
+                with self.subTest(text, lang=lang):
+                    self.assertEqual(len(self.check(text, evidence, lang)), 1)
+                    self.assertEqual(self.check(text, text, lang), [])
+
+    def test_each_language_writes_a_thousand_and_a_decimal_its_own_way(self) -> None:
+        for lang, thousand, decimal in (
+            *(
+                (lang, True, True)
+                for lang in ("de-DE", "de_AT", "nl", "es", "es-AR", "it-IT", "pt-BR", "da", "sr-Latn-RS")
+            ),
+            *((lang, False, True) for lang in ("fr", "fr-CH", "pl-PL", "sv")),
+            *((lang, False, False) for lang in ("de-CH", "it-CH", "es-MX", "es-419", "ja", "")),
+        ):
+            with self.subTest(lang):
+                self.assertEqual(self.check("Shop: 1.000", "1000 items", lang) == [], thousand)
+                self.assertEqual(self.check("Shop: 3,5 %", "3.5%", lang) == [], decimal)
+
+    def test_a_letter_is_read_in_the_language_of_locale_and_a_cv_in_that_of_its_page(self) -> None:
+        """A letter borrows the head of your master CV, whose language can be another one."""
+        text, evidence = "Shop mit 1.000 Artikeln.", "1,000 items"
+        self.assertEqual(self.check(text, evidence, "en", locale="de-DE"), [])
+        self.assertEqual(len(self.check(text, evidence, "de", locale="en-GB")), 1)
+
+    def test_the_locale_setting_reaches_the_check_and_stands_in_for_a_cv_with_no_language(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            verify_claims._load()
+            folder = Path(tmp) / "Acme"
+            folder.mkdir()
+            for kind in ("Cover letter (Acme)", "Acme"):
+                page = folder / f"{verify_claims.NAME} - {kind}.html"
+                page.write_text("<html><p>Shop mit 1.000 Artikeln.</p></html>", encoding="utf-8")
+            (Path(tmp) / "Evidence.md").write_text("1,000 items", encoding="utf-8")
+            for locale, failed in (("de-DE", 0), ("en-GB", 1)):
+                cfg = verify_claims._cfg | {"roles_dir": Path(tmp), "locale": locale, "claim_rules": []}
+                with (
+                    self.subTest(locale),
+                    mock.patch.object(verify_claims, "EVIDENCE", Path(tmp) / "Evidence.md"),
+                    mock.patch.object(verify_claims, "MASTER", None),
+                    mock.patch.object(verify_claims, "_cfg", cfg),
+                ):
+                    checked = verify_claims.check_folder(folder)
+                    self.assertEqual([len(fails) for fails, _ in checked.values()], [failed, failed])
 
 
 class ContactLines(unittest.TestCase):

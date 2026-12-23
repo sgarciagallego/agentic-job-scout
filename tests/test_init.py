@@ -911,6 +911,20 @@ class PlugAndPlay(unittest.TestCase):
             draft.master_parts(CFG | {"master_cv_path": template})
         self.assertIn("still the template", str(stop.exception))
 
+    def test_a_german_cv_made_from_the_template_as_it_says_has_its_numbers_read_as_german(self) -> None:
+        from rolecrawl import files, verify_claims
+
+        text = files.find("templates/master-cv.html").read_text(encoding="utf-8")
+        steps = text[text.index("How to fill it in") : text.index("-->")]
+        self.assertIn('lang="en"', steps)
+        self.assertIn('lang="de"', steps)
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "Sam Lee - Acme.html"
+            german = text.replace('lang="en"', 'lang="de"', 1).replace("<h2>", "<p>1.000 Artikel</p><h2>", 1)
+            page.write_text(german, encoding="utf-8")
+            fails, _ = verify_claims.check_file(page, "1,000 items", "", [])
+        self.assertEqual([f for f in fails if "1.000" in f], [])
+
     def test_the_same_role_in_another_country_or_region_is_one_role(self) -> None:
         from rolecrawl.common import key
 

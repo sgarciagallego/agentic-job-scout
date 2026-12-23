@@ -71,7 +71,11 @@ matches, or "Match: none".
 
 ## How the letter could open
 Two short drafts of a letter's first paragraph, two to four sentences each. Each starts with
-what {{name}} does now, or has just finished (a course, a project), and the role they're applying for. Never start with their name ("My name
+who {{name}} is at work and the role they're applying for. It gives their total experience in
+the field once, when the evidence states it or its dates show it. It names their latest job
+for the work done there, never for how long it lasted. Someone new to the field, on a course
+or changing career says what they do now or have just finished, with no count of years that
+would make them look less or more experienced than they are. Never start with their name ("My name
 is", "I'm {{name}}"): it's already on the letter. Then why this company: one sentence, or up
 to three when the match is close. Build it on one concrete fact from the reasons above about
 the company's product or problem, said in {{name}}'s own plain words and joined to their own

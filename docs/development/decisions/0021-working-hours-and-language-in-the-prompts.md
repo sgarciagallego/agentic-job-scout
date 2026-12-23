@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22
+Accepted, 2026-12-22. Changed in part by [0033](0033-a-letter-gives-the-whole-length-of-experience.md), which says how a letter's opening gives someone's experience.
 
 ## 🧩 Context
 

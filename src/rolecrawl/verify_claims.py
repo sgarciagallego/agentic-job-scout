@@ -2,7 +2,7 @@
 
   ./rolecrawl check --claims "Acme"    any unique part of a role's folder name in documents_dir
 
-Three checks, all on the HTML (what you'll render), sentence by sentence:
+Four checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
    appear in Evidence.md or the master CV. A number that makes a claim is always checked,
@@ -22,6 +22,10 @@ Three checks, all on the HTML (what you'll render), sentence by sentence:
    unless the advert names the tool or the sentence says "I", "my", "we" or "our".
 3. Rules: the hard rules in config.toml "claim_rules" (tools you've only tried, wording
    you must never use, and so on).
+4. Length of experience, in a letter only: one that says how long one job or stretch lasted
+   ("two years at Acme", "the last two years") also gives your whole length of experience.
+   It is checked only when your evidence states that plainly ("Years of professional
+   experience: 6"). It is never worked out from dates, and a doubtful case passes.
 
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
 to read again. check_docs.py runs this too, among its other checks.
@@ -158,7 +162,7 @@ def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
     _load()
     supported = without_gaps(read_evidence(EVIDENCE))
-    master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
+    master = "\n".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
     # Your own words in config.toml count as evidence too: an interest or value may name a tool or a number.
     own = [_cfg.get("elevator_pitch", ""), *_cfg.get("personal_values", []), *_cfg.get("personal_interests", [])]
     master += "\n" + "\n".join([*own, _cfg.get("right_to_work", "")])
@@ -314,6 +318,113 @@ def contact_line(s: str) -> bool:
     return len(s) < 120 and bool(REACH.search(s)) and not re.search(r"\b[a-z]", LABEL.sub(" ", without_contacts(s)))
 
 
+_UNITS = [
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+    "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+]  # fmt: skip
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+YEARS_IN_WORDS = {w: n for n, w in enumerate(_UNITS, 1)} | _TENS
+YEARS_IN_WORDS |= {f"{t}-{w}": n + u for t, n in _TENS.items() for u, w in enumerate(_UNITS[:9], 1)}
+_COUNT = rf"(?<![\w.,£$€-])(?P<n>\d{{1,2}}|{'|'.join(sorted(YEARS_IN_WORDS, key=len, reverse=True))})"
+_ABOUT = r"(?:(?:the|my|these|past|last|about|around|almost|nearly|over|just|more than|at least|full)\s+)*"
+_KIND = r"(?:(?:professional|commercial|industry|paid|work|working|total|overall)\s+)*"
+# Where your evidence states your whole experience: the template's line, with what comes after its number...
+TOTAL_LINE = re.compile(rf"\byears['’]?\s+(?:of\s+)?{_KIND}experience\s*[:|]\s*(?P<rest>[^\n]*)", re.I)
+TOTAL_COUNT = re.compile(rf"{_ABOUT}{_COUNT}(?![\w.-]*\d)\+?", re.I)
+# ...or "six years of commercial experience" with nothing after it that narrows it to one tool, subject or job.
+TOTAL_PHRASE = re.compile(
+    rf"{_COUNT}\+?\s+years?['’]?\s+(?:of\s+)?{_KIND}experience\b(?=\s*(?:[.,;)|]|$))", re.I | re.M
+)
+# Words before such a phrase that make it someone else's experience.
+NOT_YOURS = re.compile(
+    r"\b(?:mentored|managed|hired|trained|supported|teams?|colleagues?|they|he|she|who|requires?)\b", re.I
+)
+_I = r"(?-i:\bI\b)(?:['’]ve|\s+have)?"
+_SPAN = rf"{_COUNT}\+?\s+years?\b(?!\s+at (?:least|most|a time)\b)"
+# How a letter says how long one job or stretch lasted. "I doubled sales in two years" is a result, so "in", "over"
+# and "during" count only before "the last" or "the past", or where the job is named with "at". "I kept it up for two
+# years" may be a result too, so after "I" a plain "for" counts only with "I've" or "I have".
+_LAST = r"\b(?:for|in|over|during)\s+(?=(?:the|my)\s+(?:last|past)\b)"
+AT_ONE_JOB = re.compile(
+    rf"(?:^|\b(?:for|after|in|over|during|with|my|the)\s|{_I}(?:\s+spent)?\s)\s*{_ABOUT}{_SPAN}"
+    r"(?:['’]?\s+(?:of\s+)?experience)?\s+at\b",
+    re.I,
+)
+ONE_STRETCH = (
+    re.compile(rf"(?:\bfor\s+|{_LAST}){_ABOUT}{_SPAN}(?:\s+now)?,?\s+(?-i:I\b)", re.I),
+    re.compile(rf"(?-i:\bI\b)[^,;:.]{{0,100}}?(?:{_LAST}|\bspent\s+){_ABOUT}{_SPAN}", re.I),
+    re.compile(rf"(?-i:\bI)(?:['’]ve|\s+have)\b[^,;:.]{{0,100}}?\bfor\s+{_ABOUT}{_SPAN}", re.I),
+)
+# Words that make the years something other than time at work: someone else's, a hobby's, a course's or a plan's.
+NOT_A_JOB = re.compile(
+    r"\b(?:they|he|she|who|founders?|follow(?:ed|ing)?|us(?:e|ed|ing)|read(?:ing)?|play(?:ed|ing)?|liv(?:e|ed|ing)"
+    r"|volunteer\w*|stud(?:y|ied|ying)|learn\w*|customer|subscriber|member|college|university|school"
+    r"|plan(?:s|ned)?|roadmaps?|budgets?|contracts?|funding)\b",
+    re.I,
+)
+NOT_A_STRETCH = re.compile(rf"{NOT_A_JOB.pattern}|\b(?:you|your|that|which|it|its)\b", re.I)
+
+
+def years(m: re.Match[str]) -> int:
+    """The number of years a match gives, in digits or in words."""
+    n = m["n"].lower()
+    return int(n) if n.isdigit() else YEARS_IN_WORDS[n]
+
+
+def total_experience(supported: str) -> int | None:
+    """Your whole experience in years, where your evidence states it plainly and in one way. None is "do not judge"."""
+    text = re.sub(r"[*_`]", "", supported)
+    found: set[int | None] = set()
+    for line in TOTAL_LINE.finditer(text):
+        m = TOTAL_COUNT.match(line["rest"])
+        # "10 in teaching, 1 in web work" and "10 in teaching, new to web work" leave open which years count.
+        clear = m and not re.search(rf"{_COUNT}(?!\d)|\bnew\b|\bnone\b", line["rest"][m.end() :], re.I)
+        found.add(years(m) if m and clear else None)
+    if not found:
+        for m in TOTAL_PHRASE.finditer(text):
+            before = re.split(r"[.!?\n]", text[: m.start()])[-1]
+            if not NOT_YOURS.search(before):
+                found.add(years(m))
+    return found.pop() if len(found) == 1 else None
+
+
+def gives_total(letter: str, total: int) -> bool:
+    """Whether a letter gives this length of experience anywhere: the number, one rounded to it, or a starting year."""
+    if re.search(r"\bdecades?\b|\bsince (?:19|20)\d\d\b", letter, re.I):
+        return True
+    for m in re.finditer(rf"(?P<about>{_ABOUT}){_COUNT}(?P<plus>\+?)[\s-]+years?\b", letter, re.I):
+        under = m["plus"] or re.search(r"over|more than|at least", m["about"], re.I)
+        above = re.search(r"almost|nearly", m["about"], re.I)
+        if years(m) == total or (under and years(m) == total - 1) or (above and years(m) == total + 1):
+            return True
+    return False
+
+
+def one_job_only(sentences: list[str], supported: str) -> list[str]:
+    """Failures for a letter that says how long one job or stretch lasted, and never how long you have worked in all."""
+    total = total_experience(supported)
+    if total is None or gives_total(" ".join(sentences), total):
+        return []
+    fails = []
+    for s in sentences:
+        if not FIRST_PERSON.search(s):
+            continue
+        for pattern in (AT_ONE_JOB, *ONE_STRETCH):
+            m = pattern.search(s)
+            if not m or years(m) >= total:
+                continue
+            # The clause it stands in: "and your editor ..." after it is about something else.
+            start = max(s.rfind(c, 0, m.start()) for c in ",;:") + 1
+            clause = s[start : m.end()] + re.split(r"[,;:]|\s(?:and|but)\s", s[m.end() :])[0]
+            if not (NOT_A_JOB if pattern is AT_ONE_JOB else NOT_A_STRETCH).search(clause):
+                fails.append(
+                    f"says how long one job or stretch lasted, and never the {total} years of experience your evidence "
+                    f'gives: say what you did there, and give the {total} years once: "{s[:110]}"'
+                )
+                break
+    return fails
+
+
 def check_file(
     path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
@@ -323,7 +434,8 @@ def check_file(
     own_nums = numbers_in(supported)
     known_nums = own_nums | numbers_in(advert)
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
-    for sentence in text_of(path):
+    sentences = text_of(path)
+    for sentence in sentences:
         s = without_contacts(sentence)
         # 1. numbers
         counted = "" if contact_line(sentence) else s
@@ -340,6 +452,9 @@ def check_file(
                 continue
             if rule_regex(r).search(s) and not (r.get("unless") and re.search(r["unless"], s, re.I)):
                 (fails if r.get("level", "fail") == "fail" else warns).append(f'{r["message"]}: "{s[:110]}"')
+    # 4. length of experience: read across the whole letter, since the total may be in any sentence
+    if not cv:
+        fails += one_job_only(sentences, supported)
     return sorted(set(fails)), sorted(set(warns))
 
 

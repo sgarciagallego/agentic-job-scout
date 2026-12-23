@@ -13,7 +13,10 @@ One page, at most 330 words, three to five short paragraphs. With a higher `lett
 
 1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"), otherwise the team. Match the company's tone. "Hi Priya" and a friendly sign-off suit an informal company. "Dear Priya" and "Kind regards" suit a formal or regulated one.
 2. **Who you are and why them.**
-   - A sentence or two on what you do now, or have just finished, and the role you're applying for.
+   - A sentence or two on who you are at work, and the role you're applying for.
+   - Your total experience in the field, once, when your evidence states it or its dates show it.
+   - Your latest job is named for the work you did there, never for how long it lasted. "For the last two years" makes a longer career look that short.
+   - If you're new to the field, on a course or changing career, it says what you do now or have just finished. It then gives no count of years.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
    - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words and joined to your own work or interest, so it reads as why it matters to you.
    - Never a quotation from their site, never their own description of themselves, never praise.
@@ -78,7 +81,7 @@ Install poppler for the PDFs' own text: see [Before you begin](applications.md#b
 
 - **It answers the advert.** A separate reading, by Claude with no part in writing it, asks two things. Is each of the top three things the employer wants answered with a specific piece of your work? It answers Yes, Partly or No, and a gap the letter admits counts as Partly. Would the reason for applying still be true with another company's name swapped in? A want answered No fails the draft, and so does a reason that fits any company. Partly passes.
 - **The reading is complete.** A want it gives no answer for is asked about once more, on its own. If the second reading also leaves it out, the draft fails with "Coverage check: the check never said whether it answers". The letter is not written again for that, since the gap is in the check.
-- **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft.
+- **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft. A fact, such as your years of experience, may be in every letter. The sentence it stands in and the reason for wanting the job are what must be new.
 
 ### The claim check
 
@@ -87,6 +90,29 @@ It runs with every draft, and `./rolecrawl check --claims "<Company>"` runs it o
 - **Numbers:** every number must appear in your evidence. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May") and phone numbers. A decimal is checked too, such as "version 4.1". A number joined to a letter before it, such as "v4.1", is not read, in the draft or the evidence. Web and email addresses are left out, and the words beside them are checked. The numbers on a contact line are not checked. A contact line is under 120 characters and has no words in lower case beside its labels. It holds an email address, an international phone number, or an `http` or `www` address. Tools are read on every line. Numbers written as words ("seven sites") are not checked.
 - **Numbers from the advert:** a number found only in the advert is the employer's figure, never yours. The advert is the role's `Ad` note, with the company and job title from its `Index`. A letter that says "I cut costs by 40%" because the advert says 40% claims a result you never had, so it fails. On the CV such a number always fails, since every line there is about you. In the cover letter it fails when its sentence says "I", "me" or "my". In any other sentence of the letter it is a warning to reread, such as "your 300 staff". A warning never fails the draft or starts a new one.
 - **Tools:** every technology named must be in your evidence. Sentences that admit a gap ("I haven't used Express") are fine. A letter's greeting is not checked, since a surname can be a tool's name ("Dear Ms Jenkins"). Nor is the employer's full name, so "Grafana Labs" is fine in a letter to them, and "I ran Grafana" is not. Some names are ordinary words too, such as Swift, Go and Express. In a letter, one that opens a sentence is a warning to reread ("Swift replies matter"). It still fails when the advert names the tool, or the sentence says "I", "me", "my", "we", "us" or "our". On the CV it always fails. The names are in `data/tools.toml`, and [you can add your own](customising.md#reference-lists).
+- **Length of experience,** in the cover letter only. A letter that says how long one job or stretch lasted must also give your total. "Two years at Acme" and "for the last two years I've built sites" are examples, in words or digits. If the total is nowhere in the letter, the draft fails ([How the total is found](#how-the-total-is-found)).
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 
 If the check names something you really have done, add it to `Evidence.md` with its proof rather than loosening the check.
+
+### How the total is found
+
+The check reads your total from your evidence, and never works it out from dates:
+
+| Your evidence says | The total |
+|---|---|
+| "Years of professional experience: 6", the line in the `Evidence.md` template | 6. This line comes before any other wording |
+| "Six years of commercial experience", with nothing after it that narrows it | 6 |
+| "Six years of experience in teaching", or "with spreadsheets" | Not read: it may be one part of your work |
+| Two different totals, "10 in teaching, 1 in web work", or none | Not known, so the check passes every letter |
+
+So keep the "Years of professional experience" line in `Evidence.md` up to date, with one number.
+
+A wrong failure costs a new draft, so the check passes what it is unsure of:
+
+- a length in months, or "a year at Acme"
+- "I ran the service for two years", which may be a result. "I've run the service for two years" is checked
+- years beside words such as "used", "studied" or "your", since they may not be about a job
+- a letter with "since 2020" or "a decade" anywhere in it, as that may be the total
+
+A total rounded by a year counts, such as "more than five years" for 6.

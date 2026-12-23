@@ -29,13 +29,13 @@ NAMES_HEADING = "Names"
 INTRO = "Each action has one name on the board and on the command line, so the words you learn on one route find you the other."
 SHORT_HEADING = "Short options"
 SHORT_INTRO = (
-    "One letter means one thing in every command, and does exactly what the long form does. "
-    "In a script, use the long form: it explains itself."
+    "Every option can also be typed as one letter, except those that start with `--no-`. A letter means one thing in "
+    "every command, and does what the full name does. In a script, use the full name: it explains itself."
 )
 JOINED = (
     "**Joining letters.** After the command, letters can share one hyphen: `run -nq` is "
     "`run --dry-run --quiet`. One that takes a value goes last, with its value after it: "
-    "`run -nl 5` or `run -nl5`. Keep the equals sign for the long form: `--limit=5`. "
+    "`run -nl 5` or `run -nl5`. Keep the equals sign for the full name: `--limit=5`. "
     "A full name with one hyphen, such as `-limit`, is refused, even when cut short."
 )
 SYSTEMS_HEADING = "Linux, macOS and Windows"
@@ -99,13 +99,13 @@ def short_section() -> str:
             "",
             SHORT_INTRO,
             "",
-            "| Short | Long | Taken by |",
+            "| Full name | Letter | Taken by |",
             "|---|---|---|",
-            *(f"| `{letter}` | `{option}` | {commands_with(option)} |" for option, letter in names.SHORT.items()),
+            *(f"| `{option}` | `{letter}` | {commands_with(option)} |" for option, letter in names.SHORT.items()),
             "",
             JOINED,
             "",
-            "Every option has a letter, except those that start with `--no-`:",
+            "These have no letter:",
             "",
             "| Option | Taken by | Why |",
             "|---|---|---|",
@@ -135,15 +135,15 @@ def systems_section() -> str:
     )
 
 
-def with_section(text: str, heading: str, body: str) -> str:
-    """`text` with the section under `heading` replaced by `body`, up to the next section of the same level.
+def with_section(text: str, heading: str, body: str, level: int = 2) -> str:
+    """`text` with the section under `heading` replaced by `body`, up to the next section of its level or above.
 
     `heading` is the words alone: an emoji before them stays, and so does the anchor above the next heading.
     """
-    start = re.search(rf"^## (?:[^\w\s]+ )?{re.escape(heading)}\n", text, re.M)
+    start = re.search(rf"^{'#' * level} (?:[^\w\s]+ )?{re.escape(heading)}\n", text, re.M)
     if not start:
-        raise SystemExit(f"docs/reference.md has no section called {heading}: put its ## heading back")
-    end = re.compile(r'^(?:<a id="[^"]+"></a>\n+)*## ', re.M).search(text, start.end())
+        raise SystemExit(f"docs/reference.md has no section called {heading}: put its {'#' * level} heading back")
+    end = re.compile(rf'^(?:<a id="[^"]+"></a>\n+)*#{{2,{level}}} ', re.M).search(text, start.end())
     return text[: start.end()] + body + (text[end.start() :] if end else "")
 
 
@@ -151,7 +151,7 @@ def reference_text() -> str:
     """docs/reference.md as it should be: as it is, with the sections that come from tables written."""
     text = REFERENCE.read_text(encoding="utf-8")
     text = with_section(text, NAMES_HEADING, names_section())
-    text = with_section(text, SHORT_HEADING, short_section())
+    text = with_section(text, SHORT_HEADING, short_section(), level=3)
     return with_section(text, SYSTEMS_HEADING, systems_section())
 
 

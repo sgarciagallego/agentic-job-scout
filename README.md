@@ -113,7 +113,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    This reads the job boards rolecrawl knows, applies your rules and has Claude review the top 10. Reading the job boards takes several minutes and downloads about 350 MB. It shows progress while it reads, and ends with a line such as `added 3 roles in 310s`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
 
-   Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
+   Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read. Most options have a short form for when you type them often, such as `-l 10` for `--limit 10` ([Short options](docs/reference.md#short-options)).
 
 6. **Open the tracker.** Obsidian calls a folder of notes a vault. [Open your notes folder as one](https://obsidian.md/help/manage-vaults), if it is not one yet: `~/Notes`, unless you chose another in setup. Then open `Tracker.base`, which is in the tracker folder inside it, `Job search` by default. For colour, turn on `job-tracker` under Settings, Appearance, CSS snippets.
 

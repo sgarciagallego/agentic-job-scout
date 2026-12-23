@@ -682,6 +682,18 @@ class LongAndShortOptions(unittest.TestCase):
             self.assertRegex(letter, r"^-[A-Za-z0-9]$")
         self.assertEqual({"-p", "-u", "-v"} & set(letters), set(), "these mean something else in most tools")
 
+    def test_a_letter_written_beside_a_full_name_in_the_docs_is_its_own(self) -> None:
+        from rolecrawl import names
+
+        beside = re.compile(r"`(-\w)(?: [^`]*)?`(?:,| \||,? or| for) `(--[a-z][a-z-]+)")
+        found = 0
+        for page in example_pages():
+            for letter, option in beside.findall(page.read_text(encoding="utf-8")):
+                found += 1
+                with self.subTest(page=page.name, option=option):
+                    self.assertEqual(letter, names.SHORT.get(option))
+        self.assertGreater(found, 0, "the pages show no letter beside its name, so this checks nothing")
+
     def test_no_command_has_both_a_letter_and_its_capital(self) -> None:
         # A slip between -d and -D then stops with an error, and never does something else.
         from rolecrawl import names

@@ -272,7 +272,7 @@ A command's result goes to stdout, and every message goes to stderr. That covers
 |---|---|
 | Keep only the result | `./rolecrawl calibrate > report.md`, or pipe it: `./rolecrawl discover --dry-run \| cut -f2` |
 | Keep every line, messages too | Add `2>&1`, as the cron line does: `./rolecrawl run >> run.log 2>&1` |
-| Hide progress, keeping warnings and errors | Add `-q` or `--quiet` |
+| Hide progress, keeping warnings and errors | Add `--quiet` |
 | Never wait for an answer | Add `--no-input`. `init` takes every default, and a command that needs an answer stops and says which option gives it |
 | Set up from a script, moving older notes too | `./rolecrawl init --defaults --force` |
 | Tell success from failure | Read the exit code: 0 for done, 1 for a stop with a message, 2 for a mistake on the command line |

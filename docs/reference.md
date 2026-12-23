@@ -9,7 +9,7 @@ This page lists the commands, the board, the notes each role gets, every file ro
 
 In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way. On Windows, a clone's commands are `python rolecrawl <command>`, since Windows runs no shebang line, and every message names them that way.
 
-`./rolecrawl` on its own lists the commands, and `./rolecrawl --version` or `-V` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` or `-h` shows a command's examples and options. A mistyped command or option gets a suggestion.
+`./rolecrawl` on its own lists the commands, and `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion.
 
 In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text, judged for stdout and stderr separately.
 
@@ -58,7 +58,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 
 ### Commands
 
-Every option here has a letter as well, such as `-n` for `--dry-run`, except those that start with `--no-`: see [Short options](#short-options).
+Options are written in full here. The letter for each, such as `-n` for `--dry-run`, is in [Short options](#short-options), below the table.
 
 | Command | What it does |
 |---|---|
@@ -87,11 +87,52 @@ Every option here has a letter as well, such as `-n` for `--dry-run`, except tho
 | `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It skips the page counts, `doc_bans` and the prose check |
 | `./rolecrawl calibrate` | Print how Claude's ratings compare with your decisions, and where to change what it rates by. It writes nothing ([Calibration](how-it-works.md#calibration)) |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
-| `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `-o FILE` is the same, and `-o -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
+| `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `--output -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types. `--dry-run` lists the files without writing them |
 | `./rolecrawl migrate` | Show how role notes in the older one-file layout would move into folders (`--dry-run` says the same); `--apply` moves them |
 
 A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
+
+<a id="short-options"></a>
+
+### Short options
+
+<!-- Written from src/rolecrawl/names.py by scripts/build_reference.py: change it there, then run that. -->
+
+Every option can also be typed as one letter, except those that start with `--no-`. A letter means one thing in every command, and does what the full name does. In a script, use the full name: it explains itself.
+
+| Full name | Letter | Taken by |
+|---|---|---|
+| `--help` | `-h` | Every command |
+| `--version` | `-V` | `./rolecrawl` alone |
+| `--quiet` | `-q` | Every command |
+| `--dry-run` | `-n` | `add`, `run`, `discover`, `migrate`, `tracker` |
+| `--force` | `-f` | `init` |
+| `--output` | `-o` | `export` |
+| `--defaults` | `-y` | `init` |
+| `--from` | `-i` | `run` |
+| `--limit` | `-l` | `run` |
+| `--discover` | `-D` | `run` |
+| `--draft` | `-d` | `add` |
+| `--text` | `-t` | `add` |
+| `--company` | `-c` | `add` |
+| `--claims` | `-C` | `check` |
+| `--show` | `-s` | `schedule` |
+| `--off` | `-x` | `schedule` |
+| `--runs` | `-r` | `watch` |
+| `--once` | `-1` | `watch` |
+| `--apply` | `-a` | `migrate` |
+
+**Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. Keep the equals sign for the full name: `--limit=5`. A full name with one hyphen, such as `-limit`, is refused, even when cut short.
+
+These have no letter:
+
+| Option | Taken by | Why |
+|---|---|---|
+| `--no-color` | Every command | By custom, an option that turns something off is typed in full |
+| `--no-input` | Every command | The same |
+| `--no-review` | `run` | The same. The obvious letter, `-n`, is `--dry-run`, which does review |
+| `--no-discover` | `run` | The same |
 
 ### Deprecated commands
 
@@ -210,47 +251,6 @@ Each action has one name on the board and on the command line, so the words you 
 | Draft the CV and cover letter | Drag the card to To draft | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
 | Check only an application's claims | Not on the board | `./rolecrawl check --claims "<Company>"` |
-
-<a id="short-options"></a>
-
-## 🔡 Short options
-
-<!-- Written from src/rolecrawl/names.py by scripts/build_reference.py: change it there, then run that. -->
-
-One letter means one thing in every command, and does exactly what the long form does. In a script, use the long form: it explains itself.
-
-| Short | Long | Taken by |
-|---|---|---|
-| `-h` | `--help` | Every command |
-| `-V` | `--version` | `./rolecrawl` alone |
-| `-q` | `--quiet` | Every command |
-| `-n` | `--dry-run` | `add`, `run`, `discover`, `migrate`, `tracker` |
-| `-f` | `--force` | `init` |
-| `-o` | `--output` | `export` |
-| `-y` | `--defaults` | `init` |
-| `-i` | `--from` | `run` |
-| `-l` | `--limit` | `run` |
-| `-D` | `--discover` | `run` |
-| `-d` | `--draft` | `add` |
-| `-t` | `--text` | `add` |
-| `-c` | `--company` | `add` |
-| `-C` | `--claims` | `check` |
-| `-s` | `--show` | `schedule` |
-| `-x` | `--off` | `schedule` |
-| `-r` | `--runs` | `watch` |
-| `-1` | `--once` | `watch` |
-| `-a` | `--apply` | `migrate` |
-
-**Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. Keep the equals sign for the long form: `--limit=5`. A full name with one hyphen, such as `-limit`, is refused, even when cut short.
-
-Every option has a letter, except those that start with `--no-`:
-
-| Option | Taken by | Why |
-|---|---|---|
-| `--no-color` | Every command | By custom, an option that turns something off is typed in full |
-| `--no-input` | Every command | The same |
-| `--no-review` | `run` | The same. The obvious letter, `-n`, is `--dry-run`, which does review |
-| `--no-discover` | `run` | The same |
 
 <a id="role-properties"></a>
 

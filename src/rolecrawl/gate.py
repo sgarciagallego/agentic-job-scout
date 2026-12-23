@@ -72,6 +72,41 @@ NICE_HEADING = re.compile(
     r"(?i)nice[- ]to[- ]have|bonus points|preferred qualifications|plus if|it would be great|"
     r"extra credit|bonus\b"
 )
+# How an advert lists places: names in capitals, apart by commas or "or", and at times one to a line after a colon.
+A_PLACE = r"(?:the )?(?-i:(?:(?:[A-Z]\.){2,}|[A-Z][\w'\u2019-]*)(?: [A-Z][\w'\u2019-]*)*)"
+BETWEEN = r"(?:\s*[,/;|&(]\s*(?:(?:and|or) )?| (?:and/or|and|or) )(?:(?:in|from) )?"
+NEW_LINE = r"\s*\n\s*(?:[-*\u2022\u2013]\s*)?"
+# "a country where we employ people - the UK, Germany": the words before a list.
+COUNTRIES = r"(?:[\w'\u2019]+ ){0,5}?(?:countr(?:y|ies)|locations?)\b[^.;:\n\u2013\u2014(]{0,80}?"
+# After a country's name, these make it an office, a market or a working day there, or leave the country out.
+NOT_TO_LIVE_IN = (
+    r"(?:[ -](?:based|time)\b|"
+    r"[ -](?:(?!(?:and|as|at|by|for|from|in|near|on|or|to|who|with) )[a-z]+ )?"
+    r"(?:clients?|customers?|headquarters|hours|hq|hub|market|offices?|teams?|time ?zones?|users?)\b|"
+    r"[ ,(]*(?:is |are )?(?:excluded|excepted|not (?:accepted|available|eligible|included|possible)))"
+)
+LIVING = r"(?:based|located|resident|reside|residing|live|living|work|working)"
+# What comes before the places in wording that says who may do the job: where they live, or their right to work.
+MAY_APPLY = (
+    r"(?:\b(?:must|should|can|could|may|you will|(?:need|needs|have|has|able|required|expected|free|welcome) to)|"
+    r"\byou['\u2019]ll) (?:(?:also|already|\w+ly) )?"
+    rf"(?:be(?: \w+ly)?(?: {LIVING})?|{LIVING})(?: (?:and|or) {LIVING})?(?: remotely)?(?: from)?(?: anywhere)? (?:in|within|from)|"
+    r"\b(?:right|eligible|eligibility|authori[sz]ed|authori[sz]ation|permit|permitted|permission|entitled|visa) to "
+    r"(?:(?:live|reside) and |legally )?work(?: and (?:live|reside))?(?: remotely)? (?:in|within|from)|"
+    r"\bwork(?:ing)? (?:permit|visa|rights|authori[sz]ation) (?:in|for)|"
+    rf"\b(?:open|available|limited|restricted) (?:only )?to (?:candidates|applicants|applications|people|those|anyone) "
+    rf"(?:who (?:are |live )?)?(?:currently )?(?:{LIVING} )?(?:in|within|from)|"
+    r"\b(?:work|live|living|based)(?: remotely)?(?: from)? anywhere in|"
+    rf"\b(?:candidates|applicants) (?:who (?:are )?)?(?:currently )?{LIVING} (?:in|within)|"
+    rf"(?<!if )\byou(?: are|['\u2019]re) (?:currently |already )?{LIVING} (?:in|within)"
+)
+# A no just before such wording, in the same clause: "not open to people in the UK". "We cannot sponsor, so you must
+# have the right to work in the UK" and "do not apply unless you live in the UK" say yes.
+NOT_OPEN = re.compile(
+    r"(?:\b(?:not|no|never|nor|cannot|unable)\b|n['\u2019]t\b)(?!(?: \w+)? have (?!to\b))"
+    r"(?:(?!\b(?:unless|without|only|so|and|but|must|should)\b)[^.,;:!?\n]){0,60}$",
+    re.I,
+)
 YEARS = re.compile(r"(\d{1,2})\s*\+?\s*(?:-\s*\d+\s*)?years", re.I)
 MIN_TEXT_FOR_STACK_CHECK = 300  # shorter adverts are often truncated feeds: not evidence of anything
 STALE_PENALTY = 4
@@ -130,6 +165,8 @@ class Rules:
         self.restricted = restriction_pattern([*blocked, *([] if home["eu"] else places.EU_TERMS)])
         # With a list of your own, what the text rules out stays as it was too.
         self.lives_elsewhere = NEVER if self.own_places else residence_pattern(places.lives_elsewhere(home, self.near))
+        # With a list of your own, only that list says which places you take.
+        self.open_here = NEVER if self.own_places else open_pattern(places.in_text(home))
         in_country = "|".join(map(re.escape, home["places"]))
         self.remote_here = re.compile(
             rf"remote,? but (candidates|applicants) must be based in (the )?({in_country})|"
@@ -236,12 +273,43 @@ def residence_pattern(names: list[str]) -> re.Pattern[str]:
     )
 
 
+def open_pattern(home: str) -> re.Pattern[str]:
+    """Wording that says people in your country may do the job: they are to live there, or have the right to work there.
+
+    `home` is an expression for your country's names. A mere mention does not match: an office, customers, a team
+    or working hours there.
+    """
+    more = rf"(?:{BETWEEN}{A_PLACE})*"
+    here = rf"(?:the )?(?:(?:republic of|mainland|greater) )?{home}(?!['\u2019]s\b)(?!{more}{NOT_TO_LIVE_IN})"
+    in_a_row = rf"(?:(?:either|one of|any of) )?(?:{A_PLACE}{BETWEEN})*{here}"
+    after_words = rf"{COUNTRIES}\s*(?:[\u2013\u2014(]| - )\s*(?:{A_PLACE}{BETWEEN})*{here}"
+    after_colon = rf"(?:{COUNTRIES})?\s*:\s*(?:[-*\u2022\u2013]\s*)?(?:{A_PLACE}(?:{BETWEEN}|{NEW_LINE}))*{here}"
+    listed = rf",?(?: {after_words}|(?: |(?=:)){after_colon}"
+    # A line of its own, "Based in the UK or Ireland", is a requirement; "Based in London, we build" is the company.
+    alone = rf"{more}[ ,]*(?:[.;]?[ \t]*$|(?:[\u2013\u2014-] ?)?(?:with|and able|and eligible)\b)"
+    return re.compile(
+        rf"(?:{MAY_APPLY}){listed}| {in_a_row})|"
+        rf"^[ \t*\u2022\u2013-]*(?:based|located|resident|residing|living) (?:in|within){listed}| {in_a_row}{alone})|"
+        rf"\bbe {home}[- ]based\b|"
+        rf"{home}[- ](?:right to work|work(?:ing)? (?:permit|visa|rights|authori[sz]ation)|based (?:candidates|applicants))\b",
+        re.I | re.M,
+    )
+
+
+def open_to_you(text: str, r: Rules) -> bool:
+    """Whether the advert's own text says that people in your country may do the job."""
+    return any(not NOT_OPEN.search(text, max(0, m.start() - 80), m.start()) for m in r.open_here.finditer(text))
+
+
 def restricted_elsewhere(text: str, r: Rules) -> bool:
     """Whether the advert limits the role to somewhere that leaves you out.
 
     A sentence that also names a place you can work from ("based in the US or the UK") is
-    passed over: the advert is listing where it hires, and you're on the list.
+    passed over: the advert is listing where it hires, and you're on the list. So is an advert that
+    says elsewhere in its text that people in your country may do the job.
     """
+    if open_to_you(text, r):
+        return False
     for sentence in SENTENCE_END.split(text):
         for m in r.restricted.finditer(sentence):
             rest = sentence[: m.start()] + " " + sentence[m.end() :]
@@ -264,7 +332,11 @@ def where_doubt(j: Job, r: Rules) -> str:
     if r.reachable.search(loc) or (not r.own_places and in_your_country(loc, r)):
         return "; ".join(signs)
     known = r.own_places or r.near.search(loc) or ANY_PLACE.search(loc)
-    if not known and names_a_place(loc):
+    if abroad(loc, r) and open_to_you(j["text"], r):
+        signs.append(
+            "the location names another country or region, and only the advert's text says people in yours can apply"
+        )
+    elif not known and names_a_place(loc):
         signs.append("rolecrawl cannot tell which country the location is in")
     based = j.get("based", "")
     if based and not r.home.search(based):
@@ -282,10 +354,12 @@ def remote_reason(j: Job, r: Rules) -> str | None:
     plainly_remote = bool(REMOTE_IN_TEXT.search(text) or r.remote_here.search(text))
     if not r.location_ok.search(loc) and may_be_remote(loc, plainly_remote, r):
         return None
-    if not r.location_ok.search(loc) or (r.location_blocked.search(loc) and not r.reachable.search(loc)):
-        return "location"
-    if remote_elsewhere(loc, r):
-        return "remote elsewhere"
+    # The advert's own words on who may apply win over its location, for a role that is plainly remote.
+    if not ((plainly_remote or REMOTE_PLACE.search(loc)) and open_to_you(text, r)):
+        if not r.location_ok.search(loc) or (r.location_blocked.search(loc) and not r.reachable.search(loc)):
+            return "location"
+        if remote_elsewhere(loc, r):
+            return "remote elsewhere"
     if HYBRID.search(loc) and "remote" not in loc.lower() and not plainly_remote:
         return "not remote"
     said = plainly_remote or REMOTE_PLACE.search(loc) or REMOTE_ANYWHERE.search(loc + " " + text)

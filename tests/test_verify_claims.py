@@ -131,11 +131,15 @@ class YearsBesideASkill(unittest.TestCase):
 
     def check(self, text: str, evidence: str, name: str = "Sam - Cover letter") -> tuple[int, int]:
         """How many failures and warnings one sentence gives."""
+        fails, warns = self.said(text, evidence, name)
+        return len(fails), len(warns)
+
+    def said(self, text: str, evidence: str, name: str = "Sam - Cover letter") -> tuple[list[str], list[str]]:
+        """The failures and warnings themselves."""
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / f"{name}.html"
             page.write_text(f"<p>{html.escape(text)}</p>", encoding="utf-8")
-            fails, warns = verify_claims.check_file(page, evidence, "", [])
-        return len(fails), len(warns)
+            return verify_claims.check_file(page, evidence, "", [])
 
     def test_a_career_total_given_to_a_skill_with_fewer_years_is_a_warning_in_words_or_figures(self) -> None:
         evidence = (
@@ -227,6 +231,54 @@ class YearsBesideASkill(unittest.TestCase):
         ):
             with self.subTest(text):
                 self.assertEqual(self.check(text, evidence, "Sam"), (0, warned))
+
+    def test_a_career_total_is_read_however_the_line_goes_on(self) -> None:
+        """The template asks for "[number, and in what]", and people write that in many ways."""
+        for total, years in (
+            ("- Years of professional experience: 6 (web development)", "six"),
+            ("- Years of professional experience: about 6, in web development", "six"),
+            ("- Years of professional experience: in web development, 6", "six"),
+            ("- Years of professional experience: six and a half (web development)", "six"),
+            ("- Years of professional experience: 6 years (2 as a lead)", "six"),
+            ("- Years of professional experience: 9 (six years as a lead)", "nine"),
+            ("- Years of professional experience: two decades, in web development", "twenty"),
+            ("- Experience: 6 (web development)", "six"),
+            ("- Experience: about 6, in web development", "six"),
+            ("- Experience: 6 years (2 as a lead)", "six"),
+            ("- Years of professional experience: 6, in web development", "seven"),  # the total may be a year old
+        ):
+            summary = f"Frontend engineer with {years} years' commercial experience in React."
+            with self.subTest(total, years=years):
+                self.assertEqual(self.check(summary, f"{total}\n{summary}", "Sam"), (0, 1))
+
+    def test_a_line_that_is_no_total_leaves_a_true_count_alone(self) -> None:
+        """A label such as "Years" can be about one job, so only a count that fits the total is taken for it."""
+        for lines, years in (
+            ("- Experience: two years in retail", "six"),
+            ("## Acme, Developer\n- Years: 3\n## Birch, Developer\n- Years: 3", "six"),
+            ("- Experience: one agency and two charities", "two"),
+            ("- Years of professional experience: 6, in web development", "five"),
+        ):
+            summary = f"Frontend engineer with {years} years' commercial experience in React."
+            with self.subTest(lines):
+                self.assertEqual(self.check(summary, f"{lines}\n{summary}", "Sam"), (0, 0))
+
+    def test_the_warning_says_what_the_evidence_gives_and_what_to_add(self) -> None:
+        total = "- Years of professional experience: 6, in web development"
+        summary = "Frontend engineer with six years' commercial experience in React."
+        _, (only,) = self.said(summary, f"{total}\n{summary}", "Sam")
+        self.assertIn("only a summary", only)
+        self.assertIn('"React: 6 years" to Evidence.md', only)
+        self.assertNotIn("no such count", only)
+        self.assertEqual(self.said(summary, f"{total}\n- React: 6 years\n{summary}", "Sam"), ([], []))  # as it says
+        for evidence, said in (
+            (f"{total}\nReact, CSS.", "gives it no such count"),
+            (f"{total}\nEngineer with two years' experience in React.", "gives it no such count"),
+            (f"{total}\n- React: four years\n{summary}", "seems to give it 4"),
+        ):
+            with self.subTest(evidence):
+                _, (warning,) = self.said(summary, evidence, "Sam")
+                self.assertIn(said, warning)
 
     def test_true_years_beside_a_career_total_pass(self) -> None:
         """Each line here gives a tool its years, or no line but it gives a total: a true count must stay quiet."""

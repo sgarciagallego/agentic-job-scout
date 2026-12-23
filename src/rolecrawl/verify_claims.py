@@ -578,18 +578,28 @@ def skill_years(supported: str) -> dict[str, float]:
     return {n: most for n, years in given.items() if (most := max(years, len(dates[n])))}
 
 
+def total_years(label: str, rest: str) -> int:
+    """The years a line for your whole career gives, by the first count in it: 6 for "6 (web development)".
+
+    A label without "years" needs them after the count: "Experience: one agency and two charities" gives none.
+    """
+    first = re.search(rf"\b{COUNT}\b(?!\s+(?:month|decade))", rest, re.I)
+    if first and ("year" in label.lower() or re.match(r"\+?\s*(?:years?\b|[,.;(]|$)", rest[first.end() :], re.I)):
+        return count(first)
+    return int(amounts(rest))
+
+
 def career_years(supported: str, named: re.Pattern[str]) -> float:
     """The years of your whole career, as in "Years of experience: 6", where they say nothing about a tool.
 
     Infinity when no line gives them, or when a line gives the tool (`named`) as many in any words: "Years: 6, in React",
     "React (six years)", "Six years' experience in React". Only "engineer with six years' experience in React" gives the
-    tool none: a summary puts its writer's total there. Of two numbers, as in "9 (four years as a lead)", the higher one
-    counts: too high only means that nothing is said.
+    tool none: a summary puts its writer's total there. Of several such lines the highest counts.
     """
     career = told = 0
     for line in supported.splitlines():
         labelled = LABELLED.match(line)
-        total = labelled["rest"] if labelled and TOTAL.fullmatch(labelled["label"]) else ""
+        total = labelled if labelled and TOTAL.fullmatch(labelled["label"]) else None
         if named.search(line):
             if total:
                 return math.inf
@@ -597,21 +607,21 @@ def career_years(supported: str, named: re.Pattern[str]) -> float:
                 before = line[: m.start()]
                 if not m["whole"] or not re.search(r"\w", before) or named.search(before):
                     told = max(told, count(m))
-        elif given := int(amounts(total)):
-            career = max(career, given, *(count(m) for m in re.finditer(rf"\b{COUNT}\b", total, re.I)))
+        elif total:
+            career = max(career, total_years(total["label"], total["rest"]))
     return career if career > told else math.inf
 
 
-def line_years(name: str, supported: str, skills: dict[str, float]) -> float:
+def line_years(name: str, supported: str, skills: dict[str, float], totals: bool = False) -> float:
     """The most years any one line of your evidence gives a tool or skill.
 
     Never several lines together, nor the headings above: a long file names a tool in many projects, and their numbers
     and dates would add up to any count. Your master CV can repeat the total beside a skill, and a draft takes its words
     from there. So beside a list that gives the skill fewer years, only a line about the whole career settles it, and
-    a summary's total is never the skill's (`career_years`).
+    a summary's total is never the skill's (`career_years`), unless `totals` asks for it.
     """
     named = re.compile(rf"(?i)(?<!\w){re.escape(name)}(?!\w)")
-    career_total = career_years(supported, named)
+    career_total = math.inf if totals else career_years(supported, named)
     most = 0.0
     for line in supported.splitlines():
         if not named.search(line):
@@ -651,7 +661,8 @@ def names_beside_years(s: str, supported: str) -> set[str]:
 def years_claimed(s: str, skills: Iterable[str], career: float = math.inf) -> list[tuple[str, int]]:
     """Each skill or tool a sentence joins to a count of years, with the count: "six years in React and CSS".
 
-    A count of `career` or more is left out, as the years of a whole career (`career_years`).
+    A count of `career`, or one year more, is left out as the years of a whole career (`career_years`). One further
+    from it stays: the line taken for the career's can be about one job.
     """
     tools = {t.lower() for t in TOOLS}  # a tool is matched as the list spells it, any other skill in any case
     names = sorted([*TOOLS, *(n for n in skills if n not in tools)], key=len, reverse=True)
@@ -662,7 +673,7 @@ def years_claimed(s: str, skills: Iterable[str], career: float = math.inf) -> li
     ]
     found = []
     for m in YEARS_OF.finditer(s):
-        if count(m) >= career:
+        if career <= count(m) <= career + 1:
             continue
         at, listed = m.end(), False
         while hit := next(((n, h) for n, p in here if (h := p.match(s, at))), None):
@@ -690,8 +701,13 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
         given = skills.get(name.lower())
         most = max(given or 0, line_years(name, supported, skills))
         if years > most + 1:
-            has = f"seems to give it {given:.0f}" if given else "gives it no such count"
-            warns.append(f'gives {name} {years} years, and your evidence {has}: "{s[:110]}"')
+            has = f"your evidence seems to give it {given:.0f}" if given else "your evidence gives it no such count"
+            if not given and line_years(name, supported, skills, totals=True) >= years:
+                has = (
+                    "only a summary gives it that many, which may be your whole career's. If they are true, add "
+                    f'"{name}: {years} years" to Evidence.md'
+                )
+            warns.append(f'gives {name} {years} years, and {has}: "{s[:110]}"')
     return warns
 
 

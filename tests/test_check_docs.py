@@ -143,6 +143,31 @@ class ApplicationRules(unittest.TestCase):
         self.assertTrue(quoting, bad)
         self.assertFalse(any(isinstance(b, Plain) for b in quoting))
 
+    def test_long_sentences_in_a_letter_are_never_a_warning_and_a_sign_of_ai_still_fails(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        report = "Sentences: 9, longest 44, over 30 words: 5\nTells: delve"
+        with tempfile.TemporaryDirectory() as tmp:
+            for doc in (f"{check_docs.NAME} - Acme", f"{check_docs.NAME} - Cover letter (Acme)"):
+                for suffix in (".html", ".pdf"):
+                    (Path(tmp) / (doc + suffix)).write_text("<body><p>I plan rotas.</p></body>", encoding="utf-8")
+            with (
+                mock.patch.object(check_docs, "pdf", return_value=(1, "I plan rotas.")),
+                mock.patch.object(check_docs, "check_folder", return_value={}),
+                mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+                mock.patch.object(check_docs, "prose_check", return_value=report),
+                mock.patch.dict(
+                    check_docs._cfg, {"cv_pages": 1, "letter_pages": 1, "doc_bans": [], "right_to_work": ""}
+                ),
+            ):
+                bad, warn = check_docs.check(Path(tmp))
+        self.assertEqual(warn, [])
+        self.assertEqual(bad, ["Cover letter prose check: Tells: delve"])
+
     def test_an_adverts_number_fails_the_cv_and_only_warns_in_a_letter_quoting_the_employer(self) -> None:
         import tempfile
         from pathlib import Path

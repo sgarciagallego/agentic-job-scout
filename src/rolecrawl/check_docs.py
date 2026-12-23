@@ -480,11 +480,6 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         h = h[starts[0] :] if starts else h
         h = re.sub(r"(?s)<ul>.*?</ul>|<p class=\"(?:sign|sig|contact)\">.*?</p>", "", h)
         report = prose_check([re.sub(r"<[^>]+>", "", m) for m in re.findall(r"(?s)<p[^>]*>(.*?)</p>", h)])
-        m = re.search(r"longest (\d+), over 30 words: (\d+)", report)
-        if m and int(m.group(2)) > 1:
-            warn.append(
-                f"Cover letter: {m.group(2)} sentences over 30 words (longest {m.group(1)}); consider splitting"
-            )
         for line in report.splitlines():
             if re.search(r"tell|spelling|TODO", line, re.I) and not line.startswith("#"):
                 bad.append(f"Cover letter prose check: {line.strip()}")

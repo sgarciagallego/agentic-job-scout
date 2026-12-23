@@ -12,7 +12,7 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
 - [ ] **A redraft starts from scratch and never reads an earlier version of the letter or CV.**
   Source: [Changing a draft](../../applications.md#changing-a-draft): "Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read".
 - [ ] **The letter follows [What goes in the letter](../../application-rules.md#what-goes-in-the-letter),** and the CV [What goes on the CV](../../application-rules.md#what-goes-on-the-cv).
-  The CV gives full web addresses for every link, and any password a work sample needs. A letter always gives an address that has a private value beside it, with the value's name. The CV states `right_to_work` in one line, with no nationality.
+  The CV gives full web addresses for every link, and any password a work sample needs. A letter always gives an address that a private value opens, with the value's name. No other private value is asked for: a home street must never be pushed into a letter. The CV states `right_to_work` in one line, with no nationality.
   Source: those sections.
 - [ ] **The letter reads as connected prose, and joining facts claims nothing new.** No rule or check asks for short sentences or a set number of them.
   Source: [decision 0038](../decisions/0038-letters-as-connected-prose.md).

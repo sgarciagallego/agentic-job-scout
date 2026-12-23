@@ -23,7 +23,7 @@ Against that, [Adam Grant](https://adamgrant.substack.com/p/in-a-job-interview-t
 - **It never says what the person lacks, and never hints that they have it.** The nearest real work is given as exactly what it was. With nothing near, the want is left out. The [three exceptions](../../application-rules.md#what-the-letter-says-about-gaps) are an advert that asks, a legal requirement, and the person's own request.
 - **The person is told instead.** "Gaps for the letter" keeps its name, so older notes still work. It now holds an honest answer to have ready.
 - **Two warnings, and no new call.** Code warns when a letter says what the person lacks in a few plain ways. It does not judge whether the advert or the person asked for that, since a warning is easy to pass over. The separate reading warns, and no longer fails the draft, when a want rated Gap is left out.
-- **It always says where to see work that a private value opens.** The master CV may give an address with a value such as `[password]` beside it. Code sends back a letter without both. Only a name that `secrets_file` holds counts, so a person's own words in brackets never block a letter. An edit is not held to it.
+- **It always says where to see work that a private value opens.** The master CV may give an address with a value such as `[password]` beside it. Code sends back a letter without both. Only a name in `secrets_file` that says it opens something counts, so a home street is never pushed into a letter. An edit is not held to it.
 - **The examples are three whole short letters,** as an opening alone cannot show the shape. The check on copied phrases covers them.
 
 What 0038 says about tone stays.

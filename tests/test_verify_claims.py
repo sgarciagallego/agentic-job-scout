@@ -836,6 +836,11 @@ class WhatALetterSaysYouLack(unittest.TestCase):
         "I've never led a crew, which your advert asks for.",
         "I don't have a practising licence.",
         "I'm not registered as a nurse.",
+        "I haven't led a crew, but I have run jobs without a supervisor.",
+        "I've never led a crew, but I trained two apprentices who now work alone.",
+        "I haven't led a crew but I have run jobs without a supervisor.",
+        "I've never led a crew and have worked alone since 2019.",
+        "I have no experience of renal care; I trained the staff who give it.",
     )
     LIMITS_AND_STRENGTHS = (
         "It isn't in use yet, so no passenger has used it.",
@@ -852,6 +857,7 @@ class WhatALetterSaysYouLack(unittest.TestCase):
         "I have nine years against the five you ask for.",
         "I've never led a project that ran late.",
         "I haven't run a shift without a handover.",
+        "I've never led a project that ran late, but I have seen one.",
         "I have no doubt that rotas matter.",
         "I trained two apprentices, in a team of six led by another electrician.",
         "The nearest station to the depot was closed.",

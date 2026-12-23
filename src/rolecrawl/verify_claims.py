@@ -312,10 +312,14 @@ ADDRESS_NAMES = frozenset({"socket.io"})
 LABEL = re.compile(r"\b(?:e-?mail|phone|tel|mobile|web|website|portfolio|password|and|or|de|la)\b")
 
 
+def names_a_tool(address: str) -> bool:
+    """Whether what reads as a web address is a tool's name, such as ASP.NET."""
+    return address.partition("/")[0].lower() in ADDRESS_NAMES | {t.lower() for t in TOOLS}
+
+
 def without_contacts(s: str) -> str:
     """A sentence without its addresses and phone numbers, which claim nothing."""
-    tools = ADDRESS_NAMES | {t.lower() for t in TOOLS}
-    return BARE.sub(lambda m: m[0] if m[0].partition("/")[0] in tools else " ", REACH.sub(" ", s))
+    return BARE.sub(lambda m: m[0] if names_a_tool(m[0]) else " ", REACH.sub(" ", s))
 
 
 def contact_line(s: str) -> bool:
@@ -574,8 +578,11 @@ LACKS = re.compile(
     r"|\bthe (?:nearest|closest) (?:thing )?I(?:['\u2019]ve| have)\b",
     re.I,
 )
-# "I've never led a project that ran late" and "I haven't run a shift without a talk" are strengths.
-NO_LACK = re.compile(r"\bnever\b.*[^,] (?:that|who|which)\b|\b(?:without|since)\b", re.I)
+# "I've never led a project that ran late" and "I haven't run a shift without a talk" are strengths. Only the clause
+# with the lack is read for it, as the next one can be about other work: "I haven't led a crew, but I have run jobs
+# without a supervisor".
+NO_LACK = re.compile(r"\bnever\b.* (?:that|who|which)\b|\b(?:without|since)\b", re.I)
+CLAUSE_ENDS = re.compile(r"[,;:]|\s(?:but|though|although|while|and (?:I|have|am))\b", re.I)
 
 
 def lacks(letter: list[str]) -> list[str]:
@@ -583,7 +590,10 @@ def lacks(letter: list[str]) -> list[str]:
     warns = []
     for s in letter:
         found = LACKS.search(s)
-        if not found or NO_LACK.search(s):
+        if not found:
+            continue
+        ends = CLAUSE_ENDS.search(s, found.end())
+        if NO_LACK.search(s[found.start() : ends.start() if ends else len(s)]):
             continue
         start = max(0, found.start() - 30)
         quote = ("…" if start else "") + s[start : found.end() + 60].strip(" .")

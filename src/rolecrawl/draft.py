@@ -43,7 +43,7 @@ from . import files, llm, names, places, render, research, roles, safe_html, ui,
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
-from .verify_claims import text_of
+from .verify_claims import names_a_tool, text_of
 
 logger = logging.getLogger("draft")
 ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed
@@ -570,18 +570,26 @@ ADDRESS = re.compile(
     r"(?<![\w@.-])(?:https?://)?(?:[\w-]+\.)+(?!js\b)[^\W\d_]{2,}\b(?![\w.+-]*@)(?:[/?#][^\s<>()\[\]\"\u2019\u201d]*)?",
     re.I,
 )
-BESIDE = 40  # the most characters between an address and its private word, such as " (password: "
+BESIDE = 40  # the most characters before a private word, from its address or the private word before: " (password: "
 DIVIDER = re.compile(r"[|\u2022\u00b7]")  # what sets the parts of a contact line apart: a bar, a bullet or a middle dot
-# Private values that are your contact details, which stand near an address and open nothing: [phone], [home_address].
-CONTACT = re.compile(r"(?:^|_)(?:tel|phone|mobile|cell|e?mail|address|post_?code)")
+# The names of private values that open something, alone or at the end of a longer one: [password], [site_login]. Any
+# other name asks for nothing, so a [street] beside an address is never pushed into a letter. A pin counts only alone,
+# as [nmc_pin] is a nurse's registration number.
+OPENS = re.compile(
+    r"(?:^|_)(?:pass(?:word|code|phrase|wd)?|pwd?|login|user(?:_?name)?|access_?code|key|token)(?:_?\d+)?$|^pin$"
+)
+LINK = re.compile(r"""(?is)<a\b[^>]*?\bhref\s*=\s*["'](https?://[^"'\[]+)["'][^>]*>(.*?)</a>""")
 
 
 def shown(page: str) -> str:
-    """A page's visible text, a line for each block, with each web link's address after the link's own text."""
+    """A page's visible text, a line for each block, with each web link's address on both sides of the link's own text.
+
+    An address in that text gives way to the link's: "you.example" may be all that a link to you.example/work shows.
+    """
     from .check_docs import INLINE  # here, as draft does, so importing draft stays light
 
     page = re.sub(r"(?is)<!--.*?-->|<(style|script|head)\b.*?</\1>", " ", page)
-    page = re.sub(r"""(?is)<a\b[^>]*?\bhref\s*=\s*["'](https?://[^"'\[]+)["'][^>]*>(.*?)</a>""", r"\2 \1 ", page)
+    page = LINK.sub(lambda a: f" {a[1]} {ADDRESS.sub(lambda _: a[1], a[2])} {a[1]} ", page)
     page = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", re.sub(r"\s+", " ", page))
     return html.unescape(re.sub(r"<[^>]*>", "\n", page))
 
@@ -594,18 +602,21 @@ def same_address(address: str) -> str:
 def work_places(master: str, private: set[str]) -> list[tuple[str, str]]:
     """Each web address your master CV puts a private value beside, with the value's name: (address, "password").
 
-    `private` has the names of your private values: any other word in square brackets is your own text. The two are in
-    one block, the address first, and never in one piece. A value is beside the nearest address before it.
+    `private` has the names of your private values: any other word in square brackets is your own text. Only a name in
+    OPENS counts. The two are in one block, the address first, and never in one piece. A value is beside the nearest
+    address before it, and may follow another value of that address.
     """
     found: dict[tuple[str, str], str] = {}
     for line in shown(master).splitlines():
+        last = 0  # where the last value that counted ends
         for word in PLACEHOLDER.finditer(line):
-            before = list(ADDRESS.finditer(line, 0, word.start()))
-            if not before or word[1] not in private or CONTACT.search(word[1]):
+            before = [a for a in ADDRESS.finditer(line, 0, word.start()) if not names_a_tool(a[0])]
+            if not before or word[1] not in private or not OPENS.search(word[1]):
                 continue
-            between = line[before[-1].end() : word.start()]
-            if 0 < len(between) <= BESIDE and not DIVIDER.search(between):
-                found.setdefault((same_address(before[-1][0]), word[1]), before[-1][0].rstrip(".,;:!?"))
+            address, between = before[-1], line[max(before[-1].end(), last) : word.start()]
+            if address.end() < word.start() and len(between) <= BESIDE and not DIVIDER.search(between):
+                last = word.end()
+                found.setdefault((same_address(address[0]), word[1]), address[0].rstrip(".,;:!?"))
     return [(address, word) for (_, word), address in found.items()]
 
 

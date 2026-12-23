@@ -34,7 +34,7 @@ In this order:
    - If you're new to the field, on a course or changing career, it says what you do now or have just finished. It then gives no count of years.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
    - Then the strongest thing you bring, beside the part of this job it meets.
-3. **The lead proof,** the longest paragraph. It's the one piece of your work closest to the main problem of the job. It says what was needed, what you did and what changed. A fact from the advert is set beside it, so the reader sees what it has to do with this job.
+3. **The lead proof,** the longest paragraph. It's the one piece of your work closest to the main problem of the job. It says what you did and what changed. It says what was needed only when your evidence says why the work was done. A fact from the advert is set beside it, so the reader sees what it has to do with this job.
 4. **A second proof,** shorter, that shows a different strength, and a third only if it adds another. Each is joined to the one before by what they share, not by the order of the advert's list. Between them, the proofs answer each of the top three things under "What they want most" that you have work for.
 5. **Why this company,** in two or three calm sentences. It can come before the lead proof when it's the stronger point.
    - Your own reason comes first, when you gave one in [`motivation`](applications.md#say-why-you-want-the-job) or "My notes".
@@ -42,7 +42,7 @@ In this order:
    - Never a quotation from their site, never their own description of themselves, never praise.
    - A value on its own ("I value open communication") fits any company, so it only appears beside the fact that shows it.
    - If no reason holds up, the letter leaves it out and says less.
-6. **Close:** one modest line on the part of the job you'd like to do, and a wish to talk. Then where to see your work, and thanks. An address your master CV gives with a private value beside it, such as `[password]`, is always there, with that word. Your right to work goes on the CV, not here.
+6. **Close:** one modest line on the part of the job you'd like to do, and a wish to talk. Then where to see your work, and thanks. An address that a private value such as `[password]` opens is always there, with that word. Your right to work goes on the CV, not here.
 
 Work is told at the level of the role and its outcome, not as a list of implementation details. Skills and duties you have are named in the advert's own terms. The letter makes no promises, and no guess at what the company needs. A small liking of yours is welcome. So is one belief about the work, when it's in your own words and about the people the work is for.
 
@@ -144,7 +144,16 @@ Install poppler for the PDFs' own text: see [Before you begin](applications.md#b
 - **The reading is complete.** A want it gives no answer for is asked about once more, on its own. If the second reading also leaves it out, the draft fails with "Coverage check: the check never said whether it answers". The letter is not written again for that, since the gap is in the check.
 - **It keeps to your evidence's limits.** The same reading compares the letter and the CV with `Evidence.md` and with "My notes" in the role's `Index`. It looks for statements that go against [a limit given there](#the-limits-your-evidence-gives), and quotes both the statement and the limit. The document that makes the statement fails when it cannot be true and both quotations are really there, word for word. Anything less sure is a warning, such as a quotation with a word changed: "may go beyond your evidence, so read it again". A statement that neither document makes, even nearly, is dropped. Each statement is listed once, even when it goes against two limits. What your evidence does not mention is left to the claim check.
 - **Its words are its own.** The prompt shows Claude a few short example letters by invented people. A run of five words or more from one of them fails the letter, and it is written again. Common phrases pass, and so do words that stand in your evidence, your CV or the advert.
-- **It says where to see your work.** Your master CV may put a private value beside a web address, as in "you.example/work (password: [password])". Then the letter gives both, or it fails and is written again. The contact details above the letter, copied from your master CV, do not count. The two belong together when they share a line, the address first, with a few words between and no bullet or bar. A private value is a name in `secrets_file` that [your own files ask for](applications.md#what-a-draft-may-hold). A contact detail such as `[phone]` opens nothing, so it asks for nothing. Nor does a master CV with no private value. The rule holds whatever "My notes" says. To send a letter without the address, take it out of the HTML: an edit of yours is not held to this.
+- **It says where to see your work.** Your master CV may give a web address with the private value that opens it, as in "you.example/work (password: [password])". Then the letter gives both, or it fails and is written again. The contact details above the letter, copied from your master CV, do not count. The two belong together when they share a line, the address first, with a few words between and no bullet or bar. A private value is a name in `secrets_file` that [your own files ask for](applications.md#what-a-draft-may-hold). It opens something when its name is one of those below, or ends in one, as `[site_password]` does. A master CV without one asks for nothing. The rule holds whatever "My notes" says. To send a letter without the address, take it out of the HTML: an edit of yours is not held to this.
+
+  | Name | Counts |
+  |---|---|
+  | `password`, `passcode`, `passphrase`, `pass`, `passwd`, `pwd`, `pw` | Yes |
+  | `login`, `username`, `user_name`, `user` | Yes |
+  | `access_code`, `key`, `token` | Yes |
+  | `pin` | Only alone: `[nmc_pin]` is a nurse's registration number |
+  | Anything else, such as `[street]`, `[phone]` or `[postcode]` | No. A private detail is never pushed into a letter |
+
 - **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft. A fact, such as your years of experience, may be in every letter. The sentence it stands in and the reason for wanting the job are what must be new.
 
 ### The claim check

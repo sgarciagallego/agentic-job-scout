@@ -80,7 +80,7 @@ matches, or "Match: none".
 
 ## How the letter could open
 Two drafts of a letter's first paragraph, the case in brief: who {{name}} is, the role, the
-strongest thing they bring to what this job is for, and why this job. Two or three plain,
+strongest thing they bring to what this job is for, and why this job. Keep it brief, in plain,
 connected sentences, where each takes up something from the one before.
 
 The first sentence says who {{name}} is at work and the role they're applying for, joined and

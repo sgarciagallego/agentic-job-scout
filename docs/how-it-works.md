@@ -454,7 +454,7 @@ Answering the three in turn would give each the same weight. So the letter leads
 
 It never says what you lack. The `Application` note tells you that, with an honest answer to have ready ([What the letter says about gaps](application-rules.md#what-the-letter-says-about-gaps)).
 
-It always gives an address that your master CV puts a private value beside. That is the work a reader most needs to see, and they cannot open it without the value.
+It always gives an address that a private value in your master CV opens, such as a password. That is the work a reader most needs to see, and they cannot open it without the value.
 
 ### Where the letter's shape comes from
 

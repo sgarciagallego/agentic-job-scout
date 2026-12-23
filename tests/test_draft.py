@@ -512,16 +512,26 @@ class LengthOfOneJob(WholeDraft):
 
 
 class WhereToSeeYourWork(unittest.TestCase):
-    """A letter gives each address your master CV puts a private value beside, with the word for that value."""
+    """A letter gives each address your master CV puts a password or a login beside, with the word for that value."""
 
     BESIDE = '<a href="https://www.you.example/Work/">you.example/work</a> (password: [password])'
+    OPENS = (
+        "passcode", "passphrase", "login", "username", "user", "pin", "access_code", "key", "token", "pass", "passwd",
+        "pwd", "pw", "user_name", "site_password", "portfolio_username", "share_token", "password_2", "login2",
+    )  # fmt: skip
+    CLOSED = (
+        "landline", "zip", "postcode", "area_code", "home_address", "city", "nmc_pin", "pin_code", "email", "user_city",
+        "keyworker", "compass", "code", "login_email",
+    )  # fmt: skip
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         secrets = self.tmp / "secrets.toml"
-        secrets.write_text('password = "hunter2"\nlogin = "guest"\nphone = "0113 496 0000"\n', encoding="utf-8")
+        values = {"password": "hunter2", "phone": "0113 496 0000", "street": "7 Private Road"}
+        lines = [f'{name} = "{values.get(name, "a value")}"\n' for name in (*values, *self.OPENS, *self.CLOSED)]
+        secrets.write_text("".join(dict.fromkeys(lines)), encoding="utf-8")
         secrets.chmod(0o600)
         self.cfg = CFG | {"master_cv_path": self.tmp / "CV.html", "secrets_file": str(secrets), "writing_guides": []}
 
@@ -584,10 +594,71 @@ class WhereToSeeYourWork(unittest.TestCase):
     def test_square_brackets_with_no_value_in_the_secrets_file_are_your_own_words(self) -> None:
         for own in (
             "Thesis: you.example/thesis.pdf [pdf]",
+            "Quiz: you.example/quiz [answer_key]",
             '<a href="https://code.example/[you]">code.example/[you]</a>',
         ):
             with self.subTest(own):
                 self.assertEqual(self.fails(own, "Thank you for reading."), [])
+
+    def test_a_home_street_beside_an_address_is_never_asked_for(self) -> None:
+        self.assertEqual(self.fails("you.example, [street], Leeds", "Thank you for reading."), [])
+        fails = self.fails("you.example, [street], Leeds (password: [password])", "Thank you for reading.")
+        self.assertEqual(len(fails), 1)
+        self.assertNotIn("street", fails[0])
+
+    def test_only_a_name_that_says_it_opens_something_is_asked_for(self) -> None:
+        for name in self.OPENS:
+            with self.subTest(name):
+                self.assertEqual(len(self.fails(f"you.example, [{name}]", "Thank you for reading.")), 1)
+        for name in (*self.CLOSED, "phone"):
+            with self.subTest(name):
+                self.assertEqual(self.fails(f"you.example, [{name}]", "Thank you for reading."), [])
+
+    def test_the_docs_list_the_names_that_count(self) -> None:
+        page = (files.ROOT / "docs/application-rules.md").read_text(encoding="utf-8")
+        rows = page.split("  | Name | Counts |\n")[1].split("\n\n")[0].splitlines()[1:]
+        counts = [name for row in rows if row.endswith("| Yes |") for name in re.findall(r"`(\w+)`", row)]
+        self.assertGreater(len(counts), 10)
+        for name in counts:
+            self.assertRegex(name, draft.OPENS)
+        listed = "|".join(counts)
+        for name in self.OPENS:  # every name tried above is one of them, or ends in one
+            self.assertRegex(name, rf"^pin$|(?:^|_)(?:{listed})(?:_?\d+)?$")
+        for name in re.findall(r"`\[(\w+)\]`", "\n".join(rows)):
+            self.assertNotRegex(name, draft.OPENS)
+
+    def test_a_tool_named_like_an_address_is_not_one(self) -> None:
+        for tool in ("ASP.NET", "Socket.io"):
+            contact = f'<a href="https://shop.example">Shop</a>, built in {tool} (login: [login])'
+            with self.subTest(tool):
+                self.assertEqual(self.fails(contact, "See https://shop.example (login: [login])."), [])
+                fails = self.fails(contact, f"I built a shop in {tool} (login: [login]).")
+                self.assertEqual([f.split(": ", 2)[2].split(", as ")[0] for f in fails], ["add https://shop.example"])
+
+    def test_a_second_private_word_is_measured_from_the_first(self) -> None:
+        contact = "you.example/work (username: [portfolio_username], password: [password])"
+        for given, missing in (
+            ("See you.example/work (username: [portfolio_username]).", ["[password]"]),
+            ("See you.example/work (password: [password]).", ["[portfolio_username]"]),
+            ("See you.example/work ([portfolio_username] and [password]).", []),
+        ):
+            with self.subTest(given):
+                fails = self.fails(contact, given)
+                self.assertEqual([f.split(": add ")[1].split(", as ")[0] for f in fails], missing)
+
+    def test_a_private_word_inside_the_link_belongs_to_the_link_s_address(self) -> None:
+        for link in ("Portfolio (password: [password])", "you.example (password: [password])"):
+            contact = f'<a href="https://you.example/work">{link}</a>'
+            with self.subTest(link):
+                fails = self.fails(contact, "Thank you for reading.")
+                self.assertEqual(len(fails), 1)
+                self.assertIn("add https://you.example/work and [password]", fails[0])
+                self.assertEqual(self.fails(contact, "See https://you.example/work (password: [password])."), [])
+
+    def test_a_link_that_shows_a_shorter_address_asks_for_the_whole_one(self) -> None:
+        contact = '<a href="https://you.example/work">you.example</a> (password: [password])'
+        self.assertEqual(self.fails(contact, "See https://you.example/work (password: [password])."), [])
+        self.assertEqual(len(self.fails(contact, "See https://you.example (password: [password]).")), 1)
 
     def test_a_private_word_that_belongs_to_no_address_asks_for_nothing(self) -> None:
         for contact in (
@@ -874,16 +945,16 @@ class Prompts(unittest.TestCase):
             letter,
             *(research.split(f"## {h}\n")[1].split("\n## ")[0] for h in (roles.LETTER_GAPS, roles.OPENINGS)),
         ):
-            for asked in (
-                "one or two sentences",
-                "in one sentence, the",
-                "one sentence the letter",
-                "sentences each",
-                "sentence length",
-                "three or four connected sentences",
-            ):
+            rules = " ".join(part.split())
+            for asked in ("in one sentence, the", "one sentence the letter", "sentences each", "sentence length"):
                 with self.subTest(part[:40], asked=asked):
-                    self.assertNotIn(asked, " ".join(part.split()))
+                    self.assertNotIn(asked, rules)
+            counts = (
+                r"(?i)\b(?:one|two|three|four|five|six|\d+)(?:(?: or| to|,) \w+)?(?: [\w,]+){0,2} (?:sentences|lines)\b"
+            )
+            with self.subTest(part[:40]):
+                self.assertNotRegex(rules, counts)
+                self.assertNotRegex(rules, r"(?i)\bin one if you|\bone modest line")
 
     def test_a_fact_may_be_in_every_letter_but_not_its_sentence(self) -> None:
         body = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
@@ -934,6 +1005,19 @@ class Prompts(unittest.TestCase):
                 self.assertNotRegex(text.lower(), "your advert|draws me|closest")
                 self.assertIn(len(text.split("\n\n")), range(3, 6))
                 self.assertRegex(text.split("\n\n")[-1], r"\b(?i:thank|appreciate)")  # part 6 asks for thanks
+                opening, *others, _ = (" ".join(part.split()) for part in text.split("\n\n"))
+                sizes = [len(part.split()) for part in others]
+                proof = sizes.index(max(sizes))  # the lead proof is the longest paragraph, and the second follows it
+                self.assertLess(len(opening.split()), sizes[proof])
+                self.assertGreater(len(others[proof + 1].split(". ")), 1)
+        for text, (person, job) in zip(
+            openings,
+            (("transport planning", "planning manager"), ("joinery", "bench joiner"), ("chemistry", "safety adviser")),
+            strict=True,
+        ):  # part 2 asks the first sentence for who they are at work and the role
+            first = " ".join(text.split()).split(". ")[0]
+            self.assertIn(person, first)
+            self.assertIn(job, first)
         closings = [" ".join(text.split()).split(". ")[-1].split("? ")[-1] for text in openings]
         self.assertEqual(len({" ".join(c.split()[:2]) for c in closings}), len(closings), closings)
 
@@ -944,17 +1028,22 @@ class Prompts(unittest.TestCase):
             "The lead proof, told fully, in the longest paragraph",
             "what it has to do with this job",
             "Going down the advert's list",
-            "Why this company, in two or three calm sentences",
+            "The case in brief, shorter than the lead proof",
+            "The second proof, shorter than the lead proof, and the third, if you planned it, shorter still",
+            "Why this company, brief and calm",
             "claim no feeling about it",
             "a clear wish to talk",
         ):
             with self.subTest(rule):
                 self.assertIn(rule, body)
 
-    def test_an_address_with_a_private_value_beside_it_is_never_left_to_choice(self) -> None:
+    def test_an_address_that_a_private_value_opens_is_never_left_to_choice(self) -> None:
         letter = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
-        self.assertIn("An address with such a word beside it is always in the letter, with the word", letter)
+        self.assertIn(
+            "An address that such a word opens, as a password or a login does, is always in the letter", letter
+        )
         self.assertIn("Other addresses are a choice", letter)
+        self.assertIn("a private value that opens nothing, such as a street or a phone number, stays out", letter)
 
     def test_the_letter_names_no_gap_and_the_research_tells_you_instead(self) -> None:
         letter, research = (

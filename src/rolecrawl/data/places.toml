@@ -44,7 +44,7 @@ elsewhere = [
 ]
 
 # Other names of towns in this file, so that one name in your commutable places stands for them all. They are Natural
-# Earth's names for each town in its country's own languages, with Bangalore and Quebec's accent added.
+# Earth's names for each town in its country's own languages, with Bangalore, Quebec's accent and The Hague's added.
 same_town = [
   ["Bengaluru", "Bangalore"],
   ["Geneva", "Genève", "Genf"],
@@ -54,6 +54,7 @@ same_town = [
   ["Munich", "München"],
   ["Pune", "Poona"],
   ["Quebec", "Québec"],
+  ["The Hague", "Den Haag", "'s-Gravenhage"],
   ["Warsaw", "Warszawa"],
   ["Zurich", "Zürich"],
 ]

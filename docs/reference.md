@@ -492,7 +492,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
 | `.../.earlier-drafts/<date>-<time>/` | Inside a role's folder: an earlier draft, set aside when the role was drafted again. Never read |
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
-| `<tracker_folder>/Runs/<date>.md` | One note per run |
+| `<tracker_folder>/Runs/<date>-<time>.md` | One note per run, named by when it started, such as `2026-12-23-1830.md`. If that name is taken, the seconds are added. A note that is there is never replaced. Notes named by the date alone come from earlier versions, and stay as they are |
 | `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it |
 | `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest. It makes `draft_when_added` a checkbox, in every note of the vault |
 

@@ -198,7 +198,7 @@ Pay comes from the first of these that gives a figure:
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
-Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA".
+Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA". The words beside a figure, such as "per month" or "salary", are read in English, German, French and Dutch.
 
 A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
 
@@ -559,7 +559,7 @@ On the `api` backend, every answer's token counts are also priced from `data/mod
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
 - Anthropic answers that the account is out of credit or over its own spend limit.
 
-A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed while reviewing keeps none of that run's reviews, so they are paid for again.
+A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
 
 A review that comes back with a part missing counts as failed. That advert is not remembered either. `Status.md` shows the month's total after each run.
 

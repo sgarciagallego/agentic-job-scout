@@ -25,8 +25,8 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -510,7 +510,8 @@ def whole_run(args: argparse.Namespace) -> None:
         return
 
     asked = len(batch)
-    batch, stopped = review_and_pay(batch, jobs, cfg)
+    with reviews_counted_if_stopped(batch):
+        batch, stopped = review_and_pay(batch, jobs, cfg)
     to_add, borderline, left_out, errors = sort_verdicts(batch, cfg)
     if args.dry_run:
         log.info("dry run: nothing written")
@@ -518,7 +519,8 @@ def whole_run(args: argparse.Namespace) -> None:
             sys.exit(stopped_partway(batch, asked, 0, stopped))
         return
 
-    to_add = research_new_roles(to_add, left_out, cfg)
+    with reviews_counted_if_stopped(batch):
+        to_add = research_new_roles(to_add, left_out, cfg)
     try:
         added = publish_each(to_add, errors, cfg)
     except OSError:  # the disk is full: what is written, or needs no note, is remembered, so it is not paid for again
@@ -629,6 +631,18 @@ def show_would_review(batch: list[Job]) -> None:
     ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
 
 
+@contextmanager
+def reviews_counted_if_stopped(batch: list[Job]) -> Iterator[None]:
+    """On Ctrl+C, say how many finished reviews are lost: they are remembered only once the roles are added."""
+    try:
+        yield
+    except KeyboardInterrupt:
+        if done := sum(bool(j.get("verdict")) and decision(j) != "error" for j in batch):
+            were, them = ("review is", "that advert") if done == 1 else ("reviews are", "those adverts")
+            ui.warn(f"{done} finished {were} not kept. The next run reviews {them} again.")
+        raise
+
+
 def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> tuple[list[Job], str]:
     """Have Claude review the batch, then find the pay for each listing it includes.
 
@@ -674,7 +688,9 @@ def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], 
             j["verdict"]["skills_fit"],
             j["co"],
             j["title"],
-            f"{p['pay_min']} to {p['pay_max']}" if p["pay_max"] else p["pay_advertised"] or "no pay given",
+            " to ".join(str(n) for n in (p["pay_min"], p["pay_max"]) if n)
+            if p["pay_max"]
+            else p["pay_advertised"] or "no pay given",
             p["pay_basis"],
         )
     log_without_reasons(errors, closed=False)
@@ -726,7 +742,7 @@ def report_run(
     cfg: Config, stats: dict[str, Any], added: list[Any], left_out: list[Job], borderline: list[Job], t0: float
 ) -> None:
     """Write the run note and the status, tidy up old files, and send the alerts."""
-    write_run_note(cfg, stats, added, left_out, borderline)
+    write_run_note(cfg, stats, added, left_out, borderline, started=datetime.fromtimestamp(t0))
     roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
     keep_csv_copy(cfg)
     prune(cfg["keep_run_files_days"])
@@ -735,7 +751,7 @@ def report_run(
     write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), len(added), spent)
     if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
         alerts.heartbeat(cfg, ok=True)
-    log.info("added %d roles in %.0fs", len(added), time.time() - t0)
+    log.info("added %d role%s in %.0fs", len(added), "" if len(added) == 1 else "s", time.time() - t0)
 
 
 if __name__ == "__main__":

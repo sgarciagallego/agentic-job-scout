@@ -437,6 +437,10 @@ class PlacesAtHome(unittest.TestCase):
         for loc in ("Bangalore, Karnataka", "IN-KA-Bangalore", "M\u00fcnchen (Hybrid)"):
             with self.subTest(loc):
                 self.assertIsNone(self.why("India", loc, "We use React in the office.", **office))
+        hague = {"commutable": ["Den Haag"], "work_setup": ["hybrid"]}
+        for loc in ("The Hague (Hybrid)", "'s-Gravenhage (Hybrid)"):
+            with self.subTest(loc):
+                self.assertIsNone(self.why("Netherlands", loc, "We use React in the office.", **hague))
 
     def test_northern_ireland_is_not_ireland(self) -> None:
         self.assertEqual(self.why("Ireland", "Remote, Northern Ireland"), "remote elsewhere")

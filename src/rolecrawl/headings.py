@@ -21,13 +21,15 @@ from .common import BACKUPS, Config, StateBusyError, locked, write_note
 from .publish import Role
 from .watch import SETTLE
 
-RUN_NOTE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Named by the date alone, or by the date and time the run started (publish.new_run_note).
+RUN_NOTE = re.compile(r"\d{4}-\d{2}-\d{2}(?:-\d{4}(?:\d{2})?)?")
 
 
 def notes(cfg: Config) -> list[Path]:
     """Every note that may hold a title rolecrawl wrote: each role's four, archived ones too, and the run notes."""
     found = [index.parent / f"{note}.md" for index in roles.index_notes(cfg, archived=True) for note in roles.NOTES]
-    runs = sorted(p for p in cfg["runs_dir"].glob("*.md") if RUN_NOTE.fullmatch(p.stem))
+    # By stem: with ".md" on, a note named by its date alone would come after the timed ones of that day.
+    runs = sorted((p for p in cfg["runs_dir"].glob("*.md") if RUN_NOTE.fullmatch(p.stem)), key=lambda p: p.stem)
     return [p for p in [*found, *runs] if p.is_file()]
 
 

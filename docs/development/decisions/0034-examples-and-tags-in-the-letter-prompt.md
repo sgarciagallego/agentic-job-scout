@@ -7,7 +7,7 @@ Accepted, 2026-12-23
 
 ## 🧩 Context
 
-A fault was seen. Of four letters drafted for one person with the present prompt, three opened with almost the same sentence. They were drafted at the same time, so none was told how the others open, which a draft normally is.
+Letters for one person can open with almost the same sentence. It happens most easily when several are drafted at the same time, because none is told how the others open.
 
 The project also had no standard for how a prompt is written. Anthropic publishes a [prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices.md), and a page for [Claude Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6.md), the model the default alias gives on Claude Code. Set against them, the letter prompt had a role, numbered steps and its data in tags. It had no tags around its instructions, no examples, and several rules with no reason.
 
@@ -42,6 +42,6 @@ This was checked against the [prompts](../checklists/prompts.md), [CVs and cover
 ## 📈 Consequences
 
 - Nothing is breaking. No setting, schema or dependency changes.
-- The fault is not shown to be gone. Most openings still start "I'm a" or "I" and name the role early.
+- The test does not show that letters now open less alike. Most openings still start "I'm a" or "I" and name the role early.
 - The test used Claude Code, short evidence, English, no writing guides and no list of other openings. It counted no PDF pages. It says nothing about another model or the API.
 - A copy of the prompt in `~/.config/rolecrawl/` works as before, without the examples. [Customising](../../customising.md#prompts) says how to add them.

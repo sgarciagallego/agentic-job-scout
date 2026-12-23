@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -541,13 +543,22 @@ def source_lines(h: dict[str, Any]) -> list[str]:
 
 
 def write_run_note(
-    cfg: Config, stats: dict[str, Any], added: list[Path], near: list[Job], borderline: list[Job] | tuple[Any, ...] = ()
+    cfg: Config,
+    stats: dict[str, Any],
+    added: list[Path],
+    near: list[Job],
+    borderline: list[Job] | tuple[Any, ...] = (),
+    *,
+    started: datetime,
 ) -> Path:
-    """Write Runs/<date>.md: what was added, left out, closed, edited, and how the sources did."""
+    """Write the run's own note in Runs/, named by when the run started (new_run_note).
+
+    It says what was added, left out, closed and edited, and how the sources did.
+    """
     cfg["runs_dir"].mkdir(parents=True, exist_ok=True)
     lines = [
         "---",
-        f"date: {today()}",
+        f"date: {started:%Y-%m-%d}",
         "tags:",
         "  - job-run",
         "---",
@@ -627,9 +638,22 @@ def write_run_note(
             + [""]
         )
     lines += rule_lines(cfg, stats.get("discards", []))
-    p: Path = cfg["runs_dir"] / f"{today()}.md"
-    with note_lock():  # never between `init` reading the note and writing it without its title
+    with note_lock():  # from finding the name free to writing the note
+        p = new_run_note(cfg["runs_dir"], started)
         common.write_note(p, "\n".join(lines))
+    return p
+
+
+def new_run_note(folder: Path, started: datetime) -> Path:
+    """A name no note has yet: 2026-12-23-1830.md, with the seconds when that one is taken.
+
+    A note that is there is never replaced: it can hold your own words, or have come from another computer. If the
+    name with seconds is taken too, the next free second is used.
+    """
+    p = folder / f"{started:%Y-%m-%d-%H%M}.md"
+    while os.path.lexists(p):
+        p = folder / f"{started:%Y-%m-%d-%H%M%S}.md"
+        started += timedelta(seconds=1)
     return p
 
 

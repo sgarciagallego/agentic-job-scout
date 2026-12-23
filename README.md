@@ -158,7 +158,7 @@ To see every role in a spreadsheet, run `./rolecrawl export -o ~/Documents/roles
 
 ### The run note
 
-Each run writes `Runs/<date>.md` in the tracker folder:
+Each run writes a note of its own in the tracker folder, named by when it started, such as `Runs/2026-12-23-1830.md`:
 
 - **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
 - **Tracked adverts that changed,** and adverts **reviewed again after an edit**.

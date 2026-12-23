@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, headings, init, liveness, names, publish, research, restructure, roles, ui
+from rolecrawl import common, draft, files, headings, init, liveness, names, research, restructure, roles, ui
 
 from .support import CFG, vault_hashes
 
@@ -216,14 +216,17 @@ class WhileOthersWrite(OldNotes):
         self.assertIn("researched in depth.", text)
         self.assertNotIn(": application", text)
 
-    def test_a_property_a_run_note_and_a_company_note_written_at_that_moment_are_kept(self) -> None:
+    def test_run_notes_of_both_names_are_found_in_order_of_time(self) -> None:
+        for name in ("2026-12-20-1945", "2026-12-20-183042", "2026-12-20-1830", "2026-12-21-0700", "2026-12-20 plan"):
+            self.write(self.tracker / f"Runs/{name}.md", "- x\n")
+        found = [p.stem for p in headings.notes(self.cfg) if p.parent == self.cfg["runs_dir"]]
+        timed = ["2026-12-20-1830", "2026-12-20-183042", "2026-12-20-1945", "2026-12-21-0700"]
+        self.assertEqual(found, ["2026-12-20", *timed])
+
+    def test_a_property_and_a_company_note_written_at_that_moment_are_kept(self) -> None:
         index = self.acme / "Index.md"
         self.at_the_last_moment(index, lambda: liveness.change_field(index, "listing", "Closed"))
         self.assertIn("Closed", index.read_text(encoding="utf-8"))
-        with mock.patch.object(publish, "today", return_value="2026-12-20"):
-            stats = {"collected": 7, "gated": 0, "reviewed": 0, "dropped": {}}
-            self.at_the_last_moment(self.run_note, lambda: publish.write_run_note(self.cfg, stats, [], [], []))
-        self.assertNotIn("- x\n", self.run_note.read_text(encoding="utf-8"))
         company = self.acme / "Company.md"
         with (
             mock.patch.object(research, "config", return_value=self.cfg),

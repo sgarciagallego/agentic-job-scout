@@ -183,7 +183,7 @@ Paths can start with `~` for your home folder.
 | Key | Default | What it does |
 |---|---|---|
 | `run_days` | `daily` | `daily`, `weekdays`, or a list such as `["Mon", "Thu"]`. |
-| `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day. |
+| `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day, each with [its own run note](../README.md#the-run-note). |
 | `discover_every_days` | `1` | Look for new companies at the start of a run every this many days. `0` turns discovery off. |
 
 After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the schedule matches.

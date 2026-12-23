@@ -649,17 +649,18 @@ def new_config(d: bool) -> dict[str, Any]:
         d,
         answers.titles,
         hint=(
-            "An advert's title must hold one of these, its words together and in this order. Short ones find more: "
-            f"mobile finds Mobile App Developer. {COMMAS}"
+            "An advert's title must hold all the words of one of these, close together. Two or three words are found in any "
+            f"order. Short ones find more: mobile finds Mobile App Developer. {COMMAS}"
         ),
     )
     field = ask("What's your field?", "software engineering", d, hint="In a few words.")
     # No default to press Enter on: it would be saved as your strength. With --defaults, the titles stand in.
     strengths = titles if d else ask_until_answered("What are you best at?", "", STRENGTHS_HINT)
     first_title = titles.split(",")[0].strip()
+    the = "the " if country.startswith("United ") or country in ("Netherlands", "Philippines") else ""
     candidate = ask(
         "How would you sum yourself up in one line?",
-        f"{article(first_title)} {first_title} in {country}",
+        f"{article(first_title)} {first_title} in {the}{country}",
         d,
         hint="Claude reads this alongside every advert.",
     )

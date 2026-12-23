@@ -155,7 +155,9 @@ You can keep your answers to an application form in `Form answers.md`, in the ro
 
 ## 🚮 The bin
 
-When a new draft takes the place of an earlier one, the earlier one waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes.
+When you have a role drafted again, its earlier draft waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes.
+
+It goes there as the new draft starts. So if the new draft stops, the earlier one is in the bin, and you can put it back.
 
 The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's folder when you have not set that. It has a folder for each role, and one in that for each time something was taken away:
 

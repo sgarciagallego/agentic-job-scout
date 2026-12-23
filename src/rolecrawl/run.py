@@ -741,7 +741,7 @@ def keep_csv_copy(cfg: Config) -> None:
 def report_run(
     cfg: Config, stats: dict[str, Any], added: list[Any], left_out: list[Job], borderline: list[Job], t0: float
 ) -> None:
-    """Write the run note and the status, tidy up old files, empty the bin of what is past its date, and send the alerts."""
+    """Write the run note and the status, tidy up old files and the bin, and send the alerts."""
     write_run_note(cfg, stats, added, left_out, borderline, started=datetime.fromtimestamp(t0))
     roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
     keep_csv_copy(cfg)

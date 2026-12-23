@@ -684,7 +684,7 @@ def set_aside(cfg: Config, folder: Path, index: str, new: list[Path]) -> None:
         aside = binned.keep(cfg, docs, old)
     else:
         said_so = "the CV and cover letter from before are in the bin,"
-        aside = binned.put(cfg, docs, binned.DRAFT, "A new draft took their place.", old)
+        aside = binned.put(cfg, docs, binned.DRAFT, "A new draft of them was started.", old)
     log(cfg, folder, f"{said_so} `{binned.where(cfg, aside.folder)}`. {aside.until}.")
 
 

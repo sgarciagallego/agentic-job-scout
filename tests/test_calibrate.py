@@ -8,6 +8,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import calibrate
@@ -55,6 +56,36 @@ class AddedByHand(unittest.TestCase):
         self.assertIn("- 2 roles in the tracker you added yourself.", section)
         self.assertIn("- A run would have left out 1 of the 2 you added, for these reasons:", section)
         self.assertIn("  - pay under floor: 1", section)
+
+
+class Blockers(unittest.TestCase):
+    """The gaps counted suit any field, and the ones that are yours alone come from your settings."""
+
+    VERDICTS: ClassVar[list[dict[str, Any]]] = [
+        {
+            "verdict": {
+                "decision": "exclude",
+                "gaps": "Backend services in Kafka, 8 years, contract, US only",
+                "reason": "The core is backend work with AI agents and A/B tests.",
+            }
+        }
+    ]
+
+    def test_a_discipline_counts_as_a_gap_only_when_it_is_outside_your_field(self) -> None:
+        def counted(outside: list[str]) -> list[str]:
+            return sorted(line for line in calibrate.blockers(self.VERDICTS, outside) if line.startswith("- "))
+
+        self.assertEqual(counted([]), ["- Kafka: 1", "- years of experience: 1"])
+        self.assertEqual(
+            counted(["backend services", "native mobile"]),
+            ["- Kafka: 1", "- backend services: 1", "- years of experience: 1"],
+        )
+
+    def test_a_tool_counts_whatever_its_first_letter_or_version(self) -> None:
+        verdict = {"verdict": {"decision": "exclude", "gaps": "Pandas, C++17", "reason": ""}}
+        lines = calibrate.blockers([verdict], [])
+        self.assertIn("- pandas: 1", lines)
+        self.assertIn("- C++: 1", lines)
 
 
 class TheCommand(unittest.TestCase):

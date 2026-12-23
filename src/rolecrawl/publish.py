@@ -499,6 +499,31 @@ def role_link(cfg: Config, job: Job) -> str:
     return f"{md_text(company_of(job))}, {md_text(job['title'])}"
 
 
+def source_lines(h: dict[str, Any]) -> list[str]:
+    """The run note's Sources section from run.source_health: each kind's counts, and which gave nothing."""
+    if not h:
+        return []
+    lines = ["## Sources", "", "| Source | Checked | Listings | Down |", "|---|---|---|---|"]
+    lines += [f"| {k} | {n} | {c} | {d} |" for k, (n, c, d) in sorted(h["by_kind"].items(), key=lambda x: -x[1][1])]
+    lines += [""]
+    if h["went_empty"]:
+        lines += ["**Returned nothing today but had adverts last run** (check these still work):", ""]
+        lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
+    if h.get("feeds_down"):
+        lines += ["**These job feeds gave no answer today** (they are tried again in a later run):", ""]
+        for kind in sorted({n.split(":")[0] for n in h["feeds_down"]}):
+            down = [n.partition(":")[2] for n in h["feeds_down"] if n.split(":")[0] == kind]
+            which = f" ({', '.join(down)})" if len(down) <= 4 and down != ["None"] else ""
+            lines.append(f"- {kind}: {len(down)} of {h['by_kind'][kind][0]}{which}")
+        lines.append("")
+    if h["down"]:
+        lines += [
+            f"{len(h['down'])} of {h['boards']} company job boards gave no answer (moved, renamed or down). They're kept and retried.",
+            "",
+        ]
+    return lines
+
+
 def write_run_note(
     cfg: Config, stats: dict[str, Any], added: list[Path], near: list[Job], borderline: list[Job] | tuple[Any, ...] = ()
 ) -> Path:
@@ -570,20 +595,7 @@ def write_run_note(
         lines += ["## Tracked roles", "", f"Checked {checked} roles not yet applied for."]
         lines += [f"- Closed: {roles.link(cfg, c)}" for c in closed] or ["All still open."]
         lines += [""]
-    h = stats.get("health") or {}
-    if h:
-        lines += ["## Sources", "", "| Source | Checked | Listings | Down |", "|---|---|---|---|"]
-        lines += [
-            f"| {k} | {n} | {c} | {d} |" for k, (n, c, d) in sorted(h["by_kind"].items(), key=lambda x: -x[1][1])
-        ] + [""]
-        if h["went_empty"]:
-            lines += ["**Returned nothing today but had adverts last run** (check these still work):", ""]
-            lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
-        if h["down"]:
-            lines += [
-                f"{len(h['down'])} of {h['boards']} company job boards gave no answer (moved, renamed or down). They're kept and retried."
-            ]
-            lines += [""]
+    lines += source_lines(stats.get("health") or {})
     if stats["dropped"]:
         lines += (
             ["## Dropped by the rules", ""]
@@ -714,7 +726,7 @@ def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
     closed = stats.get("live", (0, []))[1]
     if closed:
         msg += f". {len(closed)} tracked role{'s' if len(closed) != 1 else ''} closed"
-    empty = (stats.get("health") or {}).get("went_empty") or []
-    if empty or stats.get("errors"):
+    health = stats.get("health") or {}
+    if health.get("went_empty") or health.get("feeds_down") or stats.get("errors"):
         msg += ". Some sources or reviews failed: see the run note"
     desktop("rolecrawl", msg, urgent=False)

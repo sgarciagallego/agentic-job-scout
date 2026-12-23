@@ -23,7 +23,7 @@ Pulls every advert from:
 
 - **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, SmartRecruiters, Pinpoint, Teamtailor, Breezy and Workday. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted.
-- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it.
+- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [the gate](#2-gate) keeps the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
 
 ### The employer's own advert first
@@ -63,7 +63,14 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 3. **Location:** it must name an acceptable place, and more than a blocked one alone.
 4. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it fails for the UK.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
-6. **Contract or part-time.**
+6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
+   - The job board's own field is read first. "Contract or permanent" passes if you accept either.
+   - "Perm", "unlimited", "indefinite" and "open-ended" in the field mean permanent. "Full-time, Contract" can be either, so the field alone never drops it. "Full-time contract" is a contract.
+   - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35".
+   - "This is not a contract role" is ignored. If you accept permanent work, a text that says "permanent" passes.
+   - An advert that says "full-time" too is never dropped for "part-time" in its text.
+   - Pay by the day or the hour never drops an advert here.
+   - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship, a "Remote (US)" label or US working hours.
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
@@ -106,7 +113,7 @@ When Claude is unsure, it rates the gap soft and sets `needs_check`. So the role
 A role is eligible when all of these hold:
 
 - It's remote and open to someone in your `country`, or hybrid or on-site near your `commutable` places, as your `work_setup` allows (hybrid within `office_days_max`).
-- Its employment fits `employment`, or the advert says nothing to the contrary.
+- Its employment fits `employment_types` and `employment`, or the advert says nothing to the contrary.
 - It's off the `never` list.
 
 A role is included when it's eligible and High or Medium.
@@ -264,7 +271,7 @@ The same advert can appear more than once in a run with slightly different text.
 
 - **Light (automatic):** each role a run adds gets its `Company` note.
   - It covers the mission, values, culture, benefits, and what employees say on Hacker News, Reddit and blogs.
-  - It lists certifications such as B Corp, checked against the B Lab directory.
+  - It lists independent certifications, such as B Corp or ISO 27001, checked in the certifier's own directory.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles a day, within `research_minutes`.
@@ -431,7 +438,7 @@ Two things tell you when no alert can:
 - **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`why_not`).
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` back to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
-- **Blockers:** the gaps that rule out the most adverts, such as backend work, seniority or testing. These are worth learning, or worth checking the rules against.
+- **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.
 
 Rates are only shown from five roles up. It never changes a rule by itself. What you change is `Evidence.md` and `config.toml`, and the report ends with which part of each a rating comes from.
 

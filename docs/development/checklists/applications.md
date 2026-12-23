@@ -22,7 +22,7 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
 
 - [ ] **Every check listed in [What the checks test](../../application-rules.md#what-the-checks-test) still runs on every draft and on `./rolecrawl check`.** A new check is added to that list in the same change.
   Source: that section.
-- [ ] **The claim check fails any number or tool missing from `Evidence.md` and the master CV.** A number found only in the role's `Ad` note fails on the CV and in a letter's sentence that says "I", "me" or "my". Elsewhere in a letter it is a warning. Never loosen it to make a draft pass.
+- [ ] **The claim check fails any number or tool missing from `Evidence.md` and the master CV.** A number found only in the role's `Ad` note fails on the CV and in a letter's sentence that says "I", "me" or "my". Elsewhere in a letter it is a warning. So is a tool's name that opens a letter's sentence as an ordinary word could (`also_words` in `data/tools.toml`). That one still fails when the advert names the tool or the sentence is about the writer. Never loosen it to make a draft pass.
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
 - [ ] **A rule only one person needs is a setting (`claim_rules`, `doc_bans`, `writing_guides`), not code.**
   Source: [Rules for every application](../../applications.md#rules-for-every-application), and AGENTS.md's Never list.

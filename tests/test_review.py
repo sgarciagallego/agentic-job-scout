@@ -9,7 +9,7 @@ from typing import Any
 
 from rolecrawl import files
 
-from .support import CFG, EVIDENCE, GOLDEN
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -199,6 +199,42 @@ class SchemaInPrompt(unittest.TestCase):
         self.assertEqual(set(SCHEMA["required"]), set(SCHEMA["properties"]))  # every field is asked for
 
 
+class EmploymentInTheVerdict(unittest.TestCase):
+    """The verdict can name each kind of employment, and an older copy of the prompt still works."""
+
+    def test_the_prompt_says_when_to_give_each_value_the_schema_allows(self) -> None:
+        from rolecrawl.review import SCHEMA
+
+        body = files.prompt_file("review", shipped=True)[1]
+        rule = body[body.index("\nemployment: ") : body.index("\neligibility_note: ")]
+        for value in SCHEMA["properties"]["employment"]["enum"]:
+            with self.subTest(value):
+                self.assertIn(f'"{value}"', rule)
+
+    def test_the_prompt_is_given_the_kinds_you_accept(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import review
+
+        from .support import listing
+
+        cfg = CFG | {"employment_types": ["contract"], "employment": ""}
+        with mock.patch("rolecrawl.llm.verdict", return_value={"decision": "exclude"}) as asked:
+            review.review_one(listing(), cfg, "evidence")
+        self.assertIn("fit what they accept (contract, full-time only)", asked.call_args.args[0])
+
+    def test_an_empty_never_list_says_that_nothing_is_listed(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import review
+
+        from .support import listing
+
+        with mock.patch("rolecrawl.llm.verdict", return_value={"decision": "exclude"}) as asked:
+            review.review_one(listing(), CFG | {"never": []}, "evidence")
+        self.assertIn("It is not one of these: nothing listed.", asked.call_args.args[0])
+
+
 class RemoteNotStatedRule(unittest.TestCase):
     """A role whose advert never says where it hires stays eligible, kept and marked to check (decision 0013)."""
 
@@ -271,3 +307,45 @@ class PromptLanguage(unittest.TestCase):
             review_rules, research_rules = self.sent("en-US")
         self.assertIn("British English, no dashes.", review_rules)  # your copy's own words are kept
         self.assertIn("British English, no em dashes", research_rules)
+
+
+class EmploymentTerms(unittest.TestCase):
+    """What Claude is told you accept, from employment_types and your own words."""
+
+    def test_claude_is_told_the_kinds_then_your_own_words(self) -> None:
+        from rolecrawl.review import employment_terms
+        from rolecrawl.settings import OLD_EMPLOYMENT
+
+        for kinds, own, sent in (
+            (["permanent"], "", "permanent, full-time only"),
+            (["permanent"], "at least 30 hours a week", "permanent, full-time only; at least 30 hours a week"),
+            (["permanent"], "permanent, full-time only", "permanent, full-time only; permanent, full-time only"),
+            (["permanent"], "permanent full-time only", "permanent full-time only"),
+            (["permanent"], OLD_EMPLOYMENT[1], OLD_EMPLOYMENT[1]),
+            (["permanent", "contract"], "", "permanent or contract, full-time only"),
+            (
+                ["permanent", "contract"],
+                OLD_EMPLOYMENT[0],
+                f"permanent or contract, full-time only; {OLD_EMPLOYMENT[0]}",
+            ),
+            (["contract", "part-time"], "", "contract, full-time or part-time"),
+            (["contract"], "at least 6 months", "contract, full-time only; at least 6 months"),
+        ):
+            with self.subTest(kinds, own=own):
+                self.assertEqual(employment_terms({"employment_types": kinds, "employment": own}), sent)
+
+    def test_a_file_without_employment_types_sends_your_own_words_alone(self) -> None:
+        from rolecrawl import settings
+        from rolecrawl.review import employment_terms
+
+        raw = {k: v for k, v in files.read_toml(TEST_CONFIG).items() if k != "employment_types"}
+        for own, sent in (
+            ("permanent or contract", "permanent or contract"),
+            ("at least 30 hours a week", "at least 30 hours a week"),
+            (settings.OLD_EMPLOYMENT[1], settings.OLD_EMPLOYMENT[1]),
+            ("", "permanent, full-time only"),
+        ):
+            with self.subTest(own):
+                self.assertEqual(employment_terms(settings.load(raw | {"employment": own})), sent)
+        both = settings.load(raw | {"employment": "permanent or contract", "employment_types": ["permanent"]})
+        self.assertEqual(employment_terms(both), "permanent, full-time only; permanent or contract")

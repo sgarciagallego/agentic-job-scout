@@ -179,7 +179,7 @@ def record(model: str, usage: Any) -> None:
         logging.getLogger(__name__).warning("usage.json is missing $%.4f of API use: %s", usd, e)
 
 
-# --- The day's count of calls (decision 0010, C2) ------------------------------------
+# --- The day's count of calls (decision 0010) ------------------------------------
 #
 # A day is the local calendar day, as the schedule and you count them. Each count goes in usage.json
 # under its month, as calls_by_day; earlier months' counts are dropped when a call is counted.
@@ -508,7 +508,7 @@ CC_COMMON = [
 # Its WebSearch takes no domain filter, so a blocked site can still appear in results; it can't be read.
 CC_BLOCKED = [rule for d in BLOCKED for rule in (f"WebFetch(domain:{d})", f"WebFetch(domain:*.{d})")]
 CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch", "--disallowedTools", *CC_BLOCKED]
-# The most turns one research call takes on Claude Code (decision 0010, C4), light or deep. It is a brake on
+# The most turns one research call takes on Claude Code (decision 0010), light or deep. It is a brake on
 # a call that loops, set well above what a research should need; it is no budget. A call that reaches it
 # ends as an ordinary error, so that research fails and the rest carries on.
 MAX_TURNS = 50
@@ -554,7 +554,7 @@ def claude_program() -> str:
 def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:
     # The answer is read inside the count too: a refusal found there gives the count back (counted_request).
     with counted_request():
-        # By its full path, found for each call, never by bare name (decision 0012, section 6).
+        # By its full path, found for each call. On Windows a bare name finds only an .exe.
         cmd = [claude_program(), "-p", "--output-format", "json", *args, *CC_COMMON]
         if schema:
             cmd += ["--json-schema", json.dumps(schema)]

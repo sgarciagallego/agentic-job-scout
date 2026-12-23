@@ -121,10 +121,26 @@
       "description": "The lowest yearly pay you'd take, in your currency; 0 for no floor.",
       "default": 0
     },
+    "employment_types": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "permanent",
+          "fixed-term",
+          "contract",
+          "part-time",
+          "internship"
+        ]
+      },
+      "description": "The kinds of employment you'd take: any of permanent, fixed-term, contract, part-time and internship.",
+      "default": [
+        "permanent"
+      ]
+    },
     "employment": {
       "type": "string",
-      "description": "What employment you accept, in words, for Claude.",
-      "default": "permanent full-time only"
+      "description": "Anything else about employment terms, in words, for Claude; empty for nothing.",
+      "default": ""
     },
     "locations_ok": {
       "type": "array",

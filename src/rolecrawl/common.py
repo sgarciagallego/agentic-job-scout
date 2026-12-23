@@ -101,7 +101,49 @@ def config() -> Config:
                 f"Your settings are still in {LEGACY_CONFIG}: run {files.program()} init to move them to {path}"
             )
         raise SystemExit(f"No {path}: run {files.program()} init to make one")
-    return settings.load(files.read_toml(path), str(path))
+    loaded = settings.load(files.read_toml(path), str(path))
+    say_overlaps(loaded)
+    return loaded
+
+
+_said_overlaps: set[settings.Overlap] = set()
+
+
+def say_overlaps(cfg: Config) -> None:
+    """Say, once in each process, which entries still leave out employment you accept.
+
+    At a terminal it quotes the entry. A log gets the setting's name alone, as a mistake in the settings does.
+    """
+    new = [o for o in settings.overlaps(cfg) if o not in _said_overlaps]
+    _said_overlaps.update(new)
+    if new and not sys.stderr.isatty():
+        logging.getLogger(__name__).warning(
+            "%s and employment_types disagree about the employment you accept. Run %s init to see how.",
+            " and ".join(sorted({o.setting for o in new})),
+            files.program(),
+        )
+        return
+    for o in new:
+        ui.warn(overlap_text(o), overlap_hint(o))
+
+
+def overlap_text(o: settings.Overlap) -> str:
+    says = f'{o.setting} has "{o.entry}"'
+    if o.how == "unset":
+        return f"{says}, but employment_types is not set, so {o.kind} work is still left out"
+    if o.how == "unlisted":
+        return f"{says}, but employment_types leaves {o.kind} work out"
+    return f"{says}, so {o.kind} work is still left out, though employment_types accepts it"
+
+
+def overlap_hint(o: settings.Overlap) -> str:
+    """What to do about it: init is named only when it will ask."""
+    return {
+        "remove": f"take it out of config.toml, or run {files.program()} init, which offers to",
+        "edit": f"change it in config.toml: it is in {o.setting}, and may say more than that",
+        "unlisted": f"add {o.kind} to employment_types in config.toml, or change those words",
+        "unset": f"run {files.program()} init, which asks for it",
+    }[o.how]
 
 
 def read_evidence(path: Path) -> str:

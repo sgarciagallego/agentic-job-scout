@@ -125,7 +125,7 @@ Employers now see many letters written by AI, and a letter that's only well tail
 
 1. Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./rolecrawl init` asks for them). The research uses them to find what you share with a company.
 2. Point `writing_guides` at a voice profile and samples of your own writing. They are given to Claude with every draft, and nothing else does as much for how a letter sounds.
-3. Give `Evidence.md` a line on what each project changed, even in words ("editors now publish without a developer"). A letter can only give a result your evidence has. Without one, it falls back on describing how the work was done.
+3. Give `Evidence.md` a line on what each project changed, even in words ("the monthly report now takes an hour, not two days"). A letter can only give a result your evidence has. Without one, it falls back on describing how the work was done.
 4. Mention an interest only where it connects to the company or the work. One true line is plenty.
 5. Read each draft aloud and change anything you would never say yourself.
 

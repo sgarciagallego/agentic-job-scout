@@ -6,15 +6,18 @@ import dataclasses
 import json
 import re
 import sys
+import tempfile
 import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, settings
+from rolecrawl import common, files, settings
 
-from .support import TEST_CONFIG, TOP
+from .support import CFG, TEST_CONFIG, TOP
+
+CFG_RAW = files.read_toml(TEST_CONFIG)
 
 
 def mistake(pattern: str) -> str:
@@ -321,6 +324,186 @@ class Settings(unittest.TestCase):
         self.assertNotIn("fx_to_gbp", new)
         self.assertFalse(settings.OLD & set(new))
         self.assertTrue(notes)
+        # Nothing the file never had is made up for you: init asks for it, or its default applies.
+        self.assertFalse({"search_terms", "boost_keywords", "field", "outside_field"} & set(new))
+
+    def test_an_old_file_with_one_folder_name_of_a_pair_ends_with_none_of_them(self) -> None:
+        for old, kept, said in (
+            ({"runs_folder": "Diary"}, {}, "run notes now go in"),
+            ({"runs_folder": "Old/Runs", "tracker_folder": "Jobs"}, {"tracker_folder": "Jobs"}, "'Jobs/Runs'"),
+            ({"applications_folder": "~/Letters"}, {"documents_dir": "~/Letters"}, "documents_dir ('~/Letters')"),
+            ({"applications_folder": "Letters"}, {}, "set documents_dir"),
+            ({"applications_folder": "Letters", "documents_dir": "~/D"}, {"documents_dir": "~/D"}, "documents_dir"),
+        ):
+            with self.subTest(old):
+                new, notes = settings.upgrade(old)
+                self.assertEqual(new, kept)
+                self.assertIn(said, notes[0])
+
+    def test_a_lone_runs_folder_never_moves_the_tracker_away_from_your_roles(self) -> None:
+        for folders, runs, kept, used in (
+            (("Work/Jobs/Roles",), "Work/Jobs/Runs", "Work/Jobs", "Work/Jobs"),
+            (("Job Scout/Roles",), "Diary/Runs", None, "Job Scout"),
+            (("Job Scout/Roles", "Diary/Roles"), "Diary/Runs", None, "Job Scout"),
+            (("Job search/Roles", "Diary/Roles"), "Diary/Runs", None, "Job search"),
+            (("Diary/Runs",), "Diary/Runs", None, "Job search"),
+        ):
+            with self.subTest(folders), tempfile.TemporaryDirectory() as vault:
+                for folder in folders:
+                    (Path(vault) / folder).mkdir(parents=True)
+                new, notes = settings.upgrade({"vault": vault, "runs_folder": runs})
+                self.assertEqual(new.get("tracker_folder"), kept)
+                self.assertIn(f"'{used}", notes[0])
+                self.assertEqual(
+                    settings.keep_old_tracker(new).get("tracker_folder", settings.SETTINGS["tracker_folder"].default),
+                    used,
+                )
+
+    def test_a_lone_runs_folder_stops_when_the_vault_is_not_there(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = str(Path(tmp) / "Notes")
+            with self.assertRaisesRegex(settings.ConfigError, "Notes, which is not there"):
+                settings.upgrade({"vault": vault, "runs_folder": "Diary/Runs"})
+            new, _ = settings.upgrade({"vault": vault, "runs_folder": "Diary/Runs", "tracker_folder": "Jobs"})
+            self.assertEqual(new["tracker_folder"], "Jobs")
+
+    def test_an_old_folder_name_that_is_not_text_stops_and_says_what_to_do(self) -> None:
+        for name in ("roles_folder", "runs_folder", "career_dir", "applications_folder"):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(settings.ConfigError, f"{name} in your config must be text"),
+            ):
+                settings.upgrade({name: 3})
+
+    def test_employment_types_names_the_choices_and_needs_a_kind_of_contract(self) -> None:
+        self.assertEqual(settings.SETTINGS["employment_types"].default, ["permanent"])
+        for value, said in (
+            (["temp"], "use any of: permanent, fixed-term, contract, part-time, internship"),
+            ([], "needs at least one entry"),
+            (["part-time"], "Add the kind of contract too"),
+        ):
+            with self.subTest(value):
+                self.assertIn(said, "".join(settings.problems(CFG_RAW | {"employment_types": value})))
+        self.assertEqual(settings.problems(CFG_RAW | {"employment_types": ["contract", "part-time"]}), [])
+
+    @staticmethod
+    def against(accepted: list[str], **mine: Any) -> list[tuple[str, str, bool]]:
+        return [(o.entry, o.kind, o.how == "remove") for o in settings.overlaps({"employment_types": accepted} | mine)]
+
+    def test_an_entry_against_employment_you_accept_is_found_and_no_other(self) -> None:
+        words = ["contract*", "Contractors", "part time", "interns", "temp", "fixed-term contract", "contract manager",
+                 "smart contract", "internal", "lead", "re:\\bcontract|lead", "re:\\bintern\\b"]  # fmt: skip
+        self.assertEqual(self.against([], title_exclude=words), [])
+        for kind, found in (
+            ("contract", [("contract*", True), ("Contractors", True), ("re:\\bcontract|lead", False)]),
+            ("internship", [("interns", True), ("re:\\bintern\\b", False)]),
+            ("fixed-term", [("temp", True), ("fixed-term contract", True)]),
+            ("part-time", [("part time", True)]),
+            ("permanent", []),
+        ):
+            with self.subTest(kind):
+                got = self.against([kind], title_exclude=words, core_title_exclude=["lead"])
+                self.assertEqual(got, [(entry, kind, removable) for entry, removable in found])
+
+    def test_an_entry_in_never_goes_only_when_nothing_else_is_left_of_it(self) -> None:
+        for entry, removable in (
+            ("contract or freelance work", True),
+            ("contract, freelance or part-time roles", True),
+            ("contract work of any kind", True),
+            ("no contract work", True),
+            ("contractors and freelancers", True),
+            ("gambling or contract roles", False),
+            ("contract work in defence", False),
+        ):
+            with self.subTest(entry):
+                self.assertEqual(self.against(["contract"], never=[entry, "defence"]), [(entry, "contract", removable)])
+
+    def test_words_in_employment_that_rule_out_a_kind_you_accept_are_named(self) -> None:
+        old, example = settings.OLD_EMPLOYMENT
+        for accepted, words, found in (
+            (["permanent"], old, []),
+            (["permanent"], example, []),
+            (["permanent", "contract"], old, [(old, "contract", True)]),
+            (["permanent", "contract"], example, [(example, "contract", True)]),
+            (["permanent", "contract"], "permanent only", [("permanent only", "contract", False)]),
+            (
+                ["permanent"],
+                "contract only",
+                [("contract only", "permanent", False), ("contract only", "contract", False)],
+            ),
+            (["permanent"], "permanent or contract", [("permanent or contract", "contract", False)]),
+            (["permanent"], "perm", []),
+            (["permanent"], "no contract or freelance", []),
+            (["contract"], "no freelance", [("no freelance", "contract", False)]),
+            (["permanent", "part-time"], "full-time only", [("full-time only", "part-time", False)]),
+            (["permanent", "contract"], "full-time only", []),
+            (["contract"], "at least 6 months", []),
+            (["permanent", "contract"], "permanent or contract only", []),
+            (["permanent", "contract"], "no part-time; permanent or contract", []),
+        ):
+            with self.subTest(words, accepted=accepted):
+                self.assertEqual(self.against(accepted, employment=words), found)
+
+    def test_a_file_without_employment_types_is_named_only_when_its_words_accept_another_kind(self) -> None:
+        for words, found in (
+            ("permanent or contract", [("contract", "unset")]),
+            ("contract only", [("contract", "unset")]),
+            ("at least 30 hours a week", []),
+            ("permanent, no contract work", []),
+            (settings.OLD_EMPLOYMENT[1], []),
+        ):
+            with self.subTest(words):
+                raw = {k: v for k, v in CFG_RAW.items() if k != "employment_types"} | {"employment": words}
+                for c in (raw, settings.load(raw)):
+                    self.assertEqual([(o.kind, o.how) for o in settings.overlaps(c)], found)
+
+    def test_each_message_says_what_init_will_do_and_no_more(self) -> None:
+        said = {}
+        settled: dict[str, dict[str, Any]] = {
+            "remove": {"employment_types": ["contract"], "title_exclude": ["contract*"]},
+            "edit": {"employment_types": ["contract"], "title_exclude": ["re:contract"]},
+            "unlisted": {"employment_types": ["permanent"], "employment": "permanent or contract"},
+            "unset": {"employment": "permanent or contract"},
+        }
+        for how, c in settled.items():
+            (o,) = settings.overlaps(c)
+            self.assertEqual(o.how, how)
+            said[how] = f"{common.overlap_text(o)} {common.overlap_hint(o)}"
+        self.assertIn("init, which offers to", said["remove"])
+        self.assertNotIn("init", said["edit"])
+        self.assertNotIn("init", said["unlisted"])
+        self.assertIn("add contract to employment_types", said["unlisted"])
+        self.assertIn("init, which asks for it", said["unset"])
+
+    def test_a_command_says_it_once_and_a_log_never_quotes_the_entry(self) -> None:
+        cfg = CFG | {"employment_types": ["contract"], "title_exclude": ["contract*"], "employment": ""}
+        cfg |= {"core_title_exclude": [], "never": []}
+        with mock.patch.object(common, "_said_overlaps", set()), self.assertLogs("rolecrawl.common") as logs:
+            common.say_overlaps(cfg)
+            common.say_overlaps(cfg)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("title_exclude and employment_types disagree", logs.output[0])
+        self.assertNotIn("contract*", logs.output[0])
+        with (
+            mock.patch.object(common, "_said_overlaps", set()),
+            mock.patch("sys.stderr.isatty", return_value=True, create=True),
+            mock.patch("rolecrawl.ui.warn") as said,
+        ):
+            common.say_overlaps(cfg)
+        self.assertIn('title_exclude has "contract*"', said.call_args.args[0])
+
+    def test_only_titles_in_plain_words_are_offered_as_searches(self) -> None:
+        for titles, plain in (
+            (["Data engineer", "re:data (scientist|analyst)", "QA engineer"], ["Data engineer", "QA engineer"]),
+            (["re:ios developer|android developer"], ["ios developer", "android developer"]),
+            (["re:back[- ]?end", "architect*", "SRE or platform engineer"], []),
+            (["[A job title you want, such as: software engineer]"], []),
+            ("C++ developer", ["C++ developer"]),
+            (None, []),
+            (5, []),
+        ):
+            with self.subTest(titles):
+                self.assertEqual(settings.plain_titles(titles), plain)
 
 
 class SettingPlacement(unittest.TestCase):

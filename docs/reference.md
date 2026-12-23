@@ -356,7 +356,7 @@ Each role is a folder in `Roles/` named "Company, Role - Location". The location
 
 | Note | What's in it |
 |---|---|
-| `Index` | The role's properties, which the tracker reads, then Summary, Fit, Before you apply, Details and My notes. Summary has up to three facts about the company, from the light research. Fit ends with the gaps. "Before you apply" holds only what to check or do. Details has how the pay was worked out, the years asked, and when and where the advert was found. The pipeline never writes below "My notes" |
+| `Index` | The role's properties, which the tracker reads, then Summary, Fit, Before you apply, Details and My notes. Summary has up to three facts about the company, from the light research. Fit ends with the gaps. "Before you apply" holds only what to check or do, such as a currency that was assumed. Details has how the pay was worked out, the years asked, and when and where the advert was found. The pipeline never writes below "My notes" |
 | `Ad` | The advert word for word, and nothing else. Its link, source and copy date are properties. `source` says where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand`. An advert first found on a job feed also has the feed's link, in `found_on`. For Himalayas that is the advert's link too, and `Index` shows the employer's own page |
 | `Company` | One profile of the employer: Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
 | `Application` | What you need to apply: the sections below, then Documents and Log |

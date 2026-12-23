@@ -290,6 +290,22 @@ def reviewed(**overrides: object) -> dict[str, Any]:
     return listing(verdict=verdict, age=1, pay_info=pay(listing(pay="£70,000"), [], None)) | overrides
 
 
+class AssumedCurrency(unittest.TestCase):
+    """A currency the advert never named is yours to check, so it stands apart from how the pay was worked out."""
+
+    def test_it_is_under_before_you_apply_and_the_amount_stays_in_details(self) -> None:
+        canada = {"country": "Canada", "fx_to_usd": {"CAD": 0.7}}
+        advert = listing(loc="Canada", pay="$80,000 - $100,000", url="https://example.com/2")
+        for name, found in (("its own", pay(advert, [], canada)), ("another's", pay(listing(), [advert], canada))):
+            with self.subTest(name):
+                body = publish.index_body(reviewed(pay_info=found))
+                self.assertIn("read as CAD because the role is in Canada. Check it", body[roles.BEFORE])
+                self.assertNotIn("read as", body[roles.DETAILS])
+                self.assertIn("**Pay:**", body[roles.DETAILS])
+        body = publish.index_body(reviewed(pay_info=pay(listing(pay="CA$100,000"), [], canada)))
+        self.assertNotIn("**Pay:**", body.get(roles.BEFORE, ""))
+
+
 class Publishing(unittest.TestCase):
     """A role is checked against the tracker and written in one step under the state lock."""
 

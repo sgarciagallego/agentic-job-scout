@@ -217,7 +217,7 @@ A figure in the text counts only when words beside it say it is pay, such as "sa
 
 Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
 
-When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. The note says which, and asks you to check. The gate reads it the same way.
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. "Before you apply" says which, and asks you to check. The amount stays in Details. The gate reads it the same way.
 
 The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under Details. The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
 

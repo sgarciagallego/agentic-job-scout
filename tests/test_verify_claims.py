@@ -566,6 +566,101 @@ class Claims(unittest.TestCase):
         self.assertNotIn("Svelte", supported)
 
 
+class NumbersInOtherLanguages(unittest.TestCase):
+    """A number is read as the document's language writes it: "1.000" is a thousand in German, and a decimal in English."""
+
+    def check(self, text: str, evidence: str, lang: str = "de", advert: str = "", **letter: str) -> list[str]:
+        """The failures of one sentence on a CV in `lang`, or in a letter when a `locale` is given."""
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / ("Sam Lee - Cover letter.html" if letter else "Sam Lee - Acme.html")
+            tag = f'<html lang="{lang}">' if lang else "<html>"
+            page.write_text(f"<!doctype html>\n{tag}\n<body><p>{html.escape(text)}</p></body>", encoding="utf-8")
+            return verify_claims.check_file(page, evidence, advert, [], **letter)[0]
+
+    def test_a_true_number_passes_in_german_whichever_way_the_evidence_writes_it(self) -> None:
+        for text, *written in (
+            ("Fehler sanken von 9 auf 5 je 1.000 Positionen.", "5 per 1,000 lines", "5 per 1000 lines", "5 je 1.000"),
+            ("Shop mit 1.234.567 Artikeln.", "1,234,567 items", "1234567 items", "1.234.567 Artikel"),
+            ("Kosten um 1.200,50 € gesenkt.", "saved €1,200.50", "saved €1200.50", "1.200,50 € gespart"),
+            ("Ausfälle um 1,5 % gesenkt.", "cut faults by 1.5%", "Ausfälle um 1,5 % gesenkt"),
+            ("Ausschuss auf 3,5, dann auf 2,5 Teile gesenkt.", "scrap down to 3.5, then 2.5 parts"),
+            ("Strecke von 3,125 km vermessen.", "surveyed 3.125 km", "3,125 km vermessen"),
+            ("Budget von €1,5m geführt.", "ran a budget of €1,500,000", "ran a budget of €1.5m"),
+            ("Umstieg auf Version 4.1 und 0.125 Sekunden Ladezeit.", "version 4.1, 0.125 seconds"),
+            ("Lager mit 1,200 Plätzen, seit 2019 in 3 Schichten.", "1200 bays"),  # as English writes it
+        ):
+            for evidence in written:
+                with self.subTest(text, evidence=evidence):
+                    self.assertEqual(self.check(text, evidence), [])
+
+    def test_a_number_the_evidence_does_not_hold_still_fails_in_german(self) -> None:
+        for text, evidence, number in (
+            ("Shop mit 1.000 Artikeln.", "900 items, 1 shop, 100 orders", "1.000"),
+            ("Shop mit 2.000 Artikeln.", "React.", "2.000"),  # no year, though 2000 can be one
+            ("Shop mit 1.234.567 Artikeln.", "1,234 items", "1.234.567"),
+            ("Ausfälle um 3,5 % gesenkt.", "cut faults by 35%", "3,5"),
+            ("Ausfälle um 35 % gesenkt.", "Ausfälle um 3,5 % gesenkt", "35"),
+            ("Strecke von 0.125 km vermessen.", "surveyed 125 km", "0.125"),
+        ):
+            with self.subTest(text):
+                fails = self.check(text, evidence)
+                self.assertEqual(len(fails), 1, fails)
+                self.assertIn(f"number {number} is in none", fails[0])
+        only_theirs = self.check("Shop mit 1.000 Artikeln.", "React.", advert="Our shop has 1,000 items.")
+        self.assertIn("number 1.000 comes only from the advert", " ".join(only_theirs))
+
+    def test_a_full_stop_is_a_decimal_sign_in_english(self) -> None:
+        for lang in ("en", "en-GB", "en-DE", "EN_us"):
+            for text, evidence in (
+                ("Cut the wait to 3.125 seconds.", "3,125 seconds"),
+                ("Cut the wait to 1.5 seconds.", "15 seconds"),
+                ("Kept 1.000 of the gauge.", "1,000 gauges"),
+                ("Moved 3,125 pages.", "3.125 pages"),
+            ):
+                with self.subTest(text, lang=lang):
+                    self.assertEqual(len(self.check(text, evidence, lang)), 1)
+                    self.assertEqual(self.check(text, text, lang), [])
+
+    def test_each_language_writes_a_thousand_and_a_decimal_its_own_way(self) -> None:
+        for lang, thousand, decimal in (
+            *(
+                (lang, True, True)
+                for lang in ("de-DE", "de_AT", "nl", "es", "es-AR", "it-IT", "pt-BR", "da", "sr-Latn-RS")
+            ),
+            *((lang, False, True) for lang in ("fr", "fr-CH", "pl-PL", "sv")),
+            *((lang, False, False) for lang in ("de-CH", "it-CH", "es-MX", "es-419", "ja", "")),
+        ):
+            with self.subTest(lang):
+                self.assertEqual(self.check("Shop: 1.000", "1000 items", lang) == [], thousand)
+                self.assertEqual(self.check("Shop: 3,5 %", "3.5%", lang) == [], decimal)
+
+    def test_a_letter_is_read_in_the_language_of_locale_and_a_cv_in_that_of_its_page(self) -> None:
+        """A letter borrows the head of your master CV, whose language can be another one."""
+        text, evidence = "Shop mit 1.000 Artikeln.", "1,000 items"
+        self.assertEqual(self.check(text, evidence, "en", locale="de-DE"), [])
+        self.assertEqual(len(self.check(text, evidence, "de", locale="en-GB")), 1)
+
+    def test_the_locale_setting_reaches_the_check_and_stands_in_for_a_cv_with_no_language(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            verify_claims._load()
+            folder = Path(tmp) / "Acme"
+            folder.mkdir()
+            for kind in ("Cover letter (Acme)", "Acme"):
+                page = folder / f"{verify_claims.NAME} - {kind}.html"
+                page.write_text("<html><p>Shop mit 1.000 Artikeln.</p></html>", encoding="utf-8")
+            (Path(tmp) / "Evidence.md").write_text("1,000 items", encoding="utf-8")
+            for locale, failed in (("de-DE", 0), ("en-GB", 1)):
+                cfg = verify_claims._cfg | {"roles_dir": Path(tmp), "locale": locale, "claim_rules": []}
+                with (
+                    self.subTest(locale),
+                    mock.patch.object(verify_claims, "EVIDENCE", Path(tmp) / "Evidence.md"),
+                    mock.patch.object(verify_claims, "MASTER", None),
+                    mock.patch.object(verify_claims, "_cfg", cfg),
+                ):
+                    checked = verify_claims.check_folder(folder)
+                    self.assertEqual([len(fails) for fails, _ in checked.values()], [failed, failed])
+
+
 class ContactLines(unittest.TestCase):
     """An address or a phone number is no claim, and never excuses the claim beside it."""
 

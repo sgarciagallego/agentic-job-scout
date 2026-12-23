@@ -5,12 +5,13 @@
 Six checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
-   appear in Evidence.md or the master CV. A number that makes a claim is always checked,
-   however small: one with a % or "per cent", a multiplier ("3x"), money ("£50"), a size
-   ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by" ("cut it by 12
-   minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years, dates and
-   phone numbers are allowed. Numbers written as words ("seven sites") aren't checked. A
-   number only the role's Ad note holds is the employer's, never yours: it fails on the CV
+   appear in Evidence.md or the master CV. It is read as the document's language writes it, so
+   "1.000" is a thousand in a German CV and a decimal in an English one. A number that makes
+   a claim is always checked, however small: one with a % or "per cent", a multiplier ("3x"),
+   money ("£50"), a size ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by"
+   ("cut it by 12 minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years,
+   dates and phone numbers are allowed. Numbers written as words ("seven sites") aren't checked.
+   A number only the role's Ad note holds is the employer's, never yours: it fails on the CV
    and in a letter's sentence that says "I", "me" or "my", and is a warning in any other
    sentence of a letter ("your 300 staff").
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
@@ -42,7 +43,7 @@ import math
 import re
 import sys
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -100,12 +101,36 @@ NEGATED = re.compile(
 )
 # Years, and plain counts of one or two digits ("3 years", "2 teams"), which are ordinary prose.
 ALLOWED_NUMBER = re.compile(r"^(19|20)\d\d$|^[0-9]{1,2}$")
-# A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it.
-NUMBER = re.compile(
-    r"(?<![\w.])(?P<money>[£$€]\s?)?(?P<n>\d[\d,]*(?:\.\d+)?)"
-    r"(?P<unit>\s?%|\s?per\s?cent\b|[x×](?!\w)|(?:k|m|bn)(?!\w))?(?!\w)",
-    re.I,
-)
+
+
+def number_re(n: str) -> re.Pattern[str]:
+    """A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it."""
+    return re.compile(
+        rf"(?<![\w.])(?P<money>[£$€]\s?)?(?P<n>{n})"
+        r"(?P<unit>\s?%|\s?per\s?cent\b|[x×](?!\w)|(?:k|m|bn)(?!\w))?(?!\w)",
+        re.I,
+    )
+
+
+NUMBER = number_re(r"\d[\d,]*(?:\.\d+)?")
+STOPS = r"\d{1,3}(?:\.\d{3})+(?:,\d+)?"  # "1.000", "1.234.567", "1.200,50"
+NUMBER_WITH_STOPS = number_re(rf"{STOPS}|\d[\d,]*(?:\.\d+)?")
+# The languages that write a number unlike English, by the first part of their code: a comma as the decimal sign, and in
+# those of THOUSANDS_STOP a full stop between thousands. From `decimal` and `group` in Unicode's CLDR 48
+# (https://github.com/unicode-org/cldr-json), for the languages of Europe, Indonesian, Turkish and Vietnamese. It gives
+# a few countries, such as Austria and Portugal, a space, but there too a full stop before three digits means thousands.
+THOUSANDS_STOP = frozenset([
+    "bs", "ca", "da", "de", "el", "es", "eu", "gl", "hr", "id", "is", "it", "lb", "mk", "nl", "pt", "ro", "sl", "sr",
+    "tr", "vi",
+])  # fmt: skip
+DECIMAL_COMMA = THOUSANDS_STOP | {
+    "be", "bg", "cs", "et", "fi", "fr", "hu", "lt", "lv", "nb", "nn", "no", "pl", "ru", "sk", "sq", "sv", "uk",
+}  # fmt: skip
+# Where those languages have the full stop as the decimal sign after all.
+DECIMAL_STOP = frozenset([
+    "de-ch", "de-li", "it-ch", "es-419", "es-br", "es-bz", "es-cu", "es-do", "es-gt", "es-hn", "es-mx", "es-ni",
+    "es-pa", "es-pe", "es-pr", "es-sv", "es-us",
+])  # fmt: skip
 # "by 12" before a month is a date ("by 12 May"); before anything else it's a change ("by 12 minutes").
 MONTH = (
     r"\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
@@ -183,30 +208,57 @@ def sources(folder: Path) -> tuple[str, str]:
     return supported + "\n" + master, advert
 
 
+def number_signs(lang: str) -> str:
+    """What a language, by its code, writes unlike English in a number: ".," for "1.000,5", "," for "0,5", or ""."""
+    language, *more = re.split("[-_]", lang.lower())
+    if more and f"{language}-{more[-1]}" in DECIMAL_STOP:
+        return ""
+    return ".," if language in THOUSANDS_STOP else "," if language in DECIMAL_COMMA else ""
+
+
 def norm_num(s: str) -> str:
     return s.replace(",", "")
 
 
-def value(m: re.Match[str]) -> str:
-    """A matched number as one form, so "£40k", "40,000" and "40000" are the same number."""
-    n = norm_num(m["n"])
+def readings(n: str, signs: str) -> set[str]:
+    """Each number that `n` can be in a document with these `number_signs`: always one in English.
+
+    In German "1.000" is 1000. Its evidence can be in English, where that is a decimal and "1,000" is 1000, and
+    nothing says which. So a number that makes sense both ways is read both ways, in the document and in the evidence.
+    """
+    n = n.rstrip(",")
+    out = set()
+    if ("," in signs and re.fullmatch(r"\d+,\d+", n)) or ("." in signs and re.fullmatch(STOPS, n)):
+        out.add(n.replace(".", "").replace(",", "."))
+    if not out or re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+\.\d+", n):
+        out.add(norm_num(n))
+    return out
+
+
+def values(m: re.Match[str], signs: str) -> set[str]:
+    """A matched number as one form for each reading, so "£40k", "40,000" and "40000" are the same number."""
     size = SIZE.get((m["unit"] or "").lower())
     if size is None:
-        return n
-    scaled = Decimal(n) * size
-    return str(int(scaled)) if scaled == scaled.to_integral_value() else format(scaled.normalize(), "f")
+        return readings(m["n"], signs)
+    scaled = [Decimal(n) * size for n in readings(m["n"], signs)]
+    return {str(int(x)) if x == x.to_integral_value() else format(x.normalize(), "f") for x in scaled}
 
 
-def numbers_in(s: str) -> set[str]:
-    return {value(m) for m in NUMBER.finditer(s)}
+def numbers(s: str, signs: str) -> Iterator[re.Match[str]]:
+    return (NUMBER_WITH_STOPS if "." in signs else NUMBER).finditer(s)
 
 
-def unsupported_numbers(s: str, known: set[str]) -> set[str]:
+def numbers_in(s: str, signs: str) -> set[str]:
+    return {n for m in numbers(s, signs) for n in values(m, signs)}
+
+
+def unsupported_numbers(s: str, known: set[str], signs: str) -> set[str]:
     """The numbers in a sentence that aren't in `known` and aren't allowed as ordinary prose."""
     out = set()
-    for m in NUMBER.finditer(s):
-        n = norm_num(m["n"])
-        if value(m) in known:
+    for m in numbers(s, signs):
+        # As written where it can be read two ways, so "2.000" and "3,5" are no year and no count of two digits.
+        n = m["n"].rstrip(",") if signs else norm_num(m["n"])
+        if values(m, signs) & known:
             continue
         if m["money"] or m["unit"]:
             out.add(n + (m["unit"] or "").lower() if m["unit"] and m["unit"].lower() in SIZE else n)  # "40k", "42"
@@ -218,7 +270,7 @@ def unsupported_numbers(s: str, known: set[str]) -> set[str]:
     return out
 
 
-def number_problems(s: str, own: set[str], known: set[str], about_you: bool) -> tuple[list[str], list[str]]:
+def number_problems(s: str, own: set[str], known: set[str], about_you: bool, signs: str) -> tuple[list[str], list[str]]:
     """Failures and warnings for a sentence's numbers. `own` is what your evidence holds, `known` adds the advert's.
 
     A number only the advert holds is the employer's. It fails when the sentence is about you, and is a
@@ -226,10 +278,10 @@ def number_problems(s: str, own: set[str], known: set[str], about_you: bool) -> 
     """
     fails = [
         f'number {n} is in none of Evidence.md, the master CV or the advert: "{s[:110]}"'
-        for n in unsupported_numbers(s, known)
+        for n in unsupported_numbers(s, known, signs)
     ]
     warns = []
-    for n in sorted(unsupported_numbers(s, own) - unsupported_numbers(s, known)):
+    for n in sorted(unsupported_numbers(s, own, signs) - unsupported_numbers(s, known, signs)):
         if about_you:
             fails.append(
                 f"number {n} comes only from the advert, so it is the employer's, not yours: "
@@ -642,22 +694,35 @@ def lacks(letter: list[str]) -> list[str]:
     return warns
 
 
+PAGE_LANG = re.compile(r"""<html\b[^>]*?\slang\s*=\s*["']?([\w-]+)""", re.I)
+
+
+def language_of(path: Path, cv: bool, locale: str) -> str:
+    """The code of a document's language: a CV keeps your master CV's, and a letter is written in the one of `locale`.
+
+    A letter's page has your master CV's `lang` too, as it borrows its head, so that says nothing about the letter.
+    """
+    tag = PAGE_LANG.search(path.read_text(encoding="utf-8")) if cv else None
+    return tag[1] if tag else locale
+
+
 def check_file(
-    path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
+    path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = "", locale: str = ""
 ) -> tuple[list[str], list[str]]:
     """Failures and warnings for one HTML document's claims."""
     fails: list[str] = []
     warns: list[str] = []
-    own_nums = numbers_in(supported)
-    known_nums = own_nums | numbers_in(advert)
-    skills = skill_years(supported)
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
+    signs = number_signs(language_of(path, cv, locale))
+    own_nums = numbers_in(supported, signs)
+    known_nums = own_nums | numbers_in(advert, signs)
+    skills = skill_years(supported)
     letter = text_of(path)
     for sentence in letter:
         s = without_contacts(sentence)
         # 1. numbers
         counted = "" if contact_line(sentence) else s
-        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
+        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)), signs)
         fails += num_fails
         warns += num_warns
         # 2. tools
@@ -691,7 +756,7 @@ def check_folder(folder: Path, only: Sequence[Path] | None = None) -> dict[str, 
     supported, advert = sources(folder)
     employer = folder.name.split(",")[0]
     return {
-        p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer)
+        p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer, _cfg.get("locale", ""))
         for p in (files.named(folder, NAME, " - *.html") if only is None else only)
     }
 

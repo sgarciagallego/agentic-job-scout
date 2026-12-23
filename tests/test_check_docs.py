@@ -458,6 +458,8 @@ PDFS = Path(__file__).parent / "pdfs"
 CHROMIUM_PDF = PDFS / "chromium-twelve-pages.pdf"
 # Two pages of an invented CV printed by Chromium, with only a few lines on the second.
 LAST_PAGE_PDF = PDFS / "chromium-last-page-nearly-empty.pdf"
+# As that one, with a footer on both pages: "Alex Example, page 1 of 2".
+FOOTER_PDF = PDFS / "chromium-footer-on-each-page.pdf"
 # Two pages, made by hand, with the catalogue and page tree in an object stream and a cross-reference stream.
 OBJECT_STREAMS_PDF = PDFS / "object-streams.pdf"
 
@@ -537,11 +539,43 @@ class PageCount(unittest.TestCase):
         assert full is not None
         self.assertGreaterEqual(full, check_docs.LAST_PAGE_LEAST)
 
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext, from poppler")
+    def test_a_footer_on_each_page_does_not_hide_a_nearly_empty_last_page(self) -> None:
+        from rolecrawl import check_docs
+
+        used = check_docs.last_page_used(str(FOOTER_PDF))
+        assert used is not None
+        self.assertTrue(0 < used < check_docs.LAST_PAGE_LEAST, used)
+
+    def test_only_a_footer_is_left_out_and_never_a_line_that_repeats_above_other_text(self) -> None:
+        from rolecrawl import check_docs
+
+        def page(*lines: tuple[str, int]) -> str:
+            words = "".join(
+                f'<word xMin="48.7" yMin="{y}.0" xMax="90.1" yMax="{y + 10}.0">{word}</word>\n' for word, y in lines
+            )
+            return f'<page width="595" height="842">\n{words}</page>\n'
+
+        first = [("Work", 40), ("Rota", 400), ("Posters", 740)]
+        for last, foot, used in (
+            ([("Skills", 40), ("Rota", 400)], [], 52),  # the same words in the same place, with more below on page one
+            ([("Skills", 40), ("Rota", 400)], ["Page-1", "Page-2"], 52),
+            ([("Skills", 40)], ["Page-1", "Page-2"], 1),
+            ([("Skills", 40)], ["Alex", "Example"], 100),  # two footers that differ may be text, so they count
+            ([], ["1", "2"], 0),
+        ):
+            pages = [page(*lines, *[(word, 800) for word in foot[i : i + 1]]) for i, lines in enumerate((first, last))]
+            with (
+                self.subTest(last=last, foot=foot),
+                mock.patch.object(check_docs, "_output", return_value="".join(pages)),
+            ):
+                self.assertEqual(check_docs.last_page_used("CV.pdf"), used)
+
     def test_how_full_the_last_page_is_stays_unknown_without_poppler_or_words_or_a_second_page(self) -> None:
         from rolecrawl import check_docs
 
         self.assertIsNone(check_docs.last_page_used(str(OBJECT_STREAMS_PDF)))  # two pages with no words
-        word = '<page width="1"><word xMin="1" yMin="40.0" xMax="2" yMax="90.5">x</word></page>'
+        word = '<page width="1"><word xMin="1.0" yMin="40.0" xMax="2.0" yMax="90.5">x</word></page>'
         for said in (None, "", word):
             with self.subTest(said), mock.patch.object(check_docs, "_output", return_value=said):
                 self.assertIsNone(check_docs.last_page_used("CV.pdf"))

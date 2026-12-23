@@ -39,7 +39,7 @@ A letter never asks about or mentions location, remote work, visas or the office
 
 The master CV is the limit. Tailoring chooses and orders what is in it, and adds nothing that neither it nor `Evidence.md` holds:
 
-- The summary is rewritten for this job in two to four lines. It says who you are, what fits this job best, and one piece of proof. It leaves facts out, and never joins two into one.
+- The summary is rewritten for this job in two to four lines. It says who you are, what fits this job best, and one piece of proof. It leaves facts out. It never joins two into one, or says more about your work than your master CV or `Evidence.md` does.
 - `cv_pages` is the most pages the CV may have, not a length to reach. The length follows your master CV. A long one is cut to fit, and a short one stays about as long. So a short career can have one page.
 - In each role, the lines that answer "What they want most" come first, and the ones this employer has no use for are cut or shortened.
 - The sections and their order, the dates and the job titles stay as they are in the master CV.
@@ -75,7 +75,7 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 `./rolecrawl check "<Company>"` runs these, and so does every draft:
 
 - The CV and cover letter have no more than `cv_pages` and `letter_pages` pages (2 and 1 by default). A shorter one passes. rolecrawl counts them itself, on every system. That works for the PDFs it prints. One you made with another program can be stored in a way it cannot read, or be damaged or over 32 MB. It then asks `pdfinfo`, part of poppler. Without `pdfinfo` the check fails, saying it cannot count the pages, and never guesses.
-- The last page is not nearly empty. When its text reaches less than a quarter as far down as on the fullest page, that is a warning, and nothing is drafted again. This needs `pdftotext`.
+- The last page is not nearly empty. When its text reaches less than a quarter as far down as on the fullest page, that is a warning, and nothing is drafted again. A footer in the same place on each page is left out, page numbers included. One whose words change from page to page counts as text, so the warning can be missed. This needs `pdftotext`.
 - No `[name]` placeholder is left without a value in `secrets_file`. It is one as drafting writes it, `<span class="todo">[name]</span>`; other square brackets pass.
 - None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a client's name or a punctuation mark you avoid.
 - The PDF is at least as new as its HTML.

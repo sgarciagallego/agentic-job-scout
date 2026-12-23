@@ -20,9 +20,9 @@ The master CV is the truth and the limit. Tailoring means choosing and ordering,
   read on. Give what {{name}} is, what in their record fits this job best, in the advert's own
   terms where the evidence supports them, and one piece of proof, such as a result. The rest
   belongs in the sections below it. Shorten it by leaving whole facts out, never by joining two
-  or by adding a word that the evidence file does not use for that work. Leave out a quality
-  with no proof, such as "hard-working". Keep a link or a line on the right to work that the
-  master CV gives only there.
+  or by adding a word that says more about that work than the master CV or the evidence file
+  does. Leave out a quality with no proof, such as "hard-working". Keep a link or a line on
+  the right to work that the master CV gives only there.
 - In each role, put the bullets that answer "What they want most" first, and cut or shorten
   the ones this employer has no use for. Reword a bullet to use the advert's term for the
   same thing ("CI" for "continuous integration") only when it is the same thing.

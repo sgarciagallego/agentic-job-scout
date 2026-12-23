@@ -217,14 +217,24 @@ def last_page_used(path: str) -> int | None:
     """How far down its last page a PDF's text goes, in per cent of its fullest page. None without poppler, or one page.
 
     Read from the place of each word, which pdftotext gives. The fullest page stands for the space inside
-    the margins, so it holds for any paper and any style.
+    the margins, so it holds for any paper and any style. A footer is left out: words in the same place on
+    every page, whatever their numbers, below all the other text. A line of the CV that happens to repeat has
+    other text below it on some page, so it still counts.
     """
     tool = files.program_path("pdftotext")
     pages = ((_output([tool, "-bbox", "-enc", "UTF-8", path, "-"]) if tool else None) or "").split("<page ")[1:]
+    placed = []
+    for text in pages:
+        words = re.findall(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">(.*?)</word>', text)
+        placed.append({(x, float(top), float(low), re.sub(r"\d+", "#", word)) for x, top, low, word in words})
+    repeated = set.intersection(*placed) if placed else set()
+    end = max(
+        (low for page in placed for _, _, low, _ in page - repeated), default=0.0
+    )  # where the document's own text ends
     used = []
-    for page in pages:
-        words = re.findall(r'<word [^>]*?yMin="([\d.]+)"[^>]*?yMax="([\d.]+)"', page)
-        used.append(max(float(low) for _, low in words) - min(float(top) for top, _ in words) if words else 0.0)
+    for page in placed:
+        body = [(top, low) for _, top, low, _ in page if low <= end]
+        used.append(max(low for _, low in body) - min(top for top, _ in body) if body else 0.0)
     return round(100 * used[-1] / max(used)) if len(used) > 1 and max(used) else None
 
 

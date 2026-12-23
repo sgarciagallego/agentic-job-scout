@@ -1953,6 +1953,44 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.base.write_text(as_obsidian_saves(self.tracker.base_for(self.cfg)), encoding="utf-8")
         self.offer(True).assert_not_called()
 
+    WITHOUT = "Rewrite the tracker views, without the Follow up view?"
+
+    def role(self, name: str, *properties: str) -> None:
+        folder = self.cfg["tracker_dir"] / "Roles" / name
+        folder.mkdir(parents=True)
+        text = "\n".join(["---", 'status: "Applied"', *properties, "---", ""])
+        (folder / "Index.md").write_text(text, encoding="utf-8")
+
+    def test_the_question_names_the_follow_up_view_and_says_no_by_default_when_a_role_uses_it(self) -> None:
+        from tests.test_tracker import views_of_5_5_0
+
+        self.cfg |= {"roles_dir": self.cfg["tracker_dir"] / "Roles"}
+        self.base.write_text(views_of_5_5_0(self.cfg), encoding="utf-8")
+        self.role("Unused", "follow_up:", 'contact: ""', "referral: false")
+        with mock.patch("rolecrawl.init.ui.warn") as warn, mock.patch("rolecrawl.init.ui.say") as say:
+            self.offer(False).assert_called_once_with(self.WITHOUT, False, default=True)
+            warn.assert_not_called()
+            self.role("A date", "follow_up: 2027-01-04")
+            self.offer(False).assert_called_once_with(self.WITHOUT, False, default=False)
+            warn.assert_called_once_with("1 of your roles has a follow-up date, a contact or a referral")
+            self.role("A name", 'contact: "Jo"')
+            self.role("A friend", "referral: true")
+            warn.reset_mock()
+            self.offer(False).assert_called_once_with(self.WITHOUT, False, default=False)
+            warn.assert_called_once_with("3 of your roles have a follow-up date, a contact or a referral")
+        said = " ".join(str(c.args[0]) for c in say.call_args_list)
+        for gone in ("Follow up view", "Contact", "Referral", "Follow up on", "Years asked", "Posted"):
+            self.assertIn(gone, said)
+
+    def test_a_role_that_cannot_be_read_may_use_the_follow_up_view_so_the_default_is_no(self) -> None:
+        from tests.test_tracker import views_of_5_5_0
+
+        self.cfg |= {"roles_dir": self.cfg["tracker_dir"] / "Roles"}
+        self.base.write_text(views_of_5_5_0(self.cfg), encoding="utf-8")
+        self.role("Damaged")
+        (self.cfg["roles_dir"] / "Damaged" / "Index.md").write_bytes(b"---\ncontact: \xff\n---\n")
+        self.offer(False).assert_called_once_with(self.WITHOUT, False, default=False)
+
     OWN_VIEW = '  - type: table\n    name: "My own"\n'
 
     def test_an_earlier_versions_board_with_no_change_of_yours_is_rewritten_by_default_after_a_copy(self) -> None:
@@ -1961,7 +1999,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
 
         for text in (views_of_5_5_0(self.cfg), as_obsidian_saves(views_of_5_5_0(self.cfg))):
             self.base.write_text(text, encoding="utf-8")
-            self.offer(True).assert_called_once_with("Rewrite the tracker views?", False, default=True)
+            self.offer(True).assert_called_once_with(self.WITHOUT, False, default=True)
             kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
             self.assertIn(text, kept)
         self.assertEqual(init.write_tracker_views.call_count, 2)  # type: ignore[attr-defined]
@@ -1983,6 +2021,35 @@ class OutOfDateTrackerViews(unittest.TestCase):
         init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
         self.assertFalse(self.backups.exists())
 
+    def test_one_init_changes_the_labels_and_then_offers_the_views_each_after_its_own_copy(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import views_of_5_5_0, with_earlier_labels
+
+        ours = views_of_5_5_0(self.cfg) + self.OWN_VIEW
+        before = with_earlier_labels(ours)
+        self.base.write_text(before, encoding="utf-8")
+        self.assertEqual(
+            self.offer(True).call_args_list,
+            [
+                mock.call("Change the labels?", False, default=True),
+                mock.call(self.WITHOUT, False, default=False),  # you changed it, so Enter keeps it
+            ],
+        )
+        init.write_tracker_views.assert_called_once_with()  # type: ignore[attr-defined]
+        kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
+        self.assertCountEqual(kept, [before, ours])  # two in a second, and neither over the other
+
+    def labels_only(self) -> mock.Mock:
+        """init, with yes to the labels and no to the views after them."""
+        from rolecrawl import init
+
+        with (
+            mock.patch.object(init, "yes", side_effect=lambda q, *_, **__: "labels" in q) as yes,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            init.offer_tracker_views(self.cfg, False)
+        return yes
+
     def test_earlier_labels_are_changed_on_yes_and_your_own_view_stays(self) -> None:
         from rolecrawl import init
         from tests.test_tracker import views_of_5_5_0, with_earlier_labels
@@ -1990,8 +2057,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
         ours = views_of_5_5_0(self.cfg)
         mine = '  - type: table\n    name: "Mine"\n    order:\n      - formula.due\n'
         self.base.write_text(with_earlier_labels(ours) + mine, encoding="utf-8")
-        yes = self.offer(True)
-        yes.assert_called_once_with("Change the labels?", False, default=True)
+        self.labels_only()
         self.assertEqual(self.base.read_text(encoding="utf-8"), ours + mine)
         init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
         kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
@@ -2006,9 +2072,10 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.base.write_text(before, encoding="utf-8")
         mine = '  - type: table\n    name: "Added meanwhile"\n'
 
-        def answer(*_: object, **__: object) -> bool:
-            self.base.write_text(before + mine, encoding="utf-8")
-            return True
+        def answer(question: str, *_: object, **__: object) -> bool:
+            if "labels" in question:
+                self.base.write_text(before + mine, encoding="utf-8")
+            return "labels" in question
 
         with mock.patch.object(init, "yes", side_effect=answer), contextlib.redirect_stderr(io.StringIO()):
             init.offer_tracker_views(self.cfg, False)

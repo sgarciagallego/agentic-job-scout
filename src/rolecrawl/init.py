@@ -40,6 +40,7 @@ from . import (
     llm,
     names,
     places,
+    publish,
     relocate,
     rename,
     render,
@@ -1270,12 +1271,40 @@ def write_tracker_views(detail: str = "") -> None:
         ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
 
 
+def say_what_goes(cfg: dict[str, Any]) -> bool:
+    """Say what a board loses with its Follow up view, and return whether a role uses it, or may."""
+    ui.say(
+        "This version has no Follow up view, and no table shows Follow up on, Contact, Referral, To check, "
+        "Employment, Years asked, Posted or Found. What your notes hold there stays in them."
+    )
+    unread: list[Path] = []
+    used = sum(
+        bool(r.value("follow_up").strip() or r.value("contact").strip() or r.value("referral").lower() == "true")
+        for r in publish.tracked_roles(cfg, on_error=lambda p, _: unread.append(p))
+    )
+    if used:
+        ui.warn(f"{used} of your roles {'has' if used == 1 else 'have'} a follow-up date, a contact or a referral")
+    if unread:
+        ui.warn(f"{len(unread)} of your roles could not be read, and may have one of these")
+    return bool(used or unread)
+
+
+def tracker_copy() -> Path:
+    """A new folder in backups/ for a copy of the tracker's views, never one that holds an earlier copy."""
+    name = f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
+    kept, n = common.BACKUPS / name, 2
+    while kept.exists():  # two questions answered within a second
+        kept, n = common.BACKUPS / f"{name}-{n}", n + 1
+    files.make_dir(kept)
+    return kept
+
+
 def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     """Offer to rewrite the tracker's views when they differ from this version's, keeping a copy of them first.
 
     They differ after an update that changed the board, or when you edited them yourself, so they are
-    never rewritten without asking. For views you edited, the suggested answer is no. With --defaults they
-    are left as they are.
+    never rewritten without asking. For views you edited, the suggested answer is no. So it is when a role
+    uses the Follow up view, which goes. With --defaults they are left as they are.
     """
     base = tracker.base_path(cfg)
     if rename.pending_step(cfg):  # the rename of the statuses writes them, once you agree to it
@@ -1293,7 +1322,8 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         return
     earlier = tracker.views_are_earlier(text, cfg)
     if not earlier and tracker.relabelled(text) != text:
-        offer_labels(base, d)
+        if offer_labels(base, d):  # the labels are today's now, so this asks about the views, in the same init
+            offer_tracker_views(cfg, d)
         return
     ui.heading("Tracker views")
     if earlier:
@@ -1307,8 +1337,11 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         f"Rewriting it keeps a copy of it, the CSS snippet and .obsidian/types.json in {ui.short(common.BACKUPS)} "
         f"first. It also makes {names.DRAFT_WHEN_ADDED.key} a checkbox property, in every note of the vault."
     )
-    # Enter alone never writes over a change of yours: only a board nobody changed is rewritten by default
-    if d or not yes("Rewrite the tracker views?", d, default=earlier):
+    goes = tracker.has_follow_up(text)
+    in_use = goes and say_what_goes(cfg)
+    question = "Rewrite the tracker views, without the Follow up view?" if goes else "Rewrite the tracker views?"
+    # Enter alone never takes a view you use or a change of yours: only a board nobody changed is rewritten by default
+    if d or not yes(question, d, default=earlier and not in_use):
         by_hand = "" if earlier else f" To add only {names.MOTIVATION.label}, choose it in the view's Properties menu."
         ui.hint(f"Left as it is. Run {files.program()} init again whenever you are ready.{by_hand}")
         return
@@ -1316,8 +1349,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     if earlier and not tracker.views_are_earlier(now, cfg):
         ui.warn(f"{base.name} changed during the question, so it is left as it is", f"run {files.program()} init again")
         return
-    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
-    files.make_dir(kept)
+    kept = tracker_copy()
     obsidian = Path(cfg["vault"]) / ".obsidian"
     for old in (base, obsidian / "snippets" / "job-tracker.css", obsidian / "types.json"):
         if old.is_file():
@@ -1344,10 +1376,11 @@ def offer_board_colours(cfg: dict[str, Any], d: bool) -> None:
         ui.fail(f"{css.name} could not be read or written", str(e))
 
 
-def offer_labels(base: Path, d: bool) -> None:
+def offer_labels(base: Path, d: bool) -> bool:
     """Offer to change the labels an earlier version wrote, keeping a copy, and every view and label of your own.
 
     The file is read again after the answer, so what Obsidian or a sync wrote meanwhile is kept too.
+    Returns whether they were changed.
     """
     ui.heading("Tracker views")
     ui.say(
@@ -1356,17 +1389,17 @@ def offer_labels(base: Path, d: bool) -> None:
     )
     if d or not yes("Change the labels?", d, default=True):
         ui.hint(f"Left as it is. {files.program()} tracker writes every view again with the new labels.")
-        return
+        return False
     try:
         text = base.read_text(encoding="utf-8")
     except (OSError, ValueError) as e:
         ui.warn(f"{base.name} cannot be read now, so it is left as it is", str(e))
-        return
-    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
-    files.make_dir(kept)
+        return False
+    kept = tracker_copy()
     files.write_text(kept / base.name, text)
     common.write_note(base, tracker.relabelled(text))
     ui.ok(f"{base.name} has the new labels", f"a copy of it as it was is in {ui.short(kept)}")
+    return True
 
 
 def offer_board_folder(cfg: dict[str, Any], base: Path, shown: str, d: bool) -> None:
@@ -1379,8 +1412,7 @@ def offer_board_folder(cfg: dict[str, Any], base: Path, shown: str, d: bool) -> 
     if d or not yes(f"Point it at {cfg['roles_folder']}?", d, default=True):
         ui.hint(f"Left as it is. {files.program()} tracker writes the views again with the right folder.")
         return
-    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
-    files.make_dir(kept)
+    kept = tracker_copy()
     shutil.copy2(base, kept / base.name)
     common.write_note(base, tracker.showing(base.read_text(encoding="utf-8"), cfg))
     ui.ok(f"{base.name} shows {cfg['roles_folder']}", f"a copy of it as it was is in {ui.short(kept)}")

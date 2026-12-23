@@ -376,14 +376,18 @@ Obsidian updates links when you rename a folder, but not the folder the board re
 An update can change what the board and the tables show. Yours stay as they are until you say yes.
 
 1. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`.
-2. Answer "Rewrite the tracker views?". The line above it says which views you have:
+2. If you changed views written before 5.2.0, `init` first asks "Change the labels?". Say yes to keep your changes and get the newer labels. It then goes on to the next question.
+3. Answer "Rewrite the tracker views?". The lines above it say which views you have, and what goes:
 
    | Your views | Suggested answer | If you say yes |
    |---|---|---|
    | From an earlier version, with no change of yours | Yes | You get this version's views |
+   | The same, and a role has a follow-up date, a contact or a referral | No. It says how many roles have one | You get this version's views, and lose the Follow up view |
    | Changed by you | No | You get this version's views, and lose your changes |
 
-3. Close the tracker in Obsidian and open it again.
+4. Close the tracker in Obsidian and open it again.
+
+This version has no Follow up view, so the question becomes "Rewrite the tracker views, without the Follow up view?". No table shows Follow up on, Contact, Referral, To check, Employment, Years asked, Posted or Found any more. What your notes hold there stays in them. If you follow up from that view, say no and keep the views you have.
 
 It worked when a Shortlisted card shows "Add motivation". Either way, a copy of the old views is kept first in `backups/tracker-<date>-<time>/` in your data folder. `--defaults` never rewrites them.
 

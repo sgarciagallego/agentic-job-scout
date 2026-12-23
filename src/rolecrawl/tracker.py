@@ -334,6 +334,11 @@ def relabelled(text: str) -> str:
     return "".join(lines)
 
 
+def has_follow_up(text: str) -> bool:
+    """Whether a base file has the Follow up view, which this version no longer writes (decision 0039)."""
+    return any(_plain(line.strip()) == "name: Follow up" for line in text.splitlines())
+
+
 def views_digest(text: str) -> str:
     """What SHIPPED_VIEWS holds for a base file: the same for any folder and currency, and once Obsidian has saved it.
 

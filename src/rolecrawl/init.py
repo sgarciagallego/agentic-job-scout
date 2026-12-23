@@ -649,8 +649,8 @@ def new_config(d: bool) -> dict[str, Any]:
         d,
         answers.titles,
         hint=(
-            "An advert's title must hold all the words of one of these, close together, in any order. Short ones find more: "
-            f"mobile finds Mobile App Developer. {COMMAS}"
+            "An advert's title must hold all the words of one of these, close together. Two or three words are found in any "
+            f"order. Short ones find more: mobile finds Mobile App Developer. {COMMAS}"
         ),
     )
     field = ask("What's your field?", "software engineering", d, hint="In a few words.")

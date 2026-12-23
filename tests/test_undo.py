@@ -1868,17 +1868,36 @@ class AfterNotesGetTheirNewNames(Board):
         self.assertIn("could have been in Applied", self.log_of(unseen))
 
     def test_an_old_copy_that_came_just_before_init_is_no_move_of_yours(self) -> None:
-        index = self.older("Shortlisted")
-        text, when = index.read_text(encoding="utf-8"), index.stat().st_mtime
-        self.drag(index, "Ready to apply")
+        for name, end in (("Acme, Linux", "\n"), ("Acme, Windows", "\r\n")):
+            with self.subTest(name):
+                index = self.older("Shortlisted", name)
+                text, when = index.read_text(encoding="utf-8"), index.stat().st_mtime
+                self.drag(index, "Ready to apply")
+                self.wait(6)
+                files.write_text(index, text.replace("\n", end))
+                os.utime(index, (when, when))
+                with mock.patch.object(headings, "last_look", return_value=self.now):
+                    self.init()
+                self.assertIn(f'dealbreaker: "Too far"{end}'.encode(), index.read_bytes())
+                self.wait(MINUTE + 10)
+                self.assertEqual(self.documents(index), DRAFTED)
+                self.assertIn("rolecrawl was not certain that you moved it", self.log_of(index))
+
+    def test_a_note_with_windows_line_ends_is_known_after_init_as_the_watcher_reads_it(self) -> None:
+        index = self.older("Ready to apply")
         self.wait(6)
-        files.write_text(index, text)
-        os.utime(index, (when, when))
-        with mock.patch.object(headings, "last_look", return_value=self.now):
-            self.init()
+        text = index.read_text(encoding="utf-8").replace('"Too far"', '"Too far')  # a quote you never closed
+        files.write_text(index, text.replace("\n", "\r\n"))
+        self.dated(index, -10)
+        self.init()
+        known = cards.known(ROLE)
+        assert known is not None
+        self.assertEqual(known.saved, index.stat().st_mtime)
+        self.assertEqual(known.rest, cards.rest_of(files.note_text(index)))
+        self.now += 1
+        self.drag(index, "Shortlisted")
         self.wait(MINUTE + 10)
-        self.assertEqual(self.documents(index), DRAFTED)
-        self.assertIn("rolecrawl was not certain that you moved it", self.log_of(index))
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
 
     def test_an_archived_role_of_the_same_name_changes_nothing_known_of_the_card(self) -> None:
         index = self.older("Ready to apply")

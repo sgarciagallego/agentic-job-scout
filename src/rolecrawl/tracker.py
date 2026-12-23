@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import common, files, names, places, roles, ui
+from . import common, files, names, places, properties, roles, ui
 from .common import Config, config, write_note
 
 # The board's columns, in order: names.py holds them, with who sets each.
@@ -579,6 +579,7 @@ def main() -> None:
         )
     else:
         ui.ok(f"Wrote {ui.short(values)}", "so Obsidian offers every status")
+    properties.say_what_is_not_shown(cfg, f"{files.program()} init")
     say_unused(cfg)
 
 

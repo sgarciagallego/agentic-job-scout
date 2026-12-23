@@ -7,7 +7,8 @@ command waits for this. In each role's notes, archived ones too, and in the run 
 - rolecrawl's own tag goes, and `tags` with it unless a tag of yours is there;
 - `depth` goes from the Company note, whose first sentence says Quick research or Full research instead.
 
-Every other byte stays. A line in a form that rolecrawl never wrote and cannot read for certain stays too.
+Every other byte stays, but for the empty block of a note with no property left and the blank line below it. A line in
+a form that rolecrawl never wrote and cannot read for certain stays too.
 """
 
 from __future__ import annotations
@@ -18,9 +19,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import files, names, roles, yaml_text
+from . import files, names, roles, ui, yaml_text
 from .common import Config
-from .publish import both_reasons
+from .publish import Role, both_reasons
 
 # The tag rolecrawl gave each note, by the note's name. Any other tag is yours.
 OWN_TAGS = {
@@ -30,7 +31,8 @@ OWN_TAGS = {
     roles.APPLICATION: "job-application",
 }
 RUN_TAG = "job-run"
-_PROPERTIES = re.compile(r"\A(---[ \t]*\r?\n)((?:(?!---[ \t]*(?:\r?\n|\Z))[^\n]*\n)*)(---[ \t]*(?:\r?\n|\Z))")
+# The properties at the top of a note. A few editors put a byte order mark before them, which stays
+_PROPERTIES = re.compile(r"\A(\ufeff?---[ \t]*\r?\n)((?:(?!---[ \t]*(?:\r?\n|\Z))[^\n]*\n)*)(---[ \t]*(?:\r?\n|\Z))")
 _ITEM = re.compile(r"""[^"'\[\]{}#]*|"[^"]*"|'[^']*'""")  # one item of a list on one line, whole with its quotes
 _COMMENT = re.compile(r"(?:^|\s)#")  # it ends a bare value, and is words of yours
 
@@ -69,9 +71,30 @@ def find(cfg: Config, notes: Iterable[Path]) -> Found:
         ):
             if changed != text:
                 there.append(note)
-        if note.stem == roles.INDEX and note not in found.renamed and yaml_text.as_written(text, names.WHY_NOT):
+        has_both = all(yaml_text.as_written(text, key) for key in (names.DEALBREAKER.key, names.WHY_NOT))
+        if note.stem == roles.INDEX and note not in found.renamed and has_both:
             found.both.append(note)
     return found
+
+
+def say_what_is_not_shown(cfg: Config, what_does: str) -> None:
+    """Say how many notes have a reason under `why_not`, as the tracker's Dealbreaker column does not show it.
+
+    `what_does` names what offers to change them. A role in Archive is in no view, so it is not counted, and a note
+    only in the cloud is not downloaded for this.
+    """
+    found = 0
+    for index in roles.index_notes(cfg):
+        try:
+            if not files.in_cloud(index) and Role(index, False, files.note_text(index)).value(names.WHY_NOT):
+                found += 1
+        except (OSError, ValueError):  # moved since the folder was listed, or not text
+            continue
+    if found:
+        ui.hint(
+            f"{found} {'note has' if found == 1 else 'notes have'} a reason under {names.WHY_NOT}, which the "
+            f"{names.DEALBREAKER.label} column does not show. {what_does} offers to change that."
+        )
 
 
 def tag_of(cfg: Config, note: Path) -> str:
@@ -122,7 +145,7 @@ def without_tag(text: str, tag: str) -> str:
     if not (m := _PROPERTIES.match(text)):
         return text
     lines = re.findall(r"[^\n]*\n", m[2])
-    if not (at := _lines_of(lines, "tags")):
+    if not (at := _lines_of(lines, "tags")) or _goes_on(lines[at[-1] + 1 :]):
         return text
     first, under = lines[at[0]], [lines[i] for i in at[1:]]
     value = first.partition(":")[2].strip()
@@ -158,7 +181,9 @@ def without_depth(text: str) -> str:
 
 def _with(m: re.Match[str], properties: str, below: str) -> str:
     """A note with these properties. With none left their block goes, and one blank line after it."""
-    return m[1] + properties + m[3] + below if properties.strip() else re.sub(r"\A[ \t]*\r?\n", "", below)
+    if properties.strip():
+        return m[1] + properties + m[3] + below
+    return m[1].partition("---")[0] + re.sub(r"\A[ \t]*\r?\n", "", below)
 
 
 def _lines_of(lines: list[str], key: str) -> list[int]:
@@ -174,6 +199,12 @@ def _lines_of(lines: list[str], key: str) -> list[int]:
         elif lines[i].strip():
             break
     return list(range(start, end))
+
+
+def _goes_on(below: list[str]) -> bool:
+    """Whether what follows a property's lines is more of it, below a comment of yours that starts at the margin."""
+    after = next((x for x in below if x.strip() and x[0] != "#"), "")
+    return after.startswith((" ", "\t", "-"))
 
 
 def _has_comment(text: str, key: str) -> bool:

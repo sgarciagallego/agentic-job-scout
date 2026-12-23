@@ -21,7 +21,7 @@ Three of the properties in a role's notes need explaining, or have no use:
 |---|---|
 | `why_not`, "Why not" on the board | `dealbreaker`, "Dealbreaker" |
 | rolecrawl's own `tags`, in every note it writes | None. A tag of yours stays, and `tags` with it |
-| `depth` | The first sentence of the `Company` note: "Quick research" from a run, "Full research" from the research before a draft |
+| `depth` | The first sentence of the `Company` note: "Quick research" from a run or a card at To add, "Full research" from the research before a draft |
 
 The `Ad` note, the run notes and `Status.md` lose their tag for the same reason. A card you add never had one.
 
@@ -30,8 +30,9 @@ The `Ad` note, the run notes and `Status.md` lose their tag for the same reason.
 **`./rolecrawl init` offers to change existing notes,** archived ones too. It asks once, and `--force` does it without asking. It uses what already takes titles out of notes ([0018](0018-tracker-file-names-and-no-title-headings.md)). Each note is copied first and changed under the lock, and one in use is left. When you agree to both, each note is written once.
 
 - Only the lines of the three properties and that first sentence change. A reason keeps its quotes and its line breaks, as only its key is written again.
+- A note with no property but the tag, as most `Application` notes are, loses the empty block and the blank line below it too.
 - A note with both names gets one line with both reasons. When either cannot be read for certain, or has a comment, both stay.
-- `Tracker.base` has its column renamed in the same step, also when you changed the file. Every other line stays.
+- `Tracker.base` has `why_not` renamed in the same step, also when you changed the file. A filter or formula of yours that names it changes with it. A file that names both properties stays whole.
 
 **The rewrite is no move of yours.** `cards.json` keeps a fingerprint of each `Index` note and the time it was saved ([0042](0042-a-card-moved-back-undoes-the-work.md)). The fingerprint takes the reason under one name, whichever the note has, so a card moved back after an update still counts as yours. `init` changes the saved time. So it first keeps a move that the watcher has not seen, by the note's old time, and then the new time.
 
@@ -43,13 +44,14 @@ We rejected:
 - **Changing each note when rolecrawl next writes it.** Most notes are never written again, so both names would stay in the vault for good.
 - **Leaving existing notes alone,** as 0039 did. The board would then need two columns for one thing.
 - **Taking the `why_not` column out of the export.** A script that reads it would stop, and only a major release may do that.
+- **A column that shows whichever name a note has.** It would be a formula, and Obsidian edits a property in a table, never a formula. This column is where you type the reason.
 
 This was checked against the [code](../checklists/code.md), [settings and migration](../checklists/settings.md), [vault writes](../checklists/vault-writes.md), [board, notes and alerts](../checklists/board.md), [terminal output](../checklists/terminal-output.md), [personal data](../checklists/personal-data.md), [contributing](../checklists/contributing.md) and [documentation](../checklists/documentation.md) checklists.
 
 ## 📈 Consequences
 
-- You have to do nothing. Until you say yes in `init`, the Dealbreaker column of a new board is empty for older notes. `calibrate` and the export have their reasons all the same.
-- A view, a search or a template of your own that names `why_not` or one of the tags finds nothing in the notes that changed. `init` says so before it asks.
+- You have to do nothing. Until you say yes in `init`, the Dealbreaker column does not show the reasons in older notes. `init` says so before it writes the new views, and `./rolecrawl tracker` after. `calibrate` and the export have the reasons all the same.
+- A search, template or other base file of your own that names `why_not` or a tag finds nothing in the changed notes. `init` says so before it asks.
 - Each changed note is a new revision for a sync tool.
 - Going back to an older version, `calibrate` no longer counts the reasons under `dealbreaker`. The copies in `backups/` have the notes as they were.
 - `why_not` stays in the code and in the export until a major release.

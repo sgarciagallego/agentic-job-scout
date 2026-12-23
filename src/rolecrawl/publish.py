@@ -110,7 +110,7 @@ class Role:
 
 def both_reasons(said: str, earlier: str) -> str:
     """Two reasons on one line, or the first alone when it already says the second."""
-    return said if not earlier or earlier in said.split("; ") else "; ".join(filter(None, (said, earlier)))
+    return said if not earlier or f"; {earlier}; " in f"; {said}; " else "; ".join(filter(None, (said, earlier)))
 
 
 def tracked_roles(

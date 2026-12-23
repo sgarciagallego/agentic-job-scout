@@ -336,9 +336,9 @@ def restored(role: str, text: str) -> None:
 def before_a_rewrite(role: str, text: str, saved: float, seen: float) -> Card | None:
     """What is known of a card whose note init is about to write again, or None when nothing is.
 
-    `text` is the note as it is, `saved` when it was saved, and `seen` when the watcher last read it. A move that the
-    watcher has not seen yet is judged by that time, and kept. By the time of init's own write, any move, and any old
-    copy a sync tool brought late, would look like one you made just now.
+    `text` is the note as files.note_text reads it, `saved` when it was saved, and `seen` when the watcher last read it.
+    A move that the watcher has not seen yet is judged by that time, and kept. By the time of init's own write, any move,
+    and any old copy a sync tool brought late, would look like one you made just now.
     """
     kept, status, now = known(role), frontmatter(text, "status"), time.time()
     if kept is None or status not in names.STATUSES:

@@ -86,6 +86,11 @@ def title_out(cfg: Config, note: Path, text: str) -> str:
     return roles.without_title(text, title) if title else text
 
 
+def as_read(text: str) -> str:
+    """A note's text as the watcher reads it (files.note_text): a line saved on Windows ends as any other."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def text_of(raw: bytes) -> str:
     """A note's text with its line endings as they are, so what is written back differs only by what was taken out."""
     return raw.decode("utf-8")
@@ -168,7 +173,7 @@ def rewrite(cfg: Config, note: Path, backup: Path, changes: Sequence[Change]) ->
     if note.read_bytes() != before:  # Obsidian or a sync tool wrote it while it was copied: theirs wins
         return False
     is_card = note.stem == roles.INDEX and note.parent.parent == cfg["roles_dir"]
-    card = cards.before_a_rewrite(roles.name_of(note), text, saved, last_look()) if is_card else None
+    card = cards.before_a_rewrite(roles.name_of(note), as_read(text), saved, last_look()) if is_card else None
     try:
         write_note(note, after)
     except FileNotFoundError:  # its folder moved at that moment, so nothing was written
@@ -176,5 +181,5 @@ def rewrite(cfg: Config, note: Path, backup: Path, changes: Sequence[Change]) ->
     except OSError as e:  # write_note has put the text back, unless the disk refused that too
         raise DiskError(note, kept, unchanged(note, before), e) from e
     if card:
-        cards.keep(roles.name_of(note), replace(card, saved=note.stat().st_mtime, rest=cards.rest_of(after)))
+        cards.keep(roles.name_of(note), replace(card, saved=note.stat().st_mtime, rest=cards.rest_of(as_read(after))))
     return True

@@ -432,18 +432,19 @@ Three properties that older notes have were hard to understand, or of no use. Ne
 1. If the vault syncs, wait until it has finished.
 2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
 3. Say yes to "Change them now?". It first says how many notes each change is for. If you say no, nothing changes, and the next `init` asks again.
-4. If a view, a search or a template of your own names `why_not` or one of the tags, change it there too.
+4. If a search, a template or another base file of your own names `why_not` or one of the tags, change it there too.
 
 It worked when `init` says "Changed" and the number of notes. Close the tracker in Obsidian and open it again to see the new column.
 
-It covers `Roles/`, `Archive/`, `Runs/` and the tracker. Every other line stays, and each file is copied to `backups/` in your data folder first. From a script, `./rolecrawl init --defaults --force` does it without asking.
+It covers `Roles/`, `Archive/`, `Runs/` and the tracker. Each file is copied to `backups/` in your data folder first. Every other line stays, except in a note with no property but the tag, as most `Application` notes are. That one loses its two `---` lines and the blank line below them too. From a script, `./rolecrawl init --defaults --force` does it without asking.
 
 | Case | What happens |
 |---|---|
-| You say no, or have not run `init` | A reason in `why_not` still counts in `calibrate` and is in the CSV export. The tracker's Dealbreaker column is empty for that note |
+| You say no, or have not run `init` | A reason in `why_not` still counts in `calibrate` and is in the CSV export. The tracker's Dealbreaker column does not show it. `init` says how many notes that is before it asks about the tracker's views, and `./rolecrawl tracker` says so too |
 | A note has both names, as when another device still has the tracker's older views | The two reasons go on one line in `dealbreaker`, with `; ` between them |
-| One of the two cannot be read for certain, or has a comment beside it | Both stay, both are read, and `init` says how many notes that is |
-| You changed `Tracker.base` | Only the column's name and label change. A label of your own stays |
+| One of the two cannot be read for certain, or has a comment beside it | Both stay, and both are read. When it has other changes to offer, `init` says how many notes that is |
+| You changed `Tracker.base` | `why_not` becomes `dealbreaker` wherever the file names it, so a filter or a formula of yours goes on working. The label "Why not" becomes Dealbreaker, and one of your own stays. A file that names both properties stays whole |
+| `tags` has a comment at the start of a line, with more of the list below it | That note keeps its tags, rolecrawl's too |
 | A note that changed a moment ago, or whose role is being drafted | It is left for the next `init` |
 | A card you add, or a note of your own in a role's folder | Never touched |
 | `Status.md` | It is not part of this. It loses its tag the next time rolecrawl writes it |
@@ -863,6 +864,7 @@ Search this page for a few words of the message you see. Where a message names a
 | `./rolecrawl init` or `tracker` says a base file "is not used" | You have both `Tracker.base` and `Job search tracker.base`. The first is the tracker. Delete the other in Obsidian if you do not want it |
 | `./rolecrawl init` says the tracker "cannot be read now, so it is left as it is" | The file moved or could not be opened while the question about its labels waited. Check that it is there, then run it again |
 | `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted, or a run kept the shared files busy for a minute. So they are as they were. Run it again later |
+| `./rolecrawl init` says `Tracker.base` "could not be changed, and still names why_not" | The reason follows it, such as a file you may not write or one that another program holds. Your notes have changed, and nothing is lost. Put that right, then run `./rolecrawl init` again |
 | `./rolecrawl init` stops with "… of your notes … only in the cloud" | You said yes to changing older notes, and it changes them only once they are all downloaded. Keep the vault downloaded, then run it again, or say no to carry on without it |
 | `./rolecrawl init` stops with "A folder for the copies could not be made", "could not be copied to the backups folder" or "could not be written" | The disk is full, over its quota or failing. No further note was changed. If it says the text could not be put back, copy the file it names over the note. Free some space, then run it again |
 | The board is empty, or `./rolecrawl init` or `tracker` says it shows the roles in another folder | You renamed the tracker's folder, or one above it. See [Rename or move the tracker folder](#rename-or-move-the-tracker-folder) |

@@ -1345,6 +1345,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     )
     goes = tracker.has_follow_up(text)
     in_use = goes and say_what_goes(cfg)
+    properties.say_what_is_not_shown(cfg, "A later question")
     question = "Rewrite the tracker views, without the Follow up view?" if goes else "Rewrite the tracker views?"
     # Enter alone never takes a view you use or a change of yours: only a board nobody changed is rewritten by default
     if d or not yes(question, d, default=earlier and not in_use):
@@ -1604,7 +1605,10 @@ def offer_clear_properties(cfg: dict[str, Any], d: bool, force: bool) -> Wanted:
             "Quick research or Full research instead"
         )
     if board:
-        ui.item(f"The column for {old} in {base.name} becomes {new.label}, and nothing else in the file changes")
+        ui.item(
+            f"The column for {old} in {base.name} becomes {new.label}. A filter or formula there that names {old} "
+            "changes with it, and nothing else does"
+        )
     if found.both:
         ui.hint(
             f"{count(len(found.both), 'note keeps', 'notes keep')} both {old} and {new.key}, as the two cannot be joined "
@@ -1612,7 +1616,7 @@ def offer_clear_properties(cfg: dict[str, Any], d: bool, force: bool) -> Wanted:
         )
     ui.hint(
         f"It covers Roles, Archive and Runs. Each file is copied to {ui.short(common.BACKUPS)} first. Each change is a new "
-        f"revision for a sync tool. A view or search of your own that names {old} or one of those tags needs changing too."
+        f"revision for a sync tool. A search or another file of your own that names {old} or one of those tags needs changing too."
     )
     if not force and (d or not yes("Change them now?", d, default=True)):
         ui.hint(
@@ -1633,13 +1637,24 @@ def names_earlier(base: Path) -> bool:
 
 
 def rename_column(base: Path) -> None:
-    """Call the board's column by its new name, with a copy first. It is read again, so what was saved meanwhile stays."""
+    """Call the board's column by its new name, with a copy first. It is read again, so what was saved meanwhile stays.
+
+    A board that another program holds, or that is read-only, stays as it is for the next init: the notes have changed
+    by now, and the steps after this one do not need it.
+    """
     if not names_earlier(base):
         return
-    kept = tracker_copy()
-    shutil.copy2(base, kept / base.name)
-    with common.note_lock():
-        common.write_note(base, tracker.renamed(base.read_bytes().decode("utf-8")))
+    try:
+        kept = tracker_copy()
+        shutil.copy2(base, kept / base.name)
+        with common.note_lock():
+            common.write_note(base, tracker.renamed(base.read_bytes().decode("utf-8")))
+    except (OSError, ValueError) as e:
+        ui.warn(
+            f"{base.name} could not be changed, and still names {names.WHY_NOT}",
+            f"{e}. See that it can be written to and that no other program holds it, then run {files.program()} init again",
+        )
+        return
     ui.ok(f"{base.name} has the column {names.DEALBREAKER.label}", f"a copy of it as it was is in {ui.short(kept)}")
 
 

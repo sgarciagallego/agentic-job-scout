@@ -7,6 +7,7 @@ import io
 import itertools
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -124,9 +125,21 @@ class TheReason(unittest.TestCase):
             ("", ' "Too far"', 'dealbreaker: "Too far"\n'),
             (' ""', ' "Too far"', 'dealbreaker: "Too far"\n'),
             ("", " Too far # said Sam", "dealbreaker: Too far # said Sam\n"),
+            ("", "\n  - Too far\n# mine\n  - Too big", "dealbreaker:\n  - Too far\n# mine\n  - Too big\n"),
             (' "Too junior"', "", 'dealbreaker: "Too junior"\n'),
             (' "Too far"', " Too far", 'dealbreaker: "Too far"\n'),
             (' "Too junior; Too far"', " Too far", 'dealbreaker: "Too junior; Too far"\n'),
+            (' "Too junior; Too far"', " 'Too junior; Too far'", 'dealbreaker: "Too junior; Too far"\n'),
+            (
+                ' "Too big; Too junior; Too far"',
+                " Too junior; Too far",
+                'dealbreaker: "Too big; Too junior; Too far"\n',
+            ),
+            (
+                " Too junior; Too far away",
+                " Too junior; Too fa",
+                'dealbreaker: "Too junior; Too far away; Too junior; Too fa"\n',
+            ),
             (" Too junior", " 'Too \"far\"'", 'dealbreaker: "Too junior; Too \\"far\\""\n'),
             (" Too junior\n  for me", " |\n  Too far\n  away", 'dealbreaker: "Too junior for me; Too far away"\n'),
         ):
@@ -151,6 +164,10 @@ class TheReason(unittest.TestCase):
             (" Too junior", " Too far # said Sam"),
             (" Too junior # said Sam", " Too far"),
             (" Too junior", ' "Too far'),
+            (" Too junior", "\n  - Too far\n# mine\n  - Too big"),
+            ("\n  - Too junior\n# mine\n  - Too far", " Too big"),
+            ("\n# mine\n  - Too junior\n  - Too far", " Too big"),
+            ("\n  - Too far\n# mine\n  - Too junior", " Too far"),
         ):
             with self.subTest(new=new, old=old):
                 note = f"---\ndealbreaker:{new}\nwhy_not:{old}\n---\n"
@@ -194,6 +211,10 @@ class TheTags(unittest.TestCase):
             ("tags: [remote, job-role]\n", "tags: [remote]\n"),
             ('tags: ["a, job-role, b"]\n', 'tags: ["a, job-role, b"]\n'),
             ("tags: [job-role] # [mine]\n", "tags: [job-role] # [mine]\n"),
+            ("tags:\n  - job-role\n# mine\n", "# mine\n"),
+            ("tags:\n  - job-role\n# mine\n  - dream\n", "tags:\n  - job-role\n# mine\n  - dream\n"),
+            ("tags:\n- job-role\n\n# mine\n- dream\n", "tags:\n- job-role\n\n# mine\n- dream\n"),
+            ("tags:\n# mine\n\n# too\n  - job-role\n", "tags:\n# mine\n\n# too\n  - job-role\n"),
             ("tags: [job-role,\n  remote]\n", "tags: [job-role,\n  remote]\n"),
             ("tags: remote\n", "tags: remote\n"),
             ("tags: job-role, remote\n", "tags: job-role, remote\n"),
@@ -232,6 +253,9 @@ class TheDepthOfTheResearch(unittest.TestCase):
         for note in (
             OLDER["Company"].replace('"light"', "ask Sam"),
             OLDER["Company"].replace('"light"', '"light"\n  and more'),
+            OLDER["Company"].replace('"light"', '"light"\n\n  and more'),
+            OLDER["Company"].replace(' "light"', "\n# mine\n  - light"),
+            OLDER["Company"].replace(' "light"', "\n- light"),
             "No properties, and depth: light\n",
         ):
             self.assertEqual(properties.without_depth(note), note)
@@ -386,8 +410,22 @@ class WhatInitChanges(OlderVault):
 
     def test_a_property_rolecrawl_sets_at_that_moment_is_kept(self) -> None:
         index = self.acme / "Index.md"
-        self.offer()
-        liveness.change_field(index, "listing", "Closed")
+        real = Path.write_bytes
+        a_run = threading.Thread(target=liveness.change_field, args=(index, "listing", "Closed"))
+        waited = []
+
+        def copied(path: Path, raw: bytes) -> int:
+            if path.name == "Index.md" and "Roles" in path.parts and self.backups in path.parents:
+                a_run.start()  # a run finds the advert closed while the note is copied, and has to wait
+                a_run.join(0.2)
+                waited.append(a_run.is_alive())
+            return real(path, raw)
+
+        with mock.patch.object(Path, "write_bytes", copied):
+            _, said = self.offer()
+        a_run.join()
+        self.assertEqual(waited, [True])
+        self.assertNotIn("as before", said)
         self.assertEqual(self.text(self.acme, "Index"), NEWER["Index"].replace('"Open"', '"Closed"'))
 
     def test_why_not_typed_again_later_is_taken_in_at_the_next_init(self) -> None:
@@ -405,6 +443,24 @@ class WhatInitChanges(OlderVault):
         yes, said = self.offer()
         yes.assert_not_called()
         self.assertEqual(said, "")
+
+    def test_a_byte_order_mark_stays_and_stops_no_change(self) -> None:
+        for name, text in OLDER.items():
+            self.write(self.acme / f"{name}.md", "\ufeff" + text)
+        yes, said = self.offer()
+        yes.assert_called_once()
+        self.assertNotIn("both", said)
+        for name, text in NEWER.items():
+            with self.subTest(name):
+                self.assertEqual(self.text(self.acme, name), "\ufeff" + text)
+        self.offer()[0].assert_not_called()
+
+    def test_a_note_with_the_earlier_name_alone_is_never_said_to_have_both(self) -> None:
+        index = self.write(self.acme / "Index.md", " " + OLDER["Index"])
+        found = properties.find(self.cfg, [index])
+        self.assertEqual(
+            (found.notes, found.both), ([], [])
+        )  # a space before the first line, so Obsidian sees no properties
 
     def test_it_stops_on_yes_while_a_note_is_only_in_the_cloud(self) -> None:
         before = self.hashes()
@@ -495,6 +551,80 @@ class TheBoard(OlderVault):
         self.write(self.acme / "Index.md", OLDER["Index"])
         self.offer()
         self.assertEqual(self.text(self.acme, "Index"), NEWER["Index"])
+
+    def test_a_board_that_cannot_be_changed_is_said_and_stops_nothing(self) -> None:
+        was = self.board.read_bytes()
+        real = common.write_note
+
+        def held(path: Path, text: str) -> None:
+            if path == self.board:
+                raise PermissionError(13, "Permission denied", str(path))
+            real(path, text)
+
+        for where, what in (
+            (mock.patch.object(common, "write_note", held), "Permission denied"),
+            (mock.patch("shutil.copy2", side_effect=OSError(28, "No space left on device")), "No space"),
+            (mock.patch.object(init, "tracker_copy", side_effect=OSError(30, "Read-only file system")), "Read-only"),
+        ):
+            with self.subTest(what), where:
+                self.write(self.acme / "Index.md", OLDER["Index"])
+                _, said = self.offer()
+                self.assertIn("Tracker.base could not be changed, and still names why_not", said)
+                self.assertIn(what, said)
+                self.assertIn("init again", said)
+                self.assertNotIn("has the column Dealbreaker", said)
+                self.assertEqual(self.text(self.acme, "Index"), NEWER["Index"])
+                self.assertEqual(self.board.read_bytes(), was)
+        yes, said = self.offer()  # the next init has the board left to do
+        yes.assert_called_once()
+        self.assertIn("Tracker.base has the column Dealbreaker", said)
+
+
+class ReasonsTheTrackerDoesNotShow(OlderVault):
+    """The new views have no column for `why_not`, so what a note still has there is said before they are written."""
+
+    def views(self, d: bool = False) -> str:
+        """What init says about the tracker's views before it asks."""
+        err = io.StringIO()
+        asked = mock.Mock(side_effect=lambda *_, **__: print("ASKED", file=err))
+        with (
+            mock.patch.object(init, "yes", asked),
+            mock.patch.object(init, "write_tracker_views"),
+            contextlib.redirect_stderr(err),
+        ):
+            init.offer_tracker_views(self.cfg, d)
+        return " ".join(err.getvalue().partition("ASKED")[0].split())
+
+    def tracker_says(self) -> str:
+        err = io.StringIO()
+        with (
+            mock.patch.object(tracker, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["tracker"]),
+            contextlib.redirect_stderr(err),
+        ):
+            tracker.main()
+        return " ".join(err.getvalue().split())
+
+    def test_init_says_it_before_it_asks_and_tracker_after_it_has_written(self) -> None:
+        hidden = "a reason under why_not, which the Dealbreaker column does not show."
+        self.assertIn(f"1 note has {hidden} A later question offers to change that.", self.views())
+        self.role("Roles/Cove, Engineer - UK")
+        said = self.tracker_says()
+        self.assertIn(f"2 notes have {hidden} ./rolecrawl init offers to change that.", said)
+
+    def test_with_no_reason_there_nothing_is_said(self) -> None:
+        # A role in Archive is in no view, and one only in the cloud is never downloaded to look
+        self.role("Roles/Cove, Engineer - UK")
+        with mock.patch.object(files, "in_cloud", side_effect=lambda p: "Cove, Engineer - UK" in p.parts):
+            for empty in ("", ' ""', " # ask Sam"):
+                with self.subTest(empty):
+                    self.write(self.board, (PINNED / "base-5.9.0.base").read_text(encoding="utf-8"))
+                    self.write(self.acme / "Index.md", INDEX.format(empty))
+                    self.assertNotIn("why_not", self.views())
+                    self.assertNotIn("why_not", self.tracker_says())
+        self.write(self.acme / "Index.md", NEWER["Index"])
+        (self.tracker / "Roles/Cove, Engineer - UK/Index.md").write_bytes(b"why_not: \xff\n")
+        self.assertNotIn("why_not", self.tracker_says())
 
 
 class BeforeInitRuns(OlderVault):

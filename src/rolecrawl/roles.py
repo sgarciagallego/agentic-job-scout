@@ -90,9 +90,10 @@ RESEARCHED = {
 # The same before decision 0044, when a property said which of the two it was
 EARLIER_RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
 _OPENING = re.compile("|".join([_NO_RESEARCH.pattern, *map(re.escape, (EARLIER_RESEARCHED, *RESEARCHED.values()))]))
-# That property, when it says what rolecrawl wrote there and nothing else
+# That property, when it says what rolecrawl wrote there and nothing else, in no line below it either
 DEPTH = re.compile(
-    r"""(?m)^depth:(?:[ \t]*(["']?)(light|deep)\1|[ \t]*(?:""|''))?[ \t]*(?:\r?\n|\Z)(?![ \t]+\S)""",
+    r"""(?m)^depth:(?:[ \t]*(["']?)(light|deep)\1|[ \t]*(?:""|''))?[ \t]*(?:\r?\n|\Z)"""
+    r"(?!(?:[ \t]*(?:#.*)?\r?\n)*(?:[ \t]+\S|-\s))"
 )
 # What documents_section writes. Any other line under Documents is yours. The status was Generate before 5.0.0
 _NO_DOCUMENTS = re.compile(

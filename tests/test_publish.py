@@ -7,6 +7,7 @@ import io
 import itertools
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -40,6 +41,9 @@ from .support import (
     second_writer_after,
     vault_hashes,
 )
+
+# When the runs in these tests started.
+STARTED = datetime(2026, 12, 23, 18, 30)
 
 
 class NoteWithResearch(unittest.TestCase):
@@ -215,9 +219,9 @@ class NothingActiveInTheNotes(unittest.TestCase):
         job["verdict"] |= {"reason": "Fits <img src=https://t.example/r.png>\n## Sources"}
         stats = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}}
         with tempfile.TemporaryDirectory() as tmp:
-            note = publish.write_run_note(CFG | {"runs_dir": Path(tmp)}, stats, [], [job], [job]).read_text(
-                encoding="utf-8"
-            )
+            note = publish.write_run_note(
+                CFG | {"runs_dir": Path(tmp)}, stats, [], [job], [job], started=STARTED
+            ).read_text(encoding="utf-8")
         self.assertNotRegex(note, r"(?m)(?<!\\)!\[|(?<!\\)<img|^## Sources")
         self.assertNotRegex(note, r"(?m)^# ")  # no title: Obsidian shows the file name (decision 0018)
         self.assertIn("Fits \\<img src=https://t.example/r.png> ## Sources", note)
@@ -311,7 +315,9 @@ class Publishing(unittest.TestCase):
                 self.assertEqual(path.parent.name, f"{name}, Frontend Engineer - UK")
                 self.assertEqual(liveness.frontmatter(path.read_text(encoding="utf-8"), "company"), name)
                 self.assertEqual(publish.tracked_as(self.cfg, job), path)
-                note = publish.write_run_note(self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], [job])
+                note = publish.write_run_note(
+                    self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], [job], started=STARTED
+                )
                 self.assertNotIn("Plumtree", note.read_text(encoding="utf-8"))
 
     def test_an_employer_named_after_its_domain_is_recognised_in_a_run(self) -> None:
@@ -407,9 +413,9 @@ class Publishing(unittest.TestCase):
         lost = reviewed(co="Nowhere", url="https://feed.example/lost", title="Tester")
         lost["verdict"]["company_name"] = ""
         stats = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}, "board_only": [reviewed(co="acmehq"), lost]}
-        note = publish.write_run_note(self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], []).read_text(
-            encoding="utf-8"
-        )
+        note = publish.write_run_note(
+            self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], [], started=STARTED
+        ).read_text(encoding="utf-8")
         self.assertIn("/Acme, Frontend Engineer - UK/", note)
         self.assertIn("- Nowhere, Tester (ashby)", note)
         self.assertNotIn("acmehq", note)
@@ -420,7 +426,7 @@ class Publishing(unittest.TestCase):
         health = {"by_kind": {"ashby": [1, 3, 0]}, "went_empty": [], "down": [], "feeds_down": [], "boards": 1}
         for found in (health, {}):
             stats = {"collected": 1, "gated": 1, "reviewed": 0, "dropped": {}, "health": found}
-            note = publish.write_run_note(cfg, stats, [], []).read_text(encoding="utf-8")
+            note = publish.write_run_note(cfg, stats, [], [], started=STARTED).read_text(encoding="utf-8")
             self.assertEqual("entry 1" in note and "Edge" in note, bool(found))
 
     def test_a_role_tracked_under_the_review_s_name_is_neither_added_again_nor_renamed(self) -> None:
@@ -774,3 +780,30 @@ class CheckTheRules(unittest.TestCase):
                 log: list[dict[str, Any]] = []
                 gate.gate([listing(loc=loc, text="React. One day a week.")], cfg, set(), set(), log)
                 self.assertEqual(log[0].get("place") == "unknown", marked)
+
+
+class RunNoteOfItsOwn(unittest.TestCase):
+    """Each run writes a note named by when it started, and never touches one that is there."""
+
+    def setUp(self) -> None:
+        self.runs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def write(self, day: int, hour: int, minute: int, second: int = 0) -> Path:
+        stats = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}}
+        started = datetime(2026, 12, day, hour, minute, second)
+        return publish.write_run_note(CFG | {"runs_dir": self.runs}, stats, [], [], started=started)
+
+    def test_what_you_typed_in_the_first_note_of_a_day_is_kept(self) -> None:
+        first = self.write(23, 7, 0)
+        mine = first.read_text(encoding="utf-8") + "\nMy own line\n"
+        first.write_text(mine, encoding="utf-8")
+        self.assertEqual([first.name, self.write(23, 18, 30).name], ["2026-12-23-0700.md", "2026-12-23-1830.md"])
+        self.assertEqual(first.read_text(encoding="utf-8"), mine)
+
+    def test_a_name_that_is_taken_gets_the_seconds(self) -> None:
+        names_ = [self.write(23, 18, 30, second).name for second in (5, 42, 42)]
+        self.assertEqual(names_, ["2026-12-23-1830.md", "2026-12-23-183042.md", "2026-12-23-183043.md"])
+
+    def test_the_date_is_the_day_the_run_started(self) -> None:
+        with mock.patch.object(publish, "today", return_value="2026-12-24"):
+            self.assertIn("date: 2026-12-23\n", self.write(23, 23, 58).read_text(encoding="utf-8"))

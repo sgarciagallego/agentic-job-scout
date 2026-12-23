@@ -414,7 +414,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         if pages is None:
             bad.append(plain(label, UNCOUNTED))
         elif pages != want:
-            bad.append(plain(label, "{} pages, expected {}", pages, want))
+            bad.append(plain(label, "{} page, expected {}" if pages == 1 else "{} pages, expected {}", pages, want))
         where = ""
         if text is None:  # no text from pdftotext: the HTML the PDF was printed from stands in, and the report says so
             from_html = True

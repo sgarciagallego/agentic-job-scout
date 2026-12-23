@@ -112,6 +112,18 @@ class SalariesInTheText(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(read("", "GBP", text).yearly, (50000, 60000))
 
+    def test_dutch_words_say_that_a_sum_in_the_text_is_pay(self) -> None:
+        for text, high, per in (
+            ("Salaris: € 60.000.", 60000, "year"),
+            ("€ 60.000,- per jaar", 60000, "year"),
+            ("Uurtarief: max. € 95 p/u", 95, "hour"),
+            ("Dagtarief € 650.", 650, "day"),
+        ):
+            with self.subTest(text):
+                said = read("", "EUR", text)
+                self.assertEqual((said.high, said.per), (high, per))
+        self.assertIsNone(read("", "EUR", "Wij gaven € 60.000 aan een goed doel.").high)
+
     def test_a_higher_sum_elsewhere_in_the_text_leaves_the_floor_unsure(self) -> None:
         said = read("", "GBP", "Salary: £45,000 in Leeds, £60,000 in London.")
         self.assertEqual((said.high, said.most), (45000, None))
@@ -131,6 +143,12 @@ class Rates(unittest.TestCase):
             ("€9,000 per month", "EUR", None, 9000, "month"),
             ("15000-18000 per month (CHF)", "CHF", 15000, 18000, "month"),
             ("₹25,000 per month", "INR", None, 25000, "month"),
+            ("€ 5.500 - € 6.900 per maand", "EUR", 5500, 6900, "month"),
+            ("€ 4.000 bruto per maand", "EUR", None, 4000, "month"),
+            ("€ 4.000,- per maand", "EUR", None, 4000, "month"),
+            ("€ 90 - € 110 p/u", "EUR", 90, 110, "hour"),
+            ("€ 30 per uur", "EUR", None, 30, "hour"),
+            ("€ 600 tot € 700 per dag", "EUR", 600, 700, "day"),
             ("Rs. 4,00,000/- per month", "INR", None, 400000, "month"),
             ("₹4,00,000 (monthly)", "INR", None, 400000, "month"),
         ):

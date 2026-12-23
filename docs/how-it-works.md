@@ -96,7 +96,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship or a "Remote (US)" label.
-   - Working hours never drop an advert. US hours are passed on to the review as a doubt, unless you live in North America.
+   - Working hours never drop an advert here. US hours are passed on to the review as a doubt, unless you live in North America. In the review, hours in another time zone can leave a role out when the advert names no place you can work from ([Eligibility](#eligibility)).
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
    - Another country in your own region never drops an advert here. Words such as "must be based in Germany" go to the review as a doubt.
    - A sentence that also names a place you can work from ("based in the US or the UK") passes.
@@ -157,7 +157,7 @@ Claude also answers whether the role is open to someone living in your country, 
 | No | The role is left out, with the quoted words as the reason |
 | Not stated | The role is kept and marked "Needs a look", with "whether applicants in your country are accepted" as the thing to check |
 
-The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. An advert whose only location is the word "Remote" is Not stated. So is a hybrid or on-site role that names no place.
+The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. Working hours in another time zone can make it a No. That is only when the advert names neither your country, nor its region, nor anywhere in the world. Otherwise they are a note on the role. An advert whose only location is the word "Remote", with no such hours, is Not stated. So is a hybrid or on-site role that names no place.
 
 "For that alone" keeps every other rule. A hybrid role still has to fit `office_days_max`. A hybrid or on-site role is still left out when your `work_setup` leaves that kind out.
 
@@ -198,7 +198,7 @@ Pay comes from the first of these that gives a figure:
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
-Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA".
+Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA". The words beside a figure, such as "per month" or "salary", are read in English, German, French and Dutch.
 
 A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
 
@@ -559,7 +559,7 @@ On the `api` backend, every answer's token counts are also priced from `data/mod
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
 - Anthropic answers that the account is out of credit or over its own spend limit.
 
-A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed while reviewing keeps none of that run's reviews, so they are paid for again.
+A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
 
 A review that comes back with a part missing counts as failed. That advert is not remembered either. `Status.md` shows the month's total after each run.
 

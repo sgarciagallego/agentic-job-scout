@@ -134,6 +134,7 @@ class Pipeline:
         self.refused: dict[str, OSError] = {}  # by company: what the system says when its note is written
         self.fakes: dict[str, mock.Mock] = {}
         self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
+        self.reviews_end: BaseException = llm.LimitError("your plan's usage limit is reached.")
         self.discards = ""
         self.stop: SystemExit | None = None
 
@@ -154,7 +155,7 @@ class Pipeline:
             for j in batch[: self.reviews]:
                 j["verdict"] = dict(VERDICTS[j["co"]])
             if self.reviews is not None:
-                raise llm.LimitError("your plan's usage limit is reached.")
+                raise self.reviews_end
 
         def write(j: dict[str, Any], _cfg: Any) -> str | None:
             if error := self.refused.get(j["co"]):
@@ -251,7 +252,7 @@ FINISH = [
     "call llm.spent",
     "call write_status",
     "call alerts.heartbeat",
-    "info added 1 roles in 0s",
+    "info added 1 role in 0s",
 ]
 
 
@@ -566,6 +567,20 @@ class PipelineSteps(unittest.TestCase):
         self.assertTrue(why.startswith("Stopped partway: 1 of 5 adverts was reviewed, and 0 roles added."), why)
         self.assertEqual(p.trace.events[-1], "info dry run: nothing written")
 
+    def test_ctrl_c_says_how_many_finished_reviews_are_lost(self) -> None:
+        for reviews, text in (
+            (5, "4 finished reviews are not kept. The next run reviews those adverts again."),
+            (1, "1 finished review is not kept. The next run reviews that advert again."),
+            (0, ""),
+        ):
+            with self.subTest(reviews), tempfile.TemporaryDirectory() as tmp:
+                p = Pipeline(tmp)
+                p.reviews, p.reviews_end = reviews, KeyboardInterrupt()
+                with mock.patch.object(ui, "warn") as warn, self.assertRaises(KeyboardInterrupt):
+                    p.run("--no-discover")
+                self.assertEqual([c.args for c in warn.call_args_list], [(text,)] if text else [])
+                self.assertNotIn("call update_state", p.trace.events)
+
     def test_a_run_past_the_day_limit_of_calls_stops_and_names_the_setting(self) -> None:
         def setup(p: Pipeline) -> None:
             p.review_error = llm.CallLimitError(400)
@@ -596,7 +611,7 @@ class PipelineSteps(unittest.TestCase):
             p.placeholders += ["[Company]", "[Your job title]"]
 
         p, _ = self.run_pipeline("--no-discover", setup=setup)
-        self.assertEqual(p.trace.events[-1], "info added 1 roles in 0s")
+        self.assertEqual(p.trace.events[-1], "info added 1 role in 0s")
 
     def test_role_notes_in_the_old_layout_stop_the_run_before_anything_else(self) -> None:
         def setup(p: Pipeline) -> None:

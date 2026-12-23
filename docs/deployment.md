@@ -5,7 +5,7 @@ For setup on your own computer, see the [README](../README.md). This page is for
 
 One container does both jobs: `rolecrawl watch --runs` starts the daily run at `run_times` and acts when you move a card.
 
-**What is tested.** Before a release is published, its images are built and started on Linux, for Intel and AMD (`amd64`) and for ARM (`arm64`). No automatic check uses Podman. It was tried by hand, on one Fedora machine with SELinux on: see [Podman](#podman).
+**What is tested.** Before a release is published, its images are built and started on Linux, for Intel and AMD (`amd64`) and for ARM (`arm64`). No automatic check uses Podman. It was tried by hand, on Fedora with SELinux on: see [Podman](#podman).
 
 <a id="what-you-need"></a>
 
@@ -140,7 +140,7 @@ With this file your own folders keep your user as their owner, whatever your ID 
 
 Never put `:z` or `:Z` on your home folder or a system folder: [other programs may stop working](https://docs.podman.io/en/latest/markdown/podman-run.1.html). `VAULT_DIR` must be a folder of its own.
 
-This was tried on 22 December 2026 with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, its health, a PDF and the documents server. The image was built with `podman build`. A run with Claude was not, nor was `docker-compose` as the Compose program.
+This was tried with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, its health, a PDF and the documents server. The image was built with `podman build`. A run with Claude was not, nor was `docker-compose` as the Compose program.
 
 ### What the container may do
 

@@ -174,7 +174,8 @@ SETTINGS: dict[str, Setting] = {
     "documents_dir": S(
         "path",
         "",
-        "a folder outside the vault for tailored CVs and cover letters; empty keeps them in each role's folder",
+        "a folder outside the vault for tailored CVs and cover letters, such as '~/Career/Applications'; empty keeps "
+        "them in each role's folder",
     ),
     "documents_url": S(
         "text",

@@ -1,4 +1,4 @@
-## What and why
+## 💡 What and why
 
 <!-- What changes for someone using the tool, and why. Leave out your settings and anything personal. -->
 
@@ -8,11 +8,11 @@ Closes #<!-- the Planned change issue, for Show and Ask. Keep the keyword (Close
 
 Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its Status set to Accepted. Either add it in this pull request, or link one the maintainer already accepted on main. -->
 
-## Docs
+## 📚 Docs
 
 <!-- The pages this changes, and the Diátaxis kind of any new page (tutorial, how-to, reference or explanation). -->
 
-## Checklists gone through
+## ✅ Checklists gone through
 
 <!-- Tick each one this change touches (docs/development/checklists/). -->
 
@@ -26,7 +26,7 @@ Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its S
 - [ ] Terminal output and commands
 - [ ] Documentation
 
-## Done
+## 🏁 Done
 
 - [ ] `pre-commit run --all-files` passes
 - [ ] Tests cover the change, without the network, Claude or anyone's own folders (Show, Ask)

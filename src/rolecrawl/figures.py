@@ -27,24 +27,27 @@ _NUMBER = r"\d{1,3}(?:\.\d{3})+(?:,\d\d?)?(?!\d|,\d)|\d{1,3}(?:[ \u00a0\u202f'\u
 _SCALES = {"k": 1e3, "l": 1e5, "lpa": 1e5, "lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "crore": 1e7, "cr": 1e7}
 _WORDS = {"EUR": "euros?"}  # a currency's everyday name after a number
 
-_PER = r"(?:per|an?|each|every|pro|par|je|p|/)[ /]?"
-# The words straight after a figure that say what it is for.
+# A word is a word of its own: the Dutch "aan" is no "a" with the French "an" after it.
+_PER = r"(?:(?:per|an?|each|every|pro|par|je)[ /]|p[ /]?|/ ?)"
+# The words straight after a figure that say what it is for, in English, German, French and Dutch.
 _AFTER = re.compile(
-    r"\s?(?:/-)?\s?[+(]?\s?(?:(?:gross|brutto|brut)\s)?(?:"
-    rf"(?P<year>{_PER}(?:annum|year|yr|jahr|an)\b|p\.?\s?a\b|annually\b|yearly\b|a year\b|lpa\b|ctc\b)|"
-    rf"(?P<month>{_PER}(?:month|mth|mo|monat|mois)\b|pcm\b|monthly\b)|"
-    rf"(?P<day>{_PER}(?:day|tag|jour|d)\b|daily\b|tagessatz\b)|"
-    rf"(?P<hour>{_PER}(?:hour|hr|h|stunde|std|heure)\b|hourly\b|stundensatz\b))",
+    r"\s?(?:/-|,-)?\s?[+(]?\s?(?:(?:gross|brutto|bruto|brut)\s)?(?:"
+    rf"(?P<year>{_PER}(?:annum|year|yr|jahr|jaar|an)\b|p\.?\s?a\b|annually\b|yearly\b|a year\b|lpa\b|ctc\b)|"
+    rf"(?P<month>{_PER}(?:month|mth|mo|monat|maand|mois)\b|pcm\b|monthly\b)|"
+    rf"(?P<day>{_PER}(?:day|tag|dag|jour|d)\b|daily\b|tagessatz\b)|"
+    rf"(?P<hour>{_PER}(?:hour|hr|h|stunde|std|uur|u|heure)\b|hourly\b|stundensatz\b))",
     re.I,
 )
 # The words just before one that do.
 _BEFORE = re.compile(
-    r"\b(?:(?P<year>annual salary|yearly salary|jahresgehalt|ctc)|(?P<month>monthly (?:salary|pay|rate)|monatsgehalt)|"
-    r"(?P<day>da(?:y|ily) rate|tagessatz)|(?P<hour>hourly (?:rate|pay)|stundensatz))\b[^\d.;\n]{0,15}$",
+    r"\b(?:(?P<year>annual salary|yearly salary|jahresgehalt|jaarsalaris|ctc)|(?P<month>monthly (?:salary|pay|rate)|monatsgehalt|maandsalaris)|"
+    r"(?P<day>da(?:y|ily) rate|tagessatz|dagtarief)|(?P<hour>hourly (?:rate|pay)|stundensatz|uurtarief))\b[^\d.;\n]{0,15}$",
     re.I,
 )
 # A word that makes a figure beside it pay, even one that cannot be read as a year's.
-_PAY_WORD = r"\b(?:salary|pay|rate|compensation|remuneration|ctc|stipend|gehalt|salaire)\b"
+_PAY_WORD = (
+    r"\b(?:salary|pay|rate|compensation|remuneration|ctc|stipend|gehalt|salaire|\w*salaris|dagtarief|uurtarief)\b"
+)
 _ABOUT_PAY = re.compile(_PAY_WORD + r"(?:[^.;,]|,(?=\d)){0,60}$", re.I)
 _PAY_AFTER = re.compile(r"\s(?:\w+ )?" + _PAY_WORD, re.I)
 # Lever's own way: "30-45 per hour (USD)".
@@ -68,7 +71,7 @@ def _pattern() -> re.Pattern[str]:
         scales = "|".join(sorted(_SCALES, key=len, reverse=True))
         return rf"(?P<n{i}>{_NUMBER})(?:\s?(?P<s{i}>{scales})(?![^\W_]))?(?:\s?{currency(i + 1)}(?!\s?\d))?"
 
-    to = r"\s?(?:-|\u2013|\u2014|to|bis|\u00e0)\s?"
+    to = r"\s?(?:-|\u2013|\u2014|to|tot|bis|\u00e0)\s?"
     return re.compile(rf"(?:{currency(0)}\s?|(?<![\w.,])){number(1)}(?:{to}(?:{currency(3)}\s?)?{number(4)})?", re.I)
 
 

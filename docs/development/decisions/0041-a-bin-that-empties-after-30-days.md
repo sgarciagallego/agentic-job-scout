@@ -30,11 +30,23 @@ Taking work away should be easy to undo, and should not keep personal data for e
 
 **A clock that is wrong for a moment deletes nothing.** Something goes only when it was already past its date at the look before, on an earlier day. The day of the last look is kept in `bin.json`. A clock can also be behind the files' own times, or behind the last look. Nobody can then say when 30 days are over, so what is binned at that moment stays until someone deletes it.
 
-**Some things never go in the bin:** a document of a role you applied for, "My notes", Motivation and archived roles. When such a role is drafted again, its documents move to `Earlier documents` in its documents folder. You can see that folder, and nothing deletes it. rolecrawl knows that you applied from the date in `applied`, or because the watcher saw the card in Applied or a later column. It keeps the names of those roles in `bin.json`, as a card that moves back to To draft no longer says so. A PDF with no HTML page beside it may be your own, and stays where it is.
+**The new draft is written before the old one moves.** rolecrawl holds the letter and the CV until Claude has written both. A draft that stops before that leaves the earlier one in its place.
+
+**Some things never go in the bin:** a document of a role you applied for, "My notes", Motivation and archived roles. When a role you applied for is drafted again, its documents move to `Earlier documents` in its documents folder. You can see that folder, and nothing deletes it. A role counts as applied for by the date in `applied` or by its card's column. Any role of the same name in `Archive/` makes it count too, as both can share a documents folder. When one of these cannot be read, it counts.
+
+**A mark beside the documents remembers it.** A card that moves back to To draft no longer says that you applied. So the watcher, or `./rolecrawl draft`, leaves `.applied` there while the card still does. We weighed three places for it:
+
+| Where | For | Against |
+|---|---|---|
+| A list of roles in the state folder | It is out of sight | A damaged file loses it. It holds folder names, and those change |
+| A property in the role's `Index` | It syncs | It is one more write to a note the person may be editing, and one more property on every role |
+| **A file beside the documents** | It goes where they go, and a folder that two roles share has one | A sync tool that leaves hidden files out does not carry it |
+
+**Only what a draft wrote goes in.** That is a page with a name a draft gives, and its PDF. Any other page or PDF may be the person's own. It stays where it is, or goes to `Earlier documents` when the new draft needs its name.
 
 **Putting something back has no command.** Its files keep their names, so you move them back as you would any file. Being able to undo matters more than how ([Nielsen Norman Group](https://www.nngroup.com/articles/user-control-and-freedom/)).
 
-**`./rolecrawl init` moves what is in `.earlier-drafts`,** after asking. Its 30 days start that day, so nothing vanishes with an update. What was left by an archived role, or by one you applied for, goes to `Earlier documents`. No other command waits for it.
+**`./rolecrawl init` moves what is in `.earlier-drafts`,** after asking. Its 30 days start that day, so nothing vanishes with an update. What was left by an archived role, or by one you applied for, goes to `Earlier documents`. So does what may be the person's own, and that moves first. Each folder is logged as it moves. No other command waits for it.
 
 We rejected:
 
@@ -47,7 +59,9 @@ This was checked against the [settings](../checklists/settings.md), [vault write
 ## 📈 Consequences
 
 - Old drafts no longer pile up, and each says what it is. Nobody has to do anything, so it is not a breaking change ([Versions](../releases-and-ci.md#versions)).
-- An earlier draft goes to the bin as the new one starts. If Claude is out of reach then, the role has no draft in its folder until the new one is written.
+- While a role is drafted again, its folder still has the earlier draft. The Log says when the new one took its place.
+- A role you applied for with no date in `applied` is not known as one if nothing saw its card in Applied. The same goes for a folder renamed on another device, where the sync tool leaves `.applied` behind.
+- When you change `company`, a draft made before that has another name. It stays beside the new one until you delete it.
 - A clock that is a month or more ahead, on two different days, still empties the bin early.
 - A folder that also holds a file rolecrawl did not list, such as macOS's `.DS_Store`, stays with that file in it.
 - After `documents_dir` changes, the bin in the old place is no longer emptied.

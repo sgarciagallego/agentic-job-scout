@@ -147,7 +147,7 @@ If Claude is out of reach, the card goes back to **To draft** and waits. That ha
 
 A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand, as in the table above, or move the card back to To draft to start again.
 
-Every draft starts from scratch. An earlier draft for the role goes to [the bin](#the-bin) and is never read. So a redraft shows what the research and your settings produce on their own.
+Every draft starts from scratch. An earlier draft for the role is never read, and goes to [the bin](#the-bin) once the new one is written. So a redraft shows what the research and your settings produce on their own.
 
 You can keep your answers to an application form in `Form answers.md`, in the role's folder. It is listed under Documents too.
 
@@ -157,7 +157,7 @@ You can keep your answers to an application form in `Form answers.md`, in the ro
 
 When you have a role drafted again, its earlier draft waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes.
 
-It goes there as the new draft starts. So if the new draft stops, the earlier one is in the bin, and you can put it back.
+It goes there once Claude has written both the new CV and the new letter. If the draft stops before that, the earlier one is still in its place, and the Log says so.
 
 The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's folder when you have not set that. It has a folder for each role, and one in that for each time something was taken away:
 
@@ -204,9 +204,18 @@ A file that you edit in the bin goes with the others, so move it out first.
 
 Something goes only when its last day had passed at the look before as well. So a clock that is wrong for a moment deletes nothing. If rolecrawl runs once a week, that can take a week longer.
 
-**The documents of a role you applied for never go to the bin.** When you have such a role drafted again, they move to `Earlier documents`, a folder beside the new ones that nothing deletes. rolecrawl knows that you applied from the date in `applied`. Without one, it knows when the watcher has seen the card in Applied, Interviewing, Offer or Rejected.
+**The documents of a role you applied for never go to the bin,** as the employer may have them. When you have such a role drafted again, they move to `Earlier documents`, a folder beside the new ones that nothing deletes. rolecrawl takes a role as one you applied for when any of these is true:
 
-A PDF that has your name but no HTML page of the same name may be one of your own. It stays where it is.
+- its `Index` has a date in `applied`
+- its card is in Applied, Interviewing, Offer or Rejected
+- its documents have `.applied` beside them, a small hidden text file
+- `Archive/` has a role with the same folder name, as you may have applied for that one
+
+The watcher writes `.applied` when it sees the card in one of those four columns. `./rolecrawl draft` does too, before it moves such a card. So a card that has moved on still counts, even when you rename the role's folder. Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in.
+
+If you did not apply after all, move the card back, clear `applied`, and then delete `.applied`.
+
+**Your own files never go to the bin.** Only a page with [the name a draft gives it](reference.md#in-your-vault) goes, with its PDF. It goes even when you edited it, so [keep a copy](#keeping-something-longer-or-deleting-it-sooner) if you need it. Any other page or PDF stays where it is, such as a short version of your CV that you saved beside the draft. If the new draft needs its name, it moves to `Earlier documents`, and the Log says so. A draft from before you changed `company` has another name too, so it stays beside the new one.
 
 <a id="sound-like-you"></a>
 

@@ -231,6 +231,8 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 
 Once a day, it also deletes what has been in [the bin](applications.md#the-bin) for longer than `keep_binned_days`, unless a run did so that day. Each thing it deletes gets one line in its log.
 
+When it sees a card in Applied, Interviewing, Offer or Rejected, it writes `.applied` beside the role's documents. So they [never go to the bin](applications.md#what-is-deleted-and-what-never-is), wherever the card goes next.
+
 <a id="the-board-and-the-command-line"></a>
 <a id="names"></a>
 
@@ -533,7 +535,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `discover_last.json` | When discovery last ran, and how many job boards it checked and kept |
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, kept for a day |
-| `bin.json` | The day [the bin](applications.md#the-bin) was last looked at, and the roles seen as applied for, whose documents never go there |
+| `bin.json` | The day [the bin](applications.md#the-bin) was last looked at |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
@@ -567,13 +569,14 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
 | `<tracker_folder>/.bin/<role's folder>/<date>-<time> <what>/` | [The bin](applications.md#the-bin): earlier drafts, for `keep_binned_days`. `About this.txt` in each folder says what is there and when it goes |
-| `.../Earlier documents/<date>-<time>/` | Inside a role's folder: the CV and cover letter from before a new draft, for a role you applied for. Nothing deletes them |
+| `.../Earlier documents/<date>-<time>/` | Inside a role's folder: the CV and cover letter from before a new draft, for a role you applied for. A file of your own that had the new draft's name goes there too. Nothing deletes them |
+| `.../.applied` | Inside a role's folder: a hidden text file that says you applied, so its documents [never go to the bin](applications.md#what-is-deleted-and-what-never-is). It is not listed as a document |
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
 | `<tracker_folder>/Runs/<date>-<time>.md` | One note per run, named by when it started, such as `2026-12-23-1830.md`. If that name is taken, the seconds are added. A note that is there is never replaced. Notes named by the date alone come from earlier versions, and stay as they are |
 | `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it, and `./rolecrawl init` offers to when it is an earlier version's. One you changed here stays, unless you have [your own copy of the template](customising.md#change-a-file-for-yourself), which replaces it. The rename of Generate replaces it too. Whatever replaces one you changed first copies it to `~/.local/share/rolecrawl/backups/` |
 | `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest. It makes `draft_when_added` a checkbox, in every note of the vault |
 
-With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder. `Earlier documents` goes there with them, and the bin is `<documents_dir>/.bin/`.
+With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder. `Earlier documents` and `.applied` go there with them, and the bin is `<documents_dir>/.bin/`.
 
 The CV is saved as `<Your name> - <Company>.html` and the letter as `<Your name> - Cover letter (<Company>).html`, each with its PDF beside it.
 

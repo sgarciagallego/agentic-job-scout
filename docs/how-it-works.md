@@ -309,7 +309,7 @@ The pipeline never writes below `Index`'s "My notes" heading: that part is yours
 
 No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](development/decisions/0018-tracker-file-names-and-no-title-headings.md)). Obsidian calls that the inline title. It ["acts as a heading within Obsidian but does not add a heading to your note"](https://obsidian.md/help/settings). It is an Obsidian setting, "Inline title", so turn it on if your notes show no title. `Evidence.md` is your own file, so its template does start with a title. `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
 
-The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead. When a role is drafted again, its earlier draft goes to [the bin](applications.md#the-bin).
+The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead. When a role is drafted again, its earlier draft stays there until the new one is written, and then goes to [the bin](applications.md#the-bin).
 
 ### Nothing in a note loads or runs
 
@@ -501,7 +501,7 @@ The lock covers these:
 | What | Where |
 |---|---|
 | The adverts already seen, their fingerprints, each site's robots.txt, the month's API use and the day's count of calls | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
-| The last look at the bin, and the roles seen as applied for | `bin.json` in your state folder |
+| The last look at the bin | `bin.json` in your state folder |
 | The job boards your runs found, and published salary figures | `companies.json`, `market_pay.json` in your data folder |
 | Claude's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
 | The status note | `Status.md` beside the tracker |

@@ -10,7 +10,7 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
 - [ ] **A draft is built only from the user's own `Evidence.md`, master CV, own words and the role's notes.** Nothing is invented to fill a gap.
   Source: [Drafting](../../applications.md#drafting), and the README's [Disclaimer](../../../README.md#disclaimer) ("What it claims is yours").
 - [ ] **A redraft starts from scratch and never reads an earlier version of the letter or CV.**
-  Source: [Changing a draft](../../applications.md#changing-a-draft): "Every draft starts from scratch. An earlier draft for the role goes to the bin and is never read".
+  Source: [Changing a draft](../../applications.md#changing-a-draft): "Every draft starts from scratch. An earlier draft for the role is never read". Until the new one is written it is still in the folder, so the checks are given the new pages alone (`check_docs.check`).
 - [ ] **The letter follows [What goes in the letter](../../application-rules.md#what-goes-in-the-letter),** and the CV [What goes on the CV](../../application-rules.md#what-goes-on-the-cv).
   The CV gives full web addresses for every link, and any password a work sample needs. A letter always gives an address that a private value opens, with the value's name. No other private value is asked for: a home street must never be pushed into a letter. The CV states `right_to_work` in one line, with no nationality.
   Source: those sections.

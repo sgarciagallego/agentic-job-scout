@@ -257,7 +257,7 @@ rolecrawl is a tool you run for your own job search, not a service.
 - **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and keep your vault private.
 - **No warranty,** as the [MIT licence](LICENCE) says.
 
-Your application PDFs may hold something private, such as your home address or a password. Share those only with the application itself. An earlier draft holds the same. It waits in a hidden folder for 30 days, and is then deleted for good ([The bin](docs/applications.md#the-bin)).
+Your application PDFs may hold something private, such as your home address or a password. Share those only with the application itself. An earlier draft holds the same. It waits in a hidden folder for 30 days, and is then deleted for good. That of a role you applied for is kept ([The bin](docs/applications.md#the-bin)).
 
 <a id="licence"></a>
 

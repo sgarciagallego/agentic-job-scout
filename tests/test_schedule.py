@@ -29,6 +29,7 @@ from .support import (
     not_a_github_windows_runner,
     posix_only,
     scheduling_on,
+    watcher_at_work,
 )
 
 
@@ -142,6 +143,7 @@ class InTheImage(unittest.TestCase):
                 mock.patch.object(schedule, "LOGS", logs),
                 mock.patch.object(watch, "Watcher") as watcher,
                 mock.patch("rolecrawl.watch.time.sleep", side_effect=Stop),
+                watcher_at_work(),
             ):
                 watcher.return_value.look.return_value = True
                 with self.assertRaises(Stop):
@@ -169,8 +171,15 @@ class InTheImage(unittest.TestCase):
             (
                 "2026-12-23T10:00:00",
                 (
-                    "Whether scheduled runs are on is not known. ✓ The board is being watched An older version started "
-                    "this watcher, and it does not say. To find out, restart it: docker compose restart rolecrawl"
+                    "Whether scheduled runs are on is not known. ✓ The board is being watched The watcher has not "
+                    "recorded it. To find out, restart it: docker compose restart rolecrawl"
+                ),
+            ),
+            (
+                "",  # empty: nothing is claimed of the version
+                (
+                    "Whether scheduled runs are on is not known. ✓ The board is being watched The watcher has not "
+                    "recorded it. To find out, restart it: docker compose restart rolecrawl"
                 ),
             ),
             (None, f"Not running. {schedule.IN_IMAGE}"),
@@ -192,6 +201,7 @@ class InTheImage(unittest.TestCase):
             mock.patch.object(sys, "argv", ["schedule", *args]),
             mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
             mock.patch("rolecrawl.ui.symbol", side_effect=lambda mark, *_: mark),
+            watcher_at_work(),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
@@ -624,7 +634,7 @@ class LaunchAgent(unittest.TestCase):
             self.out, self.err = io.StringIO(), io.StringIO()
             if alive is not None:
                 (self.root / "logs" / "watch.alive").write_text("now\nruns=yes\n", encoding="utf-8")
-            with self.subTest(said):
+            with self.subTest(said), watcher_at_work():
                 self.schedule("--show")
                 self.assertIn("Runs ", self.out.getvalue())
                 self.assertIn("Next run: ", self.out.getvalue())
@@ -637,10 +647,21 @@ class LaunchAgent(unittest.TestCase):
         for wrote, said in (("now\nruns=no\n", "Scheduled runs are paused"), ("now", "is not known")):
             self.out = io.StringIO()
             (self.root / "logs" / "watch.alive").write_text(wrote, encoding="utf-8")
-            with self.subTest(said):
+            with self.subTest(said), watcher_at_work():
                 self.schedule("--show")
                 self.assertIn(said, self.out.getvalue())
                 self.assertNotIn("Next run", self.out.getvalue())
+
+    def test_a_watcher_that_has_just_stopped_is_never_shown_as_watching(self) -> None:
+        alive = self.root / "logs" / "watch.alive"
+        alive.parent.mkdir()
+        for runs in ("yes", "no"):
+            alive.write_text(f"now\nruns={runs}\n", encoding="utf-8")  # fresh for two minutes after it stops
+            self.out = io.StringIO()
+            with self.subTest(runs=runs):
+                self.schedule("--show")  # no schedule, as after --off
+                self.assertIn("Not scheduled", self.out.getvalue())
+                self.assertNotIn("being watched", self.out.getvalue())
 
     def test_a_watcher_that_last_answered_over_two_minutes_ago_is_not_answering(self) -> None:
         alive = self.root / "logs" / "watch.alive"

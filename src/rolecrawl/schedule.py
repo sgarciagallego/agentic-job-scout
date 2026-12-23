@@ -34,7 +34,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import files, names, ui
+from . import common, files, names, ui
 from .common import LOGS, ROOT, Config, config
 
 UNITS = files.SHIPPED / "systemd"
@@ -546,10 +546,10 @@ def in_container(cfg: Config, show: bool) -> None:
 
 
 def runs_not_known(restart: str) -> None:
-    """What --show says of a watcher that is too old to say whether it starts the runs."""
+    """What --show says of a watcher whose watch.alive does not say whether it starts the runs."""
     ui.say("Whether scheduled runs are on is not known.")
     ui.ok("The board is being watched")
-    ui.hint("An older version started this watcher, and it does not say.")
+    ui.hint("The watcher has not recorded it.")
     ui.hint(f"To find out, restart it: {restart}")
 
 
@@ -651,7 +651,7 @@ def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
                 not_installed(cfg)
                 return
             if watcher_alive() and watcher_runs() is None:
-                runs_not_known(f"{files.program()} schedule")
+                runs_not_known(f"{files.program()} schedule. Stop it first if you started it yourself")
                 return
             if watcher_alive() and not watcher_runs():  # it was started by hand, and keeps the scheduled one out
                 program = files.program()
@@ -675,9 +675,14 @@ def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
 
 
 def watcher_alive() -> bool:
-    """Whether the watcher read the whole board in the last two minutes: watch.main touches watch.alive when it does."""
+    """Whether the watcher read the whole board in the last two minutes, and is still at work.
+
+    watch.beat writes watch.alive when it does. A watcher that stopped leaves the file behind, so its lock is asked
+    too. One an older version started, which writes no runs= line, may hold no lock: the file's age decides.
+    """
     try:
-        return time.time() - (LOGS / "watch.alive").stat().st_mtime < ALIVE_WITHIN
+        fresh = time.time() - (LOGS / "watch.alive").stat().st_mtime < ALIVE_WITHIN
+        return fresh and (watcher_runs() is None or common.work_on("watcher") == "going")
     except OSError:
         return False
 

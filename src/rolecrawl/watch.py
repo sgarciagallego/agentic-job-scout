@@ -75,6 +75,7 @@ from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import slots
 
 log = logging.getLogger("watch")
+LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
@@ -1048,7 +1049,7 @@ def beat(runs: bool) -> None:
     schedule.watcher_runs reads the second line, for schedule --show.
     """
     now = datetime.now().isoformat(timespec="seconds")
-    files.write_text(Path(LOGS / "watch.alive"), f"{now}\nruns={'yes' if runs else 'no'}\n")
+    files.write_whole(Path(LOGS / "watch.alive"), f"{now}\nruns={'yes' if runs else 'no'}\n")
 
 
 def main() -> None:
@@ -1065,6 +1066,9 @@ def main() -> None:
     setup_logging(LOGS / "watch.log")
     cfg = config()
     if (work := start_work("watcher")) is None:
+        time.sleep(LOOK_AGAIN)  # schedule --show may be looking, which takes the lock for a moment
+        work = start_work("watcher")
+    if work is None:
         sys.exit(
             "A watcher is already running on this computer, so this one stopped. The other one acts on every card. "
             "To start this one instead, stop the other first."

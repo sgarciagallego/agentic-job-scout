@@ -4,6 +4,18 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.3.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.2.1...v5.3.0) (2026-12-23)
+
+
+### Added
+
+* **cli:** type an option with one letter, such as -n for --dry-run ([#260](https://github.com/sgarciagallego/rolecrawl/issues/260)) ([12df42c](https://github.com/sgarciagallego/rolecrawl/commit/12df42cfe21fdeda5357dca24fbea171f9fde15c))
+
+
+### Fixed
+
+* **run:** report no failed run when a preview typed as --dry stops ([12df42c](https://github.com/sgarciagallego/rolecrawl/commit/12df42cfe21fdeda5357dca24fbea171f9fde15c))
+
 ## [5.2.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.2.0...v5.2.1) (2026-12-23)
 
 

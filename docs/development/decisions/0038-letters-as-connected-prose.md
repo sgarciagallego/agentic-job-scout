@@ -20,7 +20,7 @@ Guidance on flow is about links, not length:
 - **Each sentence takes up something from the one before.** Only what the evidence connects is connected.
 - **The opening is plain.** One sentence says who the person is and the role. Then a company fact leads to one piece of their own work, and what the two have in common.
 - **The work shows the ability.** No promises, and no guesses at what the company needs. A small liking is welcome, and so is one belief of the person's own about the people their work is for.
-- **Four signs of AI writing are left out, with nothing put in their place.** A colleague is never named.
+- **Four signs of AI writing are left out, with nothing put in their place.** A colleague is named only when the person asks for it in My notes.
 - **Gaps reach the letter as notes,** and sentence length is not checked.
 
 **How it was tested.** Eight invented people in different fields, letters by Sonnet 5.6 on Claude Code, read blind by Opus. What would pass was written down before each round.

@@ -17,7 +17,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
 - [ ] **What the user typed is never lost.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body. "My notes" in `Index` is the user's: nothing writes below that heading. Where research replaces text, it keeps the old text.
   Source: project rule, [How it works](../../how-it-works.md#the-watcher).
-- [ ] **Every file in the vault is written with `common.write_note`,** which saves its text in the state folder first. So a full disk or a stopped program loses nothing. The steps of `init` go through it too. A test in `tests/test_files.py` fails on any other write that is not in its list of places outside the vault.
+- [ ] **Every file in the vault is written with `common.write_note`,** which saves its text in the state folder first. So a full disk or a stopped program loses nothing. The steps of `init` go through it too. A test in `tests/test_files.py` fails on any other write that is not in its list. That holds places outside the vault, and the bin, which has no notes.
   Source: project rule, [decision 0023](../decisions/0023-a-note-is-never-lost-to-a-cut-write.md).
 - [ ] **The text given to `write_note` is built from the note as it is now,** with every line the user typed. A note that was cut off is finished with that text, however much later.
   Source: project rule, [decision 0023](../decisions/0023-a-note-is-never-lost-to-a-cut-write.md).
@@ -61,8 +61,15 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## 🚚 Moving and deleting
 
-- [ ] **Nothing in the vault is deleted.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored.
+- [ ] **Nothing in the vault is deleted, except from the bin.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored. Anything else that rolecrawl takes away goes to [the bin](../../applications.md#the-bin) with `binned.put`, and a line in the role's Log says so.
   Source: project rule; [Syncing your vault](../../vault-sync.md) warns that "deletions sync too". A note deleted here while it is edited elsewhere can come back as a conflict.
+- [ ] **What never goes in the bin:** a document of a role the user applied for (`binned.was_sent`), "My notes", `motivation` and an archived role. Nor does a file with a name no draft gives (`binned.drafts_among`).
+  Where one of these cannot be read, the answer is that it stays. The mark that says a role may have been applied for stands beside its documents or its notes (`binned.mark`), so it moves with them. Write it before a card leaves Applied, or a role leaves `Archive/`.
+  Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
+- [ ] **What replaces a file is ready before that file moves.** A draft holds both documents that Claude wrote, and only then calls `binned.put`. So work that stops leaves the user what they had. Whether the files can be moved is tried before Claude is paid (`draft.stop_if_stuck`).
+  Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
+- [ ] **When a change to `binned.empty` cannot tell whose a file is, the file stays.** It deletes each file by a name rolecrawl wrote down, never a folder with all it holds, and never through a link. A new case gets its own test in `tests/test_binned.py`.
+  Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md). The Trash specification warns that people "sometimes store important documents in the Trash can, and lose them when it gets cleaned!" ([FreeDesktop.org](https://specifications.freedesktop.org/trash/1.0/)).
 - [ ] **A change moves no note where setting a property would do.** To a sync tool, a move is a delete and a new file.
   Source: project rule, [decision 0008](../decisions/0008-add-an-advert-by-hand.md).
 - [ ] **A file or folder a person may have open is renamed with `files.replace`,** which waits for Windows to let go of it.

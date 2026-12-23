@@ -1006,7 +1006,7 @@ LOCK_WAIT = 60  # seconds a second process waits; what the lock guards takes mil
 LOCK_POLL = 0.2
 # The state files saved only through update_state. A test fails if save_state names one of them anywhere else.
 SHARED_STATE = frozenset(
-    {"seen.json", "fingerprints.json", "companies.json", "usage.json", "market_pay.json", "robots.json"}
+    {"seen.json", "fingerprints.json", "companies.json", "usage.json", "market_pay.json", "robots.json", "bin.json"}
 )
 
 

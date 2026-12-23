@@ -277,7 +277,7 @@ docker compose --profile documents up -d
 
 It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only. Set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. Each draft's HTML is sent with a Content Security Policy. So a draft shaped by a hostile advert cannot run a script, send a form or load anything from another site in your browser. It's a plain page of files with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
-A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it. If that matters, put it behind a reverse proxy that asks who they are.
+A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it. [The bin](applications.md#the-bin) is in the same folder. The page leaves its name out, but anyone who types its address can open what is there. If that matters, put it behind a reverse proxy that asks who they are.
 
 To edit a draft, open the folder from your computer over SFTP or an SSH remote editor. Most file managers and editors can. Change the HTML and save. The watcher prints the PDF again and checks it.
 

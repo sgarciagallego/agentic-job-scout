@@ -118,6 +118,10 @@ For a source not listed here, look for a readable form before falling back to HT
 | Self-hosted LiveSync, settings | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/settings.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/settings.md> | 2026-12-21 |
 | Self-hosted LiveSync, Hidden File Sync | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/tips/hidden-file-sync.md> | 2026-12-21 |
 | Python, `os.replace` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/os.rst> | <https://docs.python.org/3/library/os.html#os.replace> | 2026-12-21 |
+| FreeDesktop.org, Trash specification 1.0 | None found: HTML only | <https://specifications.freedesktop.org/trash/1.0/> | 2026-12-23 |
+| Google Drive, delete and restore files | None found: HTML only | <https://support.google.com/drive/answer/2375102> | 2026-12-23 |
+| Apple, delete files and folders on Mac | None found: HTML only | <https://support.apple.com/guide/mac-help/mchlp1093/mac> | 2026-12-23 |
+| ICO, storage limitation | None found: HTML only | <https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/storage-limitation/> | 2026-12-23 |
 
 <a id="writing-and-documentation"></a>
 
@@ -153,6 +157,7 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
 | Nielsen Norman Group, 10 usability heuristics for user interface design | None found: HTML only | <https://www.nngroup.com/articles/ten-usability-heuristics/> | 2026-12-23 |
+| Nielsen Norman Group, user control and freedom | None found: HTML only | <https://www.nngroup.com/articles/user-control-and-freedom/> | 2026-12-23 |
 | Nielsen Norman Group, aesthetic and minimalist design | None found: HTML only | <https://www.nngroup.com/articles/aesthetic-minimalist-design/> | 2026-12-23 |
 | Nielsen Norman Group, recognition and recall | None found: HTML only | <https://www.nngroup.com/articles/recognition-and-recall/> | 2026-12-23 |
 | Nielsen Norman Group, progressive disclosure | None found: HTML only | <https://www.nngroup.com/articles/progressive-disclosure/> | 2026-12-23 |
@@ -391,7 +396,7 @@ How other tools show a table in a terminal and write a CSV. OWASP's CSV injectio
 | Obsidian help, Properties | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md> | <https://obsidian.md/help/properties> | 2026-12-23 |
 | Obsidian help, Tags | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Tags.md> | <https://obsidian.md/help/tags> | 2026-12-22 |
 | Obsidian help, Accepted file formats | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/Accepted%20file%20formats.md> | <https://obsidian.md/help/file-formats> | 2026-12-22 |
-| Obsidian help, Settings (inline title) | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/User%20interface/Settings.md> | <https://obsidian.md/help/settings> | 2026-12-22 |
+| Obsidian help, Settings (inline title, where a deleted file goes) | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/User%20interface/Settings.md> | <https://obsidian.md/help/settings> | 2026-12-23 |
 | Obsidian help, Manage notes (renaming updates links) | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/Manage%20notes.md> | <https://obsidian.md/help/manage-notes> | 2026-12-22 |
 | Obsidian help, Internal links | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Linking%20notes%20and%20files/Internal%20links.md> | <https://obsidian.md/help/links> | 2026-12-22 |
 | Obsidian help, Create a base | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Create%20a%20base.md> | <https://obsidian.md/help/bases/create-base> | 2026-12-22 |

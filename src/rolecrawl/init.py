@@ -33,8 +33,10 @@ from urllib.parse import urlparse
 
 from . import (
     answers,
+    binned,
     calibrate,
     common,
+    draft,
     files,
     headings,
     llm,
@@ -1131,6 +1133,7 @@ def main() -> None:
         offer_tracker_views(cfg, d)
         offer_board_colours(cfg, d)
     say_earlier_files(cfg)
+    move_earlier_drafts(cfg, d, args.force)
     offer_remove_headings(cfg, d or args.force)
 
     ui.say()
@@ -1432,6 +1435,83 @@ def say_earlier_files(cfg: dict[str, Any]) -> None:
             f"rolecrawl no longer updates {calibrate.EARLIER_NOTE}, so you can delete it: "
             f"{files.program()} calibrate prints the report."
         )
+
+
+def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
+    """Offer to move what versions before the bin left in .earlier-drafts to it, where it goes for good after a while.
+
+    No command waits for it: until then the old folders stay as they are. A role whose notes are in an older layout
+    is left until they are converted, as its Index cannot say yet whether you applied.
+    """
+    old = binned.old_drafts(cfg)
+    if not old or restructure.pending(cfg) or rename.pending_step(cfg):
+        return
+    days = cfg["keep_binned_days"]
+    ui.heading("Earlier drafts")
+    ui.say(
+        f"{count(len(old), 'earlier draft is in a hidden folder', 'earlier drafts are in hidden folders')} called "
+        f"{binned.OLD}, which nothing empties. An earlier draft goes to a bin now, "
+        + (f"and is deleted for good after {days} days." if days else "and stays there until you delete it.")
+    )
+    ui.hint(
+        f"The bin is {ui.short(binned.folder(cfg))}."
+        + (" The days start when a draft is moved there." if days else "")
+        + f' Drafts of a role you applied for, or archived, go to "{binned.KEPT}" in its folder. So does any other page '
+        "or PDF in there. Nothing deletes those."
+    )
+    if not force and (d or not yes("Move them now?", d, default=True)):
+        ui.hint(
+            f"Nothing changed. Run {files.program()} init again when you are ready, "
+            f"or {files.program()} init --force from a script."
+        )
+        return
+    in_bin = kept = left = 0
+    for folder in old:
+        role = folder.parent.parent.name
+        try:
+            taken = binned.take_in(cfg, folder)
+        except (binned.BinError, files.PathTooLong) as e:
+            ui.warn(f"Left an earlier draft of {role} where it is", str(e))
+            left += 1
+            continue
+        log_taken(cfg, folder.parent.parent, taken)  # before the next one moves, as a stop there must leave this said
+        in_bin += bool(taken.binned)
+        kept += bool(taken.kept)
+        if taken.why:
+            where = f'What may be yours is in "{binned.KEPT}" now, and the rest is where it was.'
+            ui.warn(f"Moved part of an earlier draft of {role}", f"{where} {taken.why}")
+            left += 1
+    if in_bin:
+        ui.ok(f"Moved {count(in_bin, 'earlier draft', 'earlier drafts')} to the bin")
+    if kept:
+        ui.ok(
+            f'Moved files of {count(kept, "earlier draft", "earlier drafts")} to "{binned.KEPT}"',
+            "nothing deletes them",
+        )
+    if left:
+        ui.hint(f"Run {files.program()} init again to move the rest.")
+
+
+def log_taken(cfg: dict[str, Any], home: Path, taken: binned.Taken) -> None:
+    """Say in a role's Log where the files of an earlier draft are now. `home` is the folder they were in.
+
+    An archived role's notes are left as they are, and so is a role's that has none.
+    """
+    role = cfg["roles_dir"] / home.name
+    if home.parent == roles.archive_dir(cfg) or not (role / f"{roles.INDEX}.md").is_file():
+        return
+    said = []
+    if taken.kept:
+        said.append(f"files from an earlier draft are in `{binned.where(cfg, taken.kept.folder)}`. {taken.kept.until}.")
+    if taken.binned:
+        said.append(
+            f"the files of an earlier draft are in the bin, `{binned.where(cfg, taken.binned.folder)}`. {taken.binned.until}."
+        )
+    try:
+        for line in said:
+            draft.log(cfg, role, line)
+    except (OSError, SystemExit) as e:  # the drafts are safe, in the folders named on screen
+        ui.warn(f"The Log of {home.name} does not say where they are", str(e))
 
 
 def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:

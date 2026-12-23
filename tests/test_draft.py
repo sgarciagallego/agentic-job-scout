@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import os
 import re
+import shutil
 import tempfile
+import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, files, llm, render, research, roles, verify_claims
+from rolecrawl import binned, common, draft, files, llm, render, research, roles, verify_claims, watch
 
-from .support import CFG, held_files
+from .support import CFG, held_files, own_state_folder
 
 MASTER = (
     '<!doctype html>\n<html lang="en-GB">\n<head>\n<title>Alex Example, CV</title>\n<style>\nbody { font-size: 10pt; }\n'
@@ -102,8 +108,8 @@ class Pieces(unittest.TestCase):
         self.assertIn('<a href="https://example.org/work">my work</a>', saved)  # an ordinary link stays
 
 
-class WholeDraft(unittest.TestCase):
-    """One role drafted start to finish in a temporary vault, with Claude, the browser and the checks faked."""
+class DraftCase(unittest.TestCase):
+    """One role in a temporary vault, with Claude, the browser and the checks faked."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -113,7 +119,11 @@ class WholeDraft(unittest.TestCase):
         self.folder.mkdir(parents=True)
         (root / "CV.html").write_text(MASTER, encoding="utf-8")
         (root / "Evidence.md").write_text("# Evidence\n\nRebuilt signup at Acme.\n", encoding="utf-8")
+        own_state_folder(self)
+        self.bin = root / ".bin" / self.folder.name
         self.cfg = CFG | {
+            "vault": str(root),
+            "tracker_dir": root,
             "roles_dir": root / "Roles",
             "roles_folder": "J/Roles",
             "apps_dir": None,
@@ -156,6 +166,15 @@ class WholeDraft(unittest.TestCase):
             mock.patch.object(check_docs, "check", side_effect=checks),
         ):
             return draft.generate(self.cfg, self.folder)
+
+    def logged(self) -> str:
+        """The last line of the role's Log."""
+        note = (self.folder / "Application.md").read_text(encoding="utf-8")
+        return roles.sections(note)[1][roles.LOG].strip().splitlines()[-1]
+
+
+class WholeDraft(DraftCase):
+    """One role drafted start to finish."""
 
     def test_a_passing_draft_is_saved_recorded_and_moved_to_ready(self) -> None:
         out = self.run_draft([([], ["Cover letter: may ask about location or logistics: read it again"])])
@@ -274,7 +293,7 @@ class WholeDraft(unittest.TestCase):
         with (
             mock.patch.object(llm, "verdict", side_effect=claude),
             mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
-            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+            mock.patch.object(check_docs, "check", side_effect=lambda *_: ([], [])),
         ):
             out = draft.generate(self.cfg, self.folder)
         self.assertFalse(out.ok)
@@ -300,7 +319,7 @@ class WholeDraft(unittest.TestCase):
         with (
             mock.patch.object(llm, "verdict", side_effect=claude),
             mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
-            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+            mock.patch.object(check_docs, "check", side_effect=lambda *_: ([], [])),
         ):
             out = draft.generate(self.cfg, self.folder)
         self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "letter", "coverage"])
@@ -395,14 +414,16 @@ class WholeDraft(unittest.TestCase):
         claude.assert_not_called()
         self.assertIn("writing_guides names /nowhere/voice.md", out.bad[0])
         self.assertTrue(old.exists())
-        self.assertFalse((self.folder / ".earlier-drafts").exists())
+        self.assertFalse(self.bin.exists())
 
     def test_a_placeholder_with_no_value_fails_the_draft(self) -> None:
         from rolecrawl import check_docs
 
         letter = "Alex Example - Cover letter (Acme).html"
 
-        def check(docs: Path) -> tuple[list[str], list[str]]:  # that one check, on the letter drafting saved
+        def check(
+            docs: Path, _only: Any
+        ) -> tuple[list[str], list[str]]:  # that one check, on the letter drafting saved
             return check_docs.unfilled(self.cfg | {"secrets_file": ""}, [docs / letter]), []
 
         with (
@@ -435,37 +456,98 @@ class WholeDraft(unittest.TestCase):
             draft.generate(self.cfg, self.folder)
         self.assertIn("status: Not applying", self.index.read_text(encoding="utf-8"))
 
-    def test_an_earlier_draft_is_moved_aside_and_never_read(self) -> None:
+    def set_aside(self) -> None:
+        """What a new draft does with the earlier one, once Claude has written it."""
+        draft.set_aside(self.cfg, self.folder, "Acme")
+
+    def test_an_earlier_draft_goes_to_the_bin_and_is_never_read(self) -> None:
         old = self.folder / "Alex Example - Cover letter (Acme).html"
         old.write_text("<p>An earlier letter, edited by hand.</p>", encoding="utf-8")
         self.run_draft([([], [])])
-        kept = list((self.folder / ".earlier-drafts").glob("*/Alex Example - Cover letter (Acme).html"))
+        kept = list(self.bin.glob("*/Alex Example - Cover letter (Acme).html"))
         self.assertEqual([p.read_text(encoding="utf-8") for p in kept], ["<p>An earlier letter, edited by hand.</p>"])
         self.assertFalse(any("An earlier letter" in a for a in self.asked))
 
-    def test_an_earlier_draft_open_in_a_viewer_for_a_moment_is_still_set_aside(self) -> None:
+    def test_the_log_says_where_the_earlier_draft_is_and_when_it_goes(self) -> None:
+        (self.folder / "Alex Example - Acme.html").write_text("<p>An earlier CV.</p>", encoding="utf-8")
+        with mock.patch.object(binned, "now", return_value=datetime(2099, 12, 23, 19, 35)):
+            self.set_aside()
+        self.assertTrue(
+            self.logged().endswith(
+                ": the CV and cover letter from before are in the bin, `.bin/Acme, Frontend Engineer/2099-12-23-193500 "
+                "CV and cover letter`. They go for good after 22 January 2100."
+            ),
+            self.logged(),
+        )
+
+    def test_with_no_earlier_draft_nothing_is_logged_or_made(self) -> None:
+        before = (self.folder / "Application.md").read_bytes()
+        self.set_aside()
+        self.assertEqual((self.folder / "Application.md").read_bytes(), before)
+        self.assertFalse(self.bin.exists())
+
+    def test_the_documents_of_a_role_you_applied_for_are_kept_in_sight(self) -> None:
+        for sign in ("applied: 2026-12-10", "seen"):
+            with self.subTest(sign):
+                (self.folder / "Alex Example - Acme.html").write_text("<p>As sent.</p>", encoding="utf-8")
+                (self.folder / "Alex Example - Acme.pdf").write_bytes(b"%PDF-1.4 as sent")
+                text = self.index.read_text(encoding="utf-8")
+                if sign == "seen":
+                    binned.mark(self.cfg, self.folder.name)
+                else:
+                    self.index.write_text(text.replace("status:", f"{sign}\nstatus:"), encoding="utf-8")
+                self.set_aside()
+                self.index.write_text(text, encoding="utf-8")
+                kept = [p for p in (self.folder / "Earlier documents").rglob("*") if p.is_file()]
+                self.assertEqual(sorted(p.name for p in kept), ["Alex Example - Acme.html", "Alex Example - Acme.pdf"])
+                self.assertFalse(self.bin.exists())
+                self.assertIn(
+                    ": the employer may have the CV and cover letter from before, so they are in "
+                    "`Roles/Acme, Frontend Engineer/Earlier documents/",
+                    self.logged(),
+                )
+                self.assertTrue(self.logged().endswith("They are never deleted."), self.logged())
+                shutil.rmtree(self.folder / "Earlier documents")
+
+    def test_a_pdf_of_your_own_with_your_name_on_it_stays_where_it_is(self) -> None:
+        yours = self.folder / "Alex Example - Portfolio.pdf"
+        yours.write_bytes(b"%PDF-1.4 yours")
+        (self.folder / "Alex Example - Acme.html").write_text("<p>An earlier CV.</p>", encoding="utf-8")
+        self.set_aside()
+        self.assertEqual(yours.read_bytes(), b"%PDF-1.4 yours")
+        self.assertEqual(len(list(self.bin.rglob("*.html"))), 1)
+
+    def test_an_earlier_draft_open_in_a_viewer_for_a_moment_still_goes(self) -> None:
         old = self.folder / "Alex Example - Acme.pdf"
         old.write_bytes(b"%PDF-1.4 earlier")
+        old.with_suffix(".html").write_text("<p>An earlier CV.</p>", encoding="utf-8")
         with held_files(2) as clock:
-            draft.set_aside(self.folder, "Alex Example")
+            self.set_aside()
         self.assertFalse(old.exists())
-        kept = list((self.folder / ".earlier-drafts").glob("*/Alex Example - Acme.pdf"))
-        self.assertEqual([p.read_bytes() for p in kept], [b"%PDF-1.4 earlier"])
+        self.assertEqual([p.read_bytes() for p in self.bin.glob("*/*.pdf")], [b"%PDF-1.4 earlier"])
         self.assertEqual(clock.slept, [files.REPLACE_POLL] * 2)
 
-    def test_an_earlier_draft_held_open_for_good_stops_the_draft_naming_the_file(self) -> None:
+    def test_an_earlier_draft_held_open_for_good_stops_the_draft_and_the_log_names_the_file(self) -> None:
         old = self.folder / "Alex Example - Acme.pdf"
         old.write_bytes(b"%PDF-1.4 earlier")
-        with held_files(None), self.assertRaises(draft.DraftError) as stop:
-            draft.set_aside(self.folder, "Alex Example")
-        self.assertIn("Alex Example - Acme.pdf is open in another program", str(stop.exception))
+        with held_files(None), mock.patch.object(llm, "verdict") as claude:
+            out = draft.generate(self.cfg, self.folder)
+        claude.assert_not_called()
+        self.assertEqual(
+            out.bad,
+            [
+                "Alex Example - Acme.pdf is open in another program, so the files stayed where they were. Close it first."
+            ],
+        )
+        self.assertIn(out.bad[0], self.logged())
         self.assertEqual(old.read_bytes(), b"%PDF-1.4 earlier")
 
-    def test_off_windows_a_refused_set_aside_is_a_real_permission_error(self) -> None:
+    def test_off_windows_a_refused_move_is_said_as_the_system_gives_it(self) -> None:
         (self.folder / "Alex Example - Acme.pdf").write_bytes(b"%PDF-1.4 earlier")
-        with held_files(None, windows=False), self.assertRaises(PermissionError) as stop:
-            draft.set_aside(self.folder, "Alex Example")
-        self.assertNotIsInstance(stop.exception, draft.DraftError)
+        with held_files(None, windows=False), self.assertRaises(binned.BinError) as stop:
+            self.set_aside()
+        self.assertNotIn("open in another program", str(stop.exception))
+        self.assertIn("could not be moved", str(stop.exception))
 
     def test_a_role_not_yet_researched_is_researched_first(self) -> None:
         (self.folder / "Application.md").write_text(
@@ -482,6 +564,506 @@ class WholeDraft(unittest.TestCase):
         researched.assert_called_once_with(self.folder.name)
 
 
+class DocumentsAlreadySent(DraftCase):
+    """What an employer may have is never binned, whatever happened to its card, its folder or the state folder since."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.docs = self.folder  # where the role's documents are
+        self.cfg["keep_binned_days"] = 30
+
+    def sent(self, folder: Path | None = None) -> None:
+        """A CV and a letter, as they were sent."""
+        for name in ("Alex Example - Acme", "Alex Example - Cover letter (Acme)"):
+            page = (folder or self.docs) / f"{name}.html"
+            page.write_text("<p>As sent.</p>", encoding="utf-8")
+            page.with_suffix(".pdf").write_bytes(b"%PDF-1.4 as sent")
+
+    def card(self, status: str) -> None:
+        """Move the role's card, long enough ago for the watcher to act on it."""
+        index = self.folder / "Index.md"
+        index.write_text(
+            re.sub(r"(?m)^status:.*$", f'status: "{status}"', index.read_text(encoding="utf-8")), encoding="utf-8"
+        )
+        os.utime(index, (time.time() - 60,) * 2)
+
+    def look(self, watcher: watch.Watcher | None = None) -> watch.Watcher:
+        """One look of the watcher, of a new one unless one is given."""
+        w = watcher or watch.Watcher(self.cfg)
+        self.addCleanup(w.pool.shutdown)
+        with (
+            mock.patch.object(watch, "init_first", return_value=""),
+            mock.patch.object(watch, "config", return_value=self.cfg),
+        ):
+            w.look()
+        return w
+
+    def redrafted(self) -> None:
+        """Draft the role again, and check that what was sent is in sight, whole, and not in the bin."""
+        self.card("Drafting")
+        self.assertTrue(self.run_draft([([], [])]).ok)
+        kept = [p for p in self.docs.glob("Earlier documents/*/*") if b"s sent" in p.read_bytes()]
+        self.assertEqual(
+            sorted(p.name for p in kept),
+            [
+                "Alex Example - Acme.html",
+                "Alex Example - Acme.pdf",
+                "Alex Example - Cover letter (Acme).html",
+                "Alex Example - Cover letter (Acme).pdf",
+            ],
+        )
+        self.assertEqual([p for p in self.docs.parent.parent.rglob(".bin/*/*") if p.is_file()], [])
+        self.assertNotIn("As sent", (self.docs / "Alex Example - Cover letter (Acme).html").read_text(encoding="utf-8"))
+
+    def test_a_damaged_bin_json_forgets_no_role(self) -> None:
+        self.bin.mkdir(parents=True)  # something of another role is in the bin, so it is looked at
+        for damage in ("", "{", "null"):
+            with self.subTest(damage):
+                self.sent()
+                self.card("Applied")
+                w = self.look()
+                files.write_text(common.saved(binned.LOOKS), damage)  # as a power cut can leave it
+                w.emptied = None  # the next day's look at the bin
+                self.look(w)
+                self.redrafted()
+                shutil.rmtree(self.docs / "Earlier documents")
+
+    def test_a_renamed_folder_is_still_that_of_a_role_you_applied_for(self) -> None:
+        self.sent()
+        self.card("Applied")
+        w = self.look()
+        self.card("Shortlisted")
+        self.look(w)
+        self.docs = self.folder.rename(self.folder.with_name("Acme, Senior Engineer"))
+        self.folder, self.index = self.docs, self.docs / "Index.md"
+        self.look(w)
+        self.redrafted()
+
+    def test_an_archived_role_and_a_new_one_of_its_name_share_a_documents_folder(self) -> None:
+        for seen in (False, True):  # without a watcher that saw it in Applied, and with one
+            with self.subTest(seen=seen), tempfile.TemporaryDirectory() as tmp:
+                self.cfg["apps_dir"] = Path(tmp) / "Documents"
+                self.docs = self.cfg["apps_dir"] / self.folder.name
+                self.docs.mkdir(parents=True)
+                self.sent()
+                self.card("Applied")
+                if seen:
+                    self.look()
+                archived = self.folder.parent.parent / "Archive" / self.folder.name
+                archived.parent.mkdir(exist_ok=True)
+                shutil.copytree(self.folder, archived)
+                if seen:  # and the archived one deleted since
+                    shutil.rmtree(archived)
+                self.redrafted()
+                shutil.rmtree(archived, ignore_errors=True)
+
+    def test_drafting_from_the_command_line_remembers_it_too(self) -> None:
+        self.sent()
+        self.card("Applied")
+        with (
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(llm, "verdict", side_effect=llm.UnavailableError("Claude is not signed in.")),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            draft.main()
+        self.assertIn('status: "To draft"', self.index.read_text(encoding="utf-8"))  # it no longer says Applied
+        self.redrafted()
+
+    def test_when_the_mark_cannot_be_written_the_command_stops_and_the_card_stays(self) -> None:
+        self.sent()
+        self.card("Applied")
+        before = self.index.read_bytes()
+        with (
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(binned, "mark", side_effect=OSError(13, "Permission denied")),
+            mock.patch.object(draft, "generate") as generate,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            draft.main()
+        generate.assert_not_called()
+        self.assertEqual(self.index.read_bytes(), before)
+        self.assertIn(
+            "Roles/Acme, Frontend Engineer/.applied could not be written: Permission denied.", str(stop.exception)
+        )
+
+    def command(self) -> None:
+        """./rolecrawl draft, with Claude out of reach: it moves the card, and then puts it in To draft."""
+        with (
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(llm, "verdict", side_effect=llm.UnavailableError("Claude is not signed in.")),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            draft.main()
+
+    def test_a_card_that_leaves_applied_while_the_documents_are_out_of_reach_is_remembered(self) -> None:
+        away = Path(self.tmp.name) / "Away"
+        for by_command in (True, False):
+            with self.subTest(by_command=by_command):
+                self.cfg["apps_dir"] = Path(self.tmp.name) / "Share"
+                self.docs = self.cfg["apps_dir"] / self.folder.name
+                self.docs.mkdir(parents=True)
+                self.sent()
+                self.cfg["apps_dir"].rename(away)
+                self.card("Applied")
+                if by_command:
+                    self.command()
+                else:
+                    self.look()
+                shutil.rmtree(self.cfg["apps_dir"], ignore_errors=True)
+                away.rename(self.cfg["apps_dir"])
+                self.redrafted()
+                shutil.rmtree(self.cfg["apps_dir"])
+                (self.folder / ".applied").unlink()
+
+    def test_a_mark_that_is_still_owed_is_known_to_the_next_watcher_the_command_and_the_draft(self) -> None:
+        def owed() -> None:
+            """The card leaves Applied, and its mark could not be written."""
+            (self.docs / ".applied").unlink(missing_ok=True)
+            self.sent()
+            self.card("Applied")
+            with (
+                mock.patch.object(binned, "mark", side_effect=OSError(30, "Read-only file system")),
+                self.assertLogs("watch", "WARNING"),
+            ):
+                self.look()
+
+        def next_watcher() -> None:
+            self.card("To draft")
+            with mock.patch.object(draft, "generate", return_value=draft.Outcome()):
+                self.look().pool.shutdown(wait=True)
+            self.assertTrue((self.docs / ".applied").exists())
+
+        def command() -> None:
+            self.card("Shortlisted")
+            self.command()
+            self.assertTrue((self.docs / ".applied").exists())
+
+        for then in (next_watcher, command, lambda: None):
+            owed()
+            then()
+            self.redrafted()
+            shutil.rmtree(self.docs / "Earlier documents")
+
+    def test_a_restored_role_keeps_what_you_may_have_sent(self) -> None:
+        for documents_dir in (None, Path(self.tmp.name) / "Documents"):
+            with self.subTest(documents_dir=documents_dir):
+                self.cfg["apps_dir"] = documents_dir
+                self.docs = (documents_dir or self.folder.parent) / self.folder.name
+                self.docs.mkdir(parents=True, exist_ok=True)
+                self.sent()
+                self.card("Not applying")
+                roles.archive(self.cfg, self.folder)
+                roles.restore(self.cfg, self.folder.name)
+                self.redrafted()
+                shutil.rmtree(self.docs / "Earlier documents")
+                (self.docs / ".applied").unlink()
+
+    def test_a_role_you_apply_for_while_it_is_drafted_again_keeps_what_you_sent(self) -> None:
+        self.sent()
+        self.card("Drafting")
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.CV_SCHEMA:
+                self.card("Applied")
+            return self.claude(rules, prompt, schema, **kw)
+
+        with mock.patch.object(llm, "verdict", side_effect=claude), mock.patch.object(render, "to_pdf"):
+            draft.generate(self.cfg, self.folder)
+        self.assertEqual(len(list(self.folder.glob("Earlier documents/*/*"))), 4)
+        self.assertFalse(self.bin.exists())
+
+
+class TheNewReplacesTheOld(DraftCase):
+    """An earlier draft stays where it is until Claude has written both documents of the new one."""
+
+    OLD = ("Alex Example - Acme.html", "Alex Example - Acme.pdf", "Alex Example - Cover letter (Acme).html")
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name in self.OLD:
+            files.write_text(self.folder / name, "<p>An earlier draft, which says pelican.</p>")
+
+    def stopped(self, at: Any, why: BaseException) -> None:
+        """Draft the role with one of its calls to Claude failing, and check that the earlier draft was left alone."""
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is at:
+                raise why
+            return self.claude(rules, prompt, schema, **kw)
+
+        with mock.patch.object(llm, "verdict", side_effect=claude):
+            draft.generate(self.cfg, self.folder)
+        self.assertEqual(sorted(p.name for p in self.folder.glob("Alex*")), sorted(self.OLD))
+        for name in self.OLD:
+            self.assertIn("pelican", (self.folder / name).read_text(encoding="utf-8"))
+        self.assertFalse(self.bin.exists())
+        self.assertIn("The earlier draft is still where it was.", self.logged())
+        self.assertFalse(any("pelican" in a for a in self.asked))
+
+    def test_when_claude_is_out_of_reach_for_either_document_the_earlier_ones_stay(self) -> None:
+        for at in (draft.LETTER_SCHEMA, draft.CV_SCHEMA):
+            self.index.write_text(
+                self.index.read_text(encoding="utf-8").replace("To draft", "Drafting"), encoding="utf-8"
+            )
+            with self.subTest(at["required"][0]):
+                self.stopped(at, llm.UnavailableError("Claude is not signed in."))
+                self.assertIn('status: "To draft"', self.index.read_text(encoding="utf-8"))
+                self.assertIn("drafting is waiting: Claude is not signed in.", self.logged())
+
+    def test_when_claude_fails_for_either_document_the_earlier_ones_stay(self) -> None:
+        for at in (draft.LETTER_SCHEMA, draft.CV_SCHEMA):
+            self.index.write_text(
+                self.index.read_text(encoding="utf-8").replace("Draft failed", "Drafting"), encoding="utf-8"
+            )
+            with self.subTest(at["required"][0]):
+                self.stopped(at, RuntimeError("no answer"))
+                self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
+                self.assertIn("the draft stopped: ", self.logged())
+
+    def test_a_draft_you_stop_says_that_the_earlier_one_is_where_it_was(self) -> None:
+        with (
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(llm, "verdict", side_effect=KeyboardInterrupt),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            draft.main()
+        self.assertTrue(
+            self.logged().endswith(
+                "the draft was stopped before it finished. The earlier draft is still where it was."
+            ),
+            self.logged(),
+        )
+
+    def test_a_company_you_rename_while_it_is_drafted_never_has_the_earlier_draft_written_over(self) -> None:
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            text = self.index.read_text(encoding="utf-8")
+            self.index.write_text(text.replace('company: "Acme"', 'company: "Acme Labs"'), encoding="utf-8")
+            return self.claude(rules, prompt, schema, **kw)
+
+        with mock.patch.object(llm, "verdict", side_effect=claude), mock.patch.object(render, "to_pdf"):
+            draft.generate(self.cfg, self.folder)
+        self.assertEqual(sorted(p.name for p in self.bin.glob("*/Alex*")), sorted(self.OLD))
+        self.assertTrue(all("pelican" in p.read_text(encoding="utf-8") for p in self.bin.glob("*/Alex*")))
+
+    def test_a_role_archived_while_it_is_drafted_keeps_its_earlier_draft(self) -> None:
+        self.cfg["apps_dir"] = Path(self.tmp.name) / "Documents"
+        docs = self.cfg["apps_dir"] / self.folder.name
+        docs.mkdir(parents=True)
+        for name in self.OLD:
+            (self.folder / name).rename(docs / name)
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.CV_SCHEMA:
+                roles.archive(self.cfg, self.folder)
+            return self.claude(rules, prompt, schema, **kw)
+
+        with mock.patch.object(llm, "verdict", side_effect=claude):
+            self.assertTrue(draft.generate(self.cfg, self.folder).moved)
+        self.assertEqual(sorted(p.name for p in docs.iterdir()), sorted(self.OLD))
+        self.assertTrue(all("pelican" in p.read_text(encoding="utf-8") for p in docs.iterdir()))
+        self.assertFalse(self.folder.exists())
+
+    def test_an_archived_role_is_given_no_draft_even_when_it_had_none(self) -> None:
+        self.cfg["apps_dir"] = Path(self.tmp.name) / "Documents"
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.CV_SCHEMA:
+                roles.archive(self.cfg, self.folder)
+            return self.claude(rules, prompt, schema, **kw)
+
+        with mock.patch.object(llm, "verdict", side_effect=claude):
+            self.assertTrue(draft.generate(self.cfg, self.folder).moved)
+        self.assertFalse(self.cfg["apps_dir"].exists())
+
+    def test_a_stop_after_the_earlier_draft_has_moved_never_says_that_it_is_still_there(self) -> None:
+        with (
+            mock.patch.object(llm, "verdict", side_effect=self.claude),
+            mock.patch.object(render, "to_pdf", side_effect=render.RenderError("no browser")),
+        ):
+            draft.generate(self.cfg, self.folder)
+        self.assertEqual(sorted(p.name for p in self.bin.glob("*/Alex*")), sorted(self.OLD))
+        self.assertIn("the draft stopped: ", self.logged())
+        self.assertNotIn("still where it was", self.logged())
+
+    def test_a_letter_written_again_replaces_the_new_one_and_bins_nothing_more(self) -> None:
+        self.assertTrue(self.run_draft([(["Cover letter: a mistake"], []), ([], [])]).ok)
+        self.assertEqual(
+            [a.split(":")[0] for a in self.asked if not a.startswith("coverage")], ["letter", "cv", "letter"]
+        )
+        self.assertEqual(sorted(p.name for p in self.bin.glob("*/Alex*")), sorted(self.OLD))
+        self.assertEqual(len(list(self.bin.iterdir())), 1)
+        self.assertNotIn("still where it was", (self.folder / "Application.md").read_text(encoding="utf-8"))
+
+    def test_the_checks_read_only_the_new_pages(self) -> None:
+        from rolecrawl import check_docs
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=self.claude),
+            mock.patch.object(render, "to_pdf"),
+            mock.patch.object(check_docs, "check", return_value=([], [])) as check,
+        ):
+            out = draft.generate(self.cfg, self.folder)
+        new = [self.folder / "Alex Example - Acme.html", self.folder / "Alex Example - Cover letter (Acme).html"]
+        check.assert_called_once_with(self.folder, tuple(new))
+        self.assertEqual(out.files, new)
+
+    def refused(self) -> None:
+        """Draft the role where its files cannot be moved or saved: Claude is never asked, and nothing changes."""
+        with mock.patch.object(llm, "verdict") as verdict:
+            draft.generate(self.cfg, self.folder)
+        verdict.assert_not_called()
+        self.assertEqual(sorted(p.name for p in self.folder.glob("Alex*")), sorted(self.OLD))
+        self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
+        self.index.write_text(
+            self.index.read_text(encoding="utf-8").replace("Draft failed", "Drafting"), encoding="utf-8"
+        )
+
+    def test_what_has_the_place_of_a_folder_it_needs_stops_the_draft_before_claude_is_paid(self) -> None:
+        top = self.bin.parent
+        for place, applied in ((top, False), (self.bin, False), (self.folder / "Earlier documents", True)):
+            with self.subTest(place.name):
+                place.parent.mkdir(exist_ok=True)
+                files.write_text(place, "a file of yours")
+                if applied:
+                    binned.mark(self.cfg, self.folder.name)
+                self.refused()
+                self.assertIn(f"{place.name} is a link or a file, and rolecrawl needs a folder there", self.logged())
+                place.unlink()
+                if place.parent == top:
+                    top.rmdir()
+
+    def test_a_folder_it_does_not_need_never_stops_the_draft(self) -> None:
+        files.write_text(self.bin.parent, "a file of yours")
+        binned.mark(self.cfg, self.folder.name)  # so nothing goes to the bin
+        self.assertTrue(self.run_draft([([], [])]).ok)
+
+    def test_a_folder_that_cannot_be_written_to_stops_the_draft_before_claude_is_paid(self) -> None:
+        real = Path.mkdir
+        root = Path(self.tmp.name)
+        documents = root / "Documents"
+        for documents_dir, at in ((None, self.folder), (None, root), (documents, root)):
+            for error, says in (
+                (PermissionError(13, "Permission denied"), f"{at.name}: Permission denied."),
+                (OSError(28, "No space left on device"), "The disk is full"),
+            ):
+
+                def mkdir(path: Path, *args: Any, at: Path = at, error: OSError = error, **kwargs: Any) -> None:
+                    if path.parent == at:
+                        raise error
+                    real(path, *args, **kwargs)
+
+                with self.subTest(documents_dir=documents_dir, at=at.name, error=str(error)):
+                    self.cfg["apps_dir"] = documents_dir
+                    with mock.patch.object(Path, "mkdir", mkdir):
+                        self.refused()
+                    self.assertIn(says, self.logged())
+                    self.assertFalse(documents.exists())
+
+    def test_trying_whether_a_folder_can_be_written_to_leaves_nothing_there(self) -> None:
+        before = sorted(p.name for p in Path(self.tmp.name).rglob("*"))
+        draft.stop_if_stuck(self.cfg, self.folder, "Acme")
+        self.assertEqual(sorted(p.name for p in Path(self.tmp.name).rglob("*")), before)
+
+    def test_a_log_that_cannot_be_written_never_costs_the_new_draft(self) -> None:
+        real = draft.log
+
+        def log(cfg: Any, folder: Path, line: str) -> None:
+            if "in the bin" in line:
+                raise OSError(28, "No space left on device")
+            real(cfg, folder, line)
+
+        with mock.patch.object(draft, "log", log), self.assertLogs("draft", "WARNING") as logs:
+            self.assertTrue(self.run_draft([([], [])]).ok)
+        self.assertIn("the CV and cover letter from before are in the bin", logs.output[0])
+        self.assertTrue((self.folder / "Alex Example - Acme.html").exists())
+
+
+class PagesOfYourOwn(DraftCase):
+    """Only what a draft wrote goes to the bin: a page or a PDF you made beside it never does."""
+
+    def test_a_page_you_saved_beside_the_draft_stays_where_it_is(self) -> None:
+        yours = self.folder / "Alex Example - Acme short version.html"
+        yours.write_text("<p>Mine, shorter.</p>", encoding="utf-8")
+        yours.with_suffix(".pdf").write_bytes(b"%PDF-1.4 mine")
+        (self.folder / "Alex Example - Acme.html").write_text("<p>An earlier CV.</p>", encoding="utf-8")
+        self.assertTrue(self.run_draft([([], [])]).ok)
+        self.assertEqual(yours.read_text(encoding="utf-8"), "<p>Mine, shorter.</p>")
+        self.assertEqual(yours.with_suffix(".pdf").read_bytes(), b"%PDF-1.4 mine")
+        self.assertEqual([p.name for p in self.bin.glob("*/*.html")], ["Alex Example - Acme.html"])
+
+    def test_a_pdf_with_no_page_in_the_new_draft_s_way_goes_where_nothing_is_deleted(self) -> None:
+        (self.folder / "Alex Example - Acme.pdf").write_bytes(b"%PDF-1.4 mine")
+        self.assertTrue(self.run_draft([([], [])]).ok)
+        self.assertEqual(
+            [p.read_bytes() for p in self.folder.glob("Earlier documents/*/Alex Example - Acme.pdf")],
+            [b"%PDF-1.4 mine"],
+        )
+        self.assertFalse(self.bin.exists())
+        log = (self.folder / "Application.md").read_text(encoding="utf-8")
+        self.assertIn("`Alex Example - Acme.pdf` had the place of the new draft, and may be yours. It is now in `", log)
+
+    def test_the_log_says_where_each_part_went(self) -> None:
+        (self.folder / "Alex Example - Acme.html").write_text("<p>An earlier CV.</p>", encoding="utf-8")
+        (self.folder / "alex example - cover letter (acme).html").write_text("<p>Mine.</p>", encoding="utf-8")
+        draft.set_aside(self.cfg, self.folder, "Acme")
+        log = (self.folder / "Application.md").read_text(encoding="utf-8")
+        self.assertLess(
+            log.index("`alex example - cover letter (acme).html` had the place"), log.index("are in the bin")
+        )
+        self.assertEqual([p.name for p in self.bin.glob("*/*.html")], ["Alex Example - Acme.html"])
+        self.assertEqual(
+            [p.name for p in self.folder.glob("Earlier documents/*/*")], ["alex example - cover letter (acme).html"]
+        )
+
+    def test_a_new_draft_is_not_failed_for_a_page_of_your_own(self) -> None:
+        from rolecrawl import check_docs, verify_claims
+
+        new = [self.folder / f"Alex Example - {name}.html" for name in ("Acme", "Cover letter (Acme)")]
+        yours = self.folder / "Alex Example - Acme short version.html"
+        for page in (*new, yours):
+            page.write_text("<p>I moved 9,876 product pages.</p>" if page == yours else "<p>x</p>", encoding="utf-8")
+            page.with_suffix(".pdf").write_bytes(b"%PDF-1.4")
+        read: list[str] = []
+
+        def pdf(path: str) -> tuple[int, str]:
+            read.append(Path(path).name)
+            return 1, ""
+
+        with (
+            mock.patch.object(verify_claims, "_cfg", self.cfg | {"claim_rules": []}),
+            mock.patch.object(verify_claims, "EVIDENCE", Path(self.cfg["evidence_file"])),
+            mock.patch.object(verify_claims, "MASTER", None),
+            mock.patch.object(check_docs, "PROSE", []),
+            mock.patch.object(check_docs, "pdf", side_effect=pdf),
+            mock.patch.object(check_docs, "own_rules", return_value=([], [])),
+        ):
+            bad, _ = check_docs.check(self.folder, new)
+            self.assertEqual(read, [p.with_suffix(".pdf").name for p in new])
+            self.assertFalse(any("9,876" in b for b in bad), bad)
+            bad, _ = check_docs.check(self.folder)  # your own check of the folder still reads every page
+            self.assertTrue(any("9,876" in b for b in bad), bad)
+
+    def test_a_page_of_your_own_is_not_checked_in_the_draft_s_place(self) -> None:
+        from rolecrawl import check_docs
+
+        for name in ("Acme short version", "Acme", "Cover letter (Acme)", "Cover letter (Aardvark)"):
+            (self.folder / f"Alex Example - {name}.html").write_text("<p>x</p>", encoding="utf-8")
+        with mock.patch.dict(check_docs._cfg, {"roles_dir": self.cfg["roles_dir"]}):
+            cvs, letters = check_docs.pages_in(self.folder)
+        self.assertEqual([p.name for p in cvs], ["Alex Example - Acme.html", "Alex Example - Acme short version.html"])
+        self.assertEqual(
+            [p.name for p in letters],
+            ["Alex Example - Cover letter (Acme).html", "Alex Example - Cover letter (Aardvark).html"],
+        )
+
+
 class LengthOfOneJob(WholeDraft):
     def test_a_letter_that_gives_only_the_length_of_one_job_is_written_again(self) -> None:
         from rolecrawl import check_docs, verify_claims
@@ -494,7 +1076,7 @@ class LengthOfOneJob(WholeDraft):
             answer = self.claude(rules, prompt, schema, **kw)
             return answer | {"paragraphs": [openings.pop(0)]} if schema is draft.LETTER_SCHEMA else answer
 
-        def claims(folder: Path) -> tuple[list[str], list[str]]:
+        def claims(folder: Path, _only: Any) -> tuple[list[str], list[str]]:
             letter = next(folder.glob("* - Cover letter (*).html"))
             fails, warns = verify_claims.check_file(letter, evidence.read_text(encoding="utf-8"), "", [])
             return [f"Cover letter: {f}" for f in fails], warns
@@ -809,9 +1391,9 @@ class SafeDocumentNames(WholeDraft):
         old.write_text("<p>An earlier CV.</p>", encoding="utf-8")
         self.cfg = self.cfg | {"applicant_name": "Alex [Sam] Example"}
         self.assertEqual(draft.edited(self.cfg, self.folder), [old])
-        draft.set_aside(self.folder, "Alex [Sam] Example")
+        self.set_aside()
         self.assertFalse(old.exists())
-        self.assertEqual(len(list((self.folder / ".earlier-drafts").glob("*/Alex [[]Sam] Example - Acme.html"))), 1)
+        self.assertEqual(len(list(self.bin.glob("*/Alex [[]Sam] Example - Acme.html"))), 1)
 
     def test_a_company_whose_name_was_already_safe_keeps_its_document_names(self) -> None:
         for company in ("Acme Ltd", "Acme Inc.", "Con"):
@@ -1443,7 +2025,7 @@ class YourEditsAndNotes(WholeDraft):
         )
         with (
             mock.patch.object(render, "to_pdf"),
-            mock.patch.object(check_docs, "check", side_effect=lambda _docs: ([], [])),
+            mock.patch.object(check_docs, "check", side_effect=lambda *_: ([], [])),
         ):
             self.assertTrue(draft.recheck(self.cfg, self.folder).ok)
         self.assertIn('status: "Ready to apply"', self.index.read_text(encoding="utf-8"))

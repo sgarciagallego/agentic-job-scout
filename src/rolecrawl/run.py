@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import changes, direct, export, files, llm, names, places, research, roles, ui
+from . import binned, changes, direct, export, files, llm, names, places, research, roles, ui
 from . import notify as alerts
 from .collect import JOB_FEEDS, collect
 from .common import (
@@ -741,11 +741,12 @@ def keep_csv_copy(cfg: Config) -> None:
 def report_run(
     cfg: Config, stats: dict[str, Any], added: list[Any], left_out: list[Job], borderline: list[Job], t0: float
 ) -> None:
-    """Write the run note and the status, tidy up old files, and send the alerts."""
+    """Write the run note and the status, tidy up old files and the bin, and send the alerts."""
     write_run_note(cfg, stats, added, left_out, borderline, started=datetime.fromtimestamp(t0))
     roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
     keep_csv_copy(cfg)
     prune(cfg["keep_run_files_days"])
+    binned.empty(cfg)
     notify(added, stats)
     spent = llm.spent() if cfg["claude_backend"] == "api" else None
     write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), len(added), spent)

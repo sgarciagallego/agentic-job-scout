@@ -224,6 +224,9 @@ SETTINGS: dict[str, Setting] = {
         "a monitoring address fetched after each run, with /fail added when a run stops, such as a Healthchecks.io check",
     ),
     "keep_run_files_days": S("number", 7, "days to keep each run's raw adverts"),
+    "keep_binned_days": S(
+        "number", 30, "days that what rolecrawl takes away waits in the bin, before it is deleted for good; 0 keeps it"
+    ),
     "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
 }
 

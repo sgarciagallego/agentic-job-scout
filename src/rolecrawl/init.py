@@ -1510,7 +1510,7 @@ def log_taken(cfg: dict[str, Any], home: Path, taken: binned.Taken) -> None:
     try:
         for line in said:
             draft.log(cfg, role, line)
-    except (OSError, SystemExit) as e:  # the drafts are safe, and About this.txt beside them says the same
+    except (OSError, SystemExit) as e:  # the drafts are safe, in the folders named on screen
         ui.warn(f"The Log of {home.name} does not say where they are", str(e))
 
 

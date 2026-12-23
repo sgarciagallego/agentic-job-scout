@@ -696,6 +696,12 @@ class Prompts(unittest.TestCase):
         self.assertIn("Leave these out, and put nothing in their place", letter)
         self.assertIn('"a colleague" or their job, never a name, unless <my_notes> asks for that name', letter)
 
+    def test_the_letter_gives_a_reason_or_a_need_only_where_the_evidence_does(self) -> None:
+        letter = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
+        self.assertIn('"so", "because", "which is why" and "carried into" each need a line of evidence', letter)
+        self.assertIn("what was needed only where the evidence says why the work was done", letter)
+        self.assertIn("with its times and order as given", letter)
+
     def test_the_research_prepares_an_answer_for_a_gap_in_either_table(self) -> None:
         asked = " ".join(files.prompt_file("research-writing", shipped=True)[1].split())
         self.assertIn('under "What they want most" marked Gap or Partial, and each must-have marked Gap', asked)

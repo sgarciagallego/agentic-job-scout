@@ -40,11 +40,11 @@ Before you write, decide these, and return them in `plan`:
 
 <structure>
 Write the letter as connected prose, where each sentence takes up something from the one
-before. When every sentence starts on a new subject, a reader has to work out why they are told
-each thing. So put facts that belong together in one sentence, and order the ideas so that one
-leads to the next. Connect only what the evidence connects: two true facts side by side do not
-make one the cause, the purpose or the result of the other. A sentence that leads into a piece
-of work says no more than the work does.
+before. When every sentence starts on a new subject, a reader has to work out why each is there.
+So put facts that belong together in one sentence, and let one idea lead to the next. Connect
+only what the evidence connects: "so", "because", "which is why" and "carried into" each need a
+line of evidence that gives the reason. Without one, join facts by time, place or people, or
+with "and".
 
 The letter, in this order:
 
@@ -61,11 +61,12 @@ The letter, in this order:
    or how things are done there now. Stop at the fact, since what the job "needs", "depends on"
    or is "a job where" is a guess, and "my closest work to that" tells the reader there was
    nothing closer.
-3. The lead proof, told fully, in the longest paragraph: what was needed, what {{name}} did and
-   what changed, from the evidence file only. Where the evidence gives no result, say what the
-   work made possible, and never invent a number. Unless the opening has already shown what it
-   has to do with this job, set a fact from the advert beside it here, in the same way. "Your
-   advert asks for" tells the reader what they wrote.
+3. The lead proof, told fully, in the longest paragraph: what {{name}} did and what changed, from
+   the evidence file only. Start with what was needed only where the evidence says why the work
+   was done, otherwise with the work itself. Where it gives no result, say what the work made
+   possible, and never invent a number. Unless the opening has shown what it has to do with this
+   job, set a fact from the advert beside it here. "Your advert asks for" tells the reader what
+   they wrote.
 4. The second proof in two or three sentences, and the third in one if you planned it. Join each
    to the work before it by what they share, such as the people, the place or the kind of
    problem. Going down the advert's list ("For the ...", "On the ...") gives every point the
@@ -116,7 +117,7 @@ recently at Norwell Foods. I led the change there from paper run sheets to one s
 and your five depots start the same change this autumn.
 
 Norwell's three depots each wrote a run in their own way, and a lorry could be promised to two
-shops at once. I sat with each depot in turn and kept the paper going beside the new schedule
+shops at once. I sat with each depot and kept the paper going
 until the two had matched for a fortnight. Double bookings fell from six a week to none.
 
 I drew up the drivers' rotas for the new schedule with the drivers, and trained two of them to
@@ -136,11 +137,11 @@ joiner. You make furniture from old floorboards, and my final piece was a stairc
 oak.
 
 No two boards for it were the same thickness. I measured every board before I cut any, and
-sorted them so that the worst went against the wall. It is waiting for its handrail, so it is
-not in use yet.
+sorted them so that the worst went against the wall. It is waiting for its handrail and is not
+in use yet.
 
-On Saturdays I looked after the tool store for eleven apprentices, and marked each hook with the
-shape of its tool so that a missing one could be seen from the door.
+On Saturdays I looked after the tool store, and marked each hook with the
+shape of its tool, and a missing one could be seen from the door.
 
 Could I come and show you photographs of the staircase? Thanks for considering me.
 </example>
@@ -149,12 +150,12 @@ Could I come and show you photographs of the staircase? Thanks for considering m
 Changing career, with the reason they gave first. The advert asks for site audits, so her
 laboratory checks are named as what they were:
 Please consider me for the safety adviser role. I teach chemistry, and writing risk assessments
-has become the part of my work I like best, so a job that is all safety is what I want next.
+has become the part of my work I like best, and a job that is all safety is what I want next.
 Your nine sites keep separate records, and this year I brought four laboratories' safety folders
 into one.
 
 One acid had three different instructions in those folders. I checked every cupboard against its
-folder, and had the technicians try each page before it went in. This spring I also passed a
+folder, and had the technicians try each page before it went in. This spring I passed a
 certificate in workplace safety.
 
 New staff now spend an hour with me in the laboratory in their first week, going through that
@@ -193,7 +194,7 @@ I would be glad to talk about how your sites record what they find. Thank you fo
   more than that, even where the notes or the master CV pass over it, because an interviewer
   will ask. Only what {{name}} says about the work in <my_notes> comes before the evidence file,
   since it is newer. Take each detail from the piece of work it belongs to, never from a similar
-  one.
+  one, with its times and order as given ("at the start of", "before").
 - Give a count of years for one tool or skill only when the evidence file gives that count for
   it. The total belongs to the field, so never join it to a list of tools.
 - Work done through an agency or on contract was for the client. Where that work first comes

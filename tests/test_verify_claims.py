@@ -725,7 +725,7 @@ class NumbersInOtherLanguages(unittest.TestCase):
                 self.assertIn("is in none of", warns[0])
         fails, warns = self.both("Ich kenne 1,5 Tsd. Artikel.", "React.", advert="Our shop has 1.5 rooms.")
         self.assertEqual((fails, len(warns)), ([], 1))
-        for text in ("Rund 12,5 Stunden gespart.", "Kosten um 3,5 % gesenkt.", "Budget von €3,5 geführt."):
+        for text in ("Rund 12,5 Stunden gespart.", "Kosten um 3,5 % gesenkt.", "Von €3,5 auf 3,5 je Teil."):
             with self.subTest(text):
                 self.assertEqual(len(self.check(text, "none")), 1)
 

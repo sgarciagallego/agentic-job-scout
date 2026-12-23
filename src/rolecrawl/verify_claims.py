@@ -702,7 +702,7 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
         most = max(given or 0, line_years(name, supported, skills))
         if years > most + 1:
             has = f"your evidence seems to give it {given:.0f}" if given else "your evidence gives it no such count"
-            if not given and line_years(name, supported, skills, totals=True) >= years:
+            if line_years(name, supported, skills, totals=True) >= years:
                 has = (
                     "only a summary gives it that many, which may be your whole career's. If they are true, add "
                     f'"{name}: {years} years" to Evidence.md'

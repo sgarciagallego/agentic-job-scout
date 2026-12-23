@@ -67,15 +67,17 @@ class Command(unittest.TestCase):
         self.assertTrue(relink.call_args.kwargs["apply"])
 
     def test_apply_and_dry_run_together_is_a_usage_mistake(self) -> None:
-        err = io.StringIO()
-        with (
-            mock.patch("sys.argv", ["migrate", "--apply", "--dry-run"]),
-            contextlib.redirect_stderr(err),
-            self.assertRaises(SystemExit) as stop,
-        ):
-            migrate.main()
-        self.assertEqual(stop.exception.code, 2)
-        self.assertIn("opposite things", err.getvalue())
+        for typed in (["--apply", "--dry-run"], ["-a", "-n"], ["-an"], ["-na"]):
+            err = io.StringIO()
+            with self.subTest(typed=typed):
+                with (
+                    mock.patch("sys.argv", ["migrate", *typed]),
+                    contextlib.redirect_stderr(err),
+                    self.assertRaises(SystemExit) as stop,
+                ):
+                    migrate.main()
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("opposite things", err.getvalue())
 
 
 if __name__ == "__main__":

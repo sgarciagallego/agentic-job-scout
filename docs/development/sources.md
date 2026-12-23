@@ -192,6 +192,11 @@ What other tools call an action or a thing. clig.dev and GOV.UK's A to Z style g
 | Docker Desktop, containers | <https://raw.githubusercontent.com/docker/docs/main/content/manuals/desktop/use-desktop/container.md> | <https://docs.docker.com/desktop/use-desktop/container/> | 2026-12-21 |
 | kubectl reference (`get --watch`, `apply --dry-run`, `create cronjob`) | None found: HTML only | <https://kubernetes.io/docs/reference/kubectl/> | 2026-12-21 |
 | npm CLI commands (`init`, `run`, `doctor`, `dry-run`) | None found: HTML only | <https://docs.npmjs.com/cli/v10/commands/> | 2026-12-21 |
+| npm, `npm init` (`-y`) | <https://raw.githubusercontent.com/npm/cli/latest/docs/lib/content/commands/npm-init.md> | <https://docs.npmjs.com/cli/commands/npm-init> | 2026-12-23 |
+| GitHub CLI, the options of `gh pr create` | <https://raw.githubusercontent.com/cli/cli/trunk/pkg/cmd/pr/create/create.go> | <https://cli.github.com/manual/gh_pr_create> | 2026-12-23 |
+| git, `git commit` | <https://raw.githubusercontent.com/git/git/master/Documentation/git-commit.adoc> | <https://git-scm.com/docs/git-commit> | 2026-12-23 |
+| wget manual (`-i`) | <https://www.gnu.org/software/wget/manual/wget.txt> | <https://www.gnu.org/software/wget/manual/wget.html> | 2026-12-23 |
+| fswatch (`-1`) | <https://raw.githubusercontent.com/emcrisostomo/fswatch/master/fswatch/src/fswatch.cpp> | <https://github.com/emcrisostomo/fswatch> | 2026-12-23 |
 | Cargo commands (`add`, `check`, `run`, `init`) | None found: HTML only | <https://doc.rust-lang.org/cargo/commands/index.html> | 2026-12-21 |
 | Homebrew manpage | <https://raw.githubusercontent.com/Homebrew/brew/main/docs/Manpage.md> | <https://docs.brew.sh/Manpage> | 2026-12-21 |
 | systemctl | None found: HTML only | <https://www.freedesktop.org/software/systemd/man/latest/systemctl.html> | 2026-12-21 |

@@ -244,7 +244,7 @@ class Exporting(ExportCase):
         self.assertEqual(list(self.out.iterdir()), [])
         self.assert_vault_untouched()
         self.assertEqual(names.COMMAND_LINE_ONLY["export"], ("--output",))
-        self.assertIn("export -o ~/Documents/roles.csv", cli.COMMANDS["export"][2])
+        self.assertIn("export --output ~/Documents/roles.csv", cli.COMMANDS["export"][2])
 
     def test_nothing_is_written_in_the_project_folder(self) -> None:
         def tree() -> set[Path]:

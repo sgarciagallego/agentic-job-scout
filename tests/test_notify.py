@@ -313,7 +313,7 @@ class StoppedRuns(unittest.TestCase):
     def test_a_settings_error_reaches_the_alert_and_heartbeat_without_your_values(self) -> None:
         from rolecrawl import run, settings
 
-        def bad_settings() -> None:
+        def bad_settings(_: object) -> None:
             settings.load({"country": "Narnia", "salary_floor": "sixty grand"})
 
         with (

@@ -835,16 +835,32 @@ def launchd_off() -> str:
     return ""
 
 
-# A cron line that starts the runs: `rolecrawl run`, or `watch --runs`, which starts them itself. Not a backup of
-# rolecrawl's folder, nor `watch` alone, which only acts on the board.
-CRON_RUN = re.compile(r"rolecrawl['\"]?(?:\s+-\S+)*\s+(?:run(?=[\s;&|>]|$)|watch\s[^;&|]*--runs\b)")
+# A cron line that starts rolecrawl's `run`, or its `watch` with what follows. Not a backup of rolecrawl's folder.
+CRON_COMMAND = re.compile(r"rolecrawl['\"]?(?:\s+-\S+)*\s+(?:run(?=[\s;&|>]|$)|watch(?P<options>\s[^;&|]*))")
+
+
+def starts_runs(line: str) -> bool:
+    """Whether a cron line starts the runs: with `run`, or with `watch --runs`, however that option is typed.
+
+    `watch` alone only acts on the board.
+    """
+    for command in CRON_COMMAND.finditer(line):
+        options = command["options"]
+        if options is None:
+            return True
+        for typed in re.split(r"[\s'\">]+", options):
+            if (len(typed) > 2 and "--runs".startswith(typed)) or names.SHORT["--runs"][1] in names.split_letters(
+                typed
+            )[0]:
+                return True
+    return False
 
 
 def cron_runs() -> list[str]:
     """The lines of your crontab that start the runs. It is read, never edited."""
     r = tool("crontab", "-l", quiet=True)  # exit 1 with no crontab at all
     lines = r.stdout.splitlines() if r.returncode == 0 else []
-    return [line.strip() for line in lines if CRON_RUN.search(line) and not line.lstrip().startswith("#")]
+    return [line.strip() for line in lines if starts_runs(line) and not line.lstrip().startswith("#")]
 
 
 def cron_warning() -> None:

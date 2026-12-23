@@ -196,7 +196,8 @@ def preview(cfg: Config, moves: list[dict[str, Any]]) -> None:
         if m["skip"]:
             ui.warn(m["old"].stem, f"skipped: {m['skip']}")
         else:
-            ui.item(f"{m['old'].stem}  {ui.symbol('→', '->')}  Roles/{m['name']}/")
+            folder = ui.short(f"Roles/{m['name']}/")
+            ui.item(f"{m['old'].stem}  {ui.symbol('→', '->')}  {folder}")
         if m["docs_old"] and m["docs_old"] != m["docs_new"] and not m["skip"]:
             ui.hint(f"documents folder renamed to {m['name']}")
     if skipped := [m for m in moves if m["skip"]]:

@@ -202,7 +202,7 @@ watchlist = [
 ]
 ```
 
-A `careers_url` on a supported ATS is read as that job board. They are Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A SmartRecruiters or Pinpoint job board is skipped while its robots.txt turns readers away. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, its jobs are out of the pipeline's sight.
+A `careers_url` on a supported ATS is read as that job board. They are Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A SmartRecruiters or Pinpoint job board is skipped while its robots.txt turns readers away. Any other page is read for schema.org `JobPosting` markup. If a company's page has neither, its jobs are out of the pipeline's sight. A `careers_url` on LinkedIn, Indeed, Glassdoor or Levels.fyi is skipped with a warning, as rolecrawl never reads those sites.
 
 `manual_check` lists careers pages the pipeline cannot read. The run note links them every day so they're checked on purpose:
 

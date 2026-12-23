@@ -376,6 +376,21 @@ class Streams(unittest.TestCase):
         ):
             self.assertEqual(ui.width(), ui.WIDTH)
 
+    def test_a_terminal_that_reports_no_columns_wraps_as_if_it_were_none(self) -> None:
+        from rolecrawl import ui
+
+        for columns, setting, expected in ((0, None, ui.WIDTH), (0, "60", 60), (0, "0", ui.WIDTH), (40, "60", 40)):
+            clean = {k: v for k, v in os.environ.items() if k != "COLUMNS"} | ({"COLUMNS": setting} if setting else {})
+            with (
+                self.subTest(columns=columns, setting=setting),
+                mock.patch.dict(os.environ, clean, clear=True),
+                mock.patch("sys.stderr", mock.Mock(fileno=lambda: 2, encoding="utf-8")) as err,
+                mock.patch("os.get_terminal_size", return_value=os.terminal_size((columns, 24))),
+            ):
+                self.assertEqual(ui.width(), expected)
+                ui.say("One line of text for a person.")
+                self.assertTrue(err.write.called)
+
 
 class Help(unittest.TestCase):
     """Help as clig.dev describes it: examples first, the docs linked, and mistakes answered with a fix."""

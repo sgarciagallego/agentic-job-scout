@@ -125,6 +125,22 @@ class Streams(unittest.TestCase):
         self.assertIn("crontab -e", err.getvalue())
 
 
+class SystemProgram(unittest.TestCase):
+    """systemctl, launchctl, schtasks and crontab are started by full path or not at all."""
+
+    def test_a_missing_one_is_a_failure_and_its_bare_name_is_never_started(self) -> None:
+        err = io.StringIO()
+        with (
+            mock.patch("shutil.which", return_value=None),
+            mock.patch("subprocess.run") as run,
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertFalse(schedule.systemctl("daemon-reload"))
+            self.assertEqual(schedule.next_run(), "")
+        run.assert_not_called()
+        self.assertIn("systemctl is missing", err.getvalue())
+
+
 class EveryLineIsKept(unittest.TestCase):
     """What starts rolecrawl unattended keeps both streams, since messages are on stderr (decision 0003)."""
 

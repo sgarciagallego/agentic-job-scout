@@ -539,16 +539,17 @@ def claude_program() -> str:
 
     On Windows an npm install gives only claude.cmd, which Windows runs through cmd.exe and its shell rules,
     with no escaping from Python: the --json-schema argument holds quotes and braces. So that stops too.
+    One in the folder you started in is passed over (files.program_path).
     """
-    found = shutil.which("claude", path=ENV["PATH"])
-    if not found:
-        raise SignInError(MISSING)
-    if sys.platform == "win32" and Path(found).suffix.lower() in (".cmd", ".bat"):
+    found = files.program_path("claude", ENV["PATH"])
+    if found:
+        return found
+    if only := files.cmd_only("claude", ENV["PATH"]):
         raise SignInError(
-            f"Claude Code here is an npm install ({Path(found).name.lower()}), which rolecrawl cannot start safely on Windows. "
+            f"Claude Code here is an npm install. {only}"
             "Install Claude Code with its Windows installer, which gives claude.exe: irm https://claude.ai/install.ps1 | iex"
         )
-    return found
+    raise SignInError(MISSING)
 
 
 def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:

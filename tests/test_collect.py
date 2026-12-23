@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import unittest
 from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, gate
+from rolecrawl import changes, collect, common, gate
 from rolecrawl.common import Job
 
 from .support import CFG
@@ -703,7 +704,6 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
 
 class SettingsFirst(unittest.TestCase):
     def test_collect_stops_on_a_settings_mistake_before_printing_anything(self) -> None:
-        import contextlib
         import io
 
         out = io.StringIO()
@@ -983,7 +983,7 @@ class MissingParts(unittest.TestCase):
         with mock.patch.object(collect, "get_json", return_value=jobicy):
             self.assertEqual(collect.jobicy("")[0]["pay"], "50000")
         arbeitnow = {"data": [{"title": "Dev", "url": "u", "remote": True, "location": None}]}
-        with mock.patch.object(collect, "get_json", side_effect=[arbeitnow, {}, {}]):
+        with mock.patch.object(collect, "get_json", side_effect=[arbeitnow, {"data": []}, {"data": []}]):
             self.assertEqual(collect.arbeitnow(None)[0]["loc"], "(Remote)")
         workable = {
             "jobs": [
@@ -996,6 +996,81 @@ class MissingParts(unittest.TestCase):
     def test_a_careers_page_salary_with_no_currency_leaves_it_out(self) -> None:
         posting = {"title": "Dev", "baseSalary": {"currency": None, "value": {"minValue": 50000, "maxValue": 60000}}}
         self.assertEqual(collect.posting_job(posting, "https://acme.test/jobs", "Acme")["pay"], "50000-60000")
+
+
+class FeedsThatGiveNoAnswer(unittest.TestCase):
+    """A feed that gave no answer is down, and one that answered with no adverts is not."""
+
+    FEEDS: tuple[tuple[str, Any, Any, Any], ...] = (
+        ("himalayas", collect.himalayas, ("dev", 1), {"jobs": []}),
+        ("jobicy", collect.jobicy, ("dev",), {"jobs": []}),
+        ("remotive", collect.remotive, (None,), {"jobs": []}),
+        ("remoteok", collect.remoteok, (None,), []),
+        ("arbeitnow", collect.arbeitnow, (None,), {"data": []}),
+        ("hn_hiring", collect.hn_hiring, (None,), {"hits": []}),
+        ("workable_search", collect.workable_search, ("dev",), {"jobs": []}),
+    )
+
+    def test_no_answer_or_one_without_its_list_is_down_and_an_empty_list_is_not(self) -> None:
+        for name, read, args, empty in self.FEEDS:
+            for body in (
+                None,
+                "",
+                "<html>Sorry</html>",
+                "null",
+                '{"error": "busy"}',
+                '{"jobs": null, "data": 1}',
+                '"x"',
+            ):
+                with (
+                    self.subTest(feed=name, body=body),
+                    mock.patch.object(common, "get", return_value=body),
+                    self.assertRaises(collect.SourceDownError),
+                ):
+                    read(*args)
+            with (
+                self.subTest(feed=name, body="empty"),
+                mock.patch.object(common, "get", return_value=json.dumps(empty)),
+            ):
+                self.assertEqual(read(*args), [])
+
+    def test_a_later_page_that_fails_keeps_the_pages_before_it(self) -> None:
+        story = {"hits": [{"title": "Ask HN: Who is hiring?", "objectID": "7"}]}
+        comment = {"parent_id": 7, "objectID": "8", "comment_text": "Acme | Engineer | Remote"}
+        cases: tuple[tuple[Any, Any, list[Any]], ...] = (
+            (collect.arbeitnow, None, [{"data": [{"title": "Dev", "url": "u", "remote": True}]}, None]),
+            (collect.hn_hiring, None, [story, {"hits": [comment], "nbPages": 2}, None]),
+            (collect.workable_search, "dev", [{"jobs": [{"title": "Dev", "url": "u"}], "nextPageToken": "t"}, None]),
+        )
+        for read, args, answers in cases:
+            with (
+                self.subTest(read.__name__),
+                mock.patch.object(collect, "get_json", side_effect=answers),
+                self.assertRaises(collect.SourceDownError) as down,
+            ):
+                read(args)
+            self.assertEqual(len(down.exception.jobs), 1)
+
+    def test_collect_keeps_what_a_failing_feed_gave_and_reports_it_down(self) -> None:
+        def arbeitnow(_: object) -> list[dict[str, Any]]:
+            raise collect.SourceDownError(
+                "https://feed.example", [collect.job("arbeitnow", "Acme", "Dev", "", "", "https://u")]
+            )
+
+        def none(*_: object) -> list[dict[str, Any]]:
+            return []
+
+        others = ("himalayas", "jobicy", "remotive", "wwr", "remoteok", "hn_hiring", "workable_search")
+        with contextlib.ExitStack() as stack:
+            for name in others:
+                stack.enter_context(mock.patch.object(collect, name, mock.Mock(side_effect=none, __name__=name)))
+            stack.enter_context(mock.patch.object(collect, "arbeitnow", arbeitnow))
+            stack.enter_context(mock.patch.object(collect, "load_companies", return_value=[]))
+            stack.enter_context(mock.patch.object(collect, "feeds_due", return_value=True))
+            jobs, health = collect.collect()
+        self.assertEqual([j["url"] for j in jobs], ["https://u"])
+        self.assertEqual([n for n, h in health.items() if not h["ok"]], ["arbeitnow:None"])
+        self.assertEqual(health["arbeitnow:None"]["count"], 1)
 
 
 # ---------- one advert from its address (collect.advert) ----------
@@ -1460,6 +1535,12 @@ class OneAdvertNeverFetched(unittest.TestCase):
                 self.assertEqual(asked, [])
                 fetch.assert_not_called()
 
+    def test_a_careers_page_on_a_never_read_site_is_never_fetched(self) -> None:
+        entry = {"ats": "careers", "slug": "https://www.glassdoor.co.uk/Jobs/acme", "name": "Acme"}
+        with mock.patch.object(collect, "get") as fetch, self.assertRaises(collect.SourceDownError):
+            collect.board(entry)
+        fetch.assert_not_called()
+
     def test_a_site_whose_name_only_ends_like_a_never_read_one_is_read(self) -> None:
         found, _, fetch = read_advert("https://notlinkedin.com/jobs/1", {}, ld_json({"title": "Frontend Engineer"}))
         fetch.assert_called_once()
@@ -1549,7 +1630,6 @@ class OneAdvertNeverFetched(unittest.TestCase):
 
 class Command(unittest.TestCase):
     def test_the_count_is_on_stdout_and_the_progress_on_stderr(self) -> None:
-        import contextlib
         import io
         import os
 
@@ -1564,6 +1644,6 @@ class Command(unittest.TestCase):
             contextlib.redirect_stderr(err),
         ):
             collect.main()
-        self.assertEqual(out.getvalue(), "  ok 2 listings  1 source down\n")
+        self.assertEqual(out.getvalue(), "  ok 2 adverts  1 source down\n")
         self.assertIn("Reading every job board", err.getvalue())
         self.assertNotIn("listings", err.getvalue())

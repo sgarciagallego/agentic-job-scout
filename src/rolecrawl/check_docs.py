@@ -7,6 +7,7 @@
 Each argument is a role's folder in documents_dir, or any part of its name that matches
 only one folder. Checks:
 - the CV and cover letter have the page counts in config.toml (cv_pages, letter_pages);
+- no [name] placeholder is left without a value in secrets_file;
 - none of the `doc_bans` in config.toml (for example a tool you only tested, kept off the CV);
 - the cover letter asks nothing about location or logistics, and the CV states your
   right_to_work if config.toml has one;
@@ -20,7 +21,6 @@ from __future__ import annotations
 
 import html
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from . import files, llm, names, render, roles, scratch, ui
-from .common import config, plain
+from .common import Config, config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
 from .verify_claims import load_settings as load_claim_settings
@@ -199,10 +199,10 @@ def pdf(path: str) -> tuple[int | None, str | None]:
     installed. The text comes from poppler's pdftotext, found on PATH and started by its full path.
     """
     pages = page_count(Path(path))
-    if pages is None and (info := shutil.which("pdfinfo")):
+    if pages is None and (info := files.program_path("pdfinfo")):
         m = re.search(r"Pages:\s+(\d+)", _output([info, path]) or "")
         pages = int(m.group(1)) if m else None
-    tool = shutil.which("pdftotext")
+    tool = files.program_path("pdftotext")
     return pages, (_output([tool, "-enc", "UTF-8", path, "-"]) if tool else None)
 
 
@@ -239,8 +239,24 @@ def from_html_warning() -> str:
     )
 
 
-# Logistics are for the interview: a letter never asks about them.
-LOGISTICS = re.compile(r"locat|remote|relocat|visa|sponsor|time ?zone|hybrid|office|based\b|right to work|commut", re.I)
+# Logistics are for the interview: a letter never asks where, when or with what permit you would work. These
+# phrases surely ask it, so they fail. Any other question with one of the words is only a warning to reread.
+ASKS_LOGISTICS = re.compile(
+    r"\b(?:I|you|we|it|team|role|job|position) (?:be |fully |also )*(?:(?:remote|hybrid|located|on[- ]?site)\b|based\b(?! (?:up)?on\b))"
+    r"|\b(?:I|you|we|team) work(?:ing)? (?:remotely|from home|on[- ]?site)\b"
+    r"|\b(?:remote|hybrid)[- ](?:work|working|roles?|engineers?|first)\b|-based (?:engineer|developer|candidate)\b"
+    r"|\b(?:I|we) [^?]{0,20}\b(?:(?:in|from|at) the office|relocate)\b|\byour office\?|\bis there an office\b"
+    r"|\byou sponsor\b|\bmy (?:visa|location|time ?zone|commute)\b"
+    r"|\btime ?zones? (?:does|do|is|are) (?:the team|the role|you|we)\b"
+    r"|\bquestion (?:about|on) (?:the |my )?location\b(?! \w)",
+    re.I,
+)
+LOGISTICS = re.compile(
+    r"\b(?:re)?locat|\bremote|\bvisas?\b|\bsponsor|\btime ?zone|\bhybrid|\boffices?\b|\bbased\b|\bright to work\b"
+    r"|\bcommut(?:e|ing)\b|\b(?:work|residence) permit|\bfrom home\b|\bon[- ]site\b",
+    re.I,
+)
+ANNOUNCED = re.compile(r"\bquestion (?:about|on) ", re.I)  # a question that needs no question mark
 
 
 def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str], list[str]]:
@@ -248,12 +264,35 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
     bad, warn = [], []
     flat = re.sub(r"\s+", " ", text)
     if label == "Cover letter":
-        asks = [q.strip() for q in re.findall(r"[^.?!]*\?", flat) if LOGISTICS.search(q)]
-        asks += re.findall(r"[^.?!]*\bquestion (?:about|on) (?:the )?(?:location|remote)[^.?!]*", flat, re.I)
-        bad += [f'asks about location or logistics; leave that for the interview: "…{q.strip()[-100:]}"' for q in asks]
+        for s in re.findall(r"[^.?!]+[.?!]?", flat):
+            if (s.endswith("?") or ANNOUNCED.search(s)) and LOGISTICS.search(s):
+                quote = f'"…{s.strip()[-100:]}"'
+                if ASKS_LOGISTICS.search(s):
+                    bad.append(f"asks about location or logistics; leave that for the interview: {quote}")
+                else:
+                    warn.append(f"may ask about location or logistics: read it again: {quote}")
     if label == "CV" and right_to_work and re.sub(r"\s+", " ", right_to_work).lower() not in flat.lower():
         warn.append("never states your right to work as right_to_work in config.toml words it")
     return bad, warn
+
+
+def unfilled(cfg: Config, pages: list[Path]) -> list[str]:
+    """Failures for placeholders in the documents that secrets_file has no value for, so they'd print as written.
+
+    Only a placeholder as drafting writes it, in its own <span class="todo">: other square brackets are your own words.
+    """
+    known = render.secrets(cfg)
+    bad = []
+    for page in pages:
+        label = "Cover letter" if "Cover letter" in page.name else "CV"
+        names = set(re.findall(r'<span class="todo">\[([^\]]+)\]</span>', page.read_text(encoding="utf-8"))) - set(
+            known
+        )
+        bad += [
+            f'{label}: [{n}] is still empty. Add {n} = "..." to the file secrets_file names in config.toml.'
+            for n in sorted(names)
+        ]
+    return bad
 
 
 def find(name: str) -> Path:
@@ -271,6 +310,17 @@ def find(name: str) -> Path:
 def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
     _load()
+    from .init import hint  # init imports most modules, this one among them, so only when needed
+
+    missing = (
+        "The cover letter's prose check needs Node.js, which is missing or cannot start where rolecrawl runs. "
+        f"{files.cmd_only('node', llm.ENV['PATH'])}"
+        f"Install it ({hint('node')}) and check again."
+    )
+    # On the PATH the check runs with: a scheduled run's own is bare, and llm.ENV adds the Node that nvm installed.
+    node = files.program_path("node", llm.ENV["PATH"])
+    if not node:
+        sys.exit(missing)
     # A folder, not a file, so the letter's text is deleted however the check ends.
     with scratch.folder(scratch.CHECK) as tmp:
         text = tmp / "letter.txt"
@@ -278,7 +328,7 @@ def prose_check(paras: list[str]) -> str:
         try:
             r = subprocess.run(
                 [
-                    "node",
+                    node,
                     PROSE[-1],
                     "--locale",
                     _cfg.get("locale", "en-GB"),
@@ -292,13 +342,8 @@ def prose_check(paras: list[str]) -> str:
                 encoding="utf-8",
                 errors="replace",
             )
-        except FileNotFoundError:
-            from .init import hint  # init imports most modules, this one among them, so only when needed
-
-            sys.exit(
-                "The cover letter's prose check needs Node.js, which is missing where rolecrawl runs. "
-                f"Install it ({hint('node')}) and check again."
-            )
+        except OSError:
+            sys.exit(missing)
     return r.stdout
 
 
@@ -372,6 +417,8 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
         own_fails, warns = own_rules(label, text, _cfg.get("right_to_work", ""))
         bad += [f"{label}: {f}{where}" for f in fails + own_fails]
         early_warn += [f"{label}: {w}{where}" for w in warns]
+    pages_html = [p.with_suffix(".html") for p, _, _ in documents]
+    bad += unfilled(_cfg, [p for p in pages_html if p.exists()])
     warn = ([from_html_warning()] if from_html else []) + early_warn
     # Claims: numbers, tools and rules checked against Profile/Evidence.md (see verify_claims.py).
     for name, (fails, warns) in check_folder(folder).items():

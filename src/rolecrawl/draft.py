@@ -350,22 +350,6 @@ def repeats(paragraphs: list[str], openings: list[str]) -> list[str]:
     return [f'Cover letter: opens with a sentence another of your letters uses: "{s[:90]}"' for s in mine]
 
 
-def unfilled(cfg: Config, pages: list[Path]) -> list[str]:
-    """Failures for placeholders in the drafts that secrets_file has no value for, so they'd print as written."""
-    known = render.secrets(cfg)
-    bad = []
-    for page in pages:
-        label = "Cover letter" if "Cover letter" in page.name else "CV"
-        names = set(re.findall(r'<span class="todo">\[([^\]]+)\]</span>', page.read_text(encoding="utf-8"))) - set(
-            known
-        )
-        bad += [
-            f'{label}: [{n}] is still empty. Add {n} = "..." to the file secrets_file names in config.toml.'
-            for n in sorted(names)
-        ]
-    return bad
-
-
 def said(e: BaseException) -> str:
     """What went wrong, in words for a note or an alert: our own messages as written, anything else named plainly."""
     if isinstance(e, (DraftError, render.RenderError, llm.ClaudeError, SystemExit)):
@@ -501,7 +485,6 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         for page in (cv_path, letter_path):
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(docs)
-        out.bad += unfilled(cfg, [cv_path, letter_path])
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += repeats(paragraphs, openings)
         out.bad += coverage(cfg, wants, paragraphs)
@@ -569,7 +552,6 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
         for page in pages:
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(roles.documents_folder(cfg, folder.name))
-        out.bad += unfilled(cfg, pages)
     except (Exception, SystemExit) as e:  # noqa: BLE001 - written where you'll see it, never lost in a log
         out.bad = [said(e)]
     path = folder / f"{roles.APPLICATION}.md"

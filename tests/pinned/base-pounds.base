@@ -29,13 +29,13 @@ properties:
   note.location:
     displayName: "Location"
   formula.listing_pill:
-    displayName: "Listing"
+    displayName: "Advert"
   formula.due:
-    displayName: "Due"
+    displayName: "Closes"
   formula.pay:
     displayName: "Pay"
   formula.advert_link:
-    displayName: "Advert"
+    displayName: "Advert link"
   note.pay_basis:
     displayName: "Pay based on"
   note.pay_advertised:

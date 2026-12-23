@@ -25,6 +25,7 @@ import importlib.resources
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import tomllib
@@ -50,6 +51,31 @@ def command(*args: str) -> tuple[list[str], dict[str, str]]:
     where = str(SHIPPED.parent)
     path = os.pathsep.join(p for p in (where, os.environ.get("PYTHONPATH", "")) if p)
     return [sys.executable, "-m", "rolecrawl", *args], {**os.environ, "PYTHONPATH": path}
+
+
+def program_path(name: str, path: str | None = None) -> str | None:
+    """The full path of an outside program, such as git, on PATH or on `path`, or None when it is not there.
+
+    Never one in the folder you started in. Windows looks there before PATH for a bare name, and shutil.which
+    does too, so a git.exe in a downloads folder would run instead of yours. There only an .exe counts: a .cmd
+    or .bat runs in a shell, which reads the arguments by its own rules.
+    """
+    if sys.platform == "win32":
+        name += ".exe"
+    found = shutil.which(name, path=path)
+    if found is None or Path(found).parent != Path():
+        return found
+    folders = (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
+    return next((hit for f in folders if Path(f).is_absolute() and (hit := shutil.which(str(Path(f, name))))), None)
+
+
+def cmd_only(name: str, path: str | None = None) -> str:
+    """On Windows, a sentence saying a program is there only as a .cmd or .bat file, or "" when it is not."""
+    if sys.platform == "win32" and not program_path(name, path):
+        for found in (f"{name}.cmd", f"{name}.bat"):
+            if shutil.which(found, path=path):
+                return f"Only {found} is here, which rolecrawl cannot start safely: it needs {name}.exe. "
+    return ""
 
 
 def program() -> str:

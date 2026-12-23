@@ -109,7 +109,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
-6. **Open the board.** In Obsidian, open `Tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
+6. **Open the tracker.** In Obsidian, open `Tracker.base` in your tracker folder. Turn on the `job-tracker` CSS snippet (Settings, Appearance) to colour the pills.
 
 7. **Start the daily run and the watcher,** if setup did not:
 
@@ -128,7 +128,7 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 ## 🚸 Daily use
 
 1. **After each run** a notification says how many roles were added. On Windows it comes through `notify_url`. Open the tracker's **Pipeline** view.
-2. **Read each new role.** Its card shows skills, values, location, whether the listing is open, the closing date and pay. Its notes hold the rest:
+2. **Read each new role.** Its card shows skills, values, location, whether the advert is open, the closing date and pay. Its notes hold the rest:
    - `Index`: the summary, fit, gaps and what to check before applying
    - `Ad`: the advert word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say
@@ -157,7 +157,7 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 - **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
 - **Tracked adverts that changed,** and adverts **reviewed again after an edit**.
 - **Tracked roles:** which roles you're yet to apply for have closed.
-- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is We Work Remotely or Remotive when it gives no answer.
+- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is any job feed that gave no answer.
 - **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
 
 ### Following up
@@ -217,7 +217,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 - **Job boards and feeds:** public APIs and feeds only. LinkedIn, Indeed, Glassdoor and Levels.fyi are never used, because their terms ban bots. Company research is blocked from fetching them on both backends.
 - **How it reads them:**
   - every request says it's rolecrawl, with a link to this page
-  - each site's robots.txt is followed (RFC 9309), and a site that cannot be asked is left alone for that run
+  - each site's robots.txt is followed (RFC 9309), also where a redirect leads, and a site that cannot be asked is left alone for that run
   - requests to one site are spaced out, more where a site asks (Lever, one a second)
   - a site that answers "too many requests" is given the time it asks for, once, then left until the next run
   - the job feeds are read at most every six hours, inside what each publishes (Remotive: four calls a day)

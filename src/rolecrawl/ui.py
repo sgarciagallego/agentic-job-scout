@@ -172,12 +172,15 @@ def width() -> int:
     try:
         columns = os.get_terminal_size(target().fileno()).columns
     except (OSError, ValueError, AttributeError, io.UnsupportedOperation):
-        # Not a terminal: COLUMNS if set, else WIDTH. Never stdout's terminal, which shutil would measure.
+        columns = 0
+    if columns <= 0:
+        # Not a terminal, or one that does not know its size, such as some serial lines and containers: COLUMNS if
+        # set, else WIDTH. Never stdout's terminal, which shutil would measure.
         try:
             columns = int(os.environ.get("COLUMNS", WIDTH))
         except ValueError:
             columns = WIDTH
-    return min(columns, WIDTH)
+    return min(columns, WIDTH) if columns > 0 else WIDTH
 
 
 def short(path: Path | str) -> str:
@@ -316,6 +319,13 @@ def confirm(question: str, default: bool = False) -> bool:
 def interactive() -> bool:
     """Whether there's someone at a terminal to answer questions, and --no-input wasn't given."""
     return sys.stdin.isatty() and not os.environ.get("ROLECRAWL_NO_INPUT")
+
+
+def say_paste(what: str) -> None:
+    """Before reading stdin: at a terminal, say what to paste and how to end it, even under --quiet, as a question is."""
+    if sys.stdin.isatty():
+        end = "Ctrl+Z, then Enter," if sys.platform == "win32" else "Ctrl+D"
+        _emit(textwrap.fill(f"Paste {what}. To end, press {end} on a new line.", width()), essential=True)
 
 
 def suggest(word: str, choices: Sequence[str]) -> str:

@@ -401,6 +401,9 @@ def _watchlist(answer: str) -> list[dict[str, str]]:
         if not url:
             ui.warn(f"Skipped {item!r}", "it needs a careers page starting with http")
             continue
+        if common.never_read(url):
+            ui.warn(f"Skipped {item!r}", "rolecrawl never reads that site: give the company's own careers page")
+            continue
         name = item.replace(url, "").strip() or urlparse(url).hostname.removeprefix("www.").split(".")[0].title()  # type: ignore[union-attr]
         out.append({"name": name, "careers_url": url})
     return out
@@ -641,7 +644,8 @@ def show_settings(raw: dict[str, Any], path: Path) -> None:
         if name in settings.SECTIONS:
             groups.append((settings.SECTIONS[name][0], []))
         if name in raw and groups:
-            groups[-1][1].append((name, shown(raw[name])))
+            hidden = raw[name] and name in settings.PRIVATE_URLS
+            groups[-1][1].append((name, "set, and hidden as it can hold a secret" if hidden else shown(raw[name])))
     ui.heading("Already set")
     ui.hint(f"Kept as they are. To change one, edit {ui.short(path)}.")
     for title, rows in groups:
@@ -767,8 +771,10 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         ui.say()
         write(path, raw, changes, legacy or whole)
         ui.ok(f"Updated {ui.short(path)}")
-    else:
+    elif not settings.corrections(raw):
         ui.ok("Every setting checks out")
+    for text in settings.corrections(raw):
+        ui.warn(text)
     if legacy:
         moved = LEGACY_CONFIG.with_name(f"config.json.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
         LEGACY_CONFIG.rename(moved)
@@ -1040,7 +1046,7 @@ def make_folders(cfg: dict[str, Any]) -> list[str]:
         files.make_dir(folder)
     ui.ok(ui.short(common.DATA), "your job boards and Claude's verdicts: back this up")
     ui.ok(ui.short(common.STATE), "seen adverts, fingerprints, logs")
-    ui.ok(ui.short(common.CACHE), "listings a run can fetch again")
+    ui.ok(ui.short(common.CACHE), "adverts a run can fetch again")
     folders = [Path(cfg["evidence_file"]).parent, cfg["roles_dir"], cfg["runs_dir"]]
     if cfg["apps_dir"]:
         folders.append(cfg["apps_dir"])
@@ -1111,6 +1117,9 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     if shown := tracker.misses_roles(text, cfg):
         offer_board_folder(cfg, base, shown, d)
         return
+    if tracker.relabelled(text) != text:
+        offer_labels(base, d)
+        return
     ui.heading("Tracker views")
     ui.say(
         f"{base.name} differs from the views this version writes, such as the {names.TO_ADD} column for adding an "
@@ -1131,6 +1140,28 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
     write_tracker_views()
+
+
+def offer_labels(base: Path, d: bool) -> None:
+    """Offer to change the labels an earlier version wrote, keeping a copy, and every view and label of your own.
+
+    The file is read again after the answer, so what Obsidian or a sync wrote meanwhile is kept too.
+    """
+    ui.heading("Tracker views")
+    ui.say(f"{base.name} has labels from an earlier version, such as Due, which is now Closes.")
+    if d or not yes("Change the labels?", d, default=True):
+        ui.hint(f"Left as it is. {files.program()} tracker writes every view again with the new labels.")
+        return
+    try:
+        text = base.read_text(encoding="utf-8")
+    except (OSError, ValueError) as e:
+        ui.warn(f"{base.name} cannot be read now, so it is left as it is", str(e))
+        return
+    kept = common.BACKUPS / f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
+    files.make_dir(kept)
+    files.write_text(kept / base.name, text)
+    files.write_text(base, tracker.relabelled(text))
+    ui.ok(f"{base.name} has the new labels", f"a copy of it as it was is in {ui.short(kept)}")
 
 
 def offer_board_folder(cfg: dict[str, Any], base: Path, shown: str, d: bool) -> None:

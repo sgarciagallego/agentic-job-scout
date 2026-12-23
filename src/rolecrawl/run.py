@@ -43,6 +43,7 @@ from .common import (
     key,
     load_state,
     locked,
+    never_read,
     save_state,
     setup_logging,
     slug_ok,
@@ -189,10 +190,15 @@ def network_problem(patient: bool) -> str:
 
 
 def watchlist_boards(cfg: Config) -> list[dict[str, str]]:
-    """Boards for the companies in config "watchlist", checked every run whatever they use."""
+    """Boards for the companies in config "watchlist", checked every run whatever they use.
+
+    One on a site never read is left out: settings.corrections names it.
+    """
     out = []
     for w in cfg.get("watchlist", []):
         url = w.get("careers_url", "")
+        if never_read(url):
+            continue
         entry = direct.ats_of(url)
         # A board's slug that its ATS could never have is read as the careers page it is, never as a board.
         out.append(entry if entry and slug_ok(entry) else {"ats": "careers", "slug": url, "name": w.get("name", "")})
@@ -233,20 +239,33 @@ def discover() -> None:
             log.warning("discovery ran past %d minutes and was stopped; collecting anyway", DISCOVER_TIMEOUT // 60)
 
 
+def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
+    """How many sources gave no answer at all, and how many there are.
+
+    A job feed is one source however many searches it was asked: with a short company list, one feed's
+    searches outnumber the rest, and that feed being down would look like a lost network.
+    """
+    answered: dict[str, bool] = {}
+    for name, h in health.items():
+        kind = name.split(":")[0]
+        source = kind if kind in JOB_FEEDS else name
+        answered[source] = answered.get(source, False) or bool(h.get("ok"))
+    return sum(not ok for ok in answered.values()), len(answered)
+
+
 def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Today's listings and per-source health, or the listings saved in `source`."""
     if source == "-":  # from stdin, as clig.dev asks of a file option
-        if sys.stdin.isatty():
-            log.info("reading listings from stdin; end with Ctrl+D")
+        ui.say_paste("the adverts, as JSON")
         return json.load(sys.stdin), {}
     if source:
         return json.loads(Path(source).read_text(encoding="utf-8")), {}
     log.info("reading today's job boards and feeds")  # before the slow part, so the run never looks stuck
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
-    down = sum(1 for h in health.values() if not h.get("ok"))
-    if not jobs or down > MAX_SOURCES_DOWN * max(len(health), 1):
+    down, asked = sources_down(health)
+    if not jobs or down > MAX_SOURCES_DOWN * max(asked, 1):
         sys.exit(
-            f"only {len(jobs)} listings, {down} of {len(health)} sources down: "
+            f"only {len(jobs)} adverts, {down} of {asked} sources down: "
             "looks like a network problem, so nothing was changed"
         )
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))
@@ -316,10 +335,11 @@ def unfilled_evidence(cfg: Config) -> list[str]:
 
 
 def main() -> None:
-    """A run, with any stop reported where you'll see it: Status.md, notify_url and heartbeat_url.
+    """A run, with any stop reported where you'll see it.
 
-    The same happens whether a timer, the watcher or you started it, so a run that stops is
-    never silent. A run you only asked to preview (--dry-run, --no-review) reports nothing.
+    A stop nobody is watching, as when a timer, cron or the watcher started the run, goes to Status.md,
+    notify_url and heartbeat_url. One at a terminal (attended) is only shown there, and so is a preview's
+    (--dry-run, --no-review), which is never reported.
     """
     preview = {"--dry-run", "--no-review", "-h", "--help"} & set(sys.argv[1:])
     try:
@@ -438,11 +458,11 @@ def options() -> argparse.Namespace:
         ],
     )
     ap.add_argument(
-        "--dry-run", action="store_true", help="look for no new companies, write no notes and remember no listings"
+        "--dry-run", action="store_true", help="look for no new companies, write no notes and remember no adverts"
     )
     ap.add_argument("--no-review", action="store_true", help="stop after the gate, without looking for new companies")
-    ap.add_argument("--from", dest="source", metavar="FILE", help="listings saved by an earlier run; - reads stdin")
-    ap.add_argument("--limit", type=int, help="review at most this many listings")
+    ap.add_argument("--from", dest="source", metavar="FILE", help="adverts saved by an earlier run; - reads stdin")
+    ap.add_argument("--limit", type=int, help="review at most this many adverts")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
     ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
     return ap.parse_args()

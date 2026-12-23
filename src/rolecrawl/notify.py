@@ -5,7 +5,7 @@ Three ways, all optional:
 - `notify_url` in config.toml: a web address that is sent a small JSON message,
   {"title": "...", "message": "...", "text": "title: message"}. Home Assistant webhooks read
   title and message, chat webhooks in the Slack style read text, and ntfy reads any of them
-  through its template address (docs/deployment.md has the recipes).
+  through its template address (docs/alerts.md has the recipes).
 - A desktop notification: through notify-send on Linux, where it is installed, and osascript on
   macOS. Windows has none (decision 0012, owner's choice 5): notify_url is the way there.
 - `heartbeat_url`: an address fetched after every run that finishes, and with /fail added after
@@ -26,6 +26,7 @@ import subprocess
 import sys
 
 from .common import Config, get
+from .settings import address_fault
 
 log = logging.getLogger("notify")
 
@@ -39,10 +40,14 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
     """Send one notification every way that's set up."""
     if muted():
         return
-    url = str(cfg.get("notify_url") or "")
+    url = str(cfg.get("notify_url") or "").strip()
     if url:
         body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
-        if get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None:
+        # A malformed address was named when the settings were read (settings.corrections): here it is only not opened.
+        if (
+            address_fault(url)
+            or get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None
+        ):
             log.warning("the notification to notify_url could not be sent: %s", title)
     desktop(title, message, urgent)
 
@@ -86,6 +91,8 @@ def desktop(title: str, message: str, urgent: bool = True) -> None:
 
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:
     """Tell a monitoring service that a run finished, or that it stopped and why."""
-    url = str(cfg.get("heartbeat_url") or "").rstrip("/")
-    if url and not muted() and get(url if ok else f"{url}/fail", data=detail.encode() or None, polite=False) is None:
+    url = str(cfg.get("heartbeat_url") or "").strip().rstrip("/")
+    if not url or muted():
+        return
+    if address_fault(url) or get(url if ok else f"{url}/fail", data=detail.encode() or None, polite=False) is None:
         log.warning("the heartbeat to heartbeat_url could not be sent")

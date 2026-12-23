@@ -71,24 +71,29 @@ log = logging.getLogger(__name__)
 
 def registry() -> list[dict[str, str]]:
     """Shallow, sparse download of just the boards we can read, or a stop that says what to check."""
+    from .init import hint  # init imports most modules, so only when needed
+
+    missing = (
+        "Finding new companies needs git, which is missing or cannot start where rolecrawl runs. "
+        f"{files.cmd_only('git')}"
+        f"Install it ({hint('git')}) and try again."
+    )
+    git = files.program_path("git")
+    if not git:
+        sys.exit(missing)
     # Removed however the download ends, a half-made clone included.
     with tempfile.TemporaryDirectory(prefix="career-ops-registry-") as name:
         tmp = Path(name)
 
         def run(*args: str) -> None:
             # A time limit, so a stalled download stops here, where the folder is removed, and not at run's.
-            subprocess.run(["git", *args], cwd=tmp, check=True, capture_output=True, timeout=GIT_SECONDS)
+            subprocess.run([git, *args], cwd=tmp, check=True, capture_output=True, timeout=GIT_SECONDS)
 
         try:
             run("clone", "--depth", "1", "--filter=blob:none", "--sparse", REPO, ".")
             run("sparse-checkout", "set", *[f"employers/boards/{t}" for t in TYPES])
-        except FileNotFoundError:
-            from .init import hint  # init imports most modules, so only when needed
-
-            sys.exit(
-                "Finding new companies needs git, which is missing where rolecrawl runs. "
-                f"Install it ({hint('git')}) and try again."
-            )
+        except OSError:
+            sys.exit(missing)
         except subprocess.TimeoutExpired:
             sys.exit(
                 f"Could not download the employer registry with git: it took more than {GIT_SECONDS // 60} minutes. "

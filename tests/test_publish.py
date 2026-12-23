@@ -362,6 +362,15 @@ class Publishing(unittest.TestCase):
         self.assertIn("- Nowhere, Tester (ashby)", note)
         self.assertNotIn("acmehq", note)
 
+    def test_the_run_note_names_a_watchlist_page_it_skipped_when_it_lists_sources(self) -> None:
+        cfg = self.cfg | {"runs_dir": self.cfg["tracker_dir"]}
+        cfg |= {"watchlist": [{"name": "Edge", "careers_url": "https://www.linkedin.com/company/edge"}]}
+        health = {"by_kind": {"ashby": [1, 3, 0]}, "went_empty": [], "down": [], "feeds_down": [], "boards": 1}
+        for found in (health, {}):
+            stats = {"collected": 1, "gated": 1, "reviewed": 0, "dropped": {}, "health": found}
+            note = publish.write_run_note(cfg, stats, [], []).read_text(encoding="utf-8")
+            self.assertEqual("entry 1" in note and "Edge" in note, bool(found))
+
     def test_a_role_tracked_under_the_review_s_name_is_neither_added_again_nor_renamed(self) -> None:
         """Earlier versions named a role as the review did, whether or not the advert had that name."""
         folder = self.cfg["roles_dir"] / "Acme Labs, Frontend Engineer - UK"

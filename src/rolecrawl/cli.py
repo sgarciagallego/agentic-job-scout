@@ -23,7 +23,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "add": ("add", "main", "add an advert you found yourself: {program} add <link>"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
-    "collect": ("collect", "main", "download today's listings and count them, nothing else"),
+    "collect": ("collect", "main", "download today's adverts and count them, nothing else"),
     "research": ("research", "main", 'deep company research before drafting: {program} research "Acme"'),
     "draft": ("draft", "main", 'draft and check a role\'s CV and cover letter: {program} draft "Acme"'),
     "watch": ("watch", "main", "act on the board: add for To add, draft for To draft, archive for Not applying"),

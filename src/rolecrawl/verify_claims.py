@@ -128,11 +128,36 @@ def text_of(path: Path) -> list[str]:
     return out
 
 
+def without_gaps(evidence: str) -> str:
+    """Your evidence without its "Known gaps" section: that heading, and all below it up to one of its level or higher.
+
+    A deeper heading belongs to the gaps. A # line in a code block never ends them, though it can start them, in case
+    the block was left open. A heading in a quote (>) starts them too, and ends only gaps that began in one.
+    """
+    kept: list[str] = []
+    gaps = 0  # the level of the Known gaps heading being left out, or 0 outside one
+    gaps_quoted = False
+    fence = ""
+    for line in evidence.splitlines():
+        if mark := re.match(r" {0,3}(`{3,}|~{3,})", line):
+            if not fence:
+                fence = mark[1]
+            elif mark[1].startswith(fence) and not line.strip(" \t`~"):
+                fence = ""
+        elif heading := re.match(r"((?: {0,3}>)*) {0,3}(#{1,6})[ \t]+(.*)", line):
+            quoted, level = bool(heading[1]), len(heading[2])
+            named = re.match(r"known gaps\b", heading[3], re.I) is not None
+            if (named and not gaps) or (not fence and level <= gaps and (gaps_quoted or not quoted)):
+                gaps, gaps_quoted = (level if named else 0), quoted
+        if not gaps:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
     _load()
-    ev = read_evidence(EVIDENCE)
-    supported = ev.split("## Known gaps")[0]
+    supported = without_gaps(read_evidence(EVIDENCE))
     master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
     # Your own words in config.toml count as evidence too: an interest or value may name a tool or a number.
     own = [_cfg.get("elevator_pitch", ""), *_cfg.get("personal_values", []), *_cfg.get("personal_interests", [])]
@@ -263,6 +288,32 @@ def tool_problems(s: str, supported: str, advert: str, employer: str, cv: bool) 
     return fails, warns
 
 
+# How to reach you: a web address with http or www, an email address, or a phone number with its country code. An
+# email's domain ends in letters: svelte@4.2.1 is a version.
+REACH = re.compile(
+    r"(?:https?://|\bwww\.)[^\s|·•<>]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}"
+    r"|(?<![\w.])\+(?=(?:\D{0,3}\d){9})\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?\d(?:[\s.-]?\d){5,11}(?!\w|\s?%|,\d)"
+)
+# A web address with neither, such as github.com/you. Only in lower case and never ending in .js, since Socket.io,
+# ASP.NET and Next.js are tools.
+BARE = re.compile(r"(?<![\w@.-])(?:[a-z\d-]+\.)+(?!js\b)[a-z]{2,}\b(?:/[^\s|·•<>]*)?")
+# Tools named like a web address, beside those in TOOLS: "socket.io/Svelte" is two tools, not a page.
+ADDRESS_NAMES = frozenset({"socket.io"})
+# The words a contact line can hold in lower case.
+LABEL = re.compile(r"\b(?:e-?mail|phone|tel|mobile|web|website|portfolio|password|and|or|de|la)\b")
+
+
+def without_contacts(s: str) -> str:
+    """A sentence without its addresses and phone numbers, which claim nothing."""
+    tools = ADDRESS_NAMES | {t.lower() for t in TOOLS}
+    return BARE.sub(lambda m: m[0] if m[0].partition("/")[0] in tools else " ", REACH.sub(" ", s))
+
+
+def contact_line(s: str) -> bool:
+    """Whether a line only says how to reach you, so its numbers are a postal address or a local phone number."""
+    return len(s) < 120 and bool(REACH.search(s)) and not re.search(r"\b[a-z]", LABEL.sub(" ", without_contacts(s)))
+
+
 def check_file(
     path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
@@ -272,13 +323,11 @@ def check_file(
     own_nums = numbers_in(supported)
     known_nums = own_nums | numbers_in(advert)
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
-    for s in text_of(path):
-        # A phone number is a plus, a country code and at least 6 more digits or separators: "+44 7700 900123",
-        # never "+35%". Anything looser lets a sentence with a figure skip every check.
-        if re.search(r"\+\d{1,3}[\s\d()-]{6,}|@|https?://|www\.|\.com\b", s) and len(s) < 120:
-            continue  # contact lines
+    for sentence in text_of(path):
+        s = without_contacts(sentence)
         # 1. numbers
-        num_fails, num_warns = number_problems(s, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
+        counted = "" if contact_line(sentence) else s
+        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
         fails += num_fails
         warns += num_warns
         # 2. tools

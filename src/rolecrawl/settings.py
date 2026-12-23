@@ -32,6 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from . import files, names, places
 
@@ -89,7 +90,7 @@ SETTINGS: dict[str, Setting] = {
     ),
     "employment": S("text", "", "anything else about employment terms, in words, for Claude; empty for nothing"),
     "locations_ok": S("list", [], "places that count as reachable; empty means worked out from your country"),
-    "locations_blocked": S("list", [], "places that rule a listing out; empty means worked out from your country"),
+    "locations_blocked": S("list", [], "places that rule an advert out; empty means worked out from your country"),
     # What to search for
     "job_titles": S("words", REQUIRED, "a job title must contain one of these", not_empty=True),
     "title_exclude": S("words", [], "a job title containing any of these is dropped"),
@@ -193,7 +194,7 @@ SETTINGS: dict[str, Setting] = {
         "",
         "a monitoring address fetched after each run, with /fail added when a run stops, such as a Healthchecks.io check",
     ),
-    "keep_run_files_days": S("number", 7, "days to keep each run's raw listings"),
+    "keep_run_files_days": S("number", 7, "days to keep each run's raw adverts"),
     "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
 }
 
@@ -525,9 +526,10 @@ def problems(raw: dict[str, Any]) -> list[str]:
         out.append(
             f"commutable: needed for {' and '.join(sorted(office))} roles (places you could reach for office days)"
         )
-    for k in ("notify_url", "heartbeat_url", "documents_url"):
+    for k in (*PRIVATE_URLS, "documents_url"):
         if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
-            out.append(f"{k}: {raw[k]!r} should be a web address starting with http:// or https://")
+            shown = "" if k in PRIVATE_URLS else f"{raw[k]!r} "
+            out.append(f"{k}: {shown}should be a web address starting with http:// or https://")
     if raw.get("employment_types") == ["part-time"]:
         out.append(
             "employment_types: only part-time, which says the hours. Add the kind of contract too, such as permanent"
@@ -537,6 +539,40 @@ def problems(raw: dict[str, Any]) -> list[str]:
     if cur and str(cur).upper() not in places.CURRENCIES:
         out.append(f"currency: {cur!r} is unknown: use one of {', '.join(places.CURRENCIES)}")
     return out
+
+
+PRIVATE_URLS = ("notify_url", "heartbeat_url")  # each can hold a secret, so no message ever shows its value
+
+
+def address_fault(url: str) -> str:
+    """What stops a web address from being opened, without quoting any of it, or "" when nothing does.
+
+    A space or a new line around it stops nothing, as it is left out before the address is opened.
+    """
+    url = url.strip()
+    if re.search(r"[\x00-\x20\x7f]", url):
+        return "it has a space or a control character in it"
+    try:
+        parts = urlsplit(url)
+        return "" if parts.hostname and (parts.port is None or parts.port) else "its host or port is missing or wrong"
+    except ValueError:  # brackets left open, or a port that is no number
+        return "its host or port is missing or wrong"
+
+
+def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
+    """What to correct in the settings that stops nothing, as sentences. Without `quote`, for a log, no name of yours."""
+    from .common import never_read  # here: common imports this module
+
+    return [
+        f"{k}: nothing is sent to it, as {fault}. Correct the web address"
+        for k in PRIVATE_URLS
+        if c.get(k) and (fault := address_fault(str(c[k])))
+    ] + [
+        f"watchlist: entry {i}{f' ({p["name"]})' if quote else ''} is skipped, as its careers_url is on a site whose "
+        "terms ban automated reading. Give the company's own careers page, or move the entry to manual_check"
+        for i, p in enumerate(c.get("watchlist") or [], 1)
+        if never_read(str(p["careers_url"]))
+    ]
 
 
 # How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.

@@ -93,7 +93,9 @@ class WhereYouWork(unittest.TestCase):
         from rolecrawl import init
 
         with mock.patch("builtins.print"):
-            watch = init._watchlist("Acme https://acme.com/careers, https://www.example.org/jobs, no link")
+            watch = init._watchlist(
+                "Acme https://acme.com/careers, https://www.example.org/jobs, no link, Bolt https://www.linkedin.com/company/bolt"
+            )
         self.assertEqual(
             watch,
             [
@@ -133,13 +135,16 @@ class SetupRerun(unittest.TestCase):
 
         out = io.StringIO()
         with contextlib.redirect_stderr(out), mock.patch.dict(os.environ, {"NO_COLOR": "1"}):  # messages: stderr
-            init.show_settings({"applicant_name": "Alex Example", "salary_floor": 60000}, Path("config.toml"))
+            urls = dict.fromkeys(("notify_url", "heartbeat_url"), "https://hooks.example/s3cret")
+            init.show_settings({"applicant_name": "Alex Example", "salary_floor": 60000} | urls, Path("config.toml"))
         text = out.getvalue()
         self.assertIn("Already set", text)
         self.assertRegex(text, r"About you\n  applicant_name\s+Alex Example")
         self.assertIn("salary_floor", text)
         self.assertNotIn("candidate", text)  # not in the file, so not listed as set
-        self.assertIn(f"{len(settings.SETTINGS) - 2} more are still unset, so they use their defaults", text)
+        self.assertNotIn("s3cret", text)
+        self.assertRegex(text, r"notify_url\s+set, and hidden")
+        self.assertIn(f"{len(settings.SETTINGS) - 4} more are still unset, so they use their defaults", text)
 
 
 class SettingsStep(unittest.TestCase):
@@ -174,6 +179,17 @@ class SettingsStep(unittest.TestCase):
 
     def assert_original_kept(self) -> None:
         self.assertEqual([p.read_bytes() for p in self.root.glob("config.toml.*.bak")], [self.before])
+
+
+class EntriesToCorrect(SettingsStep):
+    """What to correct that stops nothing is named, and the file is left as it is."""
+
+    def test_a_watchlist_page_on_a_site_never_read_is_named(self) -> None:
+        page = {"name": "Edge", "careers_url": "https://www.linkedin.com/company/edge"}
+        said = " ".join(self.run_setup(files.read_toml(TEST_CONFIG) | {"watchlist": [page]}, True).split())
+        self.assertIn("entry 1 (Edge) is skipped", said)
+        self.assertNotIn("Every setting checks out", said)
+        self.assertNotIn("exit", said)
 
 
 class EntriesAgainstYourEmployment(SettingsStep):
@@ -428,6 +444,7 @@ class Setup(unittest.TestCase):
             out = io.StringIO()
             with (
                 self.subTest(code=code, quiet=quiet),
+                mock.patch("shutil.which", return_value="/usr/bin/systemctl"),
                 mock.patch("rolecrawl.schedule.subprocess.run", return_value=done) as run,
                 contextlib.redirect_stdout(out),
                 contextlib.redirect_stderr(out),
@@ -464,10 +481,14 @@ class Setup(unittest.TestCase):
         ]:
             with (
                 self.subTest(raw),
-                mock.patch("rolecrawl.schedule.subprocess.run", return_value=SimpleNamespace(stdout=raw)) as run,
+                mock.patch("shutil.which", return_value="/usr/bin/systemctl"),
+                mock.patch(
+                    "rolecrawl.schedule.subprocess.run",
+                    return_value=SimpleNamespace(returncode=0, stdout=raw, stderr=""),
+                ) as run,
             ):
                 self.assertEqual(schedule.next_run(), said)
-            self.assertEqual(run.call_args.args[0][:4], ["systemctl", "--user", "show", schedule.TIMER])
+            self.assertEqual(run.call_args.args[0][:4], ["/usr/bin/systemctl", "--user", "show", schedule.TIMER])
 
     def test_scheduled_runs_use_this_python_and_quote_paths(self) -> None:
         import sys
@@ -1280,7 +1301,7 @@ FOLDERS = [
     *["call make_dir"] * 5,
     "print   ok ~/.local/share/rolecrawl  your job boards and Claude's verdicts: back this up",
     "print   ok ~/.local/state/rolecrawl  seen adverts, fingerprints, logs",
-    "print   ok ~/.cache/rolecrawl  listings a run can fetch again",
+    "print   ok ~/.cache/rolecrawl  adverts a run can fetch again",
     "print   ok ~/Notes",
     "print   ok ~/Notes/Roles",
     "print   ok ~/Notes/Runs",
@@ -1729,6 +1750,63 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.base.write_text(as_obsidian_saves(self.tracker.base_for(self.cfg)), encoding="utf-8")
         self.offer(True).assert_not_called()
 
+    def test_earlier_labels_are_changed_on_yes_and_your_own_view_stays(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import with_earlier_labels
+
+        ours = self.tracker.base_for(self.cfg)
+        mine = '  - type: table\n    name: "Mine"\n    order:\n      - formula.due\n'
+        self.base.write_text(with_earlier_labels(ours) + mine, encoding="utf-8")
+        yes = self.offer(True)
+        yes.assert_called_once_with("Change the labels?", False, default=True)
+        self.assertEqual(self.base.read_text(encoding="utf-8"), ours + mine)
+        init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
+        kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
+        self.assertEqual(kept, [with_earlier_labels(ours) + mine])
+
+    def test_an_edit_made_during_the_question_is_kept_and_is_in_the_copy(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import with_earlier_labels
+
+        ours = self.tracker.base_for(self.cfg)
+        before = with_earlier_labels(ours)
+        self.base.write_text(before, encoding="utf-8")
+        mine = '  - type: table\n    name: "Added meanwhile"\n'
+
+        def answer(*_: object, **__: object) -> bool:
+            self.base.write_text(before + mine, encoding="utf-8")
+            return True
+
+        with mock.patch.object(init, "yes", side_effect=answer), contextlib.redirect_stderr(io.StringIO()):
+            init.offer_tracker_views(self.cfg, False)
+        self.assertEqual(self.base.read_text(encoding="utf-8"), ours + mine)
+        kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
+        self.assertEqual(kept, [before + mine])
+
+    def test_a_base_that_goes_during_the_question_is_not_written_again(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import with_earlier_labels
+
+        self.base.write_text(with_earlier_labels(self.tracker.base_for(self.cfg)), encoding="utf-8")
+
+        def answer(*_: object, **__: object) -> bool:
+            self.base.unlink()
+            return True
+
+        with mock.patch.object(init, "yes", side_effect=answer), contextlib.redirect_stderr(io.StringIO()):
+            init.offer_tracker_views(self.cfg, False)
+        self.assertFalse(self.base.exists())
+
+    def test_earlier_labels_stay_on_no_or_with_defaults(self) -> None:
+        from tests.test_tracker import with_earlier_labels
+
+        before = with_earlier_labels(self.tracker.base_for(self.cfg))
+        self.base.write_text(before, encoding="utf-8")
+        self.offer(False).assert_called_once()
+        self.offer(True, defaults=True)
+        self.assertEqual(self.base.read_text(encoding="utf-8"), before)
+        self.assertFalse(self.backups.exists())
+
     def test_a_board_under_its_earlier_name_is_the_one_checked_and_copied(self) -> None:
         old = self.cfg["tracker_dir"] / self.tracker.EARLIER_BASE
         old.write_text("my own views\n", encoding="utf-8")
@@ -1924,10 +2002,13 @@ class InstallHints(unittest.TestCase):
         from rolecrawl import init, llm, render
 
         def setup(platform: str, found: str | None) -> tuple[str, list[str]]:
+            def which(name: str, **_: object) -> str | None:  # only the file there, by its own name
+                return str(Path(tempfile.gettempdir(), name)) if name == found else None
+
             out = io.StringIO()
             with (
                 mock.patch.object(sys, "platform", platform),
-                mock.patch("shutil.which", return_value=found),
+                mock.patch("shutil.which", side_effect=which),
                 mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
                 contextlib.redirect_stderr(out),
                 contextlib.redirect_stdout(out),
@@ -1936,13 +2017,13 @@ class InstallHints(unittest.TestCase):
             return out.getvalue(), problems
 
         # An npm install on Windows gives claude.cmd, which a call to Claude refuses: setup says so, and why.
-        out, problems = setup("win32", r"C:\Users\alex\AppData\Roaming\npm\claude.cmd")
+        out, problems = setup("win32", "claude.cmd")
         self.assertIn("Claude Code", problems)
         self.assertIn("irm https://claude.ai/install.ps1 | iex", out)
         out, problems = setup("linux", None)
         self.assertIn("Claude Code", problems)
         self.assertIn(llm.MISSING, out)
-        for platform, found in (("win32", r"C:\Users\alex\.local\bin\claude.exe"), ("linux", "/usr/bin/claude")):
+        for platform, found in (("win32", "claude.exe"), ("linux", "claude")):
             with self.subTest(platform):
                 out, problems = setup(platform, found)
                 self.assertNotIn("Claude Code", problems)

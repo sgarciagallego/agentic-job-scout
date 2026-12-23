@@ -79,7 +79,7 @@ employment = ""
 # Places that count as reachable; empty means worked out from your country.
 # locations_ok = []
 
-# Places that rule a listing out; empty means worked out from your country.
+# Places that rule an advert out; empty means worked out from your country.
 # locations_blocked = []
 
 
@@ -290,7 +290,7 @@ doc_bans = [
 # Healthchecks.io check.
 # heartbeat_url = ""
 
-# Days to keep each run's raw listings.
+# Days to keep each run's raw adverts.
 # keep_run_files_days = 7
 
 # Exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }.

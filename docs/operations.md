@@ -529,7 +529,7 @@ If the page cannot be read, for example on LinkedIn, save the advert's text to a
 ./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
 ```
 
-`--text -` reads the text from stdin instead. To see what a run's rules make of an advert first, without asking Claude, add `--dry-run`. To add several, list their links, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
+`--text -` reads the text from stdin instead. At a terminal, it says what to paste and how to end it. To see what a run's rules make of an advert first, without asking Claude, add `--dry-run`. To add several, list their links, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
 
 Each advert you add costs one review and one light research by Claude. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. `max_calls_per_day` still applies, and on the `api` backend `monthly_budget` too. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [How it works](how-it-works.md#adverts-you-add-by-hand).
 
@@ -537,7 +537,7 @@ Each advert you add costs one review and one light research by Claude. `max_revi
 
 This does what `./rolecrawl add` does, from the board in Obsidian. It needs `./rolecrawl watch` running, which `./rolecrawl schedule` starts. It was tested in Obsidian 1.15.1 on a desktop. The mobile app is untested.
 
-You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date.
+You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date. If yours has labels from before 5.2.0, it offers to change only those, and keeps your own views.
 
 1. Open the tracker's **Pipeline** view, and click the plus at the top of the **To add** column. Obsidian makes a new card, called "Untitled", and opens it.
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
@@ -659,7 +659,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "country … is unknown", or "currency … is unknown" | Use a name from the list the message gives, in `country` or `currency` in `config.toml`. To add a country, see [Reference lists](customising.md#reference-lists) |
 | `./rolecrawl add` says "The link is not a web link" | Give the whole link, starting with `https://` or `http://` |
 | `./rolecrawl add` says "to a site rolecrawl never reads" | LinkedIn, Indeed, Glassdoor and Levels.fyi ban automated reading. Save the advert's text to a file and add it with `--text` |
-| `./rolecrawl add` says "The site's robots.txt turns rolecrawl away, or could not be read" | The site asks automated readers to stay away, or its robots.txt gave no answer, so rolecrawl left it alone. Check your connection, or add the advert with `--text` |
+| `./rolecrawl add` says "The site's robots.txt turns rolecrawl away, or could not be read" | The site, or one its link redirects to, asks automated readers to stay away, or its robots.txt gave no answer, so rolecrawl left it alone. Check your connection, or add the advert with `--text` |
 | `./rolecrawl add` says "The link leads to a private or local network address, so it was not read" | rolecrawl reads only public addresses, never one on your computer or home network. The link, or a page it redirects to, is on one. Check the link. If it is right, save the advert's text to a file and add it with `--text` |
 | `./rolecrawl add` says "The page gave no answer, or an error" | Check the link in a browser. If it opens there, save its text and add it with `--text` |
 | `./rolecrawl add` says "no advert on it matched the link" | The page has no job advert rolecrawl can read. Give the advert's own page, or add it with `--text` |
@@ -690,7 +690,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `./rolecrawl init` says it left a role as it is | You moved that card while `init` renamed the statuses, so it stays where you put it |
 | `./rolecrawl init` says "A card reached an old status while this ran" | Another device set a card to Generate before it synced the new views of the board. The watcher renames it, or run `./rolecrawl init` again |
 | A card shows under Generate, outside the board's columns, or the watcher's log says a role "was at Generate, from a device that has not synced the board since the update" | A device with the views from before 5.0.0 moved it. The board has no Generate column now, so the card sits apart under that name until the watcher renames it To draft, within seconds. Let that device sync |
-| `./rolecrawl init` or `tracker` says a base file "is not used" | You have both `Tracker.base` and `Job search tracker.base`. The first is the board. Delete the other in Obsidian if you do not want it |
+| `./rolecrawl init` or `tracker` says a base file "is not used" | You have both `Tracker.base` and `Job search tracker.base`. The first is the tracker. Delete the other in Obsidian if you do not want it |
+| `./rolecrawl init` says the tracker "cannot be read now, so it is left as it is" | The file moved or could not be opened while the question about its labels waited. Check that it is there, then run it again |
 | `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted, or a run kept the shared files busy for a minute. So their titles stay. Run it again later |
 | `./rolecrawl init` stops with "… of your notes … only in the cloud" | You said yes to taking the titles out, and it changes notes only once they are all downloaded. Keep the vault downloaded, then run it again, or say no to carry on without it |
 | `./rolecrawl init` stops with "A folder for the copies could not be made", "could not be copied to the backups folder" or "could not be written" | The disk is full, over its quota or failing. No further note was changed. If it says the text could not be put back, copy the file it names over the note. Free some space, then run it again |
@@ -703,7 +704,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | "evidence_file in config.toml names …, and there's no file there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
 | `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |
 | "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts. Claude judges every advert against this file |
-| "only … listings, … sources down: looks like a network problem" | The run changed nothing and tries again next time. If it keeps happening, check your connection and the run note's "Sources" list |
+| "only … adverts, … sources down: looks like a network problem" | The run changed nothing and tries again next time. If it keeps happening, check your connection and the run note's "Sources" list |
 | "No network after 10 minutes" | A scheduled run started while the computer was offline, and the network never came back. Nothing was changed, and the next run tries again |
 | "No network: … gave no answer" | The computer was offline when you started the run, or started a preview. Check your connection, then run it again. Nothing was changed |
 | "… no network connection to wait for" | An unattended run found no network connection at all, only loopback. That happens in a container with networking off, or a sandbox. Nothing was changed |
@@ -727,6 +728,8 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A card is in Draft failed | The end of the role's `Application` note's Log says which check failed. Edit the HTML and save it to have it checked again, or move the card to To draft for a new draft |
 | "number … comes only from the advert, so it is the employer's, not yours" | The draft claims one of the advert's figures as yours, and your evidence never gives it. When drafting, that document is written again with this line, up to twice. If it still fails, remove the number or use a figure from `Evidence.md`. A sentence that only quotes the employer can be reworded without "I", "me" or "my". If the figure really is yours, add it to `Evidence.md` with its proof |
 | "number … comes only from the advert: reread that this sentence quotes the employer" | A warning, and the draft still passes. Read the sentence: quoting the employer's own figure is fine. If it claims the number for you, rewrite it |
+| "notify_url: nothing is sent to it, as …", or the same for `heartbeat_url` | The address cannot be opened. Runs go on, but that alert or heartbeat does not. Correct it in `config.toml`. The message never shows the address, as it can hold a secret |
+| "watchlist: entry … is skipped, as its careers_url is on a site whose terms ban automated reading" | A warning: everything else goes on. Give the company's own careers page, or move the entry to `manual_check`. The run note lists it too |
 | `title_exclude has "contract*", so contract work is still left out, though employment_types accepts it` | An entry of yours goes against your `employment_types`, and still applies. The message says what to do. `./rolecrawl init` offers to take out an entry that says nothing else. Change any other in `config.toml` |
 | `employment has "permanent or contract", but employment_types leaves contract work out` | Add the kind to `employment_types` in `config.toml`, or change the words in `employment` |
 | `employment has "permanent or contract", but employment_types is not set, so contract work is still left out` | Run `./rolecrawl init`, which asks for the kinds you would take. Until then Claude is given your words alone |
@@ -760,6 +763,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | A role was rejected but should be reviewed again | See [Review a role again](#review-a-role-again) |
 | Pills show no colour in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings |
 | The log says "Refused to connect to …: it resolves to an address that is not public" | rolecrawl reads only public addresses. That site, or a redirect from it, named an address on a private or local network, so nothing was fetched. A careers page on your own network cannot go on your watchlist |
+| The log says "Refused a redirect from … to …: its robots.txt does not allow it, or could not be read" | The first site sent rolecrawl to a second one that turns automated readers away, or whose robots.txt gave no answer. In a run, that job board counts as one that gave no answer, and none of its roles is marked closed |
 | The log says "Refused a redirect from … to an address that is not http or https" | A site sent rolecrawl to an `ftp` address. Nothing was fetched from it. Other kinds, such as `file`, are refused without this line |
 | The log says "Stopped reading …: its answer is over 50 MB" | The page was too large to be an advert or a job board, so it was treated as no answer |
 | A source keeps returning nothing | The run note names it under "Sources". The company may have moved job board: see [Add a company or a careers page](#add-a-company-or-a-careers-page) |

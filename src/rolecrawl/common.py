@@ -103,6 +103,7 @@ def config() -> Config:
         raise SystemExit(f"No {path}: run {files.program()} init to make one")
     loaded = settings.load(files.read_toml(path), str(path))
     say_overlaps(loaded)
+    say_corrections(loaded)
     return loaded
 
 
@@ -125,6 +126,21 @@ def say_overlaps(cfg: Config) -> None:
         return
     for o in new:
         ui.warn(overlap_text(o), overlap_hint(o))
+
+
+_said_corrections: set[str] = set()
+
+
+def say_corrections(cfg: Config) -> None:
+    """Say, once in each process, what to correct in the settings that stops nothing."""
+    shown = sys.stderr.isatty()
+    for text in settings.corrections(cfg, quote=shown):
+        if text not in _said_corrections:
+            _said_corrections.add(text)
+            if shown:
+                ui.warn(text)
+            else:
+                logging.getLogger(__name__).warning("%s", text)
 
 
 def overlap_text(o: settings.Overlap) -> str:
@@ -241,7 +257,10 @@ NEVER_READ = (
 
 def never_read(url: str) -> bool:
     """Whether an address is on a site in NEVER_READ, or on one of its subdomains."""
-    host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
+    try:
+        host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
+    except ValueError:  # no address at all, such as http://[: nothing can fetch it
+        return False
     return any(host == site or host.endswith("." + site) for site in NEVER_READ)
 
 
@@ -371,8 +390,17 @@ class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(GuardedHTTPSConnection, req, context=self.tls)
 
 
+class RobotsRefusedError(Exception):
+    """A redirect to an address its site's robots.txt does not let rolecrawl read."""
+
+
+class UncheckedRequest(urllib.request.Request):  # noqa: S310 - fetch and _robots_for check the scheme
+    """A request whose redirects are followed without asking robots.txt: for a robots.txt itself, whose redirects
+    RFC 9309 (2.3.1.2) says to follow, and for a public API read under its operator's terms."""
+
+
 class _WebRedirects(urllib.request.HTTPRedirectHandler):
-    """Follows at most MAX_REDIRECTS redirects, and only to http or https."""
+    """Follows at most MAX_REDIRECTS redirects, only to http or https, each under the rules of a first request."""
 
     max_redirections = MAX_REDIRECTS
 
@@ -396,6 +424,18 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None:
             fp.close()  # urllib would read a redirect's whole body, of any size, only to drop it
+            if isinstance(req, UncheckedRequest):
+                return UncheckedRequest(new.full_url, headers=dict(new.header_items()))
+            if private_site(new.full_url):  # refused as a connection to it is, not as robots.txt's answer
+                raise urllib.error.URLError(NotPublicError(new.host))
+            if not allowed(new.full_url):
+                _log.warning(
+                    "Refused a redirect from %s to %s: its robots.txt does not allow it, or could not be read",
+                    req.host,
+                    new.host,
+                )
+                raise RobotsRefusedError(new.host)
+            wait_turn(new.full_url)
         return new
 
 
@@ -466,7 +506,7 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
         else:
             text, status = "", 0
             host = urllib.parse.urlsplit(origin).hostname
-            req = urllib.request.Request(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})  # noqa: S310
+            req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
             try:
                 with OPENER.open(req, timeout=10) as r:
                     text, status = r.read(500_000).decode("utf-8", "replace"), r.status
@@ -501,12 +541,26 @@ def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None,
         return _robots[origin]
 
 
+def documented_api(url: str) -> bool:
+    """Whether an address is a public API, read under the terms its operator publishes (data/hosts.toml)."""
+    parts = urllib.parse.urlsplit(url)
+    apis = _HOSTS.get("documented_apis", [])
+    return any(parts.netloc.lower() == api["host"] and parts.path.startswith(api["path"]) for api in apis)
+
+
+def private_site(url: str) -> bool:
+    """Whether an address was found to be on a private or local network when its robots.txt was asked for."""
+    if documented_api(url):
+        return False
+    parts = urllib.parse.urlsplit(url)
+    return isinstance(_robots_for(f"{parts.scheme}://{parts.netloc}")[0], _PrivateSite)
+
+
 def allowed(url: str) -> bool:
     """Whether the site's robots.txt lets rolecrawl read this address."""
+    if documented_api(url):
+        return True
     parts = urllib.parse.urlsplit(url)
-    for api in _HOSTS.get("documented_apis", []):
-        if parts.netloc.lower() == api["host"] and parts.path.startswith(api["path"]):
-            return True  # a public API, read under the terms its operator publishes (data/hosts.toml)
     rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
     return rules is None or rules.can_fetch("rolecrawl", url)
 
@@ -539,7 +593,7 @@ class Refusal(StrEnum):
 
     NONE = ""  # it answered
     NOT_WEB = "not http or https"
-    ROBOTS = "robots.txt says no"
+    ROBOTS = "robots.txt says no"  # to the address, or to one it redirects to
     NOT_PUBLIC = "not a public address"
     NO_ANSWER = "no answer"  # unreachable, an error status, a refused redirect or a body over MAX_BODY
 
@@ -563,24 +617,26 @@ def fetch(
 
     Only http and https: many URLs come from adverts and careers pages, and urllib would
     otherwise open a file: URL from one and read a local file. `polite` (every read of another
-    site) follows robots.txt, paces requests and opens through OPENER, which connects only to
-    public addresses. It's off for your own addresses, such as notify_url, often on your home
-    network: those use the system's opener. A body over MAX_BODY is no answer either way.
+    site) follows robots.txt, paces requests, does both again for each redirect, and opens through
+    OPENER, which connects only to public addresses. It's off for your own addresses, such as
+    notify_url, often on your home network: those use the system's opener. A body over MAX_BODY is
+    no answer either way.
     """
     if not is_web(url):
         return Fetched(None, Refusal.NOT_WEB)
     if polite:
         if not allowed(url):
-            parts = urllib.parse.urlsplit(url)
-            rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
-            return Fetched(None, Refusal.NOT_PUBLIC if isinstance(rules, _PrivateSite) else Refusal.ROBOTS)
+            return Fetched(None, Refusal.NOT_PUBLIC if private_site(url) else Refusal.ROBOTS)
         wait_turn(url)
-    req = urllib.request.Request(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})  # noqa: S310
+    kind = UncheckedRequest if polite and documented_api(url) else urllib.request.Request  # noqa: S310 - checked by is_web
+    req = kind(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})
     for attempt in (1, 2):
         try:
             with OPENER.open(req, timeout=timeout) if polite else urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
                 body = read_capped(r, url)
                 return Fetched(None, Refusal.NO_ANSWER) if body is None else Fetched(body.decode("utf-8", "replace"))
+        except RobotsRefusedError:
+            return Fetched(None, Refusal.ROBOTS)
         except urllib.error.HTTPError as e:
             if attempt == 1 and (wait := retry_after(e)) is not None:
                 time.sleep(wait)

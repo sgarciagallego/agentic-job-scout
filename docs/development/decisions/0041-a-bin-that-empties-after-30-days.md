@@ -62,7 +62,7 @@ This was checked against the [settings](../checklists/settings.md), [vault write
 
 - Old drafts no longer pile up, and each says what it is. Nobody has to do anything, so it is not a breaking change ([Versions](../releases-and-ci.md#versions)).
 - While a role is drafted again, its folder still has the earlier draft. The Log says when the new one took its place.
-- A role you applied for with no date in `applied` is not known as one if nothing saw its card in Applied. The same goes for a folder renamed on another device, where the sync tool leaves `.applied` behind. Nor is a role moved out of `Archive/` by hand, or one whose documents were moved by hand without `.applied`. The watcher fills in an empty date for a card it knows you moved to Applied ([0044](0044-the-watcher-dates-an-application.md)).
+- A role you applied for with no date in `applied` is not known as one if nothing saw its card in Applied. The same goes for a folder renamed on another device, where the sync tool leaves `.applied` behind. Nor is a role moved out of `Archive/` by hand, or one whose documents were moved by hand without `.applied`. The watcher fills in an empty date for a card it knows you moved to Applied ([0043](0043-the-watcher-dates-an-application.md)).
 - A role you bring back with `./rolecrawl restore` keeps every earlier draft from then on, also when you never applied for it. Deleting `.applied` changes that.
 - When you change `company`, a draft made before that has another name. It stays beside the new one until you delete it.
 - A clock that is a month or more ahead, on two different days, still empties the bin early.

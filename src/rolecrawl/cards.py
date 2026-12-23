@@ -7,7 +7,8 @@ that nobody else put it where it is. So this keeps, by the name of the role's fo
 - what a card that was moved back waits to have undone;
 - what came of asking Claude while a company is researched again, so nothing is paid for twice;
 - a fingerprint of each section of research rolecrawl wrote, so what you typed there is told from it;
-- the day you moved a card to Applied, until its note has that date (decision 0044).
+- the day you moved a card to Applied, until its note has that date, and whether a card ever left Applied or a later
+  column with no date there (decision 0043).
 
 moved_back() is the one place that decides what a move undoes. Wherever it is not certain, nothing is taken away.
 A cards.json that is lost, damaged or cannot be saved makes it uncertain, and stops nothing else. What came of asking
@@ -35,7 +36,7 @@ AHEAD = 60.0  # a note's time further ahead of the clock than this was set by a 
 # The watcher saw a move happen when it had read the note this many seconds ago or less, and the note was saved this
 # many seconds ago or less. Long enough for a sync tool, and for a watcher that starts again after an update.
 WATCHED = 2 * 60.0
-SLIP = 60.0  # seconds: a card dragged to Applied, or out of it, and back within this had slipped
+SLIP = 60.0  # seconds: a card dragged to Applied or a later column and out of it within this had slipped
 DRAFTED = (names.READY_TO_APPLY, names.DRAFT_FAILED)  # the columns a finished draft leaves a card in
 # What becomes of the documents of a card that was moved back
 TAKE = "take"
@@ -62,8 +63,9 @@ class Card:
     """Where a role's card was last known to be: its status, when its note was saved, and its other text (rest_of).
 
     `link` is the advert's, by which a role is known again once you rename its folder. `applied` is the day you moved it
-    to Applied, until its note has that date, or "". `left` is when a card with no such day was last moved out of Applied
-    or a later column, or 0.
+    to Applied, until its note has that date, or "". `sent` is when it came to Applied or a later column, or 0 when it is
+    in none of them or nobody knows. `undated` says that it has left those columns with no date in its note: it may be an
+    application of long ago, so it is never dated.
     """
 
     status: str
@@ -72,7 +74,8 @@ class Card:
     back: Back | None = None
     link: str = ""
     applied: str = ""
-    left: float = 0.0
+    sent: float = 0.0
+    undated: bool = False
 
 
 def moved_back(before: Card | None, after: Card, seen: float, now: float, drafting: bool = False) -> Back | None:
@@ -121,23 +124,34 @@ def clock_put_right(card: Card, now: float) -> Card:
     return replace(card, saved=now, back=card.back and replace(card.back, since=min(card.back.since, now)))
 
 
-def with_day_applied(before: Card | None, after: Card) -> Card:
+def with_day_applied(before: Card | None, after: Card, text: str) -> Card:
     """The card as it is now, with the day you moved it to Applied when that is known. `before` is as in moved_back().
 
     It is the day the note was saved with the move, which a sync tool keeps. Nobody knows the day for a card that was
-    in Applied or a later column before, nor for an old copy that arrives late.
+    in Applied or a later column before, nor for an old copy that arrives late. `text` is its note.
+    """
+    after = _followed(before, after, text)
+    if before is None or after.status != names.APPLIED:
+        return after
+    if before.status in SENT:
+        return replace(after, applied=before.applied)
+    if after.undated or after.saved <= before.saved:
+        return after
+    return replace(after, applied=date.fromtimestamp(after.saved).isoformat())
+
+
+def _followed(before: Card | None, after: Card, text: str) -> Card:
+    """The card as it is now, with when it came to Applied or a later column, and whether it has left them undated.
+
+    A card that was there for less than a minute had slipped. With no known time, or one still to come, which a clock
+    that was ahead gave it, it counts as there for long.
     """
     if before is None:
         return after
-    was_sent = before.status in SENT
-    left = after.saved if was_sent and after.status not in SENT and not before.applied else before.left
-    day = ""
-    if after.status == names.APPLIED:
-        if was_sent:
-            day = before.applied
-        elif after.saved > before.saved and after.saved - left >= SLIP:
-            day = date.fromtimestamp(after.saved).isoformat()
-    return replace(after, applied=day, left=left)
+    was_sent, is_sent = before.status in SENT, after.status in SENT
+    sent = 0.0 if not is_sent else before.sent if was_sent else after.saved
+    left = was_sent and not is_sent and not 0 <= after.saved - before.sent < SLIP
+    return replace(after, sent=sent, undated=before.undated or (left and yaml_text.read(text, "applied") == ""))
 
 
 def rest_of(text: str) -> str:
@@ -194,17 +208,21 @@ def _hash(text: str) -> str:
 
 def known(role: str) -> Card | None:
     """What was last known of a role's card, or None when nothing sound is kept."""
-    kept = {} if role in _lost else _entry(role)
+    return _card({} if role in _lost else _entry(role))
+
+
+def _card(kept: Mapping[str, Any]) -> Card | None:
+    """The card an entry describes, or None when it is damaged."""
     try:
-        back = Back(**kept["back"]) if kept.get("back") else None
         card = Card(
             status=str(kept["status"]),
             saved=float(kept["saved"]),
             rest=str(kept["rest"]),
-            back=back,
+            back=Back(**kept["back"]) if kept.get("back") else None,
             link=str(kept.get("link") or ""),
             applied=date.fromisoformat(kept["applied"]).isoformat() if kept.get("applied") else "",
-            left=float(kept.get("left", 0)),
+            sent=float(kept.get("sent", 0)),
+            undated=kept.get("undated") is True,
         )
     except (KeyError, TypeError, ValueError):
         return None
@@ -235,7 +253,10 @@ def told(role: str, status: str, text: str) -> None:
 
     def change(kept: dict[str, Any]) -> dict[str, Any]:
         entry = kept if status in (names.TO_ADD, names.ADDING) else _over(kept)
-        return entry | {"status": status, "saved": time.time(), "rest": rest_of(text), "link": link_in(text)}
+        undated = kept.get("undated") is True
+        card = Card(status, time.time(), rest_of(text), link=link_in(text), undated=undated)
+        card = _followed(_card(kept), card, text)
+        return entry | {k: v for k, v in asdict(card).items() if k not in ("back", "applied")}
 
     _know(role, change)
 
@@ -243,6 +264,12 @@ def told(role: str, status: str, text: str) -> None:
 def link_in(text: str) -> str:
     """The link of the advert in an Index note."""
     return yaml_text.read(text, names.ADVERT.key) or ""
+
+
+def restored(role: str) -> None:
+    """A role is about to leave Archive. With nothing known of its card, you may have applied for it long ago."""
+    if known(role) is None:
+        _change(role, lambda kept: kept | {"undated": True})
 
 
 def settled(role: str) -> None:
@@ -261,7 +288,7 @@ def taken(role: str) -> None:
 
 
 def dated(role: str) -> None:
-    """The note of a card in Applied has its date, so nothing waits to be written there."""
+    """The note of a card in Applied has its date, or there is none to give it, so nothing waits to be written there."""
     _change(role, lambda kept: _without(kept, "applied"))
 
 

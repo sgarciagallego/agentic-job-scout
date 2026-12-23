@@ -754,7 +754,7 @@ class TheBin(RoleBoard):
 
 
 class TheDayYouApplied(Board):
-    """A card you move to Applied: its empty `applied` gets the day of the move (decision 0044)."""
+    """A card you move to Applied: its empty `applied` gets the day of the move (decision 0043)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -895,6 +895,94 @@ class TheDayYouApplied(Board):
                 self.drag(index, "Applied")
                 self.wait(MINUTE * 2)
                 self.assertEqual(self.applied(index), "")
+
+    def back_to_applied(self, index: Path) -> str:
+        """Days later the card is moved to Applied again: the date it has then."""
+        self.now += 3 * 24 * 3600
+        self.look()
+        self.drag(index, "Applied")
+        self.wait(MINUTE * 2)
+        return self.applied(index)
+
+    def test_an_application_that_left_with_no_date_never_gets_the_day_it_came_back(self) -> None:
+        for was in ("Applied", "Interviewing", "Offer", "Rejected"):
+            with self.subTest(was):
+                index = self.ready(was, f"Acme, {was}")
+                self.drag(index, "Ready to apply")
+                self.wait(MINUTE * 3)
+                self.assertEqual(self.back_to_applied(index), "")
+
+    def test_nor_does_one_that_was_archived_and_restored(self) -> None:
+        index = self.ready("Applied")
+        self.drag(index, "Not applying")
+        self.wait(MINUTE * 2)
+        self.assertFalse(index.exists())
+        roles.restore(self.cfg, ROLE)
+        self.wait(6)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_a_restored_role_is_dated_only_when_it_is_known_that_you_had_not_applied(self) -> None:
+        for known, date_then in ((True, "2026-12-13"), (False, "")):
+            with self.subTest(known=known):
+                self.at(10)
+                index = self.ready(name=f"Acme, {known}")
+                self.drag(index, "Not applying")
+                self.wait(MINUTE * 2)
+                if not known:  # archived by a version that kept nothing of its card
+                    common.saved(cards.CARDS).unlink()
+                roles.restore(self.cfg, index.parent.name)
+                self.wait(6)
+                self.assertEqual(self.back_to_applied(index), date_then)
+
+    def test_nor_does_one_whose_date_you_cleared_before_you_moved_it_back(self) -> None:
+        for cleared_in, date_then in (("Applied", ""), ("Ready to apply", "2026-12-13")):
+            with self.subTest(cleared_in):
+                self.at(10)
+                index = self.ready(name=f"Acme, {cleared_in}")
+                self.drag(index, "Applied")
+                self.wait(MINUTE * 2)
+                for to in ("Applied", "Ready to apply"):
+                    self.drag(index, to)
+                    self.wait(10)
+                    if to == cleared_in:
+                        self.drag(index, to, lambda t: t.replace("applied: 2026-12-10", "applied:"))
+                        self.wait(10)
+                self.assertEqual(self.applied(index), "")
+                self.assertEqual(self.back_to_applied(index), date_then)
+
+    def test_nor_does_one_that_rolecrawl_moved_on_for_a_draft(self) -> None:
+        index = self.ready("Applied")
+        for was, new in (("Applied", "Drafting"), ("Drafting", "Ready to apply")):
+            self.assertTrue(draft.set_status(index, new, only_from=was))
+        self.wait(MINUTE)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_nor_does_one_whose_date_the_disk_refused_until_it_left(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        with self.refused(index, errno.EACCES, False), self.assertLogs("watch", "WARNING"):
+            self.wait(MINUTE * 5)
+        self.drag(index, "Ready to apply")
+        self.wait(MINUTE)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_a_new_role_with_the_name_of_an_archived_one_that_left_so_is_dated(self) -> None:
+        index = self.ready("Applied")
+        self.drag(index, "Not applying")
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.ready(), index)
+        self.assertEqual(self.back_to_applied(index), "2026-12-13")
+
+    def test_a_slip_into_applied_or_a_later_column_is_no_application(self) -> None:
+        for to in ("Applied", "Interviewing", "Offer", "Rejected"):
+            with self.subTest(to):
+                self.at(10)
+                index = self.ready(name=f"Acme, {to}")
+                self.drag(index, to)
+                self.wait(30)
+                self.drag(index, "Ready to apply")
+                self.wait(MINUTE * 3)
+                self.assertEqual(self.back_to_applied(index), "2026-12-13")
 
     def test_a_later_column_gives_none_and_neither_does_a_move_from_there_to_applied(self) -> None:
         for to in ("Interviewing", "Offer", "Rejected"):
@@ -1070,6 +1158,39 @@ class TheDayYouApplied(Board):
         self.drag(index, "To add")
         self.wait(MINUTE + 10)
         self.claude.assert_called_once()
+
+    def kept(self, index: Path, **values: Any) -> None:
+        """Change what cards.json has of a card."""
+        table = common.load_state(cards.CARDS, {})
+        table[index.parent.name] |= values
+        common.save_state(cards.CARDS, table)
+
+    def test_a_day_kept_by_a_clock_that_was_ahead_is_never_written(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(10)
+        self.kept(index, applied="2026-12-11")
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+        self.now += 5 * 24 * 3600
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
+    def test_a_card_that_came_by_a_clock_that_was_ahead_has_not_slipped(self) -> None:
+        index = self.ready("Applied")
+        self.kept(index, sent=self.now + 5 * 24 * 3600)
+        self.drag(index, "Ready to apply")
+        self.wait(MINUTE)
+        self.assertEqual(self.back_to_applied(index), "")
+
+    def test_what_is_kept_of_a_card_is_read_back_as_it_was(self) -> None:
+        self.at(10)
+        card = cards.Card(
+            status="Applied", saved=self.now, rest="ab", back=cards.Back("Ready to apply", self.now, cards.TAKE),
+            applied="2026-12-10", sent=self.now - 5, undated=True,
+        )  # fmt: skip
+        cards.keep(ROLE, card)
+        self.assertEqual(cards.known(ROLE), card)
 
     def test_a_damaged_day_in_cards_json_stops_nothing(self) -> None:
         for damaged in ("soon", 5, ["2026-12-10"]):

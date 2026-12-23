@@ -23,7 +23,7 @@ you add, and acts on these:
   is still remembered, so it isn't found again and still counts in the calibration report.
   `./rolecrawl restore "<Company>"` brings one back.
 - Applied: after a minute too, an empty `applied` in the role's note gets the day you moved the card there
-  (decision 0044). A date you typed is never changed.
+  (decision 0043). A date you typed is never changed.
 - A role moved back, to Shortlisted or To add: after a minute too, what moving it forward made goes to the
   bin (undo.py, decision 0042). From Ready to apply or Draft failed that is its CV and cover letter. At To add
   its company is researched again, and it returns to Shortlisted. When it is not certain that you moved the
@@ -446,7 +446,7 @@ class Watcher:
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)
         else:
             back = card.back and cards.still_watched(card.back, seen, now)
-        card = cards.with_day_applied(before, replace(card, back=back))
+        card = cards.with_day_applied(before, replace(card, back=back), text)
         moved_on = before is None or replace(before, saved=card.saved) != card or before.saved < card.saved < now
         if moved_on or before is not kept:
             cards.keep(name, card)
@@ -586,12 +586,18 @@ class Watcher:
         afterwards stays cleared.
         """
         card = cards.known(name)
-        if card is None or not card.applied or self.still(index, st, now) < cards.SLIP:
+        if card is None or not card.applied:
+            return
+        day = date.fromisoformat(card.applied)
+        if day > date.fromtimestamp(now):  # kept by a clock that was ahead, so nobody knows the day
+            cards.dated(name)
+            return
+        if self.still(index, st, now) < cards.SLIP:
             return
         if self.clock() < self.date_again.get(name, float("-inf")):
             return
         try:
-            self.write_applied(index, name, date.fromisoformat(card.applied))
+            self.write_applied(index, name, day)
         except OSError as e:
             if name not in self.date_again:  # said once
                 log.warning("cannot fill in the day you applied for %s yet; trying again: %s", name, e)

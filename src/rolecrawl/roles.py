@@ -262,7 +262,7 @@ def index_notes(cfg: Config, archived: bool = False) -> list[Path]:
 
 def restore(cfg: Config, name: str) -> Path:
     """Bring an archived role back to the board, as Shortlisted. `name` is, or uniquely contains, its folder's name."""
-    from . import binned  # here: both import this module
+    from . import binned, cards  # here: they import this module
     from .draft import set_status
     from .liveness import frontmatter
 
@@ -282,6 +282,7 @@ def restore(cfg: Config, name: str) -> Path:
         binned.mark_restored(cfg, folder)
     except OSError as e:
         raise SystemExit(binned.not_marked(cfg, folder, e, "the role was not restored")) from e
+    cards.restored(folder.name)
     # The status first: back on the board as Not applying, it would be archived again within seconds.
     if not set_status(index, names.SHORTLISTED, only_from=was):
         raise SystemExit(f"{folder.name} changed while it was being restored. Run the command again.")

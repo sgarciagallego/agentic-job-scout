@@ -164,7 +164,8 @@ page for each chemical, and all four laboratories have worked from it since East
 New staff now spend an hour with me in the laboratory in their first week. We go through that
 folder together, with the spill kit open on the bench.
 
-I would be glad to talk about how your sites record what they find. Thank you for reading.
+If we could meet, I'd most like to ask how your sites record what they find. Thank you for
+reading.
 </example>
 </examples>
 

@@ -2243,6 +2243,17 @@ class WordsFromTheExamples(unittest.TestCase):
         rules = "<example>\nChanging career, with the reason given:\nI teach.\n</example>"
         self.assertEqual(draft.echoes(["I am changing career, with the reason given above."], rules, ""), [])
 
+    def test_closing_words_that_many_people_use_are_not_taken_for_the_shipped_examples(self) -> None:
+        rules = files.prompt_file("draft-letter", shipped=True)[1]
+        for text in (
+            "I would be glad to talk about how your team plans its week. Thank you for reading.",
+            "I'd be glad to meet and talk about how your orders reach the kitchen. Thank you for your time.",
+            "I'd like to talk with you about how your month end runs. Thank you for reading, and I hope we can meet.",
+            "I would welcome the chance to meet and hear how your unit hands over. Thank you for reading my application.",
+        ):
+            with self.subTest(text):
+                self.assertEqual(draft.echoes([text], rules, ""), [])
+
     def test_no_two_shipped_examples_close_alike(self) -> None:
         body = files.prompt_file("draft-letter", shipped=True)[1]
         texts = [draft.words_of(e) for e in re.findall(r"(?s)<example>\n[^\n]+:\n(.*?)</example>", body)]

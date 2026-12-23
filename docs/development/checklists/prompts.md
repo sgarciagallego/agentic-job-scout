@@ -53,8 +53,8 @@ These come from Anthropic's [prompting guide](https://platform.claude.com/docs/e
   Source: guide, "Providing context or motivation behind your instructions".
 - [ ] **A rule says what to do, where that is as clear as what to avoid.** A limit that must hold, such as "never invent a number", stays as it is.
   Source: guide, "Tell Claude what to do instead of what not to do". Keeping a limit is a project rule.
-- [ ] **Where a style or shape is hard to describe, there are three to five examples in `<example>` tags.** They differ in case and shape, and keep every rule of the prompt. The people in them are invented, and the prompt says that nothing in them may be copied.
-  Source: guide, "Cover edge cases and vary enough"; the last sentence is a project rule.
+- [ ] **Where a style or shape is hard to describe, there are three to five examples in `<example>` tags.** They differ in case and shape, and keep every rule of the prompt. The people in them are invented, and the prompt says that nothing in them may be copied. An example letter closes in words that few other letters would use, since a letter that shares five in a row with it is refused.
+  Source: guide, "Cover edge cases and vary enough"; the last two sentences are project rules. For the close, see [decision 0040](../decisions/0040-letters-that-make-the-case.md).
 - [ ] **It never asks Claude to write out its reasoning.** A field for a choice made, such as `plan`, is fine.
   Source: Sonnet 5.6 page, "Remove instructions that ask the model to write its reasoning in the response".
 - [ ] **A new prompt that sends 20,000 tokens or more puts the long data above the instructions.** On Claude Code, the rules stay in the system prompt, and the request comes after the data.

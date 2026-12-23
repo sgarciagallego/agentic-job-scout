@@ -30,7 +30,7 @@ In this order:
    - If you're new to the field, on a course or changing career, it says what you do now or have just finished. It then gives no count of years.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
    - Then the reason: one concrete fact about the company's product, or the problem this team is working on. It's said in your own words, and leads to one piece of your own work or an interest, with what the two have in common. It may end on a modest wish for such work.
-   - It gives no beliefs about how work should be done, no promises, and no guess at what the company needs. A small liking of yours is welcome.
+   - It makes no promises, and no guess at what the company needs. A small liking of yours is welcome. So is one belief about the work, when it's in your own words and about the people the work is for.
    - Never a quotation from their site, never their own description of themselves, never praise.
    - A value on its own ("I value open communication") fits any company, so it only appears beside the fact that shows it.
    - If no reason holds up, the letter leaves it out and says less.

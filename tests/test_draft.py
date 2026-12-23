@@ -669,12 +669,13 @@ class Prompts(unittest.TestCase):
                 self.assertIn("nect only what the evidence connects", body)
                 self.assertIn("joined and not listed", body)
 
-    def test_the_letter_and_its_suggested_openings_hold_no_promise_belief_or_guess_about_the_company(self) -> None:
+    def test_the_letter_and_its_suggested_openings_hold_no_promise_or_guess_and_only_their_own_beliefs(self) -> None:
         for prompt in ("draft-letter", "research-writing"):
             with self.subTest(prompt):
                 body = " ".join(files.prompt_file(prompt, shipped=True)[1].split())
-                self.assertIn("no beliefs about how work should be done, no promise of what", body)
+                self.assertIn("no promise of what", body)
                 self.assertIn("no guess at what it needs or what its news means for it", body)
+                self.assertIn("is about the people the work is for. Never invent one, or make it larger", body)
 
     def test_the_letter_leaves_out_signs_of_ai_writing_and_names_no_colleague(self) -> None:
         letter = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())

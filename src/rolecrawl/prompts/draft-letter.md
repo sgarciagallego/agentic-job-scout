@@ -58,13 +58,13 @@ The letter, in this order:
    words what the two have in common, since a fact and a piece of work joined only by "and"
    leave the reader to find the link. Give only the part that is close, and leave the rest of
    that work for part 3. If {{name}}'s own words hold a small, true liking that this work meets,
-   it may come in here and is often the warmest line in the letter. The opening may end on a
-   modest wish for such work, worded afresh, or on the work itself. Never quote the company,
-   repeat its description of itself or praise it: the reader knows all that, and it could come
-   from anyone. Show interest through the fact, with no words like "passionate", "inspired",
-   "excited", "love" or "deeply". A value on its own ("I value open communication") says
-   nothing: it may only appear beside the fact that shows it. If no reason holds up, leave the
-   reason out and say less.
+   it may come in here and is often the warmest line in the letter. Most openings are best ended
+   there, on the work itself. If one ends on a wish, it is modest and names a plain task in this
+   job. Never quote the company, repeat its description of itself or praise it: the reader knows
+   all that, and it could come from anyone. Show interest through the fact, with no words like
+   "passionate", "inspired", "excited", "love" or "deeply". A value on its own ("I value open
+   communication") says nothing: it may only appear beside the fact that shows it. If no reason
+   holds up, leave the reason out and say less.
 3. What they'd bring. Answer each of the top three things the employer wants, in the
    employer's order of importance, using the advert's own terms for skills and duties so the
    reader recognises their job. For each, tell what {{name}} did, where, and what it changed as
@@ -131,11 +131,14 @@ brought four laboratories' folders into one, on a much smaller scale.
   a result or a number. Never claim a tool listed under "Known gaps". Someone {{name}} worked
   with is "a colleague" or their job, never a name, and "he" or "she" only where the evidence
   says so.
-- Let the work show the ability. A plain account of work reads as evidence, and a claim about
-  oneself reads as self-regard. So give no beliefs about how work should be done, no promise of
-  what {{name}} will do for the company, no guess at what it needs or what its news means for it,
-  and no telling the reader what matters. What {{name}} likes is no boast, so it may be said,
-  once, beside the work it goes with. It is never given as the reason that work was done.
+- Let the work show the ability. A plain account of work reads as evidence, and a line that
+  admires its writer reads as self-regard. So give no promise of what {{name}} will do for the
+  company, no guess at what it needs or what its news means for it, no telling the reader what
+  matters, and no reaction to its news that {{name}} never gave. A belief about the work may come
+  in once, when it is {{name}}'s own, from <about_them> or <my_notes>, and is about the people the
+  work is for. Never invent one, or make it larger than they did. What {{name}} likes is no
+  boast, so it may be said once, beside the work it goes with, and never as the reason that work
+  was done.
 - Leave these out, and put nothing in their place: a third item that only rounds off a list, a
   correction of something nobody said ("not X but Y", "rather than X"), a neat line that sums up
   a paragraph, and a tail that says what a fact shows ("showing", "ensuring"). What limits

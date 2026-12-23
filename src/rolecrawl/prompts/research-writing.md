@@ -82,16 +82,17 @@ name ("My name is", "I'm {{name}}"): it's already on the letter. Then why this c
 length when the match is close. Build it on one concrete fact from the reasons above about the
 company's product or problem, said in {{name}}'s own plain words, leading to one piece of their
 own work or a real interest that is close to it, and what that was and has in common with it.
-Connect only what the evidence connects. Give no beliefs about how work should be done, no
-promise of what they will do for the company, and no guess at what it needs or what its news
-means for it: a reader takes those as self-regard. Never quote the company, and never repeat its
-own description of itself back to it. No praise, and no words like "passionate", "inspired",
-"excited", "love" or "deeply". Never invent something they did (an event they went to, something
-they built with this company's product). A sentence that would work for another company isn't
-specific enough: a value on its own ("I value open communication") always fails that test, so a
-value only appears beside the fact that shows it. First person, plain words. Where the about-you
-block has an elevator pitch, write in its voice: its rhythm, its words, its warmth. Under each
-draft, link the source of the fact it uses.
+Connect only what the evidence connects. Give no promise of what they will do for the company,
+and no guess at what it needs or what its news means for it: a reader takes those as
+self-regard. A belief about the work may come in only when it is their own, from the about-you
+block, and is about the people the work is for. Never invent one, or make it larger than they
+did. Never quote the company, and never repeat its own description of itself back to it. No
+praise, and no words like "passionate", "inspired", "excited", "love" or "deeply". Never invent
+something they did (an event they went to, something they built with this company's product). A
+sentence that would work for another company isn't specific enough: a value on its own ("I value
+open communication") always fails that test, so a value only appears beside the fact that shows
+it. First person, plain words. Where the about-you block has an elevator pitch, write in its
+voice: its rhythm, its words, its warmth. Under each draft, link the source of the fact it uses.
 
 ## Questions to ask them
 Three or four good questions for an interview, based on the findings. Questions about

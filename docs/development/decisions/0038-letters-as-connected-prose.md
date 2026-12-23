@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Proposed, 2026-12-23. It changes part of [0034](0034-examples-and-tags-in-the-letter-prompt.md) (the four examples).
+Accepted, 2026-12-23. It changes part of [0034](0034-examples-and-tags-in-the-letter-prompt.md) (the four examples).
 
 ## 🧩 Context
 
@@ -19,25 +19,26 @@ Guidance on flow is about links, not length:
 
 - **Each sentence takes up something from the one before.** Only what the evidence connects is connected.
 - **The opening is plain.** One sentence says who the person is and the role. Then a company fact leads to one piece of their own work, and what the two have in common.
-- **The work shows the ability.** No beliefs about how work should be done, no promises, and no guesses at what the company needs. A small liking is welcome.
+- **The work shows the ability.** No promises, and no guesses at what the company needs. A small liking is welcome, and so is one belief of the person's own about the people their work is for.
 - **Four signs of AI writing are left out, with nothing put in their place.** A colleague is never named.
 - **Gaps reach the letter as notes,** and sentence length is not checked.
 
 **How it was tested.** Eight invented people in different fields, letters by Sonnet 5.6 on Claude Code, read blind by Opus. What would pass was written down before each round.
 
-**A person's choice went against the scoring.** An earlier wording won 9 of 12 pairs with the blind reader, on every measure set. A person then read three of those pairs blind, and chose the old letter in two. One new letter sounded overconfident. It opened on the writer's outlook, where the old one said plainly who they were. So that wording was dropped, and the blind reader's preference counts as a weak guide.
+**A blind reading by a person went against the scoring.** An earlier wording won 9 of 12 pairs with Opus, but the old letter was chosen in two of three. One new letter sounded overconfident. It opened on the writer's outlook, where the old one said plainly who they were. So the opening was rewritten, and Opus's preference counts as a weak guide. In a later blind reading, the new letters were chosen in most pairs. That wording was then loosened, to allow a person's own belief about the people their work is for.
 
-**The wording written after that,** against the old one. The blind reader was given the person's choices as a guide to taste:
+**The final wording,** against the old one:
 
 | Measure | Old | New |
 |---|---|---|
-| Statements the evidence does not hold, in 16 letters | 16 | 0 |
-| Of those, invented causes or links | 10 | 0 |
-| More full of itself, in 10 pairs (1 tie) | 9 | 0 |
-| Would rather receive, in 10 pairs | 8 | 2 |
-| Wants answered: yes, partly, no | 48, 0, 0 | 44, 3, 1 |
+| Statements denied, not held, misleading, in 16 letters | 0, 17, 1 | 0, 8, 0 |
+| Of those, invented causes or links | 11 | 5 |
+| Wants answered, of 48 | 48 | 48 |
+| Letters over 330 words | 0 | 1 |
+| Would rather receive, in 10 pairs | 4 | 6 |
+| More full of itself, in 10 pairs (2 ties) | 7 | 1 |
 
-It missed the pass mark on preference. The reader said it joined the company fact to the work with a bare "and", and had lost the person's likings. **The wording here mends those two, and is not measured.** Four letters were written with it. A reading by hand found three small slips. One claimed a reaction to the company's news, one called student nurses new staff, and one added a "so".
+The slips left are of kinds the old letters have too. One recurs: both letters for one person gave a liking as the reason for a piece of work, which the prompt forbids.
 
 We rejected:
 
@@ -49,7 +50,8 @@ This was checked against the [prompts](../checklists/prompts.md), [CVs and cover
 ## 📈 Consequences
 
 - Nothing is breaking, and there is no new setting, call or dependency.
-- "I'd like to do more of" stood in 8 of the 16 measured openings. The mended wording asks for fresh words, and four letters are too few to show it works.
-- The blind reader is not steady. It has given the old letters from 6 to 16 faults in different readings.
+- "And I'm applying" stood in all 16 new openings, against 9 of the old. That is the plain first sentence the prompt asks for. In use the writer also sees how the person's other letters open, which this test left out.
+- A letter's request is about 1,100 tokens longer, and its answer about 540.
+- The blind reader is not steady. It gave the same 16 old letters 16 faults in one reading and 18 in another.
 - The test used one model, one backend, English, and first drafts before any check. The last round gave nobody a writing guide.
 - A copy of either prompt in `~/.config/rolecrawl/` keeps its wording ([Customising](../../customising.md#prompts)).

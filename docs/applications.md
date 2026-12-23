@@ -200,6 +200,8 @@ The watcher and each run look at the bin, once a day between them. They delete o
 - a file that is open in another program on Windows, or only in the cloud, until a later day
 - what was moved there while the computer's clock was behind, which its `About this.txt` says
 
+A file that you edit in the bin goes with the others, so move it out first.
+
 Something goes only when its last day had passed at the look before as well. So a clock that is wrong for a moment deletes nothing. If rolecrawl runs once a week, that can take a week longer.
 
 **The documents of a role you applied for never go to the bin.** When you have such a role drafted again, they move to `Earlier documents`, a folder beside the new ones that nothing deletes. rolecrawl knows that you applied from the date in `applied`. Without one, it knows when the watcher has seen the card in Applied, Interviewing, Offer or Rejected.

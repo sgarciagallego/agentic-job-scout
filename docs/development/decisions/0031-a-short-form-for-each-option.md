@@ -30,15 +30,16 @@ Two single-purpose tools settle a letter each. [wget](https://www.gnu.org/softwa
 
 **1. Every option has a full name.** None may have a letter only, the options that every command takes included. A script is read long after it is written, and full names explain themselves there. So the documentation's scripts, cron lines and examples use them too.
 
-**2. Every option also has a letter, unless there is a reason against it.** clig.dev decides how each letter is chosen, but not how many there are.
+**2. Every option also has a letter, except those that start with `--no-`.** clig.dev advises letters only for the common options. We go further, so that there is one rule to remember. Without it, someone has to learn which options have a letter and which do not. A `--no-…` option has none because its obvious letter, `-n`, is `--dry-run`.
 
 - **One letter means one thing in the whole program.** The letters are in one table, `SHORT` in `names.py`. The help, joined letters, the reference and the tests all follow from it.
-- **A letter comes from a documented standard where one gives it.** Else it is the one a well-known tool uses in the same way. Else it is the plain first letter of the name. `-D`, `-C` and `-x` are exceptions, because the first letter was taken.
-- **An option with no letter gives its reason,** in `NO_SHORT` beside it.
+- **A letter comes from a documented standard where one gives it.** Else it is the one a well-known tool uses in the same way.
+- **With neither behind it, a letter is the first one of the name,** or its capital where the small one is taken. The one exception is `-x`, for `--off`.
+- **A capital and its small letter are never both options of one command.** So a slip between them stops with an error, and never does something else.
 - **Letters can be joined after a command,** as in `run -nq`. [POSIX](https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap12.html) asks for this in its guideline 5.
 - **A full name typed with one hyphen is refused,** before anything is fetched or paid for. Otherwise `-company=Acme` would be `-c` with the company "ompany=Acme". This covers a name cut short too, so a value that looks like one needs a space: `-t ext`, not `-text`.
 
-[Short options](../../reference.md#short-options) lists every letter, and each option without one. The ones that are not plain from the name:
+[Short options](../../reference.md#short-options) lists every letter, and the options without one. The ones that are not plain from the name:
 
 | Letter | Why this one |
 |---|---|
@@ -46,20 +47,18 @@ Two single-purpose tools settle a letter each. [wget](https://www.gnu.org/softwa
 | `-y`, `--defaults` | What `npm init` uses to skip its questions. `-d` is `--draft` |
 | `-i`, `--from` | The file read in, as `-o` is the file written. `-f` is `--force` |
 | `-d`, `--draft` | As in `gh pr create`. clig.dev has it for debug, which here is a variable, `ROLECRAWL_DEBUG` |
-| `-D`, `--discover` and `-C`, `--claims` | The small letter is taken. No command takes both the small letter and the capital |
+| `-D`, `--discover` and `-C`, `--claims` | The small letter is taken, and neither command has it |
 | `-x`, `--off` | `-o` is `--output`, and `-O` would be one slip away from it |
 | `-1`, `--once` | As in fswatch. `-o` is taken |
+| `-a`, `--apply` | The first letter. In other tools `-a` is often `--all`, but no option here has that name. `migrate --apply` copies the Roles folder to the backups folder first. Links it corrects in notes elsewhere in the vault are not in that copy |
 
 Rejected:
 
 | Option | Why not |
 |---|---|
-| Letters for the common options only | It is clig.dev's advice, and it keeps letters free. This program has few options, and `-a`, `-p`, `-u` and `-v` stay free |
+| Letters for the common options only | It is clig.dev's advice, and it keeps letters free. But each option would then need its own answer to whether it has one. `-p`, `-u` and `-v` stay free |
 | The same letter for different options in different commands | You would have to remember which command you are in |
 | A letter for the `--no-…` options | By custom they have none. `-n` for `--no-review` would also be a costly mix-up with `--dry-run`, which reviews |
-| A letter for `migrate --apply` | `migrate` asks no question, so typing the name in full is how you confirm. `-a` also means `--all` elsewhere |
-
-`init --force` can start `migrate --apply`, so the two can do the same work. The difference is what stands before it. `init` says what it will change and asks, and `--force` is the known way to skip a question. `migrate` has only the option itself between the preview and the change. Both copy the Roles folder to the backups folder before they rewrite role notes. That copy leaves out notes elsewhere in the vault, where only the links to those roles are corrected.
 
 This was checked against the [terminal output](../checklists/terminal-output.md) and [documentation](../checklists/documentation.md) checklists.
 
@@ -67,6 +66,6 @@ This was checked against the [terminal output](../checklists/terminal-output.md)
 
 - Daily commands are shorter to type. Every long name works as before, and so does one cut short, such as `--no-rev`. It is not a breaking change.
 - `--help` shows both forms on one line.
-- A new option needs a full name, and a letter or a reason. A test fails without them. Fewer letters are free for it, so a later option may get a less obvious letter or none.
+- A new option needs a full name and a letter. A test fails without them, unless it starts with `--no-`. Fewer letters are free for it, so a later option may get a less obvious letter.
 - A released letter is an interface: changing what it means would be a breaking change.
 - Some error messages name both forms, such as "argument -l/--limit".

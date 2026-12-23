@@ -58,7 +58,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 
 ### Commands
 
-Most options here have a letter as well, such as `-n` for `--dry-run`: see [Short options](#short-options).
+Every option here has a letter as well, such as `-n` for `--dry-run`, except those that start with `--no-`: see [Short options](#short-options).
 
 | Command | What it does |
 |---|---|
@@ -239,18 +239,18 @@ One letter means one thing in every command, and does exactly what the long form
 | `-x` | `--off` | `schedule` |
 | `-r` | `--runs` | `watch` |
 | `-1` | `--once` | `watch` |
+| `-a` | `--apply` | `migrate` |
 
 **Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. Keep the equals sign for the long form: `--limit=5`. A full name with one hyphen, such as `-limit`, is refused, even when cut short.
 
-These have no letter:
+Every option has a letter, except those that start with `--no-`:
 
 | Option | Taken by | Why |
 |---|---|---|
-| `--no-color` | Every command | It turns something off, and by custom such an option is spelled out |
+| `--no-color` | Every command | By custom, an option that turns something off is typed in full |
 | `--no-input` | Every command | The same |
-| `--no-review` | `run` | The same. `-n` is `--dry-run`, which does review |
+| `--no-review` | `run` | The same. The obvious letter, `-n`, is `--dry-run`, which does review |
 | `--no-discover` | `run` | The same |
-| `--apply` | `migrate` | `migrate` asks no question, so typing this in full is how you confirm. `-a` also means `--all` in other tools |
 
 <a id="role-properties"></a>
 

@@ -632,7 +632,7 @@ def build_reference() -> Any:
 
 
 class LongAndShortOptions(unittest.TestCase):
-    """Every option has a full name, and a letter or a reason for none (decision 0031)."""
+    """Every option has a full name and a letter, except that a --no-… option has no letter (decision 0031)."""
 
     def parse(self, parser: argparse.ArgumentParser, *argv: str) -> dict[str, object]:
         """What a command reads from `argv`, or the error it stops with."""
@@ -656,14 +656,14 @@ class LongAndShortOptions(unittest.TestCase):
                     with self.subTest(command=command, options=action.option_strings):
                         self.assertTrue(any(o.startswith("--") for o in action.option_strings))
 
-    def test_every_option_has_its_letter_or_a_reason_for_none(self) -> None:
+    def test_every_option_has_a_letter_unless_it_starts_with_no(self) -> None:
         from rolecrawl import cli, names
 
         self.assertEqual({"--help", *cli.GLOBAL_OPTIONS}, set(names.EVERY_COMMAND))
         everywhere = {"--version", *names.EVERY_COMMAND}
         options = everywhere.union(*command_options().values())
-        self.assertEqual(set(names.SHORT) & set(names.NO_SHORT), set(), "a letter or a reason, not both")
-        self.assertEqual(sorted({*names.SHORT, *names.NO_SHORT}), sorted(options))
+        self.assertEqual(sorted(names.NO_SHORT), sorted(o for o in options if o.startswith("--no-")))
+        self.assertEqual(sorted(names.SHORT), sorted(o for o in options if not o.startswith("--no-")))
         self.assertTrue(all(names.NO_SHORT.values()))
         for command, parser in command_parsers().items():
             for action in parser._actions:
@@ -680,7 +680,17 @@ class LongAndShortOptions(unittest.TestCase):
         self.assertEqual(sorted(letters), sorted(set(letters)))
         for letter in letters:
             self.assertRegex(letter, r"^-[A-Za-z0-9]$")
-        self.assertEqual({"-a", "-p", "-u", "-v"} & set(letters), set(), "these mean something else in most tools")
+        self.assertEqual({"-p", "-u", "-v"} & set(letters), set(), "these mean something else in most tools")
+
+    def test_no_command_has_both_a_letter_and_its_capital(self) -> None:
+        # A slip between -d and -D then stops with an error, and never does something else.
+        from rolecrawl import names
+
+        everywhere = {names.SHORT[o] for o in names.EVERY_COMMAND if o in names.SHORT}
+        for command, options in command_options().items():
+            letters = everywhere | {names.SHORT[o] for o in options if o in names.SHORT}
+            with self.subTest(command=command):
+                self.assertEqual({c for c in letters if c.isupper() and c.lower() in letters}, set())
 
     def test_the_options_whose_letter_takes_a_value_are_listed(self) -> None:
         from rolecrawl import names

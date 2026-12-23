@@ -100,9 +100,11 @@ A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser.
 A new option of one command follows these rules:
 
 - **It has a full name,** such as `--quiet`, and never a letter only. clig.dev: "Have full-length versions of all flags", as the full version "is useful in scripts where you want to be verbose and descriptive" ([clig.dev](https://clig.dev/#arguments-and-flags)). So the documentation's scripts, cron lines and examples use full names too.
-- **It has a letter as well,** such as `-q`. A command's code gives the full name only. The letter goes in `SHORT` in `names.py`, and `--help`, joined letters and [Reference](../reference.md#short-options) follow from there.
-- **A letter means one thing in the whole program.** Take the letter a documented standard gives, such as `-n` or `-f` in clig.dev. If there is none, take the one a well-known tool uses in the same way, or else the plain first letter of the name. `-D`, `-C` and `-x` are exceptions, as the first letter was taken. Leave `-a` (all), `-p` (port), `-u` (user) and `-v` (verbose or version) free, as they mean that in other tools.
-- **An option with no letter says why,** in `NO_SHORT` in `names.py`. By custom a `--no-…` option has none. Nor does `migrate --apply`: `migrate` asks no question, so typing it in full is how you confirm. `init --force` has one, `-f`, as `init` asks and that is the standard letter for skipping a question. A test fails when an option is in neither table.
+- **It has a letter as well,** such as `-q`, unless it starts with `--no-`. A command's code gives the full name only. The letter goes in `SHORT` in `names.py`, and `--help`, joined letters and [Reference](../reference.md#short-options) follow from there.
+- **A letter means one thing in the whole program.** Take the letter a documented standard gives, such as `-n` or `-f` in clig.dev. If there is none, take the one a well-known tool uses in the same way.
+- **With neither behind it, a letter is the first one of the name,** or its capital where the small one is taken. `-D` and `-C` are such capitals. `-x` for `--off` is the one exception. Leave `-p` (port), `-u` (user) and `-v` (verbose or version) free, as they mean that in other tools.
+- **A capital and its small letter are never both options of one command,** so a slip between them stops with an error. A test checks.
+- **A `--no-…` option has no letter,** as its obvious one, `-n`, is `--dry-run`. It goes in `NO_SHORT` in `names.py`, with the reason. A test fails when any other option has no letter.
 - **An option with a letter and a value is in `WITH_VALUE`** in `names.py` too, so that joined letters are read right.
 - **A full name typed with one hyphen is refused,** by `ui.Parser`, with "Did you mean --company?". Its first letter would otherwise take the rest as a value.
 - **Code that looks for an option in typed text reads letters too,** with `names.split_letters`, as `schedule` does with your crontab. In a command, ask the parser instead.
@@ -119,7 +121,7 @@ A preview is called `--dry-run`. It shows on stdout what would change, and chang
 
 Something that is hard to undo is confirmed first, with a flag that confirms it for a script: `init --force`.
 
-[Decision 0031](decisions/0031-a-short-form-for-each-option.md) says why most options have a letter.
+[Decision 0031](decisions/0031-a-short-form-for-each-option.md) says why every other option has a letter.
 
 <a id="deprecating-a-command-or-option"></a>
 
@@ -191,7 +193,7 @@ The exceptions, with the reason for each:
 | A dry run that changes nothing and prints the result | `run --dry-run` reviews for real, so it uses your plan or your budget. It writes no notes and remembers no adverts, and reports on stderr | `run --no-review` is the preview on stdout |
 | A question before something is replaced | `tracker` replaces its base file and its styles without asking | You asked for exactly that, and it has `--dry-run` |
 | Consent before another program's settings change | `tracker` adds the types of its properties to Obsidian's `types.json` without asking | The same. Every other entry stays |
-| One-letter options only for the common ones | Most options have one | It saves typing, and the program has few options. One table holds the letters, so none is used twice |
+| One-letter options only for the common ones | Every option has one, except the `--no-…` ones | There is one rule to remember. One table holds the letters, so none is used twice |
 | Standard names for options | `migrate --apply` and `init --defaults` keep their own | A new name would break the scripts that use them |
 | No shortened names | An option may be cut short while it is clear, such as `--no-rev`. A command may not | clig.dev's rule is about commands. Python accepts the short options, and refusing them would break whoever types them |
 | `DEBUG` | `ROLECRAWL_DEBUG` | Other tools read `DEBUG` in their own ways. clig.dev also says "Avoid commandeering widely used names" ([clig.dev](https://clig.dev/#environment-variables)) |

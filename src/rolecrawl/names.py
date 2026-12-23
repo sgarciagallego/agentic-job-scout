@@ -243,6 +243,7 @@ SHORT: dict[str, str] = {
     "--off": "-x",
     "--runs": "-r",
     "--once": "-1",
+    "--apply": "-a",
 }
 
 # The options every command takes: --help from argparse, the rest from cli.GLOBAL_OPTIONS.
@@ -251,14 +252,12 @@ EVERY_COMMAND = ("--help", "--no-color", "--no-input", "--quiet")
 # The options whose short form is followed by a value: what comes after the letter is the value, not more letters.
 WITH_VALUE = ("--output", "--from", "--limit", TEXT_OPTION, COMPANY_OPTION)
 
-# Each option with no letter, and why. The words go in the reference.
+# The options with no letter, and why: only those that start with --no-. The words go in the reference.
 NO_SHORT: dict[str, str] = {
-    "--no-color": "It turns something off, and by custom such an option is spelled out",
+    "--no-color": "By custom, an option that turns something off is typed in full",
     "--no-input": "The same",
-    "--no-review": "The same. `-n` is `--dry-run`, which does review",
+    "--no-review": "The same. The obvious letter, `-n`, is `--dry-run`, which does review",
     "--no-discover": "The same",
-    "--apply": "`migrate` asks no question, so typing this in full is how you confirm. "
-    "`-a` also means `--all` in other tools",
 }
 
 

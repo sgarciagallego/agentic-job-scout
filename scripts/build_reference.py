@@ -105,7 +105,7 @@ def short_section() -> str:
             "",
             JOINED,
             "",
-            "These have no letter:",
+            "Every option has a letter, except those that start with `--no-`:",
             "",
             "| Option | Taken by | Why |",
             "|---|---|---|",

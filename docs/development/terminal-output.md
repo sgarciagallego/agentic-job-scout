@@ -202,7 +202,7 @@ The exceptions, with the reason for each:
 | `--plain`, when output for people is hard for a program to read | None. The table of `run --no-review` cuts long names to fit | It would be a new option, so it needs a `feat` of its own |
 | `--json` | None | No script is known to need it |
 | A pager for a lot of text | None | No command prints more than a screen or two for a person to read. A longer result, such as `export`, is meant for a file or a pipe |
-| A dry run before a bulk change | None on `restore`, `draft`, `research` and `schedule` | Each is a small thing you asked for by name. That is clig.dev's "mild" level, where "You might want to prompt for confirmation, you might not" ([clig.dev](https://clig.dev/#arguments-and-flags)) |
+| A dry run before a bulk change | None on `restore`, `draft`, `research` and `schedule` | Each is a small thing you asked for by name. clig.dev calls such a change mild: "You might want to prompt for confirmation, you might not" ([clig.dev](https://clig.dev/#arguments-and-flags)) |
 | A dry run that changes nothing and prints the result | `run --dry-run` reviews for real, so it uses your plan or your budget. It writes no notes and remembers no adverts, and reports on stderr | `run --no-review` is the preview on stdout |
 | A question before something is replaced | `tracker` replaces its base file and its styles without asking | You asked for exactly that, and it has `--dry-run` |
 | Consent before another program's settings change | `tracker` adds the types of its properties to Obsidian's `types.json` without asking | The same. Every other entry stays |

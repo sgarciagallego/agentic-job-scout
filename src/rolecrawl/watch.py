@@ -75,6 +75,7 @@ from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import slots
 
 log = logging.getLogger("watch")
+LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
@@ -1042,9 +1043,13 @@ def restore() -> None:
     ui.ok(f"Restored {target.name}", f"it's back on the board under {names.SHORTLISTED}")
 
 
-def beat() -> None:
-    """Record that the watcher is alive, for a container's health check."""
-    files.write_text(Path(LOGS / "watch.alive"), datetime.now().isoformat(timespec="seconds"))
+def beat(runs: bool) -> None:
+    """Record that the watcher is alive, for a container's health check, and whether it starts the runs (`runs`).
+
+    schedule.watcher_runs reads the second line, for schedule --show.
+    """
+    now = datetime.now().isoformat(timespec="seconds")
+    files.write_whole(Path(LOGS / "watch.alive"), f"{now}\nruns={'yes' if runs else 'no'}\n")
 
 
 def main() -> None:
@@ -1061,6 +1066,9 @@ def main() -> None:
     setup_logging(LOGS / "watch.log")
     cfg = config()
     if (work := start_work("watcher")) is None:
+        time.sleep(LOOK_AGAIN)  # schedule --show may be looking, which takes the lock for a moment
+        work = start_work("watcher")
+    if work is None:
         sys.exit(
             "A watcher is already running on this computer, so this one stopped. The other one acts on every card. "
             "To start this one instead, stop the other first."
@@ -1093,7 +1101,7 @@ def watch(cfg: Config, runs: bool, once: bool) -> None:
             return
         # Alive means the board is being read: a watcher that fails every look must show as unhealthy.
         if clean and time.time() - last_beat > 30:
-            beat()
+            beat(runs)
             last_beat = time.time()
         time.sleep(POLL)
 

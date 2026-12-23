@@ -19,7 +19,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | Nygard's template, as reproduced by Joel Parker Henderson | <https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/locales/en-001/templates/decision-record-template-by-michael-nygard/index.md> | <https://github.com/architecture-decision-record/architecture-decision-record> | 2026-12-21 |
 | Architecture decision record, Martin Fowler | Not looked for: the ordinary page was read | <https://martinfowler.com/bliki/ArchitectureDecisionRecord.html> | 2026-12-22 |
 | Architectural decision record process, AWS Prescriptive Guidance | Not looked for: the ordinary page was read | <https://docs.aws.amazon.com/prescriptive-guidance/latest/architectural-decision-records/adr-process.html> | 2026-12-22 |
-| Architecture decision record, Joel Parker Henderson's README | <https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/README.md> | <https://github.com/joelparkerhenderson/architecture-decision-record> | 2026-12-22 |
+| Architecture decision record, Joel Parker Henderson's README | <https://raw.githubusercontent.com/joelparkerhenderson/architecture-decision-record/main/README.md> | <https://github.com/architecture-decision-record/architecture-decision-record> | 2026-12-22 |
 | Documenting architecture decisions, the GDS Way | Not looked for: the ordinary page was read | <https://gds-way.digital.cabinet-office.gov.uk/standards/architecture-decisions.html> | 2026-12-22 |
 | OpenSSF, Security-Focused Guide for AI Code Assistant Instructions | <https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md> | <https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions> | 2026-12-21 |
 | OpenSSF Best Practices badge criteria | <https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md> | <https://www.bestpractices.dev/en/criteria/0> | 2026-12-21 |
@@ -361,7 +361,7 @@ How other tools show a table in a terminal and write a CSV. OWASP's CSV injectio
 | Obsidian help, Internal links | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Linking%20notes%20and%20files/Internal%20links.md> | <https://obsidian.md/help/links> | 2026-12-22 |
 | Obsidian help, Create a base | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Create%20a%20base.md> | <https://obsidian.md/help/bases/create-base> | 2026-12-22 |
 | Obsidian Web Clipper, default template | <https://raw.githubusercontent.com/obsidianmd/obsidian-clipper/main/src/managers/template-manager.ts> | <https://github.com/obsidianmd/obsidian-clipper> | 2026-12-22 |
-| Readwise, export to Obsidian | None found: HTML only | <https://docs.readwise.io/readwise/docs/exporting-highlights/obsidian> | 2026-12-22 |
+| Readwise, export to Obsidian | None found: HTML only | <https://docs.readwise.io/highlights/docs/exporting-highlights/obsidian> | 2026-12-22 |
 | markdownlint, MD041 | <https://raw.githubusercontent.com/DavidAnson/markdownlint/main/doc/md041.md> | <https://github.com/DavidAnson/markdownlint/blob/main/doc/md041.md> | 2026-12-22 |
 | WCAG 2.2, Understanding 2.4.6 Headings and Labels | None found: HTML only | <https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html> | 2026-12-22 |
 | WAI, page structure: headings | None found: HTML only | <https://www.w3.org/WAI/tutorials/page-structure/headings/> | 2026-12-22 |

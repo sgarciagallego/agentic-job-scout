@@ -556,6 +556,19 @@ def scheduling_on(
         yield home or root / "home"
 
 
+@contextlib.contextmanager
+def watcher_at_work() -> Iterator[None]:
+    """Hold the watcher's lock, as a live one does."""
+    from rolecrawl import common
+
+    work = common.start_work("watcher")
+    assert work is not None
+    try:
+        yield
+    finally:
+        common.end_work(work)
+
+
 def section(markdown: str, words: str) -> str:
     """What a page says under the ## heading with these words, whether or not it has an emoji before them.
 

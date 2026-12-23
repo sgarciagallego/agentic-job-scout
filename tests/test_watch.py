@@ -526,6 +526,19 @@ class DraftsCutOff(RoleBoard):
             self.draft_command(side_effect=AssertionError)
         self.assertEqual(self.status(index), "Drafting")
 
+    def test_a_watcher_starts_although_schedule_show_held_its_lock_for_a_moment(self) -> None:
+        with (
+            mock.patch("sys.argv", ["watch"]),
+            mock.patch.object(watch, "config", return_value=self.cfg),
+            mock.patch.object(watch, "setup_logging"),
+            mock.patch("time.sleep"),
+            mock.patch.object(watch, "start_work", side_effect=[None, 7]),
+            mock.patch.object(watch, "end_work"),
+            mock.patch.object(watch, "watch") as look,
+        ):
+            watch.main()
+        look.assert_called_once()
+
     def test_a_second_watcher_stops_and_says_so(self) -> None:
         self.another_program("watcher")
         with (

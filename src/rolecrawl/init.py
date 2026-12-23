@@ -1135,6 +1135,7 @@ def main() -> None:
         write_tracker_views()
     else:
         offer_tracker_views(cfg, d)
+        offer_board_colours(cfg, d)
     say_earlier_files(cfg)
     offer_remove_headings(cfg, d or args.force)
 
@@ -1317,6 +1318,24 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
     write_tracker_views()
+
+
+def offer_board_colours(cfg: dict[str, Any], d: bool) -> None:
+    """Offer this version's CSS snippet in place of an earlier version's. One you changed yourself is never touched."""
+    css = tracker.paths(cfg)[1]
+    try:
+        if rename.pending_step(cfg) or not tracker.css_is_earlier(css):
+            return
+        ui.heading("Tracker colours")
+        ui.say(f"{css.name} holds the colours of an earlier version, with no change of yours.")
+        if d or not yes("Write this version's colours?", d, default=True):
+            ui.hint(f"Left as it is. {files.program()} tracker writes them, and the views, whenever you are ready.")
+            return
+        if tracker.css_is_earlier(css):  # read again: you, or a sync, may have changed it during the question
+            tracker.write_css(css)
+            ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
+    except OSError as e:
+        ui.fail(f"{css.name} could not be read or written", str(e))
 
 
 def offer_labels(base: Path, d: bool) -> None:

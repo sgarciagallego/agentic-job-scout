@@ -9,6 +9,8 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 from rolecrawl import files, roles, tracker
 from rolecrawl.publish import PROPERTIES
@@ -256,6 +258,82 @@ class StubCardsOnTheBoard(unittest.TestCase):
             self.assertIn(line, css)
 
 
+# Obsidian 1.16.2's own colours, from the app.css it ships: the -rgb variables the snippet names, then the text and
+# the backgrounds a badge can be on. Its table rows keep their background under the pointer.
+OBSIDIAN: dict[str, dict[str, Any]] = {
+    "light": {
+        "red": (233, 49, 71),
+        "orange": (236, 117, 0),
+        "yellow": (224, 172, 0),
+        "green": (8, 185, 78),
+        "cyan": (0, 191, 188),
+        "blue": (8, 109, 221),
+        "purple": (120, 82, 238),
+        "text": (34, 34, 34),  # --color-base-100
+        "backgrounds": [(255, 255, 255), (250, 250, 250), (246, 246, 246)],  # --color-base-00, -10 and -20
+        "accents": [(138, 92, 245), (155, 115, 247)],  # --color-accent, and --color-accent-1 for selected text
+        "selected": 0.20,  # how much of the accent --text-selection lays over the badge
+    },
+    "dark": {
+        "red": (251, 70, 76),
+        "orange": (233, 151, 63),
+        "yellow": (224, 222, 113),
+        "green": (68, 207, 110),
+        "cyan": (83, 223, 221),
+        "blue": (2, 122, 255),
+        "purple": (168, 130, 255),
+        "text": (218, 218, 218),
+        "backgrounds": [(28, 28, 28), (35, 35, 35), (40, 40, 40)],
+        "accents": [(138, 92, 245), (138, 92, 245)],
+        "selected": 0.33,
+    },
+}
+SELECTED_CELL = 0.10  # how much of the accent --table-selection lays over a table's selected cell
+Colour = tuple[float, ...]
+
+
+def mixed(top: Colour, under: Colour, share: float) -> Colour:
+    """`share` of one colour over another, as a browser lays a see-through colour, or color-mix in srgb, does."""
+    return tuple(share * a + (1 - share) * b for a, b in zip(top, under, strict=True))
+
+
+def contrast(one: Colour, other: Colour) -> float:
+    """The contrast ratio of two colours, by WCAG 2.2's definitions of contrast ratio and relative luminance."""
+
+    def luminance(colour: Colour) -> float:
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (v / 255 for v in colour))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    darker, lighter = sorted((luminance(one), luminance(other)))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+class BadgeColours(unittest.TestCase):
+    """The words on each badge are easy to read in Obsidian's own light and dark themes."""
+
+    def test_the_words_on_every_badge_have_a_contrast_of_at_least_4_5(self) -> None:
+        css = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
+        text = re.search(r" color: color-mix\(in srgb, rgb\(var\(--jt\)\) (\d+)%, var\(--text-normal\)\);", css)
+        fill = re.search(r"background-color: rgba\(var\(--jt\), ([\d.]+)\);", css)
+        badges = re.findall(
+            r"^\.(jt-[\w-]+) \{ --jt: var\(--color-([\w-]+)-rgb(?:, (\d+), (\d+), (\d+))?\); \}$", css, re.M
+        )
+        assert text and fill
+        self.assertEqual(len(badges), css.count("--jt: ") - 1)  # every rule was read, but for the default in .jt-pill
+        for theme, own in OBSIDIAN.items():
+            accent, selected_text = own["accents"]
+            for badge, name, *fallback in badges:
+                colour = own.get(name) or tuple(int(v) for v in fallback)  # Obsidian has no --color-base-50-rgb
+                words = mixed(colour, own["text"], int(text[1]) / 100)
+                for under in [*own["backgrounds"], mixed(accent, own["backgrounds"][0], SELECTED_CELL)]:
+                    badge_fill = mixed(colour, under, float(fill[1]))
+                    with self.subTest(theme=theme, badge=badge, under=under):
+                        self.assertGreaterEqual(contrast(words, badge_fill), 4.5)
+                with self.subTest(theme=theme, badge=badge, under="selected text"):
+                    badge_fill = mixed(colour, own["backgrounds"][0], float(fill[1]))
+                    self.assertGreaterEqual(contrast(words, mixed(selected_text, badge_fill, own["selected"])), 4.5)
+
+
 class Command(unittest.TestCase):
     """./rolecrawl tracker names what it writes, and --dry-run lists it without writing."""
 
@@ -283,6 +361,32 @@ class Command(unittest.TestCase):
                 self.assertIn(str(types_file), str(stop.exception.code))
                 self.assertEqual([p for p in Path(tmp).rglob("*") if p.is_file()], [types_file])
                 self.assertEqual(types_file.read_text(encoding="utf-8"), damaged)
+
+    def test_the_list_of_shipped_snippets_holds_todays(self) -> None:
+        self.assertIn(
+            tracker.css_digest(files.SHIPPED / "templates" / tracker.CSS),
+            tracker.SHIPPED_CSS,
+            "The snippet changed: add its SHA-256 to SHIPPED_CSS in tracker.py, and keep the earlier ones",
+        )
+
+    def test_a_snippet_you_changed_stays_and_the_command_says_so(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp, "Job search")}
+            css = tracker.paths(cfg)[1]
+            css.parent.mkdir(parents=True)
+            css.write_text(".jt-pill { color: red; }\n", encoding="utf-8")
+            for argv, says in (("--dry-run", "kept, as you changed it"), ("", "because you changed it")):
+                shown = io.StringIO()
+                with (
+                    self.subTest(argv),
+                    mock.patch.object(tracker, "config", return_value=cfg),
+                    mock.patch("sys.argv", ["tracker", *argv.split()]),
+                    contextlib.redirect_stdout(shown),
+                    contextlib.redirect_stderr(shown),
+                ):
+                    tracker.main()
+                    self.assertIn(says, " ".join(shown.getvalue().split()))
+                    self.assertEqual(css.read_text(encoding="utf-8"), ".jt-pill { color: red; }\n")
 
     def run_main(self, *argv: str, base: str = "") -> tuple[str, str, list[str]]:
         import contextlib

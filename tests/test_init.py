@@ -1917,6 +1917,30 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.assertEqual(self.base.read_text(encoding="utf-8"), "my own views\n")
         self.assertFalse(self.backups.exists())
 
+    def test_an_earlier_versions_colours_are_offered_and_your_own_are_left_alone(self) -> None:
+        from rolecrawl import init
+
+        css = self.tracker.paths(self.cfg)[1]
+        css.parent.mkdir(parents=True)
+        ours = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
+        earlier, mine = ours.replace(" 40%,", " 55%,"), ours.replace(" 40%,", " 80%,")  # 55%: as 5.1.0 wrote it
+        for was, answer, defaults, asked, then in (
+            (earlier, True, False, True, ours),
+            (earlier, False, False, True, earlier),
+            (earlier, True, True, False, earlier),
+            (mine, True, False, False, mine),
+            (ours, True, False, False, ours),
+        ):
+            css.write_text(was, encoding="utf-8")
+            with (
+                self.subTest(was=was[600:700], answer=answer, defaults=defaults),
+                mock.patch.object(init, "yes", return_value=answer) as yes,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                init.offer_board_colours(self.cfg, defaults)
+                self.assertEqual(yes.called, asked)
+                self.assertEqual(css.read_text(encoding="utf-8"), then)
+
     def test_a_board_obsidian_has_saved_again_is_not_called_out_of_date(self) -> None:
         from tests.test_tracker import as_obsidian_saves
 

@@ -5,12 +5,13 @@ Usage:
   ./rolecrawl tracker     run after changing views or columns
 
 It overwrites `Tracker.base` (in the tracker folder, next to Roles/), or `Job search tracker.base`
-while your board still has that earlier name, the vault's `job-tracker.css` snippet and the tracker's entries in `.obsidian/types.json`. It never
-touches the role notes.
+while your board still has that earlier name, the vault's `job-tracker.css` snippet and the tracker's entries in `.obsidian/types.json`. It leaves
+a snippet you changed in the vault as it is, and never touches the role notes.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -30,6 +31,16 @@ STUB_COLUMNS = [names.TO_ADD, names.ADDING, names.ADD_FAILED]
 BASE = "Tracker.base"
 EARLIER_BASE = "Job search tracker.base"  # the board's name before 5.1.0, used until you rename it (decision 0018)
 CSS = "job-tracker.css"  # the snippet, in the vault's .obsidian/snippets/
+# The SHA-256 of each released snippet and of today's, so one you changed yourself is told from an earlier version's.
+# Add a line whenever the template changes, and keep the others: a test asks for it.
+SHIPPED_CSS = {
+    "6726aea8ea9f21393fb23cc0fa87493aeb73fc3a12ab0dfc855d3aaac16fc5f1",  # 2.0.0
+    "8a2b79a8b94b7026c696b2c78b94b5dc4ace4bdff437abba55b2c9cbcdb33547",  # 4.0.0
+    "521f4c8620f4949857099fee208dd33924041c4d5b3baa88791d0e1770687acf",  # 4.4.0
+    "dc55e2fa96cf1ed8d909ddba74b73156ffad829fff32f2872249da501543108c",  # 5.0.0
+    "b7db74f5ba05671375f23f5711661c068a45ea643686ccf1697ce22f49acb3c6",  # 5.1.0
+    "59d9345b9311a94e8183cda9cd0442c664881d3dd48e27fb0ebab0d3531721a5",  # after 5.2.0
+}
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
 
@@ -388,14 +399,46 @@ def property_types(types_file: Path) -> dict[str, Any]:
     return types
 
 
-def write(cfg: Config) -> tuple[Path, Path, Path]:
-    """Write the base file and the CSS snippet over the earlier ones, and add rolecrawl's types to types.json."""
+def css_digest(path: Path) -> str:
+    """What SHIPPED_CSS holds for a snippet, whatever its line endings."""
+    return hashlib.sha256(path.read_text(encoding="utf-8", errors="replace").encode()).hexdigest()
+
+
+def own_template() -> bool:
+    """Whether you have your own copy of the snippet's template in the settings folder, which then decides."""
+    return files.find(f"templates/{CSS}") != files.SHIPPED / "templates" / CSS
+
+
+def css_is_yours(css: Path) -> bool:
+    """Whether you changed the snippet in the vault itself, so nothing writes over it."""
+    return css.is_file() and not own_template() and css_digest(css) not in SHIPPED_CSS
+
+
+def css_is_earlier(css: Path) -> bool:
+    """Whether the vault's snippet is one an earlier version wrote, unchanged, and this version has another."""
+    if not css.is_file() or own_template():
+        return False
+    return css_digest(css) in SHIPPED_CSS - {css_digest(files.find(f"templates/{CSS}"))}
+
+
+def write_css(css: Path) -> None:
+    """Write the CSS snippet over the one in the vault."""
+    css.parent.mkdir(parents=True, exist_ok=True)
+    write_note(css, files.find(f"templates/{CSS}").read_text(encoding="utf-8"))
+
+
+def write(cfg: Config, keep_css: bool = False) -> tuple[Path, Path, Path]:
+    """Write the base file and the CSS snippet over the earlier ones, and add rolecrawl's types to types.json.
+
+    `keep_css` leaves the snippet as it is. The rename of the statuses never does: a snippet that still names an
+    old status would leave that step to do for ever, and it has copied yours to the backups first.
+    """
     base, css, types_file = paths(cfg)
     types = property_types(types_file)  # first, so a damaged file stops it with nothing written
     base.parent.mkdir(parents=True, exist_ok=True)
     write_note(base, base_for(cfg))
-    css.parent.mkdir(parents=True, exist_ok=True)
-    write_note(css, files.find(f"templates/{CSS}").read_text(encoding="utf-8"))
+    if not keep_css:
+        write_css(css)
     types.setdefault("types", {}).update(PROPERTY_TYPES)
     write_note(types_file, json.dumps(types, indent=2))
     return base, css, types_file
@@ -403,7 +446,7 @@ def write(cfg: Config) -> tuple[Path, Path, Path]:
 
 def main() -> None:
     ap = ui.parser(
-        "Write the tracker's views, its colours and its property types into your vault, replacing earlier ones.",
+        "Write the tracker's views, its colours and its property types into your vault, replacing earlier ones. A colour snippet you changed stays.",
         [f"{files.program()} tracker --dry-run", f"{files.program()} tracker"],
     )
     ap.add_argument("--dry-run", action="store_true", help="list the files it would write, change nothing")
@@ -413,17 +456,24 @@ def main() -> None:
     shown = misses_roles(base.read_text(encoding="utf-8", errors="replace"), cfg) if base.is_file() else ""
     if shown:  # you renamed the folder: Obsidian never changes a board's filter
         ui.warn(f"The board shows the roles in {shown}", f"these views show {cfg['roles_folder']}")
+    keep_css = css_is_yours(css)
     if args.dry_run:  # the files it would write are the preview's result: stdout
         with ui.result():
             ui.item(f"{ui.short(base)}  replaced")
-            ui.item(f"{ui.short(css)}  replaced")
+            ui.item(f"{ui.short(css)}  {'kept, as you changed it' if keep_css else 'replaced'}")
             ui.item(f"{ui.short(types_file)}  rolecrawl's property types added, yours kept")
         say_unused(cfg)
         ui.hint("Nothing changed. Run it without --dry-run to write them.")
         return
-    write(cfg)
+    write(cfg, keep_css)
     ui.ok(f"Wrote {ui.short(base)}", "the board and the other views")
-    ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
+    if keep_css:
+        ui.warn(
+            f"Left {ui.short(css)} as it is, because you changed it",
+            f"for this version's colours, delete that file and run {files.program()} tracker again",
+        )
+    else:
+        ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
     ui.ok(f"Updated {ui.short(types_file)}", "the role properties' types")
     say_unused(cfg)
 

@@ -60,7 +60,7 @@ This was checked against the [prompts](../checklists/prompts.md), [settings](../
 - A CV under `cv_pages` no longer fails. Someone who wants every page filled can say so in their own copy of the prompt.
 - Shorter CVs leave out detail. In the one pair it lost, the new CV was "tighter and quicker to read", but put less of what the advert asks for in its summary.
 - A CV's request is about 200 tokens longer, and its answer about 1,400 shorter. A draft makes no more calls.
-- Without `pdftotext`, the last page is not measured. A footer whose words change from page to page can hide a nearly empty one.
+- Without poppler's `pdftotext`, the last page is not measured. A footer whose words change from page to page can hide a nearly empty one.
 - The German CVs met an older fault. The claim check reads "1.000" as a number the evidence does not hold, where it says "1,000". Both were sent back for it. This change leaves that check as it is.
 - The test used one model, one backend, English, and evidence of 8 to 11 KB. No writing guides were given.
 - A copy of `draft-cv.md` in `~/.config/rolecrawl/` keeps its wording ([Customising](../../customising.md#prompts)).

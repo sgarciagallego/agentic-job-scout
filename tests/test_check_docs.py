@@ -458,6 +458,8 @@ PDFS = Path(__file__).parent / "pdfs"
 CHROMIUM_PDF = PDFS / "chromium-twelve-pages.pdf"
 # Two pages of an invented CV printed by Chromium, with only a few lines on the second.
 LAST_PAGE_PDF = PDFS / "chromium-last-page-nearly-empty.pdf"
+# Poppler brings both. A Windows runner has a pdftotext of another kind, with no pdfinfo beside it.
+POPPLER = bool(shutil.which("pdftotext") and shutil.which("pdfinfo"))
 # As that one, with a footer on both pages: "Alex Example, page 1 of 2".
 FOOTER_PDF = PDFS / "chromium-footer-on-each-page.pdf"
 # Two pages, made by hand, with the catalogue and page tree in an object stream and a cross-reference stream.
@@ -528,7 +530,7 @@ class PageCount(unittest.TestCase):
         ):
             self.assertEqual(check_docs.pdf(str(OBJECT_STREAMS_PDF)), (pdfinfo_pages(OBJECT_STREAMS_PDF), None))
 
-    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext, from poppler")
+    @unittest.skipUnless(POPPLER, "needs poppler: another pdftotext may not give the place of each word")
     def test_how_full_the_last_page_is_comes_from_where_its_words_are(self) -> None:
         from rolecrawl import check_docs
 
@@ -539,7 +541,7 @@ class PageCount(unittest.TestCase):
         assert full is not None
         self.assertGreaterEqual(full, check_docs.LAST_PAGE_LEAST)
 
-    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext, from poppler")
+    @unittest.skipUnless(POPPLER, "needs poppler: another pdftotext may not give the place of each word")
     def test_a_footer_on_each_page_does_not_hide_a_nearly_empty_last_page(self) -> None:
         from rolecrawl import check_docs
 

@@ -5,14 +5,16 @@
 Six checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
-   appear in Evidence.md or the master CV. A number that makes a claim is always checked,
-   however small: one with a % or "per cent", a multiplier ("3x"), money ("£50"), a size
-   ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by" ("cut it by 12
-   minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years, dates and
-   phone numbers are allowed. Numbers written as words ("seven sites") aren't checked. A
-   number only the role's Ad note holds is the employer's, never yours: it fails on the CV
+   appear in Evidence.md or the master CV. It is read as the document's language writes it, so
+   "1.000" is a thousand in a German CV and a decimal in an English one. A number that makes
+   a claim is always checked, however small: one with a % or "per cent", a multiplier ("3x"),
+   money ("£50"), a size ("40k", "2m", "1bn", which match 40,000 and so on), or one after "by"
+   ("cut it by 12 minutes"). Plain counts of one or two digits ("3 years", "2 teams"), years,
+   dates and phone numbers are allowed. Numbers written as words ("seven sites") aren't checked.
+   A number only the role's Ad note holds is the employer's, never yours: it fails on the CV
    and in a letter's sentence that says "I", "me" or "my", and is a warning in any other
-   sentence of a letter ("your 300 staff").
+   sentence of a letter ("your 300 staff"). So is a short decimal such as "1,5" that nothing
+   holds, in a language that writes a comma there.
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
@@ -26,7 +28,8 @@ Six checks, all on the HTML (what you'll render), sentence by sentence:
    ("the last two years"), the letter gives a longer count of your years somewhere too.
 5. Years beside a tool or a skill: "six years in React" is a warning when your evidence gives a
    skill of that name fewer years, or no line of it gives a tool that many. A total in your
-   summary, or the dates of a job where you used the tool, don't count as years in it.
+   summary, even one with the tool right after it, or the dates of a job where you used the tool,
+   don't count as years in it.
 6. What a letter says you lack: "I haven't led a crew" is a warning, as it gives a reader a reason
    to stop. A limit on a piece of work ("nobody has used it yet") is not one.
 
@@ -37,10 +40,11 @@ to read again. check_docs.py runs this too, among its other checks.
 from __future__ import annotations
 
 import html
+import math
 import re
 import sys
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -98,12 +102,36 @@ NEGATED = re.compile(
 )
 # Years, and plain counts of one or two digits ("3 years", "2 teams"), which are ordinary prose.
 ALLOWED_NUMBER = re.compile(r"^(19|20)\d\d$|^[0-9]{1,2}$")
-# A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it.
-NUMBER = re.compile(
-    r"(?<![\w.])(?P<money>[£$€]\s?)?(?P<n>\d[\d,]*(?:\.\d+)?)"
-    r"(?P<unit>\s?%|\s?per\s?cent\b|[x×](?!\w)|(?:k|m|bn)(?!\w))?(?!\w)",
-    re.I,
-)
+
+
+def number_re(n: str) -> re.Pattern[str]:
+    """A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it."""
+    return re.compile(
+        rf"(?<![\w.])(?P<money>[£$€]\s?)?(?P<n>{n})"
+        r"(?P<unit>\s?%|\s?per\s?cent\b|[x×](?!\w)|(?:k|m|bn)(?!\w))?(?!\w)",
+        re.I,
+    )
+
+
+NUMBER = number_re(r"\d[\d,]*(?:\.\d+)?")
+STOPS = r"\d{1,3}(?:\.\d{3})+(?:,\d+)?"  # "1.000", "1.234.567", "1.200,50"
+NUMBER_WITH_STOPS = number_re(rf"{STOPS}|\d[\d,]*(?:\.\d+)?")
+# The languages that write a number unlike English, by the first part of their code: a comma as the decimal sign, and in
+# those of THOUSANDS_STOP a full stop between thousands. From `decimal` and `group` in Unicode's CLDR 48
+# (https://github.com/unicode-org/cldr-json), for the languages of Europe, Indonesian, Turkish and Vietnamese. It gives
+# a few countries, such as Austria and Portugal, a space, but there too a full stop before three digits means thousands.
+THOUSANDS_STOP = frozenset([
+    "bs", "ca", "da", "de", "el", "es", "eu", "gl", "hr", "id", "is", "it", "lb", "mk", "nl", "pt", "ro", "sl", "sr",
+    "tr", "vi",
+])  # fmt: skip
+DECIMAL_COMMA = THOUSANDS_STOP | {
+    "be", "bg", "cs", "et", "fi", "fr", "hu", "lt", "lv", "nb", "nn", "no", "pl", "ru", "sk", "sq", "sv", "uk",
+}  # fmt: skip
+# Where those languages have the full stop as the decimal sign after all.
+DECIMAL_STOP = frozenset([
+    "de-ch", "de-li", "it-ch", "es-419", "es-br", "es-bz", "es-cu", "es-do", "es-gt", "es-hn", "es-mx", "es-ni",
+    "es-pa", "es-pe", "es-pr", "es-sv", "es-us",
+])  # fmt: skip
 # "by 12" before a month is a date ("by 12 May"); before anything else it's a change ("by 12 minutes").
 MONTH = (
     r"\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
@@ -181,54 +209,89 @@ def sources(folder: Path) -> tuple[str, str]:
     return supported + "\n" + master, advert
 
 
+def number_signs(lang: str) -> str:
+    """What a language, by its code, writes unlike English in a number: ".," for "1.000,5", "," for "0,5", or ""."""
+    language, *more = re.split("[-_]", lang.lower())
+    if more and f"{language}-{more[-1]}" in DECIMAL_STOP:
+        return ""
+    return ".," if language in THOUSANDS_STOP else "," if language in DECIMAL_COMMA else ""
+
+
 def norm_num(s: str) -> str:
     return s.replace(",", "")
 
 
-def value(m: re.Match[str]) -> str:
-    """A matched number as one form, so "£40k", "40,000" and "40000" are the same number."""
-    n = norm_num(m["n"])
-    size = SIZE.get((m["unit"] or "").lower())
-    if size is None:
-        return n
-    scaled = Decimal(n) * size
-    return str(int(scaled)) if scaled == scaled.to_integral_value() else format(scaled.normalize(), "f")
+def readings(n: str, signs: str) -> set[str]:
+    """Each number that `n` can be in a document with these `number_signs`: always one in English.
 
-
-def numbers_in(s: str) -> set[str]:
-    return {value(m) for m in NUMBER.finditer(s)}
-
-
-def unsupported_numbers(s: str, known: set[str]) -> set[str]:
-    """The numbers in a sentence that aren't in `known` and aren't allowed as ordinary prose."""
+    In German "1.000" is 1000. Its evidence can be in English, where that is a decimal and "1,000" is 1000, and
+    nothing says which. So a number that makes sense both ways is read both ways, in the document and in the evidence.
+    """
+    n = n.rstrip(",")
     out = set()
-    for m in NUMBER.finditer(s):
-        n = norm_num(m["n"])
-        if value(m) in known:
-            continue
-        if m["money"] or m["unit"]:
-            out.add(n + (m["unit"] or "").lower() if m["unit"] and m["unit"].lower() in SIZE else n)  # "40k", "42"
-        elif re.search(r"\bby\s+$", s[: m.start()], re.I) and not re.match(MONTH, s[m.end() :], re.I):
-            if not re.match(r"^(19|20)\d\d$", n):
-                out.add(n)  # "by 12 minutes", but not "by 2024" or "by 12 May"
-        elif not ALLOWED_NUMBER.match(n):
-            out.add(n)
+    if ("," in signs and re.fullmatch(r"\d+,\d+", n)) or ("." in signs and re.fullmatch(STOPS, n)):
+        out.add(n.replace(".", "").replace(",", "."))
+    if not out or re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+\.\d+", n):
+        out.add(norm_num(n))
     return out
 
 
-def number_problems(s: str, own: set[str], known: set[str], about_you: bool) -> tuple[list[str], list[str]]:
+def values(m: re.Match[str], signs: str) -> set[str]:
+    """A matched number as one form for each reading, so "£40k", "40,000" and "40000" are the same number."""
+    size = SIZE.get((m["unit"] or "").lower())
+    if size is None:
+        return readings(m["n"], signs)
+    scaled = [Decimal(n) * size for n in readings(m["n"], signs)]
+    return {str(int(x)) if x == x.to_integral_value() else format(x.normalize(), "f") for x in scaled}
+
+
+def numbers(s: str, signs: str) -> Iterator[re.Match[str]]:
+    return (NUMBER_WITH_STOPS if "." in signs else NUMBER).finditer(s)
+
+
+def numbers_in(s: str, signs: str) -> set[str]:
+    return {n for m in numbers(s, signs) for n in values(m, signs)}
+
+
+def unsupported_numbers(s: str, known: set[str], signs: str) -> dict[str, bool]:
+    """The numbers in a sentence that aren't in `known` and aren't allowed as ordinary prose, and if each is sure.
+
+    A short decimal with a comma, such as "1,5", is never sure: the word after it can make it a size ("1,5 Mio."). No
+    list of such words is read, as they start like ordinary ones ("tis" is a thousand in Czech, and "Tische" are tables).
+    """
+    out: dict[str, bool] = {}
+    for m in numbers(s, signs):
+        # As written where it can be read two ways, so "2.000" and "3,5" are no year and no count of two digits.
+        n = m["n"].rstrip(",") if signs else norm_num(m["n"])
+        if values(m, signs) & known:
+            continue
+        if m["money"] or m["unit"]:
+            # "40k", "42"
+            out[n + (m["unit"] or "").lower() if m["unit"] and m["unit"].lower() in SIZE else n] = True
+        elif re.search(r"\bby\s+$", s[: m.start()], re.I) and not re.match(MONTH, s[m.end() :], re.I):
+            if not re.match(r"^(19|20)\d\d$", n):
+                out[n] = True  # "by 12 minutes", but not "by 2024" or "by 12 May"
+        elif not ALLOWED_NUMBER.match(n):
+            out[n] = out.get(n, False) or not ALLOWED_NUMBER.match(norm_num(n))
+    return out
+
+
+def number_problems(s: str, own: set[str], known: set[str], about_you: bool, signs: str) -> tuple[list[str], list[str]]:
     """Failures and warnings for a sentence's numbers. `own` is what your evidence holds, `known` adds the advert's.
 
-    A number only the advert holds is the employer's. It fails when the sentence is about you, and is a
-    warning otherwise. Both quote only the number and the draft's own sentence, never the advert.
+    A number only the advert holds is the employer's. It fails when it is sure and the sentence is about
+    you, and is a warning otherwise. Both quote only the number and the draft's own sentence, never the advert.
     """
-    fails = [
-        f'number {n} is in none of Evidence.md, the master CV or the advert: "{s[:110]}"'
-        for n in unsupported_numbers(s, known)
-    ]
-    warns = []
-    for n in sorted(unsupported_numbers(s, own) - unsupported_numbers(s, known)):
-        if about_you:
+    fails: list[str] = []
+    warns: list[str] = []
+    missing = unsupported_numbers(s, known, signs)
+    for n, sure in missing.items():
+        (fails if sure else warns).append(
+            f'number {n} is in none of Evidence.md, the master CV or the advert: "{s[:110]}"'
+        )
+    theirs = {n: sure for n, sure in unsupported_numbers(s, own, signs).items() if n not in missing}
+    for n, sure in sorted(theirs.items()):
+        if about_you and sure:
             fails.append(
                 f"number {n} comes only from the advert, so it is the employer's, not yours: "
                 "remove it or use a figure from your evidence, or quote the employer without I, me or my: "
@@ -403,6 +466,12 @@ def one_job_long(opening: str, letter: list[str], supported: str) -> str:
 LABELLED = re.compile(r"(?m)^\s*(?:[-*+]\s+)?\**(?P<label>[A-Za-z][^:\n]{1,60}?)\**:\**\s+(?P<rest>.+)$")
 # A label that gives a whole career, as the template's "Years of professional experience" does.
 WHOLE_CAREER = re.compile(r"\b(?:experience|years|career|total)\b", re.I)
+# One that can only be the total: "Years", "Years of professional experience", not "Years in payroll".
+TOTAL = re.compile(
+    r"(?:(?:total|years|of|in|whole|professional|commercial|relevant|work(?:ing)?|industry)\s+)*"
+    r"(?:experience|years|career|total)\s*",
+    re.I,
+)
 # Each amount of time a line gives: "2 years", "8.5 years", "18 months", "a decade". The unit can be left out where the
 # number still reads as years ("two years as a commis, three as a chef"), but "40 pages" is no amount of time.
 AMOUNT = re.compile(
@@ -477,14 +546,50 @@ def skill_years(supported: str) -> dict[str, float]:
     return {n: most for n, years in given.items() if (most := max(years, len(dates[n])))}
 
 
-def line_years(name: str, supported: str, skills: dict[str, float]) -> float:
+def total_years(label: str, rest: str) -> int:
+    """The years a line for your whole career gives, by the first count in it: 6 for "6 (web development)".
+
+    A label without "years" needs them after the count: "Experience: one agency and two charities" gives none.
+    """
+    first = re.search(rf"\b{COUNT}\b(?!\s+(?:month|decade))", rest, re.I)
+    if first and ("year" in label.lower() or re.match(r"\+?\s*(?:years?\b|[,.;(]|$)", rest[first.end() :], re.I)):
+        return count(first)
+    return int(amounts(rest))
+
+
+def career_years(supported: str, named: re.Pattern[str]) -> float:
+    """The years of your whole career, as in "Years of experience: 6", where they say nothing about a tool.
+
+    Infinity when no line gives them, or when a line gives the tool (`named`) as many in any words: "Years: 6, in React",
+    "React (six years)", "Six years' experience in React". Only "engineer with six years' experience in React" gives the
+    tool none: a summary puts its writer's total there. Of several such lines the highest counts.
+    """
+    career = told = 0
+    for line in supported.splitlines():
+        labelled = LABELLED.match(line)
+        total = labelled if labelled and TOTAL.fullmatch(labelled["label"]) else None
+        if named.search(line):
+            if total:
+                return math.inf
+            for m in re.finditer(YEARS, line, re.I):
+                before = line[: m.start()]
+                if not m["whole"] or not re.search(r"\w", before) or named.search(before):
+                    told = max(told, count(m))
+        elif total:
+            career = max(career, total_years(total["label"], total["rest"]))
+    return career if career > told else math.inf
+
+
+def line_years(name: str, supported: str, skills: dict[str, float], totals: bool = False) -> float:
     """The most years any one line of your evidence gives a tool or skill.
 
     Never several lines together, nor the headings above: a long file names a tool in many projects, and their numbers
-    and dates would add up to any count. Beside a list that gives the skill fewer years, only a line about the whole
-    career settles it, as your master CV can repeat the total beside the skill.
+    and dates would add up to any count. Your master CV can repeat the total beside a skill, and a draft takes its words
+    from there. So beside a list that gives the skill fewer years, only a line about the whole career settles it, and
+    a summary's total is never the skill's (`career_years`), unless `totals` asks for it.
     """
     named = re.compile(rf"(?i)(?<!\w){re.escape(name)}(?!\w)")
+    career_total = math.inf if totals else career_years(supported, named)
     most = 0.0
     for line in supported.splitlines():
         if not named.search(line):
@@ -497,9 +602,8 @@ def line_years(name: str, supported: str, skills: dict[str, float]) -> float:
             continue
         for part in re.split(r"(?<=[.;])\s", line):
             if named.search(part):
-                joined = [
-                    years for n, years in years_claimed(part, {*skills, name.lower()}) if n.lower() == name.lower()
-                ]
+                claimed = years_claimed(part, {*skills, name.lower()}, career_total)
+                joined = [years for n, years, _ in claimed if n.lower() == name.lower()]
                 # a count elsewhere in the line, "six years of building sites with React", is the career's
                 most = max([most, len(dated(part)), *joined])
     return most
@@ -522,8 +626,12 @@ def names_beside_years(s: str, supported: str) -> set[str]:
     }
 
 
-def years_claimed(s: str, skills: Iterable[str]) -> list[tuple[str, int]]:
-    """Each skill or tool a sentence joins to a count of years, with the count: "six years in React and CSS"."""
+def years_claimed(s: str, skills: Iterable[str], career: float = math.inf) -> list[tuple[str, int, str]]:
+    """Each skill or tool a sentence joins to a count of years, with the count and its words: "six years in React and CSS".
+
+    A count of `career`, or one year more, is left out as the years of a whole career (`career_years`). One further
+    from it stays: the line taken for the career's can be about one job.
+    """
     tools = {t.lower() for t in TOOLS}  # a tool is matched as the list spells it, any other skill in any case
     names = sorted([*TOOLS, *(n for n in skills if n not in tools)], key=len, reverse=True)
     here = [
@@ -533,16 +641,18 @@ def years_claimed(s: str, skills: Iterable[str]) -> list[tuple[str, int]]:
     ]
     found = []
     for m in YEARS_OF.finditer(s):
+        if career <= count(m) <= career + 1:
+            continue
         at, listed = m.end(), False
         while hit := next(((n, h) for n, p in here if (h := p.match(s, at))), None):
             if listed and OWN_COUNT.match(s, hit[1].end()):
                 break
-            found.append((hit[0], count(m)))
+            found.append((hit[0], count(m), m["n"].lower()))
             following = NEXT_SKILL.match(s, hit[1].end())
             at, listed = following.end() if following else len(s), True
     for m in FOR_YEARS.finditer(s):
         if name := next((n for n, _ in here if re.search(rf"(?i)(?<![\w-]){re.escape(n)}$", s[: m.start()])), None):
-            found.append((name, count(m)))
+            found.append((name, count(m), m["n"].lower()))
     return found
 
 
@@ -555,12 +665,17 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
     if ASKED.search(s) or NEGATED.search(s) or not (cv or FIRST_PERSON.search(s)):
         return []
     warns = []
-    for name, years in years_claimed(s, {*skills, *(n.lower() for n in names_beside_years(s, supported))}):
+    for name, years, words in years_claimed(s, {*skills, *(n.lower() for n in names_beside_years(s, supported))}):
         given = skills.get(name.lower())
         most = max(given or 0, line_years(name, supported, skills))
         if years > most + 1:
-            has = f"seems to give it {given:.0f}" if given else "gives it no such count"
-            warns.append(f'gives {name} {years} years, and your evidence {has}: "{s[:110]}"')
+            has = f"your evidence seems to give it {given:.0f}" if given else "your evidence gives it no such count"
+            if line_years(name, supported, skills, totals=True) >= years:
+                has = (
+                    "only a summary gives it that many, which may be your whole career's. If they are true, add "
+                    f'"{name}: {words} years" to Evidence.md'
+                )
+            warns.append(f'gives {name} {words} years, and {has}: "{s[:110]}"')
     return warns
 
 
@@ -604,22 +719,35 @@ def lacks(letter: list[str]) -> list[str]:
     return warns
 
 
+PAGE_LANG = re.compile(r"""<html\b[^>]*?\slang\s*=\s*["']?([\w-]+)""", re.I)
+
+
+def language_of(path: Path, cv: bool, locale: str) -> str:
+    """The code of a document's language: a CV keeps your master CV's, and a letter is written in the one of `locale`.
+
+    A letter's page has your master CV's `lang` too, as it borrows its head, so that says nothing about the letter.
+    """
+    tag = PAGE_LANG.search(path.read_text(encoding="utf-8")) if cv else None
+    return tag[1] if tag else locale
+
+
 def check_file(
-    path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
+    path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = "", locale: str = ""
 ) -> tuple[list[str], list[str]]:
     """Failures and warnings for one HTML document's claims."""
     fails: list[str] = []
     warns: list[str] = []
-    own_nums = numbers_in(supported)
-    known_nums = own_nums | numbers_in(advert)
-    skills = skill_years(supported)
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
+    signs = number_signs(language_of(path, cv, locale))
+    own_nums = numbers_in(supported, signs)
+    known_nums = own_nums | numbers_in(advert, signs)
+    skills = skill_years(supported)
     letter = text_of(path)
     for sentence in letter:
         s = without_contacts(sentence)
         # 1. numbers
         counted = "" if contact_line(sentence) else s
-        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)))
+        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)), signs)
         fails += num_fails
         warns += num_warns
         # 2. tools
@@ -653,7 +781,7 @@ def check_folder(folder: Path, only: Sequence[Path] | None = None) -> dict[str, 
     supported, advert = sources(folder)
     employer = folder.name.split(",")[0]
     return {
-        p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer)
+        p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer, _cfg.get("locale", ""))
         for p in (files.named(folder, NAME, " - *.html") if only is None else only)
     }
 

@@ -1,6 +1,6 @@
 # Evidence
 
-Everything the pipeline may say about you, with proof. Claude rates each advert against this file, and the claim check compares the numbers in your CV and cover letter, and the tools it knows, with this file and your master CV. One that is missing fails the draft, apart from a few cases in a letter that it asks you to reread. Write facts, not adjectives: what you did, with what, for whom, and what changed.
+Everything the pipeline may say about you, with proof. Claude rates each advert against this file, and the claim check compares the numbers in your CV and cover letter, and the tools it knows, with this file and your master CV. One that is missing fails the draft, apart from a few cases that it asks you to reread, such as a short decimal with a comma. Write facts, not adjectives: what you did, with what, for whom, and what changed.
 
 Keep it honest. A gap you name is fine; a skill you only tried, listed as experience, is what this file exists to stop.
 

@@ -4,6 +4,7 @@
 # has changed: a new runner image or a Python point release can break it with no commit
 # (docs/development/decisions/0015). A push to main cancels a scheduled run through the concurrency
 # group, and tests the same code. The repository audit reports a scheduled run that failed.
+# Every job here is a required check but for the tests on macOS (OPTIONAL_CHECKS in scripts/audit.py).
 name: CI
 
 on:
@@ -62,6 +63,8 @@ jobs:
   # is installed, so coverage stays a Linux measure, and the first `python: [...]` above stays the
   # Linux job's, which tests/test_packaging.py reads. A text read or write that names no encoding fails
   # here: Python 3.15 defaults to UTF-8, so the 3.12 jobs carry that check.
+  # GitHub often has no Mac free, and then cancels the job before its first step. So a pull request may merge
+  # without the macOS jobs, and the repository audit reports one that fails on main (decision 0032).
   test-systems:
     name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}

@@ -59,6 +59,20 @@ class Pieces(unittest.TestCase):
             draft.repeats(["I build design systems, and your open component library is why I'm writing."], [first]), []
         )
 
+    def test_two_openings_that_share_only_the_job_title_and_the_years_pass(self) -> None:
+        one = "I'm a bus driver with nine years in the field, and I'm applying for the Depot Supervisor role."
+        other = "I'm applying to be your Depot Supervisor after nine years of driving buses in Leeds."
+        self.assertEqual(draft.repeats([other + " You run forty routes."], [one + " Your depot is new."]), [])
+
+    def test_the_letter_examples_name_the_role_in_different_ways_and_never_with_the_same_words(self) -> None:
+        prompt = files.prompt_file("draft-letter", shipped=True)[1]
+        shown = [draft.words_of(e.partition(":\n")[2]) for e in re.findall(r"(?s)<example>(.*?)</example>", prompt)]
+        runs = [{tuple(e[i : i + 4]) for i in range(len(e) - 3)} for e in shown]
+        self.assertEqual(len(runs), 4)
+        for i, a in enumerate(runs):
+            for b in runs[i + 1 :]:
+                self.assertEqual(a & b, set())
+
     def test_a_tailored_cv_cannot_bring_its_own_page_elements(self) -> None:
         cfg = CFG | {"master_cv_path": None}
         with self.assertRaises(draft.DraftError):
@@ -680,7 +694,7 @@ class Prompts(unittest.TestCase):
     def test_the_letter_leaves_out_signs_of_ai_writing_and_names_no_colleague(self) -> None:
         letter = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
         self.assertIn("Leave these out, and put nothing in their place", letter)
-        self.assertIn('"a colleague" or their job, never a name', letter)
+        self.assertIn('"a colleague" or their job, never a name, unless <my_notes> asks for that name', letter)
 
     def test_no_prompt_gives_a_fact_in_a_letter_a_set_number_of_sentences(self) -> None:
         letter = files.prompt_file("draft-letter", shipped=True)[1]
@@ -695,6 +709,7 @@ class Prompts(unittest.TestCase):
                 "one sentence the letter",
                 "sentences each",
                 "sentence length",
+                "three or four connected sentences",
             ):
                 with self.subTest(part[:40], asked=asked):
                     self.assertNotIn(asked, " ".join(part.split()))

@@ -44,15 +44,16 @@ The letter, in this order:
 
 1. Greeting. The person the advert names, if "Who to address and tone" gives one; otherwise
    the team. Match the tone given there.
-2. Who they are and why this company, in three or four connected sentences. The first says
-   plainly who {{name}} is at work and which role they're applying for, joined and not listed,
-   and never starts with their name, which is already on the page. Give their total experience
-   in the field once, when the evidence states it or its dates show it, and as years in the
-   field, never as years in a tool. If you name their latest job, name it for the work done
-   there, never for how long it lasted: "For the last two years I've ..." makes a longer career
-   look that short. Someone new to the field, on a course or changing career says what they do
-   now or have just finished, with no count of years that would make them look less or more
-   experienced than they are.
+2. Who they are and why this company, short and connected, so that the reader soon reaches the
+   work in part 3. The first sentence says plainly who {{name}} is at work and which role
+   they're applying for, joined and not listed, and never starts with their name, which is
+   already on the page. There are many plain ways to name the role: use one that fits this
+   sentence. Give their total experience in the field once, when the evidence states it or its
+   dates show it, and as years in the field, never as years in a tool. If you name their latest
+   job, name it for the work done there, never for how long it lasted: "For the last two years
+   I've ..." makes a longer career look that short. Someone new to the field, on a course or
+   changing career says what they do now or have just finished, with no count of years that
+   would make them look less or more experienced than they are.
    Then the reason: the fact you chose, said in {{name}}'s own plain words, leading to one piece
    of their own work or a real interest that is close to it, and what that was. Say in plain
    words what the two have in common, since a fact and a piece of work joined only by "and"
@@ -93,32 +94,33 @@ the shape of any one of them. What an opening says, and in what order, is set by
 
 <example>
 Long career, with a reason:
-I'm a transport planner with fourteen years in the field, most recently planning deliveries to
-sixty shops at Norwell Foods, and I'm applying for the planning manager role. Your depots are
-moving from paper run sheets to one shared schedule, which is a change I led at Norwell. It
-meant sitting with each depot until the new sheet matched the old one, and I would be glad to
-do that again.
+I'm applying to be your planning manager after fourteen years in transport planning, most
+recently at Norwell Foods, where I plan the deliveries to sixty shops. Your depots are moving
+from paper run sheets to one shared schedule, which is a change I led at Norwell. It meant
+sitting with each depot until the new sheet matched the old one, and I would be glad to do that
+again.
 </example>
 
 <example>
 Long career, when no reason holds up:
-I'm applying for the data engineer role after nine years in the field. Most of that time has
-gone into building the pipelines that finance teams close their books with.
+Please consider me for the data engineer role. I have nine years in the field, and most of that
+time has gone into building the pipelines that finance teams close their books with.
 </example>
 
 <example>
 New to the field:
-I finished a joinery apprenticeship last month, and I'm applying for the bench joiner role.
-Your workshop makes furniture from old floorboards, and old wood is what I know best so far: my
+I finished a joinery apprenticeship last month and would like to join your workshop as a bench
+joiner. You make furniture from old floorboards, and old wood is what I know best so far: my
 final piece was a staircase in reclaimed oak, where no two boards were the same thickness.
 </example>
 
 <example>
 Changing career, with the reason they gave in their own words:
-I teach chemistry and am applying to be your safety adviser, since the risk assessments for our
-laboratories have become the part of my work I like best. This spring I passed a certificate in
-workplace safety. You have nine sites that each keep their own safety records, and at school I
-brought four laboratories' folders into one, on a much smaller scale.
+As a chemistry teacher, I write the risk assessments for our laboratories, and they have become
+the part of my work I like best. That is why the safety adviser role is the one I want, and this
+spring I passed a certificate in workplace safety. Your nine sites each keep their own safety
+records, which is how our four laboratories worked, on a much smaller scale, until I brought
+their folders into one.
 </example>
 </examples>
 
@@ -127,10 +129,10 @@ brought four laboratories' folders into one, on a much smaller scale.
   A fifth fewer is better. Make room by leaving a fact out, never by packing more in: the CV
   holds the rest.
 - Every fact, number and tool must be in the evidence file or the master CV, because {{name}}
-  will be asked about it at an interview. Never invent an experience, a feeling, an anecdote,
-  a result or a number. Never claim a tool listed under "Known gaps". Someone {{name}} worked
-  with is "a colleague" or their job, never a name, and "he" or "she" only where the evidence
-  says so.
+  will be asked about it at an interview. Never invent an experience, a feeling, an anecdote, a
+  result or a number. Never claim a tool listed under "Known gaps". Someone {{name}} worked with
+  is "a colleague" or their job, never a name, unless <my_notes> asks for that name, such as the
+  person who referred them. Write "he" or "she" only where the evidence says so.
 - Let the work show the ability. A plain account of work reads as evidence, and a line that
   admires its writer reads as self-regard. So give no promise of what {{name}} will do for the
   company, no guess at what it needs or what its news means for it, no telling the reader what

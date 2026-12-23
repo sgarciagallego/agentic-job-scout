@@ -9,11 +9,13 @@ The first three sections are the defaults. They come from the prompts `draft-let
 
 ## 💌 What goes in the letter
 
-One page, at most 330 words, three to five short paragraphs. With a higher `letter_pages`, the limit is 330 words for each page.
+One page, at most 330 words, three to five short paragraphs. A fifth fewer, about 265, is better. With a higher `letter_pages`, the limit is 330 words for each page.
 
 It reads as connected prose. Each sentence picks up something from the one before, so a reader sees why they are told each thing. Facts that belong together share a sentence, however long or short that makes it. Joining them never adds anything: one fact is the cause or the purpose of another only when your evidence says so. [Decision 0038](development/decisions/0038-letters-as-connected-prose.md) has the reasons and the test.
 
-It leaves out four habits that make writing sound like AI, and never names a colleague:
+It never names a colleague, unless your notes for the role ask for that name, such as the person who referred you.
+
+It leaves out four habits that make writing sound like AI:
 
 - a third item that is only there to round off a list
 - a correction of something nobody said

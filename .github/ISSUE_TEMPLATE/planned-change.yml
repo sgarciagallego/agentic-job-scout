@@ -50,12 +50,15 @@ body:
       label: Checklists it touches
       description: From docs/development/checklists/.
       options:
+        - label: Code and tests
         - label: Prompts and golden cases
         - label: Settings and migration
         - label: Fetching and site terms
         - label: Personal data
         - label: Vault writes and sync safety
+        - label: The board, notes and alerts
         - label: CVs and cover letters
         - label: Dependencies, workflows and releases
         - label: Terminal output and commands
         - label: Documentation
+        - label: Contributing and checks

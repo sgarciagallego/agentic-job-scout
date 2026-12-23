@@ -10,21 +10,27 @@ Design note: <!-- Ask only: docs/development/decisions/NNNN-title.md, with its S
 
 ## 📚 Docs
 
-<!-- The pages this changes, and the Diátaxis kind of any new page (tutorial, how-to, reference or explanation). -->
+<!-- The pages this changes, each read again from top to bottom, and the Diátaxis kind of any new page (tutorial, how-to, reference or explanation). -->
 
 ## ✅ Checklists gone through
 
-<!-- Tick each one this change touches (docs/development/checklists/). -->
+<!-- Tick each one this change touches once you have gone through it. When one it touches does not apply, leave it
+empty and say why after its name, such as "- [ ] Personal data: typo fix". "N/A" gives no reason. Leave the rest as
+they are.
+CI works out which this change touches, and names the lines it needs (docs/development/workflow.md, Checklists). -->
 
+- [ ] Code and tests
 - [ ] Prompts and golden cases
 - [ ] Settings and migration
 - [ ] Fetching and site terms
 - [ ] Personal data
 - [ ] Vault writes and sync safety
+- [ ] The board, notes and alerts
 - [ ] CVs and cover letters
 - [ ] Dependencies, workflows and releases
 - [ ] Terminal output and commands
 - [ ] Documentation
+- [ ] Contributing and checks
 
 ## 🏁 Done
 

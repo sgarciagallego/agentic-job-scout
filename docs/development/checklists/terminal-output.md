@@ -52,6 +52,10 @@ Use this for a new command or option, and for any change to what a command print
   Source: clig.dev, "Disable color if your program is not in a terminal or the user requested it" and "It's best to individually check" each stream ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); NO_COLOR, "a `NO_COLOR` environment variable that, when present and not an empty string ... prevents the addition of ANSI color" ([NO_COLOR](https://raw.githubusercontent.com/jcs/no_color/master/index.md)).
 - [ ] **Colour never carries meaning alone.** Every status has its own symbol, and a word where the symbol cannot be shown.
   Source: WCAG 2.2, 1.4.1 "Use of Color", "Color is not used as the only visual means of conveying information" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
+- [ ] **Output is plain lines, each added after the last.** Nothing moves the cursor, redraws a line or spins, so a screen reader reads it in order.
+  Source: WCAG2ICT, on text applications: "terminal application use of “soft cursors” and “highlight bars” may bypass those analysis techniques and cause failures of success criteria" ([WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/)).
+- [ ] **A colour is one of the terminal's own, on its own background,** so the reader's theme decides the contrast.
+  Source: WCAG2ICT, on 1.4.3 Contrast: "relying on the terminal application client to render the text with sufficient contrast against the background" ([WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/)).
 
 <a id="errors"></a>
 

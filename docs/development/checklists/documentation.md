@@ -24,8 +24,16 @@ Use this for every change a user or contributor can see. The reasons and sources
 
 - [ ] **Someone who has only the repository can follow it.** It says what is true now and why. It names no conversation, private plan, one-off event or one person's setup. A lesson from a failure is written as a general risk, and an example suits anyone who might use the tool.
   Source: project rule, [decision 0019](../decisions/0019-documentation-that-stands-on-its-own.md).
-- [ ] **A rule, a limit or a lasting fact is on the page for its area,** and a design note links to it.
-  Source: project rule, [Workflow](../workflow.md#design-notes).
+- [ ] **What is new is in the page and section where a reader would look for it,** after what they have to know first. It has no "New feature" section, and no note at the end.
+  Source: Write the Docs, "Content should be ordered to cover prerequisite concepts first" ([Write the Docs](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)); project rule, [Where a change goes](../documentation.md#where-a-change-goes).
+- [ ] **The author has read each changed page from top to bottom, and it reads as one piece.** Its introduction, lists, tables and examples take in what is new.
+  Source: project rule, [Where a change goes](../documentation.md#where-a-change-goes).
+- [ ] **It says how things are, not what changed.** "New", "now" and "currently" go out of date.
+  Source: Google, "document the current version of a product or feature" ([Google](https://developers.google.com/style/timeless-documentation.md.txt)).
+- [ ] **Each fact is stated once, on the page for its area.** Search for the subject: every other page that mentions it is still true, and links to it. A design note links to the rule and never holds it.
+  Source: Write the Docs, "Eliminate content overlap between separate sources" ([Write the Docs](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)); project rule, [Workflow](../workflow.md#design-notes).
+- [ ] **A new page holds a subject that no present page can, or is of a different kind.**
+  Source: project rule, [Where a change goes](../documentation.md#where-a-change-goes).
 - [ ] **A new page in `docs/` starts with `<!-- Diátaxis: <kind> -->` and is one kind only:** tutorial, how-to, reference or explanation.
   Source: Diátaxis, "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)).
 - [ ] **A new page is linked from the README's Learn more, or from the page it belongs under.**

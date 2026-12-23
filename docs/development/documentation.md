@@ -31,7 +31,22 @@ This is part of the definition of done for Show and Ask changes ([Workflow](work
 - **The README's overview and daily use are still true.**
 - **The pull request names the pages it changed, and the kind of any new page.**
 
-Tests built from the code's own tables fail when they disagree with the docs (see [Checks](#checks)).
+[Where a change goes](#where-a-change-goes) says how to fit it into those pages. Tests built from the code's own tables fail when they disagree with the docs (see [Checks](#checks)).
+
+<a id="where-a-change-goes"></a>
+
+## 📍 Where a change goes
+
+A new feature becomes part of the pages that exist, so that a reader meets it where they look for it. This holds for the pages for users and for developers alike.
+
+1. **Find the page and section where a reader would look for it.** Add a page only for a subject that no present page can hold, or for a different [kind](#four-kinds-of-page).
+2. **Put it where the page's order needs it,** after what a reader has to know first. Write the Docs: "Content should be ordered to cover prerequisite concepts first" ([documentation principles](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)).
+3. **Rework the text around it, so the page still reads as one piece.** Change an introduction, list, table or example that is no longer complete. Never add a "New feature" section, or a note at the end.
+4. **Say what is true, not what changed.** Google: "Words like *now*, *new*, and *currently* can render such documentation inaccurate, outdated, or unmeaningful" ([timeless documentation](https://developers.google.com/style/timeless-documentation.md.txt)). The changelog and the design notes hold the history.
+5. **State each fact once.** Other pages that mention the subject link to it, and are corrected where they are no longer true. Write the Docs: "Eliminate content overlap between separate sources" ([documentation principles](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)).
+6. **Read each changed page from top to bottom,** as someone new to it. Mend what repeats, what comes too early and what no longer follows.
+
+Steps 1, 3 and 6 are project rules. No test can judge them, so the reviewer reads the changed pages whole.
 
 <a id="style"></a>
 
@@ -166,7 +181,7 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | No name in the list `RETIRED` is in a page or a message. The design notes are left out | `tests/test_documentation.py`, `RetiredNames` |
 | "Board" alone always means the tracker's, never a job site | `tests/test_documentation.py`, `OneNameForEachAction` |
 | Reference's section "Linux, macOS and Windows" is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
-| A `feat` changes `docs/` or the README; a new command, setting or status appears in the docs in the same pull request | `scripts/check_change.py`, in CI |
+| A `feat` changes `docs/` or the README, and a design note alone does not count. A new command, setting or status appears in the docs in the same pull request | `scripts/check_change.py`, in CI |
 | Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the maintainer, in the quarterly review that `scripts/audit.py` opens as an issue ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
 
 The spelling test knows a list of common American spellings, not every word. A prose linter would check more. It would be a new development tool, which is an Ask change.

@@ -47,6 +47,17 @@ Use this for a new dependency, and for a change to anything in `pyproject.toml` 
 - [ ] **The pull request says what only a run on GitHub can show.** A changed workflow is untested until it runs there.
   Source: project rule, because nothing on a contributor's machine runs GitHub Actions.
 
+<a id="the-container-and-services"></a>
+
+## 🐳 The container and services
+
+- [ ] **The image runs as a user with no privileges,** and `compose.yaml` drops every capability and lets no program gain one.
+  Source: OWASP, Docker security: "Configuring the container to use an unprivileged user is the best way to prevent privilege escalation attacks" and "The most secure setup is to drop all capabilities `--cap-drop all` and then add only required ones" ([OWASP](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Docker_Security_Cheat_Sheet.md)).
+- [ ] **The image holds only what rolecrawl runs, and no secret.** A key comes from the environment when the container starts.
+  Source: Docker, "Avoid installing extra or unnecessary packages just because they might be nice to have" ([Docker](https://docs.docker.com/build/building/best-practices.md)); project rule, [personal data checklist](personal-data.md#in-the-code).
+- [ ] **A systemd service that does slow work once has a time limit, and one that stays up is started again after a pause.**
+  Source: systemd, `TimeoutStartSec=`: with `Type=oneshot`, "the timeout is disabled by default" ([systemd](https://raw.githubusercontent.com/systemd/systemd/main/man/systemd.service.xml)).
+
 <a id="commits-and-releases"></a>
 
 ## 🚢 Commits and releases

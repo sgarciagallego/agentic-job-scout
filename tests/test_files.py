@@ -1108,6 +1108,7 @@ class Encoding(unittest.TestCase):
             "init.offer_tracker_views": "the backups folder",
             "migrate.main": "the backups folder",
             "rename.backup": "the backups folder",
+            "tracker.copy_css": "the backups folder",
             "restructure.apply": "the backups folder",
         }
         found: list[str] = []

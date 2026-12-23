@@ -533,7 +533,7 @@ A day rate is shown as advertised, on the board and in the role's note. The note
 |---|---|
 | Hybrid or on-site, across a border you can travel | Add the town to `commutable`, such as `["Dublin", "Newry"]`, and the kind of work to `work_setup`. The town may be in another country |
 | Remote, open to several countries | Nothing. A role open to your country is kept wherever the employer is |
-| Remote, but only for people living in the second country | Not possible. These are dropped, as `country` says you do not live there |
+| Remote, but only for people living in the second country | Not possible. Most are dropped, as `country` says you do not live there. An advert from another country in your own region can go on to the review with that doubt |
 | A move to the second country | Set `country` to it. Adverts are then judged as if you live there already, and those open only to your present country are dropped |
 
 `locations_ok` is no way round this. It replaces the whole list of places instead of adding to it, and Claude is still told that you live in `country`.

@@ -59,7 +59,7 @@ class AFolderItCannotWriteTo(unittest.TestCase):
     def test_any_other_file_or_fault_is_still_a_crash(self) -> None:
         for e in (
             PermissionError(errno.EACCES, "no", "/elsewhere/x"),
-            OSError(errno.ENOSPC, "full", str(common.STATE)),
+            OSError(errno.EIO, "broken", str(common.STATE)),
         ):
             with self.subTest(e):
                 self.assertIn("a bug", self.stop(e))

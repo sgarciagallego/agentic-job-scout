@@ -261,7 +261,7 @@ def told(role: str, status: str, text: str) -> None:
 
     def change(kept: dict[str, Any]) -> dict[str, Any]:
         entry = kept if status in (names.TO_ADD, names.ADDING) else _over(kept)
-        undated = kept.get("undated") is True
+        undated = kept.get("undated") is True  # restored() may have kept this and nothing else
         card = Card(status, time.time(), rest_of(text), link=link_in(text), undated=undated)
         card = _followed(_card(kept), card, text)
         return entry | {k: v for k, v in asdict(card).items() if k not in ("back", "applied")}

@@ -957,6 +957,17 @@ class TheDayYouApplied(Board):
         self.wait(MINUTE)
         self.assertEqual(self.back_to_applied(index), "")
 
+    def test_a_day_that_waits_is_forgotten_when_rolecrawl_moves_the_card_on(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(10)
+        self.assertTrue(draft.set_status(index, "Drafting", only_from="Applied"))
+        self.assertTrue(draft.set_status(index, "Ready to apply", only_from="Drafting"))
+        self.wait(6)
+        card = cards.known(ROLE)
+        assert card is not None
+        self.assertEqual((card.applied, card.undated), ("", False))
+
     def test_nor_does_one_whose_date_the_disk_refused_until_it_left(self) -> None:
         index = self.ready()
         self.drag(index, "Applied")
@@ -1085,6 +1096,19 @@ class TheDayYouApplied(Board):
                 self.wait(MINUTE)
                 self.assertEqual(self.applied(index), date_then)
 
+    def test_a_second_late_move_waits_a_minute_of_its_own(self) -> None:
+        index = self.ready()
+        self.at(10, 13)
+        self.look()
+        for to in ("Applied", "Ready to apply", "Applied"):
+            self.drag(index, to)
+            self.dated(index, -1800)
+            self.wait(26)
+        self.wait(MINUTE - 30)
+        self.assertEqual(self.applied(index), "")
+        self.wait(10)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
     def test_a_note_from_a_device_whose_clock_is_ahead_has_today_at_the_latest(self) -> None:
         index = self.ready()
         self.drag(index, "Applied")
@@ -1179,6 +1203,20 @@ class TheDayYouApplied(Board):
 
         with mock.patch.object(files, "write_text", side_effect=write) as refusing:
             yield refusing
+
+    def test_a_later_refusal_is_logged_again(self) -> None:
+        index = self.ready()
+        for _ in range(2):
+            self.drag(index, "Applied")
+            with self.refused(index, errno.EACCES, False), self.assertLogs("watch", "WARNING") as logs:
+                self.wait(MINUTE * 3)
+            self.assertEqual(len(logs.output), 1)
+            self.drag(index, "Applied", lambda t: t.replace("applied:", "applied: 2026-12-01"))
+            self.wait(10)
+            self.drag(index, "Ready to apply")
+            self.wait(10)
+            self.drag(index, "Ready to apply", lambda t: t.replace("applied: 2026-12-01", "applied:"))
+            self.wait(10)
 
     def test_a_status_that_rolecrawl_sets_is_no_move_of_yours(self) -> None:
         index = self.ready()

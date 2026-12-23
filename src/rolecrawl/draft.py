@@ -14,8 +14,9 @@ time, start to finish:
 3. Tailor your master CV to the role, following prompts/draft-cv.md.
 4. Save both as HTML in the role's documents folder and print them to PDF.
 5. Check them: the checks `./rolecrawl check` runs, then a separate reading of whether the
-   letter answers the top three things the employer wants, and whether it repeats another
-   of your letters.
+   letter answers the top three things the employer wants, and whether it or the CV goes
+   against a limit in your evidence. Code looks for words the letter shares with another of
+   your letters or with the prompt's examples.
 6. If a check fails, draft again with the failures listed, up to twice.
 
 Every draft starts from scratch: an earlier draft for the role is moved aside, never read.
@@ -40,6 +41,7 @@ from . import files, llm, names, places, render, research, roles, safe_html, ui
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
+from .verify_claims import text_of
 
 logger = logging.getLogger("draft")
 ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed
@@ -77,8 +79,21 @@ COVERAGE_SCHEMA: dict[str, Any] = {
         },
         "specific": {"type": "boolean"},
         "why_generic": {"type": "string"},
+        "beyond": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "document": {"type": "string", "enum": ["letter", "cv"]},
+                    "statement": {"type": "string"},
+                    "limit": {"type": "string"},
+                    "denied": {"type": "boolean"},
+                },
+                "required": ["document", "statement", "limit", "denied"],
+            },
+        },
     },
-    "required": ["items", "specific", "why_generic"],
+    "required": ["items", "specific", "why_generic", "beyond"],
 }
 LETTER_STYLE = safe_html.LETTER_STYLE
 PLAIN_HEAD = (
@@ -224,7 +239,7 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
 # in any spelling Claude could take for it, with a full-width less-than sign (U+FF1C) too.
 BLOCKS = re.compile(
     r"[<\uff1c](\s*/?\s*(?:about_them|evidence|master_cv|guide|advert|application_notes|company|my[\s_-]?notes"
-    r"|other_openings|wants|letter|task|structure|examples?|rules|answer)\b)",
+    r"|other_openings|wants|letter|cv|task|structure|examples?|rules|answer)\b)",
     re.I,
 )
 
@@ -304,27 +319,94 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
 # ---------- the checks only a drafted letter needs ----------
 
 
-def read_coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> tuple[dict[str, str | None], dict[str, Any]]:
+@dataclass(frozen=True)
+class Work:
+    """What the reading compares the drafts with: the CV's text, your evidence file and your notes on the role."""
+
+    cv: str
+    evidence: str
+    notes: str = ""
+
+    @classmethod
+    def of(cls, cfg: Config, cv: Path, index: str) -> Work:
+        """The work for one role: its drafted CV, your evidence file, and what its Index says under My notes."""
+        evidence = Path(cfg["evidence_file"]).read_text(encoding="utf-8")
+        return cls("\n".join(text_of(cv)), evidence, my_notes(index))
+
+    def blocks(self) -> str:
+        """Each as a block of data that nothing inside it can close."""
+        given = [("cv", self.cv), ("evidence", self.evidence), ("my_notes", self.notes)]
+        return "\n\n".join(outside(tag, text) for tag, text in given if text)
+
+
+def read_coverage(
+    cfg: Config, wants: list[str], paragraphs: list[str], work: Work | None = None
+) -> tuple[dict[str, str | None], dict[str, Any]]:
     """One reading: each want's answer (None when the reading left it out), and the whole answer."""
     listed = "\n".join(f"{i}. {w}" for i, w in enumerate(wants, 1))
     # The wants come from research and the letter from Claude: neither may end its block and answer for the reading.
-    prompt = f"{outside('wants', listed)}\n\n{outside('letter', chr(10).join(paragraphs))}\n\nReturn the JSON."
+    blocks = [outside("wants", listed), outside("letter", "\n".join(paragraphs))]
+    if work:
+        blocks.insert(0, work.blocks())  # the long part first, as Anthropic's prompting guide asks
+    prompt = "\n\n".join([*blocks, "Return the JSON."])
     found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, model=cfg["review_model"])
     items = found.get("items") or []
     # Read by position, as the wants were numbered.
     return {w: items[i].get("answered") if i < len(items) else None for i, w in enumerate(wants)}, found
 
 
-def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
-    """What a separate reading finds the letter doesn't answer, as failures. Empty when it answers them all.
+QUOTED_WORDS = 3  # fewer could stand anywhere, so they prove nothing: "Excel: one year" is three
+
+
+def words_of(text: str) -> list[str]:
+    """A text's words in lower case, with every apostrophe the same, to compare two texts by."""
+    return re.findall(r"\w+(?:'\w+)*", html.unescape(text).replace("\u2019", "'").lower())
+
+
+def quoted(part: str, text: str) -> bool:
+    """Whether `part`, of three words or more, is in `text` word for word. An ellipsis may stand for words left out."""
+    whole = f" {' '.join(words_of(text))} "
+    pieces = [" ".join(words_of(p)) for p in re.split(r"\.{3}|\u2026", part)]
+    enough = len(" ".join(pieces).split()) >= QUOTED_WORDS
+    return enough and all(f" {p} " in whole for p in pieces if p)
+
+
+def beyond_limits(found: dict[str, Any], paragraphs: list[str], work: Work) -> tuple[list[str], list[str]]:
+    """Failures and warnings for the statements a reading says go against a limit in your evidence.
+
+    One fails only when the reading says it cannot be true and both its quotations are really there. A
+    reading can be wrong, and a failure costs a draft, so anything less is a warning to reread.
+    """
+    fails, warns = [], []
+    for item in found.get("beyond") or []:
+        statement, limit = (" ".join(str(item.get(k) or "").split()) for k in ("statement", "limit"))
+        label, text = ("CV", work.cv) if item.get("document") == "cv" else ("Cover letter", "\n".join(paragraphs))
+        if not quoted(statement, text):
+            continue  # nothing to point at
+        said_so = f'"{statement[:160]}" Your evidence says: "{limit[:200]}"'
+        if item.get("denied") is True and quoted(limit, work.evidence):
+            fails.append(f"{label}: goes against a limit in your evidence: {said_so}")
+        else:
+            warns.append(f"{label}: may go beyond your evidence, so read it again: {said_so}")
+    return fails, warns
+
+
+def coverage(
+    cfg: Config, wants: list[str], paragraphs: list[str], work: Work | None = None
+) -> tuple[list[str], list[str]]:
+    """What a separate reading finds wrong with the drafts, as failures and warnings. Both empty when it finds nothing.
+
+    It asks what the letter leaves unanswered and, given your `work`, what goes against its limits.
 
     A want the reading leaves out is asked about once more on its own. One still left out
     fails the draft as the check's gap, not the letter's: it starts "Coverage check", so it
     isn't sent back to the writer as something to fix.
     """
     if not wants:
-        return []
-    answers, found = read_coverage(cfg, wants, paragraphs)
+        return [], []
+    if "`beyond`" not in files.prompt("draft-check"):
+        work = None  # your own copy of the prompt, from before it asked about limits: it is not made to guess
+    answers, found = read_coverage(cfg, wants, paragraphs, work)
     if missing := [w for w, a in answers.items() if a is None]:
         answers |= read_coverage(cfg, missing, paragraphs)[0]
     bad = []
@@ -335,7 +417,8 @@ def coverage(cfg: Config, wants: list[str], paragraphs: list[str]) -> list[str]:
             bad.append(f'Cover letter: leaves something they want most unanswered: "{want}"')
     if found.get("specific") is False:
         bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
-    return bad
+    fails, warns = beyond_limits(found, paragraphs, work) if work else ([], [])
+    return bad + fails, warns
 
 
 def sentences(text: str) -> list[str]:
@@ -349,6 +432,45 @@ def repeats(paragraphs: list[str], openings: list[str]) -> list[str]:
     used = {re.sub(r"\W+", " ", s).lower().strip() for o in openings for s in sentences(o)}
     mine = [s for s in sentences(paragraphs[0]) if re.sub(r"\W+", " ", s).lower().strip() in used]
     return [f'Cover letter: opens with a sentence another of your letters uses: "{s[:90]}"' for s in mine]
+
+
+# Words any letter may hold, which say nothing about where a run of words came from.
+COMMON = frozenset(
+    words_of(
+        "a an the this that these those it its i i'm i've i'd i'll me my you your you're we our they their he she his her "
+        "and or but so as if than then of in on at to for from with by into over about after before through between "
+        "is are was were be been being am do does did done have has had having can could will would should may might "
+        "not no more most one two three four five six seven eight nine ten all each every both other last latest next "
+        "who which what when where how why there here now also just like want need make made making work working worked "
+        "role job post position team applying apply application years year experience field help new know"
+    )
+)
+ECHO_WORDS = 5  # the shortest run of words that counts
+ECHO_OWN = 2  # how many of its words must be the example's own
+
+
+def echoes(paragraphs: list[str], rules: str, given: str) -> list[str]:
+    """Failures for a run of words the letter shares with the prompt's own examples, each run once and whole.
+
+    A run counts from five words on when two of them are neither COMMON nor in what the letter was written from
+    (`given`). One that stands in `given` as it is never counts: it's the person's or the advert's.
+    """
+    shown = [words_of(e.partition(":\n")[2]) for e in re.findall(r"(?s)<example>(.*?)</example>", rules)]
+    sizes = range(ECHO_WORDS, max(map(len, shown), default=0) + 1)
+    runs = {tuple(e[i : i + n]) for e in shown for n in sizes for i in range(len(e) - n + 1)}
+    source = words_of(given)
+    known, whole = COMMON | set(source), f" {' '.join(source)} "
+    bad = []
+    for words in map(words_of, paragraphs):
+        at = 0
+        while at < len(words):
+            run = next((r for n in reversed(sizes) if (r := tuple(words[at : at + n])) in runs), ())
+            if len(set(run) - known) >= ECHO_OWN and f" {' '.join(run)} " not in whole:
+                bad.append(
+                    f'Cover letter: uses words from the prompt\'s own examples: "{" ".join(run)}". Say it another way'
+                )
+            at += len(run) or 1
+    return bad
 
 
 def said(e: BaseException) -> str:
@@ -407,6 +529,13 @@ def content_failures(bad: list[str]) -> list[str]:
     return [b for b in bad if not b.endswith(UNCOUNTED)]
 
 
+def to_fix(failed: list[str]) -> str:
+    """The checks the last draft failed, for the request for the next one. Empty when there are none."""
+    return (
+        "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {unblocked(b)}" for b in failed) if failed else ""
+    )
+
+
 def draft(cfg: Config, folder: Path) -> Outcome:
     """Draft, render and check the CV and cover letter for the role in `folder`."""
     from . import check_docs  # here: only drafting's own checks need it
@@ -450,14 +579,9 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         failed_letter = [b for b in content_failures(out.bad) if b.startswith("Cover letter")]
         failed_cv = [b for b in content_failures(out.bad) if b.startswith("CV")]
         if not letter_path.exists() or failed_letter:
-            fix = (
-                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {unblocked(b)}" for b in failed_letter)
-                if failed_letter
-                else ""
-            )
             letter = llm.verdict(
                 letter_rules,
-                f"{this}\n\n{outside('other_openings', avoid)}{fix}\n\nWrite the letter and return the JSON.",
+                f"{this}\n\n{outside('other_openings', avoid)}{to_fix(failed_letter)}\n\nWrite the letter and return the JSON.",
                 LETTER_SCHEMA,
                 model=model,
                 context=same,
@@ -467,14 +591,9 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             files.write_text(letter_path, letter_html(cfg, company, letter))
             out.reasons = [str(r) for r in letter.get("reasons_used") or []]
         if not cv_path.exists() or failed_cv:
-            fix = (
-                "\n\nThe last draft failed these checks:\n" + "\n".join(f"- {unblocked(b)}" for b in failed_cv)
-                if failed_cv
-                else ""
-            )
             cv = llm.verdict(
                 cv_rules,
-                f"{this}{fix}\n\nTailor the CV and return the JSON.",
+                f"{this}{to_fix(failed_cv)}\n\nTailor the CV and return the JSON.",
                 CV_SCHEMA,
                 model=model,
                 context=same,
@@ -487,8 +606,9 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             render.to_pdf(page, cfg)
         out.bad, out.warn = check_docs.check(docs)
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
-        out.bad += repeats(paragraphs, openings)
-        out.bad += coverage(cfg, wants, paragraphs)
+        out.bad += repeats(paragraphs, openings) + echoes(paragraphs, letter_rules, f"{same}\n{this}")
+        read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index))
+        out.bad, out.warn = out.bad + read[0], out.warn + read[1]
         if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):
             break  # it passed, or only the coverage check or the page count fell short: a new draft would fix nothing
     out.files = [p for p in files.named(docs, name, " - *") if p.suffix in (".html", ".pdf")]

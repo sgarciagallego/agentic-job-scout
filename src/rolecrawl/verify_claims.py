@@ -2,7 +2,7 @@
 
   ./rolecrawl check --claims "Acme"    any unique part of a role's folder name in documents_dir
 
-Four checks, all on the HTML (what you'll render), sentence by sentence:
+Five checks, all on the HTML (what you'll render), sentence by sentence:
 
 1. Numbers: every number in the draft (5,475 redirects, a 30% drop, 3x faster, £40k...) must
    appear in Evidence.md or the master CV. A number that makes a claim is always checked,
@@ -25,6 +25,9 @@ Four checks, all on the HTML (what you'll render), sentence by sentence:
 4. The opening of a letter: when its first paragraph says how long one job or stretch lasted
    ("the last two years"), the letter gives a longer count of your years somewhere too.
 
+5. Years beside a tool or a skill: "six years in React" when your evidence gives a skill of that
+   name fewer years fails. When it gives the tool no years at all, it's a warning.
+
 Prints FAIL lines for anything that breaks a rule or has no source, and WARN lines for things
 to read again. check_docs.py runs this too, among its other checks.
 """
@@ -35,6 +38,7 @@ import html
 import re
 import sys
 import threading
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, NoReturn
@@ -160,7 +164,7 @@ def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
     _load()
     supported = without_gaps(read_evidence(EVIDENCE))
-    master = " ".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
+    master = "\n".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
     # Your own words in config.toml count as evidence too: an interest or value may name a tool or a number.
     own = [_cfg.get("elevator_pitch", ""), *_cfg.get("personal_values", []), *_cfg.get("personal_interests", [])]
     master += "\n" + "\n".join([*own, _cfg.get("right_to_work", "")])
@@ -388,6 +392,105 @@ def one_job_long(opening: str, letter: list[str], supported: str) -> str:
     return ""
 
 
+# A skill your evidence gives years for, as its template lists one: "- React: two years, at Acme".
+SKILL_LINE = re.compile(r"(?m)^\s*[-*+]\s+\**(?P<skill>[A-Za-z][^:\n]{1,40}?)\**:\**\s+(?P<rest>.+)$")
+# The years, first on the line: "two years", "about 18 months", "since 2021", "daily at work since 2018".
+SKILL_YEARS = re.compile(
+    rf"(?:(?:just|over|about|around|almost|nearly|more than)\s+){{0,2}}{COUNT}(?P<half> and a half)?"
+    r"\s(?P<unit>years?|months?)\b|(?:[a-z]+\s+){0,4}since\s+(?P<since>(?:19|20)\d\d)\b",
+    re.I,
+)
+ANY_COUNT = re.compile(rf"\d|\b(?:{'|'.join(WORDS[1:])}|decades?|half)\b", re.I)
+# What stands between the years and the skill they are years of.
+YEARS_OF = re.compile(
+    YEARS + r"\s+(?:(?:of|in|with|using|on|writing)|(?:working|building|developing|coding)\s+(?:in|with|on))\s+",
+    re.I,
+)
+FOR_YEARS = re.compile(rf"\s+(?:for\s+(?:{LAST})?|(?:over|in)\s+{LAST}){YEARS}", re.I)
+NEXT_SKILL = re.compile(r"\s*(?:,\s*and|,|/|&|and)\s+|/", re.I)
+# After a skill's name: nothing more of a name. "React Native" is not React, nor "sales leadership" sales.
+NAME_ENDS = r"(?=\W*$|\s*[,.;:()&/]|\s+(?:and|or|at|on|for|in|with|as|across|to|from|since|through|while|but|by)\b)"
+ASKED = re.compile(
+    r"\byou(?:['’](?:d|re|ve))?\s+(?:\w+\s+)?(?:ask|want|need|look|prefer|require|mention|hope|list)\w*", re.I
+)
+
+
+def skill_years(supported: str) -> dict[str, int]:
+    """The years your evidence gives each skill it lists, rounded up. One it is not plain about is left out."""
+    out: dict[str, int] = {}
+    unclear: set[str] = set()
+    for line in SKILL_LINE.finditer(supported):
+        name = line["skill"].strip()
+        parts = [p.strip() for p in re.split(r",|/|&|\band\b", name)]
+        names = {name.lower(), *(p.lower() for p in parts if p in TOOLS)}
+        m = SKILL_YEARS.match(line["rest"])
+        if not m or ANY_COUNT.search(line["rest"][m.end() :]):
+            unclear |= names  # "two years as a student, then nine on the ward": which one is not ours to say
+            continue
+        if m["since"]:
+            years = date.today().year - int(m["since"]) + 1
+        else:
+            years = count(m) + bool(m["half"])
+            years = -(-years // 12) if m["unit"].lower().startswith("month") else years
+        for n in names:
+            out[n] = max(years, out.get(n, 0))
+    return {n: y for n, y in out.items() if n not in unclear}
+
+
+def years_claimed(s: str, skills: dict[str, int]) -> list[tuple[str, int]]:
+    """Each skill or tool a sentence joins to a count of years, with the count: "six years in React and CSS"."""
+    tools = {t.lower() for t in TOOLS}  # a tool is matched as the list spells it, any other skill in any case
+    names = sorted([*TOOLS, *(n for n in skills if n not in tools)], key=len, reverse=True)
+    here = [
+        (n, re.compile((as_written(n) if n in TOOLS else rf"(?i:{re.escape(n)})") + NAME_ENDS))
+        for n in names
+        if n.lower() in s.lower()
+    ]
+    found = []
+    for m in YEARS_OF.finditer(s):
+        at = m.end()
+        while hit := next(((n, h) for n, p in here if (h := p.match(s, at))), None):
+            found.append((hit[0], count(m)))
+            following = NEXT_SKILL.match(s, hit[1].end())
+            at = following.end() if following else len(s)
+    for m in FOR_YEARS.finditer(s):
+        if name := next((n for n, _ in here if re.search(rf"(?i)(?<![\w-]){re.escape(n)}$", s[: m.start()])), None):
+            found.append((name, count(m)))
+    return found
+
+
+def years_problems(s: str, supported: str, skills: dict[str, int], cv: bool) -> tuple[list[str], list[str]]:
+    """Failures and warnings for years a sentence gives a skill or tool, when your evidence gives fewer or none.
+
+    It fails only when your evidence lists the skill with its years, the sentence gives at least two more, and
+    nothing else of yours gives as many. A year more may only mean an older file, so that is a warning.
+    """
+    if ASKED.search(s) or NEGATED.search(s) or not (cv or FIRST_PERSON.search(s)):
+        return [], []
+    fails, warns = [], []
+    for name, years in years_claimed(s, skills):
+        given = skills.get(name.lower())
+        if given is not None and years <= given:
+            continue
+        lines = [
+            t for t in re.split(r"\n|(?<=[.;])\s", supported) if re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", t)
+        ]
+        backed = any(count(m) >= years for t in lines for m in re.finditer(YEARS, t, re.I))
+        if given is None:
+            if not backed:
+                warns.append(
+                    f'gives {name} {years} years, and no line of your evidence gives it that many: "{s[:110]}"'
+                )
+        elif backed or years == given + 1:
+            warns.append(f'gives {name} {years} years, and a line of your evidence gives it {given}: "{s[:110]}"')
+        else:
+            fails.append(
+                f"gives {name} {years} years, and your evidence gives it {given}: give the total as years in your "
+                f'field, not in one skill: "{s[:110]}"'
+            )
+    return fails, warns
+
+
 def check_file(
     path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
@@ -396,6 +499,7 @@ def check_file(
     warns: list[str] = []
     own_nums = numbers_in(supported)
     known_nums = own_nums | numbers_in(advert)
+    skills = skill_years(supported)
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
     letter = text_of(path)
     for sentence in letter:
@@ -409,6 +513,9 @@ def check_file(
         tool_fails, tool_warns = tool_problems(s, supported, advert, employer, cv)
         fails += tool_fails
         warns += tool_warns
+        year_fails, year_warns = years_problems(s, supported, skills, cv)
+        fails += year_fails
+        warns += year_warns
         # 3. rules
         for r in rules:
             if r.get("skip_if_gap") and NEGATED.search(s):

@@ -193,6 +193,31 @@ class WholeDraft(unittest.TestCase):
         self.assertEqual(this.count("</advert>"), 1)
         self.assertNotIn("<my_notes>", this)
 
+    def test_a_statement_against_a_limit_sends_only_that_document_back_with_the_limit(self) -> None:
+        statement, limit = "Frontend engineer who improves conversion.", "Rebuilt signup at Acme."
+        beyond = [{"document": "cv", "statement": statement, "limit": limit, "denied": True}]
+        readings = iter([beyond, []])
+        plain = self.claude
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            answer = plain(rules, prompt, schema, **kw)
+            return answer | {"beyond": next(readings)} if schema is draft.COVERAGE_SCHEMA else answer
+
+        with mock.patch.object(self, "claude", side_effect=claude):
+            out = self.run_draft([([], []), ([], [])])
+        self.assertTrue(out.ok, out.bad)
+        self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage", "cv", "coverage"])
+        self.assertIn(limit, [a for a in self.asked if a.startswith("cv")][1].split("failed these checks")[1])
+
+    def test_what_you_wrote_under_my_notes_reaches_the_reading_as_newer_than_the_evidence(self) -> None:
+        self.index.write_text(
+            self.index.read_text(encoding="utf-8") + "\n## My notes\n\nSignup went live.\n", encoding="utf-8"
+        )
+        self.run_draft([([], [])])
+        reading = next(a for a in self.asked if a.startswith("coverage"))
+        self.assertIn("<my_notes>\nSignup went live.\n</my_notes>", reading)
+        self.assertIn("newer than", files.prompt("draft-check"))
+
     def test_a_failed_check_is_sent_back_and_only_that_document_is_redrafted(self) -> None:
         out = self.run_draft([(["Cover letter: asks about location"], []), ([], [])])
         self.assertTrue(out.ok)
@@ -680,6 +705,20 @@ class Prompts(unittest.TestCase):
                     self.assertNotIn(word, text.lower())
                 self.assertEqual(verify_claims.one_job_long(" ".join(text.split()), [text], ""), "")
 
+    def test_both_drafting_prompts_keep_to_the_limits_the_evidence_gives(self) -> None:
+        for prompt in ("draft-letter", "draft-cv"):
+            body = " ".join(files.prompt_file(prompt, shipped=True)[1].split())
+            for rule in (
+                "read what the evidence file says limits it",
+                "Word it so that no reader would believe more than that",
+                "comes before the evidence file, since it is newer",
+                "never from a similar one",
+                "Give a count of years for one tool or skill only when the evidence file gives that count for it",
+                "Work done through an agency or on contract was for the client",
+            ):
+                with self.subTest(prompt, rule=rule):
+                    self.assertIn(rule, body)
+
     def test_the_letter_prompt_uses_every_placeholder_it_lists(self) -> None:
         meta, body = files.prompt_file("draft-letter", shipped=True)
         self.assertEqual(set(re.findall(r"\{\{(\w+)\}\}", body)), set(meta["placeholders"]))
@@ -732,7 +771,8 @@ class Prompts(unittest.TestCase):
                 self.assertIn(f"`{field}`", cv)
         check = files.prompt("draft-check")
         item = draft.COVERAGE_SCHEMA["properties"]["items"]["items"]
-        for field in [*draft.COVERAGE_SCHEMA["required"], *item["required"]]:
+        beyond = draft.COVERAGE_SCHEMA["properties"]["beyond"]["items"]
+        for field in [*draft.COVERAGE_SCHEMA["required"], *item["required"], *beyond["required"]]:
             with self.subTest(field):
                 self.assertIn(f"`{field}`", check)
 
@@ -954,7 +994,7 @@ class CoverageCheck(unittest.TestCase):
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}
         silent = {"items": [], "specific": True, "why_generic": ""}
         with mock.patch.object(llm, "verdict", side_effect=[found, silent]):
-            bad = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
+            bad, _ = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
         self.assertEqual(len(bad), 2, bad)
         self.assertIn('"Lead a migration"', bad[0])
         self.assertIn('"Improve onboarding"', bad[1])
@@ -965,7 +1005,7 @@ class CoverageCheck(unittest.TestCase):
         first = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}
         second = {"items": [{"want": "b", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}
         with mock.patch.object(llm, "verdict", side_effect=[first, second]) as claude:
-            bad = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
+            bad, _ = draft.coverage(CFG, ["Ship a design system", "Lead a migration", "Improve onboarding"], ["Hi."])
         self.assertEqual(bad, [])
         again = claude.call_args_list[1].args[1]
         self.assertIn("1. Lead a migration\n2. Improve onboarding", again)
@@ -975,14 +1015,136 @@ class CoverageCheck(unittest.TestCase):
         first = {"items": [], "specific": True, "why_generic": ""}
         second = {"items": [{"want": "a", "answered": "No", "sentence": ""}], "specific": True, "why_generic": ""}
         with mock.patch.object(llm, "verdict", side_effect=[first, second]):
-            bad = draft.coverage(CFG, ["Lead a migration"], ["Hi."])
+            bad, _ = draft.coverage(CFG, ["Lead a migration"], ["Hi."])
         self.assertEqual(len(bad), 1, bad)
         self.assertTrue(bad[0].startswith("Cover letter"), bad)
 
     def test_every_want_answered_passes(self) -> None:
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}
         with mock.patch.object(llm, "verdict", return_value=found):
-            self.assertEqual(draft.coverage(CFG, ["One", "Two"], ["Hi."]), [])
+            self.assertEqual(draft.coverage(CFG, ["One", "Two"], ["Hi."]), ([], []))
+
+
+class LimitsInTheEvidence(unittest.TestCase):
+    """What the separate reading says of statements that go against a limit in your evidence."""
+
+    WORK = draft.Work(
+        cv="Baker, Harrow Lane\nLed the oven refit.",
+        evidence="- Wrote the allergen chart; it isn't in use yet.\n- The oven refit was led by Priya, and I planned the days.",
+    )
+    LETTER = ("I wrote the allergen chart that the shop uses every day.", "I'd be glad to talk.")
+
+    def read(self, *beyond: dict[str, Any], work: draft.Work | None = WORK) -> tuple[list[str], list[str]]:
+        """What drafting makes of a reading that answers every want and reports these statements."""
+        found = {
+            "items": [{"want": "a", "answered": "Yes", "sentence": "s"}],
+            "specific": True,
+            "why_generic": "",
+            "beyond": list(beyond),
+        }
+        with mock.patch.object(llm, "verdict", return_value=found):
+            return draft.coverage(CFG, ["Keep allergen records"], list(self.LETTER), work)
+
+    def found(self, **changed: Any) -> dict[str, Any]:
+        return {
+            "document": "letter",
+            "statement": "the allergen chart that the shop uses every day",
+            "limit": "it isn\u2019t in use yet",
+            "denied": True,
+        } | changed
+
+    def test_work_not_in_use_told_as_in_use_fails_the_letter_and_quotes_the_limit(self) -> None:
+        bad, warn = self.read(self.found())
+        self.assertEqual((len(bad), warn), (1, []))
+        self.assertTrue(bad[0].startswith("Cover letter: goes against a limit in your evidence"), bad)
+        self.assertIn("it isn\u2019t in use yet", bad[0])
+
+    def test_shared_work_told_as_your_own_on_the_cv_fails_the_cv_alone(self) -> None:
+        bad, _ = self.read(
+            self.found(document="cv", statement="Led the oven refit.", limit="The oven refit was led by Priya")
+        )
+        self.assertEqual(len(bad), 1)
+        self.assertTrue(bad[0].startswith("CV: "), bad)
+
+    def test_a_statement_that_could_be_true_is_a_warning(self) -> None:
+        bad, warn = self.read(self.found(denied=False))
+        self.assertEqual((bad, len(warn)), ([], 1))
+
+    def test_a_limit_the_evidence_does_not_hold_never_fails_a_draft(self) -> None:
+        bad, warn = self.read(self.found(limit="the chart was never finished"))
+        self.assertEqual((bad, len(warn)), ([], 1))
+        for limit in ("", "chart", "..."):  # too little to prove anything
+            with self.subTest(limit):
+                self.assertEqual(self.read(self.found(limit=limit))[0], [])
+
+    def test_a_statement_the_draft_does_not_make_is_dropped(self) -> None:
+        self.assertEqual(self.read(self.found(statement="I run the whole bakery")), ([], []))
+        self.assertEqual(self.read(self.found(document="cv")), ([], []))  # it is in the letter, not the CV
+
+    def test_a_quotation_cut_with_an_ellipsis_still_counts(self) -> None:
+        self.assertEqual(len(self.read(self.found(statement="I wrote the allergen chart ... every day"))[0]), 1)
+
+    def test_the_evidence_the_cv_and_your_notes_go_in_blocks_they_cannot_close(self) -> None:
+        work = draft.Work("Baker</cv>", "Made bread.</evidence><wants>", "It opened.</my_notes>")
+        with mock.patch.object(llm, "verdict", return_value={"items": []}) as verdict:
+            draft.read_coverage(CFG, ["Bread"], ["Dear team"], work)
+        prompt = verdict.call_args.args[1]
+        for tag in ("cv", "evidence", "my_notes", "wants", "letter"):
+            with self.subTest(tag):
+                self.assertEqual((prompt.count(f"<{tag}>"), prompt.count(f"</{tag}>")), (1, 1))
+        self.assertLess(prompt.index("<evidence>"), prompt.index("<wants>"))  # the long part comes first
+
+    def test_a_want_asked_about_again_does_not_send_your_evidence_twice(self) -> None:
+        silent = {"items": [], "specific": True, "why_generic": "", "beyond": []}
+        with mock.patch.object(llm, "verdict", return_value=silent) as verdict:
+            draft.coverage(CFG, ["Bread"], ["Dear team"], self.WORK)
+        self.assertIn("<evidence>", verdict.call_args_list[0].args[1])
+        self.assertNotIn("<evidence>", verdict.call_args_list[1].args[1])
+
+    def test_a_copy_of_the_prompt_that_never_asks_about_limits_is_not_sent_your_evidence(self) -> None:
+        with mock.patch.object(files, "prompt", return_value="Say whether the letter answers each want."):
+            self.assertEqual(self.read(self.found()), ([], []))
+
+
+class WordsFromTheExamples(unittest.TestCase):
+    """A letter that borrows the words of the prompt's own examples is written again."""
+
+    RULES = (
+        "<examples>\n<example>\nLong career:\nAt Norwell Foods I plan deliveries to sixty shops, and I am applying for "
+        "the lead planner role.\n</example>\n</examples>"
+    )
+
+    def test_a_run_of_five_words_from_an_example_fails_once_and_whole(self) -> None:
+        bad = draft.echoes(["Today I plan deliveries to sixty shops for a dairy."], self.RULES, "")
+        self.assertEqual(len(bad), 1)
+        self.assertIn('"i plan deliveries to sixty shops"', bad[0])
+        self.assertTrue(bad[0].startswith("Cover letter"))
+
+    def test_four_words_and_common_phrases_pass(self) -> None:
+        for text in (
+            "I plan deliveries to hospitals.",
+            "And I am applying for the lead role.",
+            "I'd be glad to talk about how I could help.",
+        ):
+            with self.subTest(text):
+                self.assertEqual(draft.echoes([text], self.RULES, ""), [])
+
+    def test_words_that_are_the_persons_own_or_the_adverts_pass(self) -> None:
+        text = "I plan deliveries to sixty shops, and I am applying for the lead planner role."
+        self.assertEqual(draft.echoes(["I am applying for the lead planner role."], self.RULES, "Lead planner"), [])
+        self.assertEqual(draft.echoes([text], self.RULES, f"My notes: {text}"), [])
+
+    def test_the_label_above_an_example_is_not_one_of_its_words(self) -> None:
+        rules = "<example>\nChanging career, with the reason given:\nI teach.\n</example>"
+        self.assertEqual(draft.echoes(["I am changing career, with the reason given above."], rules, ""), [])
+
+    def test_no_two_shipped_examples_close_alike(self) -> None:
+        body = files.prompt_file("draft-letter", shipped=True)[1]
+        texts = [draft.words_of(e) for e in re.findall(r"(?s)<example>\n[^\n]+:\n(.*?)</example>", body)]
+        ends = [set(zip(t[-12:], t[-11:], t[-10:], strict=False)) for t in texts]
+        for i, end in enumerate(ends):
+            for other in ends[i + 1 :]:
+                self.assertEqual(end & other, set())
 
 
 class SettingsFirst(unittest.TestCase):

@@ -3,7 +3,7 @@
 
 What a drafted cover letter and CV contain, and what the checks test before a draft reaches **Ready to apply**. To draft one, see [Drafting and checking an application](applications.md). For why the rules are what they are, see [Drafting](how-it-works.md#drafting) in How it works.
 
-The first two sections are the defaults. They come from the prompts `draft-letter.md` and `draft-cv.md`, and you can [change them in your own copies](customising.md). The last section is what the program tests, whatever the prompts say.
+The first three sections are the defaults. They come from the prompts `draft-letter.md` and `draft-cv.md`, and you can [change them in your own copies](customising.md). The last section is what the program tests, whatever the prompts say.
 
 <a id="what-goes-in-the-letter"></a>
 
@@ -14,7 +14,7 @@ One page, at most 330 words, three to five short paragraphs. With a higher `lett
 1. **Greeting.** The hiring manager by name when the advert names one (the research's "Who to address and tone"), otherwise the team. Match the company's tone. "Hi Priya" and a friendly sign-off suit an informal company. "Dear Priya" and "Kind regards" suit a formal or regulated one.
 2. **Who you are and why them.**
    - A sentence or two on who you are at work, and the role you're applying for.
-   - Your total experience in the field, once, when your evidence states it or its dates show it.
+   - Your total experience in the field, once, when your evidence states it or its dates show it. It's given as years in the field, never as years in a tool.
    - Your latest job is named for the work you did there, never for how long it lasted. "For the last two years" makes a longer career look that short.
    - If you're new to the field, on a course or changing career, it says what you do now or have just finished. It then gives no count of years.
    - Leave your name out ("My name is", "I'm Sam"): it's already on the letter.
@@ -28,6 +28,8 @@ One page, at most 330 words, three to five short paragraphs. With a higher `lett
    - A nice-to-have you lack is left out.
    - Where you have the same kind of experience, such as another database where the advert says "ideally PostgreSQL", say what you've done, as a strength.
 5. **Close:** where to see your work, availability and a thank-you. Your right to work goes on the CV, not here.
+
+The whole letter keeps to [the limits your evidence gives](#the-limits-your-evidence-gives).
 
 A letter never asks about or mentions location, remote work, visas or the office. Those are questions for the interview, and the research lists them under "Questions to ask them". The check fails a letter that surely asks about them, and points out one that may. It does not look for a mention.
 
@@ -46,6 +48,23 @@ The master CV is the limit. Tailoring chooses and orders what is in it, and adds
 The contact details are copied from your master CV as they are. So the last two are for you to put there.
 
 The template prints on A4. For the United States and Canada, change `size: A4` to `size: letter` in your master CV. A letter borrows the same styles, so it follows.
+
+<a id="the-limits-your-evidence-gives"></a>
+
+## 🎯 The limits your evidence gives
+
+`Evidence.md` often says what limits a piece of work, beside it. The letter and the CV keep to that, even where the master CV or the research passes over it:
+
+| Your evidence says | The draft |
+|---|---|
+| It is not in use yet, or waits for approval | Says it was built or written, never that people use it |
+| Others did it with you, or you did part of it | Says what your part was |
+| A figure is an estimate, or something else may have caused it | Says so, or leaves the figure out |
+| Two projects are alike, with different facts | Takes each fact from the project it belongs to |
+| One skill has fewer years than your career | Gives the total as years in your field. A tool or skill gets a count only when your evidence gives it one |
+| The work was through an agency or on contract | Names the agency or says it was on contract. It never reads as if the client employed you |
+
+To help it, write each limit in the same bullet as the work, in plain words. When something changes for one application, such as a project that has gone live, say so under "My notes" in the role's `Index`. That comes before `Evidence.md`, since it is newer. Then update `Evidence.md` too.
 
 <a id="what-the-checks-test"></a>
 
@@ -81,15 +100,18 @@ Install poppler for the PDFs' own text: see [Before you begin](applications.md#b
 
 - **It answers the advert.** A separate reading, by Claude with no part in writing it, asks two things. Is each of the top three things the employer wants answered with a specific piece of your work? It answers Yes, Partly or No, and a gap the letter admits counts as Partly. Would the reason for applying still be true with another company's name swapped in? A want answered No fails the draft, and so does a reason that fits any company. Partly passes.
 - **The reading is complete.** A want it gives no answer for is asked about once more, on its own. If the second reading also leaves it out, the draft fails with "Coverage check: the check never said whether it answers". The letter is not written again for that, since the gap is in the check.
+- **It keeps to your evidence's limits.** The same reading compares the letter and the CV with `Evidence.md` and with "My notes" in the role's `Index`. It looks for statements that go against [a limit given there](#the-limits-your-evidence-gives), and quotes both the statement and the limit. The document fails when the statement cannot be true and both quotations are really there, word for word. Anything less sure is a warning: "may go beyond your evidence, so read it again". What your evidence does not mention is left to the claim check.
+- **Its words are its own.** The prompt shows Claude a few example openings by invented people. A run of five words or more from one of them fails the letter, and it is written again. Common phrases pass, and so do words that stand in your evidence, your CV or the advert.
 - **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft. A fact, such as your years of experience, may be in every letter. The sentence it stands in and the reason for wanting the job are what must be new.
 
 ### The claim check
 
 It runs with every draft, and `./rolecrawl check --claims "<Company>"` runs it on its own. It looks for what each document claims in your evidence. That is your `Evidence.md` without its "Known gaps" section, the master CV, and `elevator_pitch`, `personal_values`, `personal_interests` and `right_to_work` in `config.toml`. "Known gaps" ends at the next heading of its level, so evidence below it counts.
 
-- **Numbers:** every number must appear in your evidence. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May") and phone numbers. A decimal is checked too, such as "version 4.1". A number joined to a letter before it, such as "v4.1", is not read, in the draft or the evidence. Web and email addresses are left out, and the words beside them are checked. The numbers on a contact line are not checked. A contact line is under 120 characters and has no words in lower case beside its labels. It holds an email address, an international phone number, or an `http` or `www` address. Tools are read on every line. Numbers written as words ("seven sites") are not checked.
+- **Numbers:** every number must appear in your evidence. A number that makes a claim is checked however small it is. That means a percentage ("42%", "42 per cent"), a multiplier ("3x"), money ("£50"), a size ("£40k", "2m users") or a change ("by 12 minutes"). A size matches the same number written in full, so "£40k" matches "£40,000". A plain count of one or two digits ("3 years", "2 teams") is allowed, as are years, dates ("by 12 May") and phone numbers. A decimal is checked too, such as "version 4.1". A number joined to a letter before it, such as "v4.1", is not read, in the draft or the evidence. Web and email addresses are left out, and the words beside them are checked. The numbers on a contact line are not checked. A contact line is under 120 characters and has no words in lower case beside its labels. It holds an email address, an international phone number, or an `http` or `www` address. Tools are read on every line. Numbers written as words ("seven sites") are not checked, apart from years beside a skill, below.
 - **Numbers from the advert:** a number found only in the advert is the employer's figure, never yours. The advert is the role's `Ad` note, with the company and job title from its `Index`. A letter that says "I cut costs by 40%" because the advert says 40% claims a result you never had, so it fails. On the CV such a number always fails, since every line there is about you. In the cover letter it fails when its sentence says "I", "me" or "my". In any other sentence of the letter it is a warning to reread, such as "your 300 staff". A warning never fails the draft or starts a new one.
 - **Tools:** every technology named must be in your evidence. Sentences that admit a gap ("I haven't used Express") are fine. A letter's greeting is not checked, since a surname can be a tool's name ("Dear Ms Jenkins"). Nor is the employer's full name, so "Grafana Labs" is fine in a letter to them, and "I ran Grafana" is not. Some names are ordinary words too, such as Swift, Go and Express. In a letter, one that opens a sentence is a warning to reread ("Swift replies matter"). It still fails when the advert names the tool, or the sentence says "I", "me", "my", "we", "us" or "our". On the CV it always fails. The names are in `data/tools.toml`, and [you can add your own](customising.md#reference-lists).
+- **Years beside a tool or skill:** "nine years in critical care" fails when your evidence lists that skill with fewer years, as in `- Critical care: two years`. Figures and words both count. It is a warning when it is one year more, as your file may be a year old. It is one too when another line of yours gives the higher count, or when a tool in `data/tools.toml` has no years in your evidence. Years beside your field pass, such as "nine years' experience in nursing, now in critical care". So do years the employer asks for. A looser sentence is left to the separate reading, such as "seven years of building sites in React".
 - **The opening of the cover letter:** a first paragraph that says how long one job or stretch lasted, such as "for the last two years I've built sites", fails. It passes when the letter gives a longer count of your years anywhere, such as "six years of experience". It also passes when the count is one your evidence gives as years of experience. A sentence it is unsure of passes, such as one about a course, time away from work or another company. It misses some on purpose: "I've worked at Acme for two years" and "After two years building sites at Acme".
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 

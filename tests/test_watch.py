@@ -1267,6 +1267,17 @@ class TheDayYouApplied(Board):
         self.wait(MINUTE * 2)
         self.assertEqual(self.applied(index), "")
 
+    def test_a_date_you_typed_within_the_minute_and_cleared_later_is_not_filled_in(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(10)
+        self.drag(index, "Applied", lambda t: t.replace("\napplied:", "\napplied: 2026-12-01"))
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "2026-12-01")
+        self.drag(index, "Applied", lambda t: t.replace("applied: 2026-12-01", "applied:"))
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
     def test_a_move_just_before_midnight_has_that_day(self) -> None:
         index = self.ready()
         self.at(10, 23, 59, 40)

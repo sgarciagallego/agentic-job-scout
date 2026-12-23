@@ -15,6 +15,15 @@ from .support import CFG, only_in_cloud
 
 
 class Notes(unittest.TestCase):
+    def test_setting_a_property_leaves_a_wrapped_one_whole_and_replaces_all_of_its_own_old_value(self) -> None:
+        mine = "motivation: >-\n  status: is what\n\n  --- I wrote"
+        text = f'---\n{mine}\nstatus: "Shortlisted"\n---\nBody\n'
+        self.assertEqual(liveness.set_field(text, "status", "To draft"), text.replace("Shortlisted", "To draft"))
+        self.assertEqual(
+            liveness.set_field(text, "motivation", "Short"),
+            '---\nmotivation: "Short"\nstatus: "Shortlisted"\n---\nBody\n',
+        )
+
     def test_set_field_quotes_text_and_writes_booleans_bare(self) -> None:
         note = '---\nstatus: "Shortlisted"\n---\n\n# Role\n'
         note = set_field(set_field(note, "status", "Applied"), "research", True)
@@ -168,8 +177,16 @@ class NewBoardsInLiveness(unittest.TestCase):
     def test_a_role_with_a_feeds_link_is_checked_on_the_employers_own_page(self) -> None:
         note = index(self.cfg["roles_dir"], "https://himalayas.app/companies/acme/jobs/dev")
         page = "- **Employer's own page:** [recruitee](<https://acme.recruitee.com/o/1234567-dev>). More."
-        with note.open("a", encoding="utf-8") as f:
-            f.write(f"\n## Summary\n\n{page.replace('acme', 'other')}\n\n## Before you apply\n\n- **Pay:** x\n{page}\n")
+        before = note.read_text(encoding="utf-8")
+        for section in ("Before you apply", "Details"):  # as older notes hold it, and as new ones do
+            note.write_text(
+                f"{before}\n## Summary\n\n{page.replace('acme', 'other')}\n\n## {section}\n\n- **Pay:** x\n{page}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                liveness.employer_page(note.read_text(encoding="utf-8")), "https://acme.recruitee.com/o/1234567-dev"
+            )
+        self.assertEqual(liveness.employer_page(before), "")  # neither section
         self.assertIn({"ats": "recruitee", "slug": "acme"}, liveness.tracked_boards(self.cfg))
         misses: dict[str, int] = {}
         with (

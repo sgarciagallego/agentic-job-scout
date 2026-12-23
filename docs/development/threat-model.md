@@ -33,7 +33,7 @@ It describes the current code. Each mitigation names the function or file that d
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
 | The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
-| The CSV export | Wherever `--output` or `tracker_csv_file` puts it | Every tracked role, your progress and what you typed in `contact`, `referral` and `why_not`. `contact` is another person's name. The file holds no evidence, CV, draft, note text or setting |
+| The CSV export | Wherever `--output` or `tracker_csv_file` puts it | Every tracked role, your progress and what you typed in `motivation` and `why_not`, or in an older note's `contact` and `referral`. `contact` is another person's name. The file holds no evidence, CV, draft, note text or setting |
 
 <a id="threats-and-mitigations"></a>
 
@@ -52,6 +52,7 @@ An advert can carry instructions for Claude, hidden or plain.
 | The drafting prompts say everything given is data | `prompts/draft-cv.md`, `prompts/draft-letter.md` |
 | A draft's advert, prepared sections, company profile and other openings each go in a block they cannot close. So do the coverage reading's wants, letter, CV, evidence and notes. None can open another, such as `<my_notes>`, or a part of the letter's instructions, such as `<rules>`, nor can a failed check a retry quotes | `draft.outside` and `draft.unblocked` (`BLOCKS`), in `draft.brief`, `draft.draft` and `draft.read_coverage` |
 | Text above `Index`'s "My notes" heading cannot pass for your notes, which the letter prompt follows | `draft.my_notes`, read from the last line with that heading; `roles.inert` escapes a `##` line from Claude |
+| Your `motivation` cannot close or open a block of a prompt, and the board never reads it, or an advert's pay, as HTML | `draft.motivation` puts it on one line through `draft.unblocked`; `tracker.FORMULAS` shows it as plain text, and pay through `escapeHTML` |
 
 Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 

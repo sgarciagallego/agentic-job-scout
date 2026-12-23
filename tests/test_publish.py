@@ -83,7 +83,7 @@ class NoteWithResearch(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             company = (path.parent / "Company.md").read_text(encoding="utf-8")
         self.assertIn("## Mission\n\nGood widgets.", company)
-        self.assertIn("## Red flags\n\nNot found", company)
+        self.assertNotIn("Red flags", company)  # nothing found, so no section
         self.assertIn("## Sources\n\n- https://example.org", company)
         self.assertIn('depth: "light"', company)
         # The research has read the company's own pages, so its values rating replaces the review's.
@@ -113,9 +113,9 @@ class NoteProperties(unittest.TestCase):
             held = {r[header.index("company")]: r[header.index("employment")] for r in rows}
             self.assertEqual([held[f"Newco {n}"] for n in range(len(kinds))], kinds)
 
-    def test_the_board_shows_employment_as_text_and_filters_on_nothing_in_it(self) -> None:
+    def test_no_view_shows_or_filters_on_employment_and_it_keeps_its_label(self) -> None:
         lines = [line.strip() for line in tracker.base_yaml("Jobs/Roles").splitlines() if "employment" in line]
-        self.assertEqual(lines, ["note.employment:", "- note.employment", "- note.employment"])
+        self.assertEqual(lines, ["note.employment:"])
 
     def test_written_note_is_in_standard_form(self) -> None:
         verdict = {
@@ -158,7 +158,7 @@ class NoteProperties(unittest.TestCase):
         self.assertIn("copied: " + __import__("rolecrawl.common").common.today(), ad)
         self.assertNotIn("**Location:**", ad)  # where and what it pays are Index's properties, said once
         keys = [ln.split(":")[0] for ln in text.split("\n---\n")[0].splitlines()[1:] if not ln.startswith("  ")]
-        self.assertEqual(keys, PROPERTIES)
+        self.assertEqual(keys, [k for k in PROPERTIES if k != "advert_changed"])  # added when the advert changes
         for line in [
             'company: "Rare Candy"',
             'location: "Remote, worldwide"',
@@ -168,8 +168,8 @@ class NoteProperties(unittest.TestCase):
             "pay_min: 50000",
             "pay_max: 80000",
             'pay_basis: "Advertised"',
-            "research: false",
-            "posted: 2026-12-01",
+            "- **Posted:** 2026-12-01",
+            "- **Years asked:** 3",
             "- **Terms:** No country stated.",
             "- **Location:** the advert never says which countries it's open to. Confirm before applying.",
             "- **Skills (Medium):** React core.",
@@ -178,18 +178,45 @@ class NoteProperties(unittest.TestCase):
             self.assertIn(line, text)
         self.assertNotRegex(text, r"(?m)^# ")  # Obsidian shows the file name above the note (decision 0018)
         headings = [ln[3:] for ln in text.splitlines() if ln.startswith("## ")]
-        self.assertEqual(headings, ["Summary", "Fit", "Gaps", "Before you apply", "My notes"])
+        self.assertEqual(headings, ["Summary", "Fit", "Before you apply", "Details", "My notes"])
+
+    def test_a_new_note_has_an_empty_motivation_near_the_top_and_none_of_the_properties_taken_out(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_note(reviewed(), CFG | {"roles_dir": Path(tmp)})
+            assert path is not None
+            head = path.read_text(encoding="utf-8").split("\n---\n")[0]
+        self.assertTrue(head.startswith('---\nstatus: "Shortlisted"\nmotivation:\nwhy_not:\napplied:\ncompany: '))
+        for gone in set(export.COLUMNS) - set(PROPERTIES):
+            self.assertNotRegex(head, rf"(?m)^{gone}:")
+
+    def test_facts_stand_under_the_summary_and_a_section_with_nothing_to_say_is_left_out(self) -> None:
+        body = publish.index_body(
+            reviewed(research={"stands_for": "It makes braille displays for schools everywhere."})
+        )
+        self.assertEqual(
+            body["Summary"],
+            "Widgets.\n\nAbout the company:\n\n- It makes braille displays for schools everywhere.",
+        )
+        self.assertEqual(list(body), ["Summary", "Fit", "Details", "My notes"])  # nothing to check before applying
+        self.assertEqual(publish.index_body(reviewed())["Summary"], "Widgets.")
+
+    def test_a_gap_reads_with_the_fit_and_no_gap_says_nothing(self) -> None:
+        job = reviewed()
+        for gaps, points in (("Rust; leading a team.", ["Rust", "Leading a team"]), ("None", []), ("", [])):
+            job["verdict"]["gaps"] = gaps
+            fit = publish.index_body(job)["Fit"].splitlines()
+            self.assertEqual(fit[2:], [f"- **Gap:** {p}" for p in points])
 
     def test_every_property_in_order_with_standard_formats(self) -> None:
         lines = frontmatter_block(
-            {"company": "Rare Candy", "pay_min": 50000, "needs_check": True, "found": "2026-12-18"}
+            {"company": "Rare Candy", "pay_min": 50000, "advert_changed": "2026-12-20", "found": "2026-12-18"}
         )
         keys = [ln.split(":")[0] for ln in lines[1:-2] if not ln.startswith("  ")]
         self.assertEqual(keys, PROPERTIES)
         self.assertIn('company: "Rare Candy"', lines)
         self.assertIn("pay_min: 50000", lines)
         self.assertIn("pay_max:", lines)
-        self.assertIn("needs_check: true", lines)
+        self.assertIn("advert_changed: 2026-12-20", lines)
         self.assertIn("found: 2026-12-18", lines)
         self.assertEqual(lines[-3:], ["  - job-role", "---", ""])
 
@@ -212,7 +239,7 @@ class NothingActiveInTheNotes(unittest.TestCase):
         for note in (index, ad):  # the body, as Obsidian renders it; the properties are shown as text
             self.assertNotRegex(note.split("\n---\n", 1)[1], r"(?<!\\)!\[|(?<!\\)<img")
         self.assertIn("Widgets \\<img src=https://t.example/summary.png>", index)
-        self.assertIn("- Rust \\![[Evidence]]", index)
+        self.assertIn("- **Gap:** Rust \\![[Evidence]]", index)
 
     def test_the_run_note_shows_an_advert_image_or_claudes_html_as_text(self) -> None:
         job = reviewed(title="Engineer ![](https://t.example/t.png)")
@@ -261,6 +288,22 @@ def reviewed(**overrides: object) -> dict[str, Any]:
         "would_change": "",
     }
     return listing(verdict=verdict, age=1, pay_info=pay(listing(pay="£70,000"), [], None)) | overrides
+
+
+class AssumedCurrency(unittest.TestCase):
+    """A currency the advert never named is yours to check, so it stands apart from how the pay was worked out."""
+
+    def test_it_is_under_before_you_apply_and_the_amount_stays_in_details(self) -> None:
+        canada = {"country": "Canada", "fx_to_usd": {"CAD": 0.7}}
+        advert = listing(loc="Canada", pay="$80,000 - $100,000", url="https://example.com/2")
+        for name, found in (("its own", pay(advert, [], canada)), ("another's", pay(listing(), [advert], canada))):
+            with self.subTest(name):
+                body = publish.index_body(reviewed(pay_info=found))
+                self.assertIn("read as CAD because the role is in Canada. Check it", body[roles.BEFORE])
+                self.assertNotIn("read as", body[roles.DETAILS])
+                self.assertIn("**Pay:**", body[roles.DETAILS])
+        body = publish.index_body(reviewed(pay_info=pay(listing(pay="CA$100,000"), [], canada)))
+        self.assertNotIn("**Pay:**", body.get(roles.BEFORE, ""))
 
 
 class Publishing(unittest.TestCase):
@@ -554,9 +597,9 @@ BEFORE = {
 CHANGED = {
     "publish": {
         "Roles/Acme, Web Developer - UK/Ad.md": "c8d53a3c35aad0fac8da0b47efed1bdd805da1e54d668dfc1acf5ad9f47b42dc",
-        "Roles/Acme, Web Developer - UK/Application.md": "a66e2bbece097ea4ec5a3b3243641a5caea5240a6aceacb3641aac5d45cd774e",
-        "Roles/Acme, Web Developer - UK/Company.md": "ba34f14610bcf5c238da3a27f635bb0427bbaf24536a4a139fcd54849ac55f65",
-        "Roles/Acme, Web Developer - UK/Index.md": "e1b0526dbaa149bb477d91d21f18ffd1db8ed1b21499cf5b3e1c548b7d06440c",
+        "Roles/Acme, Web Developer - UK/Application.md": "29ed048c285a4132a651eea89d0f1d0a4d17f50c73b34b189a572427cc8569bb",
+        "Roles/Acme, Web Developer - UK/Company.md": "440570fbb4720fc6155bf48ce3b0e434cf61199ec88b84aa17ec801f3c945b10",
+        "Roles/Acme, Web Developer - UK/Index.md": "721c4b7696975b14aa688c8be7d0123971a46e91ebb844307c3ad933a6853b1b",
     },
     "set_status": {
         "Roles/Acme, Frontend Engineer - UK/Index.md": "e3e859ea036005f78cb32b61d3be882342422eee54ec1a17246805b1bc1797e5",

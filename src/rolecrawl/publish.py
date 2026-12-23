@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import common, files, gate, names, roles, settings
+from . import common, files, gate, names, roles, settings, yaml_text
 from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
@@ -28,18 +28,20 @@ from .settings import matcher, title_matcher
 
 log = logging.getLogger(__name__)
 
-# Every role note's properties, in this order. Notes from the older one-file layout are moved
-# into folders by ./rolecrawl migrate, which keeps their properties as they are.
+# Every role note's properties, in this order: the ones you edit first, then what the role is, then the rest
+# (decision 0039). Notes from the older one-file layout are moved into folders by ./rolecrawl migrate, which
+# keeps their properties as they are.
 PROPERTIES = [
-    "company", "role", "advert", "source",                       # the role
-    "location", "employment",                                     # where and on what terms
-    "pay_min", "pay_max", "pay_basis", "pay_advertised",         # pay, a year, in your currency
-    "skills", "values", "confidence", "years_asked", "needs_check", "research",  # fit
-    "status", "listing", "found", "posted", "closes", "applied", "advert_changed",  # progress
-    "follow_up", "contact", "referral", "why_not",               # follow-up
+    "status", names.MOTIVATION.key, "why_not", "applied",        # yours to edit
+    "company", "role", "location", "advert",                      # the role
+    "pay_min", "pay_max", "pay_advertised", "pay_basis",         # pay, a year, in your currency
+    "skills", "values", "confidence", "employment",              # fit and terms
+    "closes", "listing", "advert_changed", "found", "source",    # the advert
     "tags",
 ]  # fmt: skip
-DATES = {"found", "posted", "closes", "applied", "advert_changed", "follow_up"}
+# Properties a note gets only once there is something to say: changes.mark_tracked adds this one.
+WHEN_KNOWN = {"advert_changed"}
+DATES = {"found", "closes", "applied", "advert_changed"}
 RATINGS = ("High", "Medium", "Low")
 BY_HAND = "by hand"  # the Index's source for a role you added (add.py); calibrate.py counts these apart
 # What the tracker shows for where a role can be done from, when the review gave only its remote value.
@@ -50,11 +52,13 @@ def frontmatter_block(props: dict[str, Any]) -> list[str]:
     """YAML frontmatter lines for a role note, every property in PROPERTIES order.
 
     Text is JSON-quoted, numbers and booleans bare, dates bare (YYYY-MM-DD), and a
-    missing value is left empty so the property still shows in Obsidian.
+    missing value is left empty so the property still shows in Obsidian, unless it is in WHEN_KNOWN.
     """
     lines = ["---"]
     for k in PROPERTIES:
         v = props.get(k)
+        if v is None and k in WHEN_KNOWN:
+            continue
         if k == "tags":
             lines += ["tags:"] + [f"  - {tag}" for tag in (v or ["job-role"])]
         elif v is None or (v == "" and k in DATES):
@@ -92,38 +96,14 @@ class Role:
     def value(self, key: str) -> str:
         """One property as a person reads it in Obsidian, for the CSV export (reference.md, CSV export).
 
-        Text in double quotes is decoded as JSON, in single quotes with '' made ', and a list's items are
-        joined with "; ". A missing or empty property is "". No YAML parser: the pipeline reads lines too.
+        As yaml_text.read gives it, on one line however it was written. What that cannot read for certain is
+        what the pipeline reads (Role.get), or every line of it as it was typed when there are several.
         """
-        lines = self.text.split("\n---", 1)[0].split("\n")
-        for i, line in enumerate(lines):
-            if not (m := re.match(rf"{re.escape(key)}:(.*)$", line)):
-                continue
-            if rest := m.group(1).strip():
-                return self._scalar(rest, key)
-            items = []
-            for below in lines[i + 1 :]:
-                if not (item := re.match(r"\s+-\s?(.*)$", below)):
-                    break
-                items.append(self._scalar(item.group(1).strip()))
-            return "; ".join(items)
-        return ""
-
-    def _scalar(self, text: str, key: str = "") -> str:
-        """A YAML scalar's text: JSON's rules in double quotes, '' for ' in single quotes, otherwise as it is.
-
-        Double quotes JSON refuses (an escape only YAML has) fall back to what the pipeline reads: Role.get of the
-        property, or for a list's item the item with one quote dropped at each end, as liveness.frontmatter does.
-        """
-        if len(text) >= 2 and text[0] == text[-1] == '"':
-            try:
-                decoded = json.loads(text)
-            except json.JSONDecodeError:
-                return self.get(key) if key else text[1:-1]
-            return decoded if isinstance(decoded, str) else text[1:-1]
-        if len(text) >= 2 and text[0] == text[-1] == "'":
-            return text[1:-1].replace("''", "'")
-        return text
+        said = yaml_text.read(self.text, key)
+        if said is not None:
+            return said
+        lines = yaml_text.as_written(self.text, key)
+        return " ".join(lines) if len(lines) > 1 else self.get(key) or "".join(lines)
 
 
 def tracked_roles(
@@ -270,56 +250,43 @@ def bullets(text: str) -> str:
 
 
 def by_hand_points(job: Job) -> list[str]:
-    """The points a role you added by hand starts "Before you apply" with: what a run would have made of it.
+    """The points a role you added by hand starts "Before you apply" with: what a run would have held against it.
 
     Built from fixed words and the reasons add.py gave, each naming its rule and setting, so nothing
     Claude wrote reads as the tool's own statement.
     """
-    if not job.get("by_hand"):
-        return []
-    why = job.get("left_out_because") or []
-    points = [
-        f"**Added by hand:** A run would have left this out: {'; '.join(why)}."
-        if why
-        else "**Added by hand:** A run would have added it too."
-    ]
-    if job.get("location_unchecked"):
+    points = []
+    if why := job.get("left_out_because") if job.get("by_hand") else None:
+        points.append(f"**Added by hand:** A run would have left this out: {'; '.join(why)}.")
+    if job.get("by_hand") and job.get("location_unchecked"):
         points.append("**Location rules:** The location rules were not checked: the advert gives no location.")
-    if job.get("off_board"):
-        points.append(
-            "**Later runs:** Its company's adverts are not on a job board rolecrawl reads. "
-            "Add its careers page to `watchlist` to have it checked every run."
-        )
     return points
 
 
+def listed(points: list[str]) -> str:
+    """Points as a Markdown list."""
+    return "\n".join(f"- {x}" for x in points)
+
+
 def before_you_apply(job: Job) -> str:
-    """Index's "Before you apply" section: everything to check or know, one point a line, each said once."""
-    v, p = job["verdict"], job["pay_info"]
+    """Index's "Before you apply" section: only what you must check or do, one point a line, or "" for nothing."""
+    v = job["verdict"]
     points = by_hand_points(job)
     if v.get("open_to_home") == "Not stated":
         doubt = f" ({job['where_doubt']})" if job.get("where_doubt") else ""
         points.append(
             f"**Location:** the advert never says which countries it's open to{doubt}. Confirm before applying."
         )
-    elif v.get("location_evidence"):
-        points.append(f'**Location:** the advert says "{v["location_evidence"]}".')
     if v.get("eligibility_note"):
         points.append(f"**Terms:** {v['eligibility_note']}")
-    points.append(f"**Pay:** {p['detail']}")
-    if job.get("via"):
-        found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
-        if page := job.get("employer_page"):
-            points.append(f"**Found on:** {found}. Apply through the advert link, as its terms ask.")
-            points.append(
-                f"**{EMPLOYER_PAGE}:** [{job['text_from']}]({md_url(page)}). The advert's text is from there."
-            )
-        else:
-            points.append(f"**Found on:** {found}. The advert link leads to the employer's own page.")
-    elif job.get("board_only"):
+    if (job.get("pay_info") or {}).get("check"):
+        points.append(f"**Pay:** {job['pay_info']['check']} Check it before applying.")
+    if job.get("via") and job.get("employer_page"):
+        points.append(f"**Apply through:** the advert link, as the terms of {job['via']} ask.")
+    elif job.get("board_only") and not job.get("via"):
         points.append(
-            f"**Found on:** {job['src']} only. No advert found on the employer's own careers page: "
-            "look for one before applying. It has the original advert, and shows whether it is still open."
+            f"**Employer's advert:** this one is on {job['src']} only. None was found on the employer's own careers "
+            "page: look for it before applying. It is the original, and shows whether the job is still open."
             + (
                 f" They seem to post on {job['platform']}, which the pipeline has no reader for yet."
                 if job.get("platform")
@@ -331,31 +298,65 @@ def before_you_apply(job: Job) -> str:
             f"**Advert age:** posted {job['age']} days ago. An advert open this long may be filled, or "
             "never have been for one opening. Check that it is live before you apply."
         )
-    if job.get("edited"):
-        points.append(
-            f"**Advert edited:** reviewed again on {today()} because the advert changed after an earlier review."
-        )
     for check in re.split(r";\s+", v.get("would_change") or ""):
         # The location question is already the first point when the advert doesn't say.
         if check.strip() and not (v.get("open_to_home") == "Not stated" and "applicants in" in check):
             points.append(f"**Check:** {check.strip().rstrip('.')}.")
-    return "\n".join(f"- {x}" for x in points)
+    return listed(points)
+
+
+def details(job: Job) -> str:
+    """Index's Details section: how the pay was worked out, where the advert was found, and other background."""
+    v = job["verdict"]
+    points = [f"**Pay:** {job['pay_info']['detail']}"]
+    if v.get("location_evidence") and v.get("open_to_home") != "Not stated":
+        points.append(f'**Location:** the advert says "{v["location_evidence"]}".')
+    if job.get("years") is not None:
+        points.append(f"**Years asked:** {job['years']}")
+    if posted := a_date(job.get("date")):
+        points.append(f"**Posted:** {posted}")
+    if job.get("via"):
+        found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
+        if page := job.get("employer_page"):
+            points.append(f"**Found on:** {found}")
+            points.append(
+                f"**{EMPLOYER_PAGE}:** [{job['text_from']}]({md_url(page)}). The advert's text is from there."
+            )
+        else:
+            points.append(f"**Found on:** {found}. The advert link leads to the employer's own page.")
+    if job.get("edited"):
+        points.append(
+            f"**Advert edited:** reviewed again on {today()} because the advert changed after an earlier review."
+        )
+    if job.get("by_hand") and not job.get("left_out_because"):
+        points.append("**Added by hand:** A run would have added it too.")
+    if job.get("by_hand") and job.get("off_board"):
+        points.append(
+            "**Later runs:** Its company's adverts are not on a job board rolecrawl reads. "
+            "Add its careers page to `watchlist` to have it checked every run."
+        )
+    return listed(points)
 
 
 def index_body(job: Job) -> dict[str, str]:
-    """Index.md's sections, in order (see roles.py). Each fact is said once; values are in the properties."""
+    """Index.md's sections, in order (see roles.py). Each fact is said once; values are in the properties.
+
+    A section with nothing to say is left out. My notes is always there, and last.
+    """
     v = job["verdict"]
     rating, why = values_of(job)
     fit = [f"- **Skills ({v['skills_fit']}):** {v['reason']}"]
     fit.append(f"- **Values ({rating}):** {why or 'No reason given.'}" if rating else "- **Values:** not rated.")
+    fit += [f"- **Gap:** {gap.removeprefix('- ')}" for gap in bullets(v["gaps"]).splitlines() if not roles.nothing(gap)]
+    facts = roles.company_facts(job.get("research") or {})
     # Claude's words, steered by the advert: nothing in them may load, run or start a section (roles.inert)
-    return {
-        roles.SUMMARY: roles.inert(v["what_they_do"]),
+    body = {
+        roles.SUMMARY: "\n\n".join(filter(None, (roles.inert(v["what_they_do"]), facts))),
         roles.FIT: roles.inert("\n".join(fit)),
-        roles.GAPS: roles.inert(bullets(v["gaps"])) or "None found.",
         roles.BEFORE: roles.inert(before_you_apply(job)),
-        roles.MY_NOTES: roles.YOUR_NOTES,
+        roles.DETAILS: roles.inert(details(job)),
     }
+    return {h: text for h, text in body.items() if text.strip()} | {roles.MY_NOTES: roles.YOUR_NOTES}
 
 
 def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path | None:
@@ -386,15 +387,10 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
         "skills": v["skills_fit"],
         "values": values_of(job)[0],
         "confidence": v.get("confidence", ""),
-        "years_asked": job.get("years"),
-        "needs_check": bool(v.get("needs_check")),
-        "research": False,
         "status": status,
         "listing": "Open",
         "found": today(),
-        "posted": a_date(job.get("date")),
         "closes": a_date(job.get("closes")) or a_date(v.get("closes")),
-        "referral": False,
     }
     links = " · ".join(
         f"[[{cfg['roles_folder']}/{name}/{note}|{label}]]"

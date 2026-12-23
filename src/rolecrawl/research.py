@@ -310,7 +310,7 @@ def still_there(note: Path) -> None:
 
 
 def deep(name: str) -> Path:
-    """Research a role in depth: fill its Company and Application notes, tick `research` on its Index.
+    """Research a role in depth: fill its Company and Application notes, and tick `research` on an older Index that has it.
 
     It runs in two steps, `find_out` then `write_up`, and writes nothing until both have
     answered. Each answer is Markdown whose "## " headings are the notes' sections (see
@@ -348,7 +348,8 @@ def deep(name: str) -> Path:
             application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
         )
     # Read again: research can take 25 minutes, and you may have moved the card or edited the note meanwhile.
-    change_field(note, "research", True)
+    if frontmatter(files.note_text(note), "research"):  # only older notes have it (decision 0039)
+        change_field(note, "research", True)
     return application
 
 

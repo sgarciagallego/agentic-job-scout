@@ -7,7 +7,7 @@ For each role folder still in the older layout:
 
 - Index.md: `skills_fit` becomes `skills`, `remote` becomes `location` in words, `mission`
   gives way to `values` (empty until the role is rated), and `closes` is added. The body is
-  rewritten into Summary, Fit, Gaps, Before you apply and My notes. A section it doesn't
+  rewritten into Summary, Fit, Before you apply and My notes. A section it doesn't
   recognise is yours, so it moves under My notes untouched.
 - Ad.md: the location, pay and employment lines go (they're properties of Index), and the
   source line becomes properties. The advert text is kept word for word.
@@ -132,24 +132,28 @@ def new_index(text: str, link_line: str) -> str:
     before += [line for line in old.get(roles.BEFORE, "").splitlines() if line.strip()]
     known = {
         "Eligibility and pay", "What they do", "Why it fits", "Gaps and notes", "Listing age", "Advert edited",
-        "Check before applying", "In this folder", roles.SUMMARY, roles.FIT, roles.GAPS, roles.BEFORE, roles.MY_NOTES,
+        "Check before applying", "In this folder", roles.SUMMARY, roles.FIT, roles.GAPS, roles.BEFORE, roles.DETAILS,
+        roles.MY_NOTES,
     }  # fmt: skip
     mine = [kept_top] if kept_top else []
     mine += [old[roles.MY_NOTES]] if old.get(roles.MY_NOTES) else []
     mine += [f"### {h}\n\n{b}" for h, b in old.items() if h not in known]
     why = old.get("Why it fits", "")
+    gaps = as_bullets(old.get(roles.GAPS) or old.get("Gaps and notes", ""), "Gap")
+    fit = old.get(roles.FIT) or "\n".join(
+        [
+            f"- **Skills ({skills}):** {why}" if why else f"- **Skills ({skills}):** not recorded.",
+            "- **Values:** not rated.",
+        ]
+    )
     body = {
-        roles.SUMMARY: old.get(roles.SUMMARY) or old.get("What they do") or "Not recorded.",
-        roles.FIT: old.get(roles.FIT)
-        or "\n".join(
-            [
-                f"- **Skills ({skills}):** {why}" if why else f"- **Skills ({skills}):** not recorded.",
-                "- **Values:** not rated.",
-            ]
-        ),
-        roles.GAPS: old.get(roles.GAPS) or "\n".join(as_bullets(old.get("Gaps and notes", ""))) or "None found.",
-        roles.BEFORE: "\n".join(before) or "Nothing recorded.",
-        roles.MY_NOTES: "\n\n".join(mine) or roles.YOUR_NOTES,
+        roles.SUMMARY: old.get(roles.SUMMARY) or old.get("What they do") or "",
+        roles.FIT: "\n".join([fit, *(g for g in gaps if g != "- **Gap:** None found.")]),
+        roles.BEFORE: "\n".join(before),
+        roles.DETAILS: old.get(roles.DETAILS, ""),
+    }
+    body = {h: text for h, text in body.items() if text.strip()} | {
+        roles.MY_NOTES: "\n\n".join(mine) or roles.YOUR_NOTES
     }
     titled = [title, ""] if title else []
     return roles.with_sections("\n".join([new_properties(head), "---", "", *titled, link_line, ""]), body)

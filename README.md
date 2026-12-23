@@ -134,21 +134,22 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 ## 🚸 Daily use
 
 1. **After each run** a notification says how many roles were added. On Windows it comes through `notify_url`. Open the tracker's **Pipeline** view.
-2. **Read each new role.** Its card shows skills, values, location, whether the advert is open, the closing date and pay. Its notes hold the rest:
-   - `Index`: the summary, fit, gaps and what to check before applying
+2. **Read each new role.** Its card shows how well it fits, the location, the pay and your motivation. A closed advert or a closing date shows after the pay. Its notes hold the rest:
+   - `Index`: the summary, a few facts about the company, the fit with its gaps, and what to check before applying
    - `Ad`: the advert word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say
-3. **Drag each card** to To draft or Not applying. With `./rolecrawl watch` running, the move is acted on within a few seconds:
+3. **Say why you want it.** A Shortlisted card with no reason shows "Add motivation". Open it and type one rough sentence in `motivation`. The letter uses it before any reason Claude infers ([Say why you want the job](docs/applications.md#say-why-you-want-the-job)).
+4. **Drag each card** to To draft or Not applying. With `./rolecrawl watch` running, the move is acted on within a few seconds:
 
    | You move a card to | What happens |
    |---|---|
    | To draft | It moves to Drafting. The role is researched in depth, and its CV and cover letter are drafted and checked. Then it moves to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time. If one still fails, it moves to Draft failed, with the reason in the role's `Application` note |
    | Not applying | After a minute, the role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want `./rolecrawl calibrate` to count your reason. `./rolecrawl restore "<Company>"` brings it back |
 
-4. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
-5. **After you submit,** move the card to Applied and set `applied` and `follow_up`.
-6. **Check a run note's "Check the rules" list** for real fits a rule dropped.
-7. **Add an advert the runs missed.** On the board, click the plus on the To add column, type the company as the title and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way it is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the board](docs/operations.md#add-an-advert-from-the-board) and [from the command line](docs/operations.md#add-an-advert-from-the-command-line).
+5. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
+6. **After you submit,** move the card to Applied and set `applied`. The **Applied** view lists these roles, the latest first.
+7. **Check a run note's "Check the rules" list** for real fits a rule dropped.
+8. **Add an advert the runs missed.** On the board, click the plus on the To add column, type the company as the title and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way it is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the board](docs/operations.md#add-an-advert-from-the-board) and [from the command line](docs/operations.md#add-an-advert-from-the-command-line).
 
 Statuses run To add → Adding → Shortlisted → To draft → Drafting → Ready to apply → Applied → Interviewing → Offer. Add failed, Draft failed, Rejected and Not applying sit beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
 
@@ -165,10 +166,6 @@ Each run writes a note of its own in the tracker folder, named by when it starte
 - **Tracked roles:** which roles you're yet to apply for have closed.
 - **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is any job feed that gave no answer.
 - **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`. Roles dropped for a place rolecrawl knows are left out, and up to ten places it does not know are shown.
-
-### Following up
-
-Role notes have `follow_up` (a date), `contact` and `referral` properties. The **Follow up** view lists Applied and Interviewing roles by `follow_up` date, with an orange pill once it's due.
 
 <a id="learn-more"></a>
 
@@ -238,7 +235,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 - **An advert you add by hand:** `./rolecrawl add` reads the one advert link you give, with the same rules. On a job board rolecrawl reads, it reads that job board as a run does. Anywhere else, it reads the page itself. LinkedIn, Indeed, Glassdoor and Levels.fyi are never read: give the advert's text with `--text` instead. With `--text`, nothing is fetched.
 - **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. An advert from Himalayas keeps its Himalayas link as the one to apply with, as the terms ask. The employer's own page is a second link. Himalayas, Remotive, RemoteOK, Jobicy and [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed) ask for that.
 - **Unofficial endpoints:** Workday and HiBob job boards and Workable's search are read through the addresses their own careers pages use. None of the three publishes them as an API. They can change or stop working without notice.
-- **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. Your evidence and your name go only to requests that cannot search or read the web. Of you, those that can are sent only your country, your `personal_values` and your language. An advert you paste is sent to deep research as you pasted it, and its first line, the job title, to light research. So leave out anything about yourself. On the `claude-code` backend, each call starts in an empty folder of its own. Your own Claude Code setup is left out: your CLAUDE.md files, Claude's memory of you, your hooks, skills, plugins and MCP servers ([How it works](docs/how-it-works.md#what-claude-code-is-given)). On a claude.ai sign-in, Claude Code still adds your account's email address to every call, research that reads the web included. The `api` backend sends no such block. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK, Workable and Teamtailor mark their content as not for AI training, in robots.txt. So turn model improvement off if that matters to you.
+- **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. Your evidence and your name go only to requests that cannot search or read the web. So does what you write in a role's `Index`, such as your `motivation`. Of you, those that can are sent only your country, your `personal_values` and your language. An advert you paste is sent to deep research as you pasted it, and its first line, the job title, to light research. So leave out anything about yourself. On the `claude-code` backend, each call starts in an empty folder of its own. Your own Claude Code setup is left out: your CLAUDE.md files, Claude's memory of you, your hooks, skills, plugins and MCP servers ([How it works](docs/how-it-works.md#what-claude-code-is-given)). On a claude.ai sign-in, Claude Code still adds your account's email address to every call, research that reads the web included. The `api` backend sends no such block. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK, Workable and Teamtailor mark their content as not for AI training, in robots.txt. So turn model improvement off if that matters to you.
 - **What Claude Code sends about itself:** on the `claude-code` backend, usage metrics go to Anthropic and to logging services it uses. On a Pro, Max or Ultra plan, error reports go to such a service too. Its documentation says that metrics never hold your code, prompts or file paths ([Data usage](https://code.claude.com/docs/en/data-usage.md)). Before it reads a web page, it also sends the site's name to Anthropic for a safety check. To turn the first two off, set `DISABLE_TELEMETRY=1` and `DISABLE_ERROR_REPORTING=1` in the environment rolecrawl starts in. For scheduled runs on Linux that is a file in `~/.config/environment.d/`, and on a server `.env`. Your own Claude Code settings file is not read for these calls.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate. It is used only when you live in the UK and your pay is in pounds.
 - **Tool names:** the list the claim check uses, `data/tools.toml`, includes names from the [O*NET 31.1 Database](https://www.onetcenter.org/database.html), CC BY 4.0, some of them shortened. The file gives the full credit. Others come from the [Stack Overflow Developer Survey](https://survey.stackoverflow.co/2025/technology).

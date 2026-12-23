@@ -98,8 +98,8 @@ def dollar_note(job: Job, rules: Rules) -> str:
         return ""
     if in_your_country(job["loc"], rules):
         home = places.country(rules.cfg)["name"]
-        return f' The advert gives only "$", read as {rules.currency} because the role is in {home}: check it.'
-    return ' The advert gives only "$", read as US dollars: check it.' if "$" in job["pay"] else ""
+        return f'The advert gives only "$", read as {rules.currency} because the role is in {home}.'
+    return 'The advert gives only "$", read as US dollars.' if "$" in job["pay"] else ""
 
 
 # The fixed values of a note's pay_basis property.
@@ -126,8 +126,9 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     """Pay for an included role, in the note's standard form.
 
     Returns pay_min and pay_max (a year, in the pay currency, or None), pay_basis (one of the values
-    above), pay_advertised (the advert's own wording, or "") and detail (a sentence on
-    where the figures came from, for the note's body).
+    above), pay_advertised (the advert's own wording, or ""), detail (a sentence on
+    where the figures came from, for the note's body) and, with a figure of the company's own, check
+    (a currency that was assumed, for you to confirm, or "").
     """
     rules = Rules(settings.with_defaults({"job_titles": []} | (cfg or {})))
     home = places.country(rules.cfg)
@@ -142,13 +143,14 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             detail += f" ({advertised}), converted to {code}"
         elif said.per != "year":
             detail += f" ({advertised})"
-        detail += "." + rate_note(said, code) + dollar_note(job, rules)
+        detail += "." + rate_note(said, code)
         return {
             "pay_min": low,
             "pay_max": high,
             "pay_basis": ADVERTISED,
             "pay_advertised": advertised,
             "detail": detail,
+            "check": dollar_note(job, rules),
         }
     advertised = advertised or said.words
     unread = (
@@ -162,17 +164,17 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
         r = advert_pay(j, rules).yearly
         if r[1]:
             same.append((j["title"], j["pay"] or f"up to {places.money(r[1], code)}", r))
-            doubts.append(dollar_note(j, rules).replace("The advert gives", "One gives"))
+            doubts.append(dollar_note(j, rules).replace("The advert gives", "Another advert of theirs gives"))
     if same:
         lows = [r[0] or r[1] or 0 for _, _, r in same]
         detail = unread + "The same company's other adverts: " + "; ".join(f"{t}: {p}" for t, p, _ in same) + "."
-        detail += "".join(dict.fromkeys(doubts))
         return {
             "pay_min": min(lows),
             "pay_max": max(r[1] or 0 for _, _, r in same),
             "pay_basis": COMPANY,
             "pay_advertised": advertised,
             "detail": detail,
+            "check": " ".join(filter(None, dict.fromkeys(doubts))),
         }
     covered = home["code"] == _MARKET["country"] and code == _MARKET["currency"]
     m = market(job["title"]) if covered else None

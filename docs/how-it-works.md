@@ -76,6 +76,12 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - A state of your own country passes when the advert plainly says it is remote. So does its code, as in "Perth, WA".
    - A town on no list passes too when the advert plainly says it is remote, with a doubt for the review. "Leipzig" with "up to 100% remote" is one.
    - A town known to be abroad is dropped, and so is one with another country's state code, such as "Denver, CO". Your own country's name or code wins over a state's, as in "Chennai, TN, IN".
+   - The advert's own text wins over its location, here and in the next rule, when it says people in your country may do the job. It asks them to live there, or to have the right to work there. "Based in the UK, Germany or Spain" keeps "Berlin (Remote)" for someone in the UK, with a doubt for the review.
+     - The advert or its location must say plainly that the role is remote.
+     - A mention is not enough: an office, customers, a team or working hours in your country. Nor is "anywhere in Europe except the UK".
+     - Nor is a privacy notice, or a line that the employer will verify the right to work of whoever it hires.
+     - "Remote within the UK" in the text does not count, nor does a whole region such as Europe.
+     - If you set `locations_ok`, that list decides alone.
 4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.
    - The location must name a country, a state or a town that `data/places.toml` lists, and nothing in your country, its region or anywhere.
    - A place on no list is only unknown. "Galway (Remote)" goes on to the review with a doubt.
@@ -99,7 +105,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - Working hours never drop an advert here. US hours are passed on to the review as a doubt, unless you live in North America. In the review, hours in another time zone can leave a role out when the advert names no place you can work from ([Eligibility](#eligibility)).
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
    - Another country in your own region never drops an advert here. Words such as "must be based in Germany" go to the review as a doubt.
-   - A sentence that also names a place you can work from ("based in the US or the UK") passes.
+   - A sentence that also names a place you can work from ("based in the US or the UK") passes. So does an advert that says in another sentence that people in your country may do the job.
    - So does a company that is only based abroad.
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
@@ -107,7 +113,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - Pay by the day, hour or month counts only from the pay field, and only when a full year of it is under the floor. A full year is 260 days, 2,080 hours or 14 months.
 10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
+The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or one abroad when only the advert's text names your country. The office address the job board gives is another. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
 
 It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 

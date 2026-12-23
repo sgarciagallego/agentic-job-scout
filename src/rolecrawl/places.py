@@ -182,6 +182,16 @@ def at_home(c: dict[str, Any], more: Iterable[str] = ()) -> re.Pattern[str]:
     return place_pattern([*every_name(c["places"]), *STATES.get(c["name"], []), *more], longer=every_place())
 
 
+def in_text(c: dict[str, Any]) -> str:
+    """An expression for your country's names in an advert's text: its places, and "U.K." for UK.
+
+    "us" in small letters is a word there, never the country, and New England is in the US.
+    """
+    names = every_name(c["places"])
+    dotted = [".".join(n) + "." for n in names if n.isalpha() and n.isupper()]
+    return r"(?!(?-i:us\b))" + place_pattern([*dotted, *names], longer=[*every_place(), "New England"]).pattern
+
+
 def every_name(towns: list[str]) -> list[str]:
     """These names, with the other names each town in SAME_TOWN has."""
     return [*towns, *(n for same in SAME_TOWN if set(same) & set(towns) for n in same if n not in towns)]

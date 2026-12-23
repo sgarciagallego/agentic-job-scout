@@ -323,6 +323,7 @@ def deep(name: str) -> Path:
     """
     cfg = config()
     folder = find_role(cfg, name)
+    stop_if_researched_again(folder)
     note = folder / f"{roles.INDEX}.md"
     ad = folder / f"{roles.AD}.md"
     advert = files.note_text(ad) if ad.exists() else ""
@@ -357,6 +358,15 @@ def deep(name: str) -> Path:
     if frontmatter(files.note_text(note), "research"):  # only older notes have it (decision 0039)
         change_field(note, "research", True)
     return application
+
+
+def stop_if_researched_again(folder: Path) -> None:
+    """Stop while the watcher has new research to write: a draft would use the old, and other research be replaced."""
+    if any(cards.again(folder.name)):
+        raise SystemExit(
+            f"{folder.name} is being researched again, and its notes do not have that yet. Run this again once the Log "
+            f"in its Application note says how it ended. {files.program()} watch has to be running for that."
+        )
 
 
 def write_if_changed(path: Path, text: str) -> None:

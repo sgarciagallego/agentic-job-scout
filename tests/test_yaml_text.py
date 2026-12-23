@@ -74,6 +74,25 @@ class ReadingWhatYouTyped(unittest.TestCase):
         self.assertEqual(yaml_text.read("---\nrole: x\n---\n", "motivation"), "")
         self.assertEqual(read(' "null"'), "null")
 
+    def test_the_names_of_the_properties_are_those_at_the_margin(self) -> None:
+        note = """---
+company: Acme
+"why now": |
+  because: of this
+people:
+- Ana: 1
+  - Li
+a:b: c
+empty:
+# not: one
+---
+
+body: text
+"""
+        self.assertEqual(yaml_text.keys(note), ["company", '"why now"', "people", "a:b", "empty"])
+        for name, said in (('"why now"', "because: of this"), ("a:b", "c"), ("empty", "")):
+            self.assertEqual(yaml_text.read(note, name), said)
+
     def test_a_form_that_cannot_be_read_for_certain_is_none(self) -> None:
         for value in (
             " {why: braille}",

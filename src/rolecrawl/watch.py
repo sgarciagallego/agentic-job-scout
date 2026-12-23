@@ -83,6 +83,7 @@ LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
 MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a role you applied for
 UNDO_AGAIN = 60.0  # seconds before it is tried again to move what a card moved back takes away, such as a held file
+SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held file above all, before the Log says so
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
@@ -214,6 +215,7 @@ class Watcher:
         self.undo_at: dict[str, float] = {}
         self.undo_again: dict[str, float] = {}
         self.again_at: dict[str, float] = {}
+        self.again_since: dict[str, float] = {}  # when new research was first kept waiting, or inf once its Log says so
         self.again: tuple[str, Future[undo.Ended]] | None = None  # the role whose company is researched again
         self.pruned: date | None = None  # the day roles that are gone were last forgotten
 
@@ -363,13 +365,14 @@ class Watcher:
         text = index.read_text(encoding="utf-8")
         status = frontmatter(text, "status")
         self.mark_sent(name, status)  # during its draft too, as you can move the card on before that ends
-        if at_work:
+        if at_work or (cards.known(name) is None and self.renamed(name, text)):
             self.seen[name] = now
             return
         back = self.moved_back(index, name, status, text, st, now)
         if cards.again(name)[1] is not None:  # Claude has answered, and the notes do not have it yet
             self.research_again(index, name, status)
-            if name not in self.again_at or status in (TO_ADD, ADDING):  # a held file holds up no other move
+            # A held file holds up no other move than a draft, which would use the research from before
+            if name not in self.again_at or status in (TO_ADD, ADDING, TO_DRAFT):
                 return
         self.act(index, name, status, st, now, back)
 
@@ -423,19 +426,22 @@ class Watcher:
         seen, self.seen[name] = self.seen.get(name, self.seen_before), now
         if status not in names.STATUSES:  # half typed, or an old name: no column, so the card has not left the last one
             return None
-        before = cards.known(name)
+        kept = cards.known(name)
+        before = kept and cards.clock_put_right(kept, now)
         if before and (before.status, before.saved) == (status, st.st_mtime):
             card = before
         else:
             saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
-            card = cards.Card(status, saved, cards.rest_of(text), before.back if before else None)
+            back = before.back if before else None
+            card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
         if before is None or before.status != status:
             going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)
         else:
             back = card.back and cards.still_watched(card.back, seen, now)
         card = replace(card, back=back)
-        if before is None or replace(before, saved=card.saved) != card or before.saved < card.saved < now:
+        moved_on = before is None or replace(before, saved=card.saved) != card or before.saved < card.saved < now
+        if moved_on or before is not kept:
             cards.keep(name, card)
         waits = back is not None or status in (TO_ADD, ADDING)
         if not waits or before is None or before.status != status:
@@ -445,6 +451,16 @@ class Watcher:
             self.undo_at.setdefault(name, self.clock() + undo.UNDO_AFTER)
         return back
 
+    def renamed(self, name: str, text: str) -> bool:
+        """Carry what is known of a role over to the new name of its folder. True while work under the old one goes on."""
+        places = (self.cfg["roles_dir"], roles.archive_dir(self.cfg))
+        was = cards.once_called(cards.link_in(text), lambda name: any((place / name).exists() for place in places))
+        if was and (was in self.drafting or (self.again is not None and self.again[0] == was)):
+            return True
+        if was:
+            cards.carry(was, name)
+        return False
+
     def undo(self, index: Path, name: str, status: str, back: cards.Back | None) -> None:
         """Undo what a card was moved back from, once it has been there for a minute by the watcher's own clock too.
 
@@ -452,9 +468,8 @@ class Watcher:
         """
         if status == ADDING and back and back.research:  # a watcher that stopped left it there
             if cards.again(name)[0]:
-                self.tell_not_again(name, f"{undo.cut_off(self.cfg, index.parent).why} The research from before stays.")
-            else:
-                self.research_again(index, name, status)
+                undo.cut_off(name)
+            self.research_again(index, name, status)
             return
         if self.clock() < self.undo_at.get(name, 0.0):
             return
@@ -525,9 +540,10 @@ class Watcher:
             ended = future.result()
         except BaseException:  # the next look goes on from what cards.json has of it
             log.exception("researching the company of %s again ended without a result", name)
-            ended = undo.Ended(undo.WAITS)
+            ended = undo.Ended(undo.WAITS, undo.UNEXPECTED)
         if ended.how != undo.WAITS:
             self.again_at.pop(name, None)
+            self.again_since.pop(name, None)
         if ended.how == undo.PAUSED:
             self.wait_for_claude(ended.why, ended.for_the_day)
         elif ended.how == undo.KEPT:
@@ -536,6 +552,9 @@ class Watcher:
             if name not in self.again_at:  # said once
                 log.warning("the new research of %s is not in its notes yet; trying again: %s", name, ended.why)
             self.again_at[name] = self.clock() + UNDO_AGAIN
+            since = self.again_since.setdefault(name, self.clock())
+            if self.clock() - since >= SAY_IT_WAITS and undo.say_it_waits(self.cfg, name, ended.why):
+                self.again_since[name] = float("inf")  # said once in the Log too
 
     def tell_not_again(self, name: str, why: str) -> None:
         """One alert for a role whose research stays as it was, in fixed words that quote nothing."""

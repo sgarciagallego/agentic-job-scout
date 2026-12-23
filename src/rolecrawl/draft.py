@@ -131,6 +131,10 @@ class DraftError(RuntimeError):
     """A draft that can't be started or finished; the message is what to fix."""
 
 
+# What to do about a CV and cover letter that stayed when their card was moved back (decision 0042)
+TO_BIN_THEM = f"To put them in the bin, move the card to {names.READY_TO_APPLY}, wait ten seconds, and move it back."
+
+
 @dataclass
 class Outcome:
     """How a draft ended: the files written, what failed and what to reread."""
@@ -998,7 +1002,14 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         if not index.exists():
             return moved
         record(cfg, folder, out)
-    set_status(index, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED, only_from=names.DRAFTING)
+    if not set_status(index, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED, only_from=names.DRAFTING):
+        now_at = frontmatter(files.note_text(index), "status")
+        if out.files and now_at in (names.SHORTLISTED, names.TO_ADD):  # from any other column these would go to the bin
+            log(
+                cfg,
+                folder,
+                f"the card moved back to {now_at} during its draft, so this CV and cover letter stay. {TO_BIN_THEM}",
+            )
     return out
 
 
@@ -1020,6 +1031,7 @@ def main() -> None:
             binned.mark(cfg, folder.name)
     except OSError as e:
         sys.exit(binned.not_marked(cfg, folder, e, "nothing was drafted"))
+    research.stop_if_researched_again(folder)
     if (work := start_work(work_name(folder))) is None:
         if was == names.ADDING:
             sys.exit(f"{folder.name} is being researched again. Its card leaves {names.ADDING} when that ends.")

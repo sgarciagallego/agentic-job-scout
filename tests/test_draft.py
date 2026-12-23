@@ -440,21 +440,36 @@ class WholeDraft(DraftCase):
         )
 
     def test_your_own_move_during_a_draft_wins(self) -> None:
-        def moved(*_: Any) -> tuple[list[str], list[str]]:
-            self.index.write_text(
-                self.index.read_text(encoding="utf-8").replace('"Drafting"', "Not applying"), encoding="utf-8"
-            )
-            return [], []
-
         from rolecrawl import check_docs
 
-        with (
-            mock.patch.object(llm, "verdict", side_effect=self.claude),
-            mock.patch.object(render, "to_pdf"),
-            mock.patch.object(check_docs, "check", side_effect=moved),
-        ):
+        drafting = self.index.read_text(encoding="utf-8")
+        for to, says_why in (("Not applying", False), ("Applied", False), ("Shortlisted", True), ("To add", True)):
+
+            def moved(*_: Any, now_at: str = to) -> tuple[list[str], list[str]]:
+                self.index.write_text(drafting.replace('"Drafting"', now_at), encoding="utf-8")
+                return [], []
+
+            with (
+                self.subTest(to),
+                mock.patch.object(llm, "verdict", side_effect=self.claude),
+                mock.patch.object(render, "to_pdf"),
+                mock.patch.object(check_docs, "check", side_effect=moved),
+            ):
+                self.index.write_text(drafting, encoding="utf-8")
+                draft.generate(self.cfg, self.folder)
+                self.assertIn(f"status: {to}", self.index.read_text(encoding="utf-8"))
+                why = f"the card moved back to {to} during its draft, so this CV and cover letter stay. To put them in "
+                self.assertEqual(why in self.logged(), says_why)
+
+    def test_a_card_moved_back_during_a_draft_that_wrote_nothing_has_nothing_that_stays(self) -> None:
+        def stopped(*_: Any) -> None:
+            text = self.index.read_text(encoding="utf-8").replace('"Drafting"', "Shortlisted")
+            self.index.write_text(text, encoding="utf-8")
+            raise draft.DraftError("The master CV has no header.")
+
+        with mock.patch.object(draft, "draft", side_effect=stopped):
             draft.generate(self.cfg, self.folder)
-        self.assertIn("status: Not applying", self.index.read_text(encoding="utf-8"))
+        self.assertIn("the draft stopped: The master CV has no header.", self.logged())
 
     def set_aside(self) -> None:
         """What a new draft does with the earlier one, once Claude has written it."""

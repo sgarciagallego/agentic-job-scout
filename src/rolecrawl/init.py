@@ -1399,7 +1399,7 @@ def offer_status_values(cfg: dict[str, Any], d: bool) -> None:
             "it a type of your own."
         )
         if d or not yes("Add that note?", d, default=True):
-            ui.hint(f"Left out. {files.program()} tracker writes it, and the views, whenever you are ready.")
+            ui.hint(f"Left out. {files.program()} init offers it again.")
             return
         if tracker.write_values(cfg):
             ui.ok(f"Wrote {ui.short(cfg['tracker_dir'] / tracker.VALUES)}", "Obsidian offers every status now")

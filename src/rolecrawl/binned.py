@@ -137,6 +137,16 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path], copie
     return Item(item, until)
 
 
+def put_since(cfg: Config, role: str, what: str, when: float) -> Item | None:
+    """What put() moved there for a role since `when`, the last of it: for work that was stopped before it said so."""
+    since = datetime.fromtimestamp(when).replace(microsecond=0)  # a folder's name has whole seconds
+    for item in reversed(_folders(folder(cfg) / role)):
+        then = _binned_at(item.name)
+        if then and then >= since and item.name.partition(" ")[2].startswith(what):
+            return Item(item, _until(cfg, then, clock_is_behind=_listed(item) is None)[0])
+    return None
+
+
 def keep(cfg: Config, home: Path, old: Sequence[Path], dated: str = "") -> Item:
     """Move what may not be binned to a folder in `home` that you can see and nothing deletes.
 
@@ -448,9 +458,15 @@ def _looked(kept: Any) -> date | None:
 
 def _binned_on(name: str) -> date | None:
     """The day a folder's name says it was put in the bin, or None when it begins with no real date and time."""
+    then = _binned_at(name)
+    return then and then.date()
+
+
+def _binned_at(name: str) -> datetime | None:
+    """The time a folder's name begins with, or None when that is no real date and time."""
     m = _DATED.fullmatch(name)
     try:
-        return datetime.strptime(m[1], STAMP).date() if m else None
+        return datetime.strptime(m[1], STAMP) if m else None
     except ValueError:
         return None
 

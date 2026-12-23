@@ -10,17 +10,22 @@ an employer may have never does. Every outcome is a line in the role's Log.
 
 The new research is ready before the old goes. Of the notes it was in, only the sections that cards.is_ours() knows
 are taken. Any other may hold words of yours, so it stays in its note, under "Earlier research".
+
+Asking Claude is what costs, so everything that can stop the work is tried before it. What comes of asking is kept in
+cards.json until the notes have it, whatever happens to them meanwhile.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import binned, cards, collect, draft, files, llm, names, places, publish, research, roles
+from . import binned, cards, collect, common, draft, files, llm, names, places, publish, research, roles
 from .add import READ_PROBLEMS
 from .collect import Outcome
 from .common import Config, Job, note_lock
@@ -32,7 +37,6 @@ PASTED = "pasted"  # an Ad note's `source` when you gave the advert's text yours
 # Where a card at To add goes back to when it is not certain that you moved it there. A role was never at To add before.
 STAYS = (names.SHORTLISTED, *cards.DRAFTED, *binned.SENT)
 NOT_CERTAIN = "rolecrawl was not certain that you moved it"
-ONCE_MORE = f"To put them in the bin, move the card to {names.READY_TO_APPLY}, wait ten seconds, and move it back."
 
 # Why a company was not researched again, in fixed words, as they go in an alert too.
 MAY_HAVE_CLOSED = "The advert may have closed. "
@@ -59,7 +63,9 @@ def take_documents(cfg: Config, folder: Path, status: str, back: cards.Back, owe
         return False
     drafts, _ = draft.earlier(cfg, folder, draft.company_of(folder, index))
     if not drafts:
-        if back.came_from == names.READY_TO_APPLY:  # it had a draft, so its folder is away, or you moved the files
+        if aside := binned.put_since(cfg, folder.name, binned.DRAFT, back.since):  # stopped before the Log said so
+            _say_binned(cfg, folder, status, aside)
+        elif back.came_from == names.READY_TO_APPLY:  # it had a draft, so its folder is away, or you moved the files
             where = binned.where(cfg, roles.documents_folder(cfg, folder.name))
             _log(
                 cfg,
@@ -73,22 +79,26 @@ def take_documents(cfg: Config, folder: Path, status: str, back: cards.Back, owe
     elif back.documents == cards.LATE:
         line = (
             f"the card moved back to {status} while rolecrawl was not watching. It could have been in {names.APPLIED} "
-            f"meanwhile, so its CV and cover letter stay. {ONCE_MORE}"
+            f"meanwhile, so its CV and cover letter stay. {draft.TO_BIN_THEM}"
         )
     elif back.documents == cards.UNSURE:
-        line = f"the card moved back to {status}. {NOT_CERTAIN}, so its CV and cover letter stay. {ONCE_MORE}"
+        line = f"the card moved back to {status}. {NOT_CERTAIN}, so its CV and cover letter stay. {draft.TO_BIN_THEM}"
     elif edited:
         line = f"`{edited[0]}` changed after you moved the card back to {status}, so the CV and cover letter stay."
     else:
         why = f"You moved the card back to {status}."
         aside = binned.put(cfg, roles.documents_folder(cfg, folder.name), binned.DRAFT, why, drafts)
-        line = f"you moved the card back to {status}, so its CV and cover letter are in the bin, {_where(cfg, aside)}"
-        _log(cfg, folder, line, letter_gone=True)
-        log.info("%s was moved back to %s, so its CV and cover letter went to the bin", folder.name, status)
+        _say_binned(cfg, folder, status, aside)
         return True
     _log(cfg, folder, line)
     log.info("%s moved back to %s, and its CV and cover letter stay: its Log says why", folder.name, status)
     return True
+
+
+def _say_binned(cfg: Config, folder: Path, status: str, aside: binned.Item) -> None:
+    line = f"you moved the card back to {status}, so its CV and cover letter are in the bin, {_where(cfg, aside)}"
+    _log(cfg, folder, line, letter_gone=True)
+    log.info("%s was moved back to %s, so its CV and cover letter went to the bin", folder.name, status)
 
 
 def send_back(cfg: Config, index: Path, status: str, back: cards.Back | None) -> str:
@@ -113,10 +123,11 @@ def _where(cfg: Config, aside: binned.Item) -> str:
     return f"`{binned.where(cfg, aside.folder)}`. {aside.until}."
 
 
-def _log(cfg: Config, folder: Path, line: str, letter_gone: bool = False) -> None:
+def _log(cfg: Config, folder: Path, line: str, letter_gone: bool = False) -> bool:
     """Add a line to the role's Log, and with `letter_gone` move what the letter used under "Earlier research".
 
-    A Log that cannot be written stops nothing: what it says has happened.
+    That line names the letter's place in the bin, so it is there once however often it is given. A Log that cannot be
+    written stops nothing: what it says has happened. Returns whether it was.
     """
     path = folder / f"{roles.APPLICATION}.md"
     try:
@@ -126,9 +137,12 @@ def _log(cfg: Config, folder: Path, line: str, letter_gone: bool = False) -> Non
             stays = draft.USED.split(reasons)[0].strip()
             gone = {roles.REASONS: stays} if letter_gone and stays != reasons else None
             text = roles.application_note(cfg, folder.name, gone, old)
-            research.write_if_changed(path, roles.log_line(text, line))
+            there = letter_gone and roles.inline(line) in roles.sections(old)[1].get(roles.LOG, "")
+            research.write_if_changed(path, text if there else roles.log_line(text, line))
     except (OSError, ValueError, SystemExit) as e:
         log.warning("the Log of %s could not be written: %s", folder.name, e)
+        return False
+    return True
 
 
 # ---------- the research ----------
@@ -146,7 +160,7 @@ class Ended:
 DONE = "done"  # the notes have the new research
 KEPT = "kept"  # the old research stays, for the reason given
 PAUSED = "paused"  # Claude is out of reach, so the card waits at To add
-WAITS = "waits"  # Claude has answered, and the notes cannot take it yet: the watcher tries again, with no second call
+WAITS = "waits"  # the notes cannot take what came of it yet: the watcher tries again, with no second call
 MOVED = "moved"  # you moved the card or the role before Claude was asked, so there is nothing to do
 
 
@@ -161,78 +175,124 @@ class _Notes:
 
 
 def research_again(cfg: Config, folder: Path) -> Ended:
-    """Research the company of a role at Adding again, and move its card on. It never raises for what can go wrong.
+    """Research the company of a role at Adding again, and move its card on.
 
-    A card you moved meanwhile stays where you put it, and still gets the new research, as that is paid for.
+    A card you moved meanwhile stays where you put it, and still gets the new research, as that is paid for. What came
+    of asking Claude, a failure too, is kept until the notes and the card have it. So a vault that goes away, a full
+    disk or a stop never has it asked twice.
     """
-    index = folder / f"{roles.INDEX}.md"
+    name, index = folder.name, folder / f"{roles.INDEX}.md"
+    answer = cards.again(name)[1]
     try:
-        ended = _again(cfg, folder, index)
-    except FileNotFoundError:
-        ended = Ended(MOVED)
+        answer = answer or _asked(cfg, folder, index)
+    except FileNotFoundError:  # the role or the vault went away before Claude was asked
+        answer = None
+    except llm.UnavailableError as e:
+        cards.ended(name)  # first, as it was never asked
+        with suppress(OSError, ValueError):  # a note that is held or gone: the card is at Adding, and starts again
+            draft.set_status(index, names.TO_ADD, only_from=names.ADDING)
+        return Ended(PAUSED, str(e), isinstance(e, llm.CallLimitError))
     except (Exception, SystemExit):
-        log.exception("%s could not be researched again", folder.name)
-        ended = _kept(cfg, folder, UNEXPECTED)
-    if ended.how == WAITS:
-        return ended
-    if ended.how == PAUSED:
-        draft.set_status(index, names.TO_ADD, only_from=names.ADDING)
-    elif index.exists():
-        for was in (names.ADDING, names.TO_ADD):  # To add: dragged there again meanwhile, which asks for nothing new
-            draft.set_status(index, names.SHORTLISTED, only_from=was)
-    cards.ended(folder.name)
-    return ended
-
-
-def cut_off(cfg: Config, folder: Path) -> Ended:
-    """End what a stopped watcher left while Claude was being asked: it may be paid for, so it is not asked again."""
-    ended = _kept(cfg, folder, CUT_OFF)
-    draft.set_status(folder / f"{roles.INDEX}.md", names.SHORTLISTED, only_from=names.ADDING)
-    return ended
-
-
-def _again(cfg: Config, folder: Path, index: Path) -> Ended:
-    answer = cards.again(folder.name)[1]
+        log.exception("%s could not be researched again", name)
+        answer = _stays(UNEXPECTED)
     if answer is None:
-        text = files.note_text(index)
+        return Ended(MOVED)
+    cards.answered(name, answer)
+    try:
+        ended = _filed(cfg, folder, index, answer)
+    except (binned.BinError, files.PathTooLong, files.NotTextError, OSError) as e:
+        return Ended(WAITS, _why(e))
+    except (Exception, SystemExit):  # it would be the same at each try
+        if "stays" in answer:
+            raise
+        log.exception("the new research of %s could not be written", name)
+        cards.answered(name, _stays(UNEXPECTED))
+        return research_again(cfg, folder)
+    cards.ended(name)
+    return ended
+
+
+def cut_off(role: str) -> None:
+    """Have the try end that a stopped watcher left while Claude was being asked: it may be paid for, so no second one."""
+    cards.answered(role, _stays(CUT_OFF))
+
+
+def say_it_waits(cfg: Config, role: str, why: str) -> bool:
+    """Say in the Log that new research has waited long for its notes. Returns whether the Log took it."""
+    folder = Path(cfg["roles_dir"]) / role
+    line = f"the company was researched again, and what came of it is not in its notes yet. {why} rolecrawl keeps trying, and a draft waits for it."
+    return folder.is_dir() and _log(cfg, folder, line)
+
+
+def _why(e: BaseException) -> str:
+    """Why the notes could not take the new research, in words for the Log."""
+    if isinstance(e, FileNotFoundError):
+        return "The role's folder is not there."
+    if isinstance(e, files.NotTextError):
+        return e.summary
+    if not isinstance(e, OSError):
+        return str(e)
+    if common.disk_full(e):
+        return "The disk is full."
+    name = Path(str(e.filename)).name if e.filename else "One of its notes"
+    held = " Another program may have it open." if isinstance(e, PermissionError) else ""
+    return f"{name} could not be written: {e.strerror or e}.{held}"
+
+
+def _stays(why: str, in_full: str = "") -> dict[str, Any]:
+    """What came of it when the old research stays, with the reason `in_full` when an alert is no place for it."""
+    return {"stays": why, "in_full": in_full or why}
+
+
+def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
+    """Claude's new research of a role, or _stays() with the reason for none. None when you have moved the card since."""
+    text = files.note_text(index)
+    try:  # before Claude is paid: whether the notes can be read and written again, and the old research moved
         advert, why = _advert(folder, text)
         if advert is None:
-            return _kept(cfg, folder, why)
-        try:  # before Claude is paid, whether the old research could be moved
-            called = [f"{name}.md" for name in (roles.AD, roles.COMPANY, roles.APPLICATION)]
-            files.stop_if_too_long(binned.paths(cfg, folder, binned.RESEARCH, called), binned.to_shorten(cfg))
-            binned.stop_if_refused(cfg, folder, to_bin=True, to_keep=False)
-        except (binned.BinError, files.PathTooLong) as e:
-            return _kept(cfg, folder, NO_BIN, str(e))
-        if frontmatter(files.note_text(index), "status") not in (names.ADDING, names.TO_ADD):
-            return Ended(MOVED)
-        if not cards.ask(folder.name):
-            return _kept(cfg, folder, NOT_SAVED)
-        try:
-            research.research_one(advert, cfg)
-        except llm.UnavailableError as e:
-            return Ended(PAUSED, str(e), isinstance(e, llm.CallLimitError))
-        except Exception:
-            log.exception("the research of %s failed", folder.name)
-            return _kept(cfg, folder, FAILED)
-        if not roles.light_sections(advert["research"]):
-            return _kept(cfg, folder, FAILED)
-        answer = {"research": advert["research"], "advert": "" if advert["src"] == PASTED else advert.get("text") or ""}
-        cards.answered(folder.name, answer)
+            return _stays(why)
+        _notes(cfg, folder, text, {"research": {}, "advert": advert.get("text")})
+        called = [f"{name}.md" for name in (roles.AD, roles.COMPANY, roles.APPLICATION)]
+        files.stop_if_too_long(binned.paths(cfg, folder, binned.RESEARCH, called), binned.to_shorten(cfg))
+        binned.stop_if_refused(cfg, folder, to_bin=True, to_keep=False)
+    except files.NotTextError as e:
+        return _stays(e.summary, str(e))
+    except (binned.BinError, files.PathTooLong) as e:
+        return _stays(NO_BIN, str(e))
+    if frontmatter(files.note_text(index), "status") not in (names.ADDING, names.TO_ADD):
+        return None
+    asked = time.time()
+    if not cards.ask(folder.name):
+        return _stays(NOT_SAVED)
     try:
-        _write(cfg, folder, index, answer)
-    except FileNotFoundError:
+        research.research_one(advert, cfg)
+    except llm.UnavailableError:
         raise
-    except (binned.BinError, files.PathTooLong, OSError) as e:
-        return Ended(WAITS, str(e))
-    return Ended(DONE)
+    except Exception:
+        log.exception("the research of %s failed", folder.name)
+        return _stays(FAILED)
+    if not roles.light_sections(advert["research"]):
+        return _stays(FAILED)
+    reads = "" if advert["src"] == PASTED else advert.get("text") or ""
+    return {"asked": asked, "research": advert["research"], "advert": reads}
 
 
-def _kept(cfg: Config, folder: Path, why: str, in_full: str = "") -> Ended:
-    """Say in the Log that the old research stays, with the reason `in_full` when an alert is no place for it."""
-    if folder.is_dir():
-        _log(cfg, folder, f"the company was not researched again, so the research from before stays. {in_full or why}")
-    return Ended(KEPT, why)
+def _filed(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) -> Ended:
+    """Put what came of asking Claude in the role's notes, and move its card on."""
+    if why := answer.get("stays"):
+        files.note_text(index)  # a role that is away is logged once it is back
+        if not answer.get("said"):
+            _log(
+                cfg,
+                folder,
+                f"the company was not researched again, so the research from before stays. {answer['in_full']}",
+            )
+            cards.answered(folder.name, dict(answer) | {"said": True})
+    else:
+        _write(cfg, folder, index, answer)
+    for was in (names.ADDING, names.TO_ADD):  # To add: dragged there again meanwhile, which asks for nothing new
+        draft.set_status(index, names.SHORTLISTED, only_from=was)
+    return Ended(KEPT, str(why)) if why else Ended(DONE)
 
 
 def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
@@ -264,11 +324,8 @@ def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
     """
     with note_lock():  # from reading the notes to writing them, so nothing rolecrawl writes in between is lost
         text = files.note_text(index)
-        notes = _Notes()
-        _company(folder, answer["research"], notes)
-        _application(cfg, folder, notes)
-        _ad(cfg, folder, text, str(answer.get("advert") or ""), notes)
-        line = str(answer.get("line") or "") or _binned(cfg, folder, text, answer["research"], notes)
+        notes = _notes(cfg, folder, text, answer)
+        line = str(answer.get("line") or "") or _binned(cfg, folder, text, answer, notes)
         cards.answered(folder.name, dict(answer) | {"line": line})
         application = folder / f"{roles.APPLICATION}.md"
         if roles.inline(line) not in roles.sections(notes.new[application])[1].get(roles.LOG, ""):
@@ -283,16 +340,28 @@ def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
     log.info("%s was researched again", folder.name)
 
 
-def _binned(cfg: Config, folder: Path, index: str, found: dict[str, Any], notes: _Notes) -> str:
+def _notes(cfg: Config, folder: Path, index: str, answer: Mapping[str, Any]) -> _Notes:
+    """The role's notes as this answer makes them. Nothing is written, so it also shows that each can be read."""
+    notes = _Notes()
+    _company(folder, answer["research"], notes)
+    _application(cfg, folder, notes)
+    _ad(cfg, folder, index, str(answer.get("advert") or ""), notes)
+    return notes
+
+
+def _binned(cfg: Config, folder: Path, index: str, answer: Mapping[str, Any], notes: _Notes) -> str:
     """Put copies of the notes that lose text in the bin. Returns what to log of the whole."""
+    asked = float(answer["asked"])
     line = "the company was researched again."
     if notes.loses:
         why = f"You moved the card back to {names.TO_ADD}, and the company was researched again."
-        aside = binned.put(cfg, folder, binned.RESEARCH, why, notes.loses, copies=True)
+        aside = binned.put_since(cfg, folder.name, binned.RESEARCH, asked) or binned.put(  # there since a stop
+            cfg, folder, binned.RESEARCH, why, notes.loses, copies=True
+        )
         line += f" Copies of its notes from before are in the bin, {_where(cfg, aside)}"
     if notes.yours:
         line += f' What may hold words of yours is under "{roles.EARLIER}" in its note.'
-    return line + notes.said + _differs(cfg, index, found)
+    return line + notes.said + _differs(cfg, index, answer["research"])
 
 
 def _company(folder: Path, found: dict[str, Any], notes: _Notes) -> None:
@@ -304,9 +373,12 @@ def _company(folder: Path, found: dict[str, Any], notes: _Notes) -> None:
     left = {h: text for h, text in had.items() if h not in ours}
     if ours:
         notes.loses.append(path)
-    notes.yours |= any(h in left for h in roles.COMPANY_SECTIONS)
+    yours = [h for h in roles.COMPANY_SECTIONS if h in left]
+    notes.yours |= bool(yours)
     without = roles.with_sections(top, left) if old else ""
-    notes.new[path] = roles.company_note(roles.light_sections(found), "light", existing=without)
+    # A section of yours moves under EARLIER even when Claude found nothing for it: it is about research that is gone
+    new = dict.fromkeys(yours, "") | roles.light_sections(found)
+    notes.new[path] = roles.company_note(new, "light", existing=without)
 
 
 def _application(cfg: Config, folder: Path, notes: _Notes) -> None:

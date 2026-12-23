@@ -408,6 +408,7 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     common.write_note(folder / f"{roles.COMPANY}.md", company)
     common.write_note(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
     text = roles.with_sections(top, index_body(job))
+    cards.added(name)
     cards.told(name, status, text)
     common.write_note(index, text)
     cards.wrote(name, {roles.AD: roles.ad_text(ad)} | roles.sections(company)[1])

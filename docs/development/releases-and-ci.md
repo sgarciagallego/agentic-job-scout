@@ -73,7 +73,8 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 |---|---|---|
 | Is still queued | No Mac is free yet | Merge without it |
 | Was cancelled, and has no steps | No Mac came free | Merge without it. To try again, re-run that job from the run's page, "up to 30 days after its initial run" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)) |
-| Failed, or stopped after its first step | The tests fail on macOS | Read its log, and fix the cause in the same pull request. If `main` fails there too, open an issue, or use the audit's |
+| Was cancelled after its first step, by a newer push | Nothing about the code | Look at the newer run |
+| Failed, or was cancelled at its limit of 12 minutes | The tests fail or hang on macOS | Read its log, and fix the cause in the same pull request. If `main` fails there too, open an issue, or use the audit's |
 
 After a merge, the weekly [repository audit](#what-counts-as-a-finding) reads the last macOS results on `main`. It keeps a failure in its issue until a later run passes. A release does not wait for macOS either. So before merging a release pull request, look at the last macOS result on `main`:
 
@@ -262,7 +263,8 @@ The table of audits says what each one checks. These rules settle the less obvio
 **Repository**
 
 - **A cancelled or skipped run counts as neither passed nor failed.** A push to `main` cancels CI's scheduled run, and tests the same code.
-- **An optional check is judged on its own,** by its last result in any run of `ci.yml` on `main`. A failure is a finding, and so is no result in 15 days. A job that GitHub cancelled before its first step is no result.
+- **An optional check is judged on its own,** by its last result in any run of `ci.yml` on `main`. A failure is a finding, and so is no result in 15 days. A job counts as soon as it ends, though the rest of its run still waits. A job that GitHub cancelled before its first step is no result, and nor is one that a newer push stopped. One stopped at its time limit is a failure, shown as `timed_out`.
+- **Runs of a pull request are left out.** GitHub lists them by the name of their branch, so one from a fork's `main` would count as this repository's.
 - **A scheduled run of `ci.yml` that only optional checks kept from passing is not a finding.** If another job failed too, it is.
 - **An audit job is judged by its latest finished run,** among the last 20 runs of `audit.yml`.
 - **A floor in `SCORECARD_FLOORS` is a score the project has accepted.** A score under it is a finding. So is a check with no floor, and a floor whose check Scorecard no longer reports.

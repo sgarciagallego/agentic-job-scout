@@ -26,9 +26,9 @@ What GitHub documents:
 
 **2. One constant names what is optional.** `OPTIONAL_CHECKS` in `scripts/audit.py` holds how the names of those checks start. The audit still reports a required check that goes missing. It also reports a macOS check that is required again.
 
-**3. The weekly repository audit looks for a failure on macOS.** It reads the last result of each optional check in CI's runs on `main`. A failure is a finding until a later run passes, and so is no result in 15 days.
+**3. The weekly repository audit looks for a failure on macOS.** It reads the last result of each optional check in CI's runs on `main`, unfinished runs included. A failure is a finding until a later run passes, and so is no result in 15 days.
 
-**4. A job that never had a machine is not a failure.** GitHub lists it as cancelled, with no steps. The audit skips it, and looks further back for a result.
+**4. A job that never had a machine is not a failure.** GitHub lists it as cancelled, with no steps. The audit skips it, and looks further back for a result. It also skips a job that a newer push stopped. GitHub lists a job stopped at its time limit as cancelled too. The audit goes by how long the job ran, and counts that one as a failure.
 
 **5. A release asks for a look, and is not blocked.** The [checklist](../checklists/dependencies-and-releases.md#commits-and-releases) has a line for it.
 

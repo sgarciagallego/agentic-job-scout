@@ -62,14 +62,23 @@ MAC = "Tests on macos-latest, Python 3.12"
 NEWER_MAC = "Tests on macos-latest, Python 3.15"
 
 
-def job(name: str, conclusion: str | None, started: bool = True) -> dict[str, Any]:
+def job(name: str, conclusion: str | None, started: bool = True, minutes: float = 2) -> dict[str, Any]:
     """A job as GitHub lists it. One that never had a machine has no steps, as in the runs GitHub cancelled itself."""
     steps = [{"name": "Set up job", "status": "completed", "conclusion": "success"}] if started else []
-    return {"name": name, "conclusion": conclusion, "steps": steps}
+    return {
+        "name": name,
+        "conclusion": conclusion,
+        "steps": steps,
+        "started_at": ago(1),
+        "completed_at": ago(1 - minutes / (24 * 60)) if conclusion else None,
+    }
 
 
-def macs(older: str = "success", newer: str = "success", started: bool = True) -> dict[str, Any]:
-    return {"jobs": [job("Lint and types", "success"), job(MAC, older, started), job(NEWER_MAC, newer, started)]}
+def macs(
+    older: str | None = "success", newer: str | None = "success", started: bool = True, minutes: float = 2
+) -> dict[str, Any]:
+    ended = [job(MAC, older, started, minutes), job(NEWER_MAC, newer, started, minutes)]
+    return {"jobs": [job("Lint and types", "success"), *ended]}
 
 
 def main_ruleset() -> dict[str, Any]:
@@ -349,6 +358,7 @@ class RepositoryAudit(unittest.TestCase):
         runs = [run(22, "cancelled", 1), run(23, None, 0, status="in_progress"), run(11, "success", 8)]
         answers[f"{R}/actions/workflows/ci.yml/runs"] = {"workflow_runs": runs}
         answers[f"{R}/actions/runs/22/jobs"] = macs("cancelled", "cancelled")
+        answers[f"{R}/actions/runs/23/jobs"] = macs(None, None)
         self.assertEqual(findings(answers), {})
 
     def ci_runs(self, *runs: tuple[dict[str, Any], dict[str, Any]]) -> dict[str, str]:
@@ -359,7 +369,7 @@ class RepositoryAudit(unittest.TestCase):
         return findings(answers)
 
     def test_a_ci_run_that_failed_only_for_want_of_a_mac_gives_no_finding(self) -> None:
-        waited = (run(24, "failure", 1), macs("cancelled", "cancelled", started=False))
+        waited = (run(24, "failure", 1), macs("cancelled", "cancelled", started=False, minutes=15))
         self.assertEqual(self.ci_runs(waited, (run(11, "success", 8), macs())), {})
 
     def test_a_ci_run_that_failed_on_another_job_too_is_still_a_finding(self) -> None:
@@ -387,9 +397,49 @@ class RepositoryAudit(unittest.TestCase):
         found = self.ci_runs((run(24, "cancelled", 1), macs("failure", "cancelled")), (run(11, "success", 8), macs()))
         self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
 
-    def test_a_macos_job_stopped_after_it_started_in_a_run_nobody_cancelled_is_a_finding(self) -> None:
-        found = self.ci_runs((run(24, "failure", 1), macs("cancelled")), (run(11, "success", 8), macs()))
+    def test_a_macos_job_stopped_at_its_time_limit_is_a_finding_though_github_cancels_its_run(self) -> None:
+        for ended in ("cancelled", "failure"):  # the run fails instead when another job of it failed
+            with self.subTest(run=ended):
+                hung = macs("cancelled", minutes=audit.OPTIONAL_MINUTES + 0.2)
+                hung["jobs"][2] = job(NEWER_MAC, "success")
+                found = self.ci_runs((run(24, ended, 1), hung), (run(11, "success", 8), macs()))
+                failed = "optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"
+                self.assertIn(failed, found)
+                self.assertIn("`timed_out`", found[failed])
+
+    def test_a_macos_job_that_a_newer_push_stopped_says_nothing(self) -> None:
+        stopped = (run(24, "cancelled", 1), macs("cancelled", "cancelled", minutes=3))
+        self.assertEqual(self.ci_runs(stopped, (run(11, "success", 8), macs())), {})
+        found = self.ci_runs(stopped, (run(11, "failure", 8), macs("failure")))
         self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+
+    def test_the_time_limit_is_the_one_ci_gives_the_macos_jobs(self) -> None:
+        ci = (files.ROOT / ".github" / "workflows" / audit.CI).read_text(encoding="utf-8")
+        limit = re.search(r"(?ms)^  test-systems:.*?^    timeout-minutes: (\d+)", ci)
+        self.assertEqual(limit and int(limit[1]), audit.OPTIONAL_MINUTES)
+
+    def test_a_macos_failure_shows_while_the_rest_of_its_run_is_still_queued(self) -> None:
+        going = (run(24, None, 0, status="queued"), macs("failure", None))
+        found = self.ci_runs(going, (run(11, "success", 8), macs()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+
+    def test_a_macos_job_still_running_is_no_result(self) -> None:
+        going = (run(24, None, 0, status="in_progress"), macs(None, None))
+        self.assertEqual(self.ci_runs(going, (run(11, "success", 8), macs())), {})
+
+    def test_a_pull_request_from_a_fork_s_main_counts_for_nothing(self) -> None:
+        for theirs, ours, expected in (("success", "failure", 1), ("failure", "success", 0)):
+            with self.subTest(fork=theirs, ours=ours):
+                fork = (run(24, theirs, 1) | {"event": "pull_request"}, macs(theirs))
+                found = self.ci_runs(fork, (run(11, ours, 3) | {"event": "push"}, macs(ours)))
+                self.assertEqual(sum(k.startswith("optional:") for k in found), expected)
+
+    def test_an_audit_run_started_by_a_pull_request_counts_for_nothing(self) -> None:
+        answers = clean()
+        fork = run(41, "failure", 1) | {"event": "pull_request"}
+        answers[f"{R}/actions/workflows/audit.yml/runs"] = {"workflow_runs": [fork, run(40, "success", 7)]}
+        answers[f"{R}/actions/runs/41/jobs"] = {"jobs": [job("Repository audit", "failure")]}
+        self.assertEqual(findings(answers), {})
 
     def test_a_macos_failure_that_a_later_run_passes_gives_no_finding(self) -> None:
         self.assertEqual(self.ci_runs((run(25, "success", 1), macs()), (run(24, "failure", 4), macs("failure"))), {})

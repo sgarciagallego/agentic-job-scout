@@ -90,6 +90,7 @@ CI = "ci.yml"
 REQUIRED_FROM = (CI, "change-rules.yml")  # every job in these is a required check, but for the next line's
 # How the name of each optional check starts: it runs, and a pull request may merge without it (decision 0032).
 OPTIONAL_CHECKS = ("Tests on macos-latest, ",)
+OPTIONAL_MINUTES = 12  # those jobs' timeout-minutes in ci.yml; a test compares
 OPTIONAL_RUNS = 100  # the most of CI's runs on main read for them; it stops once each check has a result
 SCHEDULED = (CI, "codeql.yml", "scorecard.yml")
 SCHEDULE_DAYS = 15
@@ -623,7 +624,8 @@ def runs_of(ctx: Context, workflow: str, **params: object) -> list[dict[str, Any
         answer = ctx.gh.get(f"/repos/{ctx.repo}/actions/workflows/{workflow}/runs", branch="main", **params)
     except NotFoundError:
         return []
-    return list(answer.get("workflow_runs", []))
+    # GitHub matches the branch by name alone, so a pull request from a fork's main is listed as well.
+    return [r for r in answer.get("workflow_runs", []) if not str(r.get("event")).startswith("pull_request")]
 
 
 def run_link(repo: str, run_id: object) -> str:
@@ -670,14 +672,17 @@ def check_schedules(ctx: Context) -> list[Finding]:
     return found
 
 
-def tested(run: dict[str, Any], job: dict[str, Any]) -> bool:
-    """Whether a job's end says anything about the code.
+def optional_result(job: dict[str, Any]) -> str:
+    """How an optional check's job ended, or "" when that says nothing about the code.
 
-    GitHub cancels a job it finds no machine for, and such a job has no steps. A push cancels the whole run.
+    GitHub calls three ends "cancelled": it found no machine, so the job has no steps; a newer push stopped it; or it
+    ran for its whole time limit, which is a failure. Only how long it ran tells the last two apart.
     """
-    if job.get("conclusion") == "cancelled":
-        return bool(job.get("steps")) and run.get("conclusion") != "cancelled"
-    return job.get("conclusion") not in NOT_A_RESULT
+    conclusion = job.get("conclusion")
+    if conclusion == "cancelled" and job.get("steps"):
+        ran = when(job["completed_at"]) - when(job["started_at"])
+        return "timed_out" if ran >= timedelta(minutes=OPTIONAL_MINUTES) else ""
+    return "" if conclusion in NOT_A_RESULT else str(conclusion or "")  # none while it waits or runs
 
 
 def check_optional(ctx: Context) -> list[Finding]:
@@ -689,12 +694,12 @@ def check_optional(ctx: Context) -> list[Finding]:
     runs = [
         r
         for r in runs_of(ctx, CI, per_page=OPTIONAL_RUNS)
-        if r.get("status") == "completed" and ctx.now - when(r["created_at"]) <= timedelta(days=SCHEDULE_DAYS)
-    ]
+        if ctx.now - when(r["created_at"]) <= timedelta(days=SCHEDULE_DAYS)
+    ]  # unfinished ones too: one job can have failed while another waits for a machine
     for run in sorted(runs, key=lambda r: when(r["created_at"]), reverse=True):
         for job in jobs_of(ctx, run):
-            if job.get("name") in names and job["name"] not in latest and tested(run, job):
-                latest[job["name"]] = (str(job.get("conclusion")), run["id"])
+            if job.get("name") in names and job["name"] not in latest and (result := optional_result(job)):
+                latest[job["name"]] = (result, run["id"])
         if len(latest) == len(names):
             break
     found = []

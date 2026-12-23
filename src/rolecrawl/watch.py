@@ -1042,9 +1042,13 @@ def restore() -> None:
     ui.ok(f"Restored {target.name}", f"it's back on the board under {names.SHORTLISTED}")
 
 
-def beat() -> None:
-    """Record that the watcher is alive, for a container's health check."""
-    files.write_text(Path(LOGS / "watch.alive"), datetime.now().isoformat(timespec="seconds"))
+def beat(runs: bool) -> None:
+    """Record that the watcher is alive, for a container's health check, and whether it starts the runs (`runs`).
+
+    schedule.watcher_runs reads the second line, for schedule --show.
+    """
+    now = datetime.now().isoformat(timespec="seconds")
+    files.write_text(Path(LOGS / "watch.alive"), f"{now}\nruns={'yes' if runs else 'no'}\n")
 
 
 def main() -> None:
@@ -1093,7 +1097,7 @@ def watch(cfg: Config, runs: bool, once: bool) -> None:
             return
         # Alive means the board is being read: a watcher that fails every look must show as unhealthy.
         if clean and time.time() - last_beat > 30:
-            beat()
+            beat(runs)
             last_beat = time.time()
         time.sleep(POLL)
 

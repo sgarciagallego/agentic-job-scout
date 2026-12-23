@@ -62,13 +62,14 @@ class WithoutSystemd(unittest.TestCase):
     def test_showing_it_says_it_is_not_scheduled(self) -> None:
         self.assertIn("Not scheduled", self.run_schedule("--show"))
 
-    def show(self, crontab: str, watching: bool = False) -> str:
+    def show(self, crontab: str, watching: bool = False, runs: bool | None = False) -> str:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         out = io.StringIO()
         with (
             scheduling_on("linux", SystemTools(crontab=crontab), root),
             mock.patch.object(schedule, "config", return_value=CFG),
             mock.patch.object(schedule, "watcher_alive", return_value=watching),
+            mock.patch.object(schedule, "watcher_runs", return_value=runs),
             mock.patch.object(sys, "argv", ["schedule", "--show"]),
             contextlib.redirect_stdout(out),
         ):
@@ -100,6 +101,18 @@ class WithoutSystemd(unittest.TestCase):
             with self.subTest(line):
                 self.assertIn("Not scheduled", self.show(line))
 
+    def test_with_no_schedule_a_watcher_you_started_yourself_is_told_as_it_is(self) -> None:
+        for runs, said, never in (
+            (True, "Runs ", "Not scheduled"),
+            (False, "Not scheduled", "Runs "),
+            (None, "Whether scheduled runs are on is not known", "Not scheduled"),
+        ):
+            with self.subTest(runs=runs):
+                shown = self.show("", watching=True, runs=runs)
+                self.assertIn(said, shown)
+                self.assertNotIn(never, shown)
+                self.assertIn("The board is being watched", shown)
+
     def test_a_commented_line_schedules_nothing(self) -> None:
         self.assertIn("Not scheduled", self.show("# 0 6 * * 1 rolecrawl run\n"))
 
@@ -114,25 +127,76 @@ class InTheImage(unittest.TestCase):
                 with self.subTest(state), mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}):
                     self.assertEqual(schedule.in_image(), there)  # a toolbox is a container too, and not ours
 
-    def test_nothing_is_installed_and_show_says_whether_the_watcher_answers(self) -> None:
-        for args, alive, said in (
-            ([], True, "docker compose up -d"),
-            (["--show"], True, "Runs"),
-            (["--show"], False, "Not running"),
-        ):
-            out = io.StringIO()
+    def test_the_watcher_says_whether_it_starts_the_runs(self) -> None:
+        from rolecrawl import watch
+
+        logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+        class Stop(Exception):  # noqa: N818 - ends the watcher's loop, and is no error
+            pass
+
+        for runs in (True, False):
             with (
-                self.subTest(args=args, alive=alive),
-                mock.patch.object(schedule, "in_image", return_value=True),
-                mock.patch.object(schedule, "watcher_alive", return_value=alive),
-                mock.patch.object(schedule, "config", return_value=CFG),
-                mock.patch.object(schedule, "tool", side_effect=AssertionError("ran a system program")),
-                mock.patch.object(sys, "argv", ["schedule", *args]),
-                contextlib.redirect_stdout(out),
-                contextlib.redirect_stderr(out),
+                self.subTest(runs=runs),
+                mock.patch.object(watch, "LOGS", logs),
+                mock.patch.object(schedule, "LOGS", logs),
+                mock.patch.object(watch, "Watcher") as watcher,
+                mock.patch("rolecrawl.watch.time.sleep", side_effect=Stop),
             ):
-                schedule.main()
-                self.assertIn(said, " ".join(out.getvalue().split()))
+                watcher.return_value.look.return_value = True
+                with self.assertRaises(Stop):
+                    watch.watch(CFG, runs, once=False)
+                self.assertEqual((schedule.watcher_alive(), schedule.watcher_runs()), (True, runs))
+
+    def test_nothing_is_installed_in_the_container(self) -> None:
+        out, err = self.schedule([], "2026-12-23T10:00:00\nruns=yes\n")
+        self.assertEqual(out, "")
+        self.assertIn("docker compose up -d", err)
+
+    def test_show_says_whether_the_watcher_starts_the_runs(self) -> None:
+        when = schedule.describe(CFG)
+        day = when.split(";")[0]
+        for alive, said in (
+            ("2026-12-23T10:00:00\nruns=yes\n", f"Runs {when}. ✓ The board is being watched"),
+            (
+                "2026-12-23T10:00:00\nruns=no\n",
+                (
+                    "Scheduled runs are paused. ✓ The board is being watched cards you add or move are still acted on "
+                    "To resume, delete the command: line under rolecrawl in compose.yaml. Then run: docker compose up -d "
+                    f"Runs then start {day}. More: docs/deployment.md#pause-the-daily-runs"
+                ),
+            ),
+            (
+                "2026-12-23T10:00:00",
+                (
+                    "Whether scheduled runs are on is not known. ✓ The board is being watched An older version started "
+                    "this watcher, and it does not say. To find out, restart it: docker compose restart rolecrawl"
+                ),
+            ),
+            (None, f"Not running. {schedule.IN_IMAGE}"),
+        ):
+            with self.subTest(alive=alive):
+                self.assertEqual(self.schedule(["--show"], alive), (said, ""))
+
+    def schedule(self, args: list[str], alive: str | None) -> tuple[str, str]:
+        """What it writes to stdout and to stderr, with `alive` in watch.alive, or no such file."""
+        logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        if alive is not None:
+            (logs / "watch.alive").write_text(alive, encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(schedule, "in_image", return_value=True),
+            mock.patch.object(schedule, "LOGS", logs),
+            mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch.object(schedule, "tool", side_effect=AssertionError("ran a system program")),
+            mock.patch.object(sys, "argv", ["schedule", *args]),
+            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+            mock.patch("rolecrawl.ui.symbol", side_effect=lambda mark, *_: mark),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            schedule.main()
+        return " ".join(out.getvalue().split()), " ".join(err.getvalue().split())
 
 
 class KeyFileInTheUnits(unittest.TestCase):
@@ -349,6 +413,14 @@ class SystemdUnits(unittest.TestCase):
                 self.assertIn(said, " ".join(self.out.getvalue().split()))
                 self.assertNotIn("Runs ", self.out.getvalue())
 
+    def test_show_says_the_board_is_watched_by_a_watcher_you_started_yourself(self) -> None:
+        self.tools.codes = {f"systemctl --user is-active {schedule.WATCHER}": 3}
+        for alive, said in ((True, "The board is being watched"), (False, "Nothing is watching the board")):
+            self.out = io.StringIO()
+            with self.subTest(alive=alive), mock.patch.object(schedule, "watcher_alive", return_value=alive):
+                self.schedule("--show")
+                self.assertIn(said, self.out.getvalue())
+
     def test_show_does_not_say_not_scheduled_when_systemd_cannot_be_asked(self) -> None:
         self.tools.codes = {"systemctl --user": 1}  # no user bus, as under su
         (self.root / "units").mkdir(exist_ok=True)
@@ -551,13 +623,24 @@ class LaunchAgent(unittest.TestCase):
         for alive, said in ((None, "The watcher is not answering: see"), (0, "The board is being watched")):
             self.out, self.err = io.StringIO(), io.StringIO()
             if alive is not None:
-                (self.root / "logs" / "watch.alive").write_text("now", encoding="utf-8")
+                (self.root / "logs" / "watch.alive").write_text("now\nruns=yes\n", encoding="utf-8")
             with self.subTest(said):
                 self.schedule("--show")
                 self.assertIn("Runs ", self.out.getvalue())
                 self.assertIn("Next run: ", self.out.getvalue())
                 self.assertIn(said, self.out.getvalue())
                 self.assertEqual(self.err.getvalue(), "")
+
+    def test_show_says_the_runs_are_paused_when_a_watcher_without_runs_keeps_the_scheduled_one_out(self) -> None:
+        self.schedule()
+        self.tools.codes = {}
+        for wrote, said in (("now\nruns=no\n", "Scheduled runs are paused"), ("now", "is not known")):
+            self.out = io.StringIO()
+            (self.root / "logs" / "watch.alive").write_text(wrote, encoding="utf-8")
+            with self.subTest(said):
+                self.schedule("--show")
+                self.assertIn(said, self.out.getvalue())
+                self.assertNotIn("Next run", self.out.getvalue())
 
     def test_a_watcher_that_last_answered_over_two_minutes_ago_is_not_answering(self) -> None:
         alive = self.root / "logs" / "watch.alive"

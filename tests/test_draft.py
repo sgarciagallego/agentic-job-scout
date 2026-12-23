@@ -441,6 +441,35 @@ class WholeDraft(unittest.TestCase):
         researched.assert_called_once_with(self.folder.name)
 
 
+class LengthOfOneJob(WholeDraft):
+    def test_a_letter_that_gives_only_the_length_of_one_job_is_written_again(self) -> None:
+        from rolecrawl import check_docs, verify_claims
+
+        evidence = self.folder.parent.parent / "Evidence.md"
+        evidence.write_text("Built client sites at Acme.\n", encoding="utf-8")
+        openings = ["For the last two years I've built client sites at Acme.", "I have six years of experience."]
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            answer = self.claude(rules, prompt, schema, **kw)
+            return answer | {"paragraphs": [openings.pop(0)]} if schema is draft.LETTER_SCHEMA else answer
+
+        def claims(folder: Path) -> tuple[list[str], list[str]]:
+            letter = next(folder.glob("* - Cover letter (*).html"))
+            fails, warns = verify_claims.check_file(letter, evidence.read_text(encoding="utf-8"), "", [])
+            return [f"Cover letter: {f}" for f in fails], warns
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=claude),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch.object(check_docs, "check", side_effect=claims),
+        ):
+            out = draft.draft(self.cfg, self.folder)
+        self.assertEqual(out.bad, [])
+        letters = [a for a in self.asked if a.startswith("letter: ")]
+        self.assertEqual(len(letters), 2)
+        self.assertIn("the opening says how long one job lasted", letters[1])
+
+
 class SafeDocumentNames(WholeDraft):
     """A document's name is built from your name and the company's, so both are made safe first."""
 
@@ -595,6 +624,22 @@ class Prompts(unittest.TestCase):
                 body = " ".join(files.prompt_file(prompt, shipped=True)[1].split())
                 self.assertIn(banned, body)
                 self.assertIn("dashes used as punctuation", body)
+
+    def test_an_opening_gives_the_total_and_never_the_length_of_the_last_job(self) -> None:
+        for prompt in ("draft-letter", "research-writing"):
+            with self.subTest(prompt):
+                body = " ".join(files.prompt_file(prompt, shipped=True)[1].split())
+                self.assertIn(
+                    "total experience in the field once, when the evidence states it or its dates show it", body
+                )
+                self.assertIn("for the work done there, never for how long it lasted", body)
+                self.assertIn("new to the field, on a course or changing career", body)
+                self.assertIn("what they do now or have just finished, with no count of years", body)
+
+    def test_a_fact_may_be_in_every_letter_but_not_its_sentence(self) -> None:
+        body = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
+        self.assertIn("A fact, such as years of experience, may be in every letter", body)
+        self.assertIn("the sentence it stands in and the reason for wanting this job", body)
 
     def test_the_drafting_prompts_fill_in(self) -> None:
         from rolecrawl import files

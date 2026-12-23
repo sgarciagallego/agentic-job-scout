@@ -12,8 +12,9 @@ only one folder. Checks:
 - the cover letter asks nothing about location or logistics, and the CV states your
   right_to_work if config.toml has one;
 - the cover letter passes the technical-storyteller prose check, in the spelling `locale` names;
-- every number and tool in both documents is backed by your evidence_file, and none of
-  the claim rules in config.toml is broken (verify_claims.py).
+- every number and tool in both documents is backed by your evidence_file, a letter never
+  opens with only the length of one job, and none of the claim rules in config.toml is
+  broken (verify_claims.py).
 Exits non-zero if anything fails.
 """
 
@@ -466,7 +467,8 @@ def main() -> None:
     ap.add_argument(
         names.CLAIMS_OPTION,
         action="store_true",
-        help="only the claim check: every number and tool against your evidence file, and the claim_rules",
+        help="only the claim check: every number and tool against your evidence file, how a letter's opening "
+        "gives your years, and the claim_rules",
     )
     args = ap.parse_args()
     if args.claims:

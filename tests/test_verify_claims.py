@@ -614,6 +614,113 @@ class AdvertNumbers(unittest.TestCase):
         self.assertEqual(warns, [])
 
 
+class LengthOfOneJob(unittest.TestCase):
+    """A letter that opens with how long one job lasted fails, unless it gives a longer count of years too."""
+
+    def fails(
+        self, *paragraphs: str, name: str = "Sam Lee - Cover letter (Northwind).html", evidence: str = ""
+    ) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / name
+            body = "".join(f"<p>{html.escape(p)}</p>" for p in ("Dear team,", *paragraphs))
+            page.write_text(
+                f'<p>Sam Lee, 1 High Street, Leeds, UK, for hire</p><div class="letter">{body}</div>', encoding="utf-8"
+            )
+            return verify_claims.check_file(page, evidence, "", [], "Northwind")[0]
+
+    OPENING = "For the last two years I've built client sites at Acme."
+
+    def test_an_opening_that_gives_only_the_length_of_one_job_fails(self) -> None:
+        for text in (
+            self.OPENING,
+            "For two years I have built client sites.",
+            "Over the past 2 years, I\u2019ve built client sites, and your editor is close to that work.",
+            "I've built and run client sites in the last two years.",
+            "I've just finished two years building client sites for charities.",
+            "I'm a developer who has spent the last two years at Acme.",
+            "I've spent over two years building client sites that charities use.",
+            "I've spent the last two years building tools used by clinics, and your editor is close to that.",
+            "I'm applying for your platform role after two years at Acme.",
+            "I'd like to bring what I know to the platform role after two years at Acme.",
+            "My two years with Acme taught me to write things down.",
+            "I'm a web developer applying for the platform role. In the last two years I rebuilt the booking pages.",
+        ):
+            with self.subTest(text):
+                found = self.fails(text)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("the opening says how long one job lasted", found[0])
+                self.assertIn("give your total experience if your evidence states it", found[0])
+
+    def test_a_longer_count_of_your_years_anywhere_in_the_letter_passes(self) -> None:
+        for longer in (
+            "I have six years of commercial experience and a habit of writing things down.",
+            "I've built sites for 6 years.",
+            "My six-year career has been in charities and shops.",
+            "I bring twenty-five years of experience.",
+            "I've built sites since 2020.",
+            "I have worked in agencies for over a decade.",
+            "I have two years of experience, all of it in one team.",  # the whole career is that long
+        ):
+            with self.subTest(longer):
+                self.assertEqual(self.fails(self.OPENING, longer), [])
+        self.assertEqual(len(self.fails(self.OPENING, "The company has traded for ten years.")), 1)
+        self.assertEqual(len(self.fails(self.OPENING, "I have one year of experience in support.")), 1)
+
+    def test_a_count_the_evidence_gives_as_years_of_experience_passes(self) -> None:
+        openings = (
+            "I've spent six years building websites for charities.",
+            "For six years I've built websites for charities.",
+            "I've spent six years in frontend, and my latest work was a booking site.",
+        )
+        for evidence in (
+            "Developer with six years of commercial experience and a background in design.",
+            "- Years of professional experience: 6",
+            "- **Years of experience:** six, all in web work",
+        ):
+            for text in openings:
+                with self.subTest(text, evidence=evidence):
+                    self.assertEqual(self.fails(text, evidence=evidence), [])
+            with self.subTest(evidence):  # it only ever passes a sentence, and is never quoted
+                self.assertEqual(self.fails(self.OPENING, evidence=evidence), self.fails(self.OPENING))
+                self.assertEqual(len(self.fails(self.OPENING, evidence=evidence)), 1)
+        for text in openings:
+            self.assertEqual(len(self.fails(text, evidence="Six years at Acme.")), 1)
+
+    def test_other_uses_of_years_in_an_opening_pass(self) -> None:
+        for text in (
+            "I have two years of commercial experience at Acme.",
+            "I'm a developer with two years' experience, and I'd like the platform role.",
+            "I admire how Northwind grew over the last two years.",
+            "I build client sites, and Northwind grew over the last two years.",
+            "Your product has changed a lot over the last two years, and I'd like to help.",
+            "I noticed Northwind opened three offices in the last two years.",
+            "I see Northwind doubled its range over the last two years.",
+            "I like Northwind growing its range over the last two years.",
+            "I've spent the last two years caring for a parent.",
+            "I spent two years away from work.",
+            "I've worked at Acme for two years.",  # these two are missed on purpose
+            "After two years building sites at Acme, I'd like the platform role.",
+            "I read that your founder spent two years at Contoso.",
+            "I've followed your work for the last two years.",
+            "For the last two years I've used your editor every day.",
+            "I spent two years on a degree.",
+            "I've just finished two years of a computing course.",
+            "For the last two years I've studied at a university.",
+            "I have worked for two years with React and other tools.",
+            "I wrote a two-year roadmap for the platform.",
+            "I know the company's ten years of open releases well.",
+            "I moved a five-year-old codebase to a newer framework.",
+            "I cut the build time by half in two years.",
+        ):
+            with self.subTest(text):
+                self.assertEqual([f for f in self.fails(text) if "how long one job" in f], [])
+
+    def test_only_the_first_paragraph_of_a_letter_is_judged(self) -> None:
+        self.assertEqual(self.fails("I'm a web developer applying for the platform role.", self.OPENING), [])
+        self.assertEqual(self.fails(self.OPENING, name="Sam Lee - Northwind.html"), [])
+        self.assertEqual(self.fails(), [])
+
+
 class Command(unittest.TestCase):
     """The claim check alone, as check --claims runs it."""
 

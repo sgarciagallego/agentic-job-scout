@@ -32,8 +32,13 @@ The letter, in this order:
 
 1. Greeting. The person the advert names, if "Who to address and tone" gives one; otherwise
    the team. Match the tone given there.
-2. Who they are and why this company. One or two sentences on what {{name}} does now, or has
-   just finished (a course, a project), and the role they're applying for, never starting with their name. Then the reason: the fact you
+2. Who they are and why this company. One or two sentences on who {{name}} is at work and the
+   role they're applying for, never starting with their name. Give their total experience in
+   the field once, when the evidence states it or its dates show it. Name their latest job
+   for the work done there, never for how long it lasted: "For the last two years I've ..."
+   makes a longer career look that short. Someone new to the field, on a course or changing
+   career says what they do now or have just finished, with no count of years that would make
+   them look less or more experienced than they are. Then the reason: the fact you
    chose, said in {{name}}'s own plain words and joined to their own work or interest, so it
    reads as why it matters to them. Never quote the company or repeat its description of
    itself, never praise it, and use no words like "passionate", "inspired", "excited",
@@ -68,8 +73,9 @@ Rules:
 - Write in {{name}}'s voice: the writing guides and their own words below show how they
   write. First person, plain words. Sentences of different lengths. No
   dashes used as punctuation.
-- You are told how other letters by {{name}} open. This one must not open the same way or
-  reuse a sentence from them.
+- You are told how other letters by {{name}} open. A fact, such as years of experience, may
+  be in every letter: never leave it out or swap it for another because they give it. What
+  must be new is the sentence it stands in and the reason for wanting this job.
 - If you are given a list of checks the last draft failed, fix every one.
 
 Return:

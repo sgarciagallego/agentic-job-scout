@@ -13,7 +13,8 @@ deletes files on someone's own computer by itself. Wherever it is not sure that 
 there, the file stays: a test in tests/test_binned.py holds each such case.
 
 What an employer may have never goes in. mark() leaves MARK, a hidden text file, beside the documents of a role
-you applied for, and was_sent() looks for it. It is there and not in a list of roles, so it moves with its folder.
+you may have applied for, and was_sent() looks for it. It is there and not in a list of roles, so it moves with its
+folder. Only while it cannot be written does a list have the role: unmarked().
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ import re
 import shutil
 import stat
 import unicodedata
+import uuid
 from collections.abc import Collection, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
@@ -39,7 +41,7 @@ log = logging.getLogger("bin")
 NAME = ".bin"
 ABOUT = "About this.txt"
 KEPT = "Earlier documents"  # in a role's documents folder: what a new draft took the place of, but may not be binned
-MARK = ".applied"  # in a role's documents folder: the employer may have what is there
+MARK = ".applied"  # in a role's documents folder, or beside its notes: the employer may have its documents
 OLD = ".earlier-drafts"  # where versions before the bin put an earlier draft, for good
 DRAFT = "CV and cover letter"  # what a draft is called there
 LOOKS = "bin.json"  # in the state folder: the day of the last look
@@ -54,11 +56,14 @@ DISK_FULL = "The disk is full, so the files stayed where they were. Free some sp
 # The statuses of a role you applied for: its documents may be the ones the employer has.
 SENT = (names.APPLIED, names.INTERVIEWING, names.OFFER, names.REJECTED)
 # What MARK says. It counts by being there, whatever is in it, so one that a full disk left empty does too.
-MARKED = """You applied for this role, so the employer may have the CV and cover letter in this folder.
+MARKED = """You may have applied for this role, so the employer may have its CV and cover letter.
 rolecrawl never puts them in its bin while this file is here.
 
-If you did not apply after all, move the card back, clear its "applied" date, and then delete this file.
+If you did not apply, delete this file. First move the card back if it is in Applied or a later column, and clear
+its "applied" date.
 """
+# A second role of a name goes to Archive with the date after it (roles.archive).
+_DATE_ADDED = r" \([0-9]{4}-[0-9]{2}-[0-9]{2}\)"
 
 
 class BinError(Exception):
@@ -169,6 +174,40 @@ def stop_if_held(old: Sequence[Path]) -> None:
             continue
 
 
+def stop_if_refused(cfg: Config, home: Path, to_bin: bool, to_keep: bool) -> None:
+    """Raise BinError when a new draft could not be saved in `home`, or the files before it not moved: before any work.
+
+    `to_bin` and `to_keep` say whether put() and keep() will be called. A folder that neither needs stops nothing.
+    """
+    in_bin = [folder(cfg), folder(cfg) / home.name] if to_bin else []
+    kept = [home / KEPT] if to_keep else []
+    for parent in [*in_bin, *kept]:
+        _stop_unless_real(parent)
+    for place in [home, *in_bin[-1:], *kept]:
+        _try(place)
+
+
+def _try(place: Path) -> None:
+    """Raise BinError unless a folder can be made in `place`, or in the nearest folder above it that exists.
+
+    One is made there and removed: a folder's permissions say little on Windows, and nothing of a disk or a share
+    that only reads.
+    """
+    nearest = next((p for p in (place, *place.parents) if p.exists()), place)
+    trial = nearest / f".rolecrawl-{uuid.uuid4().hex[:8]}"
+    try:
+        trial.mkdir()
+    except OSError as e:
+        raise BinError(
+            DISK_FULL
+            if common.disk_full(e)
+            else f"rolecrawl cannot write to {ui.short(nearest)}: {e.strerror or e}. A draft needs that folder, so none "
+            "was written. Check its permissions and its disk first."
+        ) from e
+    with suppress(OSError):
+        trial.rmdir()
+
+
 def to_shorten(cfg: Config) -> str:
     """What to move to a shorter path when one is too long for Windows, as files.too_long says it."""
     return "documents_dir" if cfg.get("apps_dir") else "the vault"
@@ -261,12 +300,17 @@ def _new_folder(parents: Sequence[Path], name: str) -> Path:
 
 
 def _make_real(parent: Path) -> None:
-    """Make one of the bin's own folders if it is missing. A link or a file in its place stops: nothing moves through one."""
+    """Make one of the bin's own folders if it is missing."""
+    _stop_unless_real(parent)
+    parent.mkdir(parents=True, exist_ok=True)
+
+
+def _stop_unless_real(parent: Path) -> None:
+    """Raise BinError when a link or a file has the place of one of the bin's own folders: nothing moves through one."""
     if parent.is_symlink() or parent.is_junction() or parent.is_file():
         raise BinError(
             f"{ui.short(parent)} is a link or a file, and rolecrawl needs a folder there. Rename it first. {STAYED}"
         )
-    parent.mkdir(parents=True, exist_ok=True)
 
 
 def _fill(item: Path, called: dict[Path, str], about: str = "") -> None:
@@ -486,25 +530,69 @@ def _real_file(path: Path) -> bool:
 def was_sent(cfg: Config, role: str, index: str) -> bool:
     """Whether an employer may have the documents of the role in the folder `role`. `index` is its Index note.
 
-    By its status or `applied` date, by the mark beside its documents, which is there once its card has been in
-    Applied, or by a role of the same name in Archive. When any of these cannot be read, the answer is yes.
+    By its status or `applied` date, by the mark, which is there once its card has been in Applied or it came back
+    from Archive, or by a role of the same name in Archive. When any of these cannot be read, the answer is yes. So it
+    is while the watcher still owes the mark.
     """
     if frontmatter(index, "applied") or frontmatter(index, "status") in SENT:
         return True
     try:
-        return any(_is_there(home / MARK) for home in _homes(cfg, role)) or _in_archive(cfg, role)
+        marked = any(_is_there(home / MARK) for home in _homes(cfg, role))
+        return marked or role in unmarked() or _in_archive(cfg, role)
     except OSError:
         return True
 
 
-def mark(cfg: Config, role: str) -> None:
-    """Leave MARK beside the documents of a role you applied for, if it has any. Raises OSError when it cannot."""
-    home = roles.documents_folder(cfg, role)
-    if not _is_there(home):
-        return
-    path = home / MARK
-    if not _is_there(path) or not path.stat(follow_symlinks=False).st_size:
-        files.write_text(path, MARKED, flush=True)
+def mark(cfg: Config, role: str, own: Path | None = None) -> None:
+    """Leave MARK beside the documents of a role you may have applied for.
+
+    With its documents folder away or not to be written to, it goes beside the role's notes: in `own`, or its folder
+    on the board. Raises OSError when neither takes it. A role whose folder is gone has moved, and is marked where it is.
+    """
+    refused = None
+    for home in dict.fromkeys([roles.documents_folder(cfg, role), own or Path(cfg["roles_dir"]) / role]):
+        path = home / MARK
+        try:
+            if not _is_there(home):
+                continue
+            if not _is_there(path) or not path.stat(follow_symlinks=False).st_size:
+                files.write_text(path, MARKED, flush=True)
+        except OSError as e:
+            refused = e
+        else:
+            return
+    if refused:
+        raise refused
+
+
+def mark_restored(cfg: Config, folder: Path) -> None:
+    """Mark a role before it leaves Archive, where it counted without a mark. `folder` is its folder there.
+
+    One archived with a date after its name had its documents in documents_dir under the name alone. A new role of
+    that name has them there too, so they are marked as well. Raises OSError as mark() does.
+    """
+    mark(cfg, folder.name, folder)
+    first = re.sub(f"{_DATE_ADDED}$", "", folder.name)
+    if cfg.get("apps_dir") and _is_there(roles.documents_folder(cfg, first)):
+        mark(cfg, first, folder)
+
+
+def not_marked(cfg: Config, own: Path, e: OSError, so: str) -> str:
+    """What a command says when mark() failed. `own` is the folder with the role's notes, and `so` what was not done."""
+    return (
+        f"{where(cfg, own / MARK)} could not be written: {e.strerror or e}. It keeps what you may have sent out of the "
+        f"bin, so {so}. Check that you can write to that folder, then run the command again."
+    )
+
+
+def unmarked() -> set[str]:
+    """The roles whose mark the watcher still owes, as it keeps them in watch.json. None when that is damaged."""
+    try:
+        kept = common.load_state("watch.json", {})
+    except ValueError:
+        return set()
+    owed = kept.get("unmarked") if isinstance(kept, dict) else None
+    return {name for name in owed if isinstance(name, str)} if isinstance(owed, list) else set()
 
 
 def _homes(cfg: Config, role: str) -> dict[Path, None]:
@@ -524,10 +612,9 @@ def _is_there(path: Path) -> bool:
 def _in_archive(cfg: Config, role: str) -> bool:
     """Whether Archive has a role of this name, which can share its documents folder. OSError when it cannot be read.
 
-    Any such role counts, as its status there is Not applying and no longer says whether you applied. roles.archive
-    adds the date to the name of a second one.
+    Any such role counts, as its status there is Not applying and no longer says whether you applied.
     """
-    called = re.compile(re.escape(_plain(role).casefold()) + r"(?: \([0-9]{4}-[0-9]{2}-[0-9]{2}\))?")
+    called = re.compile(re.escape(_plain(role).casefold()) + f"(?:{_DATE_ADDED})?")
     try:
         return any(called.fullmatch(_plain(p.name).casefold()) for p in roles.archive_dir(cfg).iterdir())
     except FileNotFoundError:

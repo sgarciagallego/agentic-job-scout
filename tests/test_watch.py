@@ -717,6 +717,36 @@ class TheBin(RoleBoard):
         alert.assert_not_called()
         self.assertFalse((self.roles / "Bolt").exists())
 
+    def test_a_mark_it_owes_is_kept_in_watch_json_until_it_is_written(self) -> None:
+        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)
+        self.cfg["apps_dir"] = None
+        index = self.role("Acme", "Applied")
+        w = self.watcher()
+        with (
+            mock.patch.object(binned, "mark", side_effect=OSError(30, "Read-only file system")),
+            mock.patch.object(watch, "save_state", side_effect=[OSError(30, "Read-only file system"), None]) as save,
+            self.assertLogs("watch", "WARNING"),
+        ):
+            w.look()
+            self.assertEqual(binned.unmarked(), set())  # the same disk refused it
+        save.assert_called()
+        w.look()  # each look tries again to save it
+        self.assertEqual(binned.unmarked(), {"Acme"})
+        index.write_text(index.read_text(encoding="utf-8").replace("Applied", "Shortlisted"), encoding="utf-8")
+        os.utime(index, (time.time() - 60,) * 2)
+        self.watcher().look()  # another one, which marks it in any column
+        self.assertTrue((self.roles / "Acme" / ".applied").exists())
+        self.assertEqual(binned.unmarked(), set())
+
+    def test_a_card_that_passes_through_applied_while_it_is_drafted_is_marked(self) -> None:
+        self.cfg["apps_dir"] = None
+        index = self.role("Acme", "Applied")
+        w = self.watcher()
+        w.drafting["Acme"] = mock.Mock(done=lambda: False)
+        w.look()
+        self.assertTrue((self.roles / "Acme" / ".applied").exists())
+        self.assertIn("Applied", index.read_text(encoding="utf-8"))
+
 
 class EditedDrafts(MovedCards):
     def test_an_edited_draft_is_rechecked_once_even_if_printing_it_fails(self) -> None:

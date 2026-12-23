@@ -692,13 +692,16 @@ def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
     """Stop before Claude is paid for anything when the new draft could not be saved, or the earlier one not moved.
 
     A path can be too long for Windows with long paths off, and one that is moved goes deeper. There too, another
-    program can hold a file of the earlier draft.
+    program can hold a file of the earlier draft. On any system, a folder can refuse what is written, or not be one.
     """
     docs, pages = roles.documents_folder(cfg, folder.name), page_paths(cfg, folder, company)
     called = [p.name for p in pages]
     moved = [*binned.paths(cfg, docs, binned.DRAFT, called), *binned.kept_paths(docs, called)]
     files.stop_if_too_long([*pages, *moved], binned.to_shorten(cfg))
-    binned.stop_if_held([p for part in earlier(cfg, folder, company) for p in part])
+    drafts, others = earlier(cfg, folder, company)
+    binned.stop_if_held([*drafts, *others])
+    sent = bool(drafts) and binned.was_sent(cfg, folder.name, files.note_text(folder / f"{roles.INDEX}.md"))
+    binned.stop_if_refused(cfg, docs, to_bin=bool(drafts) and not sent, to_keep=bool(others) or sent)
 
 
 def set_aside(cfg: Config, folder: Path, company: str) -> None:
@@ -1010,15 +1013,11 @@ def main() -> None:
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
     was = frontmatter(files.note_text(index), "status")
-    if was in binned.SENT:  # before the card leaves that column, and with it the only sign that you applied
-        try:
+    try:  # before the card leaves that column, and with it the only sign that you applied
+        if was in binned.SENT or folder.name in binned.unmarked():
             binned.mark(cfg, folder.name)
-        except OSError as e:
-            sys.exit(
-                f"{binned.where(cfg, roles.documents_folder(cfg, folder.name) / binned.MARK)} could not be written: "
-                f"{e.strerror or e}. It keeps what you sent out of the bin, so nothing was drafted. Check that you can "
-                "write to that folder, then run the command again."
-            )
+    except OSError as e:
+        sys.exit(binned.not_marked(cfg, folder, e, "nothing was drafted"))
     if (work := start_work(work_name(folder))) is None:
         sys.exit(
             f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "

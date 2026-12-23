@@ -685,7 +685,83 @@ class DocumentsAlreadySent(DraftCase):
             draft.main()
         generate.assert_not_called()
         self.assertEqual(self.index.read_bytes(), before)
-        self.assertIn("Acme, Frontend Engineer/.applied could not be written: Permission denied.", str(stop.exception))
+        self.assertIn(
+            "Roles/Acme, Frontend Engineer/.applied could not be written: Permission denied.", str(stop.exception)
+        )
+
+    def command(self) -> None:
+        """./rolecrawl draft, with Claude out of reach: it moves the card, and then puts it in To draft."""
+        with (
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(llm, "verdict", side_effect=llm.UnavailableError("Claude is not signed in.")),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            draft.main()
+
+    def test_a_card_that_leaves_applied_while_the_documents_are_out_of_reach_is_remembered(self) -> None:
+        away = Path(self.tmp.name) / "Away"
+        for by_command in (True, False):
+            with self.subTest(by_command=by_command):
+                self.cfg["apps_dir"] = Path(self.tmp.name) / "Share"
+                self.docs = self.cfg["apps_dir"] / self.folder.name
+                self.docs.mkdir(parents=True)
+                self.sent()
+                self.cfg["apps_dir"].rename(away)
+                self.card("Applied")
+                if by_command:
+                    self.command()
+                else:
+                    self.look()
+                shutil.rmtree(self.cfg["apps_dir"], ignore_errors=True)
+                away.rename(self.cfg["apps_dir"])
+                self.redrafted()
+                shutil.rmtree(self.cfg["apps_dir"])
+                (self.folder / ".applied").unlink()
+
+    def test_a_mark_that_is_still_owed_is_known_to_the_next_watcher_the_command_and_the_draft(self) -> None:
+        def owed() -> None:
+            """The card leaves Applied, and its mark could not be written."""
+            (self.docs / ".applied").unlink(missing_ok=True)
+            self.sent()
+            self.card("Applied")
+            with (
+                mock.patch.object(binned, "mark", side_effect=OSError(30, "Read-only file system")),
+                self.assertLogs("watch", "WARNING"),
+            ):
+                self.look()
+
+        def next_watcher() -> None:
+            self.card("To draft")
+            with mock.patch.object(draft, "generate", return_value=draft.Outcome()):
+                self.look().pool.shutdown(wait=True)
+            self.assertTrue((self.docs / ".applied").exists())
+
+        def command() -> None:
+            self.card("Shortlisted")
+            self.command()
+            self.assertTrue((self.docs / ".applied").exists())
+
+        for then in (next_watcher, command, lambda: None):
+            owed()
+            then()
+            self.redrafted()
+            shutil.rmtree(self.docs / "Earlier documents")
+
+    def test_a_restored_role_keeps_what_you_may_have_sent(self) -> None:
+        for documents_dir in (None, Path(self.tmp.name) / "Documents"):
+            with self.subTest(documents_dir=documents_dir):
+                self.cfg["apps_dir"] = documents_dir
+                self.docs = (documents_dir or self.folder.parent) / self.folder.name
+                self.docs.mkdir(parents=True, exist_ok=True)
+                self.sent()
+                self.card("Not applying")
+                roles.archive(self.cfg, self.folder)
+                roles.restore(self.cfg, self.folder.name)
+                self.redrafted()
+                shutil.rmtree(self.docs / "Earlier documents")
+                (self.docs / ".applied").unlink()
 
     def test_a_role_you_apply_for_while_it_is_drafted_again_keeps_what_you_sent(self) -> None:
         self.sent()
@@ -837,6 +913,63 @@ class TheNewReplacesTheOld(DraftCase):
         new = [self.folder / "Alex Example - Acme.html", self.folder / "Alex Example - Cover letter (Acme).html"]
         check.assert_called_once_with(self.folder, tuple(new))
         self.assertEqual(out.files, new)
+
+    def refused(self) -> None:
+        """Draft the role where its files cannot be moved or saved: Claude is never asked, and nothing changes."""
+        with mock.patch.object(llm, "verdict") as verdict:
+            draft.generate(self.cfg, self.folder)
+        verdict.assert_not_called()
+        self.assertEqual(sorted(p.name for p in self.folder.glob("Alex*")), sorted(self.OLD))
+        self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
+        self.index.write_text(
+            self.index.read_text(encoding="utf-8").replace("Draft failed", "Drafting"), encoding="utf-8"
+        )
+
+    def test_what_has_the_place_of_a_folder_it_needs_stops_the_draft_before_claude_is_paid(self) -> None:
+        top = self.bin.parent
+        for place, applied in ((top, False), (self.bin, False), (self.folder / "Earlier documents", True)):
+            with self.subTest(place.name):
+                place.parent.mkdir(exist_ok=True)
+                files.write_text(place, "a file of yours")
+                if applied:
+                    binned.mark(self.cfg, self.folder.name)
+                self.refused()
+                self.assertIn(f"{place.name} is a link or a file, and rolecrawl needs a folder there", self.logged())
+                place.unlink()
+                if place.parent == top:
+                    top.rmdir()
+
+    def test_a_folder_it_does_not_need_never_stops_the_draft(self) -> None:
+        files.write_text(self.bin.parent, "a file of yours")
+        binned.mark(self.cfg, self.folder.name)  # so nothing goes to the bin
+        self.assertTrue(self.run_draft([([], [])]).ok)
+
+    def test_a_folder_that_cannot_be_written_to_stops_the_draft_before_claude_is_paid(self) -> None:
+        real = Path.mkdir
+        root = Path(self.tmp.name)
+        documents = root / "Documents"
+        for documents_dir, at in ((None, self.folder), (None, root), (documents, root)):
+            for error, says in (
+                (PermissionError(13, "Permission denied"), f"{at.name}: Permission denied."),
+                (OSError(28, "No space left on device"), "The disk is full"),
+            ):
+
+                def mkdir(path: Path, *args: Any, at: Path = at, error: OSError = error, **kwargs: Any) -> None:
+                    if path.parent == at:
+                        raise error
+                    real(path, *args, **kwargs)
+
+                with self.subTest(documents_dir=documents_dir, at=at.name, error=str(error)):
+                    self.cfg["apps_dir"] = documents_dir
+                    with mock.patch.object(Path, "mkdir", mkdir):
+                        self.refused()
+                    self.assertIn(says, self.logged())
+                    self.assertFalse(documents.exists())
+
+    def test_trying_whether_a_folder_can_be_written_to_leaves_nothing_there(self) -> None:
+        before = sorted(p.name for p in Path(self.tmp.name).rglob("*"))
+        draft.stop_if_stuck(self.cfg, self.folder, "Acme")
+        self.assertEqual(sorted(p.name for p in Path(self.tmp.name).rglob("*")), before)
 
     def test_a_log_that_cannot_be_written_never_costs_the_new_draft(self) -> None:
         real = draft.log

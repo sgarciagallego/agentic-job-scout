@@ -196,8 +196,10 @@ class Watcher:
         # stale device writing the old name again never has a role drafted twice. Kept in watch.json across restarts.
         self.from_old: dict[str, str] = saved("from_old", is_text)
         self.emptied: date | None = None  # the day it last looked at the bin, so bin.json is not read at every look
-        # Roles you applied for whose documents could not be marked as sent, and when to try again, by self.clock
-        self.unmarked: dict[str, float] = {}
+        # Roles you applied for whose documents could not be marked as sent, and when to try again, by self.clock. Their
+        # names are kept in watch.json too, so that a restarted watcher and ./rolecrawl draft know them.
+        self.unmarked = dict.fromkeys(binned.unmarked(), float("-inf"))
+        self.unmarked_saved = set(self.unmarked)
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -249,6 +251,7 @@ class Watcher:
             self.recover()
         now, clean = time.time(), True
         self.limit_raised(now)
+        self.save_unmarked()
         self.skipped = set()
         for index in roles.index_notes(self.cfg):
             try:
@@ -331,9 +334,12 @@ class Watcher:
     def card(self, index: Path, now: float) -> None:
         """Act on one card: draft it, archive it, or check a draft you edited."""
         name, st = roles.name_of(index), index.stat()
-        if self.only_in_cloud(index, st) or self.still(index, st, now) < SETTLE or name in self.drafting:
+        if self.only_in_cloud(index, st) or self.still(index, st, now) < SETTLE:
             return
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
+        self.mark_sent(name, status)  # during its draft too, as you can move the card on before that ends
+        if name in self.drafting:
+            return
         if self.from_old.get(name) and status not in (*names.RENAMED, TO_DRAFT, DRAFTING, self.from_old[name]):
             self.remember(name, status)  # you moved it on: an old name written again brings it back here
         self.forget_past(index, name, status)
@@ -348,7 +354,7 @@ class Watcher:
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
-            if now >= self.paused_until and (name not in self.unmarked or self.mark_sent(name)):
+            if now >= self.paused_until and name not in self.unmarked:  # or the draft could bin what you sent
                 self.start_draft(index, name)
         elif status == DRAFTING:
             if work_on(draft.work_name(index.parent)) == "cut":
@@ -357,28 +363,36 @@ class Watcher:
             if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
                 self.archive(index.parent)
         else:
-            if status in binned.SENT:
-                self.mark_sent(name)
             self.edited_drafts(index.parent, now)
 
-    def mark_sent(self, name: str) -> bool:
+    def mark_sent(self, name: str, status: str) -> None:
         """Mark the documents of a role you applied for, so they are never binned once its card has moved on.
 
-        Whether that is done. Until it is, a card you move to To draft waits there, as a draft could bin them.
+        Until that is done its name is in self.unmarked, and it is tried again every MARK_AGAIN in any column.
         """
-        if self.clock() < self.unmarked.get(name, float("-inf")):
-            return False
+        never = float("-inf")
+        again = self.unmarked.get(name, never)
+        if (status not in binned.SENT and name not in self.unmarked) or self.clock() < again:
+            return
         try:
             binned.mark(self.cfg, name)
         except OSError as e:
-            if name not in self.unmarked:
+            if again == never:  # said once by each watcher
                 log.warning(
                     "cannot mark the documents of %s as sent, so it is not drafted again until that works: %s", name, e
                 )
             self.unmarked[name] = self.clock() + MARK_AGAIN
-            return False
-        self.unmarked.pop(name, None)
-        return True
+        else:
+            self.unmarked.pop(name, None)
+        self.save_unmarked()
+
+    def save_unmarked(self) -> None:
+        """Keep the names in self.unmarked in watch.json. When the disk refuses that too, the next look tries again."""
+        if self.unmarked_saved == (owed := set(self.unmarked)):
+            return
+        with suppress(OSError):  # the warning about the mark is said already
+            self.save(unmarked=sorted(owed))
+            self.unmarked_saved = owed
 
     def forget_past(self, index: Path, name: str, status: str) -> None:
         """Drop what was kept about a card for a column it has left."""

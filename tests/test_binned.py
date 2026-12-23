@@ -728,9 +728,9 @@ class RolesYouAppliedFor(BinCase):
         binned.mark(self.cfg, ROLE)
         path = self.docs / ".applied"
         text = path.read_text(encoding="utf-8")
-        self.assertIn("the employer may have the CV and cover letter in this folder", text)
+        self.assertIn("You may have applied for this role, so the employer may have its CV and cover letter.", text)
         self.assertIn("never puts them in its bin while this file is here", text)
-        self.assertIn("then delete this file", text)
+        self.assertIn("delete this file", text)
         files.write_text(path, "a line of your own")
         binned.mark(self.cfg, ROLE)
         self.assertEqual(path.read_text(encoding="utf-8"), "a line of your own")
@@ -742,10 +742,82 @@ class RolesYouAppliedFor(BinCase):
         binned.mark(self.cfg, ROLE)
         self.assertEqual(path.read_text(encoding="utf-8"), binned.MARKED)
 
-    def test_a_role_with_no_documents_folder_has_nothing_to_mark(self) -> None:
+    def test_with_the_documents_folder_away_or_refused_the_mark_goes_beside_the_roles_notes(self) -> None:
         self.cfg["apps_dir"] = self.root / "Documents"
         binned.mark(self.cfg, ROLE)
         self.assertFalse((self.root / "Documents").exists())
+        self.assertTrue((self.docs / ".applied").exists())
+        (self.docs / ".applied").unlink()
+        theirs = self.root / "Documents" / ROLE
+        theirs.mkdir(parents=True)
+        with self.refusing(theirs):
+            binned.mark(self.cfg, ROLE)
+        self.assertEqual([(home / ".applied").exists() for home in (theirs, self.docs)], [False, True])
+        self.assertTrue(self.sent())
+
+    def test_only_when_neither_folder_can_be_written_to_has_marking_failed(self) -> None:
+        self.cfg["apps_dir"] = self.root / "Documents"
+        (self.root / "Documents" / ROLE).mkdir(parents=True)
+        with self.refusing(self.root / "Documents" / ROLE, self.docs), self.assertRaises(PermissionError):
+            binned.mark(self.cfg, ROLE)
+        binned.mark(self.cfg, "Another")  # its folder was moved or renamed meanwhile: nothing is made again
+        self.assertFalse((self.root / "Roles" / "Another").exists())
+
+    def refusing(self, *homes: Path) -> Any:
+        """No file can be written in these folders."""
+        real = files.write_text
+
+        def write_text(path: Path, text: str, flush: bool = False) -> None:
+            if path.parent in homes:
+                raise PermissionError(13, "Permission denied", str(path))
+            real(path, text, flush)
+
+        return mock.patch.object(files, "write_text", write_text)
+
+    def test_a_mark_the_watcher_still_owes_counts_and_a_damaged_list_of_them_stops_nothing(self) -> None:
+        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)
+        common.save_state("watch.json", {"unmarked": [ROLE, 3]})
+        self.assertEqual(binned.unmarked(), {ROLE})
+        self.assertTrue(self.sent())
+        self.assertFalse(self.sent("Another"))
+        for damage in ("", "{", "null", "[]", '{"unmarked": 3}', '{"unmarked": {"a": 1}}'):
+            files.write_text(common.saved("watch.json"), damage)
+            self.assertEqual(binned.unmarked(), set(), damage)
+            self.assertFalse(self.sent(), damage)
+        with mock.patch.object(common, "load_state", side_effect=PermissionError(13, "Permission denied")):
+            self.assertTrue(self.sent())
+
+    def test_a_restored_role_is_marked_before_it_leaves_archive_or_stays_there(self) -> None:
+        files.write_text(self.docs / "Index.md", index_note(heading="x", status=' "Not applying"'))
+        archived = roles.archive(self.cfg, self.docs)
+        before = (archived / "Index.md").read_bytes()
+        with self.refusing(archived), self.assertRaises(SystemExit) as stop:
+            roles.restore(self.cfg, ROLE)
+        self.assertIn(f"Archive/{ROLE}/.applied could not be written: Permission denied.", str(stop.exception))
+        self.assertIn("so the role was not restored", str(stop.exception))
+        self.assertEqual((archived / "Index.md").read_bytes(), before)
+        roles.restore(self.cfg, ROLE)
+        self.assertTrue(self.sent())
+
+    def test_a_second_role_of_a_name_leaves_archive_with_the_documents_of_the_first_marked(self) -> None:
+        """Archived with a date after its name, it had its documents in the folder a new role of the name will have."""
+        self.cfg["apps_dir"] = self.root / "Documents"
+        theirs = self.cfg["apps_dir"] / ROLE
+        theirs.mkdir(parents=True)
+        archived = self.root / "Archive" / f"{ROLE} (2026-11-02)"
+        archived.mkdir(parents=True)
+        files.write_text(archived / "Index.md", index_note(heading="x", status=' "Not applying"'))
+        roles.restore(self.cfg, archived.name)
+        self.assertTrue(self.sent())
+        self.assertTrue(self.sent(archived.name))
+
+    def test_with_documents_beside_the_notes_a_restored_role_marks_no_other(self) -> None:
+        archived = self.root / "Archive" / f"{ROLE} (2026-11-02)"
+        archived.mkdir(parents=True)
+        files.write_text(archived / "Index.md", index_note(heading="x", status=' "Not applying"'))
+        roles.restore(self.cfg, archived.name)
+        self.assertTrue(self.sent(archived.name))
+        self.assertFalse(self.sent())
 
     def test_the_mark_moves_with_the_folder_to_archive_and_back(self) -> None:
         files.write_text(self.docs / "Index.md", index_note(heading="x", status=' "Not applying"'))

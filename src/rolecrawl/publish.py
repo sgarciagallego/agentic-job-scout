@@ -15,12 +15,11 @@ import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from itertools import takewhile
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import common, files, gate, names, roles, settings
+from . import common, files, gate, names, roles, settings, yaml_text
 from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
@@ -97,43 +96,14 @@ class Role:
     def value(self, key: str) -> str:
         """One property as a person reads it in Obsidian, for the CSV export (reference.md, CSV export).
 
-        Text in double quotes is decoded as JSON, in single quotes with '' made ', and a list's items are
-        joined with "; ". Text on the lines below the key, after | or >, is joined with spaces. A missing or
-        empty property is "". No YAML parser: the pipeline reads lines too.
+        As yaml_text.read gives it, on one line however it was written. What that cannot read for certain is
+        what the pipeline reads (Role.get), or every line of it as it was typed when there are several.
         """
-        lines = self.text.split("\n---", 1)[0].split("\n")
-        for i, line in enumerate(lines):
-            if not (m := re.match(rf"{re.escape(key)}:(.*)$", line)):
-                continue
-            rest = m.group(1).strip()
-            if re.fullmatch(r"[|>][+-]?", rest):
-                block = takewhile(lambda x: not x.strip() or x[0] in " \t", lines[i + 1 :])
-                return " ".join(" ".join(block).split())
-            if rest:
-                return self._scalar(rest, key)
-            items = []
-            for below in lines[i + 1 :]:
-                if not (item := re.match(r"\s+-\s?(.*)$", below)):
-                    break
-                items.append(self._scalar(item.group(1).strip()))
-            return "; ".join(items)
-        return ""
-
-    def _scalar(self, text: str, key: str = "") -> str:
-        """A YAML scalar's text: JSON's rules in double quotes, '' for ' in single quotes, otherwise as it is.
-
-        Double quotes JSON refuses (an escape only YAML has) fall back to what the pipeline reads: Role.get of the
-        property, or for a list's item the item with one quote dropped at each end, as liveness.frontmatter does.
-        """
-        if len(text) >= 2 and text[0] == text[-1] == '"':
-            try:
-                decoded = json.loads(text)
-            except json.JSONDecodeError:
-                return self.get(key) if key else text[1:-1]
-            return decoded if isinstance(decoded, str) else text[1:-1]
-        if len(text) >= 2 and text[0] == text[-1] == "'":
-            return text[1:-1].replace("''", "'")
-        return text
+        said = yaml_text.read(self.text, key)
+        if said is not None:
+            return said
+        lines = yaml_text.as_written(self.text, key)
+        return " ".join(lines) if len(lines) > 1 else self.get(key) or "".join(lines)
 
 
 def tracked_roles(
@@ -309,6 +279,8 @@ def before_you_apply(job: Job) -> str:
         )
     if v.get("eligibility_note"):
         points.append(f"**Terms:** {v['eligibility_note']}")
+    if (job.get("pay_info") or {}).get("check"):
+        points.append(f"**Pay:** {job['pay_info']['check']} Check it before applying.")
     if job.get("via") and job.get("employer_page"):
         points.append(f"**Apply through:** the advert link, as the terms of {job['via']} ask.")
     elif job.get("board_only") and not job.get("via"):

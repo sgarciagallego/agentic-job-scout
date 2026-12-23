@@ -79,6 +79,8 @@ A role added before this property existed has no `motivation` line. Add it in on
 - **In the table.** Open the tracker's Open roles view and type in the role's Motivation cell. Obsidian adds the property.
 - **In the note.** Run "Add file property" from the command palette, and name it `motivation`.
 
+Obsidian writes your sentence in a form rolecrawl can read. If you edit the note's source instead, the sentence may wrap when each further line is indented. What cannot be read for certain is never taken for empty: the Log says "Motivation could not be read". Write it on one line, between double quotes, and draft again.
+
 You can leave it empty. The draft goes on, and the role's Log and "Reasons to want this job" say that the reason was Claude's, not yours. A reason you wrote under "My notes" still counts. Keep "My notes" for instructions, such as a point to make or to leave out.
 
 <a id="drafting"></a>

@@ -262,7 +262,7 @@ Every new `Index` note has the same properties in the same order, so the tracker
 | Group | Property | Values |
 |---|---|---|
 | Yours to edit | `status` | The board's column |
-| | `motivation` | One rough sentence on why you want the job. Empty until you write it ([Say why you want the job](applications.md#say-why-you-want-the-job)) |
+| | `motivation` | One rough sentence on why you want the job. Empty until you write it. It may wrap over several lines ([Say why you want the job](applications.md#say-why-you-want-the-job)) |
 | | `why_not` | Why you passed on it. `./rolecrawl calibrate` counts it |
 | | `applied` | The date you applied |
 | The role | `company`, `role` | The company's name and the advert's title. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host |
@@ -300,7 +300,7 @@ Older notes can also have `years_asked`, `posted`, `needs_check`, `research`, `f
 | Values | As Obsidian shows them. Dates stay `YYYY-MM-DD`, numbers stay digits, checkboxes are `true` or `false`, and an empty property is an empty field |
 | Pay | `pay_min` and `pay_max` are a year, in the currency your settings give. There is no currency column |
 | Lists | The items in one field, joined with `; `. An item of your own that holds `; ` cannot be told apart from two items |
-| Text over several lines | Kept, with its line breaks, inside quotes |
+| Text over several lines | Kept, with its line breaks, inside quotes. A value that wraps over several lines of the note's properties is joined into one line |
 
 The columns, in order:
 
@@ -633,6 +633,7 @@ rolecrawl/                 a clone of the repository
     changes.py        edited advert detection
     research.py       company research, light and deep
     roles.py          the role folder layout: Index, Ad, Company and Application
+    yaml_text.py      reads a property you typed, in each form YAML allows
     restructure.py    brings role folders from an older layout to that one
     places.py         countries, regions and currencies, from data/places.toml
     files.py          the editable files: your copies, prompts, and writing config.toml

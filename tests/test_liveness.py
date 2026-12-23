@@ -15,6 +15,15 @@ from .support import CFG, only_in_cloud
 
 
 class Notes(unittest.TestCase):
+    def test_setting_a_property_leaves_a_wrapped_one_whole_and_replaces_all_of_its_own_old_value(self) -> None:
+        mine = "motivation: >-\n  status: is what\n\n  --- I wrote"
+        text = f'---\n{mine}\nstatus: "Shortlisted"\n---\nBody\n'
+        self.assertEqual(liveness.set_field(text, "status", "To draft"), text.replace("Shortlisted", "To draft"))
+        self.assertEqual(
+            liveness.set_field(text, "motivation", "Short"),
+            '---\nmotivation: "Short"\nstatus: "Shortlisted"\n---\nBody\n',
+        )
+
     def test_set_field_quotes_text_and_writes_booleans_bare(self) -> None:
         note = '---\nstatus: "Shortlisted"\n---\n\n# Role\n'
         note = set_field(set_field(note, "status", "Applied"), "research", True)

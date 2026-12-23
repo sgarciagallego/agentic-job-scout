@@ -928,7 +928,14 @@ class YourEditsAndNotes(WholeDraft):
         self.assertNotIn("Claude's", reasons + log)
 
     def test_without_a_motivation_the_draft_goes_on_and_says_the_reason_was_claudes(self) -> None:
-        for line in ("motivation:", "motivation: ''", 'motivation: "  "', "years_asked: 3"):  # empty, or an older note
+        for line in (
+            "motivation:",
+            "motivation: ''",
+            "motivation: null",
+            "motivation: ~",
+            'motivation: "  "',
+            "years_asked: 3",
+        ):  # empty, or an older note
             with self.subTest(line):
                 self.asked.clear()
                 for page in self.folder.glob("*.html"):  # or the second draft in a second is set aside twice
@@ -947,6 +954,37 @@ class YourEditsAndNotes(WholeDraft):
         reasons, log = self.said()
         self.assertIn("unless you gave it under My notes:**", reasons)
         self.assertIn("unless you gave it under My notes.", log)
+
+    def test_a_motivation_wrapped_over_lines_reaches_the_letter_whole_and_stays_as_you_wrote_it(self) -> None:
+        for wrapped in (
+            "motivation: My sister\n  reads braille.",
+            'motivation:\n  "My sister\n  reads braille."',
+            "motivation: |-\n  My sister\n\n  reads braille.",
+        ):
+            with self.subTest(wrapped):
+                self.asked.clear()
+                for page in self.folder.glob("*.html"):
+                    page.unlink()
+                self.motivated(wrapped)
+                self.assertTrue(self.run_draft([([], [])]).ok)
+                self.assertIn("Why I want this job: My sister reads braille.\n", self.asked[0])
+                draft.set_status(self.index, "Ready to apply", only_from="Drafting", fields={"why_failed": ""})
+                self.assertIn(f"\n{wrapped}\n", self.index.read_text(encoding="utf-8"))
+
+    def test_a_motivation_that_cannot_be_read_is_said_in_the_log_and_never_called_empty(self) -> None:
+        for line in ("motivation: {why: braille}", 'motivation: "My sister', "motivation: My sister\nreads braille."):
+            for notes in ("", "- Leave out the bakery."):
+                with self.subTest(line, notes=notes):
+                    self.asked.clear()
+                    for page in self.folder.glob("*.html"):
+                        page.unlink()
+                    self.motivated(line, notes)
+                    self.assertTrue(self.run_draft([([], [])]).ok)
+                    self.assertNotIn("Why I want this job", self.asked[0])
+                    reasons, log = self.said()
+                    for said in (reasons, log.splitlines()[-1]):
+                        self.assertIn("Motivation could not be read", said)
+                        self.assertNotIn("was empty", said)
 
     def test_a_motivation_is_one_line_that_can_close_or_open_no_block(self) -> None:
         for line in (

@@ -38,7 +38,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, names, places, render, research, roles, safe_html, ui
+from . import files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -102,17 +102,22 @@ PLAIN_HEAD = (
     "@page {{ size: A4; margin: 18mm; }}\nbody {{ font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; }}\n"
     "h1 {{ font-size: 20pt; margin: 0 0 12pt; }}\n</style>\n</head>\n<body>\n<h1>{name}</h1>\n"
 )
+UNREAD = "unread"  # Outcome.yours when `motivation` holds something in a form that cannot be read for certain
 # Above the reasons the letter used, in Application: whose they are, by what you had written (Outcome.yours).
 USED_FROM = {
     names.MOTIVATION.key: "**Used in the letter, which was given your motivation:**",
     roles.MY_NOTES: "**Used in the letter. Each is Claude's unless you gave it under My notes:**",
     "": f"**Used in the letter. Each is Claude's, not yours, as {names.MOTIVATION.label} was empty:**",
+    UNREAD: f"**Used in the letter, which did not have your motivation, as {names.MOTIVATION.label} could not be read. "
+    "Each is Claude's unless you gave it under My notes:**",
 }
 LOGGED_FROM = {
     names.MOTIVATION.key: "",
     roles.MY_NOTES: f" {names.MOTIVATION.label} was empty, so a reason for wanting the job is Claude's unless you gave "
     "it under My notes.",
     "": f" {names.MOTIVATION.label} was empty, so the reason for wanting the job is Claude's, not yours.",
+    UNREAD: f" {names.MOTIVATION.label} could not be read, so the letter did not have it. Write it on one line, "
+    "between double quotes, and draft again.",
 }
 USED = re.compile(r"(?m)^\*\*Used in the letter\b.*:\*\*$")  # any of these, or the one before decision 0039
 # A value kept out of the HTML, such as [password]: one lower-case word in square brackets, filled from secrets_file.
@@ -287,8 +292,23 @@ def my_notes(index: str) -> str:
 
 
 def motivation(index: str) -> str:
-    """The sentence you wrote in a role's `motivation`, on one line, unable to close or open a prompt's block."""
-    return " ".join(unblocked(Role(Path(), False, index).value(names.MOTIVATION.key)).split())
+    """The sentence you wrote in a role's `motivation`, on one line, unable to close or open a prompt's block.
+
+    "" when it is empty, and when motivation_unread says it cannot be read.
+    """
+    return " ".join(unblocked(yaml_text.read(index, names.MOTIVATION.key) or "").split())
+
+
+def motivation_unread(index: str) -> bool:
+    """Whether `motivation` holds something in a form that cannot be read for certain: never the same as empty."""
+    return yaml_text.read(index, names.MOTIVATION.key) is None
+
+
+def whose_reason(index: str) -> str:
+    """What of yours the letter has on why you want the job, as a key of USED_FROM."""
+    if motivation_unread(index):
+        return UNREAD
+    return names.MOTIVATION.key if motivation(index) else roles.MY_NOTES if my_notes(index) else ""
 
 
 def your_words(index: str) -> str:
@@ -621,7 +641,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     cv_rules = files.prompt("draft-cv", pages=str(cfg["cv_pages"]), **who)
     openings = other_openings(cfg, folder)
     avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
-    out = Outcome(yours=names.MOTIVATION.key if motivation(index) else roles.MY_NOTES if my_notes(index) else "")
+    out = Outcome(yours=whose_reason(index))
     for _ in range(ATTEMPTS):
         failed_letter = [b for b in content_failures(out.bad) if b.startswith("Cover letter")]
         failed_cv = [b for b in content_failures(out.bad) if b.startswith("CV")]
@@ -688,7 +708,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
             line = (
                 "the drafts were written but failed these checks: " + "; ".join(out.bad).rstrip(".") + f". {NEXT_STEP}"
             )
-        line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons else line
+        line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons or out.yours == UNREAD else line
         research.write_if_changed(path, roles.log_line(text, line))
 
 

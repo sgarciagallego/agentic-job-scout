@@ -376,14 +376,22 @@ class ReadingAProperty(unittest.TestCase):
             text = f"---\nmotivation: {block}\n  My sister\n\n  reads braille.\nrole: x\n---\n"
             self.assertEqual(role(text).value("motivation"), "My sister reads braille.")
 
-    def test_an_escape_json_refuses_falls_back_to_the_pipelines_reading(self) -> None:
-        r = role('---\nrole: "Caf\\x41 \\_ lead"\n---\n')
-        self.assertEqual(r.value("role"), r.get("role"))
-        self.assertEqual(r.value("role"), "Caf\\x41 \\_ lead")
+    def test_an_escape_only_yaml_has_is_decoded_and_one_it_lacks_is_left_as_the_pipeline_reads_it(self) -> None:
+        self.assertEqual(role('---\nrole: "Caf\\xe9 lead"\n---\n').value("role"), "Café lead")
+        r = role('---\nrole: "Caf\\q lead"\n---\n')
+        self.assertEqual((r.value("role"), r.get("role")), ("Caf\\q lead", "Caf\\q lead"))
 
     def test_a_list_is_joined_with_a_semicolon_and_a_space(self) -> None:
-        r = role("---\ntags:\n  - job-role\n  - \"quoted, one\"\n  - 'it''s'\n-bare\nnext: 1\n---\n")
+        r = role("---\ntags:\n  - job-role\n  - \"quoted, one\"\n  - 'it''s'\nnext: 1\n---\n")
         self.assertEqual(r.value("tags"), "job-role; quoted, one; it's")
+
+    def test_a_value_in_no_form_yaml_has_is_exported_as_it_was_typed(self) -> None:
+        for value, said in (
+            (" My sister\nreads braille.", "My sister reads braille."),
+            ("\n  why: braille", "why: braille"),
+            (" {why: braille}", "{why: braille}"),
+        ):
+            self.assertEqual(role(f"---\nmotivation:{value}\nrole: x\n---\n").value("motivation"), said)
 
     def test_a_missing_or_empty_property_is_empty(self) -> None:
         r = role("---\nposted:\nfound: 2026-12-01\n---\n")

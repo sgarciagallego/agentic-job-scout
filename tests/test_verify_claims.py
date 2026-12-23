@@ -268,9 +268,17 @@ class YearsBesideASkill(unittest.TestCase):
         summary = "Frontend engineer with six years' commercial experience in React."
         _, (only,) = self.said(summary, f"{total}\n{summary}", "Sam")
         self.assertIn("only a summary", only)
-        self.assertIn('"React: 6 years" to Evidence.md', only)
+        self.assertIn('"React: six years" to Evidence.md', only)
         self.assertNotIn("no such count", only)
-        self.assertEqual(self.said(summary, f"{total}\n- React: 6 years\n{summary}", "Sam"), ([], []))  # as it says
+        self.assertEqual(self.said(summary, f"{total}\n- React: six years\n{summary}", "Sam"), ([], []))  # as it says
+        for words in ("thirty", "twenty-five"):  # in the draft's own words, as the check counts neither exactly
+            long = f"Developer with {words} years' commercial experience in React."
+            with self.subTest(words):
+                evidence = f"- Years of professional experience: {words}\n{long}"
+                _, (warning,) = self.said(long, evidence, "Sam")
+                self.assertIn(f"gives React {words} years", warning)
+                self.assertIn(f'"React: {words} years" to Evidence.md', warning)
+                self.assertEqual(self.said(long, f"{evidence}\n- React: {words} years", "Sam"), ([], []))
         for evidence, said in (
             (f"{total}\nReact, CSS.", "gives it no such count"),
             (f"{total}\nEngineer with two years' experience in React.", "gives it no such count"),
@@ -651,66 +659,24 @@ class NumbersInOtherLanguages(unittest.TestCase):
                 with self.subTest(text, evidence=evidence):
                     self.assertEqual(self.check(text, evidence), [])
 
-    def test_a_number_with_a_word_for_its_size_matches_the_same_number_written_out(self) -> None:
-        for lang, text, *written in (
-            ("de", "Budget von 1,5 Mio. € geführt.", "€1.5m", "1,500,000", "1.500.000 €", "1,5 Mio. €", "1.5 million"),
-            ("de", "Umsatz von 12,5 Mrd. €, 150 Tausend Kunden.", "€12.5bn, 150k customers", "12.5 billion, 150,000"),
-            ("de-CH", "Budget von 1.5 Mio. CHF geführt.", "CHF 1.5m", "1.5 million"),
-            ("es", "Más de 2,5 millones de visitas y 5 mil clientes.", "2.5m visits, 5,000 clients"),
-            ("es", "Ventas de 3,5 mil millones.", "sales of €3.5bn"),
-            ("fr", "Budget de 1,5 M€ et de 2,5M€.", "€1.5m and €2.5m", "1,500,000 and 2,500,000"),
-            ("cs", "Rozpočet 1,5 mil. Kč.", "1.5m CZK"),
+    def test_an_ordinary_word_after_a_number_never_makes_it_another_number(self) -> None:
+        """Words for a size start like others: "tis" is a thousand in Czech, and "Tische" are tables in German."""
+        for lang, text, evidence in (
+            ("de", "Saal mit 40.000 Gästen geführt.", "40 Tische"),
+            ("de", "Saal mit 120 Tischen geführt.", "120,000 visitors"),
+            ("fr", "Accueilli 40000 personnes.", "40 tissus"),
         ):
-            for evidence in written:
-                with self.subTest(text, evidence=evidence):
-                    self.assertEqual(self.both(text, evidence, lang), ([], []))
-
-    def test_the_words_for_a_size_are_known_in_each_language(self) -> None:
-        """One word for a thousand, a million and a thousand million each, as Unicode's CLDR gives them."""
-        for langs, thousand, million, milliard in (
-            ("de lb", "Tausend", "Millionen", "Mrd."),
-            ("nl", "duizend", "miljoen", "mld."),
-            ("fr", "mille", "millions", "milliards"),
-            ("es", "mil", "millones", "mil millones"),
-            ("pt", "mil", "milhões", "bilhões"),
-            ("pt-PT", "mil", "milhões", "mil milhões"),
-            ("it", "mila", "milioni", "Mld"),
-            ("ca", "milers", "milions", "milers de milions"),
-            ("ro", "de mii", "de milioane", "de miliarde"),
-            ("pl", "tysięcy", "milionów", "miliardów"),
-            ("cs sk", "tisíc", "mil.", "miliardy"),
-            ("sl", "tisoč", "milijonov", "milijard"),
-            ("hr bs", "tisuća", "milijuna", "milijardi"),
-            ("sr", "хиљада", "милиона", "милијарди"),
-            ("mk bg", "илјади", "милиони", "милијарди"),
-            ("ru", "тысяч", "миллионов", "млрд"),
-            ("uk be", "тисяч", "мільйонів", "мільярдів"),
-            ("da", "tusind", "mio.", "mia."),
-            ("nb nn no", "tusen", "mill.", "mrd."),
-            ("sv", "tusen", "mn", "md"),
-            ("is", "þúsund", "milljónir", "milljarðar"),
-            ("fi et", "tuhatta", "miljoonaa", "miljardia"),
-            ("lv", "tūkstošu", "miljoni", "mljrd."),
-            ("lt", "tūkstančių", "milijonų", "mlrd."),
-            ("hu", "ezer", "millió", "milliárd"),
-            ("el", "χιλιάδες", "εκατομμύρια", "δισ."),
-            ("tr", "bin", "milyon", "milyar"),
-            ("sq", "mijë", "milion", "miliard"),
-            ("id", "ribu", "juta", "miliar"),
-            ("vi", "nghìn", "triệu", "tỷ"),
-        ):
-            for lang in langs.split():
-                for word, evidence in ((thousand, "2,500"), (million, "2,500,000"), (milliard, "2,500,000,000")):
-                    with self.subTest(lang, word=word):
-                        self.assertEqual(self.both(f"X: 2,5 {word} x", evidence, lang), ([], []))
-                        self.assertNotEqual(self.both(f"X: 2,5 {word} x", "2,600", lang), ([], []))
+            with self.subTest(text, evidence=evidence):
+                self.assertEqual(len(self.check(text, evidence, lang)), 1)
 
     def test_a_true_number_that_still_fails_passes_once_the_evidence_writes_it_as_the_draft_does(self) -> None:
-        """The two that docs/application-rules.md names, with what it says to do."""
+        """The kinds that docs/application-rules.md names, with what it says to do."""
         for text, evidence, lang in (
             ("I sorted 1,000 parts a day.", "1.000 Teile am Tag sortiert.", "en"),
             ("J'ai trié 1 000 pièces par jour.", "sorted 1,000 parts a day", "fr"),
             ("Ich habe 1'000 Teile am Tag sortiert.", "sorted 1,000 parts a day", "de-CH"),
+            ("Shop mit 150 Tsd. Artikeln.", "a shop with 150,000 items", "de"),
+            ("I ran a shop with 1.5 million items.", "a shop with 1,500,000 items", "en"),
         ):
             with self.subTest(text):
                 self.assertNotEqual(self.check(text, evidence, lang), [])
@@ -723,6 +689,10 @@ class NumbersInOtherLanguages(unittest.TestCase):
                 fails, warns = self.both(text, "1,600 items")
                 self.assertEqual((fails, len(warns)), ([], 1))
                 self.assertIn("is in none of", warns[0])
+        for lang, text in (("de", "Budget von 1,5 Mio. € geführt."), ("es", "Más de 1,5 millones de visitas.")):
+            with self.subTest(text):
+                fails, warns = self.both(text, "€1.5m, 1,500,000 visits", lang)
+                self.assertEqual((fails, len(warns)), ([], 1))
         fails, warns = self.both("Ich kenne 1,5 Tsd. Artikel.", "React.", advert="Our shop has 1.5 rooms.")
         self.assertEqual((fails, len(warns)), ([], 1))
         for text in ("Rund 12,5 Stunden gespart.", "Kosten um 3,5 % gesenkt.", "Von €3,5 auf 3,5 je Teil."):

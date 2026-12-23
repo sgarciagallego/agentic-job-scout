@@ -13,7 +13,8 @@ Six checks, all on the HTML (what you'll render), sentence by sentence:
    dates and phone numbers are allowed. Numbers written as words ("seven sites") aren't checked.
    A number only the role's Ad note holds is the employer's, never yours: it fails on the CV
    and in a letter's sentence that says "I", "me" or "my", and is a warning in any other
-   sentence of a letter ("your 300 staff").
+   sentence of a letter ("your 300 staff"). So is a short decimal such as "1,5" that nothing
+   holds, in a language that writes a comma there.
 2. Tools: every technology the draft names must be in Evidence.md or the master CV, outside
    the "Known gaps" section. Naming a tool you've only heard of is the most common way an
    AI-tailored CV invents experience ("used X" turning into "built X"). Sentences that say
@@ -47,7 +48,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, NamedTuple, NoReturn
+from typing import Any, NoReturn
 
 from . import files, roles, ui
 from .common import config, read_evidence
@@ -103,36 +104,18 @@ NEGATED = re.compile(
 ALLOWED_NUMBER = re.compile(r"^(19|20)\d\d$|^[0-9]{1,2}$")
 
 
-# The words for a size in the languages of DECIMAL_COMMA, from the short and long decimal formats in the same CLDR 48, by
-# how they start where the ending changes. "Mil" is a thousand in Spanish and a million in Czech, so it is under both.
-# Left out are "km", "tn", "bi" and single letters but K and M: each is a unit of measure, or another size elsewhere.
-SIZE_WORDS = {
-    1000_000_000: r"mrd|mld|ml?j?rd|mlr|mia|md|mr|ma|tỷ|(?:de )?mil+[ijy]*[aá]r\w*|bilh\w+|mil m(?:illones|ilhões)?"
-    r"|milers? de milions|δισ\w*|млрд|милј|мј|ми|м[иі]л+[иьј]*[яа]рд\w*",
-    1000_000: r"mio|mln|mn|jt|juta|tr|triệu|milj|mill?|mi|m|(?:de )?mil+[ijyh]*[oóõãu]\w*"
-    r"|εκ\w*|млн|мил|м|м[иі]л+[иь]й?[оё]н\w*",
-    1000: r"k|mila?|mille|millier|milers?|(?:de )?mii|mie|mijë|bin|rb|ribu|nghìn|dsd|ezer"
-    r"|(?:[td]ausend|duizend|tus[ei]n|tis|tys|tuh|tūkst|hilj|þúsund|χιλ|илј|т[иы]с|хил|хиљ)\w*",
-}
-
-
-def number_re(n: str, words: str = "(?!)") -> re.Pattern[str]:
-    """A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it.
-
-    `words` are those for a size, which never make it a claim: "2 million" is a plain count.
-    """
+def number_re(n: str) -> re.Pattern[str]:
+    """A number, with what marks it as a claim: money before it, or a percentage, multiplier or size after it."""
     return re.compile(
         rf"(?<![\w.])(?P<money>[£$€]\s?)?(?P<n>{n})"
-        rf"(?:(?P<unit>\s?%|\s?per\s?cent\b|[x×](?!\w)|(?:k|m|bn)(?!\w))|\s?(?P<word>{words}))?(?!\w)",
+        r"(?P<unit>\s?%|\s?per\s?cent\b|[x×](?!\w)|(?:k|m|bn)(?!\w))?(?!\w)",
         re.I,
     )
 
 
-PLAIN = r"\d[\d,]*(?:\.\d+)?"
+NUMBER = number_re(r"\d[\d,]*(?:\.\d+)?")
 STOPS = r"\d{1,3}(?:\.\d{3})+(?:,\d+)?"  # "1.000", "1.234.567", "1.200,50"
-NUMBER = number_re(PLAIN)
-NUMBER_WITH_WORDS = number_re(PLAIN, "|".join(SIZE_WORDS.values()))
-NUMBER_WITH_STOPS = number_re(f"{STOPS}|{PLAIN}", "|".join(SIZE_WORDS.values()))
+NUMBER_WITH_STOPS = number_re(rf"{STOPS}|\d[\d,]*(?:\.\d+)?")
 # The languages that write a number unlike English, by the first part of their code: a comma as the decimal sign, and in
 # those of THOUSANDS_STOP a full stop between thousands. From `decimal` and `group` in Unicode's CLDR 48
 # (https://github.com/unicode-org/cldr-json), for the languages of Europe, Indonesian, Turkish and Vietnamese. It gives
@@ -226,74 +209,61 @@ def sources(folder: Path) -> tuple[str, str]:
     return supported + "\n" + master, advert
 
 
-class Writing(NamedTuple):
-    """How a language writes a number, where that is not as in English."""
-
-    stops: bool = False  # "1.000" for a thousand
-    comma: bool = False  # "1,5" for one and a half
-    words: bool = False  # "1,5 Mio."
-
-
-def writing(lang: str) -> Writing:
-    """How the language with this code writes numbers. One that is not on the lists counts as English."""
+def number_signs(lang: str) -> str:
+    """What a language, by its code, writes unlike English in a number: ".," for "1.000,5", "," for "0,5", or ""."""
     language, *more = re.split("[-_]", lang.lower())
-    known = language in DECIMAL_COMMA
-    comma = known and not (more and f"{language}-{more[-1]}" in DECIMAL_STOP)
-    return Writing(comma and language in THOUSANDS_STOP, comma, known)
+    if more and f"{language}-{more[-1]}" in DECIMAL_STOP:
+        return ""
+    return ".," if language in THOUSANDS_STOP else "," if language in DECIMAL_COMMA else ""
 
 
 def norm_num(s: str) -> str:
     return s.replace(",", "")
 
 
-def readings(n: str, how: Writing) -> set[str]:
-    """Each number that `n` can be in a document that writes them so: always one in English.
+def readings(n: str, signs: str) -> set[str]:
+    """Each number that `n` can be in a document with these `number_signs`: always one in English.
 
     In German "1.000" is 1000. Its evidence can be in English, where that is a decimal and "1,000" is 1000, and
     nothing says which. So a number that makes sense both ways is read both ways, in the document and in the evidence.
     """
     n = n.rstrip(",")
     out = set()
-    if (how.comma and re.fullmatch(r"\d+,\d+", n)) or (how.stops and re.fullmatch(STOPS, n)):
+    if ("," in signs and re.fullmatch(r"\d+,\d+", n)) or ("." in signs and re.fullmatch(STOPS, n)):
         out.add(n.replace(".", "").replace(",", "."))
     if not out or re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+\.\d+", n):
         out.add(norm_num(n))
     return out
 
 
-def values(m: re.Match[str], how: Writing) -> set[str]:
-    """A matched number as one form for each reading, so "£40k", "40,000" and "40000" are the same number.
-
-    With a word for its size it is also read without, as the evidence can have a word that is not known: "1.5 billion".
-    """
-    plain = readings(m["n"], how)
-    if unit := SIZE.get((m["unit"] or "").lower()):
-        sizes = [unit]
-    else:
-        sizes = [size for size, words in SIZE_WORDS.items() if m["word"] and re.fullmatch(words, m["word"], re.I)]
-    scaled = [Decimal(n) * size for n in plain for size in sizes]
-    out = {str(int(x)) if x == x.to_integral_value() else format(x.normalize(), "f") for x in scaled}
-    return out if unit else out | plain
+def values(m: re.Match[str], signs: str) -> set[str]:
+    """A matched number as one form for each reading, so "£40k", "40,000" and "40000" are the same number."""
+    size = SIZE.get((m["unit"] or "").lower())
+    if size is None:
+        return readings(m["n"], signs)
+    scaled = [Decimal(n) * size for n in readings(m["n"], signs)]
+    return {str(int(x)) if x == x.to_integral_value() else format(x.normalize(), "f") for x in scaled}
 
 
-def numbers(s: str, how: Writing) -> Iterator[re.Match[str]]:
-    return (NUMBER_WITH_STOPS if how.stops else NUMBER_WITH_WORDS if how.words else NUMBER).finditer(s)
+def numbers(s: str, signs: str) -> Iterator[re.Match[str]]:
+    return (NUMBER_WITH_STOPS if "." in signs else NUMBER).finditer(s)
 
 
-def numbers_in(s: str, how: Writing) -> set[str]:
-    return {n for m in numbers(s, how) for n in values(m, how)}
+def numbers_in(s: str, signs: str) -> set[str]:
+    return {n for m in numbers(s, signs) for n in values(m, signs)}
 
 
-def unsupported_numbers(s: str, known: set[str], how: Writing) -> dict[str, bool]:
+def unsupported_numbers(s: str, known: set[str], signs: str) -> dict[str, bool]:
     """The numbers in a sentence that aren't in `known` and aren't allowed as ordinary prose, and if each is sure.
 
-    A short decimal with a comma, such as "3,5", is never sure: a word that is not known can make it a size ("1,5 Tsd.").
+    A short decimal with a comma, such as "1,5", is never sure: the word after it can make it a size ("1,5 Mio."). No
+    list of such words is read, as they start like ordinary ones ("tis" is a thousand in Czech, and "Tische" are tables).
     """
     out: dict[str, bool] = {}
-    for m in numbers(s, how):
+    for m in numbers(s, signs):
         # As written where it can be read two ways, so "2.000" and "3,5" are no year and no count of two digits.
-        n = m["n"].rstrip(",") if how.comma else norm_num(m["n"])
-        if values(m, how) & known:
+        n = m["n"].rstrip(",") if signs else norm_num(m["n"])
+        if values(m, signs) & known:
             continue
         if m["money"] or m["unit"]:
             # "40k", "42"
@@ -306,22 +276,20 @@ def unsupported_numbers(s: str, known: set[str], how: Writing) -> dict[str, bool
     return out
 
 
-def number_problems(
-    s: str, own: set[str], known: set[str], about_you: bool, how: Writing
-) -> tuple[list[str], list[str]]:
+def number_problems(s: str, own: set[str], known: set[str], about_you: bool, signs: str) -> tuple[list[str], list[str]]:
     """Failures and warnings for a sentence's numbers. `own` is what your evidence holds, `known` adds the advert's.
 
-    A number only the advert holds is the employer's. It fails when the sentence is about you, and is a
-    warning otherwise. Both quote only the number and the draft's own sentence, never the advert.
+    A number only the advert holds is the employer's. It fails when it is sure and the sentence is about
+    you, and is a warning otherwise. Both quote only the number and the draft's own sentence, never the advert.
     """
     fails: list[str] = []
     warns: list[str] = []
-    missing = unsupported_numbers(s, known, how)
+    missing = unsupported_numbers(s, known, signs)
     for n, sure in missing.items():
         (fails if sure else warns).append(
             f'number {n} is in none of Evidence.md, the master CV or the advert: "{s[:110]}"'
         )
-    theirs = {n: sure for n, sure in unsupported_numbers(s, own, how).items() if n not in missing}
+    theirs = {n: sure for n, sure in unsupported_numbers(s, own, signs).items() if n not in missing}
     for n, sure in sorted(theirs.items()):
         if about_you and sure:
             fails.append(
@@ -635,7 +603,7 @@ def line_years(name: str, supported: str, skills: dict[str, float], totals: bool
         for part in re.split(r"(?<=[.;])\s", line):
             if named.search(part):
                 claimed = years_claimed(part, {*skills, name.lower()}, career_total)
-                joined = [years for n, years in claimed if n.lower() == name.lower()]
+                joined = [years for n, years, _ in claimed if n.lower() == name.lower()]
                 # a count elsewhere in the line, "six years of building sites with React", is the career's
                 most = max([most, len(dated(part)), *joined])
     return most
@@ -658,8 +626,8 @@ def names_beside_years(s: str, supported: str) -> set[str]:
     }
 
 
-def years_claimed(s: str, skills: Iterable[str], career: float = math.inf) -> list[tuple[str, int]]:
-    """Each skill or tool a sentence joins to a count of years, with the count: "six years in React and CSS".
+def years_claimed(s: str, skills: Iterable[str], career: float = math.inf) -> list[tuple[str, int, str]]:
+    """Each skill or tool a sentence joins to a count of years, with the count and its words: "six years in React and CSS".
 
     A count of `career`, or one year more, is left out as the years of a whole career (`career_years`). One further
     from it stays: the line taken for the career's can be about one job.
@@ -679,12 +647,12 @@ def years_claimed(s: str, skills: Iterable[str], career: float = math.inf) -> li
         while hit := next(((n, h) for n, p in here if (h := p.match(s, at))), None):
             if listed and OWN_COUNT.match(s, hit[1].end()):
                 break
-            found.append((hit[0], count(m)))
+            found.append((hit[0], count(m), m["n"].lower()))
             following = NEXT_SKILL.match(s, hit[1].end())
             at, listed = following.end() if following else len(s), True
     for m in FOR_YEARS.finditer(s):
         if name := next((n for n, _ in here if re.search(rf"(?i)(?<![\w-]){re.escape(n)}$", s[: m.start()])), None):
-            found.append((name, count(m)))
+            found.append((name, count(m), m["n"].lower()))
     return found
 
 
@@ -697,7 +665,7 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
     if ASKED.search(s) or NEGATED.search(s) or not (cv or FIRST_PERSON.search(s)):
         return []
     warns = []
-    for name, years in years_claimed(s, {*skills, *(n.lower() for n in names_beside_years(s, supported))}):
+    for name, years, words in years_claimed(s, {*skills, *(n.lower() for n in names_beside_years(s, supported))}):
         given = skills.get(name.lower())
         most = max(given or 0, line_years(name, supported, skills))
         if years > most + 1:
@@ -705,9 +673,9 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
             if line_years(name, supported, skills, totals=True) >= years:
                 has = (
                     "only a summary gives it that many, which may be your whole career's. If they are true, add "
-                    f'"{name}: {years} years" to Evidence.md'
+                    f'"{name}: {words} years" to Evidence.md'
                 )
-            warns.append(f'gives {name} {years} years, and {has}: "{s[:110]}"')
+            warns.append(f'gives {name} {words} years, and {has}: "{s[:110]}"')
     return warns
 
 
@@ -770,16 +738,16 @@ def check_file(
     fails: list[str] = []
     warns: list[str] = []
     cv = "Cover letter" not in path.name  # as check_docs tells them apart; a CV line is about you, "I" left out
-    how = writing(language_of(path, cv, locale))
-    own_nums = numbers_in(supported, how)
-    known_nums = own_nums | numbers_in(advert, how)
+    signs = number_signs(language_of(path, cv, locale))
+    own_nums = numbers_in(supported, signs)
+    known_nums = own_nums | numbers_in(advert, signs)
     skills = skill_years(supported)
     letter = text_of(path)
     for sentence in letter:
         s = without_contacts(sentence)
         # 1. numbers
         counted = "" if contact_line(sentence) else s
-        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)), how)
+        num_fails, num_warns = number_problems(counted, own_nums, known_nums, cv or bool(FIRST_PERSON.search(s)), signs)
         fails += num_fails
         warns += num_warns
         # 2. tools

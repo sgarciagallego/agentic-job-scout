@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
@@ -101,7 +102,12 @@ def ask(question: str, default: str, use_defaults: bool, note: str = "", hint: s
         KEPT.pop(question, None)
     ASKED.add(question)
     answer = ui.ask(question, KEPT.get(question, default), note, hint)
-    KEPT[question] = answer
+    if (
+        answer == default
+    ):  # not kept: a default can change with an earlier answer, as the currency does with the country
+        KEPT.pop(question, None)
+    else:
+        KEPT[question] = answer
     return answer
 
 
@@ -126,7 +132,7 @@ def keeping_answers(d: bool) -> Iterator[None]:
         ui.hint("Your answers from the setup you stopped are the defaults below: press Enter to keep each.")
     try:
         yield
-    except (KeyboardInterrupt, EOFError):
+    except (KeyboardInterrupt, EOFError, OSError):  # OSError: a folder the settings cannot be written to
         if ASKED:
             keep_answers()
         raise
@@ -890,6 +896,8 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
     path = common.config_path()  # ROLECRAWL_CONFIG if set, as every other command reads
     legacy = not path.exists() and LEGACY_CONFIG.exists() and "ROLECRAWL_CONFIG" not in os.environ
     if not path.exists() and not legacy:
+        # Tried before the first question, in the nearest folder there is, so nobody answers them all for nothing.
+        tempfile.TemporaryFile(dir=next(p for p in path.parents if p.is_dir())).close()
         raw = new_config(d)
         if problems := settings.problems(raw):
             sys.exit("Those answers need changing first:\n" + "\n".join(f"  - {p}" for p in problems))

@@ -84,6 +84,22 @@ class WithoutSystemd(unittest.TestCase):
         self.assertIn("Nothing is watching the board", said)
         self.assertIn("The board is being watched", self.show(line, watching=True))
 
+    def test_only_a_line_that_starts_the_runs_counts(self) -> None:
+        for line in (
+            "0 6 * * * /home/me/.local/bin/rolecrawl -q run",
+            "0 6 * * * '/home/me/my code/rolecrawl' run>>log",
+            "@reboot rolecrawl watch --runs",
+        ):
+            with self.subTest(line):
+                self.assertIn(line, self.show(line))
+        for line in (
+            "0 1 * * * tar czf b.tgz ~/rolecrawl",
+            "0 1 * * * rsync ~/rolecrawl run-copy",
+            "@reboot rolecrawl watch",
+        ):
+            with self.subTest(line):
+                self.assertIn("Not scheduled", self.show(line))
+
     def test_a_commented_line_schedules_nothing(self) -> None:
         self.assertIn("Not scheduled", self.show("# 0 6 * * 1 rolecrawl run\n"))
 
@@ -332,6 +348,14 @@ class SystemdUnits(unittest.TestCase):
                 self.schedule("--show")
                 self.assertIn(said, " ".join(self.out.getvalue().split()))
                 self.assertNotIn("Runs ", self.out.getvalue())
+
+    def test_show_does_not_say_not_scheduled_when_systemd_cannot_be_asked(self) -> None:
+        self.tools.codes = {"systemctl --user": 1}  # no user bus, as under su
+        (self.root / "units").mkdir(exist_ok=True)
+        (self.root / "units" / schedule.TIMER).write_text("", encoding="utf-8")
+        self.schedule("--show")
+        self.assertIn("systemd did not answer", self.out.getvalue())
+        self.assertNotIn("Not scheduled", self.out.getvalue())
 
     def test_show_warns_when_cron_runs_it_as_well_as_the_timer(self) -> None:
         self.tools.crontab = "0 7 * * * rolecrawl run\n"

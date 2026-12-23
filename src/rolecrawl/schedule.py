@@ -23,6 +23,7 @@ from __future__ import annotations
 import getpass
 import os
 import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -489,7 +490,9 @@ def main() -> None:
 def show_linux(cfg: Config) -> None:
     """What starts the runs on Linux, as systemd and your crontab say now: the timer, cron lines, both or neither."""
     cron = cron_runs()
-    if shutil.which("systemctl") and is_on():
+    on = tool("systemctl", "--user", "is-enabled", TIMER, quiet=True) if shutil.which("systemctl") else None
+    # With no answer at all, as under su, a timer file still says that it may be on.
+    if on and (on.returncode == 0 or (not on.stdout.strip() and (USER_UNITS / TIMER).exists())):
         r = tool("systemctl", "--user", "is-active", TIMER, quiet=True)
         if r.returncode == 0:
             ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
@@ -771,11 +774,16 @@ def launchd_off() -> str:
     return ""
 
 
+# A cron line that starts the runs: `rolecrawl run`, or `watch --runs`, which starts them itself. Not a backup of
+# rolecrawl's folder, nor `watch` alone, which only acts on the board.
+CRON_RUN = re.compile(r"rolecrawl['\"]?(?:\s+-\S+)*\s+(?:run(?=[\s;&|>]|$)|watch\s[^;&|]*--runs\b)")
+
+
 def cron_runs() -> list[str]:
-    """The lines of your crontab that start rolecrawl. It is read, never edited."""
+    """The lines of your crontab that start the runs. It is read, never edited."""
     r = tool("crontab", "-l", quiet=True)  # exit 1 with no crontab at all
     lines = r.stdout.splitlines() if r.returncode == 0 else []
-    return [line.strip() for line in lines if "rolecrawl" in line and not line.lstrip().startswith("#")]
+    return [line.strip() for line in lines if CRON_RUN.search(line) and not line.lstrip().startswith("#")]
 
 
 def cron_warning() -> None:

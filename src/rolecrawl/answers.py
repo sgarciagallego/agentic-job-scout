@@ -34,7 +34,7 @@ def country(answer: str) -> str:
     plain = re.sub(r"^(?:the\s+)?(?:(?:federal\s+)?republic\s+of\s+)?", "", answer.strip().lower())
     if found := places.find_country(plain):
         return found
-    shared = {name.lower() for name in places.SHARED}
+    shared = {name.lower() for name in places.SHARED} | {"georgia"}  # a country too, with no entry of its own
     homes = [
         name
         for name, entry in places.COUNTRIES.items()
@@ -175,7 +175,7 @@ def evidence(answer: str) -> str:
     text = path(answer)
     real = Path(text).expanduser()
     if not real.is_dir():
-        if real.suffix.lower() == ".md":
+        if real.suffix.lower() in (".md", ".markdown"):
             return text
         if real.is_file() or real.suffix.lower() in DOCUMENTS:
             raise ValueError(f"{text} is not a Markdown file. Give the folder Evidence.md goes in, such as ~/Career.")

@@ -38,7 +38,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `check`, `check --claims`, `draft` | The report for each role |
 | `collect` | How many adverts, and how many sources were down |
 | `run --no-review` | The table of adverts Claude would review. It cuts a company's name at 24 characters and a title at 52, and no option shows them in full |
-| `schedule --show` | When it runs, and whether the board is watched. On Linux, also a timer that is installed but not started, and any line in your crontab that runs rolecrawl |
+| `schedule --show` | When it runs, and whether the board is watched. On Linux, also a timer that is installed but not started, and any line in your crontab that starts the runs |
 | `schedule`, `init`, on Linux with no systemd | The cron lines to add |
 | `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
 | `migrate`, `tracker --dry-run` | What would change |

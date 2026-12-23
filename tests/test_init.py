@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -262,6 +263,26 @@ class AskedAgain(unittest.TestCase):
         self.answer({"Which country do you live in?": ["Canada"], self.FLOOR: ["lots"]}, stop_at="What's your field?")
         _, shown = self.answer({})
         self.assertEqual(shown[self.FLOOR], "0")
+
+    def test_an_accepted_default_is_not_kept_so_it_follows_a_country_changed_later(self) -> None:
+        self.answer({}, stop_at="What's your field?")
+        _, shown = self.answer({"Which country do you live in?": ["Germany"]})
+        self.assertEqual(shown["Which currency should pay be shown in?"], "EUR")
+
+    def test_settings_that_cannot_be_written_keep_the_answers(self) -> None:
+        refused = PermissionError(errno.EACCES, "Permission denied", str(self.path))
+        with mock.patch.object(init, "save", side_effect=refused), self.assertRaises(PermissionError):
+            self.answer({"What's your full name?": ["Priya Tremblay"]})
+        self.assertEqual(init.stopped_answers()["What's your full name?"], "Priya Tremblay")
+
+    def test_a_folder_that_cannot_be_written_to_stops_setup_before_the_first_question(self) -> None:
+        refused = PermissionError(errno.EACCES, "Permission denied", str(self.root))
+        with (
+            mock.patch("tempfile.TemporaryFile", side_effect=refused),
+            mock.patch.object(init, "new_config", side_effect=AssertionError("asked a question")),
+            self.assertRaises(PermissionError),
+        ):
+            init.settings_file(False)
 
     def test_a_damaged_file_of_answers_is_no_reason_to_stop(self) -> None:
         for text in ("{", "[1]"):

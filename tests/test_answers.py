@@ -86,8 +86,10 @@ class Country(Refusals):
         self.assertIn("Did you mean Australia?", said)
         self.assertIn("customising.md#reference-lists", said)
 
-    def test_a_town_that_two_countries_have_is_not_guessed(self) -> None:
-        self.refused(answers.country, "London")
+    def test_a_name_that_two_countries_have_is_not_guessed(self) -> None:
+        for typed in ("London", "Georgia"):
+            with self.subTest(typed):
+                self.refused(answers.country, typed)
 
 
 class OtherAnswers(Refusals):
@@ -124,6 +126,7 @@ class Paths(Refusals):
             ("~/Career/", "~/Career/Evidence.md"),
             ("~/Career/Evidence.md", "~/Career/Evidence.md"),
             ("~/Career/skills.MD", "~/Career/skills.MD"),
+            ("~/Career/notes.markdown", "~/Career/notes.markdown"),
             (f"{self.root}/Notes.md", f"{self.root}/Notes.md/Evidence.md"),
         ):
             with self.subTest(typed):

@@ -208,6 +208,56 @@ class YearsBesideASkill(unittest.TestCase):
                 with self.subTest(text, file=file):
                     self.assertEqual(self.check(text, evidence, name), (0, warned))
 
+    def test_a_career_total_that_a_summary_puts_beside_tools_is_not_years_in_them(self) -> None:
+        """A draft takes its summary from your master CV's, so the same words there must not vouch for it."""
+        web = (
+            "- Years of professional experience: 6, in web development\nReact (four years), TypeScript (three years)\n"
+            "Frontend engineer with six years' commercial experience in TypeScript and React."
+        )
+        books = (
+            "- Years: 12.5, in finance teams\n- Moved 4 companies to Xero in 2024.\n"
+            "I'm an accountant with over 12 years of experience with Xero and Excel."
+        )
+        for evidence, text, warned in (
+            (web, "Frontend engineer with six years' commercial experience in TypeScript and React.", 2),
+            (web, "Six years' experience in React.", 1),
+            (web, "Six years in React.", 1),
+            (books, "Accountant with 12 years of experience with Xero and Excel.", 2),
+            (books, "12 years of using Xero.", 1),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.check(text, evidence, "Sam"), (0, warned))
+
+    def test_true_years_beside_a_career_total_pass(self) -> None:
+        """Each line here gives a tool its years, or no line but it gives a total: a true count must stay quiet."""
+        total = "- Years of professional experience: 6, in web development"
+        summary = "Frontend engineer with six years' commercial experience in React."
+        for evidence, text in (
+            (f"{total}\n- React: six years\n{summary}", summary),
+            (f"{total}\n- Six years' experience in React, at two agencies.", summary),
+            (f"{total}\nEngineer with six years of React, at two agencies.", summary),
+            (f"{total}\n- React (six years), CSS (one year)\n{summary}", summary),
+            (f"{total}\n- React (six years' experience), at two agencies\n{summary}", summary),
+            (f"{total}\n- For six years my main tool has been React.\n{summary}", summary),
+            (f"{total}\n- Used React daily for the last six years.\n{summary}", summary),
+            (f"- Years of professional experience: 6, all in React\n{summary}", summary),
+            (f"- Years: 6, in React and CSS\n{summary}", summary),
+            (f"{total}\n- Years: 6, in React and CSS\n{summary}", summary),
+            (f"- Years: 9 (six years as a lead)\n{summary}", summary),
+            (f"- Experience: one agency and two charities\n{summary}", summary),
+            (f"- Years in payroll: 6\n- Years of Excel: 6\n{summary}", summary),
+            (summary, summary),
+            (
+                f"{total}\nEngineer with four years' experience in React.",
+                "Engineer with four years' experience in React.",
+            ),
+            (f"{total}\n{summary}", "Frontend engineer with six years' commercial experience, lately in React."),
+            (f"{total}\n{summary}", "Six years' commercial experience. Tools: TypeScript, React and CSS."),
+            (f"{total}\n{summary}", "Six years' commercial experience (TypeScript, React, CSS)."),
+        ):
+            with self.subTest(text, evidence=evidence):
+                self.assertEqual(self.check(text, f"{evidence}\nTypeScript, CSS.", "Sam"), (0, 0))
+
     def test_the_length_of_a_job_is_not_years_in_a_tool_used_there(self) -> None:
         evidence = "## Developer, January 2018 to now\n### Shop\n- Built in React."
         self.assertEqual(self.check("I have eight years of React.", evidence), (0, 1))

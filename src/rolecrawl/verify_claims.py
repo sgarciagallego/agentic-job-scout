@@ -26,7 +26,8 @@ Six checks, all on the HTML (what you'll render), sentence by sentence:
    ("the last two years"), the letter gives a longer count of your years somewhere too.
 5. Years beside a tool or a skill: "six years in React" is a warning when your evidence gives a
    skill of that name fewer years, or no line of it gives a tool that many. A total in your
-   summary, or the dates of a job where you used the tool, don't count as years in it.
+   summary, even one with the tool right after it, or the dates of a job where you used the tool,
+   don't count as years in it.
 6. What a letter says you lack: "I haven't led a crew" is a warning, as it gives a reader a reason
    to stop. A limit on a piece of work ("nobody has used it yet") is not one.
 
@@ -37,6 +38,7 @@ to read again. check_docs.py runs this too, among its other checks.
 from __future__ import annotations
 
 import html
+import math
 import re
 import sys
 import threading
@@ -403,6 +405,12 @@ def one_job_long(opening: str, letter: list[str], supported: str) -> str:
 LABELLED = re.compile(r"(?m)^\s*(?:[-*+]\s+)?\**(?P<label>[A-Za-z][^:\n]{1,60}?)\**:\**\s+(?P<rest>.+)$")
 # A label that gives a whole career, as the template's "Years of professional experience" does.
 WHOLE_CAREER = re.compile(r"\b(?:experience|years|career|total)\b", re.I)
+# One that can only be the total: "Years", "Years of professional experience", not "Years in payroll".
+TOTAL = re.compile(
+    r"(?:(?:total|years|of|in|whole|professional|commercial|relevant|work(?:ing)?|industry)\s+)*"
+    r"(?:experience|years|career|total)\s*",
+    re.I,
+)
 # Each amount of time a line gives: "2 years", "8.5 years", "18 months", "a decade". The unit can be left out where the
 # number still reads as years ("two years as a commis, three as a chef"), but "40 pages" is no amount of time.
 AMOUNT = re.compile(
@@ -477,14 +485,40 @@ def skill_years(supported: str) -> dict[str, float]:
     return {n: most for n, years in given.items() if (most := max(years, len(dates[n])))}
 
 
+def career_years(supported: str, named: re.Pattern[str]) -> float:
+    """The years of your whole career, as in "Years of experience: 6", where they say nothing about a tool.
+
+    Infinity when no line gives them, or when a line gives the tool (`named`) as many in any words: "Years: 6, in React",
+    "React (six years)", "Six years' experience in React". Only "engineer with six years' experience in React" gives the
+    tool none: a summary puts its writer's total there. Of two numbers, as in "9 (four years as a lead)", the higher one
+    counts: too high only means that nothing is said.
+    """
+    career = told = 0
+    for line in supported.splitlines():
+        labelled = LABELLED.match(line)
+        total = labelled["rest"] if labelled and TOTAL.fullmatch(labelled["label"]) else ""
+        if named.search(line):
+            if total:
+                return math.inf
+            for m in re.finditer(YEARS, line, re.I):
+                before = line[: m.start()]
+                if not m["whole"] or not re.search(r"\w", before) or named.search(before):
+                    told = max(told, count(m))
+        elif given := int(amounts(total)):
+            career = max(career, given, *(count(m) for m in re.finditer(rf"\b{COUNT}\b", total, re.I)))
+    return career if career > told else math.inf
+
+
 def line_years(name: str, supported: str, skills: dict[str, float]) -> float:
     """The most years any one line of your evidence gives a tool or skill.
 
     Never several lines together, nor the headings above: a long file names a tool in many projects, and their numbers
-    and dates would add up to any count. Beside a list that gives the skill fewer years, only a line about the whole
-    career settles it, as your master CV can repeat the total beside the skill.
+    and dates would add up to any count. Your master CV can repeat the total beside a skill, and a draft takes its words
+    from there. So beside a list that gives the skill fewer years, only a line about the whole career settles it, and
+    a summary's total is never the skill's (`career_years`).
     """
     named = re.compile(rf"(?i)(?<!\w){re.escape(name)}(?!\w)")
+    career_total = career_years(supported, named)
     most = 0.0
     for line in supported.splitlines():
         if not named.search(line):
@@ -497,9 +531,8 @@ def line_years(name: str, supported: str, skills: dict[str, float]) -> float:
             continue
         for part in re.split(r"(?<=[.;])\s", line):
             if named.search(part):
-                joined = [
-                    years for n, years in years_claimed(part, {*skills, name.lower()}) if n.lower() == name.lower()
-                ]
+                claimed = years_claimed(part, {*skills, name.lower()}, career_total)
+                joined = [years for n, years in claimed if n.lower() == name.lower()]
                 # a count elsewhere in the line, "six years of building sites with React", is the career's
                 most = max([most, len(dated(part)), *joined])
     return most
@@ -522,8 +555,11 @@ def names_beside_years(s: str, supported: str) -> set[str]:
     }
 
 
-def years_claimed(s: str, skills: Iterable[str]) -> list[tuple[str, int]]:
-    """Each skill or tool a sentence joins to a count of years, with the count: "six years in React and CSS"."""
+def years_claimed(s: str, skills: Iterable[str], career: float = math.inf) -> list[tuple[str, int]]:
+    """Each skill or tool a sentence joins to a count of years, with the count: "six years in React and CSS".
+
+    A count of `career` or more is left out, as the years of a whole career (`career_years`).
+    """
     tools = {t.lower() for t in TOOLS}  # a tool is matched as the list spells it, any other skill in any case
     names = sorted([*TOOLS, *(n for n in skills if n not in tools)], key=len, reverse=True)
     here = [
@@ -533,6 +569,8 @@ def years_claimed(s: str, skills: Iterable[str]) -> list[tuple[str, int]]:
     ]
     found = []
     for m in YEARS_OF.finditer(s):
+        if count(m) >= career:
+            continue
         at, listed = m.end(), False
         while hit := next(((n, h) for n, p in here if (h := p.match(s, at))), None):
             if listed and OWN_COUNT.match(s, hit[1].end()):

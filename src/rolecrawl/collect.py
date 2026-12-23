@@ -144,13 +144,18 @@ MAX_NAME, MAX_FACT = 500, 5_000
 WINDOWS_1252 = {c: found for c in range(0x80, 0xA0) if (found := bytes([c]).decode("cp1252", "ignore"))}
 # What no note, screen or file name should hold: control characters but tab and newline, U+FFFE and U+FFFF, which YAML
 # 1.2 leaves out of its printable characters (5.1), and half of a surrogate pair, which cannot be written as UTF-8.
-UNPRINTABLE = re.compile("[\x00-\x08\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]")
+UNPRINTABLE = (*range(0x09), *range(0x0E, 0x20), *range(0x7F, 0xA0), *range(0xD800, 0xE000), 0xFFFE, 0xFFFF)
+# What `printable` makes of each character it changes: None leaves it out.
+PRINTABLE: dict[int, str | None] = {
+    **dict.fromkeys(UNPRINTABLE),
+    **dict.fromkeys(map(ord, "\r\v\f"), " "),
+    **WINDOWS_1252,
+}
 
 
 def printable(value: Any) -> str:
     """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
-    text = str(value or "").replace("\r\n", "\n").translate(WINDOWS_1252)
-    return UNPRINTABLE.sub("", re.sub("[\r\v\f]", " ", text))
+    return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
 
 
 _unread = threading.local()  # `count`: adverts this thread's source gave that could not be read

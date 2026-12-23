@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, headings, init, liveness, names, publish, research, restructure, roles
+from rolecrawl import common, draft, files, headings, init, liveness, names, publish, research, restructure, roles, ui
 
 from .support import CFG, vault_hashes
 
@@ -386,7 +386,7 @@ class AFailingDisk(OldNotes):
         said, before, after = self.stopped(lambda p, _: p == note)
         self.assertIn("could not be put back: it may be empty or cut short", said)
         copy = next(self.backups.glob(f"*/{note.relative_to(self.tracker)}"))
-        self.assertIn(str(copy), said)
+        self.assertIn(ui.short(copy), said)
         self.assertEqual((note.read_bytes(), copy.read_bytes()), (b"", text))
         self.assertEqual(self.changed(before, after), 2)  # that note, and the one before it
 

@@ -664,7 +664,9 @@ class OneRunAtATime(unittest.TestCase):
             work = common.start_work("run")
         assert work is not None
         self.addCleanup(common.end_work, work)
-        self.assertEqual(common._work_file("run").read_bytes(), b"13121")
+        began = time.time() - common.HUNG_AFTER - 1
+        os.utime(common._work_file("run"), (began, began))
+        self.assertIn("end process 3121,", common.hung_run()[0])
 
     def test_a_preview_without_reviews_holds_up_no_run(self) -> None:
         def another(_: object) -> None:

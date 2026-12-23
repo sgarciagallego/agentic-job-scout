@@ -1121,8 +1121,9 @@ def note_lock() -> Iterator[None]:
 # ---------- work that takes minutes ----------
 
 # In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
-# system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the work began and has not ended. So a card in
-# Drafting that another computer is working on, which leaves nothing here, is never taken for one left behind.
+# system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the
+# work began and has not ended. So a card in Drafting that another computer is working on, which leaves nothing here, is
+# never taken for one left behind.
 WORKING = "working"
 
 

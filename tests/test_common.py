@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, common, draft, files, liveness, names, notify, publish, roles, run
+from rolecrawl import calibrate, common, draft, files, liveness, names, notify, publish, roles, run, ui
 from rolecrawl.common import clean, key
 
 from .support import CFG, only_in_cloud, own_state_folder, posix_only, seconds
@@ -1011,7 +1011,7 @@ class CutNotesAreFinished(VaultWrites):
         title, message = self.alert.call_args.args[1:]
         self.assertEqual(title, names.ALERT + names.NOTE_KEPT)
         for said in (message, "\n".join(self.log.output)):
-            for word in (*words, str(kept), f"Acme, Engineer - UK/{note}.md was being written"):
+            for word in (*words, ui.short(kept), f"Acme, Engineer - UK/{note}.md was being written"):
                 self.assertIn(word, said)
 
     def test_a_note_somebody_typed_in_since_is_left_as_it_is(self) -> None:

@@ -147,9 +147,62 @@ If Claude is out of reach, the card goes back to **To draft** and waits. That ha
 
 A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand, as in the table above, or move the card back to To draft to start again.
 
-Every draft starts from scratch. An earlier draft for the role is moved to `.earlier-drafts/` in the same folder and never read. So a redraft shows what the research and your settings produce on their own.
+Every draft starts from scratch. An earlier draft for the role goes to [the bin](#the-bin) and is never read. So a redraft shows what the research and your settings produce on their own.
 
 You can keep your answers to an application form in `Form answers.md`, in the role's folder. It is listed under Documents too.
+
+<a id="the-bin"></a>
+
+## 🚮 The bin
+
+When a new draft takes the place of an earlier one, the earlier one waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes.
+
+The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's folder when you have not set that. It has a folder for each role, and one in that for each time something was taken away:
+
+```text
+.bin/
+  Acme, Frontend Engineer - UK/
+    2026-12-23-193500 CV and cover letter/
+      About this.txt
+      Alex Example - Acme.html
+      Alex Example - Acme.pdf
+      Alex Example - Cover letter (Acme).html
+      Alex Example - Cover letter (Acme).pdf
+```
+
+`About this.txt` says what the files are, why they are there, when they go and how to put them back. A name that starts with a dot is hidden in Obsidian, and in most file managers on Linux and macOS. To show hidden files there, press Ctrl+H on Linux, or Command+Shift+. on macOS.
+
+### Putting something back
+
+1. In the bin, open the folder that the Log names.
+2. If the role's folder has newer files with the same names, move those somewhere else.
+3. Move the files you want to the role's folder, in `Roles/` or in `documents_dir`.
+
+### Keeping something longer, or deleting it sooner
+
+| You want | Do this |
+|---|---|
+| To keep one thing for good | Move it out of the bin, or rename its folder there |
+| To delete something at once | Delete its folder. To empty the whole bin, delete `.bin`: it is made again when it is needed |
+| To change how long things wait | Set [`keep_binned_days`](configuration.md#housekeeping) in `config.toml`. It counts for what is in the bin already, too |
+| To stop the bin emptying itself | Set `keep_binned_days = 0` |
+
+The watcher reads `config.toml` when it starts, so start it again after a change.
+
+### What is deleted, and what never is
+
+The watcher and each run look at the bin, once a day between them. They delete only files that rolecrawl moved there and that `About this.txt` lists. These stay:
+
+- a file or folder that you added, and a folder that you renamed
+- whatever a link in the bin leads to
+- a file that is open in another program on Windows, or only in the cloud, until a later day
+- what was moved there while the computer's clock was behind, which its `About this.txt` says
+
+Something goes only when its last day had passed at the look before as well. So a clock that is wrong for a moment deletes nothing. If rolecrawl runs once a week, that can take a week longer.
+
+**The documents of a role you applied for never go to the bin.** When you have such a role drafted again, they move to `Earlier documents`, a folder beside the new ones that nothing deletes. rolecrawl knows that you applied from the date in `applied`. Without one, it knows when the watcher has seen the card in Applied, Interviewing, Offer or Rejected.
+
+A PDF that has your name but no HTML page of the same name may be one of your own. It stays where it is.
 
 <a id="sound-like-you"></a>
 

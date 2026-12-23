@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, liveness, notify, research, roles, watch
+from rolecrawl import binned, common, draft, files, liveness, notify, research, roles, watch
 
 from .support import CFG, held_files, only_in_cloud, own_state_folder
 
@@ -605,6 +605,89 @@ class NotesFromAWrongClock(RoleBoard):
             w.clock = lambda now=clock: now  # type: ignore[misc]  # bound now, not when it is called
             w.look()
             self.assertEqual(index.exists(), there)
+
+
+class TheBin(RoleBoard):
+    """The watcher empties the bin once a day, and remembers the roles you applied for, whose documents never go there."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.cfg |= {"vault": self.tmp.name, "tracker_dir": Path(self.tmp.name), "keep_binned_days": 30}
+        own_state_folder(self)
+        self.roles.mkdir()
+
+    def on(self, day: str) -> Any:
+        return mock.patch.object(binned, "now", return_value=datetime.fromisoformat(f"{day} 09:00:00"))
+
+    def test_it_is_looked_at_once_a_day(self) -> None:
+        w = self.watcher()
+        with mock.patch.object(binned, "empty") as empty:
+            for day, looks in (("2026-12-23", 1), ("2026-12-23", 1), ("2026-12-24", 2), ("2026-12-24", 2)):
+                with self.on(day):
+                    w.look()
+                self.assertEqual(empty.call_count, looks)
+        empty.assert_called_with(self.cfg)
+
+    def test_what_is_past_its_date_goes_and_the_log_says_so(self) -> None:
+        docs = self.roles / "Acme"
+        docs.mkdir()
+        old = docs / "Alex Example - Acme.html"
+        old.write_text("a CV", encoding="utf-8")
+        with self.on("2099-12-23"):
+            item = binned.put(self.cfg, docs, "CV and cover letter", "Why.", [old]).folder
+        w = self.watcher()
+        with self.on("2100-01-22"):
+            w.look()
+        self.assertTrue(item.is_dir())
+        with self.on("2100-01-23"), self.assertLogs("bin") as logs:
+            w.look()
+        self.assertFalse(item.exists())
+        self.assertIn("deleted for good from the bin: Acme/2099-12-23-090000 CV and cover letter", logs.output[0])
+
+    def test_it_waits_while_init_has_work_to_do(self) -> None:
+        w = self.watcher()
+        with (
+            mock.patch.object(watch, "init_first", return_value="run init"),
+            mock.patch.object(binned, "empty") as empty,
+        ):
+            w.look()
+        empty.assert_not_called()
+
+    def test_a_role_seen_as_applied_for_is_remembered_when_its_card_moves_on(self) -> None:
+        index = self.role("Acme", "Applied")
+        self.role("Bolt", "Shortlisted")
+        self.watcher().look()
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()):
+            index.write_text(index.read_text(encoding="utf-8").replace("Applied", "To draft"), encoding="utf-8")
+            os.utime(index, (time.time() - 60,) * 2)
+            w = self.watcher()  # another one: it is kept in bin.json, not only in memory
+            w.look()
+            w.pool.shutdown(wait=True)
+        text = index.read_text(encoding="utf-8")
+        self.assertIn('status: "Drafting"', text)
+        self.assertTrue(binned.was_sent("Acme", text))
+        self.assertFalse(binned.was_sent("Bolt", (self.roles / "Bolt" / "Index.md").read_text(encoding="utf-8")))
+
+    def test_one_that_cannot_be_saved_is_tried_again_after_a_while_and_stops_no_other_card(self) -> None:
+        self.role("Acme", "Applied")
+        self.role("Bolt", '"Not applying"')
+        w = self.watcher()
+        now = [0.0]
+        w.clock = lambda: now[0]
+        with (
+            mock.patch.object(binned, "note_sent", side_effect=[OSError(28, "No space left"), None]) as save,
+            mock.patch.object(notify, "send") as alert,
+        ):
+            with self.assertLogs("watch", "WARNING") as logs:
+                self.assertTrue(w.look())
+                self.assertTrue(w.look())
+            self.assertEqual((save.call_count, len(logs.output)), (1, 1))
+            now[0] = watch.NOTE_AGAIN
+            w.look()
+            w.look()
+            self.assertEqual(save.call_count, 2)
+        alert.assert_not_called()
+        self.assertFalse((self.roles / "Bolt").exists())
 
 
 class EditedDrafts(MovedCards):

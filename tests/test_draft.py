@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import re
+import shutil
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, files, llm, render, research, roles, verify_claims
+from rolecrawl import binned, draft, files, llm, render, research, roles, verify_claims
 
-from .support import CFG, held_files
+from .support import CFG, held_files, own_state_folder
 
 MASTER = (
     '<!doctype html>\n<html lang="en-GB">\n<head>\n<title>Alex Example, CV</title>\n<style>\nbody { font-size: 10pt; }\n'
@@ -113,7 +115,11 @@ class WholeDraft(unittest.TestCase):
         self.folder.mkdir(parents=True)
         (root / "CV.html").write_text(MASTER, encoding="utf-8")
         (root / "Evidence.md").write_text("# Evidence\n\nRebuilt signup at Acme.\n", encoding="utf-8")
+        own_state_folder(self)
+        self.bin = root / ".bin" / self.folder.name
         self.cfg = CFG | {
+            "vault": str(root),
+            "tracker_dir": root,
             "roles_dir": root / "Roles",
             "roles_folder": "J/Roles",
             "apps_dir": None,
@@ -395,7 +401,7 @@ class WholeDraft(unittest.TestCase):
         claude.assert_not_called()
         self.assertIn("writing_guides names /nowhere/voice.md", out.bad[0])
         self.assertTrue(old.exists())
-        self.assertFalse((self.folder / ".earlier-drafts").exists())
+        self.assertFalse(self.bin.exists())
 
     def test_a_placeholder_with_no_value_fails_the_draft(self) -> None:
         from rolecrawl import check_docs
@@ -435,37 +441,96 @@ class WholeDraft(unittest.TestCase):
             draft.generate(self.cfg, self.folder)
         self.assertIn("status: Not applying", self.index.read_text(encoding="utf-8"))
 
-    def test_an_earlier_draft_is_moved_aside_and_never_read(self) -> None:
+    def set_aside(self) -> None:
+        """What a new draft does with the earlier one, as it starts."""
+        new = [self.folder / "Alex Example - Acme.html", self.folder / "Alex Example - Cover letter (Acme).html"]
+        draft.set_aside(self.cfg, self.folder, self.index.read_text(encoding="utf-8"), new)
+
+    def logged(self) -> str:
+        """The last line of the role's Log."""
+        note = (self.folder / "Application.md").read_text(encoding="utf-8")
+        return roles.sections(note)[1][roles.LOG].strip().splitlines()[-1]
+
+    def test_an_earlier_draft_goes_to_the_bin_and_is_never_read(self) -> None:
         old = self.folder / "Alex Example - Cover letter (Acme).html"
         old.write_text("<p>An earlier letter, edited by hand.</p>", encoding="utf-8")
         self.run_draft([([], [])])
-        kept = list((self.folder / ".earlier-drafts").glob("*/Alex Example - Cover letter (Acme).html"))
+        kept = list(self.bin.glob("*/Alex Example - Cover letter (Acme).html"))
         self.assertEqual([p.read_text(encoding="utf-8") for p in kept], ["<p>An earlier letter, edited by hand.</p>"])
         self.assertFalse(any("An earlier letter" in a for a in self.asked))
 
-    def test_an_earlier_draft_open_in_a_viewer_for_a_moment_is_still_set_aside(self) -> None:
+    def test_the_log_says_where_the_earlier_draft_is_and_when_it_goes(self) -> None:
+        (self.folder / "Alex Example - Acme.html").write_text("<p>An earlier CV.</p>", encoding="utf-8")
+        with mock.patch.object(binned, "now", return_value=datetime(2099, 12, 23, 19, 35)):
+            self.set_aside()
+        self.assertTrue(
+            self.logged().endswith(
+                ": the CV and cover letter from before are in the bin, `.bin/Acme, Frontend Engineer/2099-12-23-193500 "
+                "CV and cover letter`. They go for good after 22 January 2100."
+            ),
+            self.logged(),
+        )
+
+    def test_with_no_earlier_draft_nothing_is_logged_or_made(self) -> None:
+        before = (self.folder / "Application.md").read_bytes()
+        self.set_aside()
+        self.assertEqual((self.folder / "Application.md").read_bytes(), before)
+        self.assertFalse(self.bin.exists())
+
+    def test_the_documents_of_a_role_you_applied_for_are_kept_in_sight(self) -> None:
+        for sign in ("applied: 2026-12-10", "seen"):
+            with self.subTest(sign):
+                (self.folder / "Alex Example - Acme.html").write_text("<p>As sent.</p>", encoding="utf-8")
+                (self.folder / "Alex Example - Acme.pdf").write_bytes(b"%PDF-1.4 as sent")
+                text = self.index.read_text(encoding="utf-8")
+                if sign == "seen":
+                    binned.note_sent(self.folder.name)
+                else:
+                    self.index.write_text(text.replace("status:", f"{sign}\nstatus:"), encoding="utf-8")
+                self.set_aside()
+                self.index.write_text(text, encoding="utf-8")
+                kept = [p for p in (self.folder / "Earlier documents").rglob("*") if p.is_file()]
+                self.assertEqual(sorted(p.name for p in kept), ["Alex Example - Acme.html", "Alex Example - Acme.pdf"])
+                self.assertFalse(self.bin.exists())
+                self.assertIn("`Roles/Acme, Frontend Engineer/Earlier documents/", self.logged())
+                self.assertTrue(self.logged().endswith("They are never deleted."), self.logged())
+                shutil.rmtree(self.folder / "Earlier documents")
+
+    def test_a_pdf_of_your_own_with_your_name_on_it_stays_where_it_is(self) -> None:
+        yours = self.folder / "Alex Example - Portfolio.pdf"
+        yours.write_bytes(b"%PDF-1.4 yours")
+        (self.folder / "Alex Example - Acme.html").write_text("<p>An earlier CV.</p>", encoding="utf-8")
+        self.set_aside()
+        self.assertEqual(yours.read_bytes(), b"%PDF-1.4 yours")
+        self.assertEqual(len(list(self.bin.rglob("*.html"))), 1)
+
+    def test_an_earlier_draft_open_in_a_viewer_for_a_moment_still_goes(self) -> None:
         old = self.folder / "Alex Example - Acme.pdf"
         old.write_bytes(b"%PDF-1.4 earlier")
         with held_files(2) as clock:
-            draft.set_aside(self.folder, "Alex Example")
+            self.set_aside()
         self.assertFalse(old.exists())
-        kept = list((self.folder / ".earlier-drafts").glob("*/Alex Example - Acme.pdf"))
-        self.assertEqual([p.read_bytes() for p in kept], [b"%PDF-1.4 earlier"])
+        self.assertEqual([p.read_bytes() for p in self.bin.glob("*/*.pdf")], [b"%PDF-1.4 earlier"])
         self.assertEqual(clock.slept, [files.REPLACE_POLL] * 2)
 
-    def test_an_earlier_draft_held_open_for_good_stops_the_draft_naming_the_file(self) -> None:
+    def test_an_earlier_draft_held_open_for_good_stops_the_draft_and_the_log_names_the_file(self) -> None:
         old = self.folder / "Alex Example - Acme.pdf"
         old.write_bytes(b"%PDF-1.4 earlier")
-        with held_files(None), self.assertRaises(draft.DraftError) as stop:
-            draft.set_aside(self.folder, "Alex Example")
-        self.assertIn("Alex Example - Acme.pdf is open in another program", str(stop.exception))
+        with held_files(None), mock.patch.object(llm, "verdict") as claude:
+            out = draft.generate(self.cfg, self.folder)
+        claude.assert_not_called()
+        self.assertEqual(
+            out.bad, ["Alex Example - Acme.pdf is open in another program, so nothing was moved. Close it first."]
+        )
+        self.assertIn(out.bad[0], self.logged())
         self.assertEqual(old.read_bytes(), b"%PDF-1.4 earlier")
 
-    def test_off_windows_a_refused_set_aside_is_a_real_permission_error(self) -> None:
+    def test_off_windows_a_refused_move_is_said_as_the_system_gives_it(self) -> None:
         (self.folder / "Alex Example - Acme.pdf").write_bytes(b"%PDF-1.4 earlier")
-        with held_files(None, windows=False), self.assertRaises(PermissionError) as stop:
-            draft.set_aside(self.folder, "Alex Example")
-        self.assertNotIsInstance(stop.exception, draft.DraftError)
+        with held_files(None, windows=False), self.assertRaises(binned.BinError) as stop:
+            self.set_aside()
+        self.assertNotIn("open in another program", str(stop.exception))
+        self.assertIn("could not be moved", str(stop.exception))
 
     def test_a_role_not_yet_researched_is_researched_first(self) -> None:
         (self.folder / "Application.md").write_text(
@@ -809,9 +874,9 @@ class SafeDocumentNames(WholeDraft):
         old.write_text("<p>An earlier CV.</p>", encoding="utf-8")
         self.cfg = self.cfg | {"applicant_name": "Alex [Sam] Example"}
         self.assertEqual(draft.edited(self.cfg, self.folder), [old])
-        draft.set_aside(self.folder, "Alex [Sam] Example")
+        self.set_aside()
         self.assertFalse(old.exists())
-        self.assertEqual(len(list((self.folder / ".earlier-drafts").glob("*/Alex [[]Sam] Example - Acme.html"))), 1)
+        self.assertEqual(len(list(self.bin.glob("*/Alex [[]Sam] Example - Acme.html"))), 1)
 
     def test_a_company_whose_name_was_already_safe_keeps_its_document_names(self) -> None:
         for company in ("Acme Ltd", "Acme Inc.", "Con"):

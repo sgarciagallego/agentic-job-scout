@@ -1,0 +1,890 @@
+"""Tests for binned.py: what goes in the bin, what it says there, and what is never deleted from it."""
+
+from __future__ import annotations
+
+import errno
+import importlib
+import os
+import shutil
+import tempfile
+import threading
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from rolecrawl import binned, common, files, roles, settings, ui
+
+from .support import CFG, held_files, index_note, only_in_cloud, own_state_folder, posix_only, windows_only
+
+ROLE = "Acme, Engineer - UK"
+WHAT = "CV and cover letter"
+WHY = "A new draft took their place."
+BINNED = "2026-12-23 19:35:00"
+ITEM = f"2026-12-23-193500 {WHAT}"
+LAST_DAY = "2027-01-22"  # 30 days after BINNED: the last day it is kept
+
+
+class BinCase(unittest.TestCase):
+    """A vault with one role whose documents are in its own folder, a state folder of its own, and a clock to set."""
+
+    def setUp(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-bin-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.state = own_state_folder(self)
+        self.root = tmp / "Vault" / "Job search"
+        self.docs = self.root / "Roles" / ROLE
+        self.docs.mkdir(parents=True)
+        self.cfg: dict[str, Any] = CFG | {
+            "vault": str(tmp / "Vault"),
+            "tracker_dir": self.root,
+            "roles_dir": self.root / "Roles",
+            "apps_dir": None,
+            "keep_binned_days": 30,
+        }
+        self.bin = self.root / ".bin"
+        self.clock = datetime.fromisoformat(BINNED)
+        now = mock.patch.object(binned, "now", side_effect=lambda: self.clock)
+        now.start()
+        self.addCleanup(now.stop)
+
+    def document(self, name: str = "Alex Example - Acme.html", text: str = "a CV") -> Path:
+        path = self.docs / name
+        files.write_text(path, text)
+        os.utime(path, (self.clock.timestamp() - 60, self.clock.timestamp() - 60))
+        return path
+
+    def put(self, *names: str) -> Path:
+        """Bin documents of these names, made for it, at the clock's time. Returns the item's folder."""
+        old = [self.document(n) for n in names or ("Alex Example - Acme.html", "Alex Example - Acme.pdf")]
+        return binned.put(self.cfg, self.docs, WHAT, WHY, old).folder
+
+    def look(self, day: str) -> None:
+        """One look at the bin on `day`."""
+        self.clock = datetime.fromisoformat(f"{day} 18:00:00")
+        binned.empty(self.cfg)
+
+    def look_twice(self, day: str = "2027-06-01") -> None:
+        """A look on `day` and one the day after: whatever was due by `day` goes at the second."""
+        self.look(day)
+        self.look(f"{datetime.fromisoformat(day) + timedelta(days=1):%Y-%m-%d}")
+
+    def tree(self, root: Path | None = None) -> list[str]:
+        """Every file and folder in the bin, by its path from there."""
+        root = root or self.bin
+        return sorted(p.relative_to(root).as_posix() for p in root.rglob("*"))
+
+
+class PuttingInTheBin(BinCase):
+    def test_the_files_move_under_their_own_names_into_a_folder_named_by_when_and_what(self) -> None:
+        item = self.put("Alex Example - Acme.html", "Alex Example - Acme.pdf")
+        self.assertEqual(item, self.bin / ROLE / ITEM)
+        self.assertEqual(self.tree(item), ["About this.txt", "Alex Example - Acme.html", "Alex Example - Acme.pdf"])
+        self.assertEqual(list(self.docs.iterdir()), [])
+
+    def test_about_this_says_what_why_when_it_goes_and_how_to_put_it_back(self) -> None:
+        about = (self.put() / binned.ABOUT).read_text(encoding="utf-8")
+        self.assertIn("CV and cover letter", about)
+        self.assertIn(WHY, about)
+        self.assertIn("23 December 2026 at 19:35", about)
+        self.assertIn("They go for good after 22 January 2027, as keep_binned_days in config.toml is 30.", about)
+        self.assertIn(f"Job search/Roles/{ROLE}\n", about)
+        self.assertIn("- Alex Example - Acme.html\n- Alex Example - Acme.pdf\n", about)
+
+    def test_what_is_said_for_the_log_gives_the_day_it_goes(self) -> None:
+        item = binned.put(self.cfg, self.docs, WHAT, WHY, [self.document()])
+        self.assertEqual(item.until, "They go for good after 22 January 2027")
+        self.assertEqual(binned.where(self.cfg, item.folder), f"Job search/.bin/{ROLE}/{ITEM}")
+
+    def test_with_keep_binned_days_at_0_it_says_that_they_stay(self) -> None:
+        self.cfg["keep_binned_days"] = 0
+        item = binned.put(self.cfg, self.docs, WHAT, WHY, [self.document()])
+        self.assertEqual(item.until, "They stay there until you delete them")
+        about = (item.folder / binned.ABOUT).read_text(encoding="utf-8")
+        self.assertIn("They stay here until you delete them, as keep_binned_days in config.toml is 0.", about)
+
+    def test_more_days_than_a_calendar_holds_are_said_as_a_number(self) -> None:
+        self.cfg["keep_binned_days"] = 10**9
+        item = binned.put(self.cfg, self.docs, WHAT, WHY, [self.document()])
+        self.assertEqual(item.until, "They go for good after 1000000000 days")
+        self.look_twice()
+        self.assertTrue(item.folder.is_dir())
+
+    def test_documents_in_a_folder_of_their_own_have_the_bin_there(self) -> None:
+        apps = self.root.parent.parent / "Applications"
+        self.docs = apps / ROLE
+        self.docs.mkdir(parents=True)
+        self.cfg["apps_dir"] = apps
+        item = self.put()
+        self.assertEqual(item, apps / ".bin" / ROLE / ITEM)
+        self.assertFalse(self.bin.exists())
+        self.assertIn(ui.short(apps / ROLE), (item / binned.ABOUT).read_text(encoding="utf-8"))
+
+    def test_two_things_binned_in_the_same_second_get_a_folder_each(self) -> None:
+        first, second, third = self.put("a.html"), self.put("a.html"), self.put("a.html")
+        self.assertEqual([p.name for p in (first, second, third)], [ITEM, f"{ITEM} 2", f"{ITEM} 3"])
+        self.look_twice()
+        self.assertEqual(self.tree(), [])
+
+    def test_two_programs_binning_at_once_never_share_a_folder_or_lose_a_file(self) -> None:
+        old = [self.document(f"{n}.html", str(n)) for n in range(8)]
+        made: list[Path] = []
+        ready = threading.Barrier(len(old))
+
+        def put(p: Path) -> None:
+            ready.wait(10)
+            made.append(binned.put(self.cfg, self.docs, WHAT, WHY, [p]).folder)
+
+        threads = [threading.Thread(target=put, args=(p,)) for p in old]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+        self.assertEqual(len(set(made)), 8)
+        self.assertEqual(sorted(p.name for p in self.bin.rglob("*.html")), [f"{n}.html" for n in range(8)])
+
+    def test_the_bin_emptied_between_its_folders_being_made_is_made_again(self) -> None:
+        real, taken = Path.mkdir, [False]
+
+        def mkdir(path: Path, *args: Any, **kwargs: Any) -> None:
+            if path.name.startswith("2026-") and not taken[0]:
+                taken[0] = True
+                path.parent.rmdir()  # empty() took the role's empty folder in between
+            real(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "mkdir", mkdir):
+            self.assertEqual(self.put(), self.bin / ROLE / ITEM)
+
+    def test_a_file_called_about_this_or_two_of_one_name_are_never_written_over(self) -> None:
+        notes = self.docs / "notes"
+        notes.mkdir()
+        files.write_text(notes / "Alex.html", "another")
+        old = [self.document("about THIS.txt", "yours"), self.document("Alex.html", "one"), notes / "Alex.html"]
+        item = binned.put(self.cfg, self.docs, WHAT, WHY, old).folder
+        self.assertEqual(self.tree(item), sorted(["About this.txt", "about THIS 2.txt", "Alex.html", "Alex 2.html"]))
+        self.assertEqual((item / "about THIS 2.txt").read_text(encoding="utf-8"), "yours")
+        self.assertEqual((item / "Alex 2.html").read_text(encoding="utf-8"), "another")
+
+    @posix_only("Windows refuses a line break in a name")
+    def test_a_name_with_a_line_break_cannot_add_a_name_to_the_list(self) -> None:
+        item = self.put("a\n- mine.html")
+        self.assertNotIn("- mine.html", (item / binned.ABOUT).read_text(encoding="utf-8").split("\n"))
+        files.write_text(item / "mine.html", "yours")
+        self.look_twice()
+        self.assertEqual(self.tree(item), ["mine.html"])
+
+    def test_names_windows_refuses_are_made_safe_in_the_folders_name(self) -> None:
+        item = binned.put(self.cfg, self.docs, "CV: draft?", WHY, [self.document()]).folder
+        self.assertEqual(item.name, "2026-12-23-193500 CV draft")
+
+    def test_a_path_too_long_for_windows_stops_before_anything_is_made(self) -> None:
+        old = self.document()
+
+        def too_long(path: Path, _move: str) -> str | None:
+            return "too long" if path.name == old.name else None
+
+        with mock.patch.object(files, "too_long", side_effect=too_long), self.assertRaises(files.PathTooLong):
+            binned.put(self.cfg, self.docs, WHAT, WHY, [old])
+        self.assertTrue(old.exists())
+        self.assertFalse(self.bin.exists())
+
+    def test_another_disk_is_copied_to_and_the_first_file_goes_after(self) -> None:
+        old = self.document(text="on another disk")
+        with mock.patch.object(files, "replace", side_effect=OSError(errno.EXDEV, os.strerror(errno.EXDEV))):
+            item = binned.put(self.cfg, self.docs, WHAT, WHY, [old]).folder
+        self.assertEqual((item / old.name).read_text(encoding="utf-8"), "on another disk")
+        self.assertFalse(old.exists())
+
+
+class PuttingThatFails(BinCase):
+    """Every file is where it was, and nothing is left in the bin."""
+
+    def refused(self, *old: Path) -> str:
+        before = {p: p.read_bytes() for p in old}
+        with self.assertRaises(binned.BinError) as stop:
+            binned.put(self.cfg, self.docs, WHAT, WHY, list(old))
+        self.assertEqual({p: p.read_bytes() for p in old}, before)
+        self.assertEqual(self.tree() if self.bin.is_dir() and not self.bin.is_symlink() else [], [])
+        return str(stop.exception)
+
+    def second_move_fails(self, e: OSError) -> Any:
+        """files.replace, letting the first file through and failing at the second."""
+        real, moved = files.replace, [0]
+
+        def replace(src: Path, dst: Path) -> None:
+            moved[0] += 1
+            if moved[0] == 2:
+                raise e
+            real(src, dst)
+
+        return mock.patch.object(files, "replace", side_effect=replace)
+
+    def test_a_file_held_open_puts_back_the_ones_already_moved(self) -> None:
+        a, b = self.document("a.html"), self.document("b.pdf")
+        held = PermissionError(13, "The process cannot access the file", str(b))
+        with self.second_move_fails(held), mock.patch.object(files, "held_here", return_value=True):
+            said = self.refused(a, b)
+        self.assertEqual(said, "b.pdf is open in another program, so nothing was moved. Close it first.")
+
+    def test_a_file_held_for_a_moment_is_waited_for(self) -> None:
+        old = self.document()
+        with held_files(2) as clock:
+            item = binned.put(self.cfg, self.docs, WHAT, WHY, [old]).folder
+        self.assertEqual(clock.slept, [files.REPLACE_POLL] * 2)
+        self.assertTrue((item / old.name).is_file())
+
+    def test_a_full_disk_puts_back_what_had_moved(self) -> None:
+        a, b = self.document("a.html"), self.document("b.pdf")
+        with self.second_move_fails(OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))):
+            said = self.refused(a, b)
+        self.assertEqual(said, "The disk is full, so nothing was moved. Free some space first.")
+
+    def test_a_disk_too_full_for_about_this_moves_nothing(self) -> None:
+        full = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        with mock.patch.object(files, "write_text", side_effect=full):
+            old = self.docs / "a.html"
+            old.write_text("a CV", encoding="utf-8")
+            self.assertIn("The disk is full", self.refused(old))
+
+    def test_a_full_disk_while_copying_from_another_leaves_the_first_file_whole(self) -> None:
+        old = self.document(text="whole")
+
+        def cut_short(_src: Path, dst: Path) -> None:
+            dst.write_text("wh", encoding="utf-8")
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+        other_disk = OSError(errno.EXDEV, os.strerror(errno.EXDEV))
+        with (
+            mock.patch.object(files, "replace", side_effect=other_disk),
+            mock.patch.object(shutil, "copy2", side_effect=cut_short),
+        ):
+            self.assertIn("The disk is full", self.refused(old))
+
+    @posix_only("the mode of a folder stops a write there")
+    def test_a_folder_you_may_not_write_in_says_so(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root may write anywhere")
+        old = self.document()
+        self.root.chmod(0o500)
+        self.addCleanup(self.root.chmod, 0o700)
+        said = self.refused(old)
+        self.assertIn("Permission denied", said)
+        self.assertNotIn("open in another program", said)
+
+    def test_a_file_that_cannot_be_moved_back_stays_explained_and_is_named(self) -> None:
+        a, b = self.document("a.html"), self.document("b.pdf")
+        real = files.replace
+
+        def replace(src: Path, dst: Path) -> None:
+            if src == a:
+                real(src, dst)
+                files.write_text(a, "made by another program at this moment")
+                return
+            raise OSError(errno.EIO, os.strerror(errno.EIO))
+
+        with (
+            mock.patch.object(files, "replace", side_effect=replace),
+            self.assertLogs("bin", "WARNING"),
+            self.assertRaises(binned.BinError) as stop,
+        ):
+            binned.put(self.cfg, self.docs, WHAT, WHY, [a, b])
+        item = self.bin / ROLE / ITEM
+        self.assertIn(f"a.html is in {ui.short(item)} now", str(stop.exception))
+        self.assertEqual((item / "a.html").read_text(encoding="utf-8"), "a CV")
+        self.assertEqual(a.read_text(encoding="utf-8"), "made by another program at this moment")
+        self.assertTrue(b.exists() and (item / binned.ABOUT).exists())
+
+    def test_ctrl_c_puts_back_what_had_moved(self) -> None:
+        a, b = self.document("a.html"), self.document("b.pdf")
+        real = files.replace
+
+        def replace(src: Path, dst: Path) -> None:
+            real(src, dst)
+            if src == b:
+                raise KeyboardInterrupt
+
+        with mock.patch.object(files, "replace", side_effect=replace), self.assertRaises(KeyboardInterrupt):
+            binned.put(self.cfg, self.docs, WHAT, WHY, [a, b])
+        self.assertTrue(a.exists() and b.exists())
+        self.assertEqual(self.tree(), [])
+
+    def test_a_stop_in_the_middle_leaves_every_file_whole_and_explained(self) -> None:
+        """What a power cut or a kill leaves: nothing gets to put the files back."""
+        a, b = self.document("a.html"), self.document("b.pdf")
+
+        class PowerCut(BaseException):
+            pass
+
+        with (
+            self.second_move_fails(PowerCut()),  # type: ignore[arg-type]  # raised as any other
+            mock.patch.object(binned, "_put_back", return_value=""),
+            mock.patch.object(Path, "unlink", side_effect=PowerCut),
+            self.assertRaises(PowerCut),
+        ):
+            binned.put(self.cfg, self.docs, WHAT, WHY, [a, b])
+        item = self.bin / ROLE / ITEM
+        self.assertEqual(self.tree(item), ["About this.txt", "a.html"])
+        self.assertTrue(b.exists())
+        self.assertIn("- a.html\n- b.pdf\n", (item / binned.ABOUT).read_text(encoding="utf-8"))
+
+    def test_a_link_in_place_of_the_bin_or_a_roles_folder_is_never_moved_through(self) -> None:
+        elsewhere = self.root / "Elsewhere"
+        elsewhere.mkdir()
+        old = self.document()
+        for link in (self.bin, self.bin / ROLE):
+            with self.subTest(link.name):
+                link.parent.mkdir(exist_ok=True)
+                try:
+                    link.symlink_to(elsewhere, target_is_directory=True)
+                except OSError as e:  # Windows without Developer Mode
+                    self.skipTest(f"no links here: {e}")
+                with self.assertRaises(binned.BinError) as stop:
+                    binned.put(self.cfg, self.docs, WHAT, WHY, [old])
+                self.assertIn("is a link or a file", str(stop.exception))
+                self.assertTrue(old.exists())
+                self.assertEqual(list(elsewhere.iterdir()), [])
+                link.unlink()
+
+    def test_a_file_in_place_of_the_bin_stops_it_and_stays(self) -> None:
+        files.write_text(self.bin, "yours")
+        self.assertIn("is a link or a file", self.refused(self.document()))
+        self.assertEqual(self.bin.read_text(encoding="utf-8"), "yours")
+
+
+class Emptying(BinCase):
+    """What goes for good, and when."""
+
+    def test_it_stays_for_the_30_days_and_goes_at_the_next_look(self) -> None:
+        self.put()
+        whole = self.tree()
+        self.look("2027-01-21")
+        self.look(LAST_DAY)
+        self.assertEqual(self.tree(), whole)
+        with self.assertLogs("bin", "INFO") as logs:
+            self.look("2027-01-23")
+        self.assertEqual(self.tree(), [])
+        self.assertEqual(
+            logs.output, [f"INFO:bin:deleted for good from the bin: {ROLE}/{ITEM}, there since 2026-12-23"]
+        )
+
+    def test_the_role_and_its_notes_are_never_touched(self) -> None:
+        self.put()
+        files.write_text(self.docs / "Index.md", "yours")
+        self.document("Alex Example - Acme.html", "the new draft")
+        self.look_twice()
+        self.assertEqual(sorted(p.name for p in self.docs.iterdir()), ["Alex Example - Acme.html", "Index.md"])
+
+    def test_the_files_own_times_never_count(self) -> None:
+        item = self.put()
+        for p in item.iterdir():
+            os.utime(p, (0, 0))  # as a copy or a sync can leave them
+        self.look_twice("2027-01-20")
+        self.assertTrue(item.is_dir())
+        for p in item.iterdir():
+            os.utime(p, (4_000_000_000, 4_000_000_000))
+        self.look_twice()
+        self.assertFalse(item.exists())
+
+    def test_it_looks_once_a_day_whoever_asks(self) -> None:
+        item = self.put()
+        self.cfg["keep_binned_days"] = 400
+        self.look_twice(LAST_DAY)
+        self.cfg["keep_binned_days"] = 7
+        self.look("2027-01-23")
+        self.assertTrue(item.is_dir())
+        self.look("2027-01-24")
+        self.assertFalse(item.exists())
+
+    def test_keep_binned_days_is_what_counts_on_the_day(self) -> None:
+        for days, goes in ((0, False), (7, True), (400, False), (1, True)):
+            with self.subTest(days):
+                self.cfg["keep_binned_days"] = days
+                self.clock = datetime.fromisoformat(BINNED)
+                item = self.put()
+                self.look_twice()
+                self.assertEqual(item.exists(), not goes)
+                shutil.rmtree(self.bin, ignore_errors=True)
+                common.saved(binned.LOOKS).unlink(missing_ok=True)
+
+    def test_a_number_of_days_that_is_none_deletes_nothing(self) -> None:
+        item = self.put()
+        none_of_these: list[Any] = [-1, True, 1.5, "30", None, []]
+        for wrong in none_of_these:
+            with self.subTest(wrong):
+                self.cfg["keep_binned_days"] = wrong
+                self.look_twice()
+                self.assertTrue(item.is_dir())
+        del self.cfg["keep_binned_days"]
+        self.look_twice()
+        self.assertTrue(item.is_dir())
+
+    def test_an_item_of_a_role_archived_renamed_or_gone_since_still_goes(self) -> None:
+        item = self.put()
+        files.write_text(self.docs / "Index.md", index_note(heading="Acme", status=' "Not applying"'))
+        self.document("Alex Example - Acme.html", "kept")
+        archived = roles.archive(self.cfg, self.docs)
+        self.look_twice()
+        self.assertFalse(item.exists())
+        self.assertEqual(sorted(p.name for p in archived.iterdir()), ["Alex Example - Acme.html", "Index.md"])
+
+    def test_one_item_that_cannot_be_deleted_stops_no_other_and_is_tried_the_next_day(self) -> None:
+        held = self.put("held.pdf", "other.html")
+        self.clock += timedelta(seconds=1)
+        self.put("free.html")
+        real = Path.unlink
+
+        def unlink(path: Path, missing_ok: bool = False) -> None:
+            if path.name == "held.pdf":
+                raise PermissionError(13, "The process cannot access the file", str(path))
+            real(path, missing_ok=missing_ok)
+
+        with mock.patch.object(Path, "unlink", unlink), self.assertLogs("bin", "WARNING") as logs:
+            self.look_twice()
+        self.assertEqual(
+            self.tree(), [ROLE, f"{ROLE}/{ITEM}", f"{ROLE}/{ITEM}/About this.txt", f"{ROLE}/{ITEM}/held.pdf"]
+        )
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("held.pdf", logs.output[0])
+        self.look("2027-06-03")
+        self.assertFalse(held.exists())
+
+    def test_files_another_program_deleted_at_that_moment_are_no_error(self) -> None:
+        self.put()
+        real = Path.unlink
+
+        def unlink(path: Path, missing_ok: bool = False) -> None:
+            real(path)  # the other program's, a moment before
+            real(path, missing_ok=missing_ok)
+
+        with mock.patch.object(Path, "unlink", unlink), self.assertNoLogs("bin", "WARNING"):
+            self.look_twice()
+        self.assertEqual(self.tree(), [])
+
+    def test_no_bin_yet_is_no_error_and_writes_nothing(self) -> None:
+        self.look_twice()
+        self.assertFalse(self.bin.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def test_a_busy_lock_or_a_full_disk_deletes_nothing_and_never_stops_the_caller(self) -> None:
+        item = self.put()
+        self.look("2027-06-01")
+        for e in (common.StateBusyError("busy"), OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))):
+            with (
+                self.subTest(e),
+                mock.patch.object(common, "update_state", side_effect=e),
+                self.assertLogs("bin", "WARNING"),
+            ):
+                self.look("2027-06-02")
+                self.assertTrue(item.is_dir())
+
+
+class NeverDeleted(BinCase):
+    """In doubt, it is kept."""
+
+    def assert_kept(self, *paths: Path) -> None:
+        self.look_twice()
+        self.look_twice("2028-01-01")
+        for p in paths:
+            self.assertTrue(p.exists(), p)
+
+    def test_a_folder_you_made(self) -> None:
+        mine = self.bin / ROLE / "Mine"
+        dated = self.bin / ROLE / "2026-01-01-120000 mine"
+        top = self.bin / "2026-01-01-120000 at the top"
+        for folder in (mine, dated, top):
+            folder.mkdir(parents=True)
+            files.write_text(folder / "CV.html", "yours")
+        files.write_text(self.bin / "notes.txt", "yours")
+        files.write_text(self.bin / ROLE / "notes.txt", "yours")
+        self.assert_kept(
+            *(f / "CV.html" for f in (mine, dated, top)), self.bin / "notes.txt", self.bin / ROLE / "notes.txt"
+        )
+
+    def test_an_item_with_no_about_this(self) -> None:
+        item = self.put()
+        (item / binned.ABOUT).unlink()
+        self.assert_kept(item / "Alex Example - Acme.html")
+
+    def test_an_item_whose_about_this_is_cut_short_damaged_or_another_ones(self) -> None:
+        whole = (self.put("a.html") / binned.ABOUT).read_text(encoding="utf-8")
+        wrong: dict[str, bytes] = {
+            "empty": b"",
+            "cut": whole[: whole.index("\nFolder:")].encode(),
+            "not text": b"\xff\xfe\x00",
+            "another's": whole.replace("193500", "193501").encode(),
+        }
+        for name, text in wrong.items():
+            with self.subTest(name):
+                self.clock = datetime.fromisoformat(BINNED)
+                shutil.rmtree(self.bin)
+                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                item = self.put("a.html")
+                (item / binned.ABOUT).write_bytes(text)
+                self.assert_kept(item / "a.html")
+
+    def test_an_item_you_renamed_or_moved(self) -> None:
+        new_names = (
+            f"{ROLE}/2026-12-23-193500 the good one",
+            f"{ROLE}/2020-01-01-000000 {WHAT}",
+            f"{ROLE}/Keep",
+            f"Another role/{ITEM}",
+        )
+        for name in new_names:
+            with self.subTest(name):
+                self.clock = datetime.fromisoformat(BINNED)
+                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                target = self.bin / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                self.put("a.html").rename(target)
+                self.assert_kept(target / "a.html", target / binned.ABOUT)
+
+    def test_a_roles_folder_you_renamed(self) -> None:
+        self.put("a.html")
+        (self.bin / ROLE).rename(self.bin / "Kept")
+        self.assert_kept(self.bin / "Kept" / ITEM / "a.html")
+
+    def test_a_file_or_folder_you_added_to_an_item(self) -> None:
+        item = self.put("a.html")
+        files.write_text(item / "mine.txt", "yours")
+        (item / "Folder").mkdir()
+        files.write_text(item / "Folder" / "a.html", "yours")
+        self.assert_kept(item / "mine.txt", item / "Folder" / "a.html")
+        self.assertEqual(self.tree(item), ["Folder", "Folder/a.html", "mine.txt"])
+
+    def test_a_folder_in_place_of_a_listed_file(self) -> None:
+        item = self.put("a.html")
+        (item / "a.html").unlink()
+        (item / "a.html").mkdir()
+        files.write_text(item / "a.html" / "mine.txt", "yours")
+        self.assert_kept(item / "a.html" / "mine.txt")
+
+    def test_a_date_in_the_future(self) -> None:
+        self.clock = datetime.fromisoformat("2099-01-01 00:00:00")
+        self.assert_kept(self.put() / "Alex Example - Acme.html")
+
+    def test_a_date_that_is_no_date(self) -> None:
+        for stamp in ("2026-13-01-120000", "2026-02-30-120000", "2026-12-23-256000", "2026-12-23", "٢٠٢٦-12-23-193500"):
+            with self.subTest(stamp):
+                item = self.bin / ROLE / f"{stamp} {WHAT}"
+                item.mkdir(parents=True)
+                files.write_text(item / binned.ABOUT, f"Files:\n- a.html\n\nFolder: {ROLE}/{item.name}\n")
+                files.write_text(item / "a.html", "a CV")
+                self.assert_kept(item / "a.html")
+
+    def test_what_a_link_leads_to(self) -> None:
+        """A link in place of the bin, of a role's folder, of an item, or of a file in one."""
+        real = self.root / "Elsewhere"
+        for swap in (".bin", ROLE, ITEM, "a.html", binned.ABOUT):
+            with self.subTest(swap):
+                self.clock = datetime.fromisoformat(BINNED)
+                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                item = self.put("a.html")
+                place = next(p for p in (item / "a.html", item / binned.ABOUT, item, *item.parents) if p.name == swap)
+                place.rename(real)
+                try:
+                    place.symlink_to(real, target_is_directory=real.is_dir())
+                except OSError as e:  # Windows without Developer Mode
+                    self.skipTest(f"no links here: {e}")
+                before = [real.read_bytes()] if real.is_file() else self.tree(real)
+                self.look_twice()
+                self.assertEqual([real.read_bytes()] if real.is_file() else self.tree(real), before)
+                self.assertTrue(place.is_symlink())
+                place.unlink()
+                shutil.rmtree(real) if real.is_dir() else real.unlink()
+                shutil.rmtree(self.bin, ignore_errors=True)
+
+    @windows_only("a junction is a kind of link only Windows has")
+    def test_what_a_junction_leads_to(self) -> None:
+        create = importlib.import_module("_winapi").CreateJunction
+        real = self.root / "Elsewhere"
+        for swap in (".bin", ROLE, ITEM):
+            with self.subTest(swap):
+                self.clock = datetime.fromisoformat(BINNED)
+                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                item = self.put("a.html")
+                place = next(p for p in (item, *item.parents) if p.name == swap)
+                place.rename(real)
+                create(str(real), str(place))
+                before = self.tree(real)
+                self.look_twice()
+                self.assertEqual(self.tree(real), before)
+                if swap != ITEM:
+                    with self.assertRaises(binned.BinError):
+                        self.put("b.html")
+                place.rmdir()  # the junction alone
+                shutil.rmtree(real)
+                shutil.rmtree(self.bin, ignore_errors=True)
+
+    @posix_only("the mode of a folder stops a deletion there")
+    def test_a_folder_you_may_not_write_in(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root may delete anywhere")
+        item = self.put("a.html")
+        item.chmod(0o500)
+        self.addCleanup(item.chmod, 0o700)
+        with self.assertLogs("bin", "WARNING"):
+            self.look_twice()
+        self.assertTrue((item / "a.html").exists() and (item / binned.ABOUT).exists())
+
+    def test_what_is_only_in_the_cloud_is_neither_read_nor_downloaded(self) -> None:
+        item = self.put("a.html", "b.pdf")
+        cloud = {item / binned.ABOUT}
+        with only_in_cloud(cloud) as read:
+            self.look_twice()
+            self.assertEqual(read.count(item / binned.ABOUT), 0)
+            self.assertTrue((item / "a.html").exists() and (item / "b.pdf").exists())
+            cloud.clear()
+            cloud.add(item / "b.pdf")
+            with self.assertLogs("bin", "WARNING") as logs:
+                self.look("2027-06-05")
+            self.assertIn("b.pdf is only in the cloud", logs.output[0])
+            self.assertEqual(self.tree(item), ["About this.txt", "b.pdf"])
+            cloud.clear()
+            self.look("2027-06-06")
+        self.assertFalse(item.exists())
+
+
+class TheClock(BinCase):
+    """A computer whose clock is wrong deletes nothing early."""
+
+    def test_the_first_look_ever_deletes_nothing(self) -> None:
+        item = self.put()
+        self.look("2036-01-01")
+        self.assertTrue(item.is_dir())
+
+    def test_a_clock_that_jumps_ahead_for_a_day_deletes_nothing(self) -> None:
+        item = self.put()
+        self.look("2026-12-24")
+        self.look("2036-01-01")
+        self.look("2036-01-01")
+        self.look("2026-12-25")
+        self.look("2026-12-26")
+        self.assertTrue(item.is_dir())
+        self.look_twice(LAST_DAY)
+        self.assertFalse(item.exists())
+
+    def test_weeks_without_a_look_only_put_it_off_until_the_one_after(self) -> None:
+        item = self.put()
+        self.look("2026-12-24")
+        self.look("2027-03-01")
+        self.assertTrue(item.is_dir())
+        self.look("2027-03-08")
+        self.assertFalse(item.exists())
+
+    def test_what_is_binned_while_the_clock_is_behind_the_files_is_never_deleted_by_itself(self) -> None:
+        old = self.document()
+        self.clock = datetime.fromisoformat("2020-01-01 00:00:10")  # a battery that ran out
+        item = binned.put(self.cfg, self.docs, WHAT, WHY, [old])
+        self.assertEqual(item.until, "They stay there until you delete them, as this computer's clock looked wrong")
+        about = (item.folder / binned.ABOUT).read_text(encoding="utf-8")
+        self.assertIn("this computer's clock looked wrong", about)
+        self.assertNotIn("Folder:", about)
+        self.look_twice()
+        self.assertTrue((item.folder / old.name).is_file())
+
+    def test_what_is_binned_while_the_clock_is_behind_the_last_look_is_never_deleted_by_itself(self) -> None:
+        self.put("first.html")
+        self.look("2026-12-24")
+        self.clock = datetime.fromisoformat("2020-01-01 00:00:10")
+        old = self.document()  # written with the wrong clock too
+        item = binned.put(self.cfg, self.docs, WHAT, WHY, [old])
+        self.look_twice()
+        self.assertTrue((item.folder / old.name).is_file())
+
+    def test_a_damaged_record_of_the_last_look_is_started_again_and_deletes_nothing(self) -> None:
+        item = self.put()
+        for damaged in ("{", "[]", '{"looked": 5}', '{"looked": "2026-99-99"}', '"2026-12-01"', "null"):
+            with self.subTest(damaged):
+                files.write_text(common.saved(binned.LOOKS), damaged)
+                self.look("2027-06-01")
+                self.assertTrue(item.is_dir())
+                common.saved(binned.LOOKS).unlink(missing_ok=True)
+        files.write_text(common.saved(binned.LOOKS), "{")
+        self.look("2027-06-01")
+        self.look_twice("2027-06-02")
+        self.assertFalse(item.exists())
+
+
+class RolesYouAppliedFor(BinCase):
+    """Their documents are never binned."""
+
+    def test_a_status_from_applied_on_a_date_or_what_was_seen_says_so(self) -> None:
+        for status in ("Applied", "Interviewing", "Offer", "Rejected"):
+            self.assertTrue(binned.was_sent(ROLE, index_note(heading="x", status=f' "{status}"')), status)
+        self.assertTrue(binned.was_sent(ROLE, index_note(heading="x", status=' "Drafting"', applied=" 2026-12-10")))
+        drafting = index_note(heading="x", status=' "Drafting"')
+        self.assertFalse(binned.was_sent(ROLE, drafting))
+        binned.note_sent(ROLE)
+        self.assertTrue(binned.was_sent(ROLE, drafting))
+        self.assertFalse(binned.was_sent("Another", drafting))
+
+    def test_what_was_seen_outlives_a_look_at_the_bin(self) -> None:
+        binned.note_sent(ROLE)
+        self.put()
+        self.look_twice()
+        self.assertTrue(binned.was_sent(ROLE, index_note(heading="x", status=' "Drafting"')))
+
+    def test_when_what_was_seen_cannot_be_read_the_documents_are_kept(self) -> None:
+        drafting = index_note(heading="x", status=' "Drafting"')
+        files.write_text(common.saved(binned.LOOKS), "{")
+        self.assertTrue(binned.was_sent("Another", drafting))
+        binned.note_sent(ROLE)  # which starts the damaged file again
+        self.assertTrue(binned.was_sent(ROLE, drafting))
+        self.assertFalse(binned.was_sent("Another", drafting))
+
+    def test_their_documents_go_to_a_folder_you_can_see_that_nothing_deletes(self) -> None:
+        kept = binned.keep(self.cfg, self.docs, [self.document("a.html"), self.document("b.pdf")])
+        self.assertEqual(kept.folder, self.docs / "Earlier documents" / "2026-12-23-193500")
+        self.assertEqual(self.tree(kept.folder), ["a.html", "b.pdf"])
+        self.assertEqual(kept.until, "They are never deleted")
+        self.look_twice()
+        self.assertEqual(self.tree(kept.folder), ["a.html", "b.pdf"])
+        self.assertFalse(self.bin.exists())
+
+    def test_one_that_cannot_be_moved_leaves_them_all_where_they_were(self) -> None:
+        a = self.document("a.html")
+        with (
+            mock.patch.object(files, "replace", side_effect=PermissionError(13, "held", str(a))),
+            mock.patch.object(files, "held_here", return_value=True),
+            self.assertRaises(binned.BinError) as stop,
+        ):
+            binned.keep(self.cfg, self.docs, [a])
+        self.assertEqual(
+            str(stop.exception), "a.html is open in another program, so nothing was moved. Close it first."
+        )
+        self.assertEqual([p.name for p in self.docs.rglob("*")], ["a.html"])
+
+
+class OldDrafts(BinCase):
+    """What versions before the bin left in .earlier-drafts, moved by init."""
+
+    def old_draft(self, stamp: str = "2026-10-03-101500", *names: str, home: Path | None = None) -> Path:
+        folder = (home or self.docs) / ".earlier-drafts" / stamp
+        folder.mkdir(parents=True)
+        for name in names or ("Alex Example - Acme.html", "Alex Example - Acme.pdf"):
+            files.write_text(folder / name, stamp)
+        return folder
+
+    def index(self, status: str = "Shortlisted", folder: Path | None = None) -> None:
+        files.write_text((folder or self.docs) / "Index.md", index_note(heading="Acme", status=f' "{status}"'))
+
+    def move_all(self) -> None:
+        for old in binned.old_drafts(self.cfg):
+            binned.take_in(self.cfg, old)
+
+    def test_they_move_to_the_bin_and_their_30_days_start_that_day(self) -> None:
+        self.index()
+        self.old_draft()
+        self.old_draft("2026-11-05-090000")
+        self.move_all()
+        self.assertFalse((self.docs / ".earlier-drafts").exists())
+        self.assertEqual(sorted(p.name for p in (self.bin / ROLE).iterdir()), [ITEM, f"{ITEM} 2"])
+        about = (self.bin / ROLE / ITEM / binned.ABOUT).read_text(encoding="utf-8")
+        self.assertIn("This earlier draft was set aside on 3 October 2026", about)
+        self.assertIn("after 22 January 2027", about)
+        self.look_twice("2027-01-21")
+        self.assertEqual(len(list((self.bin / ROLE).iterdir())), 2)
+        self.look_twice(LAST_DAY)
+        self.assertEqual(self.tree(), [])
+
+    def test_until_then_they_stay(self) -> None:
+        self.index()
+        old = self.old_draft()
+        self.look_twice()
+        self.assertEqual(len(list(old.iterdir())), 2)
+
+    def test_a_second_time_there_is_nothing_to_do(self) -> None:
+        self.index()
+        self.old_draft()
+        self.move_all()
+        before = self.tree()
+        self.assertEqual(binned.old_drafts(self.cfg), [])
+        self.move_all()
+        self.assertEqual(self.tree(), before)
+
+    def test_stopped_halfway_it_goes_on_where_it_was(self) -> None:
+        self.index()
+        self.old_draft()
+        self.old_draft("2026-11-05-090000")
+        first = binned.old_drafts(self.cfg)[0]
+        binned.take_in(self.cfg, first)
+        self.assertEqual(len(binned.old_drafts(self.cfg)), 1)
+        self.move_all()
+        self.assertEqual(len(list(self.bin.rglob("*.html"))), 2)
+        self.assertFalse((self.docs / ".earlier-drafts").exists())
+
+    def test_what_rolecrawl_did_not_put_there_stays(self) -> None:
+        self.index()
+        old = self.old_draft("2026-10-03-101500", "a.html", "a.pdf", "notes.txt")
+        mine = self.docs / ".earlier-drafts" / "Mine"
+        mine.mkdir()
+        files.write_text(mine / "a.html", "yours")
+        self.move_all()
+        self.assertEqual(
+            self.tree(self.docs / ".earlier-drafts"), [old.name, f"{old.name}/notes.txt", "Mine", "Mine/a.html"]
+        )
+        self.assertEqual(binned.old_drafts(self.cfg), [])
+
+    def test_a_pdf_with_no_page_of_ours_may_be_yours_so_it_goes_where_nothing_is_deleted(self) -> None:
+        self.index()
+        self.old_draft("2026-10-03-101500", "a.html", "a.pdf", "Alex Example - Portfolio.pdf")
+        self.move_all()
+        kept = list((self.docs / "Earlier documents").rglob("*.pdf"))
+        self.assertEqual([p.name for p in kept], ["Alex Example - Portfolio.pdf"])
+        self.assertEqual(sorted(p.name for p in self.bin.rglob("a.*")), ["a.html", "a.pdf"])
+
+    def test_those_of_a_role_applied_for_archived_or_with_no_index_are_kept_in_sight(self) -> None:
+        archived = self.root / "Archive" / "Beta, Engineer - UK"
+        no_index = self.root / "Roles" / "Gamma, Engineer - UK"
+        self.index("Applied")
+        self.old_draft()
+        for home in (archived, no_index):
+            self.old_draft(home=home)
+        self.index("Not applying", archived)
+        self.move_all()
+        self.assertFalse(self.bin.exists())
+        for home in (self.docs, archived, no_index):
+            with self.subTest(home.name):
+                self.assertFalse((home / ".earlier-drafts").exists())
+                self.assertEqual(len(list((home / "Earlier documents").rglob("*.html"))), 1)
+
+    def test_those_in_a_folder_of_their_own_are_found_by_their_roles_name(self) -> None:
+        apps = self.root.parent.parent / "Applications"
+        self.cfg["apps_dir"] = apps
+        self.index()
+        self.old_draft(home=apps / ROLE)
+        self.move_all()
+        self.assertEqual(len(list((apps / ".bin" / ROLE).rglob("*.html"))), 1)
+
+    def test_a_link_in_place_of_the_folder_is_left(self) -> None:
+        self.index()
+        real = self.root / "Elsewhere"
+        self.old_draft().parent.rename(real)
+        try:
+            (self.docs / ".earlier-drafts").symlink_to(real, target_is_directory=True)
+        except OSError as e:  # Windows without Developer Mode
+            self.skipTest(f"no links here: {e}")
+        self.assertEqual(binned.old_drafts(self.cfg), [])
+
+
+class TheSetting(unittest.TestCase):
+    def test_a_wrong_number_of_days_stops_naming_the_setting(self) -> None:
+        good = files.read_toml(Path(__file__).parent / "config.toml")
+        for wrong in (-1, 1.5, "30", True):
+            with self.subTest(wrong):
+                found = settings.problems(good | {"keep_binned_days": wrong})
+                self.assertEqual(len(found), 1)
+                self.assertIn("keep_binned_days", str(found[0]))
+        for fine in (0, 1, 30, 3650):
+            self.assertEqual(settings.problems(good | {"keep_binned_days": fine}), [])
+
+    def test_left_out_it_is_30(self) -> None:
+        good = files.read_toml(Path(__file__).parent / "config.toml")
+        self.assertEqual(
+            settings.load({k: v for k, v in good.items() if k != "keep_binned_days"})["keep_binned_days"], 30
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,7 +20,7 @@ time, start to finish:
    to see your work, when your master CV gives one with a private value.
 6. If a check fails, draft again with the failures listed, up to twice.
 
-Every draft starts from scratch: an earlier draft for the role is moved aside, never read.
+Every draft starts from scratch: an earlier draft for the role goes to the bin (binned.py), never read.
 The reasons for wanting the job that a letter relies on are inferred, so they're listed at
 the top of the Application note's "Reasons to want this job" for you to check.
 """
@@ -39,7 +39,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
+from . import binned, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -641,7 +641,7 @@ def work_left_out(cfg: Config, letter: Path) -> list[str]:
 
 def said(e: BaseException) -> str:
     """What went wrong, in words for a note or an alert: our own messages as written, anything else named plainly."""
-    if isinstance(e, (DraftError, render.RenderError, llm.ClaudeError, SystemExit)):
+    if isinstance(e, (DraftError, binned.BinError, render.RenderError, llm.ClaudeError, SystemExit)):
         return str(e)
     if isinstance(e, FileNotFoundError) and e.filename:
         return f"{e.filename} is missing or not installed, and a draft needs it."
@@ -670,22 +670,22 @@ def preflight(cfg: Config) -> None:
 COMPANY_IN_NAME = 100
 
 
-def set_aside(folder: Path, name: str) -> None:
-    """Move an earlier draft's files out of the way, into a dated hidden folder, so nothing is written over."""
-    old = [p for p in files.named(folder, name, " - *") if p.suffix in (".html", ".pdf")]
-    if old:
-        aside = folder / ".earlier-drafts" / datetime.now().strftime("%Y-%m-%d-%H%M%S")
-        aside.mkdir(parents=True)
-        for p in old:
-            try:
-                files.replace(p, aside / p.name)  # in the same folder, so a rename: it waits if a viewer has it open
-            except PermissionError as e:
-                if not files.held_here():
-                    raise
-                raise DraftError(
-                    f"{p.name} is open in another program, so the earlier draft could not be set aside. "
-                    "Close it and draft the role again."
-                ) from e
+def set_aside(cfg: Config, folder: Path, index: str, new: list[Path]) -> None:
+    """Take an earlier draft out of the way of the `new` files, so nothing is written over, and log where it went.
+
+    It goes to the bin. That of a role you applied for goes to a folder beside it instead, which nothing deletes.
+    """
+    docs = roles.documents_folder(cfg, folder.name)
+    old = binned.drafts_among(files.named(docs, cfg["applicant_name"], " - *"), new)
+    if not old:
+        return
+    if binned.was_sent(folder.name, index):
+        said_so = "you applied for this role, so the CV and cover letter from before are in"
+        aside = binned.keep(cfg, docs, old)
+    else:
+        said_so = "the CV and cover letter from before are in the bin,"
+        aside = binned.put(cfg, docs, binned.DRAFT, "A new draft took their place.", old)
+    log(cfg, folder, f"{said_so} `{binned.where(cfg, aside.folder)}`. {aside.until}.")
 
 
 def content_failures(bad: list[str]) -> list[str]:
@@ -718,9 +718,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     employer = company[:COMPANY_IN_NAME]
     letter_path = docs / files.safe_name(f"{name} - Cover letter ({employer})", 250, suffix=".html")
     cv_path = docs / files.safe_name(f"{name} - {employer}", 250, suffix=".html")
-    # Windows with long paths off: stop before any research or drafting. An earlier draft set aside goes deeper.
-    aside = docs / ".earlier-drafts" / "0000-00-00-000000"
-    paths = [letter_path, cv_path, aside / letter_path.name, aside / cv_path.name]
+    # Windows with long paths off: stop before any research or drafting. An earlier draft in the bin goes deeper.
+    paths = [letter_path, cv_path, *binned.paths(cfg, docs.name, binned.DRAFT, [letter_path.name, cv_path.name])]
     files.stop_if_too_long(paths, "documents_dir" if cfg.get("apps_dir") else "the vault")
     application_path = folder / f"{roles.APPLICATION}.md"
     wants = top_wants(files.note_text(application_path)) if application_path.is_file() else []
@@ -733,7 +732,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     index = files.note_text(folder / f"{roles.INDEX}.md")  # again: you may have written in it during the research
     docs.mkdir(parents=True, exist_ok=True)
-    set_aside(docs, name)
+    set_aside(cfg, folder, index, [letter_path, cv_path])
     same, this = brief(cfg, folder, index)
     model = str(cfg.get("draft_model") or cfg["review_model"])
     who = {"name": cfg["first_name"], "candidate": cfg["candidate"], "language": places.language(cfg)}
@@ -951,6 +950,8 @@ def main() -> None:
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
     was = frontmatter(files.note_text(index), "status")
+    if was in binned.SENT:  # before the card leaves that column, and with it the only sign that you applied
+        binned.note_sent(folder.name)
     if (work := start_work(work_name(folder))) is None:
         sys.exit(
             f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "

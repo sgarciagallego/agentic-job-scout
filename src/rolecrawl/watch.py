@@ -47,11 +47,11 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import add, draft, files, llm, names, notify, rename, restructure, roles, run, ui
+from . import add, binned, draft, files, llm, names, notify, rename, restructure, roles, run, ui
 from .collect import Outcome
 from .common import (
     HUNG_AFTER,
@@ -77,6 +77,7 @@ from .schedule import slots
 log = logging.getLogger("watch")
 LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
+NOTE_AGAIN = 60.0  # seconds before it is tried again to save that a role was applied for
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
@@ -194,6 +195,10 @@ class Watcher:
         # Roles whose card came at an old status name, and the status their draft ended at ("" until it has), so a
         # stale device writing the old name again never has a role drafted twice. Kept in watch.json across restarts.
         self.from_old: dict[str, str] = saved("from_old", is_text)
+        self.emptied: date | None = None  # the day it last looked at the bin, so bin.json is not read at every look
+        # Roles bin.json holds as applied for, and when to try again, by self.clock, once it could not be saved
+        self.applied_for: set[str] = set()
+        self.save_applied_at = float("-inf")
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -272,6 +277,9 @@ class Watcher:
         self.finished_adding()
         if self.runs:
             self.daily_run()
+        if self.emptied != (day := binned.now().date()):
+            self.emptied = day
+            binned.empty(self.cfg)
         self.show()
         return clean
 
@@ -336,7 +344,21 @@ class Watcher:
             if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
                 self.archive(index.parent)
         else:
+            if status in binned.SENT:
+                self.note_applied(name)
             self.edited_drafts(index.parent, now)
+
+    def note_applied(self, name: str) -> None:
+        """Remember that you applied for a role, so what it was sent with is never binned once its card has moved on."""
+        if name in self.applied_for or self.clock() < self.save_applied_at:
+            return
+        try:
+            binned.note_sent(name)
+        except (OSError, StateBusyError) as e:
+            self.save_applied_at = self.clock() + NOTE_AGAIN
+            log.warning("cannot save that you applied for %s, and will try again: %s", name, e)
+            return
+        self.applied_for.add(name)
 
     def forget_past(self, index: Path, name: str, status: str) -> None:
         """Drop what was kept about a card for a column it has left."""

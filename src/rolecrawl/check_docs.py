@@ -30,7 +30,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
-from . import files, llm, names, render, roles, scratch, ui
+from . import binned, files, llm, names, render, roles, scratch, ui
 from .common import Config, config, plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
@@ -332,7 +332,7 @@ def find(name: str) -> Path:
     _load()
     if APPS is None or not APPS.is_dir():
         raise SystemExit(f"There's no folder at {APPS}: check vault, tracker_folder and documents_dir in config.toml")
-    hits = [d for d in APPS.iterdir() if d.is_dir() and name.lower() in d.name.lower()]
+    hits = [d for d in APPS.iterdir() if d.is_dir() and name.lower() in d.name.lower() and d.name != binned.NAME]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if exact or len(hits) == 1:
         return (exact or hits)[0]

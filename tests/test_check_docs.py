@@ -860,3 +860,15 @@ class TextFromTheHtml(unittest.TestCase):
             )
             text = check_docs.html_text(page)
         self.assertEqual(text.split(), ["Acme", "&", "Co", "Leeds"])
+
+
+class FindingARolesDocuments(unittest.TestCase):
+    def test_the_bin_is_never_taken_for_a_role_and_a_company_whose_name_starts_with_a_dot_still_is(self) -> None:
+        from rolecrawl import check_docs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in (".bin", ".NET Labs, Engineer - UK", "Robin Ltd, Engineer - UK"):
+                (Path(tmp) / name).mkdir()
+            with mock.patch.object(check_docs, "APPS", Path(tmp)), mock.patch.object(check_docs, "_load"):
+                self.assertEqual(check_docs.find("bin").name, "Robin Ltd, Engineer - UK")
+                self.assertEqual(check_docs.find(".net").name, ".NET Labs, Engineer - UK")

@@ -461,6 +461,19 @@ class WholeDraft(DraftCase):
                 why = f"the card moved back to {to} during its draft, so this CV and cover letter stay. To put them in "
                 self.assertEqual(why in self.logged(), says_why)
 
+    def test_a_draft_of_a_role_you_applied_for_is_not_said_to_go_to_the_bin(self) -> None:
+        text = self.index.read_text(encoding="utf-8").replace('"Drafting"', "Shortlisted")
+
+        def moved(*_: Any) -> draft.Outcome:
+            self.index.write_text(text, encoding="utf-8")
+            return draft.Outcome(files=[self.folder / "Alex Example - Acme.html"])
+
+        binned.mark(self.cfg, self.folder.name)
+        with mock.patch.object(draft, "draft", side_effect=moved):
+            draft.generate(self.cfg, self.folder)
+        self.assertIn("during its draft, so this CV and cover letter stay.", self.logged())
+        self.assertNotIn("To put them in the bin", self.logged())
+
     def test_a_card_moved_back_during_a_draft_that_wrote_nothing_has_nothing_that_stays(self) -> None:
         def stopped(*_: Any) -> None:
             text = self.index.read_text(encoding="utf-8").replace('"Drafting"', "Shortlisted")

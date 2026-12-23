@@ -1003,13 +1003,12 @@ def generate(cfg: Config, folder: Path) -> Outcome:
             return moved
         record(cfg, folder, out)
     if not set_status(index, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED, only_from=names.DRAFTING):
-        now_at = frontmatter(files.note_text(index), "status")
+        text = files.note_text(index)
+        now_at = frontmatter(text, "status")
         if out.files and now_at in (names.SHORTLISTED, names.TO_ADD):  # from any other column these would go to the bin
-            log(
-                cfg,
-                folder,
-                f"the card moved back to {now_at} during its draft, so this CV and cover letter stay. {TO_BIN_THEM}",
-            )
+            line = f"the card moved back to {now_at} during its draft, so this CV and cover letter stay."
+            sent = binned.was_sent(cfg, folder.name, text)  # then they stay wherever the card goes
+            log(cfg, folder, line if sent else f"{line} {TO_BIN_THEM}")
     return out
 
 

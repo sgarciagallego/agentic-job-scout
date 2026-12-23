@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import errno
 import io
 import os
+import re
 import unittest
+from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -14,6 +18,7 @@ from unittest import mock
 from rolecrawl import files
 
 from .support import windows_only
+from .test_documentation import command_parsers
 
 
 class TerminalOutput(unittest.TestCase):
@@ -391,6 +396,96 @@ class Streams(unittest.TestCase):
                 self.assertEqual(ui.width(), expected)
                 ui.say("One line of text for a person.")
                 self.assertTrue(err.write.called)
+
+
+class InOnePiece(unittest.TestCase):
+    """A link, a path, a command and an option are never split over two lines, at any width a terminal may have."""
+
+    WIDTHS = range(10, 121)
+    LINK = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/deployment.md#pause-the-daily-runs"
+    FOLDER = "/srv/my-vault/Job search - 2026/Roles/Acme - Front-end Engineer/Index.md"
+
+    def shown(self, width: int, show: Callable[[], object]) -> str:
+        """What `show` writes to stderr at a terminal of this width."""
+        with (
+            mock.patch.dict(os.environ, {"COLUMNS": str(width), "NO_COLOR": "1"}),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            show()
+        return err.getvalue()
+
+    def test_every_kind_of_wrapped_message_keeps_them_whole(self) -> None:
+        from rolecrawl import ui
+
+        whole = (
+            self.LINK,
+            ui.short(self.FOLDER),
+            "./rolecrawl run --no-discover --limit 10",
+            './rolecrawl draft "Acme Front-end"',
+            "docker compose up -d",
+            "crontab -e",
+            "--dry-run",
+        )
+        text = f"Some well-known words first, {', then '.join(whole)}, and a few more words to end it."
+        kinds: dict[str, Callable[[], object]] = {
+            "say": lambda: ui.say(text),
+            "say, indented": lambda: ui.say(text, "  "),
+            "item": lambda: ui.item(text),
+            "step": lambda: ui.step(12, text),
+            "hint": lambda: ui.hint(text),
+            "ask": lambda: ui.ask("Which?", hint=text),
+            "say_paste": lambda: ui.say_paste(text),
+        }
+        with (
+            mock.patch.object(ui, "_prompt", return_value="x"),
+            mock.patch("sys.stdin", mock.Mock(isatty=lambda: True)),
+        ):
+            for kind, show in kinds.items():
+                for width in self.WIDTHS:
+                    shown = self.shown(width, show)
+                    for piece in whole:
+                        with self.subTest(kind=kind, width=width, piece=piece):
+                            self.assertIn(piece, shown)
+                    with self.subTest(kind=kind, width=width):
+                        self.assertIn(" ".join(text.split()), " ".join(shown.split()))  # nothing lost or added
+
+    def test_words_still_wrap_to_the_width(self) -> None:
+        from rolecrawl import ui
+
+        for width in self.WIDTHS:
+            shown = self.shown(width, lambda: ui.say("a few short words " * 20))
+            with self.subTest(width=width):
+                self.assertLessEqual(max(map(len, shown.splitlines())), width)
+
+    def test_every_command_s_help_keeps_them_whole(self) -> None:
+        for name, parser in command_parsers().items():
+            wide = self.help_at(parser, 1000)
+            pieces = Counter(w for w in wide.split() if "-" in w or "/" in w)
+            for width in self.WIDTHS:
+                with self.subTest(command=name, width=width):
+                    self.assertEqual(pieces - Counter(self.help_at(parser, width).split()), Counter())
+
+    def test_help_in_colour_keeps_them_whole_and_loses_no_word(self) -> None:
+        from rolecrawl import ui
+
+        parser = ui.parser("Do a thing.")
+        text = f"see {self.LINK}, or crontab -e, before --dry-run or --front-end (default: %(default)s) is given"
+        parser.add_argument("--folder", default="/srv/a-long-folder-name", help=text)
+        if hasattr(parser, "color"):  # Python 3.14+ colours help itself
+            parser.color = True
+        with mock.patch.dict(os.environ, {"FORCE_COLOR": "1"}):
+            os.environ.pop("NO_COLOR", None)
+            for width in self.WIDTHS:
+                with mock.patch.dict(os.environ, {"COLUMNS": str(width)}):
+                    shown = re.sub(r"\x1b\[[0-9;]*m", "", parser.format_help())
+                with self.subTest(width=width):
+                    self.assertIn(self.LINK, shown)
+                    self.assertIn("crontab -e", shown)
+                    self.assertIn(text.replace("%(default)s", "/srv/a-long-folder-name"), " ".join(shown.split()))
+
+    def help_at(self, parser: argparse.ArgumentParser, width: int) -> str:
+        with mock.patch.dict(os.environ, {"COLUMNS": str(width), "NO_COLOR": "1"}):
+            return parser.format_help()
 
 
 class Help(unittest.TestCase):

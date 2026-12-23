@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import errno
 import importlib
 import json
 import os
@@ -462,6 +463,24 @@ class LongPaths(unittest.TestCase):
         self.assertEqual(run.decision(jobs[1]), "error")  # so remember_reviewed leaves it to be tried again
         self.assertIn("too long", logs.output[0])
 
+    def test_a_run_writes_the_other_roles_when_the_system_refuses_one_and_stops_when_the_disk_is_full(self) -> None:
+        from rolecrawl import run
+
+        jobs = [listing(url=f"https://example.com/{n}", verdict={"decision": "include"}) for n in range(3)]
+        written = Path("Index.md")
+        for code, stops in ((errno.ENAMETOOLONG, False), (errno.EACCES, False), (errno.ENOSPC, True)):
+            errors: list[dict[str, object]] = []
+            refused = OSError(code, os.strerror(code), "/vault/Acme")
+            with self.subTest(code), mock.patch.object(run, "publish", side_effect=[written, refused, written]):
+                if stops:
+                    with self.assertRaises(OSError):
+                        run.publish_each(jobs, errors, CFG)
+                    continue
+                with self.assertLogs("rolecrawl", "ERROR") as logs:
+                    self.assertEqual(run.publish_each(jobs, errors, CFG), [written, written])
+                self.assertEqual(errors, [jobs[1]])
+                self.assertIn(f"{jobs[1]['co']}, {jobs[1]['title']}: {os.strerror(code)}", logs.output[0])
+
     def test_a_card_too_long_for_windows_fails_at_once_with_the_reason(self) -> None:
         from rolecrawl import watch
 
@@ -811,9 +830,43 @@ class SafeNames(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(files.safe_name(name), old_folder_name_rule(name))
 
+    def test_a_name_of_over_255_bytes_is_cut_and_any_other_keeps_the_name_it_had(self) -> None:
+        for name in ("漢" * 85, "é" * 119 + "x", "a" * 120, "漢" * 60 + "é" * 37):  # 255, 239, 120 and 254 bytes
+            with self.subTest(name):
+                self.assertEqual(files.safe_name(name), name)
+        for name in ("漢" * 86, "漢" * 120, "👩\u200d💻" * 40, "x" + "漢" * 119):
+            with self.subTest(name):
+                made = files.safe_name(name)
+                self.assertLessEqual(len(made.encode()), 240)
+                self.assertGreater(len(made.encode()), 230)
+                self.assertTrue(name.startswith(made))
+        letter = files.safe_name("漢" * 200, 250, suffix=".html")
+        self.assertTrue(letter.endswith("漢.html"))
+        self.assertLessEqual(len(letter.encode()), 240)
+
+    def test_characters_no_one_can_see_are_left_out_and_words_and_emoji_that_need_them_stay(self) -> None:
+        for char in "\u061c\u200b\u200c\u200d\u200e\u200f\u202a\u202e\u2060\u2066\u2069\ufeff":
+            with self.subTest(repr(char)):
+                self.assertEqual(files.safe_name(f"{char}Ac{char}me{char}"), "Acme")
+                self.assertEqual(files.name_part(f"{char}Ac{char}me{char}"), "Acme")
+        self.assertEqual(files.safe_name("Acme %\u200b% Labs"), "Acme Labs")  # never joined into Obsidian's "%%"
+        for kept in (
+            "👩\u200d💻 Labs",
+            "می\u200cخواهم",
+            "क्\u200dष",
+            "שלום Labs",
+            "شركة",
+            "Acme `Labs`",
+            "❤️ Labs",
+            "Café",
+        ):
+            with self.subTest(kept):
+                self.assertEqual(files.safe_name(kept), kept)
+
     def test_every_safe_name_can_be_created_as_a_real_file(self) -> None:
         # On Windows (a job in ci.yml) this proves each name is one it accepts.
         names = [*sorted(files.RESERVED), *(f"{r.lower()}.txt" for r in sorted(files.RESERVED))]
+        names += ["漢" * 120, "Acme \ud83d Labs"]
         names += [f"Acme{chr(c)}Labs" for c in range(32)] + [f"Acme{c}Labs." for c in '<>:"/\\|?*#^[]']
         with tempfile.TemporaryDirectory() as tmp:
             for name in names:
@@ -861,6 +914,48 @@ STREAMS = {"FileHandler": None, "TextIOWrapper": None, "NamedTemporaryFile": 0, 
 
 def _keyword(call: ast.Call, name: str) -> ast.expr | None:
     return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+WRITES = {
+    "write_text",
+    "write_bytes",
+    "write_private",
+    "write_whole",
+    "put_back",
+    "copy",
+    "copy2",
+    "copyfile",
+    "copytree",
+    "fdopen",
+}
+
+
+def file_writes(source: str) -> list[tuple[str, int]]:
+    """Each call in `source` that writes a file: the function it is in, "" at the top, and its line."""
+    found = []
+
+    def visit(node: ast.AST, where: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inside = child.name if isinstance(child, ast.FunctionDef) and not where else where
+            if isinstance(child, ast.Call) and _writes(child):
+                found.append((where, child.lineno))
+            visit(child, inside)
+
+    visit(ast.parse(source), "")
+    return found
+
+
+def _writes(call: ast.Call) -> bool:
+    name = getattr(call.func, "attr", getattr(call.func, "id", ""))
+    owner = getattr(call.func, "value", None)
+    if name in ("copy", "copytree") and not (owner is not None and _is_named(owner, "shutil")):
+        return False  # a dict's own copy
+    if name != "open":
+        return name in WRITES
+    if owner is not None and _is_named(owner, "os"):
+        return not any(_is(a, None) for a in call.args)
+    mode = _keyword(call, "mode") or next(iter(call.args[1 if owner is None else 0 :]), None)
+    return isinstance(mode, ast.Constant) and bool(set(str(mode.value)) & set("wax+")) and len(str(mode.value)) < 4
 
 
 def _is(value: ast.expr | None, wanted: object) -> bool:
@@ -974,6 +1069,85 @@ class Encoding(unittest.TestCase):
                 if f.attr == "write_text" and not _is_files(f.value):
                     found.append(f"{path.relative_to(common.ROOT)}:{node.lineno}")
         self.assertEqual(found, [], "write these with files.write_text, which writes UTF-8 with LF everywhere")
+
+    def test_nothing_writes_in_the_vault_but_common_write_note(self) -> None:
+        """Every other write of a file is in a function listed here, with where it writes: a new one fails this test."""
+        elsewhere = {
+            "cli.crash_report": "the logs",
+            "cli.replace_missing": "nowhere: the null device",
+            "common._lock_file": "the state folder",
+            "common.write_note": "the one way into the vault",
+            "common._undone": "a note write_note could not write",
+            "common._finish": "a note write_note left cut short",
+            "common._keep": "the backups folder",
+            "check_docs.prose_check": "a temporary folder",
+            "draft.draft": "a new CV and letter",
+            "export.write": "the CSV file you name",
+            "export.main": "nowhere: the null device",
+            "render.to_pdf": "a temporary folder, then the PDF",
+            "run.discover": "the logs",
+            "run.collect_listings": "the cache folder",
+            "common.save_state": "the state, data and cache folders",
+            "run.save_verdicts": "the data folder",
+            "common.start_work": "the state folder",
+            "common.work_on": "the state folder",
+            "common.hung_run": "the state folder",
+            "run.whole_run": "the cache folder",
+            "scratch._lock": "a temporary folder",
+            "schedule": "the folders of systemd, launchd and Task Scheduler",
+            "watch.beat": "the logs",
+            "watch.daily_run": "the logs",
+            "headings.take_out": "the backups folder",
+            "init.backup": "a copy of config.toml",
+            "init.save": "config.toml",
+            "init.update": "config.toml",
+            "init.point_schema": "config.toml",
+            "init.copy_templates": "a new Evidence.md and master CV",
+            "init.offer_labels": "the backups folder",
+            "init.offer_board_folder": "the backups folder",
+            "init.offer_tracker_views": "the backups folder",
+            "migrate.main": "the backups folder",
+            "rename.backup": "the backups folder",
+            "restructure.apply": "the backups folder",
+        }
+        found: list[str] = []
+        used: set[str] = set()
+        for path in sorted((common.ROOT / "src" / "rolecrawl").glob("*.py")):
+            if path.name == "files.py":
+                continue
+            for where, line in file_writes(path.read_text(encoding="utf-8")):
+                here = {path.stem, f"{path.stem}.{where}"} & elsewhere.keys()
+                used |= here
+                if not here:
+                    found.append(f"{path.name}:{line} in {where}")
+        self.assertEqual(found, [], "write a file in the vault with common.write_note, or say here where this goes")
+        self.assertEqual(elsewhere.keys() - used, set(), "these write no file now")
+
+    def test_a_write_of_a_file_is_found_however_it_is_spelled(self) -> None:
+        ways = [
+            *(
+                "files.write_text(p, t)",
+                "p.write_text(t)",
+                "p.write_bytes(b)",
+                "files.put_back(p, b)",
+                "files.write_whole(p, t)",
+            ),
+            *("files.write_private(p, t)", "p.open('w')", "p.open(mode='ab')", "open(p, 'r+')", "os.open(p, how)"),
+            *("shutil.copy2(a, b)", "shutil.copyfile(a, b)", "os.fdopen(fd, 'wb')"),
+        ]
+        for way in ways:
+            with self.subTest(way):
+                self.assertEqual(file_writes(f"def f():\n    {way}\n"), [("f", 2)])
+        for fine in (
+            "p.open()",
+            "p.open('rb')",
+            "open(p)",
+            "p.read_text()",
+            "webbrowser.open(url)",
+            "OPENER.open(r, 5)",
+        ):
+            with self.subTest(fine):
+                self.assertEqual(file_writes(f"def f():\n    {fine}\n"), [])
 
     def test_every_text_read_and_write_names_utf8(self) -> None:
         found = []

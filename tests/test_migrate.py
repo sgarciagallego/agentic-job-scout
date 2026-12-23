@@ -5,12 +5,13 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import shutil
 import unittest
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import migrate
+from rolecrawl import changes, files, migrate
 from tests.support import CFG
 
 
@@ -45,6 +46,25 @@ class Command(unittest.TestCase):
                 self.assertIn("1 roles to move", out)
                 self.assertIn("Nothing changed", err)
                 self.assertNotIn("Acme", err)
+
+    def test_links_are_updated_before_any_note_moves(self) -> None:
+        with (
+            mock.patch.object(migrate, "relink", return_value=1) as relink,
+            mock.patch.object(migrate, "config", return_value=CFG),
+            mock.patch.object(migrate, "plan", return_value=[self.MOVE]),
+            mock.patch.object(migrate, "move", side_effect=KeyboardInterrupt),
+            mock.patch.object(migrate, "load_state", return_value={}),
+            mock.patch.object(changes, "save"),
+            mock.patch.object(shutil, "copytree"),
+            mock.patch.object(files, "make_dir"),
+            mock.patch("sys.argv", ["migrate", "--apply"]),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            migrate.main()
+        self.assertEqual(relink.call_args.args[2], {"Acme, Engineer": "Acme, Engineer, Remote"})
+        self.assertTrue(relink.call_args.kwargs["apply"])
 
     def test_apply_and_dry_run_together_is_a_usage_mistake(self) -> None:
         err = io.StringIO()

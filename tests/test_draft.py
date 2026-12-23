@@ -660,7 +660,7 @@ class StatusChanges(unittest.TestCase):
             stub.write_text(
                 "---\nstatus: Adding\nadvert: https://a/1\ndraft_when_added:\n---\nText\n", encoding="utf-8"
             )
-            with mock.patch.object(Path, "write_text", autospec=True, side_effect=Path.write_text) as write:
+            with mock.patch.object(files, "write_text", side_effect=files.write_text) as write:
                 self.assertTrue(draft.set_status(stub, "Added", "Adding", {"added": "[[Roles/A/Index|A]]"}))
                 self.assertFalse(draft.set_status(stub, "Added", "Adding", {"added": "[[Roles/B/Index|B]]"}))
             write.assert_called_once()

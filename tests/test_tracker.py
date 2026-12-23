@@ -56,6 +56,16 @@ class Labels(unittest.TestCase):
                 self.assertTrue(tracker.same_views(tracker.relabelled(before), CFG))
         self.assertEqual(tracker.relabelled(ours), ours)
 
+    def test_a_base_with_the_earlier_pay_column_gets_the_one_that_shows_a_day_rate(self) -> None:
+        ours = tracker.base_for(CFG)
+        for form in (str, as_obsidian_saves):
+            with self.subTest(form.__name__):
+                before = form(
+                    ours.replace(tracker.q(tracker.pay_formula("£")), tracker.q(tracker.earlier_pay_formula("£")))
+                )
+                self.assertNotIn("note.pay_advertised, note", before)
+                self.assertTrue(tracker.same_views(tracker.relabelled(before), CFG))
+
     def test_only_the_tracker_command_and_init_ever_write_the_base(self) -> None:
         writers = {
             p.stem
@@ -257,6 +267,22 @@ class Command(unittest.TestCase):
                     "The board shows the roles in Old/Roles", " ".join(self.run_main(*argv, base=old)[1].split())
                 )
         self.assertNotIn("The board shows", self.run_main(base=tracker.base_for(CFG))[1])
+
+    def test_a_damaged_types_file_is_named_and_nothing_is_written(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        for damaged in ("", '{"types": {"mine"', "[]", '{"types": 3}', '"\\ud8'):
+            with self.subTest(damaged), tempfile.TemporaryDirectory() as tmp:
+                types_file = Path(tmp, ".obsidian", "types.json")
+                types_file.parent.mkdir()
+                types_file.write_text(damaged, encoding="utf-8")
+                cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp, "Job search")}
+                with self.assertRaises(SystemExit) as stop:
+                    tracker.write(cfg)
+                self.assertIn(str(types_file), str(stop.exception.code))
+                self.assertEqual([p for p in Path(tmp).rglob("*") if p.is_file()], [types_file])
+                self.assertEqual(types_file.read_text(encoding="utf-8"), damaged)
 
     def run_main(self, *argv: str, base: str = "") -> tuple[str, str, list[str]]:
         import contextlib

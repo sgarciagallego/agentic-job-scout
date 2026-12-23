@@ -7,6 +7,7 @@ Each command is a module's main(), run with the rest of the arguments, so
 from __future__ import annotations
 
 import codecs
+import errno
 import importlib
 import io
 import os
@@ -141,19 +142,46 @@ def main(argv: list[str] | None = None) -> None:
         ui.error("Stopped.")
         raise SystemExit(130) from None
     except Exception as e:  # a bug: a short message for the person, the whole traceback for whoever fixes it
-        from .common import StateBusyError  # here: loaded by then, as the command that raised it read the state
+        from .common import (  # here: loaded by then, as the command that raised it read the state
+            DISK_FULL,
+            StateBusyError,
+            disk_full,
+        )
 
         if isinstance(e, StateBusyError):  # another process held the state lock: not a bug, and it says what to do
             ui.error(str(e))
             raise SystemExit(1) from None
+        if disk_full(e):  # not a bug either
+            ui.error(DISK_FULL)
+            raise SystemExit(1) from None
         if os.environ.get("ROLECRAWL_DEBUG"):
             raise
+        if folder := refused_folder(e):
+            ui.error(
+                f"{folder} cannot be written to, so rolecrawl cannot save there. Give it back to the user rolecrawl "
+                f"runs as, or make it writable, then try again. In a container, see {ui.page('deployment.md#folders')}"
+            )
+            raise SystemExit(1) from None
         report = crash_report(name)
         ui.error(
             f"Something went wrong in {program()} {name}, and it stopped. That's a bug, not something you did. "
             f"The details are in {ui.short(report)}: please report it, with that file, at {bug_report(name)}"
         )
         raise SystemExit(1) from None
+
+
+def refused_folder(e: Exception) -> Path | None:
+    """The one of rolecrawl's own folders that this system would not let it write in, if that is what `e` says."""
+    from . import common, files
+
+    if not isinstance(e, OSError) or e.errno not in (errno.EACCES, errno.EPERM, errno.EROFS) or not e.filename:
+        return None
+    own = (files.user_dir(), common.DATA, common.STATE, common.CACHE)
+    path = Path(os.fsdecode(e.filename))
+    # A folder that could not be made can be one above them, as /data/state is above /data/state/rolecrawl.
+    if not any(path == o or o in path.parents or path in o.parents for o in own):
+        return None
+    return next((p for p in (path, *path.parents) if p.is_dir()), path)
 
 
 def take_global_options(args: list[str]) -> list[str]:
@@ -258,8 +286,14 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
-    # Here, not at the top, so --help never reads the settings.
-    from . import files, relocate, rename, restructure, scratch
+    from . import (  # here, not at the top, so --help never reads the settings
+        common,
+        files,
+        relocate,
+        rename,
+        restructure,
+        scratch,
+    )
 
     scratch.sweep()  # what a print or a check that was killed left behind, a page with your private values above all
     if name != "init" and relocate.pending():
@@ -273,6 +307,8 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
             f"Your settings or data are still in the {where}, from an older version.\n"
             f"Run {program()} init to move them (it shows where first). Nothing was changed."
         )
+    if not asks_for_help(rest):
+        common.finish_writes()  # before any note is read, so none is ever read while it is cut short
     # The watcher waits for init instead, saying so in its log and Status.md: a service would restart it in a loop.
     if name not in ("init", "migrate", "watch") and restructure.pending_now():
         # A run now would write new roles beside older ones the tracker no longer reads.

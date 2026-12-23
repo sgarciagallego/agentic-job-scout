@@ -54,6 +54,8 @@ What you need depends on how far you take it:
 | Have CVs and cover letters drafted | A browser that prints them to PDF: Chromium or Chrome, and on macOS and Windows Edge too. Optionally poppler, which gives the checks the PDFs' text. Your master CV as an HTML file: setup gives you a template | `sudo dnf install chromium poppler-utils` | `sudo apt install chromium poppler-utils` | `brew install --cask google-chrome` and `brew install poppler` | `winget install Google.Chrome`. Poppler is optional: `scoop install poppler` |
 | Run every day and act on the board | systemd on Linux, a login item on macOS, Task Scheduler on Windows; `./rolecrawl schedule` sets it up. On Linux without systemd, it prints a cron line, and you run `./rolecrawl watch` yourself | included | included | included | included |
 
+**On Ubuntu, install [Google Chrome](https://www.google.com/chrome/) instead of `chromium`.** There, the `chromium` package [installs a snap](https://ubuntu.com/blog/chromium-in-ubuntu-deb-to-snap-transition), and a snap [has a `/tmp` of its own](https://snapcraft.io/docs/explanation/security/security-policies/). rolecrawl puts the page to print in `/tmp`, so a snap browser should not find it. This comes from those pages, not from a test on Ubuntu. If you have both, set `CHROME_PATH` to `/usr/bin/google-chrome` ([Finding the browser](docs/applications.md#finding-the-browser)).
+
 Python must be 3.12 or later: check with `python3 --version`, or `py --version` on Windows. Debian 12 and Ubuntu 22.04 install an older one, so you need a later release of either.
 
 Claude, one of two ways:
@@ -80,7 +82,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works: this one is only an example. You can also install it from PyPI with `pipx install rolecrawl`. Then type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
+   Any folder works: this one is only an example. You can also install it from PyPI. Get pipx with `sudo dnf install pipx` or `sudo apt install pipx`, run `pipx ensurepath`, and open a new terminal. Then run `pipx install rolecrawl`, and type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
 
    On Windows, install it with pipx, as [Install on Windows](docs/operations.md#install-on-windows) says. Then type `rolecrawl` wherever these steps say `./rolecrawl`. From a clone, type `python rolecrawl` instead, or `py rolecrawl` if `python` is not found.
 
@@ -90,7 +92,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl init
    ```
 
-   It asks plain questions, with Enter for each default:
+   It asks plain questions, with Enter for each default. An answer it cannot read is asked again. If you stop with Ctrl+C, it offers your answers the next time:
 
    - who you are, where you live and how you'd work (remote, hybrid, on-site)
    - the job titles you want, what you're best at and the skills you lack
@@ -109,7 +111,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl run --no-discover --limit 10
    ```
 
-   This reads every job board, applies your rules and has Claude review the top 10. Reading the job boards takes several minutes and downloads about 350 MB. It shows progress while it reads, and ends with a line such as `added 3 roles in 310s`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
+   This reads the job boards rolecrawl knows, applies your rules and has Claude review the top 10. Reading the job boards takes several minutes and downloads about 350 MB. It shows progress while it reads, and ends with a line such as `added 3 roles in 310s`. Matches appear as folders in `Roles/` in your tracker folder, with a run note in `Runs/`.
 
    Without `--limit`, it reviews up to `max_reviews_per_run` (100). Without `--no-discover`, it first spends up to 40 minutes looking for more companies to read.
 
@@ -162,7 +164,7 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 - **Tracked adverts that changed,** and adverts **reviewed again after an edit**.
 - **Tracked roles:** which roles you're yet to apply for have closed.
 - **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is any job feed that gave no answer.
-- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
+- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`. Roles dropped for a place rolecrawl knows are left out, and up to ten places it does not know are shown.
 
 ### Following up
 
@@ -190,7 +192,7 @@ Role notes have `follow_up` (a date), `contact` and `referral` properties. The *
 
 rolecrawl runs as you, on your own machine, and reads text from adverts and web pages it does not control. It collects nothing about how you use it. Claude Code does send [metrics of its own](#data-sources-and-terms) to Anthropic. If you set `notify_url` or `heartbeat_url`, it sends messages there, to an address you chose.
 
-- **Keep your secrets readable by you alone:** `config.toml`, which holds `notify_url`, the API key file `env` beside it, and your `secrets_file`. On Linux and macOS, run `chmod 600` on each, and `chmod 700 ~/.config/rolecrawl`. The data, state and cache folders are created readable only by you already. On Windows, keep them in your own `%APPDATA%\rolecrawl\` folder, never in a shared or synced one.
+- **Keep your secrets readable by you alone:** `config.toml`, which holds `notify_url`, the API key file `env` beside it, and your `secrets_file`. On Linux and macOS, run `chmod 600` on each. A new settings folder and `config.toml` are readable only by you already, and so are the data, state and cache folders. If an older version made them, run `chmod 700 ~/.config/rolecrawl` too. On Windows, keep them in your own `%APPDATA%\rolecrawl\` folder, never in a shared or synced one.
 - **Treat what Claude writes as a draft.** Advert text is passed to Claude marked as data, and drafts are printed with scripts removed. Still read every review, research note and document before you rely on it.
 - **Keep the documents server private.** On a server, it listens on the machine itself until you open it. Keep it behind your VPN, never on the public internet ([Documents](docs/deployment.md#documents)).
 - **Keep your vault to yourself.** Role notes can name a recruiter or hiring manager.
@@ -230,7 +232,7 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
   - `./rolecrawl collect` does not read them, so that each reading is kept for a run
   - only public addresses are read, over `http` or `https`: a link or a redirect cannot reach a private or local address, such as your router's
   - a proxy set in `http_proxy` or `https_proxy` is not used for these reads
-  - an answer over 50 MB is cut off and treated as no answer
+  - an answer over 50 MB, or one that takes over two minutes, is cut off and treated as no answer
 
   The limits are in `data/hosts.toml`. The robots.txt of Remotive and of Himalayas covers an API that each publishes for others to use. So those two paths are read under [Remotive's API terms](https://github.com/remotive-com/remote-jobs-api) and [Himalayas' API terms](https://himalayas.app/api). SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped.
 - **An advert you add by hand:** `./rolecrawl add` reads the one advert link you give, with the same rules. On a job board rolecrawl reads, it reads that job board as a run does. Anywhere else, it reads the page itself. LinkedIn, Indeed, Glassdoor and Levels.fyi are never read: give the advert's text with `--text` instead. With `--text`, nothing is fetched.

@@ -344,7 +344,10 @@ How other tools show a table in a terminal and write a CSV. OWASP's CSV injectio
 | Microsoft, Opening CSV UTF-8 files correctly in Excel | Not looked for: the ordinary page was read | <https://support.microsoft.com/en-us/excel/opening-csv-utf-8-files-correctly-in-excel> | 2026-12-22 |
 | LibreOffice help, Text Import | Not looked for: the ordinary page was read | <https://help.libreoffice.org/latest/en-US/text/shared/00/00000208.html> | 2026-12-22 |
 | Google, Import data sets and spreadsheets | Not looked for: the ordinary page was read. It says nothing about encoding | <https://support.google.com/docs/answer/40608?hl=en> | 2026-12-22 |
-| YAML 1.2.2 (double-quoted and single-quoted scalars) | <https://raw.githubusercontent.com/yaml/yaml-spec/main/spec/1.2.2/spec.md> | <https://yaml.org/spec/1.2.2/> | 2026-12-22 |
+| YAML 1.2.2 (printable characters, double-quoted and single-quoted scalars) | <https://raw.githubusercontent.com/yaml/yaml-spec/main/spec/1.2.2/spec.md> | <https://yaml.org/spec/1.2.2/> | 2026-12-22 |
+| Scrapy, download time and size limits | <https://raw.githubusercontent.com/scrapy/scrapy/master/docs/topics/settings.rst> | <https://docs.scrapy.org/en/latest/topics/settings.html> | 2026-12-22 |
+| Requests, what `timeout` covers | <https://raw.githubusercontent.com/psf/requests/main/docs/user/quickstart.rst> | <https://requests.readthedocs.io/en/latest/user/quickstart/#timeouts> | 2026-12-22 |
+| Linux, the longest file name | <https://raw.githubusercontent.com/torvalds/linux/master/include/uapi/linux/limits.h> | <https://github.com/torvalds/linux/blob/master/include/uapi/linux/limits.h> | 2026-12-22 |
 | Obsidian help, Properties | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md> | <https://obsidian.md/help/properties> | 2026-12-22 |
 | Obsidian help, Tags | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Tags.md> | <https://obsidian.md/help/tags> | 2026-12-22 |
 | Obsidian help, Accepted file formats | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/Accepted%20file%20formats.md> | <https://obsidian.md/help/file-formats> | 2026-12-22 |

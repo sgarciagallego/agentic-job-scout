@@ -11,7 +11,22 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import changes, common, draft, export, gate, liveness, llm, names, publish, review, roles, run, tracker
+from rolecrawl import (
+    changes,
+    common,
+    draft,
+    export,
+    files,
+    gate,
+    liveness,
+    llm,
+    names,
+    publish,
+    review,
+    roles,
+    run,
+    tracker,
+)
 from rolecrawl.pay import pay
 from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
 
@@ -608,7 +623,7 @@ class ReadersOfTheTracker(unittest.TestCase):
         self.assertEqual(
             publish.tracked_as(self.cfg, listing(url=ACME)), self.index("Roles/Acme, Frontend Engineer - UK")
         )
-        with self.assertRaises(UnicodeDecodeError):
+        with self.assertRaises(files.NotTextError):
             publish.known_roles(self.cfg)
 
     def test_the_vaults_files_after_each_writer_that_reads_the_notes_back(self) -> None:
@@ -667,11 +682,11 @@ class OneReaderForEveryRole(unittest.TestCase):
         broken = roles.archive_dir(self.cfg) / "Aardvark, Broken" / "Index.md"
         broken.parent.mkdir()
         broken.write_bytes(b"---\ncompany: \xff\n---\n")
-        with self.assertRaises(UnicodeDecodeError):
+        with self.assertRaises(files.NotTextError):
             list(publish.tracked_roles(self.cfg))
         heard: list[tuple[Path, type]] = []
         got = list(publish.tracked_roles(self.cfg, on_error=lambda p, e: heard.append((p, type(e)))))
-        self.assertEqual(heard, [(broken, UnicodeDecodeError)])
+        self.assertEqual(heard, [(broken, files.NotTextError)])
         self.assertEqual(len(got), 3)
 
     def test_known_roles_tracked_as_and_the_calibration_report_each_read_through_it(self) -> None:
@@ -727,3 +742,35 @@ class CloudNotesInARun(unittest.TestCase):
             found = list(publish.tracked_roles(self.cfg, on_error=lambda p, _e: skipped.append(p)))
         self.assertEqual([r.get("company") for r in found], ["Acme"])
         self.assertEqual(skipped, [cloud])
+
+
+class CheckTheRules(unittest.TestCase):
+    """The run note's list of drops that may be mistakes."""
+
+    def lines(self, *drops: dict[str, str]) -> str:
+        base = {"co": "Acme", "title": "Frontend Engineer", "url": "https://example.com/1", "loc": "Gaillimh (Hybrid)"}
+        return "\n".join(publish.rule_lines(CFG, [base | d for d in drops]))
+
+    def test_a_place_on_no_list_is_shown_once_with_its_count(self) -> None:
+        drop = {"rule": "location", "place": "unknown"}
+        text = self.lines(drop, drop, {"rule": "employment type"})
+        self.assertIn(
+            r"- Gaillimh \(Hybrid\): [Acme, Frontend Engineer](<https://example.com/1>), and 1 more there", text
+        )
+        self.assertIn("- employment type: [Acme", text)
+
+    def test_a_place_known_to_be_out_of_reach_is_left_out(self) -> None:
+        self.assertEqual(self.lines({"rule": "location", "loc": "Berlin"}, {"rule": "listed twice"}), "")
+
+    def test_a_long_list_of_places_is_cut_and_counted(self) -> None:
+        text = self.lines(*({"rule": "location", "place": "unknown", "loc": f"Town {i}"} for i in range(13)))
+        self.assertEqual(text.count("[Acme"), publish.PLACES_SHOWN)
+        self.assertIn("- 3 more places, in the day's discards file", text)
+
+    def test_the_gate_marks_only_a_place_it_does_not_know(self) -> None:
+        cfg = CFG | {"country": "Ireland", "currency": "", "locations_ok": [], "locations_blocked": []}
+        for loc, marked in (("Gaillimh (Hybrid)", True), ("Berlin (Hybrid)", False), ("Dublin (Hybrid)", False)):
+            with self.subTest(loc):
+                log: list[dict[str, Any]] = []
+                gate.gate([listing(loc=loc, text="React. One day a week.")], cfg, set(), set(), log)
+                self.assertEqual(log[0].get("place") == "unknown", marked)

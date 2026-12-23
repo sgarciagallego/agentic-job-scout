@@ -12,12 +12,12 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from . import places
+from . import figures, places
 from .common import Config, Job, key
-from .settings import NEVER, each_regex, kinds_named, matcher, plain, words_regex
+from .settings import NEVER, each_regex, kinds_named, matcher, plain, title_matcher, words_regex
 
 # Full-time in plain() words. "Full or part time" is both.
-FULL_TIME = re.compile(r"\bfull(?: ?time| (?:or |and |\| )?part ?time)\b")
+FULL_TIME = re.compile(r"\bfull(?: ?time| (?:or |and |\| )?part ?time)\b|\btemps (?:plein|complet)\b")
 # Other words that a job board's field has for permanent. Outside it, "unlimited" is mostly about holiday.
 ALSO_PERMANENT = re.compile(r"\b(?:perm|unlimited|indefinite|open ended)\b")
 # The one way an advert's text names this job's terms for sure: a kind just before a word for the job, or its IR35
@@ -37,10 +37,12 @@ US_BENEFITS = re.compile(r"401\s?\(?k\)?", re.I)
 SENTENCE_END = re.compile(r"\n|(?<=[a-z0-9)][.!?])\s+(?=[A-Z])")
 # Boards often tag a role "Hybrid" while the advert says it's remote; plain wording like this wins.
 REMOTE_IN_TEXT = re.compile(
-    r"(this|the) (role|position|job) is (fully )?remote|fully remote|remote[- ]first|100% remote",
+    r"(this|the) (role|position|job) is (fully )?remote|fully remote|remote[- ]first|100\s?% (remote|home-?office)",
     re.I,
 )
 REMOTE_ANYWHERE = re.compile(r"remote|anywhere|worldwide|work from home|distributed", re.I)
+# The same in a location, where it can say nothing else.
+REMOTE_PLACE = re.compile(r"remote|work(?:ing)? from home|\bwfh\b|\bhome-?office\b|t[e\u00e9]l[e\u00e9]travail", re.I)
 HYBRID = re.compile(r"\bhybrid\b|on-?site", re.I)
 ONSITE = re.compile(r"on-?site|in[- ]office|office[- ]based|in[- ]person", re.I)
 NUMBER = r"([1-5]|one|two|three|four|five)"
@@ -56,7 +58,7 @@ REMOTE_ONLY_BOARDS = {"himalayas", "jobicy", "remotive", "wwr"}
 # Words in a location that aren't places, so "Remote (Remote)" or "Remote job (None)" name no country.
 NOT_A_PLACE = re.compile(
     r"\b(remote|hybrid|on-?site|onsite|fully|full|time|or|and|first|friendly|only|job|none|home|based|"
-    r"work from home|wfh|distributed|timezone|office|with)\b|[^\w]+",
+    r"work from home|working from home|wfh|home-?office|t[e\u00e9]l[e\u00e9]travail|distributed|timezone|office|with)\b|[^\w]+",
     re.I,
 )
 ANY_PLACE = re.compile(r"any ?where|any location|global|international", re.I)
@@ -73,69 +75,9 @@ NICE_HEADING = re.compile(
 YEARS = re.compile(r"(\d{1,2})\s*\+?\s*(?:-\s*\d+\s*)?years", re.I)
 MIN_TEXT_FOR_STACK_CHECK = 300  # shorter adverts are often truncated feeds: not evidence of anything
 STALE_PENALTY = 4
-
-
-def pay_range(job: Job, currency: str = "GBP", usd: dict[str, float] | None = None) -> tuple[int | None, int | None]:
-    """The stated pay range in `currency` as (low, high), or (None, None) if the listing gives none.
-
-    Amounts in your own currency are read from the pay field and the start of the advert.
-    Other currencies are read from the pay field alone (adverts often quote US pay in the
-    text) and converted at the rough rates in `usd` (see places.rates). A plain "$" is US
-    dollars unless the pay field names another dollar. A single figure ("up to £75,000")
-    gives no low end.
-    """
-    usd = usd or places.rates({})
-    field = coded_dollars(job["pay"])
-    own = amounts(field + " " + job["text"][:6000], currency, usd)
-    if own:
-        return _low_high([round(n) for n in own])
-    for code in places.CURRENCIES:
-        if code != currency and (found := amounts(field, code, usd)):
-            return _low_high([round(places.convert(n, code, currency, usd)) for n in found])
-    return None, None
-
-
-def coded_dollars(field: str) -> str:
-    """A pay field with its plain "$" read as the one dollar it names: "$80,000 - $100,000 CAD" is all Canadian."""
-    named = [code for code in ("USD", *places.OTHER_DOLLARS) if re.search(rf"(?<![A-Za-z]){code}(?![A-Za-z])", field)]
-    return as_dollars(field, named[0]) if len(named) == 1 and named != ["USD"] else field
-
-
-def as_dollars(s: str, code: str) -> str:
-    """The text with each plain "$" written as this currency's own symbol, such as "CA$"."""
-    return re.sub(rf"(?<![A-Za-z])(?:{code}\s?)?\$", lambda _: places.CURRENCIES[code]["symbol"], s)
-
-
-def amounts(s: str, code: str, usd: dict[str, float]) -> list[float]:
-    """Yearly-looking amounts written in one currency: "£55,000", "$90K", "70000 EUR", "48000-70000 USD"."""
-    # "55.000" and "55 000" are thousands where they're written that way (most of Europe); "55,000",
-    # "15,00,000" and "90.5k" as in English. A dot or space only counts when exactly three digits follow it.
-    num = r"(\d{1,3}(?:\.\d{3})+(?![\d,])|\d{1,3}(?: \d{3})+(?!\d)|\d[\d,]*(?:\.\d+)?)\s?(k\b)?"
-    sym = places.SYMBOL_PATTERNS[code]
-    found = []
-    for pattern in (rf"(?:{sym})\s?{num}", rf"{num}\s*{code}\b", rf"{num}\s*-\s*\d[\d,]*\s*{code}\b"):
-        for m in re.finditer(pattern, s, re.I):
-            found.append(number(m.group(1)) * (1000 if m.group(2) else 1))
-    # A year's pay: roughly 15,000 to 750,000 US dollars, so hourly rates and headcounts aren't read as salaries.
-    return sorted({n for n in found if 15000 <= n * usd[code] <= 750000})
-
-
-def number(s: str) -> float:
-    """A number as written in an advert: "55,000", "55.000", "55 000" and "90.5" all read as intended."""
-    if re.fullmatch(r"\d{1,3}(?:[. ]\d{3})+", s):
-        return float(re.sub(r"[. ]", "", s))
-    return float(s.replace(",", ""))
-
-
-def _low_high(nums: list[int]) -> tuple[int | None, int | None]:
-    if not nums:
-        return None, None
-    return (min(nums) if min(nums) < max(nums) else None), max(nums)
-
-
-def pay_max(job: Job, currency: str = "GBP", usd: dict[str, float] | None = None) -> int | None:
-    """The top of the stated pay range in `currency`, if the listing gives one (see pay_range)."""
-    return pay_range(job, currency, usd)[1]
+# The rules that drop a role for where it is, though the place may only be one the lists lack.
+PLACE_RULES = ("location", "not remote", "not in reach")
+LISTED_TWICE = "listed twice"  # not a rule: another advert for the same role passed in the same run
 
 
 def age_days(job: Job) -> int | None:
@@ -154,7 +96,7 @@ class Rules:
 
     def __post_init__(self) -> None:
         c = self.cfg
-        self.title_include = matcher(c["job_titles"])
+        self.title_include = title_matcher(c["job_titles"])
         self.title_exclude = matcher(c["title_exclude"])
         # A title that plainly names your speciality only gets the narrow exclusions, so "Frontend
         # Platform Engineer, Design Systems" isn't dropped for "platform".
@@ -162,10 +104,10 @@ class Rules:
         self.core_title_exclude = matcher(c["core_title_exclude"])
         home = places.country(c)
         self.currency, self.usd, self.floor = home["currency"], places.rates(c), places.floor(c)
-        self.us_based = home["code"] == "US"
+        self.us_based, self.us_hours = home["code"] == "US", home["region"] == "North America"
         self.work_setup = set(c["work_setup"])
         self.employment = set(c["employment_types"])
-        self.commutable = matcher(c["commutable"]) if c["commutable"] else NEVER
+        self.commutable = towns_matcher(c["commutable"])
         self.office_days_max = c["office_days_max"]
         ok = c.get("locations_ok") or places.locations_ok(home)
         # A list of your own says exactly what counts, so nothing is read more loosely around it. The built-in
@@ -173,14 +115,21 @@ class Rules:
         self.own_places = bool(c.get("locations_ok"))
         built_in = places.locations_blocked(home)
         blocked = c.get("locations_blocked") or (built_in if self.own_places else places.not_yours(home, built_in))
-        self.location_ok = places.place_pattern(ok)
+        self.location_ok = places.place_pattern(ok, longer=() if self.own_places else places.beyond(home))
         self.location_blocked = places.place_pattern(blocked)
         self.reachable = places.reachable(home, states=not self.own_places)
         self.elsewhere = places.place_pattern(places.elsewhere(home))
-        self.near = matcher([p for p in (c["home"], *c["commutable"]) if p.strip()])
-        self.home = places.place_pattern(home["places"])
+        self.near = towns_matcher([p for p in (c["home"], *c["commutable"]) if p.strip()])
+        self.home = places.place_pattern(home["places"]) if self.own_places else places.at_home(home)
+        self.home_town = towns_matcher([c["home"]] if c["home"].strip() else [])
+        self.own_code = places.state_code(places.own_codes(home))
+        self.other_code = places.state_code(places.other_codes(home))
+        self.country_named = places.place_pattern([home["name"], home["short"]], longer=places.beyond(home))
+        self.country_code = places.state_code([home["code"]])
         # Places an advert can limit a role to that leave you out: everywhere blocked, and the EU from outside it.
         self.restricted = restriction_pattern([*blocked, *([] if home["eu"] else places.EU_TERMS)])
+        # With a list of your own, what the text rules out stays as it was too.
+        self.lives_elsewhere = NEVER if self.own_places else residence_pattern(places.lives_elsewhere(home, self.near))
         in_country = "|".join(map(re.escape, home["places"]))
         self.remote_here = re.compile(
             rf"remote,? but (candidates|applicants) must be based in (the )?({in_country})|"
@@ -192,6 +141,41 @@ class Rules:
         self.off_stack = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, off)) + r")(?![\w#])") if off else NEVER
         self.must_mention = words_regex(c["advert_must_mention"])
         self.boosts = each_regex(c["boost_keywords"])
+
+
+def towns_matcher(entries: list[str]) -> re.Pattern[str]:
+    """A word list of towns, where each also stands for the town's other names: Bengaluru for Bangalore."""
+    given = matcher(entries)
+    also = [n for same in places.SAME_TOWN if any(given.search(n) for n in same) for n in same]
+    return matcher([*entries, *also])
+
+
+def abroad(loc: str, r: Rules) -> bool:
+    """Whether a location names a place known to be abroad, or another country's state by its code.
+
+    Your own country, by name or code, wins over a state's code: TN is Tamil Nadu in "Chennai, TN, IN".
+    """
+    if r.elsewhere.search(loc):
+        return True
+    return bool(r.other_code.search(loc)) and not (r.country_named.search(loc) or r.country_code.search(loc))
+
+
+def in_your_country(loc: str, r: Rules) -> bool:
+    """Whether a location surely is in your own country: it names it, a town or state of it or your home, and none abroad."""
+    here = r.home.search(loc) or r.own_code.search(loc) or r.home_town.search(loc)
+    return bool(here) and not abroad(loc, r)
+
+
+def unknown_place(loc: str, r: Rules) -> bool:
+    """Whether a location names a place on none of the lists, and nothing that puts it abroad.
+
+    Such a place may be one you could reach, under a name the lists lack. A state alone is known.
+    """
+    if abroad(loc, r) or ANY_PLACE.search(loc):
+        return False
+    for known in (r.own_code, r.reachable, r.near, NOT_A_PLACE):
+        loc = known.sub(" ", loc)
+    return bool(re.search(r"[^\W\d_]", loc))
 
 
 def remote_elsewhere(loc: str, r: Rules) -> bool:
@@ -238,6 +222,20 @@ def restriction_pattern(names: list[str]) -> re.Pattern[str]:
     )
 
 
+def residence_pattern(names: list[str]) -> re.Pattern[str]:
+    """Wording that asks you to live in one of these places: "must be based in Germany". A doubt, never a reason to drop.
+
+    It cannot tell a rule for you from one for other applicants, or a country from its time zones.
+    """
+    place = rf"(?:the )?(?:{'|'.join(map(re.escape, names))})(?!\w)"
+    return re.compile(
+        rf"must (?:currently )?(?:be (?:based|located|resident)|reside|live)(?: and work)? (?:in|within) {place}|"
+        rf"(?:based|located|residing|resident) in {place} only|"
+        rf"only (?:open|available) to (?:candidates|applicants|people|those) (?:based |located |residing |living )?in {place}",
+        re.I,
+    )
+
+
 def restricted_elsewhere(text: str, r: Rules) -> bool:
     """Whether the advert limits the role to somewhere that leaves you out.
 
@@ -260,9 +258,11 @@ def where_doubt(j: Job, r: Rules) -> str:
     and the tracker.
     """
     loc = j["loc"]
-    if r.reachable.search(loc):
-        return ""
     signs = []
+    if asked := r.lives_elsewhere.search(j["text"]):
+        signs.append(f'the advert says "{asked.group(0)}"')
+    if r.reachable.search(loc) or (not r.own_places and in_your_country(loc, r)):
+        return "; ".join(signs)
     known = r.own_places or r.near.search(loc) or ANY_PLACE.search(loc)
     if not known and names_a_place(loc):
         signs.append("rolecrawl cannot tell which country the location is in")
@@ -271,7 +271,7 @@ def where_doubt(j: Job, r: Rules) -> str:
         signs.append(f"the job board gives the employer's place as {based}")
     if not r.us_based and US_BENEFITS.search(j["text"]):
         signs.append("the benefits include a 401(k), a US pension")
-    if not r.us_based and US_HOURS.search(j["text"]):
+    if not r.us_hours and US_HOURS.search(j["text"]):
         signs.append("the advert asks for working hours on a US clock")
     return "; ".join(signs)
 
@@ -279,19 +279,30 @@ def where_doubt(j: Job, r: Rules) -> str:
 def remote_reason(j: Job, r: Rules) -> str | None:
     """Why a role doesn't pass as remote from where you live, or None if it does."""
     loc, text = j["loc"], j["text"]
+    plainly_remote = bool(REMOTE_IN_TEXT.search(text) or r.remote_here.search(text))
+    if not r.location_ok.search(loc) and may_be_remote(loc, plainly_remote, r):
+        return None
     if not r.location_ok.search(loc) or (r.location_blocked.search(loc) and not r.reachable.search(loc)):
         return "location"
     if remote_elsewhere(loc, r):
         return "remote elsewhere"
-    if (
-        HYBRID.search(loc)
-        and "remote" not in loc.lower()
-        and not (REMOTE_IN_TEXT.search(text) or r.remote_here.search(text))
-    ):
+    if HYBRID.search(loc) and "remote" not in loc.lower() and not plainly_remote:
         return "not remote"
-    if j["src"] not in REMOTE_ONLY_BOARDS and not REMOTE_ANYWHERE.search(loc + " " + text):
+    said = plainly_remote or REMOTE_PLACE.search(loc) or REMOTE_ANYWHERE.search(loc + " " + text)
+    if j["src"] not in REMOTE_ONLY_BOARDS and not said:
         return "not remote"
     return None
+
+
+def may_be_remote(loc: str, plainly_remote: bool, r: Rules) -> bool:
+    """Whether a location with no accepted place in it can still be a remote role for you: "Perth, WA" or "Leipzig".
+
+    The advert has to say plainly that it is remote, and the place must not be known to be abroad. where_doubt then
+    carries an unknown place to the review. With `locations_ok` set, your list alone decides.
+    """
+    if r.own_places or not (plainly_remote or REMOTE_PLACE.search(loc)):
+        return False
+    return in_your_country(loc, r) or unknown_place(loc, r) or (bool(loc.strip()) and not names_a_place(loc))
 
 
 def in_reach(loc: str, r: Rules) -> bool:
@@ -346,7 +357,7 @@ def other_employment(j: Job, accepted: set[str]) -> bool:
     if "part-time" in named and "part-time" not in accepted and not FULL_TIME.search(field):
         return True
     kinds = named - {"part-time"}
-    if kinds & accepted:
+    if kinds & accepted or fixed_term_contract(kinds, accepted):
         return False
     a_choice = any(FULL_TIME.search(part) and not kinds_named(part) for part in re.split(r" \| | or ", field))
     if "permanent" in kinds or (kinds and not a_choice):
@@ -359,7 +370,17 @@ def other_employment(j: Job, accepted: set[str]) -> bool:
     named = {kind for words in said for kind in kinds_named(plain(words))}
     if "part-time" in named and FULL_TIME.search(f"{field} | {plain(text)}"):
         named.remove("part-time")
-    return bool(named and not named & accepted)
+    return bool(named and not named & accepted) and not fixed_term_contract(named, accepted)
+
+
+def fixed_term_contract(named: set[str], accepted: set[str]) -> bool:
+    """Whether a role is only called fixed-term or temporary, and you take contract work: many employers mean the same."""
+    return named == {"fixed-term"} and "contract" in accepted
+
+
+def advert_pay(j: Job, r: Rules) -> figures.Reading:
+    """What the advert says it pays. A plain "$" is your own dollar when the role is in your own country."""
+    return figures.read(j, r.currency, r.usd, own_dollar=in_your_country(j.get("loc", ""), r))
 
 
 def requirements(j: Job, r: Rules) -> None:
@@ -395,8 +416,8 @@ def drop_reason(j: Job, r: Rules, check_location: bool = True) -> str | None:
         return "restricted elsewhere"
     if r.must_mention and len(text) > MIN_TEXT_FOR_STACK_CHECK and not r.must_mention.search(text):
         return "missing a must-mention word"
-    top = pay_max(j, r.currency, r.usd)
-    if top and top < r.floor:
+    most = advert_pay(j, r).most
+    if most and most < r.floor:
         return "pay under floor"
     requirements(j, r)
     if len(j["off_stack"]) > r.cfg["max_off_stack_terms"]:
@@ -421,36 +442,39 @@ def gate(
 
     `seen` holds reviewed URLs and keys (an edited advert gets through again); `known` holds
     roles already in the tracker. If `log` is a list, every drop except "already seen" is
-    appended to it, so each rule can be audited.
+    appended to it, so each rule can be audited. An advert a rule drops never stands in for
+    another of the same company and title, which may be open to you. Of several that pass, the
+    first with no doubt about its place is kept, and each other is logged as "listed twice".
     """
     rules = Rules(cfg)
-    passed: list[Job] = []
+    passed: dict[str, Job] = {}
     dropped: dict[str, int] = {}
-    dupes: set[str] = set()
+
+    def drop(j: Job, why: str) -> None:
+        dropped[why] = dropped.get(why, 0) + 1
+        if log is None:
+            return
+        line = {"rule": why, **{k: j[k] for k in ("src", "co", "title")}, "loc": j["loc"][:80], "url": j["url"]}
+        if why in PLACE_RULES and unknown_place(j["loc"], rules):
+            line["place"] = "unknown"
+        log.append(line)
+
     for j in jobs:
         k = key(j)
-        already = ((j["url"] in seen or k in seen) and not j.get("edited")) or k in known or j["url"] in known
-        if already or k in dupes:
+        if ((j["url"] in seen or k in seen) and not j.get("edited")) or k in known or j["url"] in known:
             dropped["already seen"] = dropped.get("already seen", 0) + 1
             continue
-        dupes.add(k)
         if why := drop_reason(j, rules):
-            dropped[why] = dropped.get(why, 0) + 1
-            if log is not None:
-                log.append(
-                    {
-                        "rule": why,
-                        "src": j["src"],
-                        "co": j["co"],
-                        "title": j["title"],
-                        "loc": j["loc"][:80],
-                        "url": j["url"],
-                    }
-                )
+            drop(j, why)
             continue
-        score(j, rules)
         j["where_doubt"] = where_doubt(j, rules)
-        passed.append(j)
+        if k in passed:
+            if j["where_doubt"] or not passed[k]["where_doubt"]:
+                drop(j, LISTED_TWICE)
+                continue
+            drop(passed.pop(k), LISTED_TWICE)
+        score(j, rules)
+        passed[k] = j
     # Best fit first; among equals, the newest (early applicants are seen first).
-    passed.sort(key=lambda j: (-j["score"], j["age"] if j["age"] is not None else 99))
-    return passed, dropped
+    best = sorted(passed.values(), key=lambda j: (-j["score"], j["age"] if j["age"] is not None else 99))
+    return best, dropped

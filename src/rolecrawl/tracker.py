@@ -14,9 +14,10 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from . import files, names, places, roles, ui
-from .common import Config, config
+from .common import Config, config, write_note
 
 # The board's columns, in order: names.py holds them, with who sets each.
 STATUSES = names.STATUSES
@@ -82,12 +83,18 @@ FORMULAS = {
 
 
 def pay_formula(symbol: str) -> str:
-    """'£60k to £85k', 'Up to £75k' or 'Pay unknown', from the pay_min and pay_max numbers."""
+    """'£60k to £85k' or 'Up to £75k' from the pay_min and pay_max numbers, else the advert's words or 'Pay unknown'."""
     s = symbol.replace('"', "")
     return (
         f'if(note.pay_max, if(note.pay_min, "{s}" + (note.pay_min / 1000).toFixed(0) + "k to {s}", "Up to {s}") '
-        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), "Pay unknown")'
+        '+ (note.pay_max / 1000).toFixed(0) + "k" + if(note.pay_basis == "Market rate", " (market)", ""), '
+        'if(note.pay_advertised, note.pay_advertised, "Pay unknown"))'
     )
+
+
+def earlier_pay_formula(symbol: str) -> str:
+    """The same as written before it showed the advert's own words, for a base file that still has it (relabelled)."""
+    return pay_formula(symbol).replace('if(note.pay_advertised, note.pay_advertised, "Pay unknown")', '"Pay unknown"')
 
 
 COLUMN_NAMES = {
@@ -329,9 +336,13 @@ def showing(text: str, cfg: Config) -> str:
 
 
 def relabelled(text: str) -> str:
-    """A base file with each earlier label changed to today's, and every other line as it was, your own labels too."""
+    """A base file with each earlier label and pay formula changed to today's, and every other line as it was."""
     column, lines = "", []
+    pay = {f"pay: {earlier_pay_formula(c['symbol'])}": pay_formula(c["symbol"]) for c in places.CURRENCIES.values()}
     for line in text.splitlines(keepends=True):
+        if now := pay.get(_plain(line.strip())):
+            lines.append(f"{line[: len(line) - len(line.lstrip())]}pay: {q(now)}{line[len(line.rstrip()) :]}")
+            continue
         if re.match(r" {0,2}\S", line):  # any key at this level, one of your own too, ends the column before it
             column = line.strip().removesuffix(":")
         earlier = EARLIER_LABELS.get(column)
@@ -363,16 +374,30 @@ def paths(cfg: Config) -> tuple[Path, Path, Path]:
     return base_path(cfg), obsidian / "snippets" / CSS, obsidian / "types.json"
 
 
+def property_types(types_file: Path) -> dict[str, Any]:
+    """What the vault's types.json holds, or a stop that names it: it has your own types too, so it is never replaced."""
+    try:
+        types = json.loads(types_file.read_text(encoding="utf-8")) if types_file.exists() else {}
+    except ValueError:
+        types = None
+    if not isinstance(types, dict) or not isinstance(types.get("types", {}), dict):
+        raise SystemExit(
+            f"{types_file} is damaged, so nothing was written. It holds the type of each property in your vault. "
+            "Put back a copy of it, or delete it and set your own types again in Obsidian. Then run this again."
+        )
+    return types
+
+
 def write(cfg: Config) -> tuple[Path, Path, Path]:
     """Write the base file and the CSS snippet over the earlier ones, and add rolecrawl's types to types.json."""
     base, css, types_file = paths(cfg)
+    types = property_types(types_file)  # first, so a damaged file stops it with nothing written
     base.parent.mkdir(parents=True, exist_ok=True)
-    files.write_text(base, base_for(cfg))
+    write_note(base, base_for(cfg))
     css.parent.mkdir(parents=True, exist_ok=True)
-    files.write_text(css, files.find(f"templates/{CSS}").read_text(encoding="utf-8"))
-    types = json.loads(types_file.read_text(encoding="utf-8")) if types_file.exists() else {}
+    write_note(css, files.find(f"templates/{CSS}").read_text(encoding="utf-8"))
     types.setdefault("types", {}).update(PROPERTY_TYPES)
-    files.write_text(types_file, json.dumps(types, indent=2))
+    write_note(types_file, json.dumps(types, indent=2))
     return base, css, types_file
 
 

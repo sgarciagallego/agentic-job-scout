@@ -45,26 +45,33 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from . import add, draft, files, llm, names, notify, rename, restructure, roles, run, ui
 from .collect import Outcome
 from .common import (
+    HUNG_AFTER,
     LOGS,
     Config,
     Plain,
     StateBusyError,
     config,
+    end_work,
+    finish_writes,
     forget_closed_sites,
+    forget_work,
     load_state,
     save_state,
     setup_logging,
+    start_work,
+    work_on,
 )
 from .liveness import frontmatter
-from .publish import write_watcher_status
+from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import slots
 
 log = logging.getLogger("watch")
@@ -105,6 +112,10 @@ BUSY_LIMIT = 3
 # or a folder Windows refuses for a lasting reason. One alert names it. Two hours, so a
 # PDF left open over lunch never alerts; the watcher keeps trying after it.
 HELD_LIMIT = 2 * 60 * 60
+# A run the watcher started is stopped after this long, or one that never ends would hold up every later one. The
+# same limit as TimeoutStartSec in systemd/rolecrawl.service.
+RUN_LIMIT = HUNG_AFTER
+AHEAD = 60.0  # a file's time further ahead of the clock than this was set by a clock that was wrong
 BUSY_TOO_LONG = (
     "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
     f"has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to {TO_ADD}."
@@ -133,6 +144,13 @@ class Watcher:
         # Each edited draft tried, by its HTML's time, so one that can't be printed isn't retried forever.
         self.rechecked: dict[Path, float] = {}
         self.run: subprocess.Popen[bytes] | None = None
+        self.run_began = 0.0  # when it was started, by self.clock
+        self.other_run = False  # whether a run this watcher did not start was going on at the last look
+        # The slot of a run that was still going when an earlier watcher stopped, and so was cut off with it.
+        self.cut_run = str(watch_state().get("run_started") or "")
+        # Roles whose draft was cut off once and queued again: a second time in a row, the card goes to Draft failed.
+        cut = watch_state().get("cut_drafts")
+        self.cut_drafts = {str(name) for name in cut} if isinstance(cut, list) else set()
         self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
         self.day_paused = False  # whether that pause is for the day's limit of calls, which a raised limit ends
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
@@ -141,6 +159,8 @@ class Watcher:
         # in memory only, as self.busy is: a restarted watcher waits HELD_LIMIT afresh.
         self.held: dict[str, float] = {}
         self.held_alerted: set[str] = set()
+        # Files whose time is ahead of the clock, with that time and when each was first seen with it, by self.clock.
+        self.ahead: dict[Path, tuple[int, float]] = {}
         # Notes only in the cloud, left unread so a look downloads nothing (decision 0012): each logged once,
         # and those the last look skipped, for Status.md.
         self.cloud: set[Path] = set()
@@ -191,10 +211,11 @@ class Watcher:
                 self.unrecovered.add(index)
                 continue
             try:
-                if frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING and draft.set_status(
-                    index, TO_DRAFT, DRAFTING
+                if (
+                    frontmatter(index.read_text(encoding="utf-8"), "status") == DRAFTING
+                    and work_on(draft.work_name(index.parent)) != "going"  # ./rolecrawl draft is at it now
                 ):
-                    log.info("%s was left in %s; queued again", roles.name_of(index), DRAFTING)
+                    self.draft_again(index)
             except (OSError, ValueError):
                 continue  # look() reports a note that can't be read
         for stub in roles.stubs(self.cfg):
@@ -211,6 +232,7 @@ class Watcher:
         Each card is handled on its own, so one note that can't be read never stops the
         others, the drafts in progress or the daily run. Returns whether every card was read.
         """
+        finish_writes()  # a note this watcher or another program left cut short is whole before it is read
         if self.waiting_for_init():
             # Work already started still ends and is reported, and --once can stop; nothing new starts.
             self.finished()
@@ -287,32 +309,109 @@ class Watcher:
     def card(self, index: Path, now: float) -> None:
         """Act on one card: draft it, archive it, or check a draft you edited."""
         name, st = roles.name_of(index), index.stat()
-        if self.only_in_cloud(index, st) or now - st.st_mtime < SETTLE or name in self.drafting:
+        if self.only_in_cloud(index, st) or self.still(index, st, now) < SETTLE or name in self.drafting:
             return
         status = frontmatter(index.read_text(encoding="utf-8"), "status")
         if self.from_old.get(name) and status not in (*names.RENAMED, TO_DRAFT, DRAFTING, self.from_old[name]):
             self.remember(name, status)  # you moved it on: an old name written again brings it back here
-        if status != NOT_APPLYING:
-            self.let_go(name)  # moved out of Not applying: a later move back there waits afresh
+        self.forget_past(index, name, status)
         if index in self.unrecovered:
             self.unrecovered.discard(index)
-            left = st.st_mtime <= self.started  # left by a stopped watcher, not set since by a draft running elsewhere
-            if status == DRAFTING and left and draft.set_status(index, TO_DRAFT, only_from=DRAFTING):
-                log.info("%s was left in %s; queued again", name, DRAFTING)
+            left = (
+                st.st_mtime <= self.started and work_on(draft.work_name(index.parent)) != "going"
+            )  # left by a stopped watcher, not set since by a draft running elsewhere
+            if status == DRAFTING and left:
+                self.draft_again(index)
                 return
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
-            if now >= self.paused_until and draft.set_status(index, DRAFTING, only_from=TO_DRAFT):
-                log.info("drafting %s", name)
-                if name in self.from_old:
-                    self.remember(name, "")
-                self.drafting[name] = self.pool.submit(draft.generate, self.cfg, index.parent)
+            if now >= self.paused_until:
+                self.start_draft(index, name)
+        elif status == DRAFTING:
+            if work_on(draft.work_name(index.parent)) == "cut":
+                self.draft_again(index)
         elif status == NOT_APPLYING:
-            if now - index.stat().st_mtime >= ARCHIVE_AFTER:
+            if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
                 self.archive(index.parent)
         else:
             self.edited_drafts(index.parent, now)
+
+    def forget_past(self, index: Path, name: str, status: str) -> None:
+        """Drop what was kept about a card for a column it has left."""
+        if status != DRAFTING:  # an old mark must never take the draft another computer starts later for this one's
+            forget_work(draft.work_name(index.parent))
+        if status not in (TO_DRAFT, DRAFTING) and name in self.cut_drafts:
+            self.count_cut(name, False)  # you moved it on, so a later draft has its second try
+        if status != NOT_APPLYING:
+            self.let_go(name)  # moved out of Not applying: a later move back there waits afresh
+
+    def draft_again(self, index: Path) -> None:
+        """Queue a card whose draft was cut off, once. The second time in a row it goes to Draft failed.
+
+        Each try is paid for, and a draft that brings the watcher or the computer down would do so at every start.
+        """
+        name = roles.name_of(index)
+        if name not in self.cut_drafts:
+            self.count_cut(name, True)  # saved first, so a stop just after this still counts it
+            if draft.set_status(index, TO_DRAFT, only_from=DRAFTING):
+                log.warning("%s was left in %s; queued again", name, DRAFTING)
+            return
+        if draft.set_status(index, names.DRAFT_FAILED, only_from=DRAFTING):
+            why = f"the draft was cut off twice, so it is not tried again by itself. Move the card to {TO_DRAFT} to try again"
+            log.warning("%s: %s", name, why)
+            forget_work(draft.work_name(index.parent))
+            with suppress(OSError, ValueError):
+                draft.log(self.cfg, index.parent, f"{why}.")
+            notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {why}.")
+        self.count_cut(name, False)
+
+    def count_cut(self, name: str, cut: bool) -> None:
+        """Keep in watch.json that a role's draft was cut off, or, with `cut` false, forget it."""
+        names_cut = self.cut_drafts | {name} if cut else self.cut_drafts - {name}
+        try:
+            self.save(cut_drafts=sorted(names_cut))
+        except OSError:
+            if cut:  # not queued again uncounted, as each draft is paid for: the next look tries
+                raise
+            log.exception("cannot save that the draft of %s has ended", name)
+        self.cut_drafts = names_cut
+
+    def start_draft(self, index: Path, name: str) -> None:
+        """Move a card to Drafting and draft it in the pool, unless ./rolecrawl draft is still at work on it."""
+        if (work := start_work(draft.work_name(index.parent))) is None:
+            return
+        try:
+            if not draft.set_status(index, DRAFTING, only_from=TO_DRAFT):
+                end_work(work)
+                return
+        except BaseException:
+            end_work(work)
+            raise
+        log.info("drafting %s", name)
+        if name in self.from_old:
+            self.remember(name, "")
+
+        def generate() -> draft.Outcome:
+            try:
+                return draft.generate(self.cfg, index.parent)
+            finally:
+                end_work(work)
+
+        self.drafting[name] = self.pool.submit(generate)
+
+    def still(self, path: Path, st: os.stat_result, now: float) -> float:
+        """How many seconds a file has been unchanged: by its time, or by the watcher's own clock when that is ahead.
+
+        A device whose clock is wrong can give a file a time days from now, and it would wait until then.
+        """
+        if st.st_mtime <= now + AHEAD:
+            self.ahead.pop(path, None)
+            return now - st.st_mtime
+        seen = self.ahead.get(path)
+        if seen is None or seen[0] != st.st_mtime_ns:
+            seen = self.ahead[path] = (st.st_mtime_ns, self.clock())
+        return self.clock() - seen[1]
 
     def only_in_cloud(self, note: Path, st: os.stat_result | None = None) -> bool:
         """Whether to leave a note unread at this look: it is only in the cloud, or was downloaded since the last look.
@@ -406,7 +505,7 @@ class Watcher:
             p
             for p in draft.edited(self.cfg, folder)
             if not files.placeholder(p.stat())  # an edited draft only in the cloud waits until it is downloaded
-            and now - p.stat().st_mtime >= SETTLE
+            and self.still(p, p.stat(), now) >= SETTLE
             and self.rechecked.get(p) != p.stat().st_mtime
         ]
         if not pages:
@@ -423,11 +522,16 @@ class Watcher:
             if not future.done():
                 continue
             del self.drafting[name]
+            if name in self.cut_drafts:
+                self.count_cut(name, False)
             try:
                 out = future.result()
             except BaseException:
                 log.exception("the draft of %s ended without a result", name)
                 out = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
+                with suppress(OSError, ValueError):  # never left in Drafting, where nothing would act on it
+                    index = self.cfg["roles_dir"] / name / f"{roles.INDEX}.md"
+                    draft.set_status(index, names.DRAFT_FAILED, only_from=DRAFTING)
             if name in self.from_old and not out.paused and not out.moved:
                 self.remember(name, ended_at(self.cfg, name, out))
             if out.paused:
@@ -631,42 +735,85 @@ class Watcher:
     def due(self, now: datetime) -> str | None:
         """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one.
 
-        A slot missed while this wasn't running is caught up once, the same day only. The slots are
-        schedule.slots, which schedule --show reads too, through schedule.next_slot.
+        A slot missed while this wasn't running is caught up once, the same day only. So is a run that was cut off
+        with an earlier watcher, at most once a day, so a run that brings the computer down is not repeated without
+        end. The slots are schedule.slots, which schedule --show reads too, through schedule.next_slot.
         """
         passed = [f"{slot:%Y-%m-%d %H:%M}" for slot in slots(self.cfg, now.date()) if slot <= now]
         if not passed:
             return None
-        done = str(watch_state().get("last_run") or "")
-        return passed[-1] if passed[-1] > done else None
+        state, today = watch_state(), f"{now:%Y-%m-%d}"
+        if passed[-1] > last_run(state, now):
+            return passed[-1]
+        return passed[-1] if self.cut_run.startswith(today) and state.get("run_repeated") != today else None
 
     def daily_run(self) -> None:
         """Start the daily run when one is due. The run reports its own failure (see run.py), so this only logs."""
         if not self.run_ended():
             return
+        if work_on("run") == "going":  # yours, or one that outlived its watcher: a second would stop at once
+            if not self.other_run:
+                log.info("a run this watcher did not start is going on, so none is started until it ends")
+            self.other_run = True
+            tell_hung_run(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"))
+            return
+        self.other_run = False
+        if self.cut_run and work_on("run") != "cut":
+            self.cut_run = ""  # it outlived its watcher and ended by itself, so there is nothing to start again
         # Not while init has work: the run would stop at once, and the day's slot would count as run.
-        if (slot := self.due(datetime.now())) and not init_first(self.cfg):
-            self.save(last_run=slot)
+        now = datetime.now()
+        if (slot := self.due(now)) and not init_first(self.cfg):
+            done = last_run(watch_state(), now)
+            again = {} if slot > done else {"run_repeated": slot[:10]}  # saved before it starts, so it is never a loop
+            self.save(last_run=max(slot, done), run_started=slot, **again)
+            if again:
+                log.warning("the run for %s was cut off when the watcher stopped, so it is started again", self.cut_run)
+            self.cut_run = ""
             cmd, env = files.command("run")
             env.pop("ROLECRAWL_QUIET", None)  # pipeline.log is a record: -q on the watcher never thins it
             log.info("starting the run for %s", slot)
             files.make_dir(LOGS)
             with (LOGS / "pipeline.log").open("ab") as out:
                 self.run = subprocess.Popen(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
+            self.run_began = self.clock()
 
     def run_ended(self) -> bool:
-        """Whether no run is in progress, logging how the last one ended once it has."""
+        """Whether no run is in progress, logging how the last one ended once it has. One past RUN_LIMIT is stopped."""
         if self.run is None:
             return True
-        code = self.run.poll()
+        code, late = self.run.poll(), self.clock() - self.run_began >= RUN_LIMIT
         if code is None:
-            return False
+            if not late:
+                return False
+            self.run.kill()
+            with suppress(subprocess.TimeoutExpired):
+                self.run.wait(10)
         self.run = None
-        if code:
+        try:
+            self.save(run_started="")
+        except OSError:  # at worst, a watcher started again today repeats this run once
+            log.exception("cannot save that the run has ended")
+        if code is None:
+            self.tell_run_stopped()
+        elif code:
             log.error("the run stopped with exit code %d", code)
         else:
             log.info("the run finished")
         return True
+
+    def tell_run_stopped(self) -> None:
+        """Say that a run went on past RUN_LIMIT, every way a run says that it stopped. It cannot say so itself."""
+        why = (
+            f"The run was still going after {RUN_LIMIT // 60} minutes, so it was stopped. The next run reads the "
+            "adverts it did not finish. pipeline.log shows how far it came."
+        )
+        log.error("%s", why)
+        notify.send(self.cfg, names.ALERT + names.RUN_STOPPED, why)
+        notify.heartbeat(self.cfg, ok=False, detail=why)
+        try:
+            write_status(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=why)
+        except (OSError, ValueError, StateBusyError):
+            log.exception("cannot write in the status note that the run was stopped")
 
     def idle(self) -> bool:
         return not self.drafting and self.run is None and self.adding is None
@@ -680,6 +827,15 @@ def watch_state() -> dict[str, Any]:
         log.warning("watch.json is damaged, so it is started again")
         return {}
     return state if isinstance(state, dict) else {}
+
+
+def last_run(state: dict[str, Any], now: datetime) -> str:
+    """The slot of the last run that was started, or "" for one far ahead, saved while the clock was wrong.
+
+    One up to two hours ahead still counts: the clocks went back after it, and it has run.
+    """
+    done = str(state.get("last_run") or "")
+    return done if done <= f"{now + timedelta(hours=2):%Y-%m-%d %H:%M}" else ""
 
 
 def saved(name: str, sound: Callable[[Any], bool]) -> dict[str, Any]:
@@ -904,8 +1060,21 @@ def main() -> None:
     args = ap.parse_args()
     setup_logging(LOGS / "watch.log")
     cfg = config()
+    if (work := start_work("watcher")) is None:
+        sys.exit(
+            "A watcher is already running on this computer, so this one stopped. The other one acts on every card. "
+            "To start this one instead, stop the other first."
+        )
+    try:
+        watch(cfg, args.runs, args.once)
+    finally:
+        end_work(work)
+
+
+def watch(cfg: Config, runs: bool, once: bool) -> None:
+    """Look at the board every POLL seconds, for good, or with `once` until the work that starts has ended."""
     files.make_dir(LOGS)
-    watcher = Watcher(cfg, runs=args.runs)
+    watcher = Watcher(cfg, runs=runs)
     if watcher.waiting_for_init():  # what a stopped watcher left waits too, until init has run
         watcher.recover_owed = True
     else:
@@ -918,7 +1087,7 @@ def main() -> None:
         except Exception:
             log.exception("a look at the board failed; trying again")
             clean = False
-        if args.once and watcher.idle():
+        if once and watcher.idle():
             if watcher.for_init:  # typed by hand, so a stop that says what to run, not a wait
                 sys.exit(watcher.for_init)
             return

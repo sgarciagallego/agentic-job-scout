@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import restructure, roles
+from rolecrawl import restructure, roles, ui
 
 from .support import CFG
 
@@ -222,7 +222,39 @@ class OlderRoleFolders(unittest.TestCase):
             (self.vault / "Daily.md").read_text(encoding="utf-8"),
             "[[J/Roles/Acme, Frontend Engineer/Company|Acme research]]",
         )
-        self.assertEqual(self.relinked, 1)
+        self.assertEqual(self.relinked, 2)  # that note, and the role's own Index, which links to both older notes
+
+    def test_a_stop_before_any_role_is_converted_leaves_the_next_init_work_and_no_old_link(self) -> None:
+        with (
+            mock.patch.object(restructure, "convert", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.convert()
+        self.assertIn("/Company|", (self.vault / "Daily.md").read_text(encoding="utf-8"))
+        self.assertEqual(len(restructure.pending(self.cfg)), 1)
+
+    def test_a_note_that_is_not_utf8_is_named_and_the_rest_are_relinked(self) -> None:
+        from rolecrawl import migrate
+
+        (self.vault / "Another.md").write_bytes(b"caf\xe9 [[Old]]\n")
+        with mock.patch.object(ui, "warn") as warn:
+            self.convert()
+            migrate.relink(self.vault, self.cfg, {"Old": "New"}, apply=True)
+        self.assertEqual(warn.call_count, 2)
+        self.assertIn("Another.md", warn.call_args.args[0])
+        self.assertIn("/Company|", (self.vault / "Daily.md").read_text(encoding="utf-8"))
+
+    def test_a_note_whose_links_change_keeps_its_own_line_endings(self) -> None:
+        from rolecrawl import migrate, restructure
+
+        note = self.vault / "Daily.md"
+        note.write_bytes(b"Mine\r\n[[J/Roles/Acme, Frontend Engineer/Research]] [[Old]]\r\n")
+        restructure.relink(self.cfg)
+        migrate.relink(self.vault, self.cfg, {"Old": "New"}, apply=True)
+        self.assertEqual(
+            note.read_bytes(),
+            b"Mine\r\n[[J/Roles/Acme, Frontend Engineer/Company]] [[J/Roles/New/Index|Old]]\r\n",
+        )
 
     def test_a_folder_already_converted_is_left_alone(self) -> None:
         first = self.convert()

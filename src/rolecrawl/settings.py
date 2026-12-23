@@ -30,11 +30,12 @@ import sys
 import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import permutations
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from . import files, names, places
+from . import files, names, places, ui
 
 REQUIRED = object()  # marks a setting with no default
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -341,6 +342,21 @@ def matcher(entries: list[str]) -> re.Pattern[str]:
     return words_regex(entries) or NEVER
 
 
+def title_matcher(entries: list[str] | str) -> re.Pattern[str]:
+    """A list of job titles, each of two or three words in any order with at most one other word between them.
+
+    So "iOS developer" also finds "Software Developer, iOS" and "iOS Software Developer". An entry of one word, of
+    more than three, or that starts "re:", is read as anywhere else.
+    """
+    found = [phrase(e) for e in ([entries] if isinstance(entries, str) else entries) if e.strip()]
+    for entry in list([entries] if isinstance(entries, str) else entries):
+        for one in [] if entry.strip().lower().startswith("re:") else re.split(r"\s+or\s+", entry.strip(), flags=re.I):
+            words = [phrase(w) for w in re.split(r"[\s-]+", one) if w]
+            if 2 <= len(words) <= 3:
+                found += [r"\W+(?:\w+\W+)?".join(order) for order in permutations(words)]
+    return re.compile("|".join(found), re.I) if found else NEVER
+
+
 # ---------- checking ----------
 
 
@@ -348,6 +364,12 @@ def _check(key: str, value: Any, s: Setting) -> list[str]:
     """Mistakes in one setting's value."""
     check = _CHECKS.get(s.kind)
     return check(key, value, s) if check else []
+
+
+def check(key: str, value: Any) -> list[str]:
+    """Mistakes in one setting's value, as init says them: without the setting's name and what it is for."""
+    s = SETTINGS[key]
+    return [p.removeprefix(f"{key}: ").removesuffix(f" ({s.help})") for p in _check(key, value, s)]
 
 
 def _bad(key: str, s: Setting, why: str) -> list[str]:
@@ -605,12 +627,13 @@ def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
 # How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.
 KIND_WORDS = {
     "permanent": re.compile(r"\bperm(?:anent)?\b"),
-    "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temps?)\b"),
+    # Not the French "temps plein", which is full-time, or "temps partiel".
+    "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temps?(?! (?:plein|complet|partiel)\b))\b"),
     # Not a smart contract, a "permanent contract", or work on contracts themselves.
     "contract": re.compile(
         r"(?<!smart )(?<!permanent )(?<!fixed term )\b(?:(?:sub)?contract\w*|freelanc\w*)\b(?! (?:lifecycle|manage))"
     ),
-    "part-time": re.compile(r"\bpart ?time\b"),
+    "part-time": re.compile(r"\bpart ?time\b|\btemps partiel\b"),
     "internship": re.compile(r"\bintern(?:s|ships?)?\b"),
 }
 # What an entry can say beside a kind of employment and still be about nothing else: "no contract work of any kind".
@@ -795,7 +818,7 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
         raise ConfigError(
             f"{where} needs fixing before the pipeline can run:\n"
             + "\n".join(f"  - {p}" for p in found)
-            + "\nEvery setting is described in docs/configuration.md.",
+            + f"\nEvery setting is described in {ui.page('configuration.md')}.",
             summary=f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
             f"Run {files.program()} init at a terminal to see what is wrong with each.",
         )

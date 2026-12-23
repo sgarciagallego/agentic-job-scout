@@ -30,13 +30,14 @@ import logging
 import re
 import sys
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from . import files, llm, names, places, render, research, roles, safe_html, ui
-from .common import Config, config, note_lock
+from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
 
@@ -180,7 +181,7 @@ def brief(cfg: Config, folder: Path) -> tuple[str, str]:
 
     def note(name: str) -> str:
         path = folder / f"{name}.md"
-        return path.read_text(encoding="utf-8") if path.is_file() else ""
+        return files.note_text(path) if path.is_file() else ""
 
     company = roles.sections(note(roles.COMPANY))[1]
     application = roles.sections(note(roles.APPLICATION))[1]
@@ -413,7 +414,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     check_docs.load_settings()  # a mistake in config.toml stops it here, before anything is drafted
 
     preflight(cfg)
-    index = (folder / f"{roles.INDEX}.md").read_text(encoding="utf-8")
+    index = files.note_text(folder / f"{roles.INDEX}.md")
     company = frontmatter(index, "company") or folder.name
     name = cfg["applicant_name"]
     docs = roles.documents_folder(cfg, folder.name)
@@ -427,12 +428,12 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     paths = [letter_path, cv_path, aside / letter_path.name, aside / cv_path.name]
     files.stop_if_too_long(paths, "documents_dir" if cfg.get("apps_dir") else "the vault")
     application_path = folder / f"{roles.APPLICATION}.md"
-    wants = top_wants(application_path.read_text(encoding="utf-8")) if application_path.is_file() else []
+    wants = top_wants(files.note_text(application_path)) if application_path.is_file() else []
     if not wants:  # not researched in depth yet, or researched before the ranked list existed
         research.deep(folder.name)
-        wants = top_wants(application_path.read_text(encoding="utf-8"))
+        wants = top_wants(files.note_text(application_path))
     if not wants:
-        raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at')
+        raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at.')
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     docs.mkdir(parents=True, exist_ok=True)
@@ -498,9 +499,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
     """Write a draft's result into the role's Application note: reasons to check, documents and a log line."""
     path = folder / f"{roles.APPLICATION}.md"
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        text = roles.application_note(
-            cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else ""
-        )
+        text = roles.application_note(cfg, folder.name, existing=files.note_text(path) if path.is_file() else "")
         top, body = roles.sections(text)
         if out.reasons:
             kept = body.get(roles.REASONS, "").split(USED)[0].strip()
@@ -521,7 +520,9 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
                 f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
             )
         else:
-            line = "the drafts were written but failed these checks: " + "; ".join(out.bad) + f" {NEXT_STEP}"
+            line = (
+                "the drafts were written but failed these checks: " + "; ".join(out.bad).rstrip(".") + f". {NEXT_STEP}"
+            )
         research.write_if_changed(path, roles.log_line(text, line))
 
 
@@ -556,9 +557,7 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
         out.bad = [said(e)]
     path = folder / f"{roles.APPLICATION}.md"
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        text = roles.application_note(
-            cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else ""
-        )
+        text = roles.application_note(cfg, folder.name, existing=files.note_text(path) if path.is_file() else "")
         line = "your edit was printed to PDF again; " + (
             "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
             if out.ok
@@ -592,20 +591,13 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
                 f"{name} would break the note's properties: it holds a quotation mark or a line break"
             )
     with note_lock():  # from reading the note to writing it, so no other change rolecrawl makes to it is lost
-        before, text = index.read_bytes(), index.read_text(encoding="utf-8")
+        text = files.note_text(index)
         if frontmatter(text, "status") != only_from:
             return False
         out = set_field(text, "status", new)
         for name, value in (fields or {}).items():
             out = set_field(out, name, value)
-        try:
-            files.write_text(index, out)
-        except FileNotFoundError:  # its folder moved at that moment, so nothing was written
-            raise
-        except OSError:  # writing empties the note first, so on a full disk its text could be gone
-            if not files.put_back(index, before):
-                logging.getLogger(__name__).error("%s may be cut short: the disk refused its text back", index)
-            raise
+        write_note(index, out)
     return True
 
 
@@ -613,9 +605,7 @@ def log(cfg: Config, folder: Path, line: str) -> None:
     """Add one line to the Log of the role's Application note."""
     path = folder / f"{roles.APPLICATION}.md"
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        text = roles.application_note(
-            cfg, folder.name, existing=path.read_text(encoding="utf-8") if path.is_file() else ""
-        )
+        text = roles.application_note(cfg, folder.name, existing=files.note_text(path) if path.is_file() else "")
         research.write_if_changed(path, roles.log_line(text, line))
 
 
@@ -660,6 +650,11 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     return out
 
 
+def work_name(folder: Path) -> str:
+    """What the draft of a role is called in common.start_work, for the command and the watcher alike."""
+    return f"draft {folder.name}"
+
+
 def main() -> None:
     ap = ui.parser(__doc__.split("\n\n")[0], [f'{files.program()} draft "Acme"'])
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
@@ -667,10 +662,25 @@ def main() -> None:
     cfg = config()
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
+    was = frontmatter(files.note_text(index), "status")
+    if (work := start_work(work_name(folder))) is None:
+        sys.exit(
+            f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "
+            f"{names.DRAFTING} when that draft ends."
+        )
     ui.say(f"Drafting {folder.name}. This takes a few minutes.")
-    if not set_status(index, names.DRAFTING, only_from=frontmatter(index.read_text(encoding="utf-8"), "status")):
+    try:
+        out = generate(cfg, folder) if set_status(index, names.DRAFTING, only_from=was) else None
+    except BaseException:  # Ctrl+C above all. Should this fail or be stopped too, the watcher finds the work cut off
+        with suppress(OSError, ValueError):
+            # Where it was, not To draft: a running watcher would start the draft you stopped again.
+            set_status(index, names.TO_DRAFT if was == names.DRAFTING else was, only_from=names.DRAFTING)
+            end_work(work)
+            log(cfg, folder, "the draft was stopped before it finished.")
+        raise
+    end_work(work)
+    if out is None:
         sys.exit(f"{folder.name} changed while the draft was starting. Run the command again.")
-    out = generate(cfg, folder)
     if out.paused:
         sys.exit(f"No draft was written: {out.paused}")
     if out.moved:

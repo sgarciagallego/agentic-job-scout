@@ -65,10 +65,10 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    ./rolecrawl run --from ~/sample-adverts.json --no-review
    ```
 
-   It says how many adverts passed the rules, then lists them, best match first. 12 of the 20 pass:
+   It says how many adverts passed the rules, then lists them, best match first. 13 of the 20 pass:
 
    ```
-   Claude would review these 12, best match first:
+   Claude would review these 13, best match first:
      Match  Company                  Role                                                 Days open  Skills you lack
         14  micro1                   Software Engineer, Web & Marketing                          17
         14  Newsweek                 Frontend Software Engineer                                  25
@@ -78,7 +78,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 
    "Match" goes up with each of Alex's `boost_keywords` an advert mentions. It goes down with each skill Alex lacks, and when the advert has been open for months. Your "Days open" figures are higher than these, because the adverts get older each day.
 
-5. **See why the other eight were dropped.** Every advert the gate drops is written to a discards file, with the rule that dropped it:
+5. **See why the other seven were dropped.** Every advert the gate drops is written to a discards file, with the rule that dropped it:
 
    ```sh
    grep -o '"rule": "[^"]*"' ~/.cache/rolecrawl/listings/*_discards.jsonl | sort | uniq -c
@@ -86,7 +86,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 
    ```
          2 "rule": "missing a must-mention word"
-         2 "rule": "pay under floor"
+         1 "rule": "pay under floor"
          3 "rule": "remote elsewhere"
          1 "rule": "restricted elsewhere"
    ```
@@ -97,7 +97,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    cat ~/.cache/rolecrawl/listings/*_discards.jsonl
    ```
 
-   Two adverts state pay below Alex's `salary_floor` of 60,000 a year.
+   One advert states pay below Alex's `salary_floor` of 60,000 a year.
 
 6. **Change a rule and run again.** Remove Alex's salary floor:
 
@@ -106,7 +106,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
    ./rolecrawl run --from ~/sample-adverts.json --no-review
    ```
 
-   `-i.bak` keeps the old file as `config.toml.bak`, and works with the `sed` of Linux and of macOS alike. This time 14 adverts pass: the two dropped for pay are back. Every rule works this way. You change a setting in `config.toml`, and the next run applies it.
+   `-i.bak` keeps the old file as `config.toml.bak`, and works with the `sed` of Linux and of macOS alike. This time 14 adverts pass: the one dropped for pay is back. Every rule works this way. You change a setting in `config.toml`, and the next run applies it.
 
 7. **Clean up.** Delete the practice home, then close the terminal:
 

@@ -5,11 +5,22 @@ from __future__ import annotations
 import unittest
 from typing import Any, ClassVar
 
-from rolecrawl import places
-from rolecrawl.gate import pay_max, pay_range
+from rolecrawl import figures, places
+from rolecrawl.gate import Rules, drop_reason
 from rolecrawl.pay import pay
 
-from .support import listing, own_state_folder
+from .support import CFG, listing, own_state_folder
+
+
+def pay_range(job: dict[str, str], currency: str = "GBP", usd: dict[str, float] | None = None) -> tuple[Any, Any]:
+    """The yearly range figures.read gives, or (None, None) for a rate or no pay."""
+    said = figures.read(job, currency, usd or places.rates({}))
+    return (said.low, said.high) if said.per == "year" else (None, None)
+
+
+def pay_max(job: dict[str, str], currency: str = "GBP", usd: dict[str, float] | None = None) -> int | None:
+    top: int | None = pay_range(job, currency, usd)[1]
+    return top
 
 
 class Pay(unittest.TestCase):
@@ -124,15 +135,45 @@ class Dollars(unittest.TestCase):
         self.assertEqual((p["pay_min"], p["pay_max"]), (80000, 100000))
         self.assertIn("read as CAD", p["detail"])
 
-    def test_the_gate_never_guesses_which_dollar(self) -> None:
-        usd = places.rates(self.RATES)
-        self.assertEqual(pay_max({"pay": "$70,000", "text": "", "loc": "Canada"}, "CAD", usd), 100000)
+    def test_the_floor_reads_the_dollar_as_the_note_does(self) -> None:
+        cfg = CFG | self.CANADA | {"currency": "", "salary_floor": 95000, "locations_ok": [], "locations_blocked": []}
+        job = listing(loc="Edmonton, AB (Remote)", pay="$75,000 - $90,000")
+        self.assertEqual(pay(job, [], cfg)["pay_max"], 90000)
+        self.assertEqual(drop_reason(job, Rules(cfg)), "pay under floor")
+        self.assertIsNone(drop_reason(listing(loc="Remote", pay="$75,000 - $90,000"), Rules(cfg)))
 
     def test_someone_paid_in_pounds_sees_no_change(self) -> None:
         self.assertEqual(
             self.range_of(self.RATES, pay="$90,000 - $120,000"),
             (72000, 96000, "Stated in the advert ($90,000 - $120,000), converted to GBP."),
         )
+
+
+class PayByTheDay(unittest.TestCase):
+    """A note says what the advert pays even when that is not a figure for a year."""
+
+    def test_a_day_rate_is_shown_as_advertised(self) -> None:
+        p = pay(listing(pay="€600 - €700 per day"), [], {"country": "Germany"})
+        self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (None, None, "Advertised"))
+        self.assertEqual(p["pay_advertised"], "€600 - €700 per day")
+        self.assertEqual(
+            p["detail"], "Stated in the advert (€600 - €700 per day). That is at most €182,000 a year, for 260 days."
+        )
+
+    def test_a_rate_in_the_text_gives_the_adverts_words(self) -> None:
+        p = pay(listing(text="We pay €85 per hour."), [], {"country": "Germany"})
+        self.assertEqual((p["pay_basis"], p["pay_advertised"]), ("Advertised", "€85 per hour"))
+
+    def test_a_months_pay_becomes_a_year(self) -> None:
+        p = pay(listing(pay="₹25,000 per month"), [], {"country": "India"})
+        self.assertEqual(p["pay_max"], 300000)
+        self.assertIn("The year shown is 12 months of it.", p["detail"])
+
+    def test_pay_that_cannot_be_read_is_said_to_be_stated(self) -> None:
+        p = pay(listing(pay="€50 - €60"), [], {"country": "Germany"})
+        self.assertEqual((p["pay_basis"], p["pay_advertised"]), ("Unknown", "€50 - €60"))
+        self.assertIn('could not read it as a year\'s: "€50 - €60"', p["detail"])
+        self.assertNotIn("No pay data", p["detail"])
 
 
 class MarketPay(unittest.TestCase):

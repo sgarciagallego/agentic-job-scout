@@ -62,7 +62,7 @@ Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 | Research that can read the web is never sent your evidence, your about-you text or your name. Of you, deep research's web step is sent only the language `locale` names. Light research is also sent your `country` and `personal_values` | `research.find_out`, `research.light`, `research.NOBODY` |
 | Deep research reads your evidence in a second step, which has no tools | `research.write_up`, `llm.writing` |
 | On the API, the fetch tool "can only fetch URLs that have previously appeared in the conversation context" ([Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool.md)). Claude Code's documentation states no such rule for its own. This narrows [the first known gap](#known-gaps) and does not close it | Anthropic's servers |
-| Logs and alerts never quote your letter, CV, evidence or settings | `common.Plain`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
+| Logs and alerts never quote your letter, CV, evidence or settings. A log can hold a file's path, which can hold your name | `common.Plain`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
 | The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file and line numbers, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
 | Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
@@ -121,6 +121,8 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |
 | The documents server sends its own policy with each draft's HTML. It allows no script and no form, and loads nothing from another site | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
+| A company, a title, a place and the pay are cut at a length that no rule is slow on | `collect.job` (`MAX_NAME`, `MAX_FACT`) |
+| Control characters are removed from an advert before anything reads it, so none reaches a note's properties, a log or the terminal | `collect.printable`, in `collect.job` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
 | Advert text and Claude's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first. That is [OWASP's list](https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md) in full | `export.safe_cell` (`FORMULA_STARTS`) |
 | Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
@@ -154,7 +156,10 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
 | Drafting and adding pause when Claude is out of reach, and until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
-| A body is read 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
+| A body is read at most 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
+| A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `common.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
+| One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `collect.read_each`, `run.publish_each` |
+| An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `common.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
 | A redirect's own body is closed unread | `common._WebRedirects` |
 
 OWASP asks for a limit on "the number of requests a single source entity can make", and to "Set timeouts and throttle processing" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)). There is one daily count for everything, and none for each source ([Known gaps](#known-gaps)).
@@ -226,8 +231,10 @@ A run and the watcher are separate processes. Several files are read, changed an
 
 | Mitigation | Where |
 |---|---|
-| A crash cannot leave a half-written state file | `common.save_state` writes a temporary file, then renames it |
+| A crash cannot leave a half-written state file or reviews file | `files.write_whole` writes a temporary file, then renames it. `common.save_state` and `run.save_verdicts` use it |
+| A crash or a full disk cannot leave a note empty. The repair writes only in the vault the settings name, and never over what a person typed | `common.write_note` saves the text first, readable by you alone; `common.finish_writes` |
 | One lock between processes, held only while files are read and written, and released by the system if a process ends | `common.locked`, on `state.lock` in the state folder |
+| One watcher, one run and one draft of a role at a time, on one computer. A draft cut off twice in a row is not paid for again. A draft that was killed is known by a lock the system released | `common.start_work`, `common.work_on` |
 | Each shared state file is read, changed and written under that lock | `common.update_state`, for the files in `common.SHARED_STATE` |
 
 <a id="known-gaps"></a>
@@ -245,3 +252,4 @@ These are open. Nothing in the code prevents them.
 | Each program that a command starts is passed the API key or token. Among them are the browser that prints PDFs, `git`, Node, `pdftotext` and the notification program (`notify.desktop`). The `env` file reaches every command (`files.load_env`) | Disclosure | Only three key names are taken from the file, and an exported value wins. Claude Code is given `CLAUDE_CODE_OAUTH_TOKEN` alone (`llm.claude_env`) |
 | A private value your own files ask for can stand elsewhere in a draft's text, or in a style that is hard to see | A value goes where you did not mean it to | Only values your files ask for are filled in, and only as text (`render.fillable`). No check compares the place with where you use it. Keep in `secrets_file` only what an employer may see |
 | A device or a sync server that can write the vault can use up the day's calls to Claude, for your own runs as well | Spend, and runs that stop | The day's limit stops every further call (`llm.count_call`). One card you add is handled at a time (`watch.Watcher.add_pool`) |
+| An answer from `claude` is read into memory with no limit on its size | The memory of the computer | It takes a `claude` command that is itself broken. Nothing you wrote is lost |

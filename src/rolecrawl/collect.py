@@ -17,12 +17,13 @@ import threading
 import time
 import urllib.parse as up
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from enum import StrEnum
+from functools import partial
 from typing import Any
 
 # Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
@@ -49,7 +50,7 @@ from .common import (
     slug_ok,
 )
 from .liveness import ID, board_of
-from .settings import matcher
+from .settings import matcher, title_matcher
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
@@ -74,7 +75,7 @@ def _load() -> None:
             return
         _cfg = config()
         _home = places.country(_cfg)
-        _inc, _exc = matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
+        _inc, _exc = title_matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
         _core, _core_exc = matcher(_cfg["core_titles"]), matcher(_cfg["core_title_exclude"])
         QUERIES = list(_cfg["search_terms"])
         _LOADED.set()
@@ -107,24 +108,74 @@ def job(
     text: Any = "",
     based: Any = "",
 ) -> Job:
-    """One listing in the shared shape; every value from a board is coerced to text.
+    """One listing in the shared shape; every value from a board is coerced to text, with no control characters.
+
+    A company, title, link or advert text that is there and is not text raises TypeError: written out as text, a
+    list would name a role or a link that does not exist. So does a link over MAX_FACT, which would lead nowhere cut
+    short. `read_each` leaves that advert out and keeps the rest. Any other part that is too long is cut, and the
+    advert goes on with its start.
 
     `based` is where the employer or its office is, when the board says so apart from the
     role's location. It never drops a listing: an office address isn't a hiring rule. Every reader passes the
     first arguments by position, so their order stays.
     """
+    if not all(isinstance(part or "", str) for part in (co, title, url, text)):
+        raise TypeError("the company, title, link or text of an advert is not text")
+    if len(url or "") > MAX_FACT:
+        raise ValueError("the link of an advert is too long to be one")
     return {
         "src": src,
-        "co": (co or "").strip(),
-        "title": (title or "").strip(),
-        "loc": str(loc or ""),
+        "co": printable(co).strip()[:MAX_NAME].rstrip(),
+        "title": printable(title).strip()[:MAX_NAME].rstrip(),
+        "loc": printable(loc)[:MAX_FACT],
         "date": posted_on(date),
-        "url": url or "",
-        "pay": str(pay or ""),
-        "employment": str(employment or ""),
-        "text": clean(text),
-        "based": based_in(based),
+        "url": printable(url),
+        "pay": printable(pay)[:MAX_NAME],
+        "employment": printable(employment)[:MAX_NAME],
+        "text": printable(clean((text or "").translate(WINDOWS_1252))),  # first, as clean would trim one as a space
+        "based": printable(based_in(based))[:MAX_FACT],
     }
+
+
+# Characters kept of a company, a title, the pay or the employment, and of a place: the rules search each of them with
+# patterns that take longer the longer it is. A place can honestly name every country, in about 3,000 characters.
+MAX_NAME, MAX_FACT = 500, 5_000
+# A page in Windows-1252 read as Latin-1 has these where its euro sign, quotation marks and dashes were.
+WINDOWS_1252 = {c: found for c in range(0x80, 0xA0) if (found := bytes([c]).decode("cp1252", "ignore"))}
+# What no note, screen or file name should hold: control characters but tab and newline, U+FFFE and U+FFFF, which YAML
+# 1.2 leaves out of its printable characters (5.1), and half of a surrogate pair, which cannot be written as UTF-8.
+UNPRINTABLE = (*range(0x09), *range(0x0E, 0x20), *range(0x7F, 0xA0), *range(0xD800, 0xE000), 0xFFFE, 0xFFFF)
+# What `printable` makes of each character it changes: None leaves it out.
+PRINTABLE: dict[int, str | None] = {
+    **dict.fromkeys(UNPRINTABLE),
+    **dict.fromkeys(map(ord, "\r\v\f"), " "),
+    **WINDOWS_1252,
+}
+
+
+def printable(value: Any) -> str:
+    """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
+    return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
+
+
+_unread = threading.local()  # `count`: adverts this thread's source gave that could not be read
+
+
+def read_each(adverts: Iterable[Any], read: Callable[[Any], Job | None]) -> list[Job]:
+    """The listing `read` makes of each advert a source gave, without those it returns None for.
+
+    One it cannot read is counted for `collect`, which names the source, and never costs the others.
+    """
+    out = []
+    for advert in adverts:
+        try:
+            listing = read(advert)
+        except Exception:  # noqa: BLE001 - a board's answer is untrusted: any part can be missing or odd
+            _unread.count = getattr(_unread, "count", 0) + 1
+            continue
+        if listing:
+            out.append(listing)
+    return out
 
 
 def posted_on(value: Any) -> str:
@@ -265,11 +316,12 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
         if d is None:
             continue
         ok = True
-        for j in d.get("jobPostings") or []:
-            found.setdefault(j.get("externalPath"), j)
+        for j in d.get("jobPostings") or []:  # one search can give a posting another gave; an odd one is kept to count
+            path = j.get("externalPath") if isinstance(j, dict) else None
+            found.setdefault(path if isinstance(path, str) else repr(j), j)
     if not ok:
         raise SourceDownError(url)
-    return [j for k, j in found.items() if k]
+    return list(found.values())
 
 
 def workday_date(posted: str | None) -> str:
@@ -285,9 +337,9 @@ def workday_date(posted: str | None) -> str:
 
 def _greenhouse(s: str) -> list[Job]:
     """Greenhouse's job board API, with pay ranges where the board gives them."""
-    out = []
     d = must_json(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true&pay_transparency=true") or {}
-    for j in d.get("jobs", []):
+
+    def one(j: dict[str, Any]) -> Job:
         pay = "; ".join(
             pay_text(
                 r["min_cents"] // 100,
@@ -298,148 +350,143 @@ def _greenhouse(s: str) -> list[Job]:
             for r in j.get("pay_input_ranges") or []
             if r.get("min_cents")
         )
-        out.append(
-            job(
-                "greenhouse",
-                s,
-                j["title"],
-                (j.get("location") or {}).get("name"),
-                j.get("first_published"),
-                j["absolute_url"],
-                pay,
-                text=j.get("content"),
-                based=[o.get("location") or "" for o in j.get("offices") or []],
-            )
+        return job(
+            "greenhouse",
+            s,
+            j["title"],
+            (j.get("location") or {}).get("name"),
+            j.get("first_published"),
+            j["absolute_url"],
+            pay,
+            text=j.get("content"),
+            based=[o.get("location") or "" for o in j.get("offices") or []],
         )
-    return out
+
+    return read_each(d.get("jobs", []), one)
 
 
 def _ashby(s: str) -> list[Job]:
     """Ashby's posting API, leaving out postings it marks as unlisted."""
-    out = []
     d = must_json(f"https://api.ashbyhq.com/posting-api/job-board/{s}?includeCompensation=true") or {}
-    for j in d.get("jobs", []):
+
+    def one(j: dict[str, Any]) -> Job | None:
         if j.get("isListed") is False:
-            continue
+            return None
         locs = [j.get("location") or ""] + [x.get("location") or "" for x in j.get("secondaryLocations") or []]
-        out.append(
-            job(
-                "ashby",
-                s,
-                j["title"],
-                where(locs, j.get("workplaceType"), "; "),
-                j.get("publishedAt"),
-                j["jobUrl"],
-                (j.get("compensation") or {}).get("compensationTierSummary") or "",
-                j.get("employmentType"),
-                j.get("descriptionPlain"),
-                based=[ashby_country(j), *(ashby_country(x) for x in j.get("secondaryLocations") or [])],
-            )
+        return job(
+            "ashby",
+            s,
+            j["title"],
+            where(locs, j.get("workplaceType"), "; "),
+            j.get("publishedAt"),
+            j["jobUrl"],
+            (j.get("compensation") or {}).get("compensationTierSummary") or "",
+            j.get("employmentType"),
+            j.get("descriptionPlain"),
+            based=[ashby_country(j), *(ashby_country(x) for x in j.get("secondaryLocations") or [])],
         )
-    return out
+
+    return read_each(d.get("jobs", []), one)
 
 
 def _lever(s: str) -> list[Job]:
     """Lever's postings API, trying the EU instance when the global one gives no answer."""
-    out = []
     d = get_json(f"https://api.lever.co/v0/postings/{s}?mode=json")
     if d is None:
         d = must_json(f"https://api.eu.lever.co/v0/postings/{s}?mode=json")
-    for j in d if isinstance(d, list) else []:
+
+    def one(j: dict[str, Any]) -> Job:
         c = j.get("categories") or {}
         lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
-        out.append(
-            job(
-                "lever",
-                s,
-                j["text"],
-                where(c.get("allLocations") or [c.get("location")], j.get("workplaceType")),
-                epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
-                j["hostedUrl"],
-                lever_pay(j),
-                c.get("commitment"),
-                (j.get("descriptionPlain") or "") + "\n" + lists,
-                based=[j.get("country") or "", c.get("department") or ""],
-            )
+        return job(
+            "lever",
+            s,
+            j["text"],
+            where(c.get("allLocations") or [c.get("location")], j.get("workplaceType")),
+            epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
+            j["hostedUrl"],
+            lever_pay(j),
+            c.get("commitment"),
+            (j.get("descriptionPlain") or "") + "\n" + lists,
+            based=[j.get("country") or "", c.get("department") or ""],
         )
-    return out
+
+    return read_each(d if isinstance(d, list) else [], one)
 
 
 def _workable(s: str) -> list[Job]:
     """A Workable account's widget API."""
-    out = []
     d = must_json(f"https://apply.workable.com/api/v1/widget/accounts/{s}?details=true") or {}
-    for j in d.get("jobs", []):
-        out.append(
-            job(
-                "workable",
-                s,
-                j["title"],
-                where([j.get("city"), j.get("country")], "Remote" if j.get("telecommuting") else ""),
-                j.get("published_on"),
-                j.get("url"),
-                employment=j.get("employment_type"),
-                text=j.get("description"),
-            )
+
+    def one(j: dict[str, Any]) -> Job:
+        return job(
+            "workable",
+            s,
+            j["title"],
+            where([j.get("city"), j.get("country")], "Remote" if j.get("telecommuting") else ""),
+            j.get("published_on"),
+            j.get("url"),
+            employment=j.get("employment_type"),
+            text=j.get("description"),
         )
-    return out
+
+    return read_each(d.get("jobs", []), one)
 
 
 def _recruitee(s: str) -> list[Job]:
     """A Recruitee careers site's offers API."""
-    out = []
     d = must_json(f"https://{s}.recruitee.com/api/offers/") or {}
-    for j in d.get("offers", []):
-        out.append(
-            job(
-                "recruitee",
-                s,
-                j["title"],
-                recruitee_location(j),
-                j.get("published_at"),
-                j.get("careers_url"),
-                employment=j.get("employment_type_code"),
-                text=(j.get("description") or "") + (j.get("requirements") or ""),
-            )
+
+    def one(j: dict[str, Any]) -> Job:
+        return job(
+            "recruitee",
+            s,
+            j["title"],
+            recruitee_location(j),
+            j.get("published_at"),
+            j.get("careers_url"),
+            employment=j.get("employment_type_code"),
+            text=(j.get("description") or "") + (j.get("requirements") or ""),
         )
-    return out
+
+    return read_each(d.get("offers", []), one)
 
 
 def _pinpoint(s: str) -> list[Job]:
     """A Pinpoint careers site's postings feed."""
-    out = []
     d = must_json(f"https://{s}.pinpointhq.com/postings.json") or {}
-    for j in d.get("data", []):
+
+    def one(j: dict[str, Any]) -> Job:
         comp = ""
         if j.get("compensation_minimum"):
             comp = pay_text(j["compensation_minimum"], j.get("compensation_maximum"), j.get("compensation_currency"))
-        out.append(
-            job(
-                "pinpoint",
-                s,
-                j.get("title"),
-                where([(j.get("location") or {}).get("name")], j.get("workplace_type")),
-                "",  # the feed has a closing date (deadline_at) but no posting date
-                j.get("url"),
-                comp,
-                j.get("employment_type"),
-                (j.get("description") or "")
-                + (j.get("key_responsibilities") or "")
-                + (j.get("skills_knowledge_expertise") or ""),
-            )
+        return job(
+            "pinpoint",
+            s,
+            j.get("title"),
+            where([(j.get("location") or {}).get("name")], j.get("workplace_type")),
+            "",  # the feed has a closing date (deadline_at) but no posting date
+            j.get("url"),
+            comp,
+            j.get("employment_type"),
+            (j.get("description") or "")
+            + (j.get("key_responsibilities") or "")
+            + (j.get("skills_knowledge_expertise") or ""),
         )
-    return out
+
+    return read_each(d.get("data", []), one)
 
 
 def _smartrecruiters(s: str) -> list[Job]:
     """SmartRecruiters' postings API, reading the advert only for titles that could pass the gate."""
-    out = []
     d = must_json(f"https://api.smartrecruiters.com/v1/companies/{s}/postings?limit=100") or {}
-    for j in d.get("content", []):
+
+    def one(j: dict[str, Any]) -> Job | None:
         if not title_ok(j.get("name") or ""):
-            continue  # the advert text needs a call per job, so only fetch titles that could pass the gate
-        out.append(_smartrecruiters_job(s, j, get_json(j.get("ref") or "") or {}))
-    return out
+            return None  # the advert text needs a call per job, so only fetch titles that could pass the gate
+        return _smartrecruiters_job(s, j, get_json(j.get("ref") or "") or {})
+
+    return read_each(d.get("content", []), one)
 
 
 def _smartrecruiters_job(s: str, j: dict[str, Any], detail: dict[str, Any]) -> Job:
@@ -461,12 +508,15 @@ def _smartrecruiters_job(s: str, j: dict[str, Any], detail: dict[str, Any]) -> J
 
 def _workday(s: str) -> list[Job]:
     """A Workday career site, searched for your search_terms, with details only for titles that could pass."""
-    out = []
-    for j in workday_search(s):
+
+    def one(j: dict[str, Any]) -> Job | None:
         if not title_ok(j["title"]):
-            continue  # details need a call per job, so only fetch titles that could pass the gate
-        out.append(_workday_job(s, j, _workday_detail(s, j["externalPath"])))
-    return out
+            return None  # details need a call per job, so only fetch titles that could pass the gate
+        if not isinstance(j["externalPath"], str):
+            raise TypeError("a posting's path is not text")
+        return _workday_job(s, j, _workday_detail(s, j["externalPath"]))
+
+    return read_each(workday_search(s), one)
 
 
 def _workday_detail(s: str, path: str) -> dict[str, Any]:
@@ -544,50 +594,48 @@ def _personio(s: str) -> list[Job]:
 
 def _hibob(s: str) -> list[Job]:
     """A HiBob careers site, from the endpoint its pages load their jobs from."""
-    out = []
     # HiBob careers sites (slug.careers.hibob.com) load their jobs from this endpoint.
     d = get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
     if d is None:
         raise SourceDownError(s)
-    for j in d.get("jobAdDetails") or []:
+
+    def one(j: dict[str, Any]) -> Job:
         lo, hi = j.get("payTransparencyMinSalary"), j.get("payTransparencyMaxSalary")
         pay = f"{lo}-{hi} {j.get('payTransparencySalaryCurrency') or ''}".strip() if lo and hi else ""
         text = "\n".join(j.get(k) or "" for k in ("description", "responsibilities", "requirements", "benefits"))
-        out.append(
-            job(
-                "hibob",
-                s,
-                j.get("title"),
-                f"{j.get('site') or ''} {j.get('workspaceType') or ''} {j.get('country') or ''}".strip(),
-                j.get("publishedAt"),
-                f"https://{s}.careers.hibob.com/jobs/{j.get('id')}",
-                pay=pay,
-                employment=j.get("employmentType") or "",
-                text=text,
-            )
+        return job(
+            "hibob",
+            s,
+            j.get("title"),
+            f"{j.get('site') or ''} {j.get('workspaceType') or ''} {j.get('country') or ''}".strip(),
+            j.get("publishedAt"),
+            f"https://{s}.careers.hibob.com/jobs/{j.get('id')}",
+            pay=pay,
+            employment=j.get("employmentType") or "",
+            text=text,
         )
-    return out
+
+    return read_each(d.get("jobAdDetails") or [], one)
 
 
 def _breezy(s: str) -> list[Job]:
     """A Breezy HR careers site's JSON feed."""
-    out = []
     d = must_json(f"https://{s}.breezy.hr/json")
-    for j in d if isinstance(d, list) else []:
+
+    def one(j: dict[str, Any]) -> Job:
         loc = j.get("location") or {}
-        out.append(
-            job(
-                "breezy",
-                s,
-                j.get("name"),
-                where([loc.get("name")], "Remote" if loc.get("is_remote") else ""),
-                j.get("published_date"),
-                j.get("url"),
-                (j.get("salary") or ""),
-                (j.get("type") or {}).get("name", ""),
-            )
+        return job(
+            "breezy",
+            s,
+            j.get("name"),
+            where([loc.get("name")], "Remote" if loc.get("is_remote") else ""),
+            j.get("published_date"),
+            j.get("url"),
+            (j.get("salary") or ""),
+            (j.get("type") or {}).get("name", ""),
         )
-    return out
+
+    return read_each(d if isinstance(d, list) else [], one)
 
 
 # The reader for each ATS a company board can be on; careers pages are read by careers_page.
@@ -625,10 +673,23 @@ def board(entry: dict[str, str]) -> list[Job]:
 
 # ---------- careers pages on no supported ATS: schema.org JobPosting ----------
 
-LD_JSON = re.compile(r'(?is)<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>')
-JOB_LINK = re.compile(
-    r'(?i)href=["\']([^"\'#]*/(?:jobs?|careers?|positions?|roles?|vacanc(?:y|ies)|openings?)/[^"\'#]+)["\']'
-)
+SCRIPT = re.compile(r"(?i)<script([^>]*)>")
+LD_JSON = re.compile(r'(?is).type=["\']application/ld\+json["\']')
+HREF = re.compile(r'(?i)href=["\']([^"\'#]*)["\']')
+JOB_PATH = re.compile(r"(?is)/(?:jobs?|careers?|positions?|roles?|vacanc(?:y|ies)|openings?)/.")
+
+
+def ld_json(html: str) -> Iterator[str]:
+    """What each JSON-LD script in a page holds, going over the page once, however many scripts it opens."""
+    for part in re.split(r"(?i)</script>", html)[:-1]:  # what follows the last closing tag closes no script
+        tags = part.rfind(">") + 1  # an opening tag past here never ends
+        if opened := next((m for m in SCRIPT.finditer(part, 0, tags) if LD_JSON.search(m[1])), None):
+            yield part[opened.end() :]
+
+
+def job_links(html: str) -> list[str]:
+    """The address of each link in a page whose path looks like a job's."""
+    return [href for href in HREF.findall(html) if JOB_PATH.search(href)]
 
 
 def job_postings(html: str) -> list[dict[str, Any]]:
@@ -647,7 +708,7 @@ def job_postings(html: str) -> list[dict[str, Any]]:
                 if isinstance(v, (list, dict)):
                     walk(v)
 
-    for block in LD_JSON.findall(html or ""):
+    for block in ld_json(html or ""):
         try:
             walk(json.loads(block.strip()))
         except ValueError:
@@ -702,12 +763,12 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
         raise SourceDownError(url)
     html = must(url)
-    jobs = [posting_job(p, url, company) for p in job_postings(html)]
+    jobs = read_each(job_postings(html), lambda p: posting_job(p, url, company))
     if jobs:
         return jobs
     host = up.urlsplit(url).netloc
     links = []
-    for href in JOB_LINK.findall(html):
+    for href in job_links(html):
         link = up.urljoin(url, href)
         if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
             links.append(link)
@@ -717,7 +778,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
             continue
         found = fetch(link)
         closed |= found.refused == Refusal.ROBOTS
-        jobs += [posting_job(p, link, company) for p in job_postings(found.body or "")]
+        jobs += read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
     if closed:
         raise SourceDownError(url, jobs)
     return jobs
@@ -729,7 +790,7 @@ TITLE_MAX = 120  # characters of pasted text's first line kept as the title
 # The board token in the address of Greenhouse's embed script, as an employer's page loads it. The page's own address
 # does not hold the token. Greenhouse does not
 # document this address, so reading a board from it is a best effort.
-GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s]*&)?for=([A-Za-z0-9_-]+)")
+GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s?]*&)?for=([A-Za-z0-9_-]+)")
 WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath
 SMARTRECRUITERS_ID = re.compile(r"^/[^/]+/(\d+)(?=[-/]|$)")  # /<company>/<posting id>-<title>
 
@@ -885,7 +946,7 @@ def _from_page(url: str, company: str) -> Advert:
     token = GREENHOUSE_EMBED.search(page.body) if "gh_jid" in up.urlsplit(url).query else None
     if token and (found := _from_board({"ats": "greenhouse", "slug": token.group(1)}, url)):
         return found
-    jobs = [posting_job(p, url, company) for p in job_postings(page.body)]
+    jobs = read_each(job_postings(page.body), lambda p: posting_job(p, url, company))
     chosen = jobs[0] if len(jobs) == 1 else pick(url, jobs)
     if not chosen or not chosen["title"]:
         return Advert(Outcome.NO_POSTING)
@@ -946,8 +1007,9 @@ KEEPS_LINK = {"himalayas": "himalayas.app"}
 def himalayas(q: str, page: int) -> list[Job]:
     _load()
     d = must_list(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={_home['code']}&page={page}", "jobs")
-    return [
-        job(
+
+    def one(j: dict[str, Any]) -> Job:
+        return job(
             "himalayas",
             j.get("companyName"),
             j.get("title"),
@@ -958,8 +1020,8 @@ def himalayas(q: str, page: int) -> list[Job]:
             j.get("employmentType"),
             j.get("description"),
         )
-        for j in d.get("jobs", [])
-    ]
+
+    return read_each(d.get("jobs", []), one)
 
 
 def jobicy(tag: str) -> list[Job]:
@@ -968,8 +1030,9 @@ def jobicy(tag: str) -> list[Job]:
     d = must_list(
         "https://jobicy.com/api/v2/remote-jobs?count=100" + geo + (f"&tag={up.quote(tag)}" if tag else ""), "jobs"
     )
-    return [
-        job(
+
+    def one(j: dict[str, Any]) -> Job:
+        return job(
             "jobicy",
             j["companyName"],
             j["jobTitle"],
@@ -980,15 +1043,16 @@ def jobicy(tag: str) -> list[Job]:
             j.get("jobType"),
             j.get("jobDescription"),
         )
-        for j in d.get("jobs", [])
-    ]
+
+    return read_each(d.get("jobs", []), one)
 
 
 def remotive(_: object) -> list[Job]:
     """Every active job on Remotive, whatever its category: the gate keeps the titles you want."""
     d = must_list("https://remotive.com/api/remote-jobs", "jobs")
-    return [
-        job(
+
+    def one(j: dict[str, Any]) -> Job:
+        return job(
             "remotive",
             j["company_name"],
             j["title"],
@@ -999,8 +1063,8 @@ def remotive(_: object) -> list[Job]:
             j.get("job_type"),
             j.get("description"),
         )
-        for j in d.get("jobs", [])
-    ]
+
+    return read_each(d.get("jobs", []), one)
 
 
 # We Work Remotely's feeds for software jobs, by the name each has in its address. Its "All Programming" feed is
@@ -1061,8 +1125,11 @@ def remoteok(_: object) -> list[Job]:
     d = must_json("https://remoteok.com/api")
     if not isinstance(d, list):
         raise SourceDownError("https://remoteok.com/api")
-    return [
-        job(
+
+    def one(j: dict[str, Any]) -> Job | None:
+        if "position" not in j:  # the first is their terms, not an advert
+            return None
+        return job(
             "remoteok",
             j.get("company"),
             j.get("position"),
@@ -1073,32 +1140,32 @@ def remoteok(_: object) -> list[Job]:
             "",
             (j.get("description") or "") + " " + " ".join(j.get("tags") or []),
         )
-        for j in d
-        if j.get("position")
-    ]
+
+    return read_each(d, one)
 
 
 def arbeitnow(_: object) -> list[Job]:
+    def one(j: dict[str, Any]) -> Job | None:
+        if not j.get("remote"):
+            return None
+        return job(
+            "arbeitnow",
+            j.get("company_name"),
+            j.get("title"),
+            where([j.get("location")], "Remote"),
+            epoch(j.get("created_at")),
+            j.get("url"),
+            employment=", ".join(j.get("job_types") or []),
+            text=j.get("description"),
+        )
+
     out: list[Job] = []
     for page in (1, 2, 3):
         try:
             d = must_list(f"https://www.arbeitnow.com/api/job-board-api?page={page}", "data")
         except SourceDownError as e:
             raise SourceDownError(str(e), out) from e
-        for j in d.get("data", []):
-            if j.get("remote"):
-                out.append(
-                    job(
-                        "arbeitnow",
-                        j.get("company_name"),
-                        j.get("title"),
-                        where([j.get("location")], "Remote"),
-                        epoch(j.get("created_at")),
-                        j.get("url"),
-                        employment=", ".join(j.get("job_types") or []),
-                        text=j.get("description"),
-                    )
-                )
+        out += read_each(d.get("data", []), one)
     return out
 
 
@@ -1110,6 +1177,25 @@ def hn_hiring(_: object) -> list[Job]:
     story = next((h for h in s.get("hits", []) if "who is hiring" in (h.get("title") or "").lower()), None)
     if not story:
         return []
+
+    def one(c: dict[str, Any]) -> Job | None:
+        if c.get("parent_id") != int(story["objectID"]):
+            return None  # replies to comments, not postings
+        text = clean(c.get("comment_text"))
+        head = text.split("\n")[0]
+        parts = [p.strip() for p in head.split("|")]
+        if len(parts) < 3:
+            return None
+        return job(
+            "hn",
+            parts[0][:60],
+            " | ".join(parts[1:3])[:120],
+            head,
+            c.get("created_at"),
+            f"https://news.ycombinator.com/item?id={c['objectID']}",
+            text=text,
+        )
+
     out: list[Job] = []
     for page in range(5):
         try:
@@ -1119,25 +1205,7 @@ def hn_hiring(_: object) -> list[Job]:
             )
         except SourceDownError as e:
             raise SourceDownError(str(e), out) from e
-        for c in d.get("hits", []):
-            if c.get("parent_id") != int(story["objectID"]):
-                continue  # replies to comments, not postings
-            text = clean(c.get("comment_text"))
-            head = text.split("\n")[0]
-            parts = [p.strip() for p in head.split("|")]
-            if len(parts) < 3:
-                continue
-            out.append(
-                job(
-                    "hn",
-                    parts[0][:60],
-                    " | ".join(parts[1:3])[:120],
-                    head,
-                    c.get("created_at"),
-                    f"https://news.ycombinator.com/item?id={c['objectID']}",
-                    text=text,
-                )
-            )
+        out += read_each(d.get("hits", []), one)
         if page + 1 >= d.get("nbPages", 0):
             break
     return out
@@ -1145,6 +1213,23 @@ def hn_hiring(_: object) -> list[Job]:
 
 def workable_search(q: str) -> list[Job]:
     _load()
+
+    def one(j: dict[str, Any]) -> Job:
+        return job(
+            "workable-search",
+            (j.get("company") or {}).get("title"),
+            j.get("title"),
+            where(
+                j["locations"] if isinstance(j.get("locations"), list) else [j.get("locations")],
+                j.get("workplace"),
+                "; ",
+            ),
+            j.get("created"),
+            j.get("url"),
+            employment=j.get("employmentType"),
+            text=(j.get("description") or "") + (j.get("requirementsSection") or "") + (j.get("benefitsSection") or ""),
+        )
+
     out: list[Job] = []
     tok = None
     for _ in range(4):
@@ -1155,25 +1240,7 @@ def workable_search(q: str) -> list[Job]:
             d = must_list(u, "jobs")
         except SourceDownError as e:
             raise SourceDownError(str(e), out) from e
-        for j in d.get("jobs", []):
-            out.append(
-                job(
-                    "workable-search",
-                    (j.get("company") or {}).get("title"),
-                    j.get("title"),
-                    where(
-                        j["locations"] if isinstance(j.get("locations"), list) else [j.get("locations")],
-                        j.get("workplace"),
-                        "; ",
-                    ),
-                    j.get("created"),
-                    j.get("url"),
-                    employment=j.get("employmentType"),
-                    text=(j.get("description") or "")
-                    + (j.get("requirementsSection") or "")
-                    + (j.get("benefitsSection") or ""),
-                )
-            )
+        out += read_each(d.get("jobs", []), one)
         tok = d.get("nextPageToken")
         if not tok:
             break
@@ -1193,7 +1260,8 @@ def feeds_due() -> bool:
     Saying yes records the time, so a run that reads them counts as reading them.
     """
     last = float(load_state("feeds.json", {}).get("read", 0))
-    if time.time() - last < files.reference("hosts")["feeds"]["min_hours"] * 3600:
+    # A time still to come was saved while the clock was ahead, and would hold the feeds until then.
+    if 0 <= time.time() - last < files.reference("hosts")["feeds"]["min_hours"] * 3600:
         return False
     save_state("feeds.json", {"read": time.time()})
     return True
@@ -1223,16 +1291,30 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
             return f"{a['ats']}:{a['slug']}"
         return f"{t[0].__name__ if hasattr(t[0], '__name__') and t[0].__name__ != '<lambda>' else 'himalayas'}:{a}"
 
-    def run(t: Task) -> tuple[str, list[Job], bool]:
+    def run(t: Task) -> tuple[str, list[Job], dict[str, Any]]:
+        _unread.count = 0
+        ok = True
         try:
             out = t[0](t[1])
-            return name(t), out, True
         except SourceDownError as e:
-            return name(t), e.jobs, False  # the pages read before it stopped are kept
+            out, ok = e.jobs, False  # the pages read before it stopped are kept
         except Exception:  # noqa: BLE001 - one bad source never stops the run
-            return name(t), [], False
+            log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
+            out, ok = [], False
+        whole = [j for j in out if j["url"] and j["title"]]
+        found = {"count": len(out), "ok": ok}
+        if left_out := _unread.count + len(out) - len(whole):
+            log.warning(
+                "left out %d advert%s from %s: the title, the link or another part was missing or in an odd form",
+                left_out,
+                "s" if left_out != 1 else "",
+                name(t),
+            )
+            # With nothing readable, the source is as good as down. liveness.check never closes a role for one left out.
+            found |= {"ok": ok and bool(whole), "left_out": left_out}
+        return name(t), whole, found
 
-    results: list[tuple[str, list[Job], bool]] = []
+    results: list[tuple[str, list[Job], dict[str, Any]]] = []
     shown = time.monotonic()
     with ThreadPoolExecutor(24) as ex:
         for done in as_completed([ex.submit(run, t) for t in tasks]):
@@ -1240,9 +1322,8 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
             if time.monotonic() - shown >= PROGRESS_EVERY:  # a long silence reads as a hang (clig.dev)
                 shown = time.monotonic()
                 log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{len(tasks):,}")
-    health = {n: {"count": len(out), "ok": ok} for n, out, ok in results}
-    jobs = [j for _, out, _ in results for j in out]
-    return each_once([j for j in jobs if j["url"] and j["title"]]), health
+    health = {n: found for n, _, found in results}
+    return each_once([j for _, out, _ in results for j in out]), health
 
 
 def main() -> None:

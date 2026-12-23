@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: settings and migration
 
-Use this for a new or changed setting, or a change to what `./rolecrawl init` asks. Use it too for anything that changes how saved settings, data or notes are laid out. A new setting is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
+Use this for a new or changed setting, a change to a list in `src/rolecrawl/data/`, or a change to what `./rolecrawl init` asks. Use it too for anything that changes how saved settings, data or notes are laid out. A new setting is Ask tier ([Workflow](../workflow.md)). The sources are listed in [Sources](../sources.md).
 
 <a id="a-new-setting"></a>
 
@@ -23,6 +23,24 @@ Use this for a new or changed setting, or a change to what `./rolecrawl init` as
   Source: project rule, AGENTS.md's Never list.
 - [ ] **A wrong value stops with a message that names the file, the setting and how to fix it.** Add the check to `settings.problems()`, and test it on the file's raw contents. Never test it on `config()`'s result, which adds derived paths.
   Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); the second half is a project rule, AGENTS.md's Gotchas.
+
+<a id="what-setup-asks"></a>
+
+## 💬 What setup asks
+
+- [ ] **Someone new can answer the question where they sit.** It gives an example, a default or a list to pick from, and says when it can be left for later.
+  Source: Nielsen, 5 and 6: "Avoid slips by providing helpful constraints and good defaults" ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)); WCAG 2.2, 3.3.2: "Labels or instructions are provided when content requires user input" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
+- [ ] **An answer it cannot use is explained and asked for again,** with an example of one that works.
+  Source: WCAG 2.2, 3.3.1 and 3.3.3: "the item that is in error is identified and the error is described to the user in text" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
+- [ ] **A second `./rolecrawl init` never asks again for what is set,** and offers the answers of one that was stopped halfway.
+  Source: WCAG 2.2, 3.3.7 Redundant Entry ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)); project rule, [Running setup again](../terminal-output.md#running-setup-again).
+
+<a id="a-shipped-list"></a>
+
+## 📇 A shipped list
+
+- [ ] **An entry in `data/` suits anyone who might use rolecrawl, and can be checked.** The comment above its part says what the fields mean and where the values come from.
+  Source: project rule, [Reference lists](../../customising.md#reference-lists).
 
 <a id="files-the-program-writes"></a>
 

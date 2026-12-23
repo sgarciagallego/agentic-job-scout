@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Rebuild the files made from the code's tables: config.example.toml and config.schema.json from
 settings.py, the sections Names and Short options of docs/reference.md from names.py, and its section
-"Linux, macOS and Windows" from systems.py.
+"Linux, macOS and Windows" from systems.py. The Checklists section of docs/development/workflow.md
+comes from scripts/areas.toml.
 
-Run it after adding or changing a setting or a name, from the project folder:
+Run it after adding or changing a setting, a name or an area, from the project folder:
 
   python3 scripts/build_reference.py
 
 The example keeps its values; only its comments and layout follow settings.py. The reference
-page keeps everything outside those three sections. The tests fail while any of them is out of date.
+page and the workflow page keep everything outside those sections. The tests fail while any of them is out of date.
 """
 
 from __future__ import annotations
@@ -25,6 +26,12 @@ PACKAGE = ROOT / "src" / "rolecrawl"
 from rolecrawl import files, names, settings, systems  # noqa: E402 - after the path is set
 
 REFERENCE = ROOT / "docs" / "reference.md"
+WORKFLOW = ROOT / "docs" / "development" / "workflow.md"
+AREAS_HEADING = "Checklists"
+AREAS_INTRO = (
+    "Every file in the repository belongs to one area or more. Each area follows a recognised standard, and its "
+    "checklist holds a change to it. [The map](../../scripts/areas.toml) lists the files of each."
+)
 NAMES_HEADING = "Names"
 INTRO = "Each action has one name on the board and on the command line, so the words you learn on one route find you the other."
 SHORT_HEADING = "Short options"
@@ -135,6 +142,28 @@ def systems_section() -> str:
     )
 
 
+def areas_section() -> str:
+    """The workflow page's Checklists section, from its heading to the next: a row for each area in the map."""
+    rows = [
+        f"| {a['touches']} | [{a['name']}](checklists/{a['checklist']}) | {a['standards']} |"
+        for a in files.read_toml(ROOT / "scripts" / "areas.toml")["area"]
+    ]
+    return "\n".join(
+        [
+            "",
+            "<!-- Written from scripts/areas.toml by scripts/build_reference.py: change it there, then run that. -->",
+            "",
+            AREAS_INTRO,
+            "",
+            "| The change touches | Checklist | Standards |",
+            "|---|---|---|",
+            *rows,
+            "",
+            "",
+        ]
+    )
+
+
 def with_section(text: str, heading: str, body: str, level: int = 2) -> str:
     """`text` with the section under `heading` replaced by `body`, up to the next section of its level or above.
 
@@ -142,7 +171,7 @@ def with_section(text: str, heading: str, body: str, level: int = 2) -> str:
     """
     start = re.search(rf"^{'#' * level} (?:[^\w\s]+ )?{re.escape(heading)}\n", text, re.M)
     if not start:
-        raise SystemExit(f"docs/reference.md has no section called {heading}: put its {'#' * level} heading back")
+        raise SystemExit(f"The page has no section called {heading}: put its {'#' * level} heading back")
     end = re.compile(rf'^(?:<a id="[^"]+"></a>\n+)*#{{2,{level}}} ', re.M).search(text, start.end())
     return text[: start.end()] + body + (text[end.start() :] if end else "")
 
@@ -155,13 +184,19 @@ def reference_text() -> str:
     return with_section(text, SYSTEMS_HEADING, systems_section())
 
 
+def workflow_text() -> str:
+    """docs/development/workflow.md as it should be: as it is, with its Checklists section written."""
+    return with_section(WORKFLOW.read_text(encoding="utf-8"), AREAS_HEADING, areas_section())
+
+
 def main() -> None:
     (PACKAGE / "config.example.toml").write_text(example_text(), encoding="utf-8", newline="\n")
     (PACKAGE / "config.schema.json").write_text(schema_text(), encoding="utf-8", newline="\n")
     REFERENCE.write_text(reference_text(), encoding="utf-8", newline="\n")
+    WORKFLOW.write_text(workflow_text(), encoding="utf-8", newline="\n")
     print(
-        "Rebuilt config.example.toml, config.schema.json, and the sections Names, Short options and "
-        '"Linux, macOS and Windows" of docs/reference.md'
+        "Rebuilt config.example.toml, config.schema.json, the sections Names, Short options and "
+        '"Linux, macOS and Windows" of docs/reference.md, and the Checklists section of docs/development/workflow.md'
     )
 
 

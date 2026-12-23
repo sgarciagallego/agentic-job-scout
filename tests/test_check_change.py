@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import fnmatch
 import importlib.util
 import os
 import re
@@ -38,16 +40,20 @@ REPO = "owner/rolecrawl"
 NOTE = "docs/development/decisions/0002-thing.md"
 ACCEPTED = "# 0002. Thing\n\n## Status\n\nAccepted on 2026-12-21\n"
 PROPOSED = ACCEPTED.replace("Accepted", "Proposed")
+TICKED = "".join(f"\n- [x] {area.name}" for area in cc.AREAS) + "\n"  # every checklist gone through
 ASK_BODY = f"Tier: Ask\nCloses #4\nDesign note: {NOTE}\n"
 
 
-def change(title: str, *paths: str, body: str = "", **kwargs: Any) -> Any:
-    """A pull request from this repository, with an accepted design note added in it unless told otherwise."""
+def change(title: str, *paths: str, body: str = "", boxes: str = TICKED, **kwargs: Any) -> Any:
+    """A pull request from this repository, with an accepted design note added in it unless told otherwise.
+
+    Its checklists are all ticked, unless `boxes` gives other lines for them.
+    """
     kwargs.setdefault("head_repo", REPO)
     kwargs.setdefault("base_repo", REPO)
     kwargs.setdefault("added", [NOTE])
     kwargs.setdefault("head_file", lambda _path: ACCEPTED)
-    return cc.Change(title=title, body=body, paths=list(paths), **kwargs)
+    return cc.Change(title=title, body=f"{body}\n{boxes}", paths=list(paths), **kwargs)
 
 
 def errors(c: object) -> str:
@@ -202,6 +208,11 @@ class WhatEachTierOwes(unittest.TestCase):
         c = change("feat(gate): x", "src/rolecrawl/gate.py", "tests/test_gate.py", body="Tier: Show\nCloses #1")
         self.assertIn("needs its docs", errors(c))
 
+    def test_a_design_note_is_not_the_docs_a_feat_owes(self) -> None:
+        paths = ("src/rolecrawl/gate.py", "tests/test_gate.py", NOTE)
+        self.assertIn("needs its docs", errors(change("feat(gate): x", *paths, body=ASK_BODY)))
+        self.assertNotIn("needs its docs", errors(change("feat(gate): x", *paths, "README.md", body=ASK_BODY)))
+
     def test_a_missing_or_understated_tier_fails(self) -> None:
         self.assertIn("Say the tier", errors(change("docs: x", "README.md")))
         self.assertIn("this is Ask tier", errors(change("docs: x", "AGENTS.md", body="Tier: Ship")))
@@ -324,6 +335,285 @@ class WhatEachTierOwes(unittest.TestCase):
         self.assertIn("golden run", errors(change("fix: x", body=ASK_BODY, tables=tables)))
 
 
+def tracked() -> list[str]:
+    """Every file git tracks here."""
+    clean = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "GIT_INDEX_FILE", "SYSTEMROOT")}
+    done = subprocess.run(
+        ["git", "-C", str(files.ROOT), "ls-files", "-z"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=clean,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    return [p for p in done.stdout.split("\0") if p]
+
+
+def without_area(paths: list[str]) -> list[str]:
+    return [p for p in paths if not cc.areas_of(p, cc.AREAS)]
+
+
+@unittest.skipUnless((files.ROOT / ".git").exists() and shutil.which("git"), "needs a clone and git")
+def unknown_names(area: Any) -> list[str]:
+    """The names in an area's calls and defines that no module calls or defines."""
+    called: set[str] = set()
+    defined: set[str] = set()
+    for path in (files.ROOT / "src" / "rolecrawl").glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        own = cc.own_names(tree)
+        defined |= {f"{path.stem}.{name}" for name in own}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                called.update(cc.called(node, path.stem, own))
+    return [c for c in area.calls if not fnmatch.filter(called, c)] + [
+        d for d in area.defines if not fnmatch.filter(defined, d)
+    ]
+
+
+class EveryFile(unittest.TestCase):
+    """Every tracked file has an area in scripts/areas.toml, so a standard and a checklist hold it (decision 0030)."""
+
+    def test_every_tracked_file_has_an_area(self) -> None:
+        self.assertEqual(
+            without_area(tracked()),
+            [],
+            "Each of these has no area in scripts/areas.toml. Add its path to the area whose standard fits it. If none "
+            "fits, find the recognised one first: docs/development/workflow.md, 'When no standard fits'.",
+        )
+
+    def test_a_new_kind_of_file_has_no_area_in_any_folder(self) -> None:
+        # So no pattern catches everything in a folder: that would hide the file nobody chose a standard for.
+        folders = {p.rpartition("/")[0] for p in tracked()}
+        invented = [f"{folder}/invented.xyz".lstrip("/") for folder in sorted(folders)]
+        self.assertEqual(without_area(invented), invented)
+        self.assertEqual(
+            without_area(["web/index.html", "src/rolecrawl/app.js"]), ["web/index.html", "src/rolecrawl/app.js"]
+        )
+
+    def test_every_path_in_the_map_still_matches_a_file(self) -> None:
+        paths = tracked()
+        for area in cc.AREAS:
+            for pattern in (*area.paths, *area.sentences_elsewhere):
+                with self.subTest(area=area.name, pattern=pattern):
+                    self.assertTrue(any(cc.matches(p, (pattern,)) for p in paths), "remove it from the map")
+
+    def test_every_name_in_the_map_is_still_in_the_code(self) -> None:
+        # A renamed function would leave its area with nobody noticing.
+        for area in cc.AREAS:
+            with self.subTest(area=area.name):
+                self.assertEqual(unknown_names(area), [], "give its new name in scripts/areas.toml, or remove it")
+
+    def test_a_name_the_code_does_not_have_is_found(self) -> None:
+        area = cc.Area(
+            "x", "x.md", (), calls=("common.get", "common.invented"), defines=("files.replace", "files.invented*")
+        )
+        self.assertEqual(unknown_names(area), ["common.invented", "files.invented*"])
+
+
+class TheMap(unittest.TestCase):
+    """The map, the checklists, the template, the form and the workflow page name the same areas."""
+
+    names = tuple(area.name for area in cc.AREAS)
+
+    def test_each_area_has_a_checklist_and_each_checklist_an_area(self) -> None:
+        pages = {p.name for p in (files.ROOT / "docs" / "development" / "checklists").glob("*.md")}
+        self.assertEqual({area.checklist for area in cc.AREAS}, pages)
+
+    def test_the_template_has_an_empty_box_for_each_area_and_no_other(self) -> None:
+        text = (files.ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+        section = text.split("Checklists gone through\n")[1].split("\n## ")[0].split("-->")[1]
+        self.assertEqual(re.findall(r"^- \[ \] (.+)$", section, re.M), [*self.names])
+
+    def test_the_planned_change_form_offers_each_area_and_no_other(self) -> None:
+        text = (files.ROOT / ".github" / "ISSUE_TEMPLATE" / "planned-change.yml").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^ +- label: (.+)$", text, re.M), [*self.names])
+
+    def test_the_workflow_page_is_written_from_the_map(self) -> None:
+        spec = importlib.util.spec_from_file_location("build", files.ROOT / "scripts" / "build_reference.py")
+        assert spec and spec.loader
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        page = (files.ROOT / "docs" / "development" / "workflow.md").read_text(encoding="utf-8")
+        self.assertEqual(page, build.workflow_text(), "run python3 scripts/build_reference.py")
+
+
+GATE, GATE_TEST = "src/rolecrawl/gate.py", "tests/test_gate.py"
+SHOW_BODY = "Tier: Show\nCloses #1"
+
+
+class TheChecklistsAreAnswered(unittest.TestCase):
+    """A pull request ticks the checklist of each area it touches, or says why it does not apply."""
+
+    def owed(self, *paths: str, boxes: str = "", **kwargs: Any) -> list[str]:
+        """The areas a fix still owes, by name, as the messages give them."""
+        found = errors(change("fix(gate): x", *paths, body=SHOW_BODY, boxes=boxes, **kwargs))
+        return re.findall(r"This change touches .*? \(([^()]+)\)\. Go through", found)
+
+    def test_an_empty_template_fails_and_a_filled_one_passes(self) -> None:
+        paths = (GATE, GATE_TEST, "docs/how-it-works.md")
+        template = (files.ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+        self.assertEqual(self.owed(*paths, boxes=template), ["Code and tests", "Documentation"])
+        filled = template.replace("[ ] Code and tests", "[x] Code and tests").replace(
+            "[ ] Documentation", "[X] Documentation"
+        )
+        self.assertEqual(self.owed(*paths, boxes=filled), [])
+        self.assertEqual(self.owed(*paths, boxes=filled.replace("\n", "\r\n")), [])  # as GitHub sends it
+
+    def test_the_message_names_the_file_the_checklist_and_the_line_to_tick(self) -> None:
+        c = change("fix(gate): x", GATE, GATE_TEST, body=SHOW_BODY, boxes="- [ ] Code and tests")
+        self.assertEqual(
+            errors(c),
+            "This change touches src/rolecrawl/gate.py, tests/test_gate.py (Code and tests). Go through "
+            "docs/development/checklists/code.md, then tick 'Code and tests' in the pull request. If it does not "
+            "apply, say why after its name or on an indented line below, such as '- [ ] Code and tests: typo fix'. "
+            "'N/A' or 'does not apply' alone gives no reason.",
+        )
+        missing = errors(change("fix(gate): x", GATE, GATE_TEST, body=SHOW_BODY, boxes=""))
+        self.assertIn("Its line is missing: add '- [x] Code and tests' to the body.", missing)
+
+    def test_a_true_reason_answers_an_empty_box_however_short(self) -> None:
+        for line in (
+            "- [ ] Code and tests: only a comment changes",
+            "* [ ] **Code and tests** (a renamed file, nothing else)",
+            "- [ ] Code and tests: typo fix",
+            "- [ ] Code and tests: renamed file",
+            "- [ ] Code and tests: N/A, comments only",
+            "- [ ] `Code and tests`: typo fix",
+            "- [x] `Code and tests`",
+            "- [ ] Code and tests\n  typo fix",
+            "- [ ] Code and tests:\r\n  - only a comment\r\n    changes\r\n",
+        ):
+            with self.subTest(line):
+                self.assertEqual(self.owed(GATE, GATE_TEST, boxes=line), [])
+
+    def test_a_stock_phrase_or_no_box_does_not_answer(self) -> None:
+        for line in (
+            "- [ ] Code and tests",
+            "- [ ] Code and tests: n/a",
+            "- [ ] Code and tests: N/A - n/a",
+            "- [ ] Code and tests: does not apply",
+            "- [ ] Code and tests: this doesn\u2019t apply.",
+            "- [ ] Code and tests: not applicable, not relevant",
+            "- [ ] Code and tests: tbd tbd tbd",
+            "- [ ] Code and tests\n  n/a",
+            "- [ ] Code and tests\n  - [ ] Documentation: typo fix",
+            "- [ ] Code and tests\n\nThis paragraph is about something else.",
+            "- [x] ~~Code and tests~~",
+            "- [ ] Code and tests <!-- say why it does not apply -->",
+            "<!-- - [x] Code and tests -->",
+            "- [x] Code and testsuites",
+            "Code and tests: gone through in full",
+        ):
+            with self.subTest(line):
+                self.assertEqual(self.owed(GATE, GATE_TEST, boxes=line), ["Code and tests"])
+
+    def test_every_tier_owes_them_but_the_bots_pull_requests_do_not(self) -> None:
+        ship = change("docs: x", "README.md", body="Tier: Ship", boxes="")
+        self.assertIn("(Documentation)", errors(ship))
+        release = change("chore(main): release 9.9.9", "CHANGELOG.md", boxes="", head_ref=cc.RELEASE_BRANCH)
+        self.assertEqual(errors(release), "")
+        bump = change(
+            "build(deps): x", "requirements/lint.txt", boxes="", head_ref="dependabot/pip/x", author=cc.DEPENDABOT
+        )
+        self.assertEqual(errors(bump), "")
+
+    def in_code(self, before: str, after: str, path: str = GATE) -> list[str]:
+        """What a change to one module's source owes, besides the code checklist."""
+        owed = self.owed(path, GATE_TEST, fork_file={path: before}.get, head_file={path: after}.get)
+        return [name for name in owed if name != "Code and tests"]
+
+    def test_a_changed_sentence_in_any_module_is_terminal_output(self) -> None:
+        said, reworded = 'X = "No role matches that name."\n', 'X = "No role has that name."\n'
+        self.assertEqual(self.in_code(said, reworded), ["Terminal output and commands"])
+        self.assertEqual(self.in_code("", said), ["Terminal output and commands"])
+        for module in ("roles", "notify", "settings"):  # each stops a command, or logs to the terminal
+            with self.subTest(module):
+                owed = self.in_code(said, reworded, f"src/rolecrawl/{module}.py")
+                self.assertIn("Terminal output and commands", owed)
+
+    def test_words_for_the_notes_alone_are_not_terminal_output_but_a_log_line_is(self) -> None:
+        path = "src/rolecrawl/publish.py"
+        note = self.in_code('X = "No new roles fit today."\n', 'X = "No roles fit your skills today."\n', path)
+        self.assertEqual(note, ["Vault writes and sync safety", "The board, notes and alerts"])
+        logged = self.in_code('log.info("not added: %s", x)\n', 'log.info("left out: %s", x)\n', path)
+        self.assertIn("Terminal output and commands", logged)
+
+    def test_code_nobody_reads_as_text_is_not_terminal_output(self) -> None:
+        for before, after in (
+            ("X = 1\n", "X = 2\n"),
+            ('X = "status"\n', 'X = "state"\n'),
+            ('X = r"(?i)\\bfully remote\\b"\n', 'X = r"(?i)\\bremote (?:only|first)\\b"\n'),
+            ('def f():\n    """Say what this one does."""\n', 'def f():\n    """Say what that one does."""\n'),
+            ("# a comment of several words\n", "# another comment of several words\n"),
+            ('X = "No role matches that name."\n', '\n\nX = (\n    "No role matches that name."\n)\n'),
+        ):
+            with self.subTest(after):
+                self.assertEqual(self.in_code(before, after), [])
+
+    def test_a_help_text_from_the_docstring_and_a_new_option_are_terminal_output(self) -> None:
+        command = '"""Sort the roles again."""\nap = ui.parser(__doc__.split("\\n\\n")[0])\n'
+        self.assertEqual(self.in_code(command, command.replace("again", "twice")), ["Terminal output and commands"])
+        self.assertEqual(
+            self.in_code(command, command + 'ap.add_argument("--all")\n'), ["Terminal output and commands"]
+        )
+
+    def test_a_new_request_or_vault_write_in_any_module_touches_its_area(self) -> None:
+        self.assertEqual(self.in_code("", "common.get(url)\n"), ["Fetching and site terms"])
+        self.assertEqual(self.in_code("", "write_note(path, text)\n"), ["Vault writes and sync safety"])
+        self.assertEqual(self.in_code("", "llm.ask(prompt)\n"), ["Prompts and golden cases"])
+        self.assertEqual(self.in_code("", "settings.get(key)\n"), [])
+
+    def test_a_call_inside_the_module_that_defines_it_counts_by_its_full_name(self) -> None:
+        before = "def ask(prompt):\n    pass\n\n\ndef light():\n    ask(1)\n"
+        owed = self.in_code(before, before.replace("ask(1)", "ask(2)"), "src/rolecrawl/research.py")
+        self.assertEqual(owed, ["Prompts and golden cases", "Personal data"])
+
+    def test_the_code_that_defines_what_an_area_protects_touches_it(self) -> None:
+        for module, code, area in (
+            ("common", "def write_note(path, text):\n    pass\n", "Vault writes and sync safety"),
+            ("files", "def replace(src, dst):\n    pass\n", "Vault writes and sync safety"),
+            ("names", 'APPLIED = "Applied"\n', "The board, notes and alerts"),
+            ("llm", "def writing(prompt):\n    pass\n", "Personal data"),
+            ("notify", "def send(cfg, title):\n    pass\n", "Personal data"),
+            ("files", "def load_env():\n    pass\n", "Personal data"),
+            ("research", "LIGHT_SCHEMA: dict = {}\n", "Prompts and golden cases"),
+        ):
+            with self.subTest(module=module, area=area):
+                self.assertIn(area, self.in_code("", code, f"src/rolecrawl/{module}.py"))
+
+    def test_a_change_beside_a_definition_does_not_touch_its_area(self) -> None:
+        before = 'def write_note(path, text):\n    """Save it."""\n    save(path)\n\nX = 1\n'
+        after = 'X = 2\n\n# moved\ndef write_note(path, text):\n    """Save the note."""\n    save(path)\n'
+        self.assertEqual(self.in_code(before, after, "src/rolecrawl/common.py"), ["Fetching and site terms"])
+        self.assertEqual(self.in_code("", "def write_note(path, text):\n    pass\n"), [])  # another module's own
+
+    def test_text_that_only_moves_between_modules_is_no_change(self) -> None:
+        said, other = 'X = "No role matches that name."\n', "src/rolecrawl/pay.py"
+        before, after = {GATE: said, other: ""}, {GATE: "", other: said}
+        owed = self.owed(GATE, other, GATE_TEST, fork_file=before.get, head_file=after.get)
+        self.assertEqual(owed, ["Code and tests"])
+
+    def test_code_that_does_not_parse_is_judged_by_its_path_alone(self) -> None:
+        self.assertEqual(self.in_code("def (:\n", "def (((:\n"), [])
+
+    def test_a_new_kind_of_file_fails_until_the_pull_request_gives_it_an_area(self) -> None:
+        def adds(own: str) -> str:
+            head = {cc.AREAS_FILE: own}.get
+            return errors(change("fix(gate): x", GATE, GATE_TEST, "web/app.js", body=SHOW_BODY, head_file=head))
+
+        self.assertIn("web/app.js has no area in scripts/areas.toml", adds(""))
+        self.assertIn("web/app.js has no area", adds("not = [toml"))
+        web = '[[area]]\nname = "Web pages"\nchecklist = "web.md"\npaths = ["web/*.js"]\n'
+        self.assertIn("then tick 'Web pages'", adds(web))
+        self.assertNotIn("has no area", adds(web))
+
+    def test_a_pull_request_cannot_take_a_known_file_out_of_its_area(self) -> None:
+        loose = '[[area]]\nname = "Anything"\nchecklist = "x.md"\npaths = ["src/rolecrawl/*.py", "tests/*.py"]\n'
+        self.assertEqual(self.owed(GATE, GATE_TEST, head_file={cc.AREAS_FILE: loose}.get), ["Code and tests"])
+
+
 class SafeOutput(unittest.TestCase):
     """Text from the pull request can't become a workflow command when the script prints it."""
 
@@ -359,7 +649,7 @@ def git_in(tmp: str) -> Callable[..., str]:
 
 def run_script(tmp: str, base: str, head: str, title: str, body: str) -> subprocess.CompletedProcess[str]:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env = clean | {"PR_TITLE": title, "PR_BODY": body}
+    env = clean | {"PR_TITLE": title, "PR_BODY": body + TICKED}
     return subprocess.run(
         [sys.executable, str(files.ROOT / "scripts" / "check_change.py"), "--base", base, "--head", head],
         cwd=tmp,
@@ -467,7 +757,7 @@ class FromGit(unittest.TestCase):
             origin.mkdir()
             git = git_in(str(origin))
             (origin / "scripts").mkdir()
-            for script in ("check_change.py", "check_commit_msg.py"):
+            for script in ("check_change.py", "check_commit_msg.py", "areas.toml"):
                 shutil.copy(files.ROOT / "scripts" / script, origin / "scripts" / script)
             (origin / NOTE).parent.mkdir(parents=True)
             (origin / NOTE).write_text(PROPOSED, encoding="utf-8")
@@ -491,7 +781,7 @@ class FromGit(unittest.TestCase):
             step.write_text(workflow_step("Check the tier and what it owes"), encoding="utf-8")
             env = clean | {
                 "PR_TITLE": "docs: x",
-                "PR_BODY": ASK_BODY,
+                "PR_BODY": ASK_BODY + TICKED,
                 "BASE_REF": "main",
                 "BASE_SHA": stale,  # what the event says, which the step must not trust
                 "HEAD_SHA": head,

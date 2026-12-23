@@ -1,0 +1,337 @@
+# The map of this repository: every tracked file belongs to one area or more, and each area names the
+# standard it follows and the checklist that holds a change to it.
+#
+# Read by scripts/check_change.py, which asks a pull request for the checklist of each area it touches, and
+# by scripts/build_reference.py, which writes the table in docs/development/workflow.md from it. Run that
+# script after a change here. The tests fail while a tracked file has no area, or the table is out of date.
+#
+# A file with no area: add its path to the area whose standard fits it. If none fits, find the recognised
+# standard first (docs/development/workflow.md, "When no standard fits").
+#
+# name: the checklist's line in the pull request template. checklist: its file in docs/development/checklists/.
+# touches and standards: its row in the table.
+# paths: files. `*` is part of one file or folder name and never crosses a `/`. Name the kind of file
+#   (`docs/*.md`), never everything in a folder (`docs/*`): that would let a new kind of file in unseen.
+# calls: functions. A change to a call of one, anywhere in src/rolecrawl/, touches the area too, such as a new
+#   request in a module that made none. `module.name` covers calls in that module itself. A name imported on its
+#   own, as `from .common import get` does, needs its short form too.
+# defines: `module.name` of a function, a class or a value. A change to it touches the area too. This is for a
+#   module that defines what the area protects among much else, so its whole path would ask for too much.
+# sentences: true when a changed sentence in the code of src/rolecrawl/ touches the area too, as someone reads
+#   it. sentences_elsewhere: the modules left out, because no command prints their words, only a note or a page.
+
+[[area]]
+name = "Code and tests"
+checklist = "code.md"
+touches = "Any Python or shell code, and its tests"
+standards = "[PEP 8](https://peps.python.org/pep-0008/), [PEP 20](https://peps.python.org/pep-0020/), [PEP 257](https://peps.python.org/pep-0257/), Google's [Python](https://google.github.io/styleguide/pyguide.html) and [shell](https://google.github.io/styleguide/shellguide.html) guides"
+paths = [
+    "rolecrawl",
+    "setup.py",
+    "src/rolecrawl/*.py",
+    "scripts/*.py",
+    "scripts/*.sh",
+    "deploy/*.py",
+    ".claude/hooks/*.py",
+    ".claude/hooks/*.sh",
+    "tests/*.py",
+]
+
+[[area]]
+name = "Prompts and golden cases"
+checklist = "prompts.md"
+touches = "A prompt, a schema Claude answers in, `llm.py`, a model, the golden cases"
+standards = "[OWASP Top 10 for LLM applications](https://genai.owasp.org/llm-top-10/)"
+paths = [
+    "src/rolecrawl/prompts/*.md",
+    "src/rolecrawl/llm.py",
+    "src/rolecrawl/review.py",
+    "src/rolecrawl/data/models.toml",
+    "tests/evidence.md",
+    "tests/golden.json",
+]
+calls = ["llm.*", "files.prompt", "files.as_data", "research.ask"]
+defines = ["draft.*_SCHEMA", "files.DATA", "files.as_data", "files.prompt*", "research.*_SCHEMA", "research.ask"]
+
+[[area]]
+name = "Settings and migration"
+checklist = "settings.md"
+touches = "A setting, a shipped list, what `./rolecrawl init` asks, a saved file's layout, a breaking change"
+standards = "[TOML](https://toml.io/en/v1.0.0), [XDG folders](https://specifications.freedesktop.org/basedir/latest/), [Semantic Versioning](https://semver.org/), [Nielsen's heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) for setup"
+paths = [
+    "src/rolecrawl/settings.py",
+    "src/rolecrawl/init.py",
+    "src/rolecrawl/migrate.py",
+    "src/rolecrawl/relocate.py",
+    "src/rolecrawl/rename.py",
+    "src/rolecrawl/restructure.py",
+    "src/rolecrawl/headings.py",
+    "src/rolecrawl/config.example.toml",
+    "src/rolecrawl/config.schema.json",
+    "src/rolecrawl/data/gap-labels.toml",
+    "src/rolecrawl/data/market-pay.toml",
+    "src/rolecrawl/data/places.toml",
+    "src/rolecrawl/data/tools.toml",
+]
+defines = ["common.load_state", "common.save_state", "files.app_dir", "files.set_toml", "files.windows_dir"]
+
+[[area]]
+name = "Fetching and site terms"
+checklist = "fetching.md"
+touches = "A job source, any outbound request"
+standards = "[RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html) for robots.txt, [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html), OWASP on [server-side request forgery](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)"
+paths = [
+    "src/rolecrawl/collect.py",
+    "src/rolecrawl/common.py",
+    "src/rolecrawl/direct.py",
+    "src/rolecrawl/discover.py",
+    "src/rolecrawl/liveness.py",
+    "src/rolecrawl/robots.py",
+    "src/rolecrawl/data/companies.json",
+    "src/rolecrawl/data/hosts.toml",
+]
+calls = ["get", "fetch", "common.get", "common.fetch", "direct.status", "urllib.request.*"]
+
+[[area]]
+name = "Personal data"
+checklist = "personal-data.md"
+touches = "Anything about the user, or people named in an advert"
+standards = "[OpenSSF's guide for AI code assistants](https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions)"
+paths = [
+    "src/rolecrawl/export.py",
+    "src/rolecrawl/notify.py",
+    "src/rolecrawl/scratch.py",
+    "tests/config.toml",
+    "tests/evidence.md",
+    "tests/golden.json",
+]
+calls = ["research.ask", "notify.send", "alerts.send", "alerts.heartbeat"]
+defines = [
+    "cli.crash_report",
+    "common.setup_logging",
+    "files.env_file",
+    "files.load_env",
+    "files.shared_warning",
+    "files.write_private",
+    "llm._claude_code",
+    "llm._system",
+    "llm.claude_env",
+    "llm.create",
+    "llm.research",
+    "llm.verdict",
+    "llm.writing",
+    "render.asked_for",
+    "render.fill*",
+    "render.secrets",
+    "research.NOBODY",
+    "research.about_you",
+    "research.ask",
+    "review.employment_terms",
+    "review.where_they_work",
+    "settings.ConfigError",
+]
+
+[[area]]
+name = "Vault writes and sync safety"
+checklist = "vault-writes.md"
+touches = "Any write, move or delete in the vault"
+standards = "[Decision 0002](decisions/0002-how-notes-in-the-vault-are-written.md), from how Obsidian and the sync tools behave"
+paths = [
+    "src/rolecrawl/headings.py",
+    "src/rolecrawl/publish.py",
+    "src/rolecrawl/restructure.py",
+    "src/rolecrawl/roles.py",
+    "src/rolecrawl/watch.py",
+]
+calls = [
+    "write_note",
+    "common.write_note",
+    "write_if_changed",
+    "research.write_if_changed",
+    "set_status",
+    "draft.set_status",
+    "set_field",
+    "roles.application_note",
+    "files.replace",
+    "shutil.move",
+]
+defines = [
+    "common._Saved",
+    "common._finish*",
+    "common._keep",
+    "common._saved*",
+    "common._undone",
+    "common.finish_writes",
+    "common.note_lock",
+    "common.write_note",
+    "draft.set_status",
+    "files.in_cloud",
+    "files.named",
+    "files.placeholder",
+    "files.put_back",
+    "files.replace",
+    "files.safe_name",
+    "files.stop_if_too_long",
+    "files.write_text",
+    "files.write_whole",
+    "liveness.change_field",
+    "liveness.set_field",
+    "research.still_there",
+    "research.write_if_changed",
+    "tracker.base_path",
+]
+
+[[area]]
+name = "The board, notes and alerts"
+checklist = "board.md"
+touches = "What the board, a note, an alert or the CSV file shows"
+standards = "[Nielsen's heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/), [WCAG 2.2](https://www.w3.org/TR/WCAG22/) as [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) applies it"
+paths = [
+    "src/rolecrawl/tracker.py",
+    "src/rolecrawl/publish.py",
+    "src/rolecrawl/roles.py",
+    "src/rolecrawl/notify.py",
+    "src/rolecrawl/export.py",
+    "src/rolecrawl/templates/job-tracker.css",
+    "tests/pinned/*.base",
+    "tests/pinned/*.css",
+    "tests/pinned/*.json",
+]
+calls = ["notify.send", "alerts.send"]
+defines = [
+    "names.ADD*",
+    "names.ALERT*",
+    "names.APPLIED",
+    "names.CANNOT_ARCHIVE",
+    "names.COULD_NOT_ADD",
+    "names.DRAFTING",
+    "names.DRAFT_FAILED",
+    "names.DRAFT_NEEDS_YOU",
+    "names.INTERVIEWING",
+    "names.NOTE_KEPT",
+    "names.NOT_APPLYING",
+    "names.OFFER",
+    "names.READY_TO_APPLY",
+    "names.REJECTED",
+    "names.RUN_STOPPED",
+    "names.SHORTLISTED",
+    "names.SKIPPING",
+    "names.STATUS*",
+    "names.TO_*",
+    "names.WAITING",
+    "names.WATCHED",
+    "names.WHY_FAILED",
+]
+
+[[area]]
+name = "CVs and cover letters"
+checklist = "applications.md"
+touches = "Drafting, `render.py`, the document checks"
+standards = "[The rules for CVs and cover letters](../application-rules.md), [WCAG 2.2](https://www.w3.org/TR/WCAG22/) for the PDF"
+paths = [
+    "src/rolecrawl/draft.py",
+    "src/rolecrawl/render.py",
+    "src/rolecrawl/check_docs.py",
+    "src/rolecrawl/safe_html.py",
+    "src/rolecrawl/verify_claims.py",
+    "src/rolecrawl/prompts/draft-*.md",
+    "src/rolecrawl/templates/Evidence.md",
+    "src/rolecrawl/templates/master-cv.html",
+    "tests/pdfs/*.pdf",
+]
+
+[[area]]
+name = "Dependencies, workflows and releases"
+checklist = "dependencies-and-releases.md"
+touches = "A dependency, a workflow, the hooks, the container, a service, a release"
+standards = "GitHub's [secure use reference](https://docs.github.com/en/actions/reference/security/secure-use), Docker's [build best practices](https://docs.docker.com/build/building/best-practices/), [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)"
+paths = [
+    "pyproject.toml",
+    "setup.py",
+    "requirements/*.txt",
+    "LICENCE",
+    "CHANGELOG.md",
+    ".release-please-manifest.json",
+    "release-please-config.json",
+    ".github/dependabot.yml",
+    ".github/workflows/*.yml",
+    ".pre-commit-config.yaml",
+    ".claude/settings.json",
+    "Dockerfile",
+    ".dockerignore",
+    "deploy/.env.example",
+    "deploy/compose.yaml",
+    "deploy/documents.conf",
+    "src/rolecrawl/systemd/*.service",
+]
+
+[[area]]
+name = "Terminal output and commands"
+checklist = "terminal-output.md"
+touches = "A command, an option, what a command prints, logs or asks"
+standards = "[clig.dev](https://clig.dev/), [NO_COLOR](https://no-color.org/), [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) on text applications"
+paths = [
+    "src/rolecrawl/answers.py",
+    "src/rolecrawl/cli.py",
+    "src/rolecrawl/names.py",
+    "src/rolecrawl/ui.py",
+]
+calls = [
+    "*.add_argument",
+    "ui.parser",
+    "ui.ask",
+    "ui.confirm",
+    "*log.info",
+    "*log.warning",
+    "*log.error",
+    "*log.exception",
+]
+defines = ["common.TerminalFormatter"]
+sentences = true
+sentences_elsewhere = ["src/rolecrawl/publish.py", "src/rolecrawl/systems.py"]
+
+[[area]]
+name = "Documentation"
+checklist = "documentation.md"
+touches = "Anything a user or contributor reads"
+standards = "[Diátaxis](https://diataxis.fr/), the [GOV.UK style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/), [WCAG 2.2](https://www.w3.org/TR/WCAG22/)"
+paths = [
+    "README.md",
+    "AGENTS.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "docs/*.md",
+    "docs/development/*.md",
+    "docs/development/checklists/*.md",
+    "docs/development/decisions/*.md",
+    "src/rolecrawl/systems.py",
+]
+
+[[area]]
+name = "Contributing and checks"
+checklist = "contributing.md"
+touches = "What a contributor or an agent follows: the rules, the checks, the forms, the editor's settings"
+standards = "Google's [engineering practices](https://google.github.io/eng-practices/), GitHub's [Open Source Guides](https://opensource.guide/best-practices/), the [Agent Skills specification](https://agentskills.io/specification)"
+paths = [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/development/workflow.md",
+    "docs/development/checklists/*.md",
+    "scripts/*.py",
+    "scripts/*.sh",
+    "scripts/areas.toml",
+    ".agents/skills/*/SKILL.md",
+    ".claude/agents/*.md",
+    ".claude/hooks/*.py",
+    ".claude/hooks/*.sh",
+    ".claude/skills/*-checklist",
+    ".claude/skills/change-workflow",
+    ".github/ISSUE_TEMPLATE/*.yml",
+    ".github/audit/*.md",
+    ".github/pull_request_template.md",
+    ".editorconfig",
+    ".gitattributes",
+    ".gitignore",
+    ".vscode/*.json",
+]

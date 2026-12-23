@@ -110,7 +110,8 @@ def job(
     """One listing in the shared shape; every value from a board is coerced to text.
 
     `based` is where the employer or its office is, when the board says so apart from the
-    role's location. It never drops a listing: an office address isn't a hiring rule.
+    role's location. It never drops a listing: an office address isn't a hiring rule. Every reader passes the
+    first arguments by position, so their order stays.
     """
     return {
         "src": src,
@@ -722,10 +723,11 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     return jobs
 
 
-# ---------- one advert from its address (docs/development/decisions/0008-add-an-advert-by-hand.md, section 2) ----------
+# ---------- one advert from its address (docs/development/decisions/0008-add-an-advert-by-hand.md) ----------
 
 TITLE_MAX = 120  # characters of pasted text's first line kept as the title
-# The board token in the address of Greenhouse's embed script, as an employer's page loads it. Greenhouse does not
+# The board token in the address of Greenhouse's embed script, as an employer's page loads it. The page's own address
+# does not hold the token. Greenhouse does not
 # document this address, so reading a board from it is a best effort.
 GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s]*&)?for=([A-Za-z0-9_-]+)")
 WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath

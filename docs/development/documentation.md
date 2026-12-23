@@ -84,7 +84,7 @@ Each `##` heading has one emoji before its words, and no other heading has any. 
 - **`AGENTS.md` and the design notes have no anchors.** Link to the whole file.
 - **These keep their own headings:** `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, GitHub's forms and templates, the prompts and templates in the package, and the notes written in the vault.
 
-Pages take this form a few at a time. [Decision 0019](decisions/0019-documentation-that-stands-on-its-own.md) says why.
+A test asks this form of every page. [Decision 0019](decisions/0019-documentation-that-stands-on-its-own.md) says why.
 
 <a id="names"></a>
 

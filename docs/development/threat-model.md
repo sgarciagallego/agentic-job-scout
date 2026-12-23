@@ -1,11 +1,13 @@
 <!-- Diátaxis: reference -->
 # Threat model
 
-What rolecrawl trusts, what it protects, and how each threat is met in the code today. It follows the OWASP Top 10 for LLM applications, 2025 edition, for the risks that apply. Each heading names its risk, such as [LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). It adds server-side request forgery, after [OWASP's cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md).
+What rolecrawl trusts, what it protects, and how the code meets each threat. It follows the OWASP Top 10 for LLM applications, 2025 edition, for the risks that apply. Each heading names its risk, such as [LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). It adds server-side request forgery, after [OWASP's cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md).
 
-It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decisions/0010-remaining-threats.md) lists. It also covers adding an advert by hand, which [decision 0008](decisions/0008-add-an-advert-by-hand.md) plans. Each mitigation names the function or file that does it. Each gap is something the code does not do yet, and the table at the end says what is planned for it. The sources are listed in [Sources](sources.md).
+It describes the current code. Each mitigation names the function or file that does it. A gap is something the code does not prevent, and every open one is under [Known gaps](#known-gaps). A limit that comes with a mitigation is stated beside it. A change that adds an input or an asset adds its row here. The sources are listed in [Sources](sources.md).
 
-## Trust
+<a id="trust"></a>
+
+## 🤝 Trust
 
 | Input | Trusted? | Why |
 |---|---|---|
@@ -18,26 +20,30 @@ It covers the code on `main` on 2026-12-21, with the fixes [decision 0010](decis
 | `config.toml`, your evidence, your master CV | Yes | Only you edit them, in your own folders |
 | The shipped code, prompts and data | Yes | Each change passes review and CI before it merges |
 
-## Assets
+<a id="assets"></a>
+
+## 💎 Assets
 
 | Asset | Where | Harm if lost or leaked |
 |---|---|---|
 | Your evidence and master CV | `evidence_file`, `master_cv` | Your work history, contact details and address |
 | Drafted CVs and cover letters | The role's folder, or `documents_dir` | The same, tailored to an employer |
 | Your settings | `config.toml` | Salary floor, places, values and the rules you set |
-| The API key or Claude token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file, which every command loads | Spend on your account |
+| The API key or Claude token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
 | The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
-| The CSV export | Wherever `--output` or `tracker_csv_file` puts it | Every tracked role, your progress and what you typed in `contact`, `referral` and `why_not` |
+| The CSV export | Wherever `--output` or `tracker_csv_file` puts it | Every tracked role, your progress and what you typed in `contact`, `referral` and `why_not`. `contact` is another person's name. The file holds no evidence, CV, draft, note text or setting |
 
-## Threats and mitigations
+<a id="threats-and-mitigations"></a>
+
+## 🔒 Threats and mitigations
 
 ### Prompt injection (LLM01)
 
 An advert can carry instructions for Claude, hidden or plain.
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | Text hidden from readers is removed: invisible styles, scripts and zero-width characters | `common.clean` (`HIDDEN`, `INVISIBLE_CHARS`) |
 | The advert goes in a block it cannot close, followed by a line saying it is data | `files.as_data` and `files.DATA`, in `review.advert_block`, `research.light`, `research.deep` and `draft.brief` |
@@ -47,48 +53,58 @@ An advert can carry instructions for Claude, hidden or plain.
 | A draft's advert, prepared sections, company profile and other openings, and the coverage reading's wants and letter, each go in a block they cannot close. None can open another, such as `<my_notes>`, nor can a failed check a retry quotes | `draft.outside` and `draft.unblocked` (`BLOCKS`), in `draft.brief`, `draft.draft` and `draft.read_coverage` |
 | Text above `Index`'s "My notes" heading cannot pass for your notes, which the letter prompt follows | `draft.my_notes`, read from the last line with that heading; `roles.inert` escapes a `##` line from Claude |
 
-Gap: the company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft, inside its block. [Decision 0010](decisions/0010-remaining-threats.md) weighs it with deep research.
+Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 
 ### Sensitive information disclosure (LLM02)
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
-| Light research sends your country and values, not your evidence | `research.light` |
+| Research that can read the web is never sent your evidence, your about-you text or your name. Of you, deep research's web step is sent only the language `locale` names. Light research is also sent your `country` and `personal_values` | `research.find_out`, `research.light`, `research.NOBODY` |
+| Deep research reads your evidence in a second step, which has no tools | `research.write_up`, `llm.writing` |
+| On the API, the fetch tool "can only fetch URLs that have previously appeared in the conversation context" ([Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool.md)). Claude Code's documentation states no such rule for its own. This narrows [the first known gap](#known-gaps) and does not close it | Anthropic's servers |
 | Logs and alerts never quote your letter, CV, evidence or settings | `common.Plain`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
-| The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file, a line number or an ignored name, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
+| The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file and line numbers, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
 | Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
 | The CSV export is written only when asked, by `export` or by `tracker_csv_file`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder`, `settings.problems` |
-| Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off, and so is `@` file expansion | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
-| `claude` is started by the full path `files.program_path` finds, never one from the current folder, and never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `llm.claude_program` (decision 0012, section 6) |
+| Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON`, `llm.CC_SETTINGS` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
+| That folder is never the project folder, the vault or your home folder itself. `claude -p` runs the hooks in a project's `.claude/settings.json`, and "Project `settings.json` loads from `<cwd>/.claude/` with no parent-directory fallback" ([Agent SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features.md)) | `llm._claude_code`; the tests of its folder in `tests/test_llm.py` |
+| Only managed instruction files may load, under both names of the built-in plugin that reads them | `instructionFiles` in `llm.CC_SETTINGS` |
+| A file an advert names with `@` is not read. Taking the tools away would not stop it: such files "are added without any tool call" ([hooks](https://code.claude.com/docs/en/hooks.md)) | `CLAUDE_CODE_DISABLE_ATTACHMENTS` in `llm.CC_ENV` |
+| Claude Code is never given `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them. It would bill either ahead of your plan. While either is set, it is not given `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` either. A gateway address without its token would carry your claude.ai sign-in to that gateway | `llm.API_CREDENTIALS`, `llm.GATEWAY`, `llm.claude_env` ([decision 0016](decisions/0016-claude-code-is-never-given-an-api-key.md)) |
+| `claude` is started by the full path `files.program_path` finds, never one from the current folder, and never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `llm.claude_program` |
 
-Gaps:
+Open: what research that can read the web was sent, your account's email address, and the key in every command ([Known gaps](#known-gaps)).
 
-- Research that can read the web is sent the advert's link, the job title, the employer's name and some or all of the advert's text. Light research is also sent your `country` and `personal_values`. Both are told the language your `locale` names. Neither is sent your evidence or your about-you text: a second step of deep research, with no tools, reads those (`research.find_out`, `research.write_up`). A hostile advert could still ask Claude to fetch an address that holds what it was sent. Only the never-read sites are blocked (`llm.BLOCKED`).
-- `llm.CC_ENV` passes rolecrawl's whole environment to each `claude -p`, except `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`. While either is set, it also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Claude has no shell or file tools there, so it cannot read them.
-- Every command now loads the `env` file (`files.load_env`, decision 0012). So the key reaches every command, as it already did for the systemd services. Commands typed at a terminal pass it to every program they start: the browser that prints PDFs, `git`, Node and `pdftotext`. Only the three key names are taken, an exported value wins, and no message names a value.
-- Claude Code is never given `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them (`llm.API_CREDENTIALS`, `llm.claude_env`, [decision 0016](decisions/0016-claude-code-is-never-given-an-api-key.md)). It would bill either ahead of your plan. `CLAUDE_CODE_OAUTH_TOKEN` always reaches it.
-- A gateway address without its token would carry your claude.ai sign-in to that gateway. So `llm.GATEWAY` is left out whenever a token is.
-- Not covered: a cloud provider set up in the environment (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and their credentials) is passed on, and Claude Code ranks it first. Managed settings still apply, an `apiKeyHelper` there included. User settings are never read (`--setting-sources project`).
-- On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research with web fetch included. Real calls on 2026-12-21 showed it, in a block tagged `userEmail`. No documented setting removes it without signing you out. The `api` backend sends only what `llm.create` is given.
-- On Windows, the temporary folder each `claude -p` starts in is inside your profile, so your home folder is above it. It is the limit decision 0011 names for a `TMPDIR` inside your home folder. Its environment variables and the `managed-only` setting still keep your CLAUDE.md, AGENTS.md and rule files out. Python 3.12.4 and later make the folder readable by you alone. A folder outside the profile, such as under `C:\ProgramData`, would be readable by other users, and they could plant instruction files above it.
-- Claude Code still adds its own system prompt, its tool descriptions, the working folder's path, and the platform and OS version. Managed and server-managed settings still apply. A credential in Claude Code's user settings is no longer read, so it stops working for rolecrawl.
+What these mitigations leave in place:
+
+- **The rest of the environment.** `llm.CC_ENV` passes each `claude -p` everything but the names above and `CLAUDE_CODE_PLUGIN_DIRS`. Claude has no shell or file tools there, so it cannot read them.
+- **Another way to pay.** Claude Code uses a cloud provider first, then `ANTHROPIC_AUTH_TOKEN`, then `ANTHROPIC_API_KEY`. A provider set up in the environment is passed on: `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`, with their credentials.
+- **Your organisation's settings.** Managed settings, a managed CLAUDE.md and server-managed settings still apply, an `apiKeyHelper` there included.
+- **Your own Claude Code settings are never read** (`--setting-sources project`). So a credential kept there does not work for rolecrawl.
+- **What Claude Code adds itself:** its system prompt, its tool descriptions, the working folder's path, and the platform and OS version.
+- **A folder below your home folder.** On Windows, each call's temporary folder is inside your profile. The same is true wherever `TMPDIR` is inside your home folder. The environment variables and the `managed-only` setting still keep your CLAUDE.md, AGENTS.md and rule files out. Python 3.12.4 and later make the folder readable by you alone. A folder outside the profile, such as under `C:\ProgramData`, would be readable by other users, and they could plant instruction files above it.
+- **Mods.** Claude Code's documentation does not say whether `disableAllHooks` stops the code of a mod, which a plugin can carry. Plugins themselves are off.
+
+The switches were seen to work on Claude Code 2.1.353, the version the `Dockerfile` pins: your own instructions stopped reaching a call. No test calls Claude, so check them again when that version moves.
 
 ### Supply chain (LLM03)
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | Standard library only, with `anthropic` optional | `pyproject.toml` |
-| Every package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
+| Every Python package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
 | A change to the checks is judged by the base branch's copy of them | `scripts/check_change.py`, [Workflow](workflow.md) |
 | Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `collect.py` |
-| A job board's slug is used only if its ATS could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `common.slug_ok` (`SLUGS`), in `discover.registry`, `common.add_companies`, `collect.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
+| A job board's slug is used only if its applicant tracking system (ATS) could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `common.slug_ok` (`SLUGS`), in `discover.registry`, `common.add_companies`, `collect.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
+| `discover` clones one fixed repository, without submodules, and checks out some of its files. It commits nothing, merges nothing and applies no patch. It runs no `git fast-import`, no `git fast-export` and no Perl. The scan before a release passes a vulnerability that Debian has not fixed. Debian lists those for [git](https://security-tracker.debian.org/tracker/source-package/git) and [perl](https://security-tracker.debian.org/tracker/source-package/perl) | `discover.registry` (`REPO`) |
+| The image's own packages, git and Perl among them, follow Debian's security updates. A weekly audit reports a critical or high vulnerability that has a fix, and the image is rebuilt | `Dockerfile`, `.github/workflows/audit.yml`, [What a release publishes](releases-and-ci.md#what-a-release-publishes) |
 
 ### Improper output handling (LLM05)
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | What Claude wrote in a draft is read by a parser and written again. An element, an attribute or an address is kept only when a list allows it, or when it stands in your master CV. Nothing that loads, runs, submits or moves the page is on the lists, in CSS and SVG too | `safe_html.cleaned`, in `draft.cv_html` and `render.safe_page` |
 | Your master CV's head is trusted, and still loses scripts, frames, `<base>` and any `<meta>` that acts on the page | `render.parts`, `render.clean_head` |
@@ -96,37 +112,32 @@ Gaps:
 | A private value is filled in only when a file that only you write asks for it by name. Those are your master CV, your writing guides, your own words in `config.toml`, and a line you added to a drafting prompt. Your evidence and a role's notes never count. Any other known name in a draft fails its check | `render.asked_for`, `render.fillable`, `render.unasked`, `check_docs.placeholder_fails` |
 | Text that prints nowhere cannot reach the PDF as its title or an image's alternative text. An icon's label is kept only when it is your own, with no placeholder. Attributes that point at another element's text are never kept | `safe_html.LABELS`, `safe_html.FROM_ELSEWHERE` |
 | Only the images and fonts your master CV names are put in the page | `render.embed` |
-| The browser that prints has no way to the network. Every name and address fails to resolve, and its only proxy cannot exist | `render.OFFLINE` |
-| The page with your private values is in a locked temporary folder. When a print is killed, the next command removes the folder. It never removes one in use, or follows a link | `scratch.folder`, `scratch.sweep` |
+| The browser that prints has no way to the network. Every name and address fails to resolve, and its only proxy cannot exist. The options were tried on Linux, with Chromium and Chrome for Testing, and not with Chrome and Edge on macOS and Windows. A browser policy your organisation sets can name a proxy of its own, which wins. The cleaning and the page's policy do not depend on the options | `render.OFFLINE` |
+| The page with your private values is in a locked temporary folder. When a print is killed, the next command removes the folder. It never removes one in use, or follows a link. Until that command or the watcher starts, the folder stays | `scratch.folder`, `scratch.sweep` |
 | A company or a title in an alert reaches a desktop notification as an argument only, never inside a script or a shell command. On macOS the AppleScript is fixed and reads the title and message from its arguments | `notify.desktop` (`APPLESCRIPT`) |
-| A draft carries a policy that lets it run and load nothing | `render.safe_page` (`CSP`) |
-| The browser is started by its full path, with a list of arguments and no shell, with the same options on every system | `render.browser`, `render.to_pdf` |
+| The page being printed carries a policy that lets it run and load nothing. The saved HTML does not | `render.safe_page` (`CSP`) |
+| The browser is started by its full path, with a list of arguments and no shell. The options are the same on Linux, macOS and Windows | `render.browser`, `render.to_pdf` |
+| In a container, or when run as root, the browser starts with more options, `--no-sandbox` among them. Its own sandbox needs what a container lacks. In a container, the boundary is the container: its user, and the folders you mount in it. As root outside a container, nothing replaces the sandbox | `render.to_pdf`, `Dockerfile` |
 | A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |
-| The documents server sends the same policy with every draft | `deploy/documents.conf` |
+| The documents server sends its own policy with each draft's HTML. It allows no script and no form, and loads nothing from another site | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
-| Advert text and Claude's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first | `export.safe_cell` |
+| Advert text and Claude's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first. That is [OWASP's list](https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md) in full | `export.safe_cell` (`FORMULA_STARTS`) |
 | Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
-
-Gaps in printing:
-
-- A value your own files ask for can still stand elsewhere in a draft's text, or in a style that is hard to see. No check compares it with where you use it. Keep in `secrets_file` only what an employer may see.
-- The browser's options were tried on Linux, with Chromium and Chrome for Testing. Chrome and Edge on macOS and Windows are given the same options, untried. Your organisation's browser policy can set a proxy of its own, which wins over them. The cleaning and the policy do not depend on them.
-- A folder left by a killed print stays until the next `rolecrawl` command or the watcher starts.
-
-Gap: the claim check accepts a number found in the role's `Ad` note (`verify_claims.py`). So the advert decides some of what a draft may claim. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
+| An advert cannot vouch for a claim about you, as a stranger wrote it. A number found only in the advert fails on a CV, and in a sentence of the letter about you. Elsewhere it is a warning. A tool named only in the advert fails | `verify_claims.number_problems`, `verify_claims.py` ([What the checks test](../application-rules.md#what-the-checks-test)) |
 
 ### Excessive agency (LLM06)
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
-| The review and drafting calls have no tools | `llm.verdict` (`--tools ""`, or no tools on the API) |
-| Research has web search and fetch only, with no files, commands or MCP servers | `llm.research`, `CC_WEB`, `--strict-mcp-config` |
+| Each call gets only the tools its task needs. OWASP: "Limit the extensions that LLM agents are allowed to call to only the minimum necessary" ([LLM06](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md)) | `llm.verdict`, `llm.writing`, `llm.research` |
+| The review, drafting and the step of deep research that reads your evidence have no tools | `llm.verdict` and `llm.writing` (`--tools ""`, or no tools on the API) |
+| Research has web search and fetch only, with no files, commands or MCP servers. The never-read sites are blocked | `llm.research`, `CC_WEB`, `BLOCKED`, `--strict-mcp-config` |
 | Claude's answer never names a file, a command or an address the code then uses | The [prompts checklist](checklists/prompts.md) |
 
 ### Misinformation (LLM09)
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | Research says to check anything you rely on | `roles.company_note` |
 | A draft's claims are checked against your evidence before it is ready | `verify_claims.py`, `check_docs.py` |
@@ -134,105 +145,103 @@ Gap: the claim check accepts a number found in the role's `Ad` note (`verify_cla
 
 ### Unbounded consumption (LLM10)
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
+| A limit on calls to Claude in a day, on both backends: 400 unless you change it, and `0` turns it off. A call is counted before it is made. While the count cannot be saved, at most three calls go ahead uncounted | `max_calls_per_day`, checked in `llm.count_call` (`UNCOUNTED_LIMIT`) |
 | A monthly budget, on the API backend only | `monthly_budget`, checked in `llm.create` |
+| A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches | `llm.MAX_TURNS`, `max_uses` in `llm.research` |
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
-| Drafting pauses when Claude is out of reach | `watch.Watcher.finished`, `PAUSE` |
+| Drafting and adding pause when Claude is out of reach, and until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
 | A body is read 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
 | A redirect's own body is closed unread | `common._WebRedirects` |
 
-Gap: on the `claude-code` backend there is no budget. Only your plan's usage limits stop calls. [Decision 0010](decisions/0010-remaining-threats.md) proposes the options.
+OWASP asks for a limit on "the number of requests a single source entity can make", and to "Set timeouts and throttle processing" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)). There is one daily count for everything, and none for each source ([Known gaps](#known-gaps)).
 
 ### Server-side request forgery
 
-rolecrawl runs on your home network. A fetch to an address a site chose can reach a device there.
+rolecrawl often runs on a home network. A fetch to an address a site chose can reach a device there.
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | Only http and https are fetched | `common.is_web`, in `common.get` and `direct.status` |
-| Only public addresses are connected to. Every address a host resolves to is checked, and the socket connects to one from that same answer | `common.connect_public` and `common.is_public`, through `GuardedHTTPConnection` and `GuardedHTTPSConnection` |
+| Only public addresses are connected to. Refused are private, loopback, link-local, shared (`100.64.0.0/10`), multicast, unspecified and reserved addresses. So are NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) and 6to4 (`2002::/16`), which can stand for a private one | `common.is_public` (`TRANSLATED`) |
+| An IPv4 address written as IPv6 is checked as IPv4. OWASP: "Unmap or canonicalize an address to its native IPv4 form" ([cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)) | `common.is_public` |
+| Every address a host resolves to is checked, and one that is not public refuses the whole fetch. The socket connects to an address from that same answer, so a second lookup cannot change it | `common.connect_public`, through `GuardedHTTPConnection` and `GuardedHTTPSConnection` |
+| HTTPS still checks the certificate against the host's name, not the address | `common.GuardedHTTPSConnection` |
+| The guard replaces a private function of Python's own (`_create_connection`), so a new Python could undo it. Tests hold it on every version CI runs | `GuardedConnections` in `tests/test_web.py` |
 | A redirect is checked as it connects, followed at most five times, and only to http or https | `common.OPENER` (`_WebRedirects`) |
 | A status check follows no redirect, and is checked the same way | `common.NO_REDIRECT_OPENER`, in `direct.status` |
+| robots.txt is itself read under these rules | `common._robots_for`, through `OPENER` |
 | No proxy from the environment, and no FTP, file or data handler | `common.OPENER` and `common.NO_REDIRECT_OPENER`, built without `build_opener` |
-| robots.txt is followed and requests are paced | `common.allowed`, `common.wait_turn` |
-| LinkedIn, Indeed, Glassdoor and Levels.fyi are never fetched, and research is blocked from them | `common.NEVER_READ`, read by `collect.advert` and `llm.BLOCKED` |
+| robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `common.allowed`, `common.wait_turn`, `common._WebRedirects`; `documented_apis` in `data/hosts.toml` |
+| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `common.NEVER_READ`, in `collect.advert`, `common._WebRedirects` and `llm.BLOCKED` |
 | `careers_page` follows links on the same host only | `collect.careers_page` |
 
-Outside the rule, on purpose:
+Outside the public-address rule, on purpose:
 
 - `notify_url` and `heartbeat_url` are your own addresses, often on your home network. `common.get(polite=False)` opens them with the system's opener.
 - `discover.registry` runs `git clone` on a fixed address in the code.
+- Claude's own web search and fetch run in Claude Code or on Anthropic's servers, not in rolecrawl.
 - `run.reachable` opens a socket to a fixed address only to see whether the network is up, and sends nothing.
+
+<a id="what-adding-an-advert-by-hand-adds"></a>
 
 ### Notes that start work
 
 Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Anything that can write the vault can do all three.
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | A status changes only if it is still what the work expected | `draft.set_status` with `only_from` |
 | A note still syncing is left alone | `SETTLE` in `watch.py` |
 | A card you add is acted on only once it has been unchanged for 30 seconds, by the watcher's own clock | `STUB_SETTLE`, `watch.Watcher.stub_card` (in the code, `stub`) |
 | One card is added at a time, in its own thread, and adding pauses with drafting when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
-| A card's advert link goes through the public-address rule and robots.txt like any fetch. Its body reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
+| A card's advert link goes through the public-address rule and robots.txt like any fetch. Text pasted into it reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
+| An added advert puts a job board on the list that later runs read only if the board is on a supported ATS | `common.add_companies` |
 | Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
 | A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
 | Nothing in the vault is deleted | `roles.archive` moves; `roles.restore` brings back |
-| On the API, drafting stops at the month's budget | `llm.create` |
+| Drafting and adding stop at the day's limit of calls and, on the API, at the month's budget | `llm.count_call`, `llm.create` |
 
 ### Building the tool
 
 Almost all of rolecrawl is written by AI agents.
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | Every change has a tier, and a risky one needs an accepted design note | `scripts/check_change.py`, [Workflow](workflow.md) |
-| A headless Claude run never starts the checks, so it cannot start more runs | `ROLECRAWL_HEADLESS` in `llm.ENV`, `.claude/hooks/check-before-stop.sh` |
+| A call to Claude never starts the checks, which would start more calls. Hooks are off in every call. The hook that runs the checks also exits when rolecrawl started the call | `disableAllHooks` in `llm.CC_SETTINGS`; `ROLECRAWL_HEADLESS` in `llm.ENV`, `.claude/hooks/check-before-stop.sh` |
 | The verifier can run only the sandbox script | `.claude/hooks/only-the-sandbox.py` |
 | Generated files cannot be edited by hand | `.claude/hooks/refuse-generated-edits.py` |
 | Tests never use the network, Claude or your folders | `tests/__init__.py` |
+| No agent runs in GitHub Actions. It would read untrusted pages with the repository's token in reach | Project rule: no workflow in `.github/workflows/` starts Claude |
+| The scheduled audits read outside pages, and their token can write issues. It can change no code. Text from outside reaches an issue only as a code span, on one line | `permissions` in `.github/workflows/audit.yml`, `code` in `scripts/audit.py` |
 
 ### State shared between processes
 
 A run and the watcher are separate processes. Several files are read, changed and written by both.
 
-| Mitigation today | Where |
+| Mitigation | Where |
 |---|---|
 | A crash cannot leave a half-written state file | `common.save_state` writes a temporary file, then renames it |
 | One lock between processes, held only while files are read and written, and released by the system if a process ends | `common.locked`, on `state.lock` in the state folder |
 | Each shared state file is read, changed and written under that lock | `common.update_state`, for the files in `common.SHARED_STATE` |
 
-## What adding an advert by hand adds
+<a id="known-gaps"></a>
+<a id="gaps-in-todays-code"></a>
 
-[Decision 0008](decisions/0008-add-an-advert-by-hand.md), accepted on 2026-12-21, plans these. Pull requests A and B built the public-address rule, the 50 MB limit and the lock. Pull request D built the never-read list. Pull request E built `rolecrawl add`, the command line route. Pull request F built the board route, which lets a note start work ([Notes that start work](#notes-that-start-work)).
+## 🚧 Known gaps
 
-| New threat | Proposed mitigation |
-|---|---|
-| A note in the vault names an address on your home network | Every fetch connects only to public addresses, checked when connecting, through every redirect |
-| A note names LinkedIn, Indeed, Glassdoor or Levels.fyi | A never-read list in the code (`common.NEVER_READ`); the text is asked for instead |
-| Pasted text carries instructions | It goes to Claude through `files.as_data`, like any advert, in the review, the research and drafting (`draft.brief`) |
-| Many notes spend Claude credit | One added card at a time, and a pause when Claude is out of reach. On the API, `monthly_budget` too; on Claude Code, only your plan's limits |
-| A hostile note adds a job board every later run reads | Only a job board on a supported ATS is added, through `common.add_companies` |
-| An add and a run lose each other's writes | One lock on the shared state files, released by the system if a process ends |
-| A large page fills the memory | Bodies over 50 MB are cut off |
+These are open. Nothing in the code prevents them.
 
-## Gaps in today's code
-
-Planned means a pull request under [decision 0008](decisions/0008-add-an-advert-by-hand.md) fixes it, named by its letter there. Mitigated names the function that now does it. Proposed means [decision 0010](decisions/0010-remaining-threats.md) sets out the options for the maintainer.
-
-| Gap | Risk | Where to fix it | State |
-|---|---|---|---|
-| Deep research sent evidence with web fetch on | Disclosure | `research.deep`, `llm.research` | Mitigated: `research.find_out` reads the web without it, `research.write_up` has no tools |
-| Every `claude -p` also carried your CLAUDE.md files, Claude's memory of you, your hooks and your plugins, from the folder rolecrawl started in and from `~/.claude` | Disclosure, the web step included | `llm._claude_code` | Mitigated: `llm._claude_code`, `llm.claude_env` (decision 0011) |
-| Every `claude -p` on a claude.ai sign-in carries the account's email address | Disclosure, the web step included | Claude Code itself; no documented switch | Open: use the `api` backend to avoid it (decision 0011) |
-| Notes render remote images from advert text | Tracking when you open a note | `roles.ad_note`, `publish.index_body` | Mitigated: `roles.inert` |
-| Claude's text in `Index` can pass for your notes | An advert's words followed as yours in a draft | `draft.my_notes` | Mitigated: `draft.my_notes`, `roles.inert` |
-| Research in a draft's prompt can close its block | An advert's or a page's words read as instructions | `draft.brief` | Mitigated: `draft.outside`, `draft.unblocked` |
-| Registry slugs are not checked | Requests to another host | `discover.registry`, `collect.READERS` | Mitigated: `common.slug_ok` |
-| The claim check trusts numbers in the `Ad` note | An advert widens what a draft may claim | `verify_claims.py` | Proposed: decision 0010 |
-| No budget on the `claude-code` backend | Spend on your plan | `llm.py` | Proposed: decision 0010 |
-| Research Claude wrote steers a draft | A page Claude read shapes a letter | `draft.brief` | Proposed: decision 0010, with deep research |
+| Gap | Risk | What limits it |
+|---|---|---|
+| A hostile advert could ask Claude to fetch an address, or make a web search, that holds what the research was sent. That is the advert's link, the job title, the employer's name and some or all of the advert's text. It is also the language your `locale` names and, in light research, your `country` and `personal_values` | Disclosure | Your evidence and about-you text are never sent to research that can read the web (`research.find_out`, `research.write_up`). Only the never-read sites are blocked (`llm.BLOCKED`) |
+| On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research that reads the web included. It goes in a block tagged `userEmail`. This was observed on 2.1.353, and is not documented | Disclosure | No documented setting removes it without signing you out. The `api` backend sends only what `llm.create` is given. Whether a call signed in with `CLAUDE_CODE_OAUTH_TOKEN` carries it is not known |
+| The company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft | A stranger's page shapes a letter | The research stays inside a block it cannot close (`draft.outside`). Running the research in two steps narrows this and cannot remove it, as a letter draws on the company's profile |
+| Each program that a command starts is passed the API key or token. Among them are the browser that prints PDFs, `git`, Node, `pdftotext` and the notification program (`notify.desktop`). The `env` file reaches every command (`files.load_env`) | Disclosure | Only three key names are taken from the file, and an exported value wins. Claude Code is given `CLAUDE_CODE_OAUTH_TOKEN` alone (`llm.claude_env`) |
+| A private value your own files ask for can stand elsewhere in a draft's text, or in a style that is hard to see | A value goes where you did not mean it to | Only values your files ask for are filled in, and only as text (`render.fillable`). No check compares the place with where you use it. Keep in `secrets_file` only what an employer may see |
+| A device or a sync server that can write the vault can use up the day's calls to Claude, for your own runs as well | Spend, and runs that stop | The day's limit stops every further call (`llm.count_call`). One card you add is handled at a time (`watch.Watcher.add_pool`) |

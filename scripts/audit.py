@@ -69,14 +69,14 @@ MAX_PAGES = 10  # 1,000 items of any one kind, far more than this repository has
 MAX_BYTES = 8 * 1024 * 1024  # the most of one answer read; npm's answer for Claude Code is about 0.5 MB
 REPOSITORY_NAME = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 
-# Where findings go (section 6 of the note).
+# Where findings go (releases-and-ci.md, Scheduled audits).
 LABEL = {"name": "audit", "color": "5319e7", "description": "Found by a scheduled audit (scripts/audit.py)"}
 BOT = "github-actions[bot]"  # who opens the issues when the workflow runs
 MAX_SHOWN = 150  # an issue body holds 65,536 characters; past this, keys are kept but not shown
 MAX_TEXT = 120  # characters of one untrusted value
 KEY_LINE = re.compile(r"<!-- key: ([^\s<>]+) -->\r?$", re.MULTILINE)  # an edit in the browser saves CRLF
 
-# The repository audit's rules (section 3 of the note). Each is a rule, not an ignore list: changing
+# The repository audit's rules. Each is a rule, not an ignore list: changing
 # one is an Ask change that records the maintainer's decision.
 MAIN_RULESET = "Protect main"
 MAIN_RULES = ("deletion", "non_fast_forward", "pull_request", "required_status_checks")
@@ -97,7 +97,7 @@ DEPENDABOT = "dependabot[bot]"
 DEPENDABOT_DAYS = 14
 WAITS_BY_DESIGN = ("fedora-tools",)  # Dependabot groups that wait for Fedora's packages
 CODEQL = "CodeQL"
-# Scorecard's scores on 2026-12-22. A score of -1 (inconclusive) is skipped.
+# The lowest score the project accepts for each of Scorecard's checks. A score of -1 (inconclusive) is skipped.
 SCORECARD_FLOORS = {
     "Binary-Artifacts": 10,
     "Branch-Protection": 4,
@@ -129,7 +129,7 @@ class Setting:
     expected: object
 
 
-# The dependencies audit's rules (section 3 of the note).
+# The dependencies audit's rules.
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)", re.MULTILINE)
 NPM = "https://registry.npmjs.org"
 CLAUDE_CODE_PACKAGES = ("@anthropic-ai/claude-code-linux-x64", "@anthropic-ai/claude-code-linux-arm64")
@@ -154,10 +154,10 @@ TOOL_SECONDS = 300
 STALE_IMAGE = (
     "If Dependabot's pull request for the base image's digest is open, or merged with no release since, "
     "release a patch with `Release-As: <next patch>` in a pull request's body. Otherwise run `publish image` "
-    "by hand with the latest release's tag, such as `v4.1.0`, which updates the packages the Dockerfile installs."
+    "by hand with the latest release's tag, such as `v5.0.1`, which updates the packages the Dockerfile installs."
 )
 
-# The links audit's rules (section 3 of the note).
+# The links audit's rules.
 LINK_HOSTS_AT_ONCE = 8
 LINK_GAP_SECONDS = 1.0  # between two requests to one host
 LINK_RETRY_SECONDS = 30
@@ -176,7 +176,7 @@ LINK = re.compile(
     r"\]\(<?(https?://[^\s)>]+(?:\([^\s)]*\)[^\s)>]*)*)|^\[[^\]]+\]:\s*<?(https?://\S+?)>?$|<(https?://[^\s>]+)>", re.M
 )
 
-# The ratchets audit's rules (section 3 of the note): each limit in pyproject.toml, by its table and rule.
+# The ratchets audit's rules: each limit in pyproject.toml, by its table and rule.
 LIMITS = {
     "max-complexity": ("mccabe", "C901"),
     "max-branches": ("pylint", "PLR0912"),
@@ -190,7 +190,7 @@ COVERAGE_MARGIN = 1  # the floor is set this far under the total, for small diff
 TESTS_SECONDS = 900
 SECRETS = ("GITHUB_TOKEN", "GH_TOKEN")  # kept from Ruff and the tests, which need neither
 
-# The quarterly review (section 7 of the note).
+# The quarterly review (.github/audit/quarterly-review.md).
 REVIEW_BODY = ROOT / ".github" / "audit" / "quarterly-review.md"
 LAST_REVIEW = "{last_review}"  # where the body names the day the previous review was opened
 QUARTER_LINE = re.compile(r"^<!-- quarter: (\d{4} Q[1-4]) -->\r?$", re.MULTILINE)
@@ -745,7 +745,7 @@ def dig(data: object, path: str) -> object:
 
 
 def check_admin(ctx: Context) -> list[Finding]:
-    """The settings only an admin can read (--admin, with the owner's login)."""
+    """The settings only an admin can read (--admin, with an admin's login)."""
     repo = ctx.gh.get(f"/repos/{ctx.repo}")
     if "security_and_analysis" not in repo or "allow_squash_merge" not in repo:
         raise AuditError("--admin needs an admin's token: GITHUB_TOKEN=$(gh auth token)")
@@ -1014,7 +1014,7 @@ def check_provenance(ctx: Context) -> list[Finding]:
                 Finding(
                     key("image", tag, "provenance"),
                     f"`gh attestation verify {image} --owner {ctx.owner}` fails. Read its output, "
-                    "then run `publish image` by hand with the latest release's tag, such as `v4.1.0`.",
+                    "then run `publish image` by hand with the latest release's tag, such as `v5.0.1`.",
                 )
             )
     return found
@@ -1047,7 +1047,8 @@ def dependencies(ctx: Context) -> list[Finding]:
 
 def pages(root: Path = ROOT) -> list[Path]:
     """The written pages whose links are checked: those of written_pages() in tests/test_documentation.py,
-    without the decisions, whose sources are in sources.md. A test keeps the two lists equal.
+    without the decisions, whose sources are in sources.md. A test keeps the two lists equal, as a script never imports
+    from tests/.
     """
     found = [p for p in root.glob("*.md") if p.name not in ("CHANGELOG.md", "CODE_OF_CONDUCT.md")]
     found += [
@@ -1554,7 +1555,7 @@ def keys_in(body: str) -> set[str]:
 
 
 def ours(issue: dict[str, Any], name: str, owner: str) -> bool:
-    """An issue this audit opened: its marker first in the body, by the workflow or the owner, not a pull request."""
+    """An issue this audit opened: its marker first in the body, by the workflow or the repository's owner, not a pull request."""
     return (
         "pull_request" not in issue
         and (issue.get("body") or "").startswith(marker(name))
@@ -1605,7 +1606,7 @@ def listed(findings: list[Finding]) -> str:
 
 
 def report(ctx: Context, spec: Audit, findings: list[Finding]) -> list[str]:
-    """Bring the audit's issue up to date with this run (section 6 of the note), and say what changed."""
+    """Bring the audit's issue up to date with this run (releases-and-ci.md, Scheduled audits), and say what changed."""
     issues = f"/repos/{ctx.repo}/issues"
     current, previous = find_issues(ctx, spec.name)
     if not findings:

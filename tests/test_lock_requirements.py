@@ -38,7 +38,7 @@ def info(expression: str | None = None, text: str = "", classifiers: tuple[str, 
 
 
 class ImageLicences(unittest.TestCase):
-    """A package the image ships must have a licence that can ship beside MIT (decision 0015, pull request G)."""
+    """A package the image ships must have a licence that can ship beside MIT (decision 0015)."""
 
     def test_a_gpl_package_fails(self) -> None:
         self.assertEqual(lock.licence_problem("pkg", info("GPL-3.0-only")), "pkg is GPL-3.0-only")
@@ -159,7 +159,7 @@ class Markers(unittest.TestCase):
 
 
 class WindowsLock(unittest.TestCase):
-    """A file can serve Windows as well as Linux, its Windows-only dependencies marked (decision 0012, I2)."""
+    """A file can serve Windows as well as Linux, its Windows-only dependencies marked."""
 
     def test_the_build_file_serves_windows_amd64_and_linux_as_before(self) -> None:
         self.assertEqual(lock.LOCKS["build"].systems, ("linux", "windows"))

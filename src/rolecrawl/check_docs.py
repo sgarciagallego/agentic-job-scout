@@ -155,7 +155,8 @@ def page_count(path: Path) -> int | None:
     """How many pages a PDF has, read from its page tree, or None when that cannot be read for certain.
 
     Follows the classic cross-reference table to the trailer's /Root, the catalogue's /Pages and that
-    node's /Count, the total (ISO 32000-1, 7.7.3.2). Chromium's printer writes PDFs this way. A PDF with
+    node's /Count, the total (ISO 32000-1, 7.7.3.2). Chromium's printer writes PDFs this way at present.
+    It puts at most 8 pages under each node, and outlines have a /Count too, so never search for one. A PDF with
     object streams or a cross-reference stream, one cut short or damaged, or one over MAX_PDF gives None,
     never a guess. Reads at most MAX_PDF bytes and never loops on a hostile file.
     """
@@ -197,6 +198,7 @@ def pdf(path: str) -> tuple[int | None, str | None]:
 
     The pages are counted built in (page_count), then by poppler's pdfinfo when that fails and pdfinfo is
     installed. The text comes from poppler's pdftotext, found on PATH and started by its full path.
+    It is asked for UTF-8, which is how _output reads it on every system.
     """
     pages = page_count(Path(path))
     if pages is None and (info := files.program_path("pdfinfo")):

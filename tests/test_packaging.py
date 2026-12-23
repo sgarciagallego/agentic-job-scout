@@ -28,7 +28,7 @@ class Packaging(unittest.TestCase):
         self.assertEqual(project["requires-python"], f">={min(tested, key=lambda v: int(v.split('.')[1]))}")
 
     def test_classifiers_name_one_operating_system_for_each_system_ci_runs_on(self) -> None:
-        # Decision 0012, section 11. The Python check above reads the first `python: [...]` in ci.yml, which stays
+        # The Python check above reads the first `python: [...]` in ci.yml, which stays
         # the Linux test job's; this one reads every runner, the macOS and Windows jobs' `os: [...]` included.
         project = files.read_toml(files.ROOT / "pyproject.toml")["project"]
         listed = sorted(c for c in project["classifiers"] if c.startswith("Operating System ::"))
@@ -147,7 +147,7 @@ def job(text: str, name: str) -> str:
 
 
 class WheelOnWindows(unittest.TestCase):
-    """The wheel is installed and run on Windows as on Linux (decision 0012, pull request I2)."""
+    """The wheel is installed and run on Windows as on Linux (decision 0012)."""
 
     ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
 

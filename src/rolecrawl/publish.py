@@ -87,7 +87,7 @@ class Role:
         return frontmatter(self.text, key)
 
     def value(self, key: str) -> str:
-        """One property as a person reads it in Obsidian, for the CSV export (decision 0014, section 3).
+        """One property as a person reads it in Obsidian, for the CSV export (reference.md, CSV export).
 
         Text in double quotes is decoded as JSON, in single quotes with '' made ', and a list's items are
         joined with "; ". A missing or empty property is "". No YAML parser: the pipeline reads lines too.
@@ -131,6 +131,10 @@ def tracked_roles(
     Each Index note is read only when it is reached, so a caller that stops early reads no further. A note
     that cannot be read (OSError, UnicodeDecodeError, or files.InCloud for one only in the cloud) is raised, or with
     `on_error` passed to it and skipped. So a note never counts as empty, and a role is never tracked twice.
+    Only the export passes `on_error`.
+
+    Two readers keep to liveness.frontmatter: liveness.py, which this module imports, so the reverse would be a
+    cycle, and changes.mark_tracked, which reads a note and writes it in one step.
     """
     archive = roles.archive_dir(cfg)
     for p in roles.index_notes(cfg, archived):
@@ -695,7 +699,7 @@ def write_status(
 def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0) -> Path:
     """Record in Status.md that the board is being watched, and what is being drafted or why drafting and adding are waiting.
 
-    `cloud` is how many notes the watcher left unread because they are only in the cloud (decision 0012, section 9).
+    `cloud` is how many notes the watcher left unread because they are only in the cloud (decision 0012).
     """
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")

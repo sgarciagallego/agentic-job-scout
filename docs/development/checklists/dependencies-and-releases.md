@@ -3,7 +3,9 @@
 
 Use this for a new dependency, and for a change to anything in `pyproject.toml` but the version. Use it for the `Dockerfile`, anything in `.github/`, the Git hooks, the Claude Code settings and every commit message. Everything but the commit message is Ask tier, and `scripts/check_change.py` makes it so ([Workflow](../workflow.md)). The details are in [Commits, releases and CI](../releases-and-ci.md); the sources are listed in [Sources](../sources.md).
 
-## Dependencies
+<a id="dependencies"></a>
+
+## 📦 Dependencies
 
 - [ ] **The standard library first.** Ask the maintainer before adding any dependency, and say why the standard library cannot do it.
   Source: project rule, AGENTS.md's Ask first list; OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "avoid adding obscure dependencies if a standard library or well-known package can do the same job ... Do not add dependencies that may be malicious or hallucinated" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
@@ -12,19 +14,25 @@ Use this for a new dependency, and for a change to anything in `pyproject.toml` 
 - [ ] **A Python package that CI or the image installs is in a file in `requirements/`, written by `scripts/lock_requirements.py`,** and installed with `--require-hashes`. No `pip install <name>` in a workflow or the `Dockerfile`.
   Source: pip, secure installs, "Enable Hash-checking mode, by passing `--require-hashes`" and "Disallow source distributions, by passing `--only-binary :all:`" ([pip](https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md)); OpenSSF Scorecard, Pinned-Dependencies ([checks](https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md)).
 - [ ] **A package the image ships has a licence that can ship beside MIT,** which `scripts/lock_requirements.py --check` reads from PyPI. If it stops on one, read that package's licence by hand before it goes in the image.
-  Source: project rule, [decision 0015](../decisions/0015-scheduled-audits.md), pull request G; the licence is read from `license_expression` ([PEP 639](https://peps.python.org/pep-0639/)).
+  Source: project rule, because rolecrawl is MIT and the image ships these packages beside it; the licence is read from `license_expression` ([PEP 639](https://peps.python.org/pep-0639/)).
 - [ ] **Everything pinned has a Dependabot entry with `cooldown`,** so the pin never goes stale.
   Source: zizmor's `dependabot-cooldown` audit, "zizmor, however, recommends a cooldown of seven days by default" ([zizmor audits](https://docs.zizmor.sh/audits/#dependabot-cooldown)); GitHub, Dependabot options reference ([options](https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference)).
 - [ ] **A container base image or download is pinned by digest or checksum,** in the `Dockerfile` and in `deploy/compose.yaml`.
   Source: OpenSSF guide, "pin image versions using immutable digests (e.g., SHA256 hashes) instead of mutable tags like latest" and "include steps to verify integrity (like checksum verification or signature validation)" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
+- [ ] **A file that the `Dockerfile` copies has its line in `.dockerignore`,** which leaves out everything it does not name.
+  Source: project rule, because the build fails on a file it cannot see.
+- [ ] **A Python package is removed from the image with `pip uninstall`,** never by deleting its folders.
+  Source: project rule, because pip removes every file it recorded. A `.pth` file left behind makes Python print an error at every start.
 
-## Workflows
+<a id="workflows"></a>
+
+## ⚡ Workflows
 
 - [ ] **Every action is pinned to a full commit SHA, with its version in a comment.**
   Source: GitHub, Secure use reference, "Pin actions to a full-length commit SHA" ([Secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)); OpenSSF Scorecard, Pinned-Dependencies ([checks](https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md)).
 - [ ] **`permissions` is read-only, or empty at the top of a workflow, with any write granted only to the job that needs it.**
   Source: GitHub, Secure use reference, "set the default permission for the `GITHUB_TOKEN` to read access only for repository contents. The permissions can then be increased, as required, for individual jobs" ([Secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)); Scorecard, Token-Permissions.
-- [ ] **No value someone outside can set (a pull request's title or body, a branch name, an issue) is written into a `run:` script with `${{ }}`.** Pass it through `env:` and read the variable.
+- [ ] **No `${{ }}` expression is written into a `run:` script,** even for a value that GitHub sets. Pass it through `env:` and read the variable, in quotes. It matters most for what someone outside can set: a pull request's title or body, a branch name or an issue.
   Source: GitHub, Secure use reference, "Use an intermediate environment variable" ([Secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)); Scorecard, Dangerous-Workflow, script injection ([checks](https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md)).
 - [ ] **No `pull_request_target` or `workflow_run` workflow checks out a pull request's code.**
   Source: Scorecard, Dangerous-Workflow, untrusted code checkout ([checks](https://raw.githubusercontent.com/ossf/scorecard/main/docs/checks.md)); GitHub, Secure use reference.
@@ -36,8 +44,12 @@ Use this for a new dependency, and for a change to anything in `pyproject.toml` 
   Source: project rule, because a check never seen to fail may be checking nothing ([Workflow](../workflow.md)).
 - [ ] **A scheduled job reports what it finds to an audit issue, never only by a red run.** A red run reaches one person by email and leaves no record. The run is red only when the job could not run.
   Source: project rule, [decision 0015](../decisions/0015-scheduled-audits.md); GitHub, notifications for scheduled workflows go "to the user who initially created the workflow" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs)).
+- [ ] **The pull request says what only a run on GitHub can show.** A changed workflow is untested until it runs there.
+  Source: project rule, because nothing on a contributor's machine runs GitHub Actions.
 
-## Commits and releases
+<a id="commits-and-releases"></a>
+
+## 🚢 Commits and releases
 
 - [ ] **The pull request's title is a Conventional Commit** (`type(scope): summary`), since a squash merge makes it the commit. The commit-msg hook and CI check every commit.
   Source: [Conventional Commits 1.0](https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md); project rule, [Commits, releases and CI](../releases-and-ci.md).

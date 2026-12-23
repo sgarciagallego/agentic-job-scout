@@ -7,7 +7,11 @@ The commands here are written for a clone, as `./rolecrawl`. If you installed it
 
 Paths are written as they are on Linux and macOS. On Windows, each folder is the one in the second column of [Where your files live](reference.md#where-your-files-live): `~/.local/state/rolecrawl/` is `%LOCALAPPDATA%\rolecrawl\state\`, for example. A line marked "On Linux" uses systemd, and has no match on macOS or Windows. [Linux, macOS and Windows](reference.md#linux-macos-and-windows) lists every difference.
 
-## Install on macOS
+You will see some terms here again and again. The watcher is the part of rolecrawl that acts when you move a card on the board. A run is one pass that collects adverts, has Claude review them and adds the good ones. `config.toml` is your settings file.
+
+<a id="install-on-macos"></a>
+
+## 🍎 Install on macOS
 
 1. Install [Homebrew](https://brew.sh), then Python and Git. The `python3` that comes with macOS may be older than 3.12, which rolecrawl needs:
 
@@ -41,7 +45,9 @@ Paths are written as they are on Linux and macOS. On Windows, each folder is the
 
 `./rolecrawl schedule` writes a LaunchAgent, which macOS lists under Login Items ([Schedule it on macOS](#schedule-it-on-macos)). Desktop alerts need nothing more.
 
-## Install on Windows
+<a id="install-on-windows"></a>
+
+## 🪟 Install on Windows
 
 rolecrawl runs on Windows, but developing it there is not supported. Install it with pipx, which gives you a `rolecrawl` command. Run these in PowerShell.
 
@@ -94,15 +100,17 @@ What to know:
 | Daily runs | `rolecrawl schedule` registers a Task Scheduler task ([Schedule it on Windows](#schedule-it-on-windows)) |
 | Alerts | No desktop alerts: set `notify_url` ([Alerts](alerts.md)) |
 | The key file | Keep it in your own `%APPDATA%\rolecrawl\` folder, never a shared or synced one. Windows has no `chmod 600` ([The key file](reference.md#the-key-file)) |
-| From a clone instead | `git clone https://github.com/sgarciagallego/rolecrawl.git`, then `python rolecrawl <command>` in its folder. Its messages name commands the same way. If `python` is not found, type `py rolecrawl` instead. pipx is the recommended install |
+| From a clone instead | `git clone https://github.com/sgarciagallego/rolecrawl.git`, then `python rolecrawl <command>` in its folder. Its messages name commands the same way. If `python` is not found, or opens the Microsoft Store, type `py rolecrawl` instead. pipx is the recommended install |
 
-## Tested on
+<a id="tested-on"></a>
 
-Linux is where rolecrawl is used every day. macOS and Windows are tested by the project's automatic checks (CI) on every change, and nobody has tried them on a real machine yet. So this is what is proved, and what is still to be tried. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
+## 🧪 Tested on
 
-What CI ran for real on macOS and Windows:
+Linux is tested in CI on every change, and by hand. macOS and Windows are tested in CI only. CI is the project's set of automatic checks. This is what it proves, and what is still to be tried on a real machine. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
 
-- the whole test suite, 1,500 tests, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
+What CI runs for real on macOS and Windows:
+
+- the whole test suite, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
 - the built package, installed on Windows and run as `rolecrawl.exe --help`, with its prompts, templates, lists and settings files read from it
 - one page printed to PDF by the runner's own browser, and its pages counted, on both
 - two processes sharing the lock, a file held open while it is moved, and a file made for every name Windows reserves, on both
@@ -130,7 +138,9 @@ The rest of the tests fake what each system's own programs would answer.
 
 Tried on a real Mac or Windows machine: nothing yet.
 
-## Running it
+<a id="running-it"></a>
+
+## 🏃 Running it
 
 - **On a server:** to run it on a machine that is always on, in a container, see [Running on a server](deployment.md).
 - **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS and Windows it works differently: see [Schedule it on macOS](#schedule-it-on-macos) and [Schedule it on Windows](#schedule-it-on-windows). Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
@@ -139,7 +149,7 @@ Tried on a real Mac or Windows machine: nothing yet.
 - **Off or asleep at those times:** on Linux, the run starts as soon as the PC wakes or you log in. On macOS and Windows, it runs on waking only if that is the same day. It first waits up to 10 minutes for the network, and logs that it's waiting.
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources are down, it stops and changes nothing.
-- **Failures:** a run that stops says why in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`.
+- **Failures:** a run you start at a terminal says there why it stopped, and nowhere else. Any other run says why in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`.
 - **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. A scheduled run and a run the watcher starts keep both stdout and stderr there, so the log has every line. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
 - **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
@@ -168,7 +178,9 @@ systemctl --user start rolecrawl.service             # run now in the background
 journalctl --user -u rolecrawl-watch.service -n 50   # what the watcher did with your cards
 ```
 
-## Schedule it on macOS
+<a id="schedule-it-on-macos"></a>
+
+## ⏰ Schedule it on macOS
 
 On macOS there is no systemd timer. The watcher starts each run itself at `run_times`, as it does in the container. `./rolecrawl schedule` writes one LaunchAgent that keeps the watcher going while you are logged in. The project's automatic checks test it, but it has never run on a real Mac ([Tested on](#tested-on)).
 
@@ -196,6 +208,7 @@ What to know:
 | If the watcher stops | launchd starts it again, at most once every 30 seconds, however it stopped. A run it started carries on meanwhile |
 | A run missed while the Mac was asleep | Run on waking, the same day only. A Mac asleep until the next day skips it |
 | Logs | `~/.local/state/rolecrawl/logs/watch.log` for the watcher, and `pipeline.log` for each run |
+| Where it looks for programs | In `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, in that order. It also looks for `claude` and `node` in the newest Node that nvm installed. It does not read your shell's `PATH`, so `claude`, `node` and `pdftotext` have to be in one of these |
 | A cron line from before | `schedule` warns when your crontab runs rolecrawl too, as each run would then happen twice. Remove the line with `crontab -e`: rolecrawl never edits your crontab |
 | After changing `config.toml` or updating | Run `./rolecrawl schedule` again, so the watcher starts again on the new settings and code |
 
@@ -206,7 +219,9 @@ launchctl bootout gui/$(id -u)/rolecrawl.watch
 rm ~/Library/LaunchAgents/rolecrawl.watch.plist
 ```
 
-## Schedule it on Windows
+<a id="schedule-it-on-windows"></a>
+
+## ⏰ Schedule it on Windows
 
 On Windows the watcher starts each run itself at `run_times`, as on macOS. `rolecrawl schedule` registers one task in Task Scheduler that starts the watcher when you log on. The project's automatic checks test the task it writes, but it has never been registered on a real Windows machine ([Tested on](#tested-on)).
 
@@ -234,6 +249,7 @@ What to know:
 | What it runs | `pythonw.exe -m rolecrawl watch --runs`, from the same Python folder as `rolecrawl`. The watcher opens no window. A program a run starts, such as Claude Code, may still show one briefly |
 | How long it runs | Until you log off. The task has no time limit: Task Scheduler's default would stop it after 72 hours |
 | If the watcher stops | Task Scheduler starts it again every minute, up to 255 times, when it counts the task as failed. Microsoft does not say whether an error exit counts, so check `rolecrawl schedule --show` |
+| If it is started twice | Task Scheduler ignores the second start while the watcher runs, so there is never a second watcher from the task |
 | On battery | It keeps running |
 | A run missed while the computer was asleep | Run on waking, the same day only. A computer asleep until the next day skips it |
 | Logs | `%LOCALAPPDATA%\rolecrawl\state\logs\watch.log` for the watcher, and `pipeline.log` for each run |
@@ -246,7 +262,9 @@ schtasks /end /tn rolecrawl\watch
 schtasks /delete /tn rolecrawl\watch /f
 ```
 
-## Use rolecrawl in a script
+<a id="use-rolecrawl-in-a-script"></a>
+
+## 📜 Use rolecrawl in a script
 
 A command's result goes to stdout, and every message goes to stderr. That covers progress, questions, warnings and errors. [Output and exit codes](reference.md#output-and-exit-codes) lists each command's result.
 
@@ -259,7 +277,9 @@ A command's result goes to stdout, and every message goes to stderr. That covers
 | Set up from a script, moving older notes too | `./rolecrawl init --defaults --force` |
 | Tell success from failure | Read the exit code: 0 for done, 1 for a stop with a message, 2 for a mistake on the command line |
 
-## Upgrade
+<a id="upgrade"></a>
+
+## 🔄 Upgrade
 
 Read the [release notes](../CHANGELOG.md) first. A new major version (5.0.0 after 4.x) has a breaking change, and its notes say what you must run.
 
@@ -305,6 +325,8 @@ On a server, follow [Updating](deployment.md#updating) instead.
 | Before version 5, the status Generate | Renames it To draft in each role's `Index` at Generate, and nothing else in the note. It writes the tracker's views again with the new column. It copies the Roles folder and the views to `backups/` in your data folder first. A card you move while it runs stays where you put it |
 | One note per role, before role folders | Nothing: run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`. It copies the Roles folder to `backups/` in your data folder first |
 
+`init` never moves your own copies of shipped files. If you have a copy of the prompt `research-deep.md`, it is no longer read, and `init` says so. [The deep research prompts](customising.md#the-deep-research-prompts) says how to keep your changes.
+
 Version 5.0.0 sends every message to stderr, keeping only each command's result on stdout. Nothing moves, so `init` has nothing to do for it. A script that read rolecrawl's messages from stdout should add `2>&1`. The scheduled run, the watcher and the container already keep both streams.
 
 Version 5.0.0 also stops passing `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` to Claude Code. If you use the `claude-code` backend on an API key, with no Claude login, runs that worked now stop with "Claude is signed out". To keep using the key, follow [Switch Claude backend](#switch-claude-backend). It installs the `anthropic` package, runs commands with that Python, sets `claude_backend = "api"` and runs `./rolecrawl schedule`. To use your plan instead, run `claude` once and sign in. [The key file](reference.md#the-key-file) has the details.
@@ -325,10 +347,14 @@ Until a move is done, every other command stops. That's deliberate: a run from e
 
 ### Rename the board
 
-From 5.1.0, the board of a new tracker is `Tracker.base`. Yours keeps the name it has, and works as before. To change it, do it in Obsidian, which updates your links to it. rolecrawl finds it under either name, and never makes another.
+From 5.1.0, a new tracker is `Tracker.base`. A tracker made before keeps the name it has, and works as before. rolecrawl finds it under either name, and never makes another.
 
-1. In Obsidian's file explorer, right-click `Job search tracker`, choose **Rename**, and type `Tracker`.
+You can rename it, and only you can: rolecrawl never renames this file. Do it in Obsidian, which updates the links to it, and the places where a note shows the board inside itself (`![[Job search tracker.base]]`). A rename in your file manager would leave those broken.
+
+1. In Obsidian's file explorer, right-click `Job search tracker`, choose **Rename**, and type `Tracker`. Obsidian may ask whether to update links, depending on [a setting of its own](https://obsidian.md/help/links). Say yes.
 2. If the vault syncs, wait until the server or your other devices have the change.
+
+While the board has its earlier name, `./rolecrawl init` prints one line saying so. It worked when that line is gone.
 
 `Calibration.md` is no longer written. Delete yours once you have kept anything you added to it. `./rolecrawl calibrate` prints the same report.
 
@@ -344,15 +370,24 @@ Obsidian updates links when you rename a folder, but not the folder the board re
 
 ### Take the titles out of older notes
 
-From 5.1.0, rolecrawl's notes have no title heading, such as "# Acme: Frontend Engineer". Older notes keep theirs unless you take them out. Nothing needs it done.
+From 5.1.0, rolecrawl's notes have no title heading, such as "# Acme: Software Engineer". Older notes keep theirs unless you take them out. Nothing needs it done.
 
 1. If the vault syncs, wait until it has finished.
 2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
-3. Say yes to "Take those titles out?". It first says how many notes would change.
+3. Say yes to "Take those titles out?". It first says how many notes would change, and how many start with another heading, which stays. If you say no, nothing changes, and the next `init` asks again while a title is left.
 
-It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title and the blank line after it, and changes nothing else. A title goes only when it is exactly the one rolecrawl wrote, so one you changed stays. Each note is copied to `backups/remove-headings-<date>-<time>/` in your data folder first. Each change is a new revision for a sync tool. `--defaults` and `--force` never do it.
+It worked when `init` says "Took the title out of" and the number of notes.
 
-A note that changed a moment ago, or whose role is being drafted, is left for the next `init`.
+It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title and one blank line after it. Every other byte stays, My notes and the Log included. Each note is copied to `backups/remove-headings-<date>-<time>/` in your data folder first. Each change is a new revision for a sync tool. `--defaults` and `--force` never do it.
+
+| Note | What happens |
+|---|---|
+| The first line is exactly the title rolecrawl gave that note | It goes. An advert whose own first line is the same words is taken for that title too |
+| A title you changed, or one from an older layout | It stays |
+| A role whose company, title or folder you renamed | The titles made from the old name stay |
+| A note that changed a moment ago, or whose role is being drafted | It is left for the next `init` |
+| A card you add | Never touched |
+| `Status.md` | It is not part of this. It loses its title the next time rolecrawl writes it |
 
 ### Go back to an older version
 
@@ -392,7 +427,9 @@ Before `init` renames Generate, it copies the Roles folder to `backups/rename-st
 3. Look for cards at Generate. The older watcher drafts each one again when it starts, so move any you do not want drafted.
 4. Look for roles you archived since the update. Each is still in Archive and is now in Roles as well, so delete the copy you do not want.
 
-## Back up and restore
+<a id="back-up-and-restore"></a>
+
+## 💾 Back up and restore
 
 Your vault is backed up by however you sync or back it up already. The rest is in three folders, plus any files your settings name outside the vault.
 
@@ -422,7 +459,9 @@ To restore, on the same computer or a new one:
 
 The paths in `config.toml`, such as `vault` and `evidence_file`, must exist on the new computer. If they differ there, change them in `config.toml` before step 4.
 
-## Switch Claude backend
+<a id="switch-claude-backend"></a>
+
+## 🤖 Switch Claude backend
 
 rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the Anthropic API (`api`). To move to the API:
 
@@ -466,7 +505,9 @@ rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the
 
 To go back, set `claude_backend = "claude-code"`. Run `claude` once and sign in, then run `./rolecrawl schedule`. The key can stay where it is: on this backend rolecrawl never passes it to Claude Code. If `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` is set too, rolecrawl leaves those out as well. So remove the key if Claude Code should use that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses, and what this does not cover. `./rolecrawl init` reminds you that the key is set. [How Claude reviews](configuration.md#how-claude-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
 
-## Look for contract, part-time or internship work
+<a id="look-for-contract-part-time-or-internship-work"></a>
+
+## 💼 Look for contract, part-time or internship work
 
 rolecrawl looks for permanent work until you say otherwise.
 
@@ -481,7 +522,9 @@ rolecrawl looks for permanent work until you say otherwise.
 
 A day rate is shown as advertised. The market estimate beside it is for permanent pay.
 
-## Add a company or a careers page
+<a id="add-a-company-or-a-careers-page"></a>
+
+## 🏢 Add a company or a careers page
 
 A company on Ashby, Greenhouse, Lever, Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob or Workday can be read as a job board. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Any other careers page can go on your watchlist.
 
@@ -507,7 +550,9 @@ To add a careers page to your watchlist:
 
 A watchlist page on a supported platform is read as that job board. Any other page is read for schema.org `JobPosting` markup. A page with neither can go in `manual_check` instead, which the run note links every day ([Extra sources](configuration.md#extra-sources)).
 
-## Add an advert from the command line
+<a id="add-an-advert-from-the-command-line"></a>
+
+## ➕ Add an advert from the command line
 
 Use this for an advert the runs never found, such as a friend's link or a company's own page. The advert is reviewed, priced and researched like any other, then added under Shortlisted. To do the same from Obsidian, see [Add an advert from the board](#add-an-advert-from-the-board).
 
@@ -523,7 +568,13 @@ You need the advert's link. rolecrawl reads only links to public `http` and `htt
 2. Read the line it prints. `added` gives the path of the role's `Index` note. `already tracked` means the tracker has the role already, and gives where.
 3. Open the role on the board. If a run would have left it out, "Before you apply" says why, with the setting behind each rule and threshold.
 
-If the page cannot be read, for example on LinkedIn, save the advert's text to a file, with its title on the first line. Leave out anything about yourself, as deep research sends the text to a step that can read the web. Then:
+Some sites need the advert's text from you:
+
+- LinkedIn, Indeed, Glassdoor and Levels.fyi, which rolecrawl never reads
+- SmartRecruiters and Pinpoint, while their robots.txt turns automated readers away
+- any other page rolecrawl says it could not read
+
+For these, save the advert's text to a file, with its title on the first line. Leave out anything about yourself, as deep research sends the text to a step that can read the web. Then:
 
 ```sh
 ./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
@@ -533,11 +584,13 @@ If the page cannot be read, for example on LinkedIn, save the advert's text to a
 
 Each advert you add costs one review and one light research by Claude. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. `max_calls_per_day` still applies, and on the `api` backend `monthly_budget` too. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [How it works](how-it-works.md#adverts-you-add-by-hand).
 
-## Add an advert from the board
+<a id="add-an-advert-from-the-board"></a>
+
+## ➕ Add an advert from the board
 
 This does what `./rolecrawl add` does, from the board in Obsidian. It needs `./rolecrawl watch` running, which `./rolecrawl schedule` starts. It was tested in Obsidian 1.15.1 on a desktop. The mobile app is untested.
 
-You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date. If yours has labels from before 5.2.0, it offers to change only those, and keeps your own views.
+You need the board's To add column. If your board has none, run `./rolecrawl tracker` once to rewrite the tracker's views. `./rolecrawl init` also offers to rewrite views that are out of date. If yours has labels from before 5.2.0, it offers to change only those, and keeps your own views. Until the column is there, `./rolecrawl add` works, and adding from the board does not.
 
 1. Open the tracker's **Pipeline** view, and click the plus at the top of the **To add** column. Obsidian makes a new card, called "Untitled", and opens it.
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
@@ -555,7 +608,9 @@ A card set to Added stays in the tracker's `Roles/` folder, beside the role fold
 
 When Claude is out of reach, or a check before work stops, the card stays in To add and is tried again later. [What the watcher does](reference.md#what-the-watcher-does) lists each case.
 
-## Review a role again
+<a id="review-a-role-again"></a>
+
+## 🔁 Review a role again
 
 The gate skips an advert Claude has already reviewed. To have one reviewed again, for example after changing your evidence:
 
@@ -569,11 +624,13 @@ The gate skips an advert Claude has already reviewed. To have one reviewed again
 
 A role already in the tracker is never reviewed again, whatever `seen.json` says. A role in `Archive/` comes back with `./rolecrawl restore "<Company>"` instead.
 
-## Export your roles to a spreadsheet
+<a id="export-your-roles-to-a-spreadsheet"></a>
+
+## 📤 Export your roles to a spreadsheet
 
 `./rolecrawl export` writes every role, archived ones included, as a CSV file. It only reads the vault, so nothing on the board changes. The file is a copy: a card you move afterwards is not in it until you export again.
 
-1. Write the file somewhere outside the vault and outside rolecrawl's own folder:
+1. Write the file somewhere outside rolecrawl's own folder, which it refuses. The vault is allowed, as it holds all of this already. But Obsidian [does not list CSV among the files it opens](https://obsidian.md/help/file-formats), and your sync tool would copy the file to every device:
 
    ```sh
    ./rolecrawl export -o ~/Documents/roles.csv
@@ -599,9 +656,11 @@ To send it to another program instead, leave out `-o`. The CSV goes to stdout, w
 ./rolecrawl export | head
 ```
 
-The file holds every role's company, title, link, pay, ratings, status, dates, and what you typed in `contact`, `referral` and `why_not`. On Linux and macOS it is readable only by you. On Windows it takes its folder's permissions. Keep it out of a folder others can read. A value that starts like a formula has a `'` in front, so a spreadsheet never runs it. [CSV export](reference.md#csv-export) gives every column.
+The file holds every role's company, title, link, pay, ratings, status, dates, and what you typed in `contact`, `referral` and `why_not`. It holds no text from inside a note, and none of your evidence, CV, drafts or settings. On Linux and macOS it is readable only by you. On Windows it takes its folder's permissions. Keep it out of a folder others can read. A value that starts like a formula has a `'` in front, so a spreadsheet never runs it. [CSV export](reference.md#csv-export) gives every column.
 
-## Read a crash report
+<a id="read-a-crash-report"></a>
+
+## 💥 Read a crash report
 
 When a command stops with "That's a bug, not something you did", it has written a crash report. The message names the file, `~/.local/state/rolecrawl/logs/crash-<date>-<time>.log`.
 
@@ -611,7 +670,9 @@ When a command stops with "That's a bug, not something you did", it has written 
 
 To see the traceback on screen instead of in a file, run the command again with `ROLECRAWL_DEBUG=1` in front: `ROLECRAWL_DEBUG=1 ./rolecrawl run`.
 
-## Uninstall
+<a id="uninstall"></a>
+
+## 👋 Uninstall
 
 1. Stop the scheduled runs and the watcher. On macOS this also deletes the LaunchAgent, and on Windows the task:
 
@@ -630,10 +691,15 @@ To see the traceback on screen instead of in a file, run the command again with 
 4. If you're done with your data too, delete `~/.config/rolecrawl/`, `~/.local/share/rolecrawl/`, `~/.local/state/rolecrawl/` and `~/.cache/rolecrawl/`. On Windows, delete `%APPDATA%\rolecrawl\` and `%LOCALAPPDATA%\rolecrawl\`. Back them up first if you might come back.
 5. In your vault, the tracker folder, its notes and `.obsidian/snippets/job-tracker.css` stay until you delete them. The role properties stay listed in Obsidian's property types, which does no harm.
 
-## Fixing it
+<a id="fixing-it"></a>
+
+## 🛟 Fixing it
+
+Search this page for a few words of the message you see. Where a message names a file, a number or a role, the table shows "…".
 
 | Problem | What to check |
 |---|---|
+| On Windows, `python` opens the Microsoft Store, or says Python was not found | Windows has a `python` of its own that leads to the Store. Install Python as in [Install on Windows](#install-on-windows), and type `py` where this page says `python` |
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each |
 | "There's no command …", "Did you mean …?" | A mistyped command or option. Type the one it suggests, or see `./rolecrawl --help` |
 | "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
@@ -716,7 +782,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | 'claude_backend is "api" but neither ANTHROPIC_API_KEY nor ANTHROPIC_AUTH_TOKEN is set' | The `api` backend found no key. Put `ANTHROPIC_API_KEY=<your key>` in the key file, as [Switch Claude backend](#switch-claude-backend) shows, or export it. A scheduled run sees only the key file ([The key file](reference.md#the-key-file)) |
 | "You have an API key or token set, which Claude Code is not given. To use it with the Anthropic API, set claude_backend = "api" in config.toml." | `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, from the key file or your environment, and the backend is `claude-code`. rolecrawl never passes either to Claude Code. While either is set, it also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`, so Claude Code stops going through that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses. To use an Anthropic API key, [switch to the API](#switch-claude-backend). To use a gateway with Claude Code, remove the key or token. `./rolecrawl init` says it, and so does the "Claude is signed out" stop |
 | "Stopped before any role was added" | Claude was out of reach: not signed in, a usage limit, out of credit, or `monthly_budget` or `max_calls_per_day` reached. The message says which. The next run covers the same adverts |
-| "today's limit of 400 calls to Claude is reached" | The day's count of calls reached `max_calls_per_day`. Calls start again at midnight, local time. On an ordinary day, it points to a fault or a flood of cards. Look at the To add and To draft columns, and the logs. If your days are simply busier, raise `max_calls_per_day` in `config.toml`. The watcher starts drafting and adding again at its next look |
+| "today's limit of 400 calls to Claude is reached" | The day's count of calls reached `max_calls_per_day`. Calls start again at midnight, local time. On an ordinary day, it points to a fault or a flood of cards. Look at the To add and To draft columns, and the logs. If your days are busier than that, raise `max_calls_per_day` in `config.toml`. The watcher starts drafting and adding again at its next look |
 | "calls to Claude stopped: 3 calls could not be counted" | Another rolecrawl process held the shared files for minutes, so calls could not be counted against `max_calls_per_day`. Check for a run that has hung, and that the state folder is on a local disk. Then try again |
 | "usage.json in the state folder cannot be read (…), so calls to Claude cannot be counted" | The file in your state folder is damaged. Move it aside, and a new one is started. The month's API total starts again from nothing |
 | "Claude used all 50 of its turns before it finished" | One research call kept searching without finishing, so it was stopped. For light research, the role is written without it. For a draft, move the card back to To draft to try again |
@@ -735,7 +801,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 | `employment has "permanent or contract", but employment_types is not set, so contract work is still left out` | Run `./rolecrawl init`, which asks for the kinds you would take. Until then Claude is given your words alone |
 | `title_exclude and employment_types disagree about the employment you accept`, in a log | One of the three rows before this. Run `./rolecrawl init` at a terminal to see which |
 | A draft is ready but warns `"Swift" is a tool your evidence never mentions, or an ordinary word here` | The sentence opens with a word that is also a tool's name. If you meant the word, there is nothing to do. If it claims the tool, rewrite it, or add the tool to `Evidence.md` with its proof |
-| "Coverage check: the check didn't say whether it answers" | The separate reading of the letter twice gave no answer for one of the employer's top wants. The letter may be fine. Read it against that want. Then save its HTML, edited or not, to have it checked again without that reading |
+| "Coverage check: the check never said whether it answers something they want most" | The separate reading of the letter twice gave no answer for one of the employer's top wants. The letter may be fine. Read it against that want. Then save its HTML, edited or not, to have it checked again without that reading |
 | A draft stopped with "no Chromium or Chrome found" or "no Chrome, Chromium or Edge found" | Install the browser the message names, with the command it gives. Or set `CHROME_PATH` to a browser you have ([Finding the browser](applications.md#finding-the-browser)). Then move the card back to To draft |
 | "CHROME_PATH is …, which is not a file" | `CHROME_PATH` names a file that is not there. Point it at the browser's program, or unset it to let rolecrawl search ([Using a browser it cannot find](applications.md#using-a-browser-it-cannot-find)) |
 | "[password] is a private value that none of your own files asks for, so it is not filled in" | The draft holds a name from `secrets_file` that you never asked for. When drafting, that document is written again with this line, up to twice. If you do want it in your applications, write `[password]` in your master CV or in a file `writing_guides` names. Then save the HTML again with the watcher running, which makes the PDF again. If not, take it out of the HTML ([What a draft may hold](applications.md#what-a-draft-may-hold)) |

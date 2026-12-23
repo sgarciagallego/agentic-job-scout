@@ -7,7 +7,7 @@ Three ways, all optional:
   title and message, chat webhooks in the Slack style read text, and ntfy reads any of them
   through its template address (docs/alerts.md has the recipes).
 - A desktop notification: through notify-send on Linux, where it is installed, and osascript on
-  macOS. Windows has none (decision 0012, owner's choice 5): notify_url is the way there.
+  macOS. Windows has none (decision 0012): notify_url is the way there.
 - `heartbeat_url`: an address fetched after every run that finishes, and with /fail added after
   one that stops. A monitoring service such as Healthchecks.io then tells you when the runs
   themselves have stopped, which nothing that runs here can.

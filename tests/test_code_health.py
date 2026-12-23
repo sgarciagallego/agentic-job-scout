@@ -1,7 +1,7 @@
 """Tests for the code's health across the whole repository: no dead code, no unread setting, no test that asserts nothing.
 
 Each rule is in docs/development/standards.md. A per-change check cannot see these, as each one builds up
-over many changes, so a test reads every file on every change (decision 0015, section 2).
+over many changes, so a test reads every file on every change (decision 0015).
 """
 
 from __future__ import annotations

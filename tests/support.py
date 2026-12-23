@@ -44,12 +44,12 @@ EXAMPLE = files.SHIPPED / "config.example.toml"
 
 
 def posix_only(why: str) -> Callable[[Any], Any]:
-    """Skip a test on Windows, saying what about it is Linux and macOS only (decision 0012, section 11)."""
+    """Skip a test on Windows, saying what about it is Linux and macOS only (decision 0012)."""
     return unittest.skipIf(sys.platform == "win32", f"Linux and macOS only (decision 0012): {why}")
 
 
 def windows_only(why: str) -> Callable[[Any], Any]:
-    """Run a test on Windows alone, saying what only Windows does (decision 0012, section 11)."""
+    """Run a test on Windows alone, saying what only Windows does (decision 0012)."""
     return unittest.skipUnless(sys.platform == "win32", f"Windows only (decision 0012): {why}")
 
 

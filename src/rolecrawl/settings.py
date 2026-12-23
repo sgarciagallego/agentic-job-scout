@@ -718,7 +718,7 @@ def vault_folder(text: str) -> str:
     """A folder inside the vault as Obsidian writes it, with / between folders and none at either end.
 
     On Windows a \\ is read as / too, so Jobs\\Tracker is Jobs/Tracker. Elsewhere a \\ stays a character of a
-    folder's name, as it always has (decision 0012, section 7).
+    folder's name, as it always has.
     """
     return (text.replace("\\", "/") if sys.platform == "win32" else text).strip("/")
 
@@ -990,6 +990,7 @@ def documents_from_old_names(c: dict[str, Any]) -> list[str]:
     """career_dir and applications_folder, together or alone, as documents_dir."""
     notes: list[str] = []
     if "career_dir" in c:
+        # Only "/": without its "\", C:\ would become C:, which Windows reads as a relative path.
         career = c.pop("career_dir").rstrip("/")
         apps = c.pop("applications_folder", "Applications")
         c["documents_dir"] = f"{career}/{apps}"

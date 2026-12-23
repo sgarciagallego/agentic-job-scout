@@ -59,7 +59,7 @@ STRENGTHS_HINT = (
 )
 SEARCH_HINT = "What job feeds and search sites search for, in plain words. " + COMMAS
 
-# How to install each program rolecrawl can use, by system (decision 0012, section 6). Every message that
+# How to install each program rolecrawl can use, by system. Every message that
 # says how to install one reads it from here, through hint().
 HINTS: dict[str, dict[str, str]] = {
     "linux": {
@@ -165,7 +165,7 @@ def check_tools(backend: str) -> list[str]:
         ),
         ("node", f"the cover letter prose check ({hint('node')})"),
     ]
-    if render.system() == "linux":  # desktop alerts and systemd are Linux's alone (decision 0012, section 6)
+    if render.system() == "linux":  # desktop alerts and systemd are Linux's alone
         tools[1:1] = [("notify-send", "desktop alerts (libnotify)")]
         tools.append(("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"))
     for tool, why in tools:
@@ -218,6 +218,7 @@ def days_answer(answer: str) -> str | list[str]:
 def build_config(example: dict[str, Any], answers: dict[str, str], own: dict[str, Any] | None = None) -> dict[str, Any]:
     """config.example.toml with the answers filled in, and the answers in your own words."""
     c = dict(example) | (own or {})
+    # Only "/": without its "\", C:\ would become C:, which Windows reads as a relative path.
     career = answers["career_dir"].rstrip("/")
     titles = [t.strip() for t in answers["titles"].split(",") if t.strip()]
     c.update(
@@ -841,7 +842,7 @@ def move_saved_files(d: bool) -> None:
 def stop_for_cloud_notes(cfg: dict[str, Any], also: list[Path] | None = None) -> None:
     """Stop before a step that backs up and changes role notes while any of them is only in the cloud.
 
-    Such a note is left unread by the checks that find the work (decision 0012, section 9), so it would be
+    Such a note is left unread by the checks that find the work (decision 0012), so it would be
     missing from the backup and left unchanged. Once it is downloaded, the step finds it. `also` names
     others the step would change.
     """
@@ -896,7 +897,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
 
 
 def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
-    """Offer to rename, in the notes and the tracker's views, the statuses this version renamed (decision 0012, section 16)."""
+    """Offer to rename, in the notes and the tracker's views, the statuses this version renamed (decision 0009)."""
     todo, board = rename.pending(cfg), rename.old_board(cfg)
     if not (todo or board):
         return
@@ -1005,7 +1006,10 @@ def options() -> argparse.Namespace:
 
 
 def carry_on_old_schedule(cfg: dict[str, Any]) -> bool:
-    """Take down the timers from before the rename, and whether the schedule was put back under the new name."""
+    """Take down the timers from before the rename, and whether the schedule was put back under the new name.
+
+    Linux only, as every one of those timers is systemd's.
+    """
     if not (shutil.which("systemctl") and schedule.retired()):
         return False
     # An old timer would start code that no longer exists, so it goes now. If it was on, the

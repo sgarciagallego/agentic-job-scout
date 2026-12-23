@@ -596,7 +596,7 @@ class TrackerFolder(unittest.TestCase):
 
 
 class PathsOnWindows(unittest.TestCase):
-    """Two settings read the Windows way on Windows only, so nothing changes on Linux or macOS (decision 0012, 7)."""
+    """Two settings read the Windows way on Windows only, so nothing changes on Linux or macOS."""
 
     def test_on_windows_a_backslash_in_tracker_folder_is_a_folder_break(self) -> None:
         good = files.read_toml(TEST_CONFIG)

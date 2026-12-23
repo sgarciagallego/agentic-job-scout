@@ -30,7 +30,7 @@ from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, schedu
 
 SYSTEMS = {"linux": "linux", "macos": "darwin", "windows": "win32"}
 ROOT = Path(__file__).resolve().parent.parent
-# pyproject.toml's classifier for each system (decision 0012, section 11).
+# pyproject.toml's classifier for each system (decision 0012).
 CLASSIFIERS = {
     "linux": "Operating System :: POSIX :: Linux",
     "macos": "Operating System :: MacOS",
@@ -54,7 +54,7 @@ def supported(platform: str) -> str:
 
 def install(platform: str) -> str:
     """How you get it: pipx installs the `rolecrawl` command pyproject.toml declares, as `rolecrawl.exe` on Windows,
-    and a clone runs from its launcher. How a clone's command is typed is the `command` row's (decision 0012, 1)."""
+    and a clone runs from its launcher. How a clone's command is typed is the `command` row's (decision 0012)."""
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert meta["project"]["scripts"]["rolecrawl"] == "rolecrawl.cli:main", "pipx would give no rolecrawl command"
     assert (ROOT / "rolecrawl").is_file(), "a clone has no launcher"
@@ -428,7 +428,7 @@ RUNNERS = {"linux": "ubuntu-latest", "darwin": "macos-latest", "win32": "windows
 
 
 def tested(platform: str) -> str:
-    """In CI when a job of ci.yml that runs the tests runs on that system's runner. Daily use is Linux's alone."""
+    """In CI when a job of ci.yml that runs the tests runs on that system's runner. Only Linux is tested by hand too."""
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     runners: set[str] = set()
     for job in re.split(r"\n(?=  [\w-]+:\n)", ci.split("\njobs:\n", 1)[1]):
@@ -437,7 +437,7 @@ def tested(platform: str) -> str:
             if listed := re.search(r"^\s+os: \[(.*)\]", job, re.MULTILINE):
                 runners |= {name.strip() for name in listed[1].split(",")}
     words = "In CI on every change" if RUNNERS[platform] in runners else "Not tested"
-    return f"{words}, and in daily use" if platform == "linux" else words
+    return f"{words}, and by hand" if platform == "linux" else words
 
 
 CHECKS: dict[str, Check] = {

@@ -1,15 +1,15 @@
 <!-- Diátaxis: explanation -->
 # 0020. Defaults that suit every software job
 
-## Status
+## 🚦 Status
 
 Accepted, 2026-12-22
 
-## Context
+## 🧩 Context
 
 rolecrawl is for software jobs of any kind, in any country its sources cover. Some defaults suit one kind better than others. We Work Remotely is read for front-end jobs only. The claim check knows more web tools than data or mobile ones. The prompts use a front-end developer's work, and British towns, as examples. A contract advert is dropped before Claude sees it, whatever `employment` says. `init` gives a very old settings file searches that its owner never chose.
 
-## Decision
+## 🎯 Decision
 
 We will favour no specialism in a default, a list or a prompt. What differs between people is a setting. Each change takes the simplest form that does this.
 
@@ -32,7 +32,7 @@ The employment types follow Google's list for [job postings](https://developers.
 
 We rejected We Work Remotely's "All Programming" feed, because it holds only the newest 25 adverts. We also rejected a setting for each site's category: `job_titles` already says what a person wants.
 
-## Consequences
+## 📈 Consequences
 
 - **None of this is breaking.** Nobody has to do anything after upgrading. Copies of prompts and lists in `~/.config/rolecrawl/` still win, so they keep the older wording.
 - **The feeds hold more.** On 22 December 2026 the front-end feed had 39 adverts and the four together had 576. About 58 were from the last week. Reading them is three more requests and about 6 MB, in under a second.

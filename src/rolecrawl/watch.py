@@ -13,7 +13,7 @@ Index note. This reads every Index note's status every couple of seconds and act
   advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Adding
   and add.add_advert fetches, reviews, prices and researches the advert, one at a time. The card then
   moves to Added, with a link to the new role, or to Add failed with the reason in
-  `why_failed`. It stays where it is, and leaves the board (decision 0008, section 1).
+  `why_failed`. It stays where it is, and leaves the board (decision 0008).
 
 - To draft: the card moves to Drafting, the CV and cover letter are drafted and checked
   (draft.py), and it moves to Ready to apply, or to Draft failed with the reason in the role's
@@ -89,10 +89,10 @@ INTERRUPTED = (
 )
 PASTE = f" Paste the advert's text below the properties, then move the card back to {TO_ADD}."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
-# meets the lock. So a card that meets it this many times in a row fails (owner's decision, 2026-12-21).
+# meets the lock. So a card that meets it this many times in a row fails.
 BUSY_LIMIT = 3
 # A role's folder Windows refuses to move this long, by the watcher's own clock, is held for good: a file left open,
-# or a folder Windows refuses for a lasting reason. One alert names it (owner's decision, 2026-12-21). Two hours, so a
+# or a folder Windows refuses for a lasting reason. One alert names it. Two hours, so a
 # PDF left open over lunch never alerts; the watcher keeps trying after it.
 HELD_LIMIT = 2 * 60 * 60
 BUSY_TOO_LONG = (
@@ -131,7 +131,7 @@ class Watcher:
         # in memory only, as self.busy is: a restarted watcher waits HELD_LIMIT afresh.
         self.held: dict[str, float] = {}
         self.held_alerted: set[str] = set()
-        # Notes only in the cloud, left unread so a look downloads nothing (decision 0012, section 9): each logged once,
+        # Notes only in the cloud, left unread so a look downloads nothing (decision 0012): each logged once,
         # and those the last look skipped, for Status.md.
         self.cloud: set[Path] = set()
         self.skipped: set[Path] = set()
@@ -158,7 +158,7 @@ class Watcher:
         self.saving = threading.RLock()
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
         self.recover_owed = False  # recover() waits for init, when the watcher started while init had work
-        self.for_init = ""  # what init must do first, while the watcher waits for it (decision 0012, section 16)
+        self.for_init = ""  # what init must do first, while the watcher waits for it (rename.py)
         self.init_checked = float("-inf")  # when, by self.clock, the watcher last looked whether init has run
         # Roles whose card came at an old status name, and the status their draft ended at ("" until it has), so a
         # stale device writing the old name again never has a role drafted twice. Kept in watch.json across restarts.

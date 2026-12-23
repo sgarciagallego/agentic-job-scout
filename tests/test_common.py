@@ -169,7 +169,7 @@ except common.StateBusyError:
     sys.exit(3)
 """
 # A second process started while this one holds the lock: it finds it busy at once (exit 4 if not), says
-# "busy", then waits up to 30 seconds for it, says "held" and exits 0. Decision 0012, section 8.
+# "busy", then waits up to 30 seconds for it, says "held" and exits 0.
 WAITS_FOR_IT = """
 import sys
 from rolecrawl import common
@@ -198,7 +198,7 @@ common.update_state("seen.json", change, [])
 
 
 class StateLock(unittest.TestCase):
-    """One lock keeps a run, the watcher and an add from losing each other's writes (decision 0008, section 5)."""
+    """One lock keeps a run, the watcher and an add from losing each other's writes (decision 0008)."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -253,7 +253,7 @@ class StateLock(unittest.TestCase):
         with mock.patch.object(common, "LOCK_WAIT", 10), common.locked():
             self.assertTrue(common.holding_lock())
 
-    # These two run the real lock in two processes: fcntl here, msvcrt on Windows once CI runs there (decision 0012).
+    # These two run the real lock in two processes: fcntl here, msvcrt on Windows, where CI runs them too.
     def test_a_second_process_waits_and_gives_up_while_the_lock_is_held(self) -> None:
         with common.locked():
             start = time.monotonic()
@@ -343,6 +343,7 @@ class StateLock(unittest.TestCase):
         self.assertTrue(self.other_process_can_lock())
 
     def test_on_windows_msvcrt_locks_and_unlocks_the_first_byte(self) -> None:
+        # With a stand-in for msvcrt, so it runs on every system. The two-process test uses the real one.
         calls: list[tuple[int, int, int]] = []
         held_elsewhere = {"busy": False}
 
@@ -529,7 +530,7 @@ logging.getLogger("rolecrawl.test").info("one line")
 
 
 class LogFiles(unittest.TestCase):
-    """run and watch keep their own log files, never writing a line twice (decision 0012, section 4)."""
+    """run and watch keep their own log files, never writing a line twice."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

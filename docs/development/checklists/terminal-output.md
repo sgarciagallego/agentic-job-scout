@@ -3,7 +3,9 @@
 
 Use this for a new command or option, and for any change to what a command prints or asks. A new command is Ask tier ([Workflow](../workflow.md)). The details are in [Terminal output and prompts](../terminal-output.md); the sources are listed in [Sources](../sources.md).
 
-## A command
+<a id="a-command"></a>
+
+## 🔧 A command
 
 - [ ] **A new command is a `main()` listed in `COMMANDS` in `cli.py`,** and another command is started with `files.command()`, never by path to `./rolecrawl`.
   Source: project rule, AGENTS.md's Conventions.
@@ -15,21 +17,29 @@ Use this for a new command or option, and for any change to what a command print
   Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); clig.dev, Documentation, "Provide web-based documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **A flag with a standard name uses it,** such as `--dry-run`, `--force`, `--help`, `--version`, and an option every command needs goes in `GLOBAL_OPTIONS` in `cli.py`.
   Source: clig.dev, "Use standard names for flags, if there is a standard" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
-- [ ] **One name for each action and thing, wherever you meet it.** Columns, card fields, properties, commands, options, result words, messages, alerts and docs headings use the same word for the same thing. Where the board and the command line do the same thing, their words match. A released name wins over an unreleased one; renaming a released one waits for a major version. Each name you meet in more than one place is typed once, in `names.py`, and read from there. Each option of every command has a row in its `NAMES`, or is in `COMMAND_LINE_ONLY`. A test holds an option's word to its card field's label, and `NAMES` writes [Names](../../reference.md#names) in the reference.
+- [ ] **One name for each action and thing, wherever you meet it.** Columns, card fields, properties, commands, options, result words, messages, alerts and docs headings use the same word for the same thing. Where the board and the command line do the same thing, their words match. A released name wins over an unreleased one, and renaming a released one waits for a major version. Each name you meet in more than one place is typed once, in `names.py`, and read from there. Each option of every command has a row in its `NAMES`, or is in `COMMAND_LINE_ONLY`. A test holds an option's word to its card field's label, and `NAMES` writes [Names](../../reference.md#names) in the reference.
   Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" and "Where possible, a CLI should follow patterns that already exist" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, so that someone who learns one route finds the other.
+- [ ] **A new name is the one other tools use, and is like no other here.** Look at what they call it first. Where that differs from a name already released, weigh the standard against the cost of a rename ([Choosing a name](../documentation.md#choosing-a-name)). No two commands have names that could be mistaken for each other.
+  Source: clig.dev, "Don't have ambiguous or similarly-named commands" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, [decision 0009](../decisions/0009-one-vocabulary.md).
+- [ ] **No option takes a password, a key or a token.**
+  Source: clig.dev, "Do not read secrets directly from flags" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **It asks before it changes another program's settings,** and says exactly what it will change. `tracker` is the exception: it adds its properties' types to Obsidian's `types.json` ([exceptions](../terminal-output.md#where-rolecrawl-departs-from-cligdev)).
+  Source: clig.dev, "ask the user for consent and tell them exactly what you're doing" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **A renamed command or option keeps its old name as a deprecated alias until the next major release.** Each use warns on stderr with what to type instead, and its `--help` says so. Reference lists it under Deprecated commands ([Deprecating a command or option](../terminal-output.md#deprecating-a-command-or-option)).
   Source: clig.dev, "Warn before you make a non-additive change ... Make sure there's a way they can modify their usage today to make it future-proof, and tell them how to do it" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
-- [ ] **A preview is called `--dry-run`,** shows on stdout what would change and changes nothing. A command that makes a large or bulk change offers one. `run --dry-run` is the exception in decision 0003: it reports on stderr. Something hard to undo is confirmed first, with a flag (`--force`) that confirms it for a script.
+- [ ] **A preview is called `--dry-run`,** shows on stdout what would change and changes nothing. A command that makes a large or bulk change offers one. `run --dry-run` is the exception: it reports on stderr ([exceptions](../terminal-output.md#where-rolecrawl-departs-from-cligdev)). Something hard to undo is confirmed first, with a flag (`--force`) that confirms it for a script.
   Source: clig.dev, "Confirm before doing anything dangerous ... requiring them to pass `-f` or `--force` otherwise" and "`-n`, `--dry-run`: Dry run" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **A file option takes `-` for stdin or stdout.**
   Source: clig.dev, "If input or output is a file, support `-` to read from `stdin` or write to `stdout`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 
-## Output
+<a id="output"></a>
+
+## 💻 Output
 
 - [ ] **Everything a person reads goes through `ui.py`.** No raw ANSI codes.
   Source: project rule, AGENTS.md's Conventions.
-- [ ] **The command's result, and only that, goes to stdout,** inside `with ui.result():` or through `ui.out()`. Everything else (progress, confirmations, hints, warnings, questions, errors, logs) goes to stderr, which every `ui` helper does by default. The result is listed in [Reference](../../reference.md#output-and-exit-codes), and a test checks nothing else reaches stdout.
-  Source: clig.dev, "The primary output for your command should go to `stdout`" and "Send messaging to `stderr`. Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, [decision 0003](../decisions/0003-the-command-line-follows-clig-dev.md).
+- [ ] **The command's result, and only that, goes to stdout,** inside `with ui.result():` or through `ui.out()`. Everything else (progress, confirmations, hints, warnings, errors, logs) goes to stderr, which every `ui` helper does by default. A question goes to the terminal ([Questions](../terminal-output.md#questions)). The result is listed in [Reference](../../reference.md#output-and-exit-codes), and a test checks nothing else reaches stdout.
+  Source: clig.dev, "The primary output for your command should go to `stdout`" and "Send messaging to `stderr`. Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **Before anything slow, it says what it is doing,** and something that takes minutes shows progress.
   Source: clig.dev, "Responsive is more important than fast. Print something to the user in <100ms" and "Show progress if something takes a long time" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **Under `--quiet`, only warnings, errors and the result show.** A message that only reports progress uses `say`, `ok`, `hint` or a log line at `INFO`, which `--quiet` hides.
@@ -41,18 +51,26 @@ Use this for a new command or option, and for any change to what a command print
 - [ ] **Colour never carries meaning alone.** Every status has its own symbol, and a word where the symbol cannot be shown.
   Source: WCAG 2.2, 1.4.1 "Use of Color", "Color is not used as the only visual means of conveying information" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
 
-## Errors
+<a id="errors"></a>
+
+## 🚨 Errors
 
 - [ ] **A command stops with `sys.exit("message")`,** which `cli.py` shows as an error and turns into exit code 1.
   Source: project rule, AGENTS.md's Conventions; clig.dev, "Return zero exit code on success, non-zero on failure" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **The message says what is wrong, then how to fix it,** in plain words: "The salary must be a whole number, such as 60000."
   Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
+- [ ] **A missing tool, file, folder or setting is a stop that says what to do,** never a crash report.
+  Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, [decision 0005](../decisions/0005-bring-the-project-up-to-its-standards.md).
+- [ ] **A message that says how to install a program reads it from `init.hint`,** so it suits the system it runs on.
+  Source: project rule, [Terminal output and prompts](../terminal-output.md#errors-and-exit-codes).
 - [ ] **No message uses a negative contraction, and every message names the program with `files.program()`,** never `./rolecrawl` typed out. A test checks both.
   Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/), "avoid negative contractions like 'can't' or 'don't'"; project rule, [Terminal output and prompts](../terminal-output.md#errors-and-exit-codes).
 - [ ] **A new error message a user can meet has its entry in the docs,** in [Running and fixing it](../../operations.md#fixing-it) or the page for its area.
   Source: project rule, [Documentation](../documentation.md#what-every-change-owes).
 
-## Questions
+<a id="questions"></a>
+
+## 💬 Questions
 
 - [ ] **Questions use `ui.ask` and `ui.confirm`, and follow [Questions](../terminal-output.md#questions):** short and plain, examples in the hint, the default in brackets, `[Y/n]` naming its subject.
   Source: project rule, [Terminal output and prompts](../terminal-output.md).

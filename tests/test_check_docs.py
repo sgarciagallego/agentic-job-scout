@@ -263,7 +263,7 @@ class MissingTools(unittest.TestCase):
 
 
 class ClaimsOption(unittest.TestCase):
-    """check --claims is the claim check alone, and the claims command it replaced is gone (decision 0012, section 16)."""
+    """check --claims is the claim check alone, and the claims command it replaced is gone (decision 0009)."""
 
     EVIDENCE = "## Work\nMoved 1,200 product pages to the new templates.\n"
 
@@ -472,7 +472,7 @@ def updated(data: bytes, count: int, loop: bool = False) -> bytes:
 
 
 class PageCount(unittest.TestCase):
-    """Pages are counted built in, from the PDF's page tree, on every system (decision 0012, section 6)."""
+    """Pages are counted built in, from the PDF's page tree, on every system (decision 0012)."""
 
     def count(self, data: bytes) -> int | None:
         from rolecrawl import check_docs
@@ -594,7 +594,7 @@ class PdfTools(unittest.TestCase):
 
 
 class TextFromTheHtml(unittest.TestCase):
-    """Without pdftotext the text checks read the HTML the PDF was printed from, and say so (owner's choice 4)."""
+    """Without pdftotext the text checks read the HTML the PDF was printed from, and say so."""
 
     LETTER = (
         "<html><head><title>Could I work remotely?</title><style>.x { color: red }</style></head><body>"

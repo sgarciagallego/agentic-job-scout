@@ -172,7 +172,39 @@ That is about 900. A browser starts about one more thread for each extra core, w
 | `documents_dir`, `documents_url` | See [Documents](#documents) |
 | `notify_url`, `heartbeat_url` | See [Alerts](#alerts) |
 
-`run_days` and `run_times` are read by the watcher itself. `./rolecrawl schedule` has no part in a container. After changing `config.toml`, run `docker compose restart rolecrawl`. After changing `.env`, run `docker compose up -d` instead: a restart [does not read changed environment variables](https://docs.docker.com/reference/cli/docker/compose/restart/).
+`run_days` and `run_times` are read by the watcher itself. In a container, `rolecrawl schedule` installs nothing, and `rolecrawl schedule --show` says whether the runs are on. After changing `config.toml`, run `docker compose restart rolecrawl`. After changing `.env`, run `docker compose up -d` instead: a restart [does not read changed environment variables](https://docs.docker.com/reference/cli/docker/compose/restart/).
+
+<a id="pause-the-daily-runs"></a>
+
+## 💤 Pause the daily runs
+
+You can stop the scheduled runs and still move cards. The watcher goes on adding, drafting and archiving, and these still use Claude.
+
+1. In `compose.yaml`, add a `command` line to the `rolecrawl` service:
+
+   ```yaml
+   services:
+     rolecrawl:
+       command: ["watch"]
+   ```
+
+2. Start the container again. A run in progress is cut off:
+
+   ```sh
+   docker compose up -d
+   ```
+
+3. Check it. After a minute, this says "Scheduled runs are paused":
+
+   ```sh
+   docker compose exec rolecrawl rolecrawl schedule --show
+   ```
+
+While they are paused, `docker compose exec rolecrawl rolecrawl run` does one run.
+
+**To resume,** take the `command` line out and run `docker compose up -d`. The container then uses its default command, `watch --runs`. If a time in `run_times` has already passed today, that day's run starts at once, as in the [quick start](#quick-start).
+
+To stop everything, cards included, run `docker compose stop`.
 
 <a id="claude-on-a-server"></a>
 

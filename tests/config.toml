@@ -265,8 +265,8 @@ max_age_days = 180
 
 # Kinds of role Claude must always leave out, in words.
 never = [
-  "Design Engineer or design-led roles",
-  "presenting-heavy developer relations (talks, video, events)",
+  "roles with regular night shifts",
+  "roles that sell products to customers by phone",
   "contract or freelance work",
 ]
 

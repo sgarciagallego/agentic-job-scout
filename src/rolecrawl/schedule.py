@@ -34,7 +34,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import files, names, ui
+from . import common, files, names, ui
 from .common import LOGS, ROOT, Config, config
 
 UNITS = files.SHIPPED / "systemd"
@@ -498,7 +498,7 @@ def show_linux(cfg: Config) -> None:
             ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
             if when := next_run():
                 ui.ok(f"Next run: {when}")
-            if systemctl("is-active", WATCHER, quiet=True):
+            if systemctl("is-active", WATCHER, quiet=True) or watcher_alive():
                 ui.ok("The board is being watched")
             else:
                 ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
@@ -514,7 +514,7 @@ def show_linux(cfg: Config) -> None:
         if not cron:
             return
     if not cron:
-        not_scheduled(cfg)
+        not_installed(cfg)
         return
     ui.say("cron starts the runs, by these lines of your crontab. run_days and run_times do not change them:")
     for line in cron:
@@ -532,11 +532,48 @@ def in_container(cfg: Config, show: bool) -> None:
         ui.say(IN_IMAGE)
         return
     with ui.result():  # what was asked for: stdout
-        if watcher_alive():
+        if not watcher_alive():
+            ui.say(f"Not running. {IN_IMAGE}")
+        elif watcher_runs() is None:
+            runs_not_known("docker compose restart rolecrawl")
+        elif watcher_runs():
             ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
             ui.ok("The board is being watched")
         else:
-            ui.say(f"Not running. {IN_IMAGE}")
+            line = "delete the command: line under rolecrawl in compose.yaml"
+            runs_paused(cfg, line, "docker compose up -d")
+            ui.hint(f"More: {ui.page('deployment.md#pause-the-daily-runs')}")
+
+
+def runs_not_known(restart: str) -> None:
+    """What --show says of a watcher whose watch.alive does not say whether it starts the runs."""
+    ui.say("Whether scheduled runs are on is not known.")
+    ui.ok("The board is being watched")
+    ui.hint("The watcher has not recorded it.")
+    ui.hint(f"To find out, restart it: {restart}")
+
+
+def runs_paused(cfg: Config, resume: str, command: str) -> None:
+    """What --show says where the watcher should start the runs and does not: the state, what works, the way on."""
+    ui.say(f"Scheduled runs are {ui.paint('paused', ui.BOLD)}.")
+    ui.ok("The board is being watched", "cards you add or move are still acted on")
+    ui.hint(f"To resume, {resume}.")
+    ui.hint(f"Then run: {command}")
+    ui.hint(f"Runs then start {describe(cfg).split(';')[0]}.")
+
+
+def not_installed(cfg: Config) -> None:
+    """What --show says with no schedule installed: a watcher you started yourself may watch the board all the same."""
+    if not watcher_alive():
+        not_scheduled(cfg)
+    elif watcher_runs():
+        ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
+        ui.ok("The board is being watched", "by a watcher you started yourself: the runs stop when it stops")
+    elif watcher_runs() is None:
+        runs_not_known(f"stop it, then run {files.program()} watch as you did before")
+    else:
+        not_scheduled(cfg)
+        ui.ok("The board is being watched", "by a watcher you started yourself, which starts no runs")
 
 
 def stop_for(problem: str) -> None:
@@ -611,7 +648,14 @@ def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
     if show:
         with ui.result():  # what was asked for: stdout
             if not is_on():
-                not_scheduled(cfg)
+                not_installed(cfg)
+                return
+            if watcher_alive() and watcher_runs() is None:
+                runs_not_known(f"{files.program()} schedule. Stop it first if you started it yourself")
+                return
+            if watcher_alive() and not watcher_runs():  # it was started by hand, and keeps the scheduled one out
+                program = files.program()
+                runs_paused(cfg, f"stop the {program} watch you started yourself", f"{program} schedule")
                 return
             ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
             if slot := next_slot(cfg, datetime.now()):
@@ -631,11 +675,28 @@ def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
 
 
 def watcher_alive() -> bool:
-    """Whether the watcher read the whole board in the last two minutes: watch.main touches watch.alive when it does."""
+    """Whether the watcher read the whole board in the last two minutes, and is still at work.
+
+    watch.beat writes watch.alive when it does. A watcher that stopped leaves the file behind, so its lock is asked
+    too. One an older version started, which writes no runs= line, may hold no lock: the file's age decides.
+    """
     try:
-        return time.time() - (LOGS / "watch.alive").stat().st_mtime < ALIVE_WITHIN
+        fresh = time.time() - (LOGS / "watch.alive").stat().st_mtime < ALIVE_WITHIN
+        return fresh and (watcher_runs() is None or common.work_on("watcher") == "going")
     except OSError:
         return False
+
+
+def watcher_runs() -> bool | None:
+    """Whether the watcher starts the runs, as watch --runs does, by its own word in watch.alive (watch.beat).
+
+    None when it does not say, as one an older version started does not.
+    """
+    try:
+        said = (LOGS / "watch.alive").read_text(encoding="utf-8").splitlines()[1:]
+    except (OSError, ValueError):
+        return None
+    return {"runs=yes": True, "runs=no": False}.get(said[0]) if said else None
 
 
 def reason(r: subprocess.CompletedProcess[str]) -> str:

@@ -115,7 +115,8 @@ class RenameStatuses(Vault):
         hashes = self.vault()
         done = rename.apply(self.cfg)
         changed = {k for k, v in self.vault().items() if hashes.get(k) != v}
-        views = {".obsidian/snippets/job-tracker.css", ".obsidian/types.json", f"Job Search/{tracker.BASE}"}
+        views = {".obsidian/snippets/job-tracker.css", ".obsidian/types.json"}
+        views |= {f"Job Search/{tracker.BASE}", f"Job Search/{tracker.VALUES}"}
         self.assertEqual(changed, {"Job Search/Roles/Acme/Index.md", "Job Search/Roles/Bolt/Index.md"} | views)
         self.assertEqual(done.renamed, self.old)
         for path, was in before.items():

@@ -1132,6 +1132,7 @@ def main() -> None:
     else:
         offer_tracker_views(cfg, d)
         offer_board_colours(cfg, d)
+        offer_status_values(cfg, d)
     say_earlier_files(cfg)
     move_earlier_drafts(cfg, d, args.force)
     offer_remove_headings(cfg, d or args.force)
@@ -1377,6 +1378,33 @@ def offer_board_colours(cfg: dict[str, Any], d: bool) -> None:
             ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
     except OSError as e:
         ui.fail(f"{css.name} could not be read or written", str(e))
+
+
+def offer_status_values(cfg: dict[str, Any], d: bool) -> None:
+    """Offer the note that makes Obsidian offer every status, to a tracker from before it (decision 0042)."""
+    try:
+        if (
+            rename.pending_step(cfg)
+            or not tracker.base_path(cfg).is_file()
+            or tracker.values_state(cfg) not in ("missing", "earlier")
+        ):
+            return
+        ui.heading("Status values")
+        ui.say(
+            "Obsidian offers a value for a property only once a note in the vault has it. A note beside the board, "
+            f"{tracker.VALUES}, can hold every status, so that all of them are offered."
+        )
+        ui.hint(
+            "It also makes status a text property in every note of the vault, in .obsidian/types.json, unless you gave "
+            "it a type of your own."
+        )
+        if d or not yes("Add that note?", d, default=True):
+            ui.hint(f"Left out. {files.program()} tracker writes it, and the views, whenever you are ready.")
+            return
+        if tracker.write_values(cfg):
+            ui.ok(f"Wrote {ui.short(cfg['tracker_dir'] / tracker.VALUES)}", "Obsidian offers every status now")
+    except (OSError, SystemExit) as e:  # a damaged types.json too: the steps after this one do not need it
+        ui.fail(f"{tracker.VALUES} could not be read or written", str(e))
 
 
 def offer_labels(base: Path, d: bool) -> bool:

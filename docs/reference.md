@@ -88,7 +88,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl calibrate` | Print how Claude's ratings compare with your decisions, and where to change what it rates by. It writes nothing ([Calibration](how-it-works.md#calibration)) |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
 | `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `--output -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
-| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet and property types. `--dry-run` lists the files without writing them |
+| `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet, property types and `Status values.md`. `--dry-run` lists the files without writing them |
 | `./rolecrawl migrate` | Show how role notes in the older one-file layout would move into folders (`--dry-run` says the same); `--apply` moves them |
 
 A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
@@ -178,7 +178,7 @@ A role added by hand is always written, even where a run would have left it out.
 
 ## 🚦 Statuses
 
-A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `names.py`. The watcher acts on To add, To draft and Not applying, and on a card you move back to Shortlisted ([What the watcher does](#what-the-watcher-does)). No other column asks for work ([For contributors](customising.md#for-contributors)). The pill's colour comes from the `job-tracker` CSS snippet.
+A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `names.py`. The watcher acts on To add, To draft and Not applying, and on a card you move back to Shortlisted ([What the watcher does](#what-the-watcher-does)). No other column asks for work ([For contributors](customising.md#for-contributors)). Obsidian offers every status when you type in `status` in a note's properties, as [`Status values.md`](#in-your-vault) holds them all. The pill's colour comes from the `job-tracker` CSS snippet.
 
 | Status | Set by | Means | Pill |
 |---|---|---|---|
@@ -573,6 +573,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | File | What it is |
 |---|---|
 | `<tracker_folder>/Tracker.base` | The tracker: Pipeline, Open roles, Applied and All roles. A tracker made before 5.1.0 has `Job search tracker.base`, which is used until you [rename it](operations.md#rename-the-board). With both, `Tracker.base` is used. Only `./rolecrawl tracker` and `./rolecrawl init` write this file: a run and the watcher never do |
+| `<tracker_folder>/Status values.md` | A note whose `status` lists every one, so that Obsidian offers them all when you type a status. It is not a role, and no view or count has it. Obsidian warns there that the property has another type, which is expected. `./rolecrawl tracker` writes it, and `./rolecrawl init` offers to when it is missing or lacks a status. A note of your own with that name stays |
 | `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, the month's API spend, and any notes only in the cloud. A run that stops at a terminal does not write it |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). Delete it once it is Added |
@@ -582,7 +583,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
 | `<tracker_folder>/Runs/<date>-<time>.md` | One note per run, named by when it started, such as `2026-12-23-1830.md`. If that name is taken, the seconds are added. A note that is there is never replaced. Notes named by the date alone come from earlier versions, and stay as they are |
 | `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it, and `./rolecrawl init` offers to when it is an earlier version's. One you changed here stays, unless you have [your own copy of the template](customising.md#change-a-file-for-yourself), which replaces it. The rename of Generate replaces it too. Whatever replaces one you changed first copies it to `~/.local/share/rolecrawl/backups/` |
-| `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest. It makes `draft_when_added` a checkbox, in every note of the vault |
+| `.obsidian/types.json` | Obsidian's property types. `./rolecrawl tracker` adds the role properties and keeps the rest. It makes `draft_when_added` a checkbox and `status` text, in every note of the vault. If you gave `status` a type of your own, that stays |
 
 With `documents_dir` set, the tailored documents go in `<documents_dir>/<Company>, <Role> - <Location>/` instead of the role's folder. `Earlier documents` and `.applied` go there with them, and the bin is `<documents_dir>/.bin/`. While the role's folder there is missing or cannot be written to, `.applied` goes in the one in the vault.
 

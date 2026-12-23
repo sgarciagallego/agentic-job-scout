@@ -394,6 +394,8 @@ It worked when a Shortlisted card shows "Add motivation". Either way, a copy of 
 
 To keep the views you changed and only add the new field, choose `motivation` in the view's **Properties** menu in Obsidian. Use `init` rather than `./rolecrawl tracker` here: `tracker` writes over the views without asking or keeping a copy.
 
+`init` may also ask "Add that note?". That is [`Status values.md`](reference.md#in-your-vault), a note beside the board. With it, Obsidian offers every status when you type one in a note's properties. Say no, and nothing else changes.
+
 ### Take the titles out of older notes
 
 From 5.1.0, rolecrawl's notes have no title heading, such as "# Acme: Software Engineer". Older notes keep theirs unless you take them out. Nothing needs it done.
@@ -941,6 +943,9 @@ Search this page for a few words of the message you see. Where a message names a
 | The Log says "its CV and cover letter could not be moved to the bin yet" | A file is open in another program, the disk is full, or the bin's folder cannot be written to. The line says which. rolecrawl tries again every minute |
 | The alert "A company was not researched again" | A card you moved to To add kept the research it had, for the reason given. "The advert may have closed" means its page has no advert any more. "rolecrawl was not certain that you moved it" means that a sync or an old copy may have. Move the card to To add once more if you want to |
 | A role's card stays in Adding | Its company is being researched again, which takes a few minutes. If its note says so for longer, the end of `watch.log` says what it waits for, such as a file open in another program |
+| Obsidian does not offer every status when you type one | It offers those that a note in the vault has. Run `./rolecrawl tracker`, which writes [`Status values.md`](reference.md#in-your-vault), or say yes in `init` |
+| `Status values.md` shows a warning beside `status` | It holds a list where every other note has one word, which is what makes Obsidian offer them all. There is nothing to do |
+| `./rolecrawl tracker` says it left `Status values.md` as it is | A note of your own has that name. Rename yours, then run `./rolecrawl tracker` again |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |
 | A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it. Or search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. A role dropped for its place is there only when rolecrawl does not know the place |
 | A role's `Application` note lists none of its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder. The role's documents folder must have the same name as its folder in the vault |

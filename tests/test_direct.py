@@ -150,16 +150,42 @@ class DirectPostings(unittest.TestCase):
     def test_careers_page_follows_job_links(self) -> None:
         from unittest import mock
 
-        from rolecrawl import collect
+        from rolecrawl import collect, common
 
         listing_page = (
             '<a href="/jobs/frontend-engineer">Frontend Engineer</a><a href="https://other.test/jobs/x">x</a>'
         )
         job_page = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Frontend Engineer"}</script>'
         pages = {"https://acme.test/careers": listing_page, "https://acme.test/jobs/frontend-engineer": job_page}
-        with mock.patch.object(collect, "get", side_effect=lambda u, **_: pages.get(u)):
+        with (
+            mock.patch.object(collect, "get", side_effect=pages.get),
+            mock.patch.object(collect, "allowed", return_value=True),
+            mock.patch.object(collect, "fetch", side_effect=lambda u: common.Fetched(pages.get(u))),
+        ):
             jobs = collect.careers_page("https://acme.test/careers", "Acme")
         self.assertEqual([(j["co"], j["url"]) for j in jobs], [("Acme", "https://acme.test/jobs/frontend-engineer")])
+
+    def test_a_job_link_that_leads_to_a_closed_site_keeps_the_others_and_reports_the_page_down(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import collect, common
+
+        page = "".join(f'<a href="/jobs/{n}">{n}</a>' for n in ("engineer-1", "engineer-2", "apply-3"))
+        job_page = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Frontend Engineer"}</script>'
+        found = {
+            "https://acme.test/jobs/engineer-1": common.Fetched(job_page),
+            "https://acme.test/jobs/engineer-2": common.Fetched(None, common.Refusal.ROBOTS),
+        }
+        with (
+            mock.patch.object(collect, "get", return_value=page),
+            mock.patch.object(collect, "allowed", side_effect=lambda u: "apply" not in u),
+            mock.patch.object(collect, "fetch", side_effect=found.__getitem__),
+        ):
+            with self.assertRaises(collect.SourceDownError) as down:
+                collect.careers_page("https://acme.test/careers", "Acme")
+            self.assertEqual([j["url"] for j in down.exception.jobs], ["https://acme.test/jobs/engineer-1"])
+            found["https://acme.test/jobs/engineer-2"] = common.Fetched(None, common.Refusal.NO_ANSWER)
+            self.assertEqual(len(collect.careers_page("https://acme.test/careers", "Acme")), 1)  # one dead link
 
 
 class StatusChecks(unittest.TestCase):

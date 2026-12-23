@@ -593,6 +593,7 @@ class WatchlistBoards(unittest.TestCase):
             {"name": "Bolt", "careers_url": "https://bolt.breezy.hr/"},
             {"name": "Core", "careers_url": "https://jobs.smartrecruiters.com/Core"},
             {"name": "Dune", "careers_url": "https://careers.dune.example/jobs"},
+            {"name": "Edge", "careers_url": "https://www.linkedin.com/company/edge/jobs"},  # never read: left out
         ]
         self.assertEqual(
             run.watchlist_boards(CFG | {"watchlist": watchlist}),
@@ -635,6 +636,18 @@ class Output(unittest.TestCase):
         self.assertIn("Company", lines[0])
         self.assertTrue(all("Acme" in line for line in lines[1:]))
         self.assertIn("Claude would review", err)
+
+    def test_from_stdin_says_what_to_paste_at_a_terminal_and_nothing_to_a_pipe(self) -> None:
+        for typed in (True, False):
+            stdin, err = io.StringIO("[]"), io.StringIO()
+            with (
+                self.subTest(typed=typed),
+                mock.patch("sys.stdin", stdin),
+                mock.patch.object(stdin, "isatty", return_value=typed),
+                contextlib.redirect_stderr(err),
+            ):
+                self.assertEqual(run.collect_listings(CFG, "-"), ([], {}))
+            self.assertEqual("Paste" in err.getvalue(), typed)
 
     def test_it_says_it_is_reading_the_boards_before_it_does(self) -> None:
         def collect(_boards: object) -> tuple[list[object], dict[str, object]]:
@@ -747,6 +760,29 @@ class CsvCopyAfterARun(unittest.TestCase):
             self.assertEqual(target.read_bytes(), first)
             self.assertTrue(first.startswith(b"\xef\xbb\xbfcompany,role,"))
             self.assertEqual(vault_hashes(Path(tmp) / "vault"), before)
+
+
+class LostNetwork(unittest.TestCase):
+    """A run stops when nearly every source is down, never because one feed's many searches are."""
+
+    def listings(self, feeds_ok: bool, boards_ok: bool) -> list[Any]:
+        feeds = {f"himalayas:('term {n}', 1)": {"count": 0, "ok": feeds_ok} for n in range(60)}
+        boards = {f"greenhouse:acme{n}": {"count": 1, "ok": boards_ok} for n in range(5)}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(run, "LISTINGS", Path(tmp)),
+            mock.patch.object(run, "tracked_boards", return_value=[]),
+            mock.patch.object(run, "collect", return_value=([listing(url="https://example.com/1")], feeds | boards)),
+        ):
+            return run.collect_listings(CFG, None)[0]
+
+    def test_one_feed_down_in_every_search_does_not_stop_the_run(self) -> None:
+        self.assertEqual(len(self.listings(feeds_ok=False, boards_ok=True)), 1)
+
+    def test_every_source_down_stops_it(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.listings(feeds_ok=False, boards_ok=False)
+        self.assertIn("6 of 6 sources down", str(stop.exception.code))
 
 
 class SourceHealth(unittest.TestCase):

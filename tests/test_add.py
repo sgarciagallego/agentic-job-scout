@@ -6,7 +6,9 @@ import contextlib
 import io
 import json
 import logging
+import os
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -563,6 +565,24 @@ class TheCommand(Added):
             code, _, _ = self.command("--text", "-", PAGE_URL, stdin="Frontend Engineer\n" + TEXT)
         self.assertEqual(code, 0)
         self.assertEqual(read.call_args.args[1], "Frontend Engineer\n" + TEXT)
+
+    def test_at_a_terminal_it_says_what_to_paste_and_how_to_end_it(self) -> None:
+        for platform, end in (("linux", "Ctrl+D on"), ("darwin", "Ctrl+D on"), ("win32", "Ctrl+Z, then Enter, on")):
+            for argv, what in ((["-"], "the links, one a line"), (["--text", "-", PAGE_URL], "the advert's text")):
+                typed, err = io.StringIO(BOARD_URL + "\n"), io.StringIO()
+                with (
+                    self.subTest(platform=platform, argv=argv),
+                    mock.patch.object(sys, "platform", platform),
+                    mock.patch.object(sys, "argv", ["rolecrawl add", *argv]),
+                    mock.patch.object(sys, "stdin", typed),
+                    mock.patch.object(typed, "isatty", return_value=True),
+                    mock.patch.dict(os.environ, {"ROLECRAWL_QUIET": "1"}),  # a wait in silence reads as a hang
+                    contextlib.redirect_stderr(err),
+                ):
+                    add.options()
+                said = " ".join(err.getvalue().split())
+                self.assertIn(f"Paste {what}", said)
+                self.assertIn(f"press {end} a new line", said)
 
     def test_text_with_several_addresses_or_with_stdin_addresses_is_a_usage_mistake(self) -> None:
         pasted = self.root / "advert.txt"

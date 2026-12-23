@@ -357,10 +357,24 @@ class WholeDraft(unittest.TestCase):
         self.assertFalse((self.folder / ".earlier-drafts").exists())
 
     def test_a_placeholder_with_no_value_fails_the_draft(self) -> None:
-        self.cfg["secrets_file"] = ""
-        out = self.run_draft([([], [])] * draft.ATTEMPTS)
-        self.assertIn(
-            'Cover letter: [password] is still empty. Add password = "..." to the file secrets_file', out.bad[0]
+        from rolecrawl import check_docs
+
+        letter = "Alex Example - Cover letter (Acme).html"
+
+        def check(docs: Path) -> tuple[list[str], list[str]]:  # that one check, on the letter drafting saved
+            return check_docs.unfilled(self.cfg | {"secrets_file": ""}, [docs / letter]), []
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=self.claude),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch.object(check_docs, "check", side_effect=check),
+        ):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertEqual(
+            out.bad,
+            [
+                'Cover letter: [password] is still empty. Add password = "..." to the file secrets_file names in config.toml.'
+            ],
         )
 
     def test_your_own_move_during_a_draft_wins(self) -> None:
@@ -452,6 +466,13 @@ class SafeDocumentNames(WholeDraft):
             mock.patch.object(check_docs, "PROSE", []),
             mock.patch.object(check_docs, "pdf", side_effect=pdf),
             mock.patch.object(check_docs, "own_rules", return_value=([], [])),
+            mock.patch.dict(
+                check_docs._cfg,
+                {
+                    "secrets_file": self.cfg["secrets_file"],
+                    "elevator_pitch": "My portfolio opens with [password].",  # so it is asked for
+                },
+            ),
         ):
             out = self.run_draft([([], [])])
             self.assertTrue(out.ok, out.bad)

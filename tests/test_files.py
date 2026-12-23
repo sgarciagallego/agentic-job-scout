@@ -7,6 +7,7 @@ import importlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, common, files, places, roles
+from rolecrawl import calibrate, common, discover, files, notify, places, roles
 
 from .support import (
     CFG,
@@ -1012,6 +1013,84 @@ class Encoding(unittest.TestCase):
             "tempfile.NamedTemporaryFile()\n"  # binary by default
         )
         self.assertEqual(unnamed_encodings(good), [])
+
+
+class PagesNamed(unittest.TestCase):
+    """A page in docs/ that the package names is there, and holds what it is named for."""
+
+    def test_every_page_the_package_names_exists_with_the_section_it_links(self) -> None:
+        shipped = [p for p in files.SHIPPED.rglob("*") if p.suffix in (".py", ".md", ".toml", ".json", ".service")]
+        gone = []
+        for path in shipped:
+            for page, anchor in re.findall(
+                r"(?<!com/)\bdocs/([\w/-]+\.md)(?:#([\w-]+))?", path.read_text(encoding="utf-8")
+            ):
+                doc = common.ROOT / "docs" / page
+                titles = re.findall(r"(?m)^#+ (.+)$", doc.read_text(encoding="utf-8")) if doc.is_file() else []
+                if not titles or (
+                    anchor and anchor not in [re.sub(r"[^\w-]", "", t.lower().replace(" ", "-")) for t in titles]
+                ):
+                    gone.append(f"{path.name}: docs/{page}#{anchor}")
+        self.assertEqual(gone, [])
+
+    def test_the_page_named_for_the_alert_recipes_has_them(self) -> None:
+        named = re.search(r"docs/([\w-]+\.md) has the recipes", notify.__doc__ or "")
+        assert named is not None
+        self.assertIn("https://ntfy.sh/", (common.ROOT / "docs" / named[1]).read_text(encoding="utf-8"))
+
+
+def bare_starts(source: str) -> list[int]:
+    """The line of each list or tuple in `source` handed to subprocess that starts with a program's bare name."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and isinstance(f := node.func, ast.Attribute) and f.attr in RUNS and node.args:
+            cmd = node.args[0]
+            first = cmd.elts[0] if isinstance(cmd, ast.List | ast.Tuple) and cmd.elts else cmd
+            if _is_named(f.value, "subprocess") and isinstance(first, ast.Constant):
+                found.append(node.lineno)
+    return found
+
+
+class Programs(unittest.TestCase):
+    """An outside program is started by the full path files.program_path finds on PATH."""
+
+    def test_one_in_the_folder_you_started_in_is_passed_over_for_the_one_on_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            on_path = str(Path(tmp, "git.exe"))
+
+            def which(name: str, **_: object) -> str | None:  # as Windows does: here first, then PATH
+                return {"git.exe": "git.exe", on_path: on_path}.get(name)
+
+            with (
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.object(shutil, "which", side_effect=which),
+                mock.patch.dict(os.environ, {"PATH": os.pathsep.join([".", tmp])}),
+            ):
+                self.assertEqual(files.program_path("git"), on_path)
+                self.assertEqual(files.program_path("git", tmp), on_path)
+                self.assertIsNone(files.program_path("git", "."))
+
+    def test_one_that_is_only_a_cmd_file_is_refused_with_its_name(self) -> None:
+        only = {"git.cmd": r"C:\tools\git.cmd"}
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(shutil, "which", side_effect=lambda name, **_: only.get(name)),
+        ):
+            self.assertIsNone(files.program_path("git"))
+            self.assertIn("Only git.cmd is here", files.cmd_only("git"))
+            self.assertEqual(files.cmd_only("node"), "")
+            with self.assertRaises(SystemExit) as stop:
+                discover.registry()
+            self.assertIn("needs git.exe", str(stop.exception.code))
+
+    def test_nothing_in_the_package_starts_a_program_by_its_bare_name(self) -> None:
+        found = []
+        for path in sorted((common.ROOT / "src" / "rolecrawl").rglob("*.py")):
+            found += [f"{path.name}:{line}" for line in bare_starts(path.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [], "find it with files.program_path first")
+        self.assertEqual(
+            bare_starts("subprocess.run(['git', *args])\nsubprocess.run([git])\nsubprocess.run('ls')"), [1, 3]
+        )
 
 
 # A fake key and token: no test may hold real ones. They must never appear in a warning.

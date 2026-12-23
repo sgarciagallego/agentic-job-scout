@@ -33,8 +33,11 @@ from . import common, files, places, ui
 from .common import (
     Config,
     Job,
+    Refusal,
+    allowed,
     clean,
     config,
+    fetch,
     get,
     get_json,
     is_web,
@@ -218,7 +221,11 @@ def epoch(v: Any) -> str:
 
 
 class SourceDownError(Exception):
-    """A source didn't answer, as opposed to answering with no jobs."""
+    """A source didn't answer, as opposed to answering with no jobs. `jobs` is what it gave before it stopped."""
+
+    def __init__(self, url: str, jobs: list[Job] | None = None) -> None:
+        super().__init__(url)
+        self.jobs = jobs or []
 
 
 def must(url: str) -> str:
@@ -231,6 +238,14 @@ def must(url: str) -> str:
 def must_json(url: str) -> Any:
     d = get_json(url)
     if d is None:
+        raise SourceDownError(url)
+    return d
+
+
+def must_list(url: str, key: str) -> dict[str, Any]:
+    """A feed's answer, which holds a list under `key`, empty or not. Anything else is an error page: no answer."""
+    d = must_json(url)
+    if not isinstance(d, dict) or not isinstance(d.get(key), list):
         raise SourceDownError(url)
     return d
 
@@ -679,8 +694,12 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     """Listings from a careers page that marks its jobs up with schema.org JobPosting.
 
     Reads the page itself, then up to `max_pages` job links on the same site, since many
-    careers pages only put the markup on each job's own page.
+    careers pages only put the markup on each job's own page. When robots.txt closes the site a job link
+    redirects to, SourceDownError carries the jobs that were read: the source answered only in part.
     """
+    if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
+        log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
+        raise SourceDownError(url)
     html = must(url)
     jobs = [posting_job(p, url, company) for p in job_postings(html)]
     if jobs:
@@ -691,8 +710,15 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         link = up.urljoin(url, href)
         if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
             links.append(link)
+    closed = False
     for link in links[:max_pages]:
-        jobs += [posting_job(p, link, company) for p in job_postings(get(link) or "")]
+        if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
+            continue
+        found = fetch(link)
+        closed |= found.refused == Refusal.ROBOTS
+        jobs += [posting_job(p, link, company) for p in job_postings(found.body or "")]
+    if closed:
+        raise SourceDownError(url, jobs)
     return jobs
 
 
@@ -904,7 +930,7 @@ def advert(url: str, text: str = "", company: str = "") -> Advert:
 
 def himalayas(q: str, page: int) -> list[Job]:
     _load()
-    d = get_json(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={_home['code']}&page={page}") or {}
+    d = must_list(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={_home['code']}&page={page}", "jobs")
     return [
         job(
             "himalayas",
@@ -924,9 +950,8 @@ def himalayas(q: str, page: int) -> list[Job]:
 def jobicy(tag: str) -> list[Job]:
     _load()
     geo = f"&geo={_home['jobicy']}" if _home["jobicy"] else ""
-    d = (
-        get_json("https://jobicy.com/api/v2/remote-jobs?count=100" + geo + (f"&tag={up.quote(tag)}" if tag else ""))
-        or {}
+    d = must_list(
+        "https://jobicy.com/api/v2/remote-jobs?count=100" + geo + (f"&tag={up.quote(tag)}" if tag else ""), "jobs"
     )
     return [
         job(
@@ -946,9 +971,7 @@ def jobicy(tag: str) -> list[Job]:
 
 def remotive(_: object) -> list[Job]:
     """Every active job on Remotive, whatever its category: the gate keeps the titles you want."""
-    d = must_json("https://remotive.com/api/remote-jobs")
-    if not isinstance(d, dict) or not isinstance(d.get("jobs"), list):
-        raise SourceDownError("https://remotive.com/api/remote-jobs")  # an error page, not a list with no jobs
+    d = must_list("https://remotive.com/api/remote-jobs", "jobs")
     return [
         job(
             "remotive",
@@ -1020,7 +1043,9 @@ def each_once(jobs: list[Job]) -> list[Job]:
 
 
 def remoteok(_: object) -> list[Job]:
-    d = get_json("https://remoteok.com/api")
+    d = must_json("https://remoteok.com/api")
+    if not isinstance(d, list):
+        raise SourceDownError("https://remoteok.com/api")
     return [
         job(
             "remoteok",
@@ -1033,15 +1058,18 @@ def remoteok(_: object) -> list[Job]:
             "",
             (j.get("description") or "") + " " + " ".join(j.get("tags") or []),
         )
-        for j in (d if isinstance(d, list) else [])
+        for j in d
         if j.get("position")
     ]
 
 
 def arbeitnow(_: object) -> list[Job]:
-    out = []
+    out: list[Job] = []
     for page in (1, 2, 3):
-        d = get_json(f"https://www.arbeitnow.com/api/job-board-api?page={page}") or {}
+        try:
+            d = must_list(f"https://www.arbeitnow.com/api/job-board-api?page={page}", "data")
+        except SourceDownError as e:
+            raise SourceDownError(str(e), out) from e
         for j in d.get("data", []):
             if j.get("remote"):
                 out.append(
@@ -1061,21 +1089,21 @@ def arbeitnow(_: object) -> list[Job]:
 
 def hn_hiring(_: object) -> list[Job]:
     """The latest Hacker News "Who is hiring?" thread, via the Algolia HN API."""
-    s = (
-        get_json("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring")
-        or {}
+    s = must_list(
+        "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring", "hits"
     )
     story = next((h for h in s.get("hits", []) if "who is hiring" in (h.get("title") or "").lower()), None)
     if not story:
         return []
-    out = []
+    out: list[Job] = []
     for page in range(5):
-        d = (
-            get_json(
-                f"https://hn.algolia.com/api/v1/search?tags=comment,story_{story['objectID']}&hitsPerPage=1000&page={page}"
+        try:
+            d = must_list(
+                f"https://hn.algolia.com/api/v1/search?tags=comment,story_{story['objectID']}&hitsPerPage=1000&page={page}",
+                "hits",
             )
-            or {}
-        )
+        except SourceDownError as e:
+            raise SourceDownError(str(e), out) from e
         for c in d.get("hits", []):
             if c.get("parent_id") != int(story["objectID"]):
                 continue  # replies to comments, not postings
@@ -1102,12 +1130,16 @@ def hn_hiring(_: object) -> list[Job]:
 
 def workable_search(q: str) -> list[Job]:
     _load()
-    out, tok = [], None
+    out: list[Job] = []
+    tok = None
     for _ in range(4):
         u = f"https://jobs.workable.com/api/v1/jobs?query={up.quote(q)}&location={up.quote(_home['name'])}" + (
             f"&pageToken={up.quote(tok)}" if tok else ""
         )
-        d = get_json(u) or {}
+        try:
+            d = must_list(u, "jobs")
+        except SourceDownError as e:
+            raise SourceDownError(str(e), out) from e
         for j in d.get("jobs", []):
             out.append(
                 job(
@@ -1177,6 +1209,8 @@ def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, 
         try:
             out = t[0](t[1])
             return name(t), out, True
+        except SourceDownError as e:
+            return name(t), e.jobs, False  # the pages read before it stopped are kept
         except Exception:  # noqa: BLE001 - one bad source never stops the run
             return name(t), [], False
 
@@ -1205,7 +1239,7 @@ def main() -> None:
     down = sum(not h["ok"] for h in health.values())
     with ui.result():  # the count is what was asked for: stdout
         ui.ok(
-            f"{len(jobs):,} listings",
+            f"{len(jobs):,} adverts",
             f"{down} source{'s' if down != 1 else ''} down" if down else "every source answered",
         )
 

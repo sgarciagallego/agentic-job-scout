@@ -395,6 +395,111 @@ class Claims(unittest.TestCase):
         self.assertNotIn("Svelte", supported)
 
 
+class ContactLines(unittest.TestCase):
+    """An address or a phone number is no claim, and never excuses the claim beside it."""
+
+    def problems(self, line: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            cv = Path(tmp) / "cv.html"
+            cv.write_text(f"<p>{html.escape(line)}</p>", encoding="utf-8")
+            return verify_claims.check_file(cv, "Built sites in React.", "", [])[0]
+
+    def test_a_claim_that_holds_an_address_is_checked(self) -> None:
+        for line, found in (
+            ("Moved 5,475 redirects: https://example.com/moves", "number 5475"),
+            ("Rebuilt example.com in Svelte.", "names Svelte"),
+            ("Cut load times by 42% for www.example.org.", "number 42"),
+            ("I wrote to sam@example.com about 1,200 pages.", "number 1200"),
+            ("Raised sign-ups +350% on example.com.", "number 350"),
+            ("Call +44 7700 900123 to hear how I led 450 people.", "number 450"),
+            ("Wrote the @angular/core docs in Svelte.", "names Svelte"),
+            ("Node.js/Svelte services: https://example.com", "names Svelte"),
+            ("+1 555 010 0199 (450 talks given)", "number 450"),
+            ("+34 600 123 456 - 450 projects", "number 450"),
+            ("Upgraded svelte@3.59.2 to svelte@4.2.1", "number 3.59"),
+            ("React, Svelte, Socket.io, Kubernetes", "names Svelte"),
+            ("Built with socket.io/Svelte", "names Svelte"),
+            ("Built with asp.net/Svelte", "names Svelte"),
+            ("React, Svelte, Socket.io, Kubernetes", "names Kubernetes"),
+            ("Lead Engineer, Svelte and Kubernetes · acme.io · 450 Sites", "names Svelte"),
+            ("Lead Engineer, Svelte and Kubernetes · acme.io · 450 Sites", "number 450"),
+            ("React · Svelte · " + "TypeScript · " * 12 + "github.com/x", "names Svelte"),
+            ("Svelte · sam@example.com", "names Svelte"),  # tools are read on a contact line too
+            ("SITES " * 20 + "450 · sam@example.com", "number 450"),  # too long for a contact line
+        ):
+            with self.subTest(line):
+                self.assertIn(found, " ".join(self.problems(line)))
+
+    def test_a_contact_line_passes(self) -> None:
+        for line in (
+            "sam@example.com | +44 7700 900123 | Leeds, UK | https://example.com/work/2048",
+            "Leeds, UK · 07700 900123 · sam.lee99@example.com · github.com/samlee1234",
+            "+44 (0)7700 900123",
+            "Email: sam@example.com, phone: (555) 010-0199",
+            "1205 Main Street, Austin, TX 78701 | sam@example.com",
+            "Madrid · +34 600 123 456 · sam@example.com",
+            "Madrid · 600 123 456 · sam@example.com",
+            "Portfolio: https://example.com/case-study-1200 (password: open)",
+            "My work is at https://example.com/svelte/2048, and I can start in May.",
+            "linkedin.com/in/sam-lee-123456",
+            "Calle Mayor 5, 28013 Madrid · www.example.com",
+            "28013 Madrid · sam@example.com · samlee.io",
+            "sam@example.com | samlee.io/work/2048",
+            "+1 (555) 010-0199 | samlee.github.io",
+        ):
+            with self.subTest(line):
+                self.assertEqual(self.problems(line), [])
+
+
+class KnownGaps(unittest.TestCase):
+    """Only the Known gaps section of Evidence.md is gaps: what stands before and after it is evidence."""
+
+    def supported(self, evidence: str) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "Evidence.md").write_text(evidence, encoding="utf-8")
+            with mock.patch.object(verify_claims, "EVIDENCE", Path(tmp) / "Evidence.md"):
+                return verify_claims.sources(Path(tmp))[0]
+
+    def test_a_section_after_the_gaps_is_evidence(self) -> None:
+        for after in ("## Certifications", "# Certifications"):
+            with self.subTest(after):
+                found = self.supported(f"React.\n\n## Known gaps\n\n- Svelte.\n\n{after}\n\nTerraform.\n")
+                self.assertIn("React", found)
+                self.assertIn("Terraform", found)
+                self.assertNotIn("Svelte", found)
+
+    def test_a_deeper_heading_or_a_comment_in_code_stays_in_the_gaps(self) -> None:
+        for inside in (
+            "### Tools",
+            "###### Tools",
+            "```sh\n# install\n```",
+            "~~~\n## Tools\n```\n## More\n~~~",
+            "#tools",
+        ):
+            with self.subTest(inside):
+                found = self.supported(f"React.\n## Known gaps\n{inside}\n- Svelte.\n## Work\nTerraform.\n")
+                self.assertNotIn("Svelte", found)
+                self.assertIn("Terraform", found)
+
+    def test_a_code_block_left_open_above_the_gaps_hides_none_of_them(self) -> None:
+        self.assertNotIn("Svelte", self.supported("```\nReact.\n## Known gaps\n- Svelte.\n"))
+
+    def test_a_quoted_heading_starts_the_gaps_and_ends_only_quoted_ones(self) -> None:
+        for gaps in ("> ## Known gaps\n> - Svelte.\n> ## Work\n", "## Known gaps\n> ## Note\n- Svelte.\n## Work\n"):
+            with self.subTest(gaps):
+                found = self.supported(f"React.\n{gaps}Terraform.\n")
+                self.assertNotIn("Svelte", found)
+                self.assertIn("Terraform", found)
+
+    def test_every_gaps_section_is_left_out_at_any_level(self) -> None:
+        found = self.supported(
+            "## Work\n### Known gaps\n- Svelte.\n### Site\nReact.\n## Known Gaps (tools)\n- Kotlin.\n"
+        )
+        self.assertIn("React", found)
+        self.assertNotIn("Svelte", found)
+        self.assertNotIn("Kotlin", found)
+
+
 class AdvertNumbers(unittest.TestCase):
     """A number only the advert holds is the employer's: it fails when claimed as yours, and is a warning otherwise."""
 

@@ -32,7 +32,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `--help`, `help <command>`, `--version` | The help, or `rolecrawl` and the version |
 | `add` | One line for each link: the outcome, a tab, then the role's note or the link ([Adding an advert by hand](#adding-an-advert-by-hand)) |
 | `check`, `check --claims`, `draft` | The report for each role |
-| `collect` | How many listings, and how many sources were down |
+| `collect` | How many adverts, and how many sources were down |
 | `run --no-review` | The table of adverts Claude would review |
 | `schedule --show` | When it runs, and whether the board is watched |
 | `schedule`, `init`, on Linux with no systemd | The cron lines to add |
@@ -279,8 +279,8 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Skills | `skills` | High, Medium or Low, coloured by rating |
 | Values | `values` | High, Medium or Low, coloured by rating, or a dash for a role not rated yet |
 | Location | `location` | "Remote, UK" |
-| Listing | `listing` | Open or Closed |
-| Due | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
+| Advert | `listing` | Open or Closed |
+| Closes | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
 | Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
@@ -470,7 +470,7 @@ rolecrawl/                 a clone of the repository
     run.py            stages 0 to 5 and the follow-up checks
     discover.py       stage 0: company discovery, started by run.py when due
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
-    direct.py         employers' own postings, and coverage
+    direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep
     roles.py          the role folder layout: Index, Ad, Company and Application

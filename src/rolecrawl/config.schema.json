@@ -155,7 +155,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Places that rule a listing out; empty means worked out from your country.",
+      "description": "Places that rule an advert out; empty means worked out from your country.",
       "default": []
     },
     "job_titles": {
@@ -637,7 +637,7 @@
     "keep_run_files_days": {
       "type": "integer",
       "minimum": 0,
-      "description": "Days to keep each run's raw listings.",
+      "description": "Days to keep each run's raw adverts.",
       "default": 7
     },
     "fx_to_usd": {

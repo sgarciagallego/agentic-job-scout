@@ -95,10 +95,10 @@ COLUMN_NAMES = {
     "formula.skills_pill": "Skills",
     "formula.values_pill": "Values",
     "note.location": "Location",
-    "formula.listing_pill": "Listing",
-    "formula.due": "Due",
+    "formula.listing_pill": "Advert",
+    "formula.due": "Closes",
     "formula.pay": "Pay",
-    "formula.advert_link": "Advert",
+    "formula.advert_link": names.ADVERT.label,
     "note.pay_basis": "Pay based on",
     "note.pay_advertised": "Advertised pay",
     "note.employment": "Employment",
@@ -122,6 +122,9 @@ COLUMN_NAMES = {
     names.ADVERT.column: names.ADVERT.label,
     names.DRAFT_WHEN_ADDED.column: names.DRAFT_WHEN_ADDED.label,
 }
+
+# The labels these columns had before 5.2.0, for a base file that still has them (relabelled).
+EARLIER_LABELS = {"formula.listing_pill": "Listing", "formula.due": "Due", "formula.advert_link": "Advert"}
 
 PROPERTY_TYPES = {
     "found": "date",
@@ -283,7 +286,7 @@ def say_unused(cfg: Config) -> None:
     """Name a second base file nothing uses, for you to delete: rolecrawl deletes nothing in the vault."""
     if old := unused_base(cfg):
         ui.warn(
-            f"{ui.short(old)} is not used", f"{BASE} is the board. Delete the other in Obsidian if you do not want it"
+            f"{ui.short(old)} is not used", f"{BASE} is the tracker. Delete the other in Obsidian if you do not want it"
         )
 
 
@@ -322,6 +325,21 @@ def showing(text: str, cfg: Config) -> str:
         for line in text.splitlines()
     ]
     return "\n".join(lines) + "\n"
+
+
+def relabelled(text: str) -> str:
+    """A base file with each earlier label changed to today's, and every other line as it was, your own labels too."""
+    column, lines = "", []
+    for line in text.splitlines(keepends=True):
+        if re.match(r" {0,2}\S", line):  # any key at this level, one of your own too, ends the column before it
+            column = line.strip().removesuffix(":")
+        earlier = EARLIER_LABELS.get(column)
+        if earlier and _plain(line.strip()) == f"displayName: {earlier}":
+            lead, end = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+            lines.append(f"{lead}displayName: {q(COLUMN_NAMES[column])}{end}")
+        else:
+            lines.append(line)
+    return "".join(lines)
 
 
 def _plain(line: str) -> str:
@@ -378,7 +396,7 @@ def main() -> None:
         ui.hint("Nothing changed. Run it without --dry-run to write them.")
         return
     write(cfg)
-    ui.ok(f"Wrote {ui.short(base)}", "the board and its views")
+    ui.ok(f"Wrote {ui.short(base)}", "the board and the other views")
     ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
     ui.ok(f"Updated {ui.short(types_file)}", "the role properties' types")
     say_unused(cfg)

@@ -399,7 +399,7 @@ class Streams(unittest.TestCase):
 
 
 class InOnePiece(unittest.TestCase):
-    """A link, a path, a command and an option are never split over two lines, at any width a terminal may have."""
+    """A link, a path, an option and a command in a known shape are never split, at any width a terminal may have."""
 
     WIDTHS = range(10, 121)
     LINK = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/deployment.md#pause-the-daily-runs"

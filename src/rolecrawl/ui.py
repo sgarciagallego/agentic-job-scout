@@ -15,8 +15,8 @@ and FORCE_COLOR conventions (https://no-color.org/, https://force-color.org/):
   errors and results still show.
 - Every status has its own symbol (✓, ✗, !), so nothing depends on seeing the colour, and a
   terminal that can't show the symbols gets words instead.
-- Prose wraps at word boundaries to the terminal's width, up to 88 columns. A link, a path, a command and an
-  option stay in one piece, on a longer line where they have to.
+- Prose wraps at word boundaries to the terminal's width, up to 88 columns. A link, a path from short(), an
+  option's name and a command in a shape _COMMAND knows stay in one piece, on a longer line where they have to.
 
 This module imports only names.py from the package, so any module can use it.
 """
@@ -210,8 +210,8 @@ def width() -> int:
 def fill(text: str, first: str = "", rest: str = "") -> str:
     """`text` wrapped to width(), its first line after `first` and the others after `rest`.
 
-    A link, a path from short(), a command and an option are never split, so each can be clicked or copied. A
-    line goes over the width where one is longer.
+    A link, a path from short(), an option's name and a command in a shape _COMMAND knows are never split, so each
+    can be clicked or copied. A line goes over the width where one is longer. Any other command can break at a space.
     """
     return "\n".join(_wrap(text, width(), first, rest))
 

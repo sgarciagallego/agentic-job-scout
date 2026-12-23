@@ -3,7 +3,9 @@
 
 Read this before writing or changing anything a user or contributor reads: the README, a page in `docs/`, `CONTRIBUTING.md`, a command's `--help`, an error message. It sets the standard every page is held to and says what each change owes the docs. The [documentation checklist](checklists/documentation.md) is the same rules as a list to tick; the sources are in [Sources](sources.md).
 
-## Four kinds of page
+<a id="four-kinds-of-page"></a>
+
+## 🧭 Four kinds of page
 
 Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sorts documentation by what the reader needs at that moment:
 
@@ -18,7 +20,9 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 - **Keep the kinds apart.** "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)). A how-to links to the reference for every option rather than listing them, and to the explanation for why.
 - **The README is the front door,** so it holds a little of each kind. It says what rolecrawl does and why, and holds the quick start, daily use and links to the rest.
 
-## What every change owes
+<a id="what-every-change-owes"></a>
+
+## 🧾 What every change owes
 
 This is part of the definition of done for Show and Ask changes ([Workflow](workflow.md#definitions-of-done)):
 
@@ -29,7 +33,9 @@ This is part of the definition of done for Show and Ask changes ([Workflow](work
 
 Tests built from the code's own tables fail when they disagree with the docs (see [Checks](#checks)).
 
-## Style
+<a id="style"></a>
+
+## 📝 Style
 
 Write after the GOV.UK content design guidance and style guide, which set plain British English. Use the Google developer documentation style guide for technical conventions: code, commands and placeholders. Where they disagree, as on spelling, GOV.UK wins.
 
@@ -39,17 +45,20 @@ Write after the GOV.UK content design guidance and style guide, which set plain 
 | British spelling: `organise`, `colour`, `licence` (the noun) | GOV.UK, [A to Z style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/): "Use UK English spelling and grammar" |
 | The active voice, and "you" for the reader | GOV.UK, A to Z style guide, "Active voice" and "Addressing the user" |
 | Sentences of 25 words or fewer. A table cell, list item or line counts on its own, and a code span, link or quotation counts as one word | GOV.UK, use clear language: "Try to split up sentences that are over 25 words long". The test holds every page to 25, so a long sentence is split rather than argued over |
-| No negative contractions: "cannot", "is not" or "never" instead of "can't", "isn't" or "don't", and no "should've", "could've", "would've" or "they've". Reword so it still reads naturally ("the pipeline never applies for you"), rather than expanding every "don't" to a stiff "do not". Positive contractions such as "it's" and "you'll" are fine. A quotation keeps its source's words | GOV.UK, use clear language, "Be careful with contractions": "Use contractions like 'you'll', but avoid negative contractions like 'can't' or 'don't'", because "Many users find negative contractions hard to read, or misread them as the opposite of what they say". Also the A to Z style guide, "Contractions". The owner chose to follow it |
+| No negative contractions: "cannot", "is not" or "never" instead of "can't", "isn't" or "don't", and no "should've", "could've", "would've" or "they've". Reword so it still reads naturally ("the pipeline never applies for you"), rather than expanding every "don't" to a stiff "do not". Positive contractions such as "it's" and "you'll" are fine. A quotation keeps its source's words | GOV.UK, use clear language, "Be careful with contractions": "Use contractions like 'you'll', but avoid negative contractions like 'can't' or 'don't'", because "Many users find negative contractions hard to read, or misread them as the opposite of what they say". Also the A to Z style guide, "Contractions" |
 | Sentence case for headings | GOV.UK, A to Z style guide, "Capitalisation": "Always use sentence case, even in page titles" |
 | Numbered steps for a task, bullets for the rest | GOV.UK, A to Z style guide, "Bullet points and steps" |
 | Code font for commands, file names, paths, settings and values | Google, [code in text](https://developers.google.com/style/code-in-text.md.txt) |
-| A placeholder as `<name>` in angle brackets, the same way everywhere, explained where it's used | Google, [placeholders](https://developers.google.com/style/placeholders.md.txt), which prefers `UPPER_CASE` but allows another form if it is "internally consistent". The docs have always used `<date>` and `<Company>` |
-| No em dashes. Use a colon, a comma, brackets or a new sentence | Project rule, set by the owner. GOV.UK only rules them out in ranges ("use 'to' in date ranges and not hyphens, en rules or em dashes") |
+| A command that a reader types goes in a block marked `sh`. The test of example commands reads only those | Project rule |
+| A placeholder as `<name>` in angle brackets, the same way everywhere, explained where it's used | Google, [placeholders](https://developers.google.com/style/placeholders.md.txt), which prefers `UPPER_CASE` but allows another form if it is "internally consistent". The docs use `<date>` and `<Company>` |
+| No em dashes. Use a colon, a comma, brackets or a new sentence | Project rule. GOV.UK only rules them out in ranges ("use 'to' in date ranges and not hyphens, en rules or em dashes") |
 | Short sections, and tables where the content is a table | Project rule, AGENTS.md |
 
-These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. An accepted design note in `development/decisions/` keeps the wording it was accepted with, so the contraction and sentence tests skip it. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
+These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. A design note in `development/decisions/` follows them too, and an accepted one may be shortened ([Design notes](workflow.md#design-notes)). The contraction and sentence tests do not read the notes yet. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The prompts are instructions to Claude, so these rules leave them alone. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
 
-## Accessibility
+<a id="accessibility"></a>
+
+## 👀 Accessibility
 
 After [WCAG 2.2](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json):
 
@@ -58,24 +67,89 @@ After [WCAG 2.2](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-page
 - **Headings go in order,** one `#` per page, then `##`, then `###`, with no level skipped, and each heading says what its section is about. WCAG 1.3.1 Info and Relationships, 2.4.6 Headings and Labels.
 - **No meaning is carried by colour or an emoji alone.** WCAG 1.4.1 "Use of Color". An emoji in a heading is decoration; the words must make sense without it.
 
-## The README and contributor pages
+### Emojis in headings
+
+Each `##` heading has one emoji before its words, and no other heading has any. Above it goes an anchor with the address it has without the emoji:
+
+```markdown
+<a id="quick-start"></a>
+
+## 🚀 Quick start
+```
+
+- **Link to the plain address,** `#quick-start`. GitHub deletes the emoji but keeps the space after it, so the heading's own address is `#-quick-start` ([its filter](https://raw.githubusercontent.com/gjtorikian/html-pipeline/v2.14.3/lib/html/pipeline/toc_filter.rb)).
+- **Never remove an anchor.** Released versions print some of these addresses, such as `docs/reference.md#commands`.
+- **Use a single character that is drawn as an emoji by default.** Some emojis are several characters, and leave an invisible one in the address. The README keeps the five it has, because the anchor above each one keeps its links working.
+- **One meaning, one emoji,** the same one on every page where it can be.
+- **`AGENTS.md` and the design notes have no anchors.** Link to the whole file.
+- **These keep their own headings:** `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, GitHub's forms and templates, the prompts and templates in the package, and the notes written in the vault.
+
+Pages take this form a few at a time. [Decision 0019](decisions/0019-documentation-that-stands-on-its-own.md) says why.
+
+<a id="names"></a>
+
+## 🔤 Names
+
+Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. Build the tracker file, the help, the messages and [Names](../reference.md#names) in the reference from it, or test them against it.
+
+The tests cover the names in `names.py`. Bring other text into line with this section as you change it.
+
+### The words this project uses
+
+| Word | Means | Write |
+|---|---|---|
+| Advert | The text that describes a job. Its address is its "link" | "advert" in new text that a person reads, not "listing" or "posting". The `listing` key and the `Ad` note keep their names |
+| Role | The job itself, and the notes about it | "role" |
+| Job board | A site that lists adverts | "job board", never "board" alone |
+| The tracker | The whole of it: the file, the folder, the settings and the `tracker` command | "the tracker" |
+| The board | The tracker's Pipeline view, and nothing wider | "the board", or "the Pipeline view" beside other views |
+| Pipeline | The whole process, from collecting adverts to the tracker | "the pipeline" |
+| Card you add | A card you make on the board for an advert you found | "a card you add", never `stub`, the code's word for it |
+| Status | The column a card is in | "status". `Status.md` is "the status note": when the last run finished, and what the watcher is doing |
+| Review | Claude's reading of an advert, as in `max_reviews_per_run` and `review_model` | "review" for that alone. Bringing in an advert by hand is "add" |
+| Draft | Writing a CV and cover letter | "draft" for the command, the option, the label and the statuses |
+
+### Choosing a name
+
+- **Use one verb for one action.** clig.dev: "Be consistent with the verbs you use across different types of objects" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)). The option, command, label and statuses for an action share it.
+- **Name a command with a verb.** Heroku: "Generally topics are plural nouns and commands are verbs" ([Heroku](https://devcenter.heroku.com/articles/cli-style-guide)). `tracker` is the one exception.
+- **Take the verb that other tools use.** `add` is the verb for an advert you bring, because it goes into something that exists. PowerShell: "Use the `Add` to add something to an existing container" ([approved verbs](https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/docs-conceptual/developer/cmdlet/approved-verbs-for-windows-powershell-commands.md)).
+- **A status says where a card is.** It never reads as an instruction. "Using a verb might make a user think that clicking on them will do something" ([GOV.UK, tag](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md)).
+- **A column that asks for work is "To" and the verb:** To add, To draft.
+- **An action that is over is in the past tense:** Added, Add failed, `skipped`. Atlassian: "Past tense can be used to communicate a completed action" ([language and grammar](https://atlassian.design/foundations/content/language-and-grammar)).
+- **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept: released versions have Drafting, and Adding matches it.
+- **Labels, columns and alerts are in sentence case,** as headings are.
+- **A checkbox label is a statement that ticking makes true,** such as "Draft when added". Microsoft: "Word the checkbox label as a statement that the check mark makes true" ([check boxes](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox)).
+- **Problems that stop different work get different alerts.** When Claude is out of reach, drafting and adding both wait. When a check before work fails, only adding waits. So each has its own alert.
+- **An option that could be misread says its effect in its help.** `add --draft` could mean "add it as a draft", so its help says what it does.
+- **A retired name appears in no page, `--help` or message.** It may stay where the text says that it is deprecated or was replaced, or is about an older version. The design notes and the changelog keep it. The test covers the names in the list `RETIRED`, in `tests/test_documentation.py`.
+- **A new property key is specific,** so it cannot clash with one of the user's own. `draft_when_added` leaves a `draft` property alone.
+
+<a id="the-readme-and-contributor-pages"></a>
+
+## 🤝 The README and contributor pages
 
 - **The README** says what the project does, why it's useful, how to get started, where to get help and who maintains it ([GitHub, about READMEs](https://docs.github.com/api/article/body?pathname=/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes)). With the pages it links to, it covers how to install, start and use rolecrawl. It also says how to use it securely (OpenSSF Best Practices `documentation_basics`, [criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
 - **Contributor pages** are GitHub's community health files ([GitHub](https://docs.github.com/api/article/body?pathname=/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)): `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, the issue forms and the pull request template. The contributing guide follows the Good Docs Project's [contributing guide template](https://gitlab.com/tgdp/templates/-/raw/main/contributing-guide/guide_contributing-guide.md) where its sections apply. Those are welcome, ground rules, before you start, environment setup and contribution workflow.
+- **A system or a feature is claimed only once CI shows it works.** Until then the README says what is untested.
 - **A how-to** follows the Good Docs Project's [how-to template](https://gitlab.com/tgdp/templates/-/raw/main/how-to/guide_how-to.md): what it does, what you need before you begin, numbered steps, and where to read more.
 - **OpenSSF Best Practices** asks that the contribution process and "the requirements for acceptable contributions" are written down (`contribution`, `contribution_requirements`), and that the test policy is (`test_policy`, `tests_documented_added`). [Workflow](workflow.md) and `CONTRIBUTING.md` are where they are.
 
-## Command help
+<a id="command-help"></a>
 
-Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md) and documentation sections. It gives a one-line description, then examples first among the details. It shows the same commands and options as [Reference](../reference.md#commands), which is the web version. A test checks every command and option in `--help` appears in Reference, and every one Reference names exists.
+## 💻 Command help
 
-## Checks
+Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md) and documentation sections. It gives a one-line description, then examples first among the details. It shows the same commands and options as [Reference](../reference.md#commands), which is the web version. An example that names a file uses a path outside the clone, such as `~/Documents/roles.csv`. A test checks every command and option in `--help` appears in Reference, and every one Reference names exists.
+
+<a id="checks"></a>
+
+## ✅ Checks
 
 | Rule | Checked by |
 |---|---|
 | Every link reaches a file and a heading that exist | `tests/test_documentation.py`, `Links` |
 | Every outside link still answers, and has not moved for good | The monthly links audit ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
-| A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line | The monthly links audit |
+| A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. A quotation with an ellipsis is checked in parts, one for each side of it | The monthly links audit |
 | British spelling, no em dashes, no negative contractions, and no sentence over 25 words, outside code and quotations | `tests/test_documentation.py`, `Writing` |
 | No negative contractions in the package's messages and templates, and no message that types out `./rolecrawl` | `tests/test_documentation.py`, `Messages` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
@@ -84,9 +158,13 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every status and role property is in Reference | `tests/test_documentation.py`, `BoardInReference` |
 | `AGENTS.md` is under 200 lines and 32 KiB, and every command and file it names exists | `tests/test_documentation.py`, `AgentInstructions` |
 | Every example command in a `sh` block names a command and long options that exist | `tests/test_documentation.py`, `ExampleCommands` |
-| Every `module.name` in code font in the threat model, Standards, `SECURITY.md` and the checklists exists in that module | `tests/test_documentation.py`, `NamesInTheRules` |
+| Every `module.name` in code font in the threat model, Standards, `SECURITY.md` and the checklists is defined in that module. That means at its top level, or in a class as `module.Class.name`. A name it only imports does not count | `tests/test_documentation.py`, `NamesInTheRules` |
+| Each option with a card field uses the word of its label, and an option that starts work uses its command's verb. The Names table is written from `names.py`. The labels of the fields you fill in, the result words and the alerts are in Reference | `tests/test_documentation.py`, `OneNameForEachAction` |
+| The tracker file, the help, result words and alerts are as pinned, so a changed name shows in the diff | `tests/test_names.py`, `WhatAUserSees` |
+| No name in the list `RETIRED` is in a page or a message. The design notes are left out | `tests/test_documentation.py`, `RetiredNames` |
+| "Board" alone always means the tracker's, never a job site | `tests/test_documentation.py`, `OneNameForEachAction` |
 | Reference's section "Linux, macOS and Windows" is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
 | A `feat` changes `docs/` or the README; a new command, setting or status appears in the docs in the same pull request | `scripts/check_change.py`, in CI |
-| Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the owner, in the quarterly review that `scripts/audit.py` opens as an issue ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
+| Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the maintainer, in the quarterly review that `scripts/audit.py` opens as an issue ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
 
-The spelling test knows a list of common American spellings, not every word. A prose linter would check more; it is a new development tool, so it is proposed to the owner rather than added.
+The spelling test knows a list of common American spellings, not every word. A prose linter would check more. It would be a new development tool, which is an Ask change.

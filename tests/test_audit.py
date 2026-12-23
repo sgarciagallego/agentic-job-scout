@@ -31,6 +31,8 @@ from unittest import mock
 
 from rolecrawl import files
 
+from .support import section
+
 
 def load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("audit", files.ROOT / "scripts" / "audit.py")
@@ -1558,8 +1560,8 @@ SETTINGS_PAGE = (files.ROOT / "docs" / "development" / "releases-and-ci.md").rea
 
 
 def settings_rows() -> list[list[str]]:
-    section = SETTINGS_PAGE.split("## The repository's settings", 1)[1].split("\n## ", 1)[0]
-    rows = [ln for ln in section.splitlines() if ln.startswith("| ") and not ln.startswith("| Setting")]
+    table = section(SETTINGS_PAGE, "The repository's settings")
+    rows = [ln for ln in table.splitlines() if ln.startswith("| ") and not ln.startswith("| Setting")]
     return [[cell.strip() for cell in row.strip("|").split(" | ")] for row in rows]
 
 

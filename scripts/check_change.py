@@ -302,14 +302,15 @@ def closes_an_issue(change: Change) -> bool:
 
 
 def accepted(text: str | None) -> bool:
-    return bool(text and re.search(r"^## Status\s+Accepted", text, re.M))
+    """Whether a design note's Status section starts with Accepted. The heading may have an emoji before its word."""
+    return bool(text and re.search(r"^## (?:[^\w\s]+ )?Status\s+Accepted", text, re.M))
 
 
 def note_holds(change: Change, note: str) -> bool:
     """A design note counts when it was added here and is accepted, or was already accepted on the base.
 
     A note that the base branch has but hasn't accepted can't be accepted by the pull request that
-    needs it: the owner accepts it on the base branch first.
+    needs it: the maintainer accepts it on the base branch first.
     """
     if note in change.added:
         return accepted(change.head_file(note))
@@ -407,7 +408,7 @@ def body_problems(change: Change, level: str, reasons: list[str]) -> list[str]:
         notes = [f"docs/development/decisions/{n}" for n in DECISION.findall(change.body)]
         if not any(note_holds(change, n) for n in notes):
             errors.append(
-                "An Ask change needs a design note the owner has accepted: link "
+                "An Ask change needs a design note the maintainer has accepted: link "
                 "docs/development/decisions/NNNN-title.md in the body, either added in this pull request with its "
                 "Status set to Accepted, or already accepted on the base branch."
             )

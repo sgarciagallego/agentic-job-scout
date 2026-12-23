@@ -26,7 +26,7 @@ from unittest import mock
 
 from rolecrawl import files, llm, notify, render, schedule, settings, systems, ui, watch
 
-from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, scheduling_on
+from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, scheduling_on, section
 
 SYSTEMS = {"linux": "linux", "macos": "darwin", "windows": "win32"}
 ROOT = Path(__file__).resolve().parent.parent
@@ -499,7 +499,7 @@ class DifferencesBetweenSystems(unittest.TestCase):
 
     def test_the_folders_table_in_where_your_files_live_matches_the_table_of_differences(self) -> None:
         reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
-        lines = reference.split("## Where your files live", 1)[1].split("\n## ", 1)[0].splitlines()
+        lines = section(reference, "Where your files live").splitlines()
         for row in (r for r in systems.DIFFERENCES if r.key in files.KINDS):
             with self.subTest(row.key):
                 self.assertEqual(row.macos, row.linux, "that table has one column for Linux and macOS")

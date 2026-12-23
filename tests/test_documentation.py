@@ -12,6 +12,7 @@ import contextlib
 import importlib
 import pkgutil
 import re
+import unicodedata
 import unittest
 from pathlib import Path
 from typing import Any, ClassVar
@@ -20,19 +21,106 @@ from unittest import mock
 import rolecrawl
 from rolecrawl import files
 
+from .support import section
+
 ROOT = files.ROOT
 DOCS = ROOT / "docs"
 KINDS = ("tutorial", "how-to", "reference", "explanation")
 
 
-def anchors(markdown: str) -> set[str]:
-    """The fragment each heading and explicit anchor in a Markdown file can be linked by, as GitHub makes them."""
-    out = set(re.findall(r'<a id="([^"]+)"', markdown))
-    for line in markdown.splitlines():
+def outside_code(markdown: str) -> str:
+    return re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", markdown)
+
+
+def github_slug(heading: str) -> str:
+    """A heading's address as GitHub makes it: lower case, no punctuation or emoji, hyphens for spaces.
+
+    The space after an emoji stays, so "🚀 Quick start" is "-quick-start". So do the two invisible characters some
+    emojis carry, a variation selector and a joiner. The rule is html-pipeline's toc_filter.rb.
+    """
+    text = re.sub(r"\]\([^)]*\)", "]", heading).strip().lower()  # a link's words, without its address
+    kept = (c for c in text if re.match(r"[\w\- ]", c) or unicodedata.category(c).startswith("M") or c == "\u200d")
+    return "".join(kept).replace(" ", "-")
+
+
+def anchors(markdown: str) -> dict[str, str]:
+    """Each fragment a page can be linked by, and the heading it lands on, as GitHub makes them.
+
+    An explicit anchor lands on the next heading, and one shown in code is no anchor. A heading that repeats gets -1, -2 and so on.
+    When two places have one fragment, a browser goes to the first.
+    """
+    out: dict[str, str] = {}
+    waiting: list[str] = []
+    seen: dict[str, int] = {}
+    for line in outside_code(markdown).splitlines():
+        waiting += re.findall(r'<a id="([^"]+)"', re.sub(r"`[^`]*`", "", line))
         if m := re.match(r"#{1,6} (.+)", line):
-            text = re.sub(r"[`*]", "", m.group(1)).strip().lower()
-            out.add(re.sub(r"[^\w\- ]", "", text).strip().replace(" ", "-"))
-    return out
+            slug = github_slug(m.group(1))
+            count = seen.get(slug, 0)
+            seen[slug] = count + 1
+            for fragment in (*waiting, f"{slug}-{count}" if count else slug):
+                out.setdefault(fragment, line)
+            waiting = []
+    return out | dict.fromkeys(waiting, "")
+
+
+# The README's emojis that are more than one character, which leave something in the address. No other page has them.
+README_EMOJIS = ("🏗️", "📦️", "🧑‍💻", "🗃️", "⚖️")
+
+
+def pictures(text: str) -> list[str]:
+    """The characters of a heading that are not words: emojis, their skin tones, and the invisible ones that join them."""
+    return [
+        c
+        for c in text
+        if unicodedata.category(c) == "So" or c in "\ufe0f\u200d\u20e3" or "\U0001f3fb" <= c <= "\U0001f3ff"
+    ]
+
+
+def is_emoji(text: str) -> bool:
+    """One character that is drawn as an emoji by default, so GitHub leaves nothing of it in the address."""
+    return len(text) == 1 and unicodedata.category(text) == "So" and unicodedata.east_asian_width(text) == "W"
+
+
+def heading_problems(markdown: str, anchor: bool = True, readme: bool = False) -> list[str]:
+    """What is wrong with a page's headings: an emoji before each ## and no other, and every plain address kept.
+
+    A plain address is the one a heading has without its emoji. AGENTS.md and the design notes have no anchors, so
+    for those `anchor` is False (decision 0019). Pages take this form a few at a time, so no test asks it of every
+    page yet.
+    """
+    lines = [line for line in outside_code(markdown).splitlines() if line.strip()]
+    ids = [i for line in lines for i in re.findall(r'<a id="([^"]+)"', re.sub(r"`[^`]*`", "", line))]
+    problems = [f'<a id="{i}"></a> is there {ids.count(i)} times' for i in dict.fromkeys(ids) if ids.count(i) > 1]
+    lands = anchors(markdown)
+    seen: dict[str, int] = {}
+    for n, line in enumerate(lines):
+        m = re.match(r"(#{1,6}) (.+)", line)
+        if not m:
+            continue
+        level, heading = m.groups()
+        slug = github_slug("".join(c for c in heading if c not in pictures(heading)))
+        count = seen.get(slug, 0)
+        seen[slug] = count + 1
+        plain = f"{slug}-{count}" if count else slug
+        first, _, words = heading.partition(" ")
+        marked = is_emoji(first) or (readme and first in README_EMOJIS)
+        if level != "##" and pictures(heading):
+            problems.append(f"{line}: only a ## heading has an emoji")
+        elif level == "##" and (not marked or pictures(words) or not re.match(r"[\w`]", words)):
+            problems.append(f"{line}: put one emoji and a space before the words, a single character such as 🚀")
+        elif anchor and (plain not in anchors_above(lines[:n]) if level == "##" else lands.get(plain) != line):
+            problems.append(f'{line}: put <a id="{plain}"></a> and a blank line above it, to keep its address')
+    return problems
+
+
+def anchors_above(lines: list[str]) -> list[str]:
+    """The explicit anchors that end these lines, with nothing after them."""
+    found = []
+    while lines and (a := re.fullmatch(r'<a id="([^"]+)"></a>', lines[-1])):
+        found.append(a.group(1))
+        lines = lines[:-1]
+    return found
 
 
 def written_pages() -> list[Path]:
@@ -101,10 +189,10 @@ def sentences(text: str) -> list[str]:
 
 
 def plain_pages() -> list[Path]:
-    """The pages the contraction and sentence rules cover: every written page but an accepted design note.
+    """The pages the contraction and sentence tests read: every written page but the design notes.
 
-    A design note is a record of a decision, kept as it was accepted (Nygard: a superseded note is
-    marked, never rewritten), so its wording is left as the owner accepted it. The template is covered.
+    The rules cover the notes too, but some were accepted before them and are still to be shortened (decision
+    0019). The template is read.
     """
     decisions = DOCS / "development" / "decisions"
     return [p for p in written_pages() if p.parent != decisions or p.name == "template.md"]
@@ -128,6 +216,104 @@ class Links(unittest.TestCase):
                     self.assertTrue(dest.exists(), "no such file")
                     if fragment and dest.suffix == ".md":
                         self.assertIn(fragment, anchors(dest.read_text(encoding="utf-8")), "no such heading")
+
+
+class Headings(unittest.TestCase):
+    """Pages take an emoji on each ## a few at a time (decision 0019), so whatever reads a heading takes both forms."""
+
+    OLD = "# Page\n\n## Commands\n\nOne\n\n### Commands\n\nTwo\n\n## Names\n\nThree\n"
+    NEW = (
+        '# Page\n\n<a id="commands"></a>\n\n## 💻 Commands\n\nOne\n\n### Commands\n\nTwo\n\n'
+        '<a id="names"></a>\n\n## 🔤 Names\n\nThree\n'
+    )
+
+    def test_an_address_is_the_one_github_makes(self) -> None:
+        for heading, slug in (
+            ("Quick start", "quick-start"),
+            ("🚀 Quick start", "-quick-start"),
+            ("🏗️ How it works", "\ufe0f-how-it-works"),
+            ("🧑‍💻 Development", "\u200d-development"),
+            ("The `note_lock` file, and why", "the-note_lock-file-and-why"),
+            ("See [the page](page.md#part)", "see-the-page"),
+        ):
+            with self.subTest(heading):
+                self.assertEqual(github_slug(heading), slug)
+        self.assertEqual(list(anchors("## A\n\n```\n## Not one\n```\n\n### A\n")), ["a", "a-1"])
+
+    def test_an_old_link_reaches_the_same_section_in_both_forms(self) -> None:
+        self.assertEqual(anchors(self.OLD)["commands"], "## Commands")
+        self.assertEqual(anchors(self.NEW)["commands"], "## 💻 Commands")
+        bare = self.NEW.replace('<a id="commands"></a>\n\n', "")
+        self.assertEqual(anchors(bare)["commands"], "### Commands")  # why the anchor may never go
+
+    def test_the_addresses_that_released_versions_print_still_reach_their_sections(self) -> None:
+        # Written out here, not read from ui.py or audit.py: a copy already installed keeps printing the old one.
+        for page, fragment, words in (
+            ("docs/reference.md", "commands", "Commands"),
+            ("docs/development/releases-and-ci.md", "scheduled-audits", "Scheduled audits"),
+        ):
+            with self.subTest(page):
+                landed = anchors((ROOT / page).read_text(encoding="utf-8")).get(fragment, "")
+                self.assertRegex(landed, rf"^## (?:[^\w\s]+ )?{words}$")
+
+    def test_a_section_is_read_in_both_forms_without_the_next_anchor(self) -> None:
+        for page in (self.OLD, self.NEW):
+            self.assertEqual(section(page, "Commands").split(), ["One", "###", "Commands", "Two"])
+            self.assertEqual(section(page, "Names").strip(), "Three")
+        with self.assertRaises(AssertionError):
+            section(self.NEW, "Statuses")
+
+    def test_a_section_is_rebuilt_in_both_forms_and_the_next_anchor_stays(self) -> None:
+        build = build_reference()
+        for page in (self.OLD, self.NEW):
+            self.assertEqual(
+                build.with_section(page, "Commands", "\nNew\n\n"),
+                page.replace("One\n\n### Commands\n\nTwo", "New"),
+            )
+            self.assertEqual(build.with_section(page, "Names", "\nNew\n"), page.replace("Three", "New"))
+        with self.assertRaisesRegex(SystemExit, "no section called Statuses"):
+            build.with_section(self.NEW, "Statuses", "")
+
+    def test_an_anchor_shown_in_code_is_not_one(self) -> None:
+        self.assertEqual(list(anchors('Write `<a id="quick-start"></a>` above it.\n\n## Start\n')), ["start"])
+
+    def test_the_heading_check_accepts_the_new_form_only(self) -> None:
+        kept = self.NEW.replace("### Commands", '<a id="commands-1"></a>\n\n### Commands')
+        self.assertEqual(heading_problems(kept), [])
+        self.assertEqual(heading_problems("## 🚦 Status\n", anchor=False), [])
+        self.assertEqual(heading_problems("```\n## In code\n```\n"), [])
+        self.assertEqual(heading_problems('<a id="how-it-works"></a>\n\n## 🏗️ How it works\n', readme=True), [])
+        named = '<a id="old-name"></a>\n<a id="new-name"></a>\n\n## 🔤 New name\n'
+        self.assertEqual(heading_problems(named), [])
+        twice = '<a id="names"></a>\n\n## 🔤 Names\n\n<a id="names-1"></a>\n\n## 🔤 Names\n'
+        self.assertEqual(heading_problems(twice), [])
+        code = '<a id="the-names-table"></a>\n\n## 🔤 The `NAMES` table\n\n### What `names.py` holds\n'
+        self.assertEqual(heading_problems(code), [])
+        anchor = '<a id="names"></a>\n\n'
+        for bad, said in (
+            (anchor + "## Names", "put one emoji"),
+            (anchor + "## 🔤🔤 Names", "put one emoji"),
+            (anchor + "## 🔤 Names 🚀", "put one emoji"),
+            (anchor + "## 🔤 🚀 Names", "put one emoji"),
+            (anchor + "## 🔤Names", "put one emoji"),
+            (anchor + "## 漢 Names", "put one emoji"),
+            ("## ⚙️ Settings", "put one emoji"),  # it leaves an invisible character in the address
+            (anchor + "## 👍🏽 Names", "put one emoji"),  # a skin tone is a second character
+            ("## 📦️ Prerequisites", "put one emoji"),  # the README's own, on another page
+            ("## 🔤 Names", 'put <a id="names"></a>'),
+            ('<a id="other"></a>\n\n## 🔤 Names', 'put <a id="names"></a>'),
+            (anchor + "Words.\n\n## 🔤 Names", 'put <a id="names"></a>'),
+            (anchor * 2 + "## 🔤 Names", "is there 2 times"),
+            ("# 🔤 Page", "only a ## heading"),
+            ("### 🔤 Part", "only a ## heading"),
+            ("### Part 🔤", "only a ## heading"),
+            ("# 📦️ Page", "only a ## heading"),
+            (self.NEW, 'put <a id="commands-1"></a>'),  # with the emoji, it becomes #commands
+        ):
+            with self.subTest(bad):
+                problems = heading_problems(bad)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(said, problems[0])
 
 
 class Writing(unittest.TestCase):
@@ -342,10 +528,10 @@ def reference_commands(deprecated: bool = False) -> dict[str, set[str]]:
     With `deprecated`, the commands in its "Deprecated commands" table instead, which the Commands table leaves out.
     """
     text = (DOCS / "reference.md").read_text(encoding="utf-8")
-    parts = text.split("## Commands", 1)[1].split("\n## ", 1)[0].split("\n### ")
-    section = "\n".join(p for p in parts if p.startswith("Deprecated commands") == deprecated)
+    parts = section(text, "Commands").split("\n### ")
+    table = "\n".join(p for p in parts if p.startswith("Deprecated commands") == deprecated)
     out: dict[str, set[str]] = {}
-    for row in section.splitlines():
+    for row in table.splitlines():
         if m := re.match(r"\|\s*`\./rolecrawl (\w+)", row):
             typed = row.split("|")[1] if deprecated else row  # the other cells name what replaces it
             out.setdefault(m.group(1), set()).update(re.findall(r"(--[a-z][a-z-]*)", typed))
@@ -666,8 +852,7 @@ class SettingsInConfiguration(unittest.TestCase):
 
 
 def reference_section(heading: str) -> str:
-    text = (DOCS / "reference.md").read_text(encoding="utf-8")
-    return text.split(f"## {heading}", 1)[1].split("\n## ", 1)[0]
+    return section((DOCS / "reference.md").read_text(encoding="utf-8"), heading)
 
 
 class BoardInReference(unittest.TestCase):

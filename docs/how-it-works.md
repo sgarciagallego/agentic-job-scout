@@ -27,9 +27,9 @@ Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` o
 
 Pulls every advert from:
 
-- **The company job boards on your list,** 1,313 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
+- **The company job boards on your list,** over 1,300 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted.
-- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [the gate](#2-gate) keeps the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. Feeds are read at most once every six hours, as their terms ask. So a second run on the same morning leaves them out.
+- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [the gate](#2-gate) keeps the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. A run reads the feeds only when six hours have passed since the last run that did, as their terms ask. `./rolecrawl collect` does not read them. So a second run on the same morning leaves them out.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS (applicant tracking system, the software an employer takes applications with) is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
 
 ### The employer's own advert first
@@ -37,7 +37,7 @@ Pulls every advert from:
 The employer's own careers page holds the original advert, and it is where an application goes in the end. A copy elsewhere can be cut short or out of date. So after the gate, each advert found on a job feed or another job board is checked:
 
 1. If the job board already links to the employer's ATS, that link is kept. The ATS is told from the address: Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A Teamtailor or Breezy job board on the employer's own domain cannot be told from its address.
-2. Otherwise the company's own job board is looked for, using slugs guessed from its name. The platforms tried are Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob. If the same role is there, the advert switches to the employer's own.
+2. Otherwise the company's own job board is looked for, using slugs guessed from its name. The platforms tried are Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob. If the same role is there, the advert switches to the employer's own. An advert from Himalayas keeps its link, because [its terms](https://himalayas.app/api) ask for that link on every application. Its text, pay and place still come from the employer's advert, and `Index` shows that page as "Employer's own page".
 3. A job board where the role was found is added to your `companies.json`, so the company's later roles come direct.
 4. A role with no advert on the employer's own job board keeps the job board's link. Its note says so, and the run note lists it under "Only on job boards". A company with no advert of its own is left for a week before it's looked up again (`direct_misses.json`).
 
@@ -69,28 +69,34 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**.
    - If you left remote out, every other role is dropped as **not in reach**.
 3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
-4. **Remote elsewhere:** remote, but only within another country ("France (remote)", "Remote (Ontario)"). A location that also names your country, its region or anywhere passes. "EU" counts only for countries in the EU, so it fails for the UK.
+4. **Remote elsewhere:** remote, but only within another country or region. "France (remote)" is dropped for someone in the UK.
+   - The location must name a country, a state or a town that `data/places.toml` lists, and nothing in your country, its region or anywhere.
+   - A place on no list is only unknown. "Galway (Remote)" goes on to the review with a doubt.
+   - A name that your country shares with another, such as London for someone in Canada, never drops an advert.
+   - "EU" counts only for countries in the EU, so it fails for the UK.
+   - If you set `locations_ok`, it replaces the list: a remote advert is then dropped when its location names any place outside yours.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere.
 6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
    - The job board's own field is read first. "Contract or permanent" passes if you accept either.
    - "Perm", "unlimited", "indefinite" and "open-ended" in the field mean permanent. "Full-time, Contract" can be either, so the field alone never drops it. "Full-time contract" is a contract.
-   - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35".
+   - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35", the UK's tax terms for contract work.
    - "This is not a contract role" is ignored. If you accept permanent work, a text that says "permanent" passes.
    - An advert that says "full-time" too is never dropped for "part-time" in its text.
    - Pay by the day or the hour never drops an advert here.
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
-   - That covers residence, right to work, citizenship, a "Remote (US)" label or US working hours.
+   - That covers residence, right to work, citizenship or a "Remote (US)" label.
+   - Working hours never drop an advert. US hours are passed on to the review as a doubt.
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
    - A sentence that also names a place you can work from ("based in the US or the UK") passes.
    - So does a company that is only based abroad.
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
-10. **Off-stack must-haves:** more than `max_off_stack_terms` languages from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
+10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is the office address the job board gives, or a US pension in the benefits.
+The rules look for English words. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or the office address the job board gives. If you live outside the US, US working hours and a US pension in the benefits are two more.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any languages you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every drop is recorded in `<date>_discards.jsonl`, in your cache folder. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
 <a id="3-review"></a>
 
@@ -117,6 +123,8 @@ By default it goes through your Claude Code login (`claude -p`). With `claude_ba
   - work that is mostly outside your `field`, or more than 1 year short overall
 
 When Claude is unsure, it rates the gap soft and sets `needs_check`. So the role reaches you with a yellow "Needs a look" pill instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
+
+The review is tested on saved adverts with known verdicts, all for web jobs. So it is less tested for other kinds of work.
 
 ### Eligibility
 
@@ -177,7 +185,11 @@ Pay comes from the first of these that gives a figure:
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
-Other currencies are converted to yours at rough built-in rates. The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "£60k to £85k", in your currency's symbol, with "(market)" after market figures.
+Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
+
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is in your country, the note reads it as yours. If not, it reads US dollars. Either way it says so and asks you to check. The gate never makes that guess: it reads US dollars, which are worth more, so it drops nothing by mistake.
+
+The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under "Before you apply". The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures.
 
 <a id="5-publish"></a>
 
@@ -204,7 +216,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
    - The link is the surest match. A job board often gives only a short ID for the company, while the note has the name Claude read in the advert. So the two names can differ for one role.
    - A role can still appear twice when its advert is at two links and the names differ too. One case is a job board and an advert that never give the employer's name, when another site does.
    - When you pasted text without giving the employer's name, the advert is known by its link's host. So a different employer's advert from that site, with the same title, is refused as already tracked. rolecrawl says so. Give the employer's name, with `--company` or as the card's title, and add it again.
-3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, US working hours included, as it reads the text.
+3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, as it reads the text.
 4. **Claude's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or Claude goes out of reach during it, the role is added without it.
 5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
 
@@ -325,7 +337,7 @@ The same advert can appear more than once in a run with slightly different text.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
-  - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave Obsidian LiveSync with a conflict. A role whose research fails or runs out of time is saved without it.
+  - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it.
 - **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it reads the role's `Index` again and changes only its `research` property. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
@@ -334,10 +346,10 @@ Light research is sent the advert's link, the job title, the employer's name and
 
 Light research, and the web step of deep research below, get web search and page fetching only. They have no files, commands or MCP servers, and treat web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `common.py`), so a copy of `data/hosts.toml` cannot drop it:
 
-- On the API, both tools refuse them.
-- In Claude Code, page fetching refuses them and their subdomains. Its search has no filter, so one may appear in results, but it cannot be read.
+- On the API, both tools refuse them. Its list takes no wildcard, so a country site that the code does not name could still be read.
+- In Claude Code, page fetching refuses them, their subdomains and their sites for any country. Its search has no filter, so one may appear in results, but it cannot be read.
 
-The review and the research write in the language your `locale` names, such as British English for `en-GB`.
+The review, the research and the cover letter are written in the language your `locale` names, such as British English for `en-GB`. A tailored CV keeps the master CV's language.
 
 Research can be wrong: check anything you'll rely on.
 
@@ -409,7 +421,7 @@ A letter can be well written and still miss the job. Requirements lists name too
 
 ### Where the letter's shape comes from
 
-The letter's shape is the one UK careers services mostly agree on, and the defaults follow it. Conventions differ elsewhere: length, formality, what goes in the header. Change `prompts/draft-letter.md` to suit where you apply (see [Customising](customising.md)). Each point below comes from at least one of these sources:
+The letter's shape follows advice from careers services in the UK and the US, and from some charities, recruiters and careers sites. Conventions differ between countries: length, formality, what goes in the header. Change `prompts/draft-letter.md` to suit where you apply (see [Customising](customising.md)). Each point below comes from at least one of these sources:
 
 | Point | Sources |
 |---|---|
@@ -425,7 +437,7 @@ The letter's shape is the one UK careers services mostly agree on, and the defau
 | What you can do for them, with examples, rather than what you want from the job | [Illinois Gies](https://giesgroups.illinois.edu/bcs/cover-letters/), [Illinois Grainger](https://ecs.grainger.illinois.edu/student-resources/resumes-letters/cover-letters), [Dartmouth](https://graduate.dartmouth.edu/node/2926) |
 | Right to work in a line on the CV, without nationality, and on the form when it asks | [CV Genius](https://cvgenius.com/blog/career-advice/right-to-work-in-uk), [Manchester](https://www.careers.manchester.ac.uk/applicationsinterviews/faqs/right-to-work/) |
 
-Career advisers also mostly agree on the gaps. Lead with what you bring, and never apologise. Name a missing requirement only when it's one the reader will check for, and then with what makes up for it. The order of the middle paragraphs varies from one service to the next ([St Andrews](https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/)).
+Career advisers also mostly agree on the gaps. Lead with what you bring, and never apologise. Name a missing requirement only when it's one the reader will check for, and then with what makes up for it. The limit of 330 words a page is this project's own choice. It is what fits under a name and contact block at the master CV's type size. The order of the middle paragraphs varies from one service to the next ([St Andrews](https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/)).
 
 <a id="shared-files-and-the-lock"></a>
 
@@ -510,7 +522,7 @@ Two things tell you when no alert can:
 `./rolecrawl calibrate` prints a report that compares Claude's ratings with what you did. It writes nothing to the vault:
 
 - **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`why_not`).
-- **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` back to High.
+- **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.
 - **Roles you added by hand:** how many, and how many of them a run would have left out, counted by reason. A rule that keeps coming up there may be too strict for you.
@@ -540,6 +552,6 @@ CSV is the only format. To add another, without touching the pipeline ([decision
 
 ## 🚪 Closed roles
 
-Each run looks for every role you have not applied for yet on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a network blip cannot close a role.
+Each run looks for every role you have not applied for yet on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a short network fault cannot close a role.
 
 Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. Workday job boards are searched rather than listed in full. For both, rolecrawl reads an advert's details only when its title passes your `job_titles`. So a missing role proves nothing there. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed.

@@ -11,8 +11,18 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import discover
+from rolecrawl import discover, files
 from tests.support import CFG
+
+
+class ShippedJobBoards(unittest.TestCase):
+    def test_every_job_board_names_a_source_the_readme_credits_or_says_none_is_recorded(self) -> None:
+        readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+        boards = json.loads((files.SHIPPED / "data/companies.json").read_text(encoding="utf-8"))
+        self.assertEqual([b for b in boards if not b.get("from")], [])
+        for source in {b["from"] for b in boards}:
+            with self.subTest(source):
+                self.assertIn(source.split(" (")[0], readme)
 
 
 class Registry(unittest.TestCase):

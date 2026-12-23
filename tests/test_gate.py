@@ -68,15 +68,43 @@ class GateRules(unittest.TestCase):
         for loc in [
             "France (remote)",
             "EU; Berlin Office (Remote)",
+            "Remote (Alberta)",
             "Remote (Ontario)",
             "New York City, NY (Remote)",
-            "Bucharest, ro (Remote)",
+            "Bucharest, Romania (Remote)",
         ]:
             with self.subTest(loc):
                 passed, dropped = gate([listing(loc=loc)], CFG, set(), set())
                 self.assertEqual(passed, [])
                 # Named outside your region ("New York") or remote only somewhere else ("France (remote)").
                 self.assertIn(next(iter(dropped)), ("remote elsewhere", "location"))
+
+    def test_a_remote_place_rolecrawl_does_not_know_passes_with_a_doubt(self) -> None:
+        for loc in ["Bucharest, ro (Remote)", "Leeds (Remote)", "Acme Payroll | Engineer | REMOTE"]:
+            with self.subTest(loc):
+                passed, _ = gate([listing(loc=loc)], CFG, set(), set())
+                self.assertIn("cannot tell which country", passed[0]["where_doubt"])
+
+    def test_your_own_town_raises_no_doubt(self) -> None:
+        self.assertEqual(where_doubt(listing(loc="Leeds (Remote)"), Rules(CFG | {"home": "Leeds"})), "")
+
+    def test_a_list_of_your_own_replaces_the_built_in_places(self) -> None:
+        cfg = CFG | {"locations_ok": ["Galway", "Remote"]}
+        for loc in ["Remote", "Galway (Remote)"]:
+            with self.subTest(loc):
+                passed, _ = gate([listing(loc=loc)], cfg, set(), set())
+                self.assertEqual(passed[0]["where_doubt"], "")
+        for loc in ["Remote, Ireland", "Leeds (Remote)", "United Kingdom (Remote)", "Acme | Engineer | REMOTE"]:
+            with self.subTest(loc):
+                self.assertEqual(gate([listing(loc=loc)], cfg, set(), set())[1], {"remote elsewhere": 1})
+
+    def test_a_list_of_your_own_keeps_every_built_in_name_in_the_text_rule(self) -> None:
+        cfg = CFG | {"country": "Canada", "currency": "", "salary_floor": 0, "locations_ok": ["Canada", "Remote"]}
+        job = listing(loc="Canada (Remote)", text="React. Remote. You must be based in London.")
+        self.assertEqual(gate([job], cfg, set(), set())[1], {"restricted elsewhere": 1})
+        us = CFG | {"country": "United States", "currency": "", "locations_ok": ["Ohio", "Remote"]}
+        job = listing(loc="Remote, Ohio", based="Germany")
+        self.assertIn("Germany", where_doubt(job, Rules(us)))
 
     def test_remote_anywhere_or_uk_passes(self) -> None:
         for loc in [
@@ -177,7 +205,7 @@ class GateCharacterisation(unittest.TestCase):
                 self.assertEqual(gate([listing(**overrides)], CFG, set(), set())[1], {first: 1})
 
     def test_a_passing_listing_gets_its_requirements_rank_and_doubt(self) -> None:
-        job = listing(text="Fully remote. React. Must have SQL. 4 years of React. Storybook and TypeScript.")
+        job = listing(text="Fully remote. React. Must have SQL. 4 years of React. SEO and TypeScript.")
         passed, dropped = gate([job], CFG, set(), set())
         self.assertEqual((passed, dropped), ([job], {}))
         self.assertEqual(
@@ -186,7 +214,7 @@ class GateCharacterisation(unittest.TestCase):
                 "off_stack": ["SQL"],
                 "years": 4,
                 "age": None,
-                "strengths": [r"(?<!\w)storybook(?!\w)", r"(?<!\w)typescript(?!\w)"],
+                "strengths": [r"(?:(?<!\w)seo(?!\w)|(?<!\w)core[\s-]?web", r"(?<!\w)typescript(?!\w)"],
                 "score": 1,
                 "where_doubt": "",
             },
@@ -282,10 +310,6 @@ class GateForOneAdvert(unittest.TestCase):
         self.assertIsNone(drop_reason(job, Rules(CFG), check_location=False))
         self.assertEqual((job["off_stack"], job["years"]), ([], None))
 
-    def test_us_working_hours_still_drop_an_advert_with_no_location(self) -> None:
-        job = listing(loc="", text="We keep PST hours. Remote. React.")
-        self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "restricted elsewhere")
-
     def test_the_first_rule_after_the_location_rules_still_wins_in_order(self) -> None:
         job = listing(loc="France (remote)", employment="Contract", pay="£40,000")
         self.assertEqual(drop_reason(dict(job), Rules(CFG)), "remote elsewhere")
@@ -304,13 +328,27 @@ class RestrictedElsewhere(unittest.TestCase):
             "US citizen/visa only.",
             "Applicants must be authorized to work in the United States.",
             "Work from anywhere in the Continental U.S.",
-            "We keep PST hours.",
             "This role is open to candidates based in the United States only.",
             "Remote if you are located in the USA and reside in one of these states.",
             "Remote (India)",
         ]:
             with self.subTest(text):
                 self.assertEqual(self.drops(text), {"restricted elsewhere": 1})
+
+    def test_us_working_hours_are_a_doubt_and_never_drop(self) -> None:
+        sign = "the advert asks for working hours on a US clock"
+        for country, loc, doubt in [
+            ("United Kingdom", "Remote", sign),
+            ("Canada", "Toronto (Remote)", ""),
+            ("India", "India (Remote)", ""),
+            ("United States", "Remote", ""),
+        ]:
+            with self.subTest(country=country, loc=loc):
+                cfg = CFG | {"country": country, "currency": "", "salary_floor": 0}
+                job = listing(loc=loc, text="We keep EST hours. Remote. React.")
+                passed, dropped = gate([job], cfg, set(), set())
+                self.assertEqual(dropped, {})
+                self.assertEqual(passed[0]["where_doubt"], doubt)
 
     def test_eu_residence_drops_only_when_home_is_outside_the_eu(self) -> None:
         text = "You must be able to live and work in the EU, we don't offer immigration support."

@@ -200,6 +200,15 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class OptionsForEveryCommand(unittest.TestCase):
+    def test_what_follows_two_dashes_is_the_commands_own_never_an_option(self) -> None:
+        with mock.patch.dict(os.environ, without_keys(), clear=True):
+            self.assertEqual(cli.take_global_options(["research", "--", "-q"]), ["research", "--", "-q"])
+            self.assertNotIn("ROLECRAWL_QUIET", os.environ)
+            self.assertEqual(cli.take_global_options(["research", "-q", "--", "-q"]), ["research", "--", "-q"])
+            self.assertEqual(os.environ["ROLECRAWL_QUIET"], "1")
+
+
 class DeprecatedAlias(unittest.TestCase):
     """The mechanism for the next renamed command, held with a made-up alias now that none is deprecated."""
 

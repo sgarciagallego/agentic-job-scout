@@ -1,5 +1,5 @@
 <!-- Diátaxis: explanation -->
-# 0010. The threats still open after the follow-up round
+# 0010. Limits on research, letters and calls to Claude
 
 ## 🚦 Status
 
@@ -7,11 +7,11 @@ Accepted, 2026-12-21
 
 ## 🧩 Context
 
-The [threat model](../threat-model.md) had three gaps that need a prompt, a setting or a new reason for a draft to fail:
+Three gaps in the [threat model](../threat-model.md) need a prompt, a setting or a new reason for a draft to fail:
 
-- **Deep research could send the user's evidence out.** One request held the evidence, the advert, and the tools to search and fetch. A hostile advert could ask Claude to put that evidence into an address. OWASP describes this attack ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).
-- **An advert could vouch for a number in a letter.** The claim check accepted any number found in the advert. An employer's figure could then pass as the user's own. A hostile advert can do this on purpose, and an honest one by accident.
-- **Nothing limited calls on Claude Code.** `monthly_budget` applies only to the API. A device that kept writing cards could use up the user's plan.
+- **Deep research can send the user's evidence out,** if one request holds the evidence, the advert, and the tools to search and fetch. A hostile advert can then ask Claude to put that evidence into an address. OWASP describes this attack ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).
+- **An advert can vouch for a number in a letter,** if the claim check accepts any number found in the advert. An employer's figure then passes as the user's own. A hostile advert can do this on purpose, and an honest one by accident.
+- **Calls on Claude Code need a limit.** `monthly_budget` applies only to the API. A device that keeps writing cards can use up the user's plan.
 
 OWASP says to give a model only the tools its task needs ([LLM06](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md)). It also asks for rate limits and quotas ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)).
 
@@ -31,7 +31,7 @@ We rejected:
 - **A warning for every number from the advert,** because nothing would then stop an invented claim.
 - **Refusing every number from the advert.** Every letter that quotes the employer's own figures would fail, which honest letters often do.
 - **A budget in dollars on Claude Code.** The figure estimates API prices, not the use of a plan. Claude Code also warns: "Spend can pass the cap" ([CLI reference](https://code.claude.com/docs/en/cli-reference.md)).
-- **A second, smaller count for work that the vault starts.** It would keep the run going when cards use up the day. It is also a second setting, so it waits until one count proves too blunt.
+- **A second, smaller count for work that the vault starts.** It would keep the run going when cards use up the day. It is also a second setting for the same risk.
 
 A daily count needs no network and no estimate, and it resets by itself.
 

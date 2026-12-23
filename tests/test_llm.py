@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -159,6 +160,44 @@ class ClaudeBackends(unittest.TestCase):
             self.assertRaises(llm.ClaudeError),
         ):
             llm.verdict("rules", "advert", self.SCHEMA, model="sonnet")
+
+
+class ResearchOnTheApiEnds(unittest.TestCase):
+    """Research can search, pause and be reminded only so often, so one role never spends without end."""
+
+    SCHEMA: ClassVar[dict[str, Any]] = {"type": "object", "properties": {"a": {"type": "string"}}}
+
+    def requests(self, stop_reason: str, **options: Any) -> Any:
+        """The requests research makes when every answer stops with `stop_reason` and submits nothing."""
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        answer = SimpleNamespace(
+            stop_reason=stop_reason, content=[SimpleNamespace(type="text", text="notes")], container=None, usage=None
+        )
+        fake = mock.MagicMock()
+        fake.beta.messages.create.side_effect = [answer] * 30
+        with (
+            mock.patch.object(llm, "backend", return_value="api"),
+            mock.patch.object(llm, "client", return_value=fake),
+            self.assertRaises(llm.ClaudeError),
+        ):
+            llm.research("rules", "Acme", self.SCHEMA, model="sonnet", **options)
+        return fake.beta.messages.create.call_args_list
+
+    def test_web_search_and_web_fetch_are_each_given_the_limit_asked_for(self) -> None:
+        tools = self.requests("end_turn", max_searches=4)[0].kwargs["tools"]
+        self.assertEqual(
+            {t["name"]: t.get("max_uses") for t in tools}, {"web_search": 4, "web_fetch": 4, "submit": None}
+        )
+
+    def test_research_that_keeps_pausing_stops_after_12_requests(self) -> None:
+        self.assertEqual(len(self.requests("pause_turn")), 12)
+
+    def test_research_not_handed_in_after_one_reminder_stops(self) -> None:
+        self.assertEqual(len(self.requests("end_turn")), 2)
 
 
 class Budget(unittest.TestCase):
@@ -321,6 +360,20 @@ class CannotBeReached(unittest.TestCase):
             llm.verdict("SECRET RULES", "advert", {"type": "object"}, model="sonnet", timeout=600)
         self.assertEqual(str(stop.exception), "Claude took longer than 10 minutes to answer.")
 
+    def test_a_call_to_claude_code_is_given_the_time_limit_asked_for(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rolecrawl import llm
+
+        done = SimpleNamespace(stdout=json.dumps({"structured_output": {"a": {}}}), stderr="")
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=done) as run,
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet", timeout=123)
+        self.assertEqual(run.call_args.kwargs["timeout"], 123)
+
     def test_claude_code_missing_says_what_to_install(self) -> None:
         from unittest import mock
 
@@ -356,6 +409,18 @@ class BlockedSites(unittest.TestCase):
             with self.subTest(site):
                 self.assertIn(f"WebFetch(domain:{site})", denied)
                 self.assertIn(f"WebFetch(domain:*.{site})", denied)
+
+        def refused(host: str) -> bool:
+            """As Claude Code matches a rule: a leading *. is any subdomain, and another * the text between two dots."""
+            rules = [re.escape(r.removeprefix("WebFetch(domain:").removesuffix(")")) for r in denied if "domain:" in r]
+            return any(re.fullmatch(re.sub(r"^\\\*\\\.", r".+\.", r).replace(r"\*", r"[^.]*"), host) for r in rules)
+
+        for host in ("www.glassdoor.nl", "glassdoor.co.nz", "nl.indeed.com", "www.linkedin.com.br", "indeed.fr"):
+            with self.subTest(host):
+                self.assertTrue(refused(host))
+        for host in ("glassdoor.example.com", "www.glassdoor.example.com", "acme.example", "levels.nl"):
+            with self.subTest(host):
+                self.assertFalse(refused(host))
 
 
 class WritingWithNoTools(unittest.TestCase):
@@ -1356,6 +1421,39 @@ class DailyCallLimit(unittest.TestCase):
         llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")  # the lock is free again
         self.assertEqual(self.counted(), llm.UNCOUNTED_LIMIT + 1)  # the uncounted calls are added
         self.assertEqual(llm._uncounted["calls"], 0)
+
+    def test_the_fourth_call_in_a_row_that_cannot_be_counted_is_refused(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        self.settings["max_calls_per_day"] = 0  # no limit for the day, so only this one can stop it
+        run = self.claude_code()
+        with (
+            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            self.assertLogs("rolecrawl.llm", "WARNING"),
+        ):
+            for _ in range(3):
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+            with self.assertRaises(llm.UnavailableError):
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(run.call_count, 3)
+
+    def test_calls_that_could_not_be_counted_still_count_towards_the_day_limit(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import common, llm
+
+        self.save({"2026-12": {"calls_by_day": {"2026-12-21": 1}}})  # one of the two allowed
+        run = self.claude_code()
+        with (
+            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            self.assertLogs("rolecrawl.llm", "WARNING"),
+        ):
+            llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+            with self.assertRaises(llm.CallLimitError):
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+        self.assertEqual(run.call_count, 1)
 
     def test_a_busy_lock_still_refuses_a_call_once_the_day_is_at_its_limit(self) -> None:
         from unittest import mock

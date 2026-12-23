@@ -15,7 +15,7 @@ rolecrawl only reads public job boards and feeds, within their terms. A change t
 
 ## 🔭 rolecrawl overview
 
-rolecrawl is a personal job search pipeline. It collects adverts, drops the ones that break the user's rules, has Claude review the rest, and tracks them in Obsidian. The [README](README.md) says what it does and how to use it.
+rolecrawl is a job search pipeline you run for yourself. It collects adverts, drops the ones that break your rules, has Claude review the rest, and tracks them in Obsidian. The [README](README.md) says what it does and how to use it.
 
 It's written in Python, standard library only, and almost all of it is written by AI coding agents. That's why every rule a change must follow is written down, and checked by a test where it can be.
 
@@ -66,7 +66,7 @@ You only need Claude Code or an API key to run the golden review cases, after ch
    sudo dnf install ruff python3-mypy pre-commit
    ```
 
-   What counts are the versions of ruff and mypy in `requirements/lint.txt`, which CI installs. They follow Fedora's packages. On another distribution, install all three from its packages. Where one is missing or differs, use `pipx install` for that tool, at the pinned version. On macOS, install all three with pipx (`brew install pipx` first).
+   What counts are the versions of ruff and mypy in `requirements/lint.txt`, which CI installs. They follow Fedora's packages ([why](docs/development/releases-and-ci.md#pinned-and-hashed-packages)). On another distribution, install all three from its packages. Where one is missing or differs, use `pipx install` for that tool, at the pinned version. On macOS, install all three with pipx (`brew install pipx` first).
 
 3. Set up the Git hooks once:
 
@@ -84,7 +84,7 @@ You only need Claude Code or an API key to run the golden review cases, after ch
 
 Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the import path. `.venv/` is untracked, and nothing you or the pipeline write lives in the project. Your settings and data are in the folders described under [Where your files live](docs/reference.md#where-your-files-live), and tests save to a temporary folder.
 
-- **VS Code:** open the folder and accept the recommended extensions (Ruff and Mypy Type Checker). `.vscode/settings.json` turns off Pylance's own type checks. So the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
+- **VS Code:** open the folder and accept the recommended extensions (Python, Ruff, Mypy Type Checker and Even Better TOML). `.vscode/settings.json` turns off Pylance's own type checks. So the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
 - **Trying a command safely,** on Linux only, since it needs `unshare`: `scripts/sandboxed.sh <command>` runs it in a throwaway home, with no network and no Claude. It uses the fictional user in `tests/config.toml` and lists the files the command wrote.
 
 ### Troubleshoot
@@ -104,14 +104,15 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 
 - **Conventions:** [AGENTS.md](AGENTS.md) has the conventions and boundaries. [Standards](docs/development/standards.md) lists the standard each part follows and what enforces it.
 - **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
-- **Style:** PEP 8 and PEP 257, and type hints on every function. Use `logging` for diagnostics, and `ui.py` for what a person reads ([Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
+- **Style:** PEP 8 with lines wrapped at 120 characters, a docstring on every module, and type hints on every function ([Standards](docs/development/standards.md)). Use `logging` for diagnostics, and `ui.py` for what a person reads ([Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists. They never read your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
 - **Checklists:** go through the [checklist](docs/development/workflow.md#checklists) for each area you touch. Each item gives its rule and its source.
 - **After adding or changing a setting** in `settings.py`, a name in `names.py` or a difference between systems in `systems.py`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml`, `config.schema.json`, and the Names section and the section "Linux, macOS and Windows" of `docs/reference.md` ([For contributors](docs/customising.md#for-contributors)).
+- **To build the wheel as a release does,** install `requirements/build.txt` in a virtual environment. Then run `python -m build --no-isolation` with its Python. The files go in `dist/`, which Git ignores.
 - **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit:
 
   ```sh
-  python3 -m unittest                    # rules and helpers, instant
+  python3 -m unittest                    # every test, with no network and no Claude
   ROLECRAWL_REVIEW=1 python3 -m unittest # also Claude's verdicts on the golden cases (a minute, uses your login)
   ```
 
@@ -165,7 +166,7 @@ Update the docs in the same change, as [What every change owes](docs/development
 
 ### Commit messages
 
-Write them as [Conventional Commits](https://www.conventionalcommits.org/), such as `fix(gate): keep remote roles that a board tags Hybrid`. The commit-msg hook checks them, with commitlint's standard rules. A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool. After a breaking change, put what the user must do in the `BREAKING CHANGE:` footer.
+Write them as [Conventional Commits](https://www.conventionalcommits.org/), such as `fix(gate): keep remote roles that a job board tags Hybrid`. The commit-msg hook checks them, with commitlint's standard rules. A `feat` or `fix` summary becomes a line in the changelog, so write it for someone using the tool. After a breaking change, put what the user must do in the `BREAKING CHANGE:` footer.
 
 ### Pull requests
 

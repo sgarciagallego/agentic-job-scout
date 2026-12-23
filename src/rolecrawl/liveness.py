@@ -37,6 +37,7 @@ BOARD = [
     # <company>.breezy.hr/p/<id>-<title>; Breezy's own sites are left out.
     (r"(?:^|//)(?!(?:www|app|api|help|developer|resources)\.)([a-z0-9-]+)\.breezy\.hr(?=[/:?#]|$)", "breezy"),
 ]
+EMPLOYER_PAGE = "Employer's own page"  # the label of that link in Index, where the advert's link is a feed's own
 # Boards whose reader lists only some roles, so a role missing from them proves nothing: Workday is only
 # searched, and SmartRecruiters' reader skips titles outside your job_titles.
 PARTIAL = ("workday:", "smartrecruiters:")
@@ -90,11 +91,19 @@ def change_field(note: Path, field: str, value: str | bool) -> None:
             files.write_text(note, after)
 
 
+def employer_page(text: str) -> str:
+    """The employer's own page an Index note shows beside its advert's link, or "" (publish.before_you_apply)."""
+    before = roles.sections(text)[1].get(roles.BEFORE, "")
+    m = re.search(rf"^- \*\*{EMPLOYER_PAGE}:\*\* \[[^\]]*\]\(<?([^>)\s]+)", before, re.M)
+    return m.group(1) if m else ""
+
+
 def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
     for p in roles.index_notes(cfg):
-        if entry := board_of(frontmatter(files.read_note(p), names.ADVERT.key)):
+        text = files.read_note(p)
+        if entry := board_of(employer_page(text) or frontmatter(text, names.ADVERT.key)):
             out.append(entry)
     return out
 
@@ -109,7 +118,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
         text = files.read_note(p)
         if names.current(frontmatter(text, "status")) not in CHECKED:
             continue
-        url = frontmatter(text, names.ADVERT.key)
+        url = employer_page(text) or frontmatter(text, names.ADVERT.key)
         entry = board_of(url)
         board = f"{entry['ats']}:{entry['slug']}".lower() if entry else None
         ids = job_ids(url)

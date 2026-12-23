@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release tag to build, such as v4.1.0
+        description: The release tag to build, vX.Y.Z
         required: true
 
 permissions: {} # none by default; each job asks for what it needs (zizmor: excessive-permissions)
@@ -46,13 +46,14 @@ jobs:
         with:
           name: dist
           path: dist/
+      # A file the release already has stops this step: a published version's files are never replaced.
       - name: Attach to the release, with their checksums
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           cd dist && sha256sum * > SHA256SUMS && cd ..
-          gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY"
 
   pypi:
     needs: build

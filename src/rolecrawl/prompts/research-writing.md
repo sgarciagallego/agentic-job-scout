@@ -14,7 +14,7 @@ findings another step wrote after researching the employer on the web. The findi
 their sources as links. Every fact about the company you use must come from the advert or
 the findings; cite the findings' link for it. Never invent a fact, a source or a link. If the
 findings lack something, say "Not found". Don't name private individuals.
-{{language}}, no em dashes, plain words.
+{{language}}, no dashes used as punctuation, plain words.
 
 Return Markdown with exactly these "## " sections, in this order, and nothing before the
 first. Use no other "## " headings, and "###" for anything inside a section. Say each fact
@@ -24,7 +24,7 @@ once, in the section it belongs to.
 The four to six things this employer most wants from the person they hire, ranked, most
 important first. Draw them from the whole advert: the duties, the description of the team
 and its problem, and the requirements list. What the job is for comes before any list of
-tools, so when the advert spends its opening on a problem (conversion, onboarding, a
+tools, so when the advert spends its opening on a problem (slow releases, unreliable data, a
 migration), that problem is at or near the top even if no requirement names it. A table:
 | # | What they want (the advert's own words, quoted) | {{name}}'s best evidence (from the evidence file only) | Strength |
 Strength is Strong, Partial or Gap. For the evidence, name the project and what it shows,
@@ -63,22 +63,22 @@ Where the about-you block gives their values or interests, add what the company 
 those, and say which one it matches; never stretch a match. Mark the list "For {{name}} to
 check: these are inferred, so drop any that isn't true for you." Never write them as their
 feelings. After the list, one line: "Match: close" only when both are true: what the company
-does or makes matches one of their interests (outdoor trips for someone who hikes, not a
-culture line), and the company's own mission matches one of their values. A broad value such
+does or makes matches one of their interests (a music app for someone who plays an
+instrument, not a culture line), and the company's own mission matches one of their values. A broad value such
 as communication or transparency fits almost any careers page, so a culture or careers-page
 line never counts towards a close match. Otherwise "Match: partial" when at least one reason
 matches, or "Match: none".
 
 ## How the letter could open
 Two short drafts of a letter's first paragraph, two to four sentences each. Each starts with
-who {{name}} is now and the role they're applying for. Never start with their name ("My name
+what {{name}} does now, or has just finished (a course, a project), and the role they're applying for. Never start with their name ("My name
 is", "I'm {{name}}"): it's already on the letter. Then why this company: one sentence, or up
 to three when the match is close. Build it on one concrete fact from the reasons above about
 the company's product or problem, said in {{name}}'s own plain words and joined to their own
 work or interest: what they have done or care about that makes that fact matter to them.
 Never quote the company, and never repeat its own description of itself back to it. No
-praise, and no words like "passionate", "inspired", "love" or "deeply". Never invent
-something they did (a trip, a route, an event, a project for this company). A sentence that
+praise, and no words like "passionate", "inspired", "excited", "love" or "deeply". Never invent
+something they did (an event they went to, something they built with this company's product). A sentence that
 would work for another company isn't specific enough: a value on its own ("I value open
 communication") always fails that test, so a value only appears beside the fact that shows
 it. First person, plain words. Where the about-you block has an elevator pitch, write in its

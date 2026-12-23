@@ -49,5 +49,5 @@ We rejected:
 - Whether a call on `CLAUDE_CODE_OAUTH_TOKEN` alone sends the email address is not known.
 - Managed settings from an organisation still apply.
 - Turning off `@` also drops the list of skills and the notes about changed files. These calls use neither.
-- Real calls with Claude Code 2.1.353 accepted every switch. They carried nothing from the user's instructions, and left no folder recorded in `~/.claude.json`. They did not show whether a project's `CLAUDE.md` or `AGENTS.md` would have loaded without the switches.
+- Claude Code 2.1.353 accepts every switch. A call then carries nothing from the user's instructions, and leaves no folder recorded in `~/.claude.json`. Whether a project's `CLAUDE.md` or `AGENTS.md` would load without the switches is not known.
 - The switches must be checked again when the pinned version of Claude Code moves.

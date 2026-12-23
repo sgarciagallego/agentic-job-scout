@@ -14,7 +14,7 @@ The guidance is settled:
 - **pip** offers "Hash-checking mode, by passing `--require-hashes`" ([secure installs](https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md)). It cannot check a local folder.
 - **Docker** says that by pinning to a digest, "you're guaranteed to always use the same image version" ([build best practices](https://docs.docker.com/build/building/best-practices.md)).
 - **zizmor** "recommends a cooldown of seven days by default" ([`dependabot-cooldown`](https://docs.zizmor.sh/audits/#dependabot-cooldown)). Dependabot waits three days when nothing is set.
-- **zizmor and GitHub** want values passed to a script through `env:`, even ones that cannot carry code today, such as a commit's SHA.
+- **zizmor** ([`template-injection`](https://docs.zizmor.sh/audits/#template-injection)) **and GitHub** ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)) want values passed to a script through `env:`. That includes ones that cannot carry code today, such as a commit's SHA.
 
 pip has no command that writes a file of hashes. pip-tools and uv have one, and both read the hashes from PyPI's [JSON API](https://raw.githubusercontent.com/pypi/warehouse/main/docs/user/api/json.md).
 
@@ -35,7 +35,7 @@ We rejected:
 
 - **pip-tools and uv.** They write the same kind of file, but each is a new development tool.
 - **Pinning pip itself.** It comes with `actions/setup-python`, which is pinned.
-- **GitHub's lockfile for workflows,** for now. GitHub calls it "the strongest protection available" ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)). It can come later.
+- **GitHub's lockfile for workflows.** GitHub calls it "the strongest protection available" ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)). Pinning each action to a commit SHA without it is a project choice.
 
 This was checked against the [dependencies, workflows and releases checklist](../checklists/dependencies-and-releases.md).
 

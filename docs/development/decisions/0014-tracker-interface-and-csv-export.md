@@ -7,7 +7,7 @@ Accepted, 2026-12-22
 
 ## 🧩 Context
 
-Users may want their roles in a spreadsheet, or later in another place. Yet the vault is more than a place that rolecrawl writes to. It is where the user moves a card, and what rolecrawl reads to know what they decided.
+Users may want their roles in a spreadsheet, or in another place. Yet the vault is more than a place that rolecrawl writes to. It is where the user moves a card, and what rolecrawl reads to know what they decided.
 
 What limits the design:
 

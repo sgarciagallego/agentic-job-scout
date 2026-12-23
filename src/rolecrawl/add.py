@@ -25,7 +25,23 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import changes, collect, direct, files, gate, llm, names, places, publish, research, roles, run, tracker, ui
+from . import (
+    changes,
+    collect,
+    direct,
+    files,
+    gate,
+    liveness,
+    llm,
+    names,
+    places,
+    publish,
+    research,
+    roles,
+    run,
+    tracker,
+    ui,
+)
 from .collect import Outcome, Route
 from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
 from .pay import pay
@@ -41,6 +57,8 @@ READ_PROBLEMS = {
     Outcome.BAD_ADDRESS: "The link is not a web link. Give one that starts with https:// or http://.",
     Outcome.NEVER_READ: "The link is to a site rolecrawl never reads, as its terms ban automated reading.",
     Outcome.ROBOTS: "The site's robots.txt turns rolecrawl away, or could not be read, so the page was not read.",
+    Outcome.TOO_LONG: "The link is too long, so the page was not read. "
+    "Remove its tracking part (what follows the ?), if the page opens without it.",
     Outcome.NOT_PUBLIC: "The link leads to a private or local network address, so it was not read: rolecrawl reads only public ones.",
     Outcome.NO_ANSWER: "The page gave no answer, or an error. Check the link.",
     Outcome.NO_POSTING: "The page was read, and no advert on it matched the link.",
@@ -54,7 +72,7 @@ RULE_REASONS = {
     "too many office days": "it asks for more office days than `office_days_max`",
     "not in reach": "it is outside the places in `commutable`, and `work_setup` leaves out remote work",
     "location": "its location is outside `locations_ok`, or in `locations_blocked`",
-    "remote elsewhere": "it is remote only from somewhere outside `locations_ok`",
+    "remote elsewhere": "it is remote only from another country or region, or from outside your own `locations_ok`",
     "not remote": "it does not read as remote, and `work_setup` needs it to",
     "employment type": "its employment type is outside `employment_types`",
     "restricted elsewhere": "it limits the role to places that leave out where you live, by `country`",
@@ -141,7 +159,8 @@ def add_advert(
 def tracked(cfg: Config, index: Path | None, found: collect.Advert, given: str, company: str) -> Result:
     """The result for a role the tracker has already, with where its Index note is and whether it is archived."""
     # A role with this very link comes first: one that only shares its title may be another employer's
-    by_link = next((r.index for r in publish.tracked_roles(cfg) if r.get(names.ADVERT.key) == given), None)
+    links = ((r.index, (r.get(names.ADVERT.key), liveness.employer_page(r.text))) for r in publish.tracked_roles(cfg))
+    by_link = next((at for at, known in links if given in known), None)
     index = by_link or index
     archived = index is not None and roles.archive_dir(cfg) in index.parents
     unsure = not by_link and found.route == Route.PASTED and not found.board and not company.strip()
@@ -245,7 +264,7 @@ def options() -> tuple[list[str], str, str, bool, bool]:
         [
             f"{me} add https://jobs.example.com/acme/123",
             f"{me} add {names.DRAFT_OPTION} https://jobs.example.com/acme/123",
-            f"wl-paste | {me} add {names.TEXT_OPTION} - https://jobs.example.com/acme/123",
+            f"{me} add {names.TEXT_OPTION} advert.txt https://jobs.example.com/acme/123",
             f"{me} add - < adverts.txt          # one link a line",
             f"{me} add {names.DRY_RUN} https://jobs.example.com/acme/123",
         ],

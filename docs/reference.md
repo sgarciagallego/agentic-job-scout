@@ -73,10 +73,10 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`, and keep the watcher running; `--show` to see when, `--off` to stop. On Linux it writes a systemd timer and services. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them. On macOS it writes a LaunchAgent that keeps the watcher going while you are logged in, and the watcher starts the runs. `--off` unloads it and deletes its file ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows it registers a Task Scheduler task that does the same at logon. `--off` ends it and deletes the task ([Schedule it on Windows](operations.md#schedule-it-on-windows)) |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
-| `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies |
+| `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies. `--limit` takes a whole number of 1 or more |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin, and at a terminal says what to paste and how to end it. It skips the network check a run starts with, and never looks for new companies |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
-| `./rolecrawl collect` | Download today's adverts from every job board and feed and count them. Nothing is reviewed or saved |
+| `./rolecrawl collect` | Download today's adverts from every job board and count them. Nothing is reviewed or saved. It does not read the job feeds: a feed allows only a few readings a day, and they are kept for the runs |
 | `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying. `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now, whatever its status. If you move the card just as the draft starts, the command stops and asks you to run it again |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
@@ -216,10 +216,10 @@ Every `Index` note has the same properties in the same order, so the tracker can
 | Group | Property | Values |
 |---|---|---|
 | The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added yourself, on the board or with `./rolecrawl add`. The board does not show it |
-| Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
+| Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
 | | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
-| | `pay_basis` | Advertised, Company's other adverts, Reported salaries, Market rate or Unknown |
+| | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
 | | `pay_advertised` | The advert's own wording, or empty |
 | Fit | `skills`, `values`, `confidence` | High, Medium or Low |
 | | `years_asked`, `needs_check`, `research` | A number, and two checkboxes. `research` is ticked once the role has been researched in depth |
@@ -291,7 +291,7 @@ Each role is a folder in `Roles/` named "Company, Role - Location". The location
 | Note | What's in it |
 |---|---|
 | `Index` | The role's properties, which the tracker reads, then Summary, Fit, Gaps, Before you apply and My notes. The pipeline never writes below "My notes" |
-| `Ad` | The advert word for word, and nothing else. Its link, source and copy date are properties. `source` says where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand`. An advert first found on a job feed also has the feed's link, in `found_on` |
+| `Ad` | The advert word for word, and nothing else. Its link, source and copy date are properties. `source` says where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand`. An advert first found on a job feed also has the feed's link, in `found_on`. For Himalayas that is the advert's link too, and `Index` shows the employer's own page |
 | `Company` | One profile of the employer: Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
 | `Application` | What you need to apply: the sections below, then Documents and Log |
 
@@ -330,7 +330,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Location | `location` | "Remote, UK" |
 | Advert | `listing` | Open or Closed |
 | Closes | `closes` | "Closes 14 Jan", orange inside a week and red once passed. "None stated" when the advert and its job board give no closing date, which is most of them |
-| Pay | `pay_min`, `pay_max` | "£60k to £85k", "(market)" after a market estimate, or "Pay unknown" |
+| Pay | `pay_min`, `pay_max` | "€60k to €85k", "(market)" after a market estimate, or "Pay unknown" |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
@@ -432,7 +432,6 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `companies.json` | The job boards your runs found, added to the shipped list |
 | `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
-| `standardise_overrides.json` | Only there if you used rolecrawl before version 1.0.0. Nothing reads it, so you can delete it |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
 | `backups/restructure-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl init` before it converted role notes to the Company and Application layout |
 | `backups/rename-statuses-<date>-<time>/` | A copy of the Roles folder, the tracker's base file, CSS snippet and `types.json`, taken by `./rolecrawl init` before it renamed Generate to To draft |
@@ -452,7 +451,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `discover_last.json` | When discovery last ran, and how many job boards it checked and kept |
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, kept for a day |
-| `feeds.json` | When the job feeds were last read, so they're read at most every six hours |
+| `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
@@ -495,7 +494,7 @@ These folder and file names are made from the company, the role, the location an
 
 | Rule | What it means |
 |---|---|
-| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[` and `]`, and control characters. A tab or line break becomes a space |
+| Characters left out | Any that a file name cannot hold on Linux, macOS or Windows, Obsidian's `#`, `^`, `[`, `]` and `%%`, and control characters. A tab or line break becomes a space |
 | Spaces | Runs of spaces are closed up |
 | Length | A role's folder name is cut at 120 characters. Only the first 100 characters of a company go into a document's name |
 | The end of a folder's name | Dots and spaces there are dropped, after the cut |

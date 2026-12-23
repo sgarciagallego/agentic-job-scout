@@ -409,7 +409,7 @@ def ad_note(job: Job) -> str:
     """Ad.md: where the advert came from as properties, then the advert as the board gave it.
 
     An advert found on a job feed and then on the employer's own job board keeps the feed's link
-    too (`found_on`): the feeds ask to be named and linked as the source.
+    too (`found_on`): the feeds ask to be named and linked as the source. `source` is where the text was read.
     """
     body = inert((job.get("text") or "").strip(), headings=False)
     body = body or "The job board gave no advert text: open the advert link to read it."
@@ -417,7 +417,7 @@ def ad_note(job: Job) -> str:
     head = [
         "---",
         f"advert: {json.dumps(job['url'], ensure_ascii=False)}",
-        f"source: {json.dumps(job['src'], ensure_ascii=False)}",
+        f"source: {json.dumps(job.get('text_from') or job['src'], ensure_ascii=False)}",
         *found_on,
         f"copied: {today()}",
         "tags:",

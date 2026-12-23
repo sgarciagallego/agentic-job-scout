@@ -6,7 +6,7 @@ import unittest
 from typing import Any, ClassVar
 
 from rolecrawl import places
-from rolecrawl.gate import pay_max
+from rolecrawl.gate import pay_max, pay_range
 from rolecrawl.pay import pay
 
 from .support import listing, own_state_folder
@@ -72,6 +72,69 @@ class PayFields(unittest.TestCase):
         self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (80000, 100000, "Company's other adverts"))
 
 
+class Dollars(unittest.TestCase):
+    """A plain "$" is US dollars, unless the advert names another dollar or the role is in your own country."""
+
+    RATES: ClassVar[dict[str, Any]] = {"fx_to_usd": {"CAD": 0.7, "AUD": 0.6, "GBP": 1.25}}
+    CANADA: ClassVar[dict[str, Any]] = {"country": "Canada", **RATES}
+
+    def range_of(self, cfg: dict[str, Any], **job: str) -> tuple[Any, ...]:
+        p = pay(listing(**job), [], cfg)
+        return p["pay_min"], p["pay_max"], p["detail"]
+
+    def test_a_dollar_code_in_the_pay_field_owns_every_dollar_sign_in_it(self) -> None:
+        usd = places.rates(self.RATES)
+        for field in ("$80,000 - $100,000 CAD", "CAD $80,000 - $100,000", "CAD$80,000 - CAD$100,000"):
+            with self.subTest(field):
+                self.assertEqual(pay_range({"pay": field, "text": ""}, "CAD", usd), (80000, 100000))
+                self.assertEqual(pay_range({"pay": field, "text": ""}, "GBP", usd), (44800, 56000))
+        self.assertEqual(pay_range({"pay": "$80,000 - $100,000 USD", "text": ""}, "GBP", usd), (64000, 80000))
+
+    def test_a_plain_dollar_sign_is_yours_when_the_role_is_in_your_country_and_the_note_says_so(self) -> None:
+        for job in ({"pay": "$80,000 - $100,000"}, {"pay": "", "text": "We pay $80,000 to $100,000."}):
+            with self.subTest(job):
+                low, high, detail = self.range_of(self.CANADA, loc="Remote, Alberta", **job)
+                self.assertEqual((low, high), (80000, 100000))
+                self.assertIn("read as CAD because the role is in Canada: check it", detail)
+
+    def test_a_plain_dollar_sign_stays_american_when_the_role_may_be_elsewhere(self) -> None:
+        for loc in ("Remote", "Canada or United States (Remote)"):
+            with self.subTest(loc):
+                low, high, detail = self.range_of(self.CANADA, loc=loc, pay="$70,000 - $84,000")
+                self.assertEqual((low, high), (100000, 120000))
+                self.assertIn('converted to CAD. The advert gives only "$", read as US dollars: check it.', detail)
+
+    def test_an_advert_that_names_its_dollar_raises_no_doubt(self) -> None:
+        for field in ("US$70,000", "CA$100,000", "$70,000 USD", "$100,000 CAD"):
+            with self.subTest(field):
+                _, high, detail = self.range_of(self.CANADA, loc="Canada", pay=field)
+                self.assertEqual(high, 100000)
+                self.assertNotIn("check it", detail)
+
+    def test_a_dollar_named_in_the_text_says_nothing_about_a_filled_pay_field(self) -> None:
+        for text in ("We raised US$20M.", "You will use CAD tools."):
+            with self.subTest(text):
+                low, high, detail = self.range_of(self.CANADA, loc="Canada", pay="$80,000 - $100,000", text=text)
+                self.assertEqual((low, high), (80000, 100000))
+                self.assertIn("read as CAD", detail)
+
+    def test_the_companys_other_adverts_carry_the_same_doubt(self) -> None:
+        other = listing(url="https://example.com/2", loc="Canada", pay="$80,000 - $100,000")
+        p = pay(listing(loc="Canada"), [other], self.CANADA)
+        self.assertEqual((p["pay_min"], p["pay_max"]), (80000, 100000))
+        self.assertIn("read as CAD", p["detail"])
+
+    def test_the_gate_never_guesses_which_dollar(self) -> None:
+        usd = places.rates(self.RATES)
+        self.assertEqual(pay_max({"pay": "$70,000", "text": "", "loc": "Canada"}, "CAD", usd), 100000)
+
+    def test_someone_paid_in_pounds_sees_no_change(self) -> None:
+        self.assertEqual(
+            self.range_of(self.RATES, pay="$90,000 - $120,000"),
+            (72000, 96000, "Stated in the advert ($90,000 - $120,000), converted to GBP."),
+        )
+
+
 class MarketPay(unittest.TestCase):
     """A role with no pay data gets the market rate for its kind of work, where published data covers you."""
 
@@ -105,10 +168,11 @@ class MarketPay(unittest.TestCase):
         self.assertEqual(self.asked, ["senior ios developer", "ios developer"])
         self.assertEqual(p["pay_max"], 90000)
 
-    def test_a_tool_the_title_does_not_name_is_found_in_the_advert(self) -> None:
-        with self.figures(react_developer=self.page(65000)):
-            pay(listing(title="Software Engineer", text="We build in React and TypeScript."), [], None)
-        self.assertEqual(self.asked, ["react developer"])
+    def test_a_tool_in_the_advert_never_changes_the_rate_its_title_gives(self) -> None:
+        with self.figures(data_engineer=self.page(70000), software_engineer=self.page(65000)):
+            for title in ("Data Engineer", "Software Engineer"):
+                pay(listing(title=title, text="We build in React and TypeScript."), [], None)
+        self.assertEqual(self.asked, ["data engineer", "software engineer"])
 
     def test_outside_the_sources_country_or_currency_pay_stays_unknown(self) -> None:
         with self.figures(software_engineer=self.page(70000)):

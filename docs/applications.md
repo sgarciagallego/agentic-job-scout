@@ -150,4 +150,4 @@ Write your own rules down before the first draft, in a file listed in `writing_g
 
 Put the ones a pattern can catch in `claim_rules` and `doc_bans` in `config.toml`, so the checks enforce them.
 
-If your PDFs carry anything private, such as your home address or a password to your work samples, share them only with the application itself.
+If your PDFs carry anything private, such as your home address or a password, share them only with the application itself.

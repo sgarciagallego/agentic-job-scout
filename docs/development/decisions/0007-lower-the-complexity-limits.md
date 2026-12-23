@@ -9,7 +9,7 @@ Accepted, 2026-12-21
 
 Ruff limits how complex one function may get. The settings are `max-complexity`, `max-branches`, `max-returns`, `max-args` and `max-statements` ([Ruff](https://docs.astral.sh/ruff/settings/#lintmccabe)). A limit at the worst function in the code stops that function from getting worse. It does little for the others: each of them may still grow to the same size.
 
-The largest functions were far above the rest. Tests that pin what they do make it safe to split them.
+When a few functions are far above the rest, limits set by them hold nothing else back. Tests that pin what they do make it safe to split them.
 
 ## 🎯 Decision
 

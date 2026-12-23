@@ -194,10 +194,9 @@ class StatusChecks(unittest.TestCase):
     def setUp(self) -> None:
         from rolecrawl import common
 
-        common._robots.clear()
-        common._next_slot.clear()
-        self.addCleanup(common._robots.clear)
-        self.addCleanup(common._next_slot.clear)
+        for kept in (common._robots, common._next_slot, common._paused, common._left):
+            kept.clear()
+            self.addCleanup(kept.clear)
 
     @staticmethod
     def answer(status: int) -> Any:
@@ -228,24 +227,25 @@ class StatusChecks(unittest.TestCase):
             direct.status("https://slow.example/b")
         self.assertGreaterEqual(slept.call_args.args[0], 0.9)
 
-    def test_too_many_requests_waits_as_asked_once_then_checks_again(self) -> None:
+    def test_too_many_requests_waits_as_asked_once_then_the_site_is_left_alone(self) -> None:
         from unittest import mock
 
         from rolecrawl import common, direct
 
         common._robots["https://busy.example"] = (None, 0.0)
+        now = [1000.0]
+        answers = [self.busy("2"), self.answer(200), self.busy("2")]
         with (
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=[self.busy("2"), self.answer(200)]),
-            mock.patch("time.sleep") as slept,
+            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=answers) as asked,
+            mock.patch("time.sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
+            mock.patch("time.monotonic", side_effect=lambda: now[0]),
+            self.assertLogs("rolecrawl.common", "WARNING"),
         ):
             self.assertEqual(direct.status("https://busy.example/x"), 200)
-        self.assertIn(mock.call(2), slept.call_args_list)
-        with (
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=[self.busy("1"), self.busy("1")]) as asked,
-            mock.patch("time.sleep"),
-        ):
-            self.assertEqual(direct.status("https://busy.example/x"), 429)  # a second refusal: left for next time
-        self.assertEqual(asked.call_count, 2)
+            self.assertGreaterEqual(now[0], 1002)
+            self.assertEqual(direct.status("https://busy.example/x"), 429)  # a second refusal
+            self.assertIsNone(direct.status("https://busy.example/x"))  # not asked again
+        self.assertEqual(asked.call_count, 3)
 
 
 class NewBoardsInResolve(unittest.TestCase):
@@ -286,3 +286,61 @@ class NewBoardsInResolve(unittest.TestCase):
                 {"ats": "smartrecruiters", "slug": "Core"},
             ],
         )
+
+
+HIMALAYAS = "https://himalayas.app/companies/acme/jobs/frontend-engineer?utm_source=api"
+ASHBY = "https://jobs.ashbyhq.com/acme/0b6e3a2c-1111-4c3d-9e8f-123456789abc"
+
+
+class AFeedThatKeepsItsLink(unittest.TestCase):
+    """Himalayas' terms ask that its link is the one to apply with, so only the employer's text is used."""
+
+    def resolved(self, src: str) -> tuple[dict[str, Any], Any]:
+        from unittest import mock
+
+        from rolecrawl import direct
+
+        feed = listing(src=src, url=HIMALAYAS, text="The feed's short copy.", pay="")
+        match = listing(src="ashby", co="acme", url=ASHBY, text="The employer's whole advert.", pay="£70,000")
+        with (
+            mock.patch.object(direct, "load_state", return_value={}),
+            mock.patch.object(direct, "save_state"),
+            mock.patch.object(direct, "add_companies", return_value=[]) as added,
+            mock.patch.object(direct, "remember_board_only"),
+            mock.patch.object(direct, "find_direct", return_value=(match, {"ats": "ashby", "slug": "acme"})),
+        ):
+            self.assertEqual(direct.resolve([feed]), [])
+        return feed, added
+
+    def test_the_himalayas_link_stays_and_the_employers_text_is_used(self) -> None:
+        j, added = self.resolved("himalayas")
+        self.assertEqual((j["url"], j["src"], j["employer_page"]), (HIMALAYAS, "himalayas", ASHBY))
+        self.assertEqual((j["text"], j["pay"]), ("The employer's whole advert.", "£70,000"))
+        added.assert_called_once_with([{"ats": "ashby", "slug": "acme"}])  # its later roles still come direct
+
+    def test_another_feeds_link_gives_way_to_the_employers(self) -> None:
+        j, _ = self.resolved("remotive")
+        self.assertEqual((j["url"], j["via_url"], j["src"]), (ASHBY, HIMALAYAS, "ashby"))
+        self.assertNotIn("employer_page", j)
+
+    def test_the_feeds_same_copy_the_next_day_is_no_edit(self) -> None:
+        from rolecrawl import changes
+
+        j, _ = self.resolved("himalayas")
+        prints: dict[str, dict[str, str]] = {}
+        changes.remember([j | {"verdict": {"decision": "include"}}], prints)
+        tomorrow = listing(src="himalayas", url=HIMALAYAS, text="The feed's short copy.", pay="")
+        self.assertEqual(changes.flag_edited([tomorrow], {HIMALAYAS}, prints), [])
+        tomorrow["text"] = "The feed's new copy."
+        self.assertEqual(changes.flag_edited([tomorrow], {HIMALAYAS}, prints), [tomorrow])
+
+    def test_a_run_remembers_the_employers_page_too(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import run
+
+        j, _ = self.resolved("himalayas")
+        j["verdict"] = {"decision": "include"}
+        with mock.patch.object(run, "update_state") as update:
+            run.remember_reviewed([j], {})
+        self.assertLessEqual({HIMALAYAS, ASHBY}, set(update.call_args.args[1]([])))

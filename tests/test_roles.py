@@ -11,7 +11,7 @@ from unittest import mock
 
 from rolecrawl import common, draft, files, roles
 
-from .support import CFG, TOP, held_files, only_in_cloud
+from .support import CFG, TOP, held_files, only_in_cloud, vault_hashes
 
 
 class Restore(unittest.TestCase):
@@ -35,6 +35,16 @@ class Restore(unittest.TestCase):
         with mock.patch.object(draft, "set_status", return_value=False), self.assertRaises(SystemExit):
             roles.restore(self.cfg, "acme")
         self.assertTrue(self.folder.exists())
+
+    def test_a_role_already_on_the_board_stops_a_restore_and_neither_is_changed(self) -> None:
+        on_board = self.cfg["roles_dir"] / "Acme"
+        on_board.mkdir()
+        (on_board / "Index.md").write_text('---\nstatus: "Applied"\n---\n', encoding="utf-8")
+        before = vault_hashes(self.folder.parent.parent)
+        with self.assertRaises(SystemExit) as stop:
+            roles.restore(self.cfg, "acme")
+        self.assertIn("cannot be restored over it", str(stop.exception))
+        self.assertEqual(vault_hashes(self.folder.parent.parent), before)
 
     def test_a_role_held_open_by_another_program_stays_archived_as_it_was(self) -> None:
         index = self.folder / "Index.md"
@@ -74,6 +84,17 @@ class Archive(unittest.TestCase):
         self.assertIn("Acme", str(stop.exception))
         self.assertIsInstance(stop.exception.__cause__, PermissionError)
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["Index.md"])
+
+    def test_a_role_whose_name_is_in_the_archive_goes_in_under_a_dated_name_and_both_stay_whole(self) -> None:
+        earlier = roles.archive_dir(self.cfg) / "Acme"
+        earlier.mkdir(parents=True)
+        (earlier / "Index.md").write_text("the earlier one", encoding="utf-8")
+        text = (self.folder / "Index.md").read_text(encoding="utf-8")
+        with mock.patch.object(roles, "today", return_value="2026-12-21"):
+            target = roles.archive(self.cfg, self.folder)
+        self.assertEqual(target.name, "Acme (2026-12-21)")
+        self.assertEqual((target / "Index.md").read_text(encoding="utf-8"), text)
+        self.assertEqual((earlier / "Index.md").read_text(encoding="utf-8"), "the earlier one")
 
     def test_a_folder_held_for_a_moment_is_archived(self) -> None:
         with held_files(2):

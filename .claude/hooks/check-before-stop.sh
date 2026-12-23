@@ -11,8 +11,7 @@ set -u
 # Started by the pipeline itself (llm.py sets this on every claude -p): never run the checks there.
 # The checks run the tests, and a test that reached Claude would start more runs, each firing this
 # hook again. stop_hook_active below only stops one session looping on itself, not that.
-# JOB_SCOUT_HEADLESS is the name before version 3, in case a run from an older copy is still going.
-[ -n "${ROLECRAWL_HEADLESS:-}${JOB_SCOUT_HEADLESS:-}" ] && exit 0
+[ -n "${ROLECRAWL_HEADLESS:-}" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 
 input=$(cat)
@@ -36,8 +35,8 @@ except subprocess.TimeoutExpired:
 fi
 
 # Capped, so if anything ever spawns out of control only this scope is killed, not the desktop.
-# 300 tasks, not fewer: the browser test alone reaches about 160 on a 16-core machine, and at a cap
-# of 150 Chromium hung until its two-minute limit instead of printing.
+# 300 tasks, not fewer: the browser test alone can pass 150, and under too low a cap Chromium hangs
+# instead of printing.
 # Whether a scope can be started is tried directly: systemctl --user is-system-running exits non-zero
 # whenever any user unit has failed ("degraded"), though scopes still work then.
 # Without a usable user manager, the checks run uncapped, but still time-limited.

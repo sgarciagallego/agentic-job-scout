@@ -18,7 +18,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `prompts/draft-letter.md` | How a cover letter is written, and in what order | Markdown with front matter |
 | `prompts/draft-cv.md` | How your master CV is tailored to a role | Markdown with front matter |
 | `prompts/draft-check.md` | How a drafted letter is read against what the employer wants | Markdown with front matter |
-| `data/places.toml` | Countries, regions, currencies, exchange rates and the names of languages | TOML |
+| `data/places.toml` | Countries, states, regions, currencies, exchange rates and the names of languages | TOML |
 | `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
 | `data/gap-labels.toml` | What `./rolecrawl calibrate` counts as the gaps that keep ruling roles out | TOML |
 | `data/market-pay.toml` | Which published salary page fits which job titles, for market pay estimates | TOML |
@@ -90,14 +90,16 @@ To change a prompt:
 5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
 6. Run `./rolecrawl init`, which checks your prompts' placeholders.
 
-The review and research prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`.
+The review, research and drafting prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`.
 
 A copy keeps working after an update, but can lack what the shipped prompt now has. Check yours for these:
 
 | Prompt | What a copy can lack | Without it | To add it |
 |---|---|---|---|
 | `review.md` and the research prompts | `{{language}}` | The copy keeps the language it names, whatever `locale` says | Put `{{language}}` where the copy names a language, and list it under `[placeholders]` |
+| `draft-letter.md` and `draft-cv.md` | `{{language}}` | A letter's language is left to Claude, whatever `locale` says | Copy the lines that hold `{{language}}` from the shipped prompt, its `[placeholders]` line included |
 | `review.md` | The sentence that starts "A role that is Not stated is still eligible on location" | Claude can leave out a role whose advert only says "Remote" | Copy the sentence in, after "A role that is No is not eligible." |
+| `review.md` | The sentence that starts "Working hours in another time zone are No only when" | Claude can leave out a role open to your country because of its hours | Copy the sentence in, and take working hours and "PST hours" out of the sentence before it |
 | `review.md` | When to give each kind of employment, such as "Contract" or "Part-time" | Claude still gets the kinds you accept, but a note may say "Not stated" | Replace the paragraph that starts `employment:` with the shipped one |
 
 To use a setting the prompt lacks so far, the code has to pass it in as well. See `review_one` in `review.py` or `ask` in `research.py`.
@@ -136,6 +138,8 @@ To add a country:
 3. Make its `locale` a code under `[languages]`, or add one there with the name of its language, such as `en-ZA = "South African English"`.
 4. Run `./rolecrawl init`, which lists the new country straight away.
 
+To have a town in your country pass without a doubt, add it to your country's `places` in the same copy.
+
 To make the claim check aware of a tool your field uses, add it to `tools` in `data/tools.toml`, spelt the way adverts spell it. If the name also opens ordinary sentences, as "Swift" does, add it to `also_words` in the same file. In a letter, the check then asks you to reread such a sentence, unless the advert names the tool or the sentence is about you.
 
 The gap labels in `data/gap-labels.toml` are word lists, written the same way as the [word lists in your settings](configuration.md#word-lists). They hold only what counts in any field. For what counts in yours alone, set [`outside_field`](configuration.md#about-you): the calibration report counts it too.
@@ -154,7 +158,7 @@ python3 -m unittest
 
 They check that every TOML file parses, and that each country points at a real currency and region. They also check that each currency pattern is a valid regular expression, and that every prompt fills in completely. The tests ignore your copies in `~/.config` and check the shipped files.
 
-A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They call Claude, take about a minute and use your Claude plan or API key:
+A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They cover web jobs only, so they cannot show how a change treats another field. They call Claude, take about a minute and use your Claude plan or API key:
 
 ```sh
 ROLECRAWL_REVIEW=1 python3 -m unittest

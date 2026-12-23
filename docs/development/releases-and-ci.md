@@ -10,7 +10,7 @@ Read this before writing a commit, changing a workflow or making a release.
 Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/) with commitlint's [`config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional) rules. `scripts/check_commit_msg.py` checks them as a commit-msg hook, and CI checks every commit in a pull request.
 
 ```text
-fix(gate): keep remote roles that a board tags Hybrid
+fix(gate): keep remote roles that a job board tags Hybrid
 
 Ashby marks some remote roles Hybrid when the office is optional, so the
 gate dropped them. The workplace field is now read with the advert's wording.
@@ -50,7 +50,7 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 | Job | Checks |
 |---|---|
-| Lint and types | Ruff and mypy from `requirements/lint.txt`. They are at the versions in Fedora's packages, so CI and hooks that run those packages agree |
+| Lint and types | Ruff and mypy from `requirements/lint.txt`. [Pinned and hashed packages](#pinned-and-hashed-packages) says which versions |
 | Tests | `coverage run -m unittest` on Python 3.12 to 3.15, the versions `requires-python` and the classifiers name, then `coverage report` against the floor. Coverage is measured on Linux only |
 | Tests on macOS and Windows | `python -m unittest -v` on `macos-latest` and `windows-latest`, on Python 3.12 and 3.15, with nothing installed ([decision 0012](decisions/0012-linux-macos-and-windows.md)). A text read or write that names no encoding is an error there. The first step prints the Python, the system and its encodings. A run still going after five minutes prints every thread's stack and stops (`ROLECRAWL_TEST_WATCHDOG`, read by `tests/__init__.py`) |
 | Install the wheel | `requirements/build.txt` with its hashes, then `pip install --no-deps --no-build-isolation .`. From outside the clone, it runs `rolecrawl --help`, fills in the review and research prompts and loads the places list. It checks the company list, two templates and the settings template and schema are present |
@@ -90,7 +90,7 @@ python3 -m venv /tmp/lock && /tmp/lock/bin/python scripts/lock_requirements.py
 
 Dependabot moves a version and its hashes. When a new version needs a package missing from the file, CI's Hashed requirements job fails; run the script again. Run it too after changing its `LOCKS` table.
 
-Ruff, mypy and coverage follow Fedora's versions. Dependabot proposes them in a pull request of their own, the `fedora-tools` group. Merge it only when Fedora ships those versions, or close it. `dnf info ruff python3-mypy python3-coverage` shows them, on a Fedora machine.
+Ruff, mypy and coverage stay at the versions Fedora ships. That is a project choice: the hooks run your system's own tools, so on Fedora they agree with CI. On another system the versions can differ, so install the pinned ones with pipx ([Environment setup](../../CONTRIBUTING.md#environment-setup)). Dependabot proposes them in a pull request of their own, the `fedora-tools` group. Merge it only when Fedora ships those versions, or close it. `dnf info ruff python3-mypy python3-coverage` shows them, on a Fedora machine.
 
 The script cannot lock a dependency that only one architecture needs (a `platform_machine` marker), and stops if it meets one.
 
@@ -101,7 +101,7 @@ Two things are not pinned:
 - **pip itself.** `actions/setup-python` provides it, and that action is pinned by SHA. In the image, it comes with the base image, and is removed after the install.
 - **The image's Debian packages,** such as git and Chromium. The `Dockerfile` installs Debian's current version at each build, so a rebuild picks up security fixes.
 
-The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence. So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
+The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence, and other software under its own ([Licences in the image](../deployment.md#licences-in-the-image)). So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
 
 | Rule | What the script does |
 |---|---|
@@ -136,6 +136,8 @@ The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile
 
 Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It runs as the image's own user, with no network and no Claude, and fails unless:
 
+- each digest pinned in the `Dockerfile` and `deploy/compose.yaml` is an index, which lists every architecture
+- `python3`, `git`, `node` and Claude Code are built for the image's own architecture
 - `git`, `chromium`, `pdfinfo`, `pdftotext`, `node` and `rolecrawl` are found
 - `rolecrawl --help` exits 0
 - Python prints nothing on stderr as it starts
@@ -161,13 +163,13 @@ A fix that Debian or Python publishes after a release reaches the image only whe
 |---|---|
 | It is open | Merge it with `Release-As: <next patch>` in its body. The body becomes the commit's, so release-please opens a release for it |
 | It is merged, but no release has followed | Release a patch: merge a pull request with `Release-As: <next patch>` in its body. Rebuilding the old tag would keep the old base image |
-| Otherwise | Run `publish image` by hand with the latest release's tag, such as `v5.0.1`. An earlier tag has no `scripts/check_image.sh`, so its run fails. The run updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
+| Otherwise | Run `publish image` by hand with the latest release's tag, never an earlier one. The run updates the packages the `Dockerfile` installs, and Trivy scans it before the push. The base image stays at the tag's digest |
 
 Set up once for the repository:
 
-- **PyPI:** add a trusted publisher at pypi.org, under Account, Publishing, add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
+- **PyPI:** on pypi.org, open your account, then Publishing, and add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
 - **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
-- **The release token:** a release published with the default token starts no workflows. So both rely on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run each workflow by hand with the tag.
+- **The release token:** a release published with the default token starts no workflows. So both rely on the `RELEASE_PLEASE_TOKEN` secret, as CI on the release pull request does. Without it, run each workflow by hand with the tag. `publish package` never replaces a file the release already has: it stops. If a run stopped part way, delete the files it attached, then run it again.
 
 ### Versions
 
@@ -323,7 +325,7 @@ The repository audit checks these. GitHub shows some of them only to an admin, w
 | Setting | Why | Checked |
 |---|---|---|
 | Ruleset "Protect main": no deletion, no force-push, changes only through a pull request with no approval needed. Every job in `ci.yml` and `change-rules.yml` is a required check, "What the change owes" included | So nothing reaches `main` untested, including from the maintainer. A required check that no job reports is a finding too, because it blocks every merge | Weekly |
-| "Protect main" also requires a branch to be up to date with `main` before it merges | Two pull requests can each pass and still break `main` together. Each is now tested with the other's changes before it merges | Weekly |
+| "Protect main" also requires a branch to be up to date with `main` before it merges | Two pull requests can each pass and still break `main` together. Each is tested with the other's changes before it merges | Weekly |
 | Ruleset "Protect release tags" on `v*` tags: no deletion, no force-push, no update | A published version can never be moved or deleted | Weekly |
 | Squash merging only, with the pull request's title and body as the commit | One Conventional Commit per change, which is what release-please reads | `--admin` |
 | Merged branches deleted | No stale branches | `--admin` |
@@ -342,7 +344,7 @@ The project has one maintainer, so pull requests need no approving review, and S
 
 Workflows follow [GitHub's security hardening guide](https://docs.github.com/en/actions/reference/security/secure-use), and the audits of [zizmor](https://docs.zizmor.sh/audits/):
 
-- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA cannot. GitHub also offers a lockfile for a workflow's dependencies, which it calls "the strongest protection available, and supersedes SHA pinning for repositories that adopt it" ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)). rolecrawl does not use it.
+- **Pin every action to a full commit SHA**, with its version in a comment: `actions/checkout@3d3c42e… # v7.0.1`. A tag can be moved; a SHA cannot. GitHub also offers a lockfile for a workflow's dependencies, which it calls "the strongest protection available, and supersedes SHA pinning for repositories that adopt it" ([secure use](https://docs.github.com/api/article/body?pathname=/en/actions/reference/security/secure-use)). Leaving it out is a project choice.
 - **Pin every image to a digest.** Docker: "By pinning your images to a digest, you're guaranteed to always use the same image version" ([build best practices](https://docs.docker.com/build/building/best-practices.md)). To take a digest by hand, download the image's index from its registry and hash it with SHA-256. The result must be the digest that the registry names.
 - **Grant the least the job needs.** `permissions` is read-only, or empty at the top of a workflow, with any writes granted to the one job that needs them.
 - **Leave no token behind.** Every checkout sets `persist-credentials: false` unless the job pushes.

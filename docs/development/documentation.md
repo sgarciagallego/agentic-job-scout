@@ -54,7 +54,7 @@ Write after the GOV.UK content design guidance and style guide, which set plain 
 | No em dashes. Use a colon, a comma, brackets or a new sentence | Project rule. GOV.UK only rules them out in ranges ("use 'to' in date ranges and not hyphens, en rules or em dashes") |
 | Short sections, and tables where the content is a table | Project rule, AGENTS.md |
 
-These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. A design note in `development/decisions/` follows them too, and an accepted one may be shortened ([Design notes](workflow.md#design-notes)). The contraction and sentence tests do not read the notes yet. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The prompts are instructions to Claude, so these rules leave them alone. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
+These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. A design note in `development/decisions/` follows them too, and an accepted one may be shortened ([Design notes](workflow.md#design-notes)). The contraction and sentence tests leave the design notes out, so check those by hand. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The prompts are instructions to Claude, so these rules leave them alone. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
 
 <a id="accessibility"></a>
 
@@ -79,7 +79,7 @@ Each `##` heading has one emoji before its words, and no other heading has any. 
 
 - **Link to the plain address,** `#quick-start`. GitHub deletes the emoji but keeps the space after it, so the heading's own address is `#-quick-start` ([its filter](https://raw.githubusercontent.com/gjtorikian/html-pipeline/v2.14.3/lib/html/pipeline/toc_filter.rb)).
 - **Never remove an anchor.** Released versions print some of these addresses, such as `docs/reference.md#commands`.
-- **Use a single character that is drawn as an emoji by default.** Some emojis are several characters, and leave an invisible one in the address. The README keeps the five it has, because the anchor above each one keeps its links working.
+- **Use a single character that is drawn as an emoji by default.** Some emojis are several characters, and leave an invisible one in the address. The README may use five of them, because the anchor above each one keeps its links working.
 - **One meaning, one emoji,** the same one on every page where it can be.
 - **`AGENTS.md` and the design notes have no anchors.** Link to the whole file.
 - **These keep their own headings:** `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, GitHub's forms and templates, the prompts and templates in the package, and the notes written in the vault.
@@ -92,7 +92,7 @@ A test asks this form of every page. [Decision 0019](decisions/0019-documentatio
 
 Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. Build the tracker file, the help, the messages and [Names](../reference.md#names) in the reference from it, or test them against it.
 
-The tests cover the names in `names.py`. Bring other text into line with this section as you change it.
+The tests cover the names in `names.py`. Check other text against this section yourself.
 
 ### The words this project uses
 
@@ -117,7 +117,7 @@ The tests cover the names in `names.py`. Bring other text into line with this se
 - **A status says where a card is.** It never reads as an instruction. "Using a verb might make a user think that clicking on them will do something" ([GOV.UK, tag](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md)).
 - **A column that asks for work is "To" and the verb:** To add, To draft.
 - **An action that is over is in the past tense:** Added, Add failed, `skipped`. Atlassian: "Past tense can be used to communicate a completed action" ([language and grammar](https://atlassian.design/foundations/content/language-and-grammar)).
-- **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept: released versions have Drafting, and Adding matches it.
+- **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept: they match each other, and Drafting is saved in users' notes.
 - **Labels, columns and alerts are in sentence case,** as headings are.
 - **A checkbox label is a statement that ticking makes true,** such as "Draft when added". Microsoft: "Word the checkbox label as a statement that the check mark makes true" ([check boxes](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox)).
 - **Problems that stop different work get different alerts.** When Claude is out of reach, drafting and adding both wait. When a check before work fails, only adding waits. So each has its own alert.
@@ -155,6 +155,7 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |
+| The README names every country in `data/places.toml`, and no other | `tests/test_documentation.py`, `CountriesInReadme` |
 | Every status and role property is in Reference | `tests/test_documentation.py`, `BoardInReference` |
 | `AGENTS.md` is under 200 lines and 32 KiB, and every command and file it names exists | `tests/test_documentation.py`, `AgentInstructions` |
 | Every example command in a `sh` block names a command and long options that exist | `tests/test_documentation.py`, `ExampleCommands` |

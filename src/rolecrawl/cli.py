@@ -157,11 +157,17 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def take_global_options(args: list[str]) -> list[str]:
-    """The command line without the options for every command, each set as its variable instead."""
+    """The command line without the options for every command, each set as its variable instead.
+
+    What follows a "--" is never an option (POSIX.1-2024, XBD 12.2, guideline 10), so it is left for the command.
+    """
+    end = args.index("--") if "--" in args else len(args)
+    args, rest = args[:end], args[end:]
     for flag, (variable, _) in GLOBAL_OPTIONS.items():
         if flag in args:
             args = [a for a in args if a != flag]
             os.environ[variable] = "1"
+    args += rest
     if args[:1] == ["help"] and args[1:2]:  # help <command>, as git help <command> does
         args = [args[1], "--help"]
     return args

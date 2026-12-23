@@ -53,10 +53,10 @@ from pathlib import Path
 from typing import Any
 
 from . import files
-from .common import NEVER_READ, StateBusyError, config, load_state, update_state
+from .common import NEVER_READ, NEVER_READ_NAMES, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
-# Short names kept from the `claude -p` days, so an old config still works.
+# The short names that `review_model` and the other model settings take, as the API's own model IDs.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Sites whose terms ban automated collection: research is blocked from them on both backends.
@@ -506,7 +506,9 @@ CC_COMMON = [
 # Claude Code reads the blocked sites' pages only through WebFetch, so each is denied there, the site and
 # every subdomain (https://code.claude.com/docs/en/permissions). A deny wins over the allow before it.
 # Its WebSearch takes no domain filter, so a blocked site can still appear in results; it can't be read.
-CC_BLOCKED = [rule for d in BLOCKED for rule in (f"WebFetch(domain:{d})", f"WebFetch(domain:*.{d})")]
+# A * after a name is the text between two dots, so glassdoor.co.* is every such country and never glassdoor.example.com.
+CC_SITES = [*BLOCKED, *(f"{name}.{ending}" for name in NEVER_READ_NAMES for ending in ("*", "co.*", "com.*"))]
+CC_BLOCKED = [rule for d in CC_SITES for rule in (f"WebFetch(domain:{d})", f"WebFetch(domain:*.{d})")]
 CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch", "--disallowedTools", *CC_BLOCKED]
 # The most turns one research call takes on Claude Code (decision 0010), light or deep. It is a brake on
 # a call that loops, set well above what a research should need; it is no budget. A call that reaches it

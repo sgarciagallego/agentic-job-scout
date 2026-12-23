@@ -475,7 +475,8 @@ def only_in_cloud(cloud: set[Path]) -> Iterator[list[Path]]:
 class SystemTools:
     """Stands in for subprocess.run for launchctl, schtasks, crontab and systemctl: records each command, runs nothing.
 
-    `codes` gives the exit code for a program and its first argument, such as "launchctl print"; 0 for the rest.
+    `codes` gives the exit code for a program and its first argument, such as "launchctl print", or for a whole
+    command; 0 for the rest. `states` gives what systemctl show answers for a unit.
     A list gives one code per call, its last kept for the calls after. Every command must come as a list, never
     through a shell.
     """
@@ -484,15 +485,18 @@ class SystemTools:
         self.calls: list[list[str]] = []
         self.codes = codes or {}
         self.crontab = crontab
+        self.states: dict[str, str] = {}
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert isinstance(cmd, list) and not kwargs.get("shell"), cmd
         call = [Path(cmd[0]).stem, *cmd[1:]]  # the program's name, without its folder or .exe
         self.calls.append(call)
-        code = self.codes.get(" ".join(call[:2]), 0)
+        code = self.codes.get(" ".join(call), self.codes.get(" ".join(call[:2]), 0))
         if isinstance(code, list):
             code = code.pop(0) if len(code) > 1 else code[0]
         out = self.crontab if call[0] == "crontab" else ""
+        if call[:3] == ["systemctl", "--user", "show"]:
+            out = self.states.get(call[3], "")
         return subprocess.CompletedProcess(cmd, code, out, "it said no" if code else "")
 
     def ran(self, *start: str) -> list[list[str]]:

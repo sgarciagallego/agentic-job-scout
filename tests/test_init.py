@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -741,14 +742,14 @@ class PlugAndPlay(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             calls: list[tuple[str, ...]] = []
 
-            def record(*args: str, **_: object) -> bool:
-                calls.append(args)
-                return True
+            def record(_: str, *args: str, **__: object) -> subprocess.CompletedProcess[str]:
+                calls.append(args[1:])  # without --user
+                return subprocess.CompletedProcess(args, 0, "", "")
 
             with (
                 mock.patch.object(schedule, "USER_UNITS", Path(tmp)),
                 mock.patch.object(schedule, "LOGS", Path(tmp) / "logs"),
-                mock.patch.object(schedule, "systemctl", side_effect=record),
+                mock.patch.object(schedule, "tool", side_effect=record),
                 mock.patch.object(schedule, "retire"),
                 mock.patch("builtins.print"),
             ):
@@ -848,7 +849,7 @@ class SetupHarness:
             "claude_backend": "claude-code",
         }
         self.existed, self.interactive, self.systemctl, self.platform = False, True, True, "linux"
-        self.refused = ""  # what launchd_install says stopped it
+        self.refused = ""  # what the system says stopped the schedule going on or off
         self.retired, self.was_on, self.is_on = list[str](), False, False
         self.flat, self.problems, self.answers = list[Path](), list[str](), dict[str, bool]()
         self.migrated, self.tracker = 0, mock.Mock(returncode=0, stderr="")
@@ -884,11 +885,11 @@ class SetupHarness:
             "retired": (schedule, t.fake("schedule.retired", self.retired)),
             "was_on": (schedule, t.fake("schedule.was_on", self.was_on)),
             "is_on": (schedule, t.fake("schedule.is_on", self.is_on)),
-            "install": (schedule, t.fake("schedule.install")),
+            "install": (schedule, t.fake("schedule.install", self.refused)),
             "retire": (schedule, t.fake("schedule.retire")),
-            "off": (schedule, t.fake("schedule.off")),
+            "off": (schedule, t.fake("schedule.off", self.refused)),
             "launchd_install": (schedule, t.fake("schedule.launchd_install", self.refused)),
-            "launchd_off": (schedule, t.fake("schedule.launchd_off")),
+            "launchd_off": (schedule, t.fake("schedule.launchd_off", self.refused)),
             "task_install": (schedule, t.fake("schedule.task_install")),
             "task_off": (schedule, t.fake("schedule.task_off")),
             "python_for": (schedule, t.fake("schedule.python_for", "/usr/bin/python3")),
@@ -1131,8 +1132,29 @@ class SetupSteps(unittest.TestCase):
             answers={"Run it on a schedule, and watch the board for cards you move?": True},
         )
         self.assertIsNone(s.stop)
-        self.assertIn("print   x The schedule is not on  launchd did not load it.", s.trace.events)
+        self.assertIn("print   x The schedule is not fully on  launchd did not load it.", s.trace.events)
         self.assertEqual(s.trace.events[-len(NEXT) :], NEXT)
+
+    def test_a_schedule_systemd_refused_is_said_and_never_called_on_or_off(self) -> None:
+        keep = "Keep running it on a schedule?"
+        for retired, answer, said in (
+            (["old.timer"], True, "The schedule is not fully on"),  # put back under the new name
+            ([], True, "The schedule is not fully on"),
+            ([], False, "The schedule is not off"),
+        ):
+            with self.subTest(retired=retired, answer=answer):
+                s = self.setup(
+                    existed=True,
+                    retired=retired,
+                    was_on=bool(retired),
+                    is_on=True,
+                    refused="systemd said no.",
+                    answers={keep: answer},
+                )
+                self.assertIsNone(s.stop)
+                self.assertIn(f"print   x {said}  systemd said no.", s.trace.events)
+                self.assertFalse([e for e in s.trace.events if "Runs on a schedule" in e])
+                self.assertEqual(s.trace.events[-len(NEXT) :], NEXT)
 
     def test_neither_defaults_nor_force_takes_the_titles_out_of_your_notes(self) -> None:
         from rolecrawl import init

@@ -725,3 +725,16 @@ class CsvCopySetting(unittest.TestCase):
     def test_the_path_is_expanded_from_your_home_folder(self) -> None:
         raw = files.read_toml(TEST_CONFIG) | {"tracker_csv_file": "~/Documents/roles.csv"}
         self.assertEqual(settings.load(raw)["tracker_csv_file"], str(Path.home() / "Documents" / "roles.csv"))
+
+
+class ShippedTemplate(unittest.TestCase):
+    def test_the_template_leaves_out_no_kind_of_job(self) -> None:
+        self.assertEqual(files.read_toml(files.SHIPPED / "config.example.toml")["title_exclude"], [])
+
+    def test_the_editor_and_the_check_agree_on_office_days(self) -> None:
+        days = settings.schema()["properties"]["office_days_max"]
+        self.assertEqual((days["minimum"], days["maximum"]), (1, 5))
+        for given, ok in ((0, False), (1, True), (5, True), (6, False)):
+            with self.subTest(given):
+                said = [p for p in settings.problems({"office_days_max": given}) if p.startswith("office_days_max")]
+                self.assertEqual(not said, ok)

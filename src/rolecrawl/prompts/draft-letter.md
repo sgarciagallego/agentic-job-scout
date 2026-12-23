@@ -5,6 +5,7 @@ used_by = "draft.py, for ./rolecrawl draft and for a role moved to To draft"
 [placeholders]
 name = "your first name (first_name)"
 candidate = "you in one line (candidate)"
+language = "the language your locale names (locale), such as British English for en-GB"
 words = "the most words the letter's paragraphs may have, from letter_pages"
 +++
 
@@ -31,8 +32,8 @@ The letter, in this order:
 
 1. Greeting. The person the advert names, if "Who to address and tone" gives one; otherwise
    the team. Match the tone given there.
-2. Who they are and why this company. One or two sentences on what {{name}} does now and the
-   role they're applying for, never starting with their name. Then the reason: the fact you
+2. Who they are and why this company. One or two sentences on what {{name}} does now, or has
+   just finished (a course, a project), and the role they're applying for, never starting with their name. Then the reason: the fact you
    chose, said in {{name}}'s own plain words and joined to their own work or interest, so it
    reads as why it matters to them. Never quote the company or repeat its description of
    itself, never praise it, and use no words like "passionate", "inspired", "excited",
@@ -47,24 +48,25 @@ The letter, in this order:
    never as a list of implementation details. Where the evidence gives a result, give it;
    where it gives none, say what the work made possible, and never invent a number.
 4. Gaps. Only what "Gaps for the letter" says to name. A top-three item that is a gap is
-   always answered: in one sentence, the nearest thing {{name}} has done and how they are
-   closing it, as a plain fact, with no apology and no "although". Leave out every
+   always answered: in one sentence, the nearest thing {{name}} has done, and how they are
+   closing it if the evidence says so, as a plain fact, with no apology and no "although". Leave out every
    nice-to-have they lack.
-5. Close. Where to see their work, as full web addresses written as Markdown links, taken
-   from the contact details and summary of the master CV. Where the master CV has a value
+5. Close. Where to see their work, when the master CV gives an address in its contact details
+   or summary: as full web addresses written as Markdown links. Where the master CV has a value
    kept private as one word in square brackets, such as [password], write it exactly so:
    the real value is filled in when the PDF is made, and you never write one.
    Then availability and a thank-you, in a sentence of their own wording.
 
 Rules:
-- At most {{words}} words across the paragraphs, in three to five paragraphs, so it fits a page.
+- At most {{words}} words across the paragraphs, in three to five paragraphs.
 - Every fact, number and tool must be in the evidence file or the master CV. Never invent
   an experience, a feeling, an anecdote, a result or a number. Never claim a tool listed
   under "Known gaps".
 - Never ask about or mention location, remote work, visas, relocation or the office. The
   right to work goes on the CV.
+- Write in {{language}}, whatever language the advert is in.
 - Write in {{name}}'s voice: the writing guides and their own words below show how they
-  write. First person, plain words, their spelling. Sentences of different lengths. No
+  write. First person, plain words. Sentences of different lengths. No
   dashes used as punctuation.
 - You are told how other letters by {{name}} open. This one must not open the same way or
   reuse a sentence from them.

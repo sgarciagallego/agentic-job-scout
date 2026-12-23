@@ -1,6 +1,7 @@
 # Only what the image is built from goes to the builder: the package and its metadata.
 *
 !pyproject.toml
+!setup.py
 !README.md
 !LICENCE
 !requirements/image.txt

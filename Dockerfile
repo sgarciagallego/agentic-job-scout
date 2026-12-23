@@ -22,7 +22,7 @@ ARG GID=1000
 RUN groupadd --gid "$GID" rolecrawl && useradd --uid "$UID" --gid "$GID" --create-home rolecrawl
 
 WORKDIR /opt/rolecrawl
-COPY pyproject.toml README.md LICENCE ./
+COPY pyproject.toml setup.py README.md LICENCE ./
 COPY requirements/image.txt ./requirements/image.txt
 COPY src ./src
 # The api extra's packages and setuptools, each file checked against its hash in requirements/image.txt

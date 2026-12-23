@@ -139,6 +139,10 @@ For a source not listed here, look for a readable form before falling back to HT
 | PEP 8 | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0008.rst>, and the same pattern by number | <https://peps.python.org/pep-0008/> | 2026-12-21 |
 | PEP 257 | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0257.rst> | <https://peps.python.org/pep-0257/> | 2026-12-21 |
 | PyPA, writing pyproject.toml | <https://packaging.python.org/en/latest/_sources/guides/writing-pyproject-toml.rst.txt> | <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/> | 2026-12-21 |
+| PyPA, making a PyPI-friendly README (relative paths do not resolve on PyPI) | <https://packaging.python.org/en/latest/_sources/guides/making-a-pypi-friendly-readme.rst.txt> | <https://packaging.python.org/en/latest/guides/making-a-pypi-friendly-readme/> | 2026-12-22 |
+| setuptools, dynamic metadata | <https://setuptools.pypa.io/en/latest/_sources/userguide/pyproject_config.rst.txt> | <https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html> | 2026-12-22 |
+| readme_renderer 46.0, which PyPI renders descriptions with (`_prefix_relative_links`) | The installed package's `markdown.py` | <https://github.com/pypa/readme_renderer> | 2026-12-22 |
+| TorchMetrics' `setup.py`, which points README paths at the release | <https://raw.githubusercontent.com/Lightning-AI/torchmetrics/HEAD/setup.py> | <https://github.com/Lightning-AI/torchmetrics> | 2026-12-22 |
 | PyPA, src layout | <https://packaging.python.org/en/latest/_sources/discussions/src-layout-vs-flat-layout.rst.txt> | <https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/> | 2026-12-21 |
 | TOML 1.0 | <https://raw.githubusercontent.com/toml-lang/toml/main/toml.md> | <https://toml.io/en/v1.0.0> | 2026-12-21 |
 | XDG Base Directory specification | None found: the raw file on freedesktop's GitLab sits behind a bot check | <https://specifications.freedesktop.org/basedir/latest/> | 2026-12-21 |

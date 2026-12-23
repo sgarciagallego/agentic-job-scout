@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "rolecrawl"
 version = "5.1.2"
 description = "Personal job search pipeline: collect adverts, filter, review with Claude, track in Obsidian."
-readme = "README.md"
+dynamic = ["readme"]  # setup.py makes it from README.md, with links that work on PyPI
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENCE"]
@@ -52,7 +52,7 @@ rolecrawl = ["prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "syste
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src", "tests", "scripts", "rolecrawl"]
+files = ["src", "tests", "scripts", "rolecrawl", "setup.py"]
 mypy_path = "src"
 exclude = ["^runs/", "^state/", "^\\.venv/"]
 # Every function typed, no bare dict or list, no Any leaking out of a typed function, unused ignores reported.
@@ -61,6 +61,10 @@ warn_unreachable = true
 
 [[tool.mypy.overrides]]
 module = ["anthropic", "anthropic.*"]  # only installed for claude_backend "api"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["setuptools"]  # only installed where the package is built
 ignore_missing_imports = true
 
 [tool.ruff]

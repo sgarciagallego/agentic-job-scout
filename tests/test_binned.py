@@ -852,11 +852,12 @@ class WhatADraftWrote(BinCase):
         name = unicodedata.normalize("NFD", "Zoë Example - Café.html")
         page = self.document(name)
         self.assertEqual(binned.drafts_among([page], ["Zoë Example - Café.html"]), [page])
+        self.assertEqual(binned.drafts_among([page], [name]), [page])  # typed that way in config.toml
 
     def test_a_folder_or_a_link_with_a_drafts_name_is_not_a_draft_but_is_in_the_way(self) -> None:
         folder = self.docs / self.NAMES[0]
         folder.mkdir()
-        self.assertEqual(binned.drafts_among([folder], self.NAMES), [])
+        self.assertEqual(binned.drafts_among([folder, self.document("Alex Example - Acme.pdf")], self.NAMES), [])
         self.assertEqual(binned.in_the_way([folder], self.NAMES), [folder])
 
     def test_a_name_that_differs_in_its_capitals_is_in_the_way(self) -> None:

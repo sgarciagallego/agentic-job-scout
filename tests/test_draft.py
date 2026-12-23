@@ -790,6 +790,28 @@ class TheNewReplacesTheOld(DraftCase):
         self.assertTrue(all("pelican" in p.read_text(encoding="utf-8") for p in docs.iterdir()))
         self.assertFalse(self.folder.exists())
 
+    def test_an_archived_role_is_given_no_draft_even_when_it_had_none(self) -> None:
+        self.cfg["apps_dir"] = Path(self.tmp.name) / "Documents"
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            if schema is draft.CV_SCHEMA:
+                roles.archive(self.cfg, self.folder)
+            return self.claude(rules, prompt, schema, **kw)
+
+        with mock.patch.object(llm, "verdict", side_effect=claude):
+            self.assertTrue(draft.generate(self.cfg, self.folder).moved)
+        self.assertFalse(self.cfg["apps_dir"].exists())
+
+    def test_a_stop_after_the_earlier_draft_has_moved_never_says_that_it_is_still_there(self) -> None:
+        with (
+            mock.patch.object(llm, "verdict", side_effect=self.claude),
+            mock.patch.object(render, "to_pdf", side_effect=render.RenderError("no browser")),
+        ):
+            draft.generate(self.cfg, self.folder)
+        self.assertEqual(sorted(p.name for p in self.bin.glob("*/Alex*")), sorted(self.OLD))
+        self.assertIn("the draft stopped: ", self.logged())
+        self.assertNotIn("still where it was", self.logged())
+
     def test_a_letter_written_again_replaces_the_new_one_and_bins_nothing_more(self) -> None:
         self.assertTrue(self.run_draft([(["Cover letter: a mistake"], []), ([], [])]).ok)
         self.assertEqual(
@@ -862,6 +884,34 @@ class PagesOfYourOwn(DraftCase):
         self.assertEqual(
             [p.name for p in self.folder.glob("Earlier documents/*/*")], ["alex example - cover letter (acme).html"]
         )
+
+    def test_a_new_draft_is_not_failed_for_a_page_of_your_own(self) -> None:
+        from rolecrawl import check_docs, verify_claims
+
+        new = [self.folder / f"Alex Example - {name}.html" for name in ("Acme", "Cover letter (Acme)")]
+        yours = self.folder / "Alex Example - Acme short version.html"
+        for page in (*new, yours):
+            page.write_text("<p>I moved 9,876 product pages.</p>" if page == yours else "<p>x</p>", encoding="utf-8")
+            page.with_suffix(".pdf").write_bytes(b"%PDF-1.4")
+        read: list[str] = []
+
+        def pdf(path: str) -> tuple[int, str]:
+            read.append(Path(path).name)
+            return 1, ""
+
+        with (
+            mock.patch.object(verify_claims, "_cfg", self.cfg | {"claim_rules": []}),
+            mock.patch.object(verify_claims, "EVIDENCE", Path(self.cfg["evidence_file"])),
+            mock.patch.object(verify_claims, "MASTER", None),
+            mock.patch.object(check_docs, "PROSE", []),
+            mock.patch.object(check_docs, "pdf", side_effect=pdf),
+            mock.patch.object(check_docs, "own_rules", return_value=([], [])),
+        ):
+            bad, _ = check_docs.check(self.folder, new)
+            self.assertEqual(read, [p.with_suffix(".pdf").name for p in new])
+            self.assertFalse(any("9,876" in b for b in bad), bad)
+            bad, _ = check_docs.check(self.folder)  # your own check of the folder still reads every page
+            self.assertTrue(any("9,876" in b for b in bad), bad)
 
     def test_a_page_of_your_own_is_not_checked_in_the_draft_s_place(self) -> None:
         from rolecrawl import check_docs

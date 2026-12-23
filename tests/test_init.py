@@ -2394,6 +2394,9 @@ class MovingEarlierDrafts(unittest.TestCase):
         self.move(True)
         self.assertEqual(len(list((self.root / "Archive/Acme, Engineer/Earlier documents").glob("*/*.html"))), 2)
         self.assertEqual(list(self.root.rglob(".earlier-drafts")), [])
+        log = (self.root / "Roles/Acme, Engineer/Application.md").read_text(encoding="utf-8")
+        self.assertEqual(log.count("earlier draft"), 2)  # its own two, and not the archived role's
+        self.assertFalse((self.root / "Archive/Acme, Engineer/Application.md").exists())
 
     def test_a_page_of_your_own_among_them_is_never_binned(self) -> None:
         old = self.root / "Roles/Acme, Engineer/.earlier-drafts/2026-10-01-101500"

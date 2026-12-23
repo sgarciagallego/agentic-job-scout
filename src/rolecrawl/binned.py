@@ -44,6 +44,7 @@ KEPT = "Earlier documents"  # in a role's documents folder: what a new draft too
 MARK = ".applied"  # in a role's documents folder, or beside its notes: the employer may have its documents
 OLD = ".earlier-drafts"  # where versions before the bin put an earlier draft, for good
 DRAFT = "CV and cover letter"  # what a draft is called there
+RESEARCH = "Research"  # what the research of a company is called there: copies of the notes it was in
 LOOKS = "bin.json"  # in the state folder: the day of the last look
 STAMP = "%Y-%m-%d-%H%M%S"
 _DATED = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6})(?: .+)?")
@@ -97,12 +98,13 @@ def where(cfg: Config, path: Path) -> str:
 # ---------- putting something in ----------
 
 
-def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> Item:
+def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path], copies: bool = False) -> Item:
     """Move files of a role to the bin together, and say there what they are and why they went.
 
     `home` is the folder of the role they belong in, and are put back to. `what` names them in a few words, such as
-    "CV and cover letter", and `why` is a sentence. All of them move or none does. Raises BinError when they
-    cannot be moved, and files.PathTooLong before anything is.
+    "CV and cover letter", and `why` is a sentence. All of them move or none does. With `copies` they stay where they
+    are and copies go: for a note that loses some of its text, and keeps what you wrote in it. Raises BinError when
+    they cannot be moved, and files.PathTooLong before anything is.
     """
     role, when, called = home.name, now(), _names(old)
     until, reason, sure = _until(cfg, when, _clock_is_behind(old, when))
@@ -111,7 +113,7 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> It
     about = [
         what,
         "",
-        f"rolecrawl put these files in the bin on {_said(when.date())} at {when:%H:%M}. {why}",
+        f"rolecrawl put these {'copies' if copies else 'files'} in the bin on {_said(when.date())} at {when:%H:%M}. {why}",
         "",
         f"{until.replace(' there ', ' here ')}{reason}.",
         "",
@@ -131,7 +133,7 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> It
             "rolecrawl deletes only the files listed here, and only while this folder keeps its name.",
             f"{_FOLDER}{role}/{item.name}",
         ]
-    _fill(item, called, "\n".join(about) + "\n")
+    _fill(item, called, "\n".join(about) + "\n", copies)
     return Item(item, until)
 
 
@@ -175,7 +177,7 @@ def stop_if_held(old: Sequence[Path]) -> None:
 
 
 def stop_if_refused(cfg: Config, home: Path, to_bin: bool, to_keep: bool) -> None:
-    """Raise BinError when a new draft could not be saved in `home`, or the files before it not moved: before any work.
+    """Raise BinError when new files could not be saved in `home`, or those before them not moved: before any work.
 
     `to_bin` and `to_keep` say whether put() and keep() will be called. A folder that neither needs stops nothing.
     """
@@ -201,8 +203,8 @@ def _try(place: Path) -> None:
         raise BinError(
             DISK_FULL
             if common.disk_full(e)
-            else f"rolecrawl cannot write to {ui.short(nearest)}: {e.strerror or e}. A draft needs that folder, so none "
-            "was written. Check its permissions and its disk first."
+            else f"rolecrawl cannot write to {ui.short(nearest)}: {e.strerror or e}. It needs that folder, so it stopped "
+            "before any work. Check its permissions and its disk first."
         ) from e
     with suppress(OSError):
         trial.rmdir()
@@ -313,19 +315,26 @@ def _stop_unless_real(parent: Path) -> None:
         )
 
 
-def _fill(item: Path, called: dict[Path, str], about: str = "") -> None:
-    """Move files into their new folder, after the text that says what they are. A failure leaves all as it was."""
+def _fill(item: Path, called: dict[Path, str], about: str = "", copies: bool = False) -> None:
+    """Move or copy files into their new folder, after the text that says what they are. A failure leaves all as it was."""
     try:
         if about:
             # First, as the Trash specification has it: a stop after this leaves nothing unexplained
             files.write_text(item / ABOUT, about, flush=True)
         for p, name in called.items():
             try:
-                _move(p, item / name)
+                if copies:
+                    shutil.copyfile(p, item / name)  # with the time now: what is in the bin is dated by its folder
+                else:
+                    _move(p, item / name)
             except OSError as e:
                 raise BinError(_why(e, p.name)) from e
     except BaseException as e:  # Ctrl+C too
-        if stuck := _put_back(item, called):
+        if copies:
+            for name in called.values():
+                with suppress(OSError):
+                    (item / name).unlink(missing_ok=True)
+        elif stuck := _put_back(item, called):
             if isinstance(e, Exception):
                 raise BinError(
                     f"{stuck} is in {ui.short(item)} now, and could not be moved back. Move it first."

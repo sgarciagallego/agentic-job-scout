@@ -309,7 +309,7 @@ The pipeline never writes below `Index`'s "My notes" heading: that part is yours
 
 No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](development/decisions/0018-tracker-file-names-and-no-title-headings.md)). Obsidian calls that the inline title. It ["acts as a heading within Obsidian but does not add a heading to your note"](https://obsidian.md/help/settings). It is an Obsidian setting, "Inline title", so turn it on if your notes show no title. `Evidence.md` is your own file, so its template does start with a title. `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
 
-The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead. When a role is drafted again, its earlier draft stays there until the new one is written, and then goes to [the bin](applications.md#the-bin).
+The tailored CV and cover letter are saved in the role's own folder, beside its notes. So they sync with the vault and open on any device. Set `documents_dir` to keep them in a folder of the same name outside the vault instead. When a role is drafted again, its earlier draft stays there until the new one is written, and then goes to [the bin](applications.md#the-bin). It goes there too when you [move the card back](applications.md#moving-a-card-back).
 
 ### Nothing in a note loads or runs
 
@@ -335,7 +335,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 
 ### What the board relies on in Obsidian
 
-The board is a view of Obsidian Bases, and adding a card from it uses what Bases does with a new note. Obsidian's help covers only part of that. The rest was found by trying it, in Obsidian 1.15.1 on a desktop. The mobile app is not tested. Try these again when Obsidian changes:
+The board is a view of Obsidian Bases, and adding a card from it uses what Bases does with a new note. Obsidian's help covers only part of that. The rest was found by trying it on a desktop, in Obsidian 1.15.1, and in 1.16.2 for the last row. The mobile app is not tested. Try these again when Obsidian changes:
 
 | What Bases does | What rests on it | In Obsidian's help? |
 |---|---|---|
@@ -345,6 +345,7 @@ The board is a view of Obsidian Bases, and adding a card from it uses what Bases
 | A view's filters and the base's are joined [with an `AND`](https://obsidian.md/help/bases/syntax) | The base's filter lets in both kinds of note, and each table view narrows it to `Index` notes | Yes |
 | ["If present, only groups whose values are listed are shown, in that order."](https://obsidian.md/help/bases/syntax) This is about `groupOrder` | rolecrawl lists every column there. One left out would not show | Yes |
 | A column in `groupOrder` shows even when it is empty | You can drag a card to an empty column | No |
+| Dragging a card writes the note once, with its status changed. Quotes in other properties may change, and no words do | The watcher can tell [that you moved a card back](#how-the-watcher-tells-that-you-moved-a-card-back) | No |
 
 <a id="edited-adverts"></a>
 
@@ -368,6 +369,9 @@ The same advert can appear more than once in a run with slightly different text.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it.
+- **Again (when you ask):** move a role's card back to To add, and the light research is done again ([Moving a card back](applications.md#moving-a-card-back)).
+  - The advert is read again first. The `Ad` note gets its text as it reads now. It stays as it is when you wrote in it, or may have applied for the role.
+  - The old research leaves `Company` and `Application` only once the new is there. So the next draft researches the role in depth again.
 - **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it leaves the role's `Index` as it is, apart from ticking `research` in an older one that has it. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
@@ -433,6 +437,26 @@ On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.servi
 With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. So is a run that was cut off because the watcher stopped, at most once a day. A run that outlived its watcher is waited for, and is started again only if it was cut off too. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. Only one run goes on at a time on a computer: a second stops with a message, as both would pay for the same reviews. A run with `--no-review` pays for nothing, so it holds up no other. The watcher stops a run it started that is still going after 150 minutes. An alert and a line in `Status.md` say so. It never stops a run it did not start. For one that goes on as long, one alert and `Status.md` name the process to end. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
 
 macOS and Windows can also start a program at a set time, and rolecrawl does not use that. The LaunchAgent and the Task Scheduler task only start the watcher when you log in, and the watcher starts each run. So each system has one thing to install, and both share one rule for a missed run. Both are set to run only while you are logged in, so no run starts while you are logged out.
+
+### How the watcher tells that you moved a card back
+
+[Moving a card back](applications.md#moving-a-card-back) takes work away because one property changed. A sync tool, an old copy of a note and rolecrawl itself can change that property too. So the watcher keeps what it knows of each card in `cards.json`. It takes a move for yours only when all of this is true:
+
+- **It knew where the card was.** The first time it reads a card, it only takes notes.
+- **rolecrawl did not move the card.** Each status it sets is written down there first.
+- **The note was saved after the last time known.** Sync tools keep the time of a note, so an old copy that arrives late is older.
+- **Nothing else changed with the status.** Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too.
+
+The CV and cover letter need one thing more: the watcher was looking. It had read the note within two minutes before it saw the move, and the note was saved within that time too. Otherwise the card could have been in Applied meanwhile, and an employer could have the documents. Research goes to nobody, so a move made while the watcher was off still counts there.
+
+Research done again is paid for once, and nothing is lost on the way:
+
+1. The advert is read, and rolecrawl tries whether it can write to the bin.
+2. Claude is asked. A watcher that stops during this does not ask again by itself, as the call may be paid for.
+3. The answer is saved in `cards.json`. A stop after this goes on from the answer.
+4. Copies of the old notes go to the bin, and then the notes get the new research.
+
+[Decision 0042](development/decisions/0042-a-card-moved-back-undoes-the-work.md) says what can still be mistaken for your move. The bin has the work for 30 days then.
 
 <a id="drafting"></a>
 
@@ -502,6 +526,7 @@ The lock covers these:
 |---|---|
 | The adverts already seen, their fingerprints, each site's robots.txt, the month's API use and the day's count of calls | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
 | The last look at the bin | `bin.json` in your state folder |
+| What is known of each card | `cards.json` in your state folder |
 | The job boards your runs found, and published salary figures | `companies.json`, `market_pay.json` in your data folder |
 | Claude's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
 | The status note | `Status.md` beside the tracker |

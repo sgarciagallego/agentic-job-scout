@@ -122,6 +122,31 @@ class PuttingInTheBin(BinCase):
         self.assertFalse(self.bin.exists())
         self.assertIn(ui.short(apps / ROLE), (item / binned.ABOUT).read_text(encoding="utf-8"))
 
+    def test_a_note_that_keeps_what_you_wrote_goes_as_a_copy(self) -> None:
+        note = self.document("Company.md", "Their mission, and my own words")
+        item = binned.put(self.cfg, self.docs, binned.RESEARCH, WHY, [note], copies=True).folder
+        self.assertEqual(self.tree(item), ["About this.txt", "Company.md"])
+        self.assertEqual((item / "Company.md").read_bytes(), note.read_bytes())
+        self.assertIn("rolecrawl put these copies in the bin", (item / binned.ABOUT).read_text(encoding="utf-8"))
+
+    def test_a_copy_that_a_full_disk_stops_leaves_the_notes_and_no_part_of_a_copy(self) -> None:
+        notes = [self.document("Company.md", "a"), self.document("Application.md", "b")]
+        real = shutil.copyfile
+
+        def full(src: Path, dst: Path) -> Path:
+            if src.name == "Application.md":
+                dst.write_bytes(b"")
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return Path(real(src, dst))
+
+        with (
+            mock.patch.object(shutil, "copyfile", full),
+            self.assertRaisesRegex(binned.BinError, "The disk is full"),
+        ):
+            binned.put(self.cfg, self.docs, binned.RESEARCH, WHY, notes, copies=True)
+        self.assertEqual([p.read_text(encoding="utf-8") for p in notes], ["a", "b"])
+        self.assertEqual(self.tree(), [])
+
     def test_two_things_binned_in_the_same_second_get_a_folder_each(self) -> None:
         first, second, third = self.put("a.html"), self.put("a.html"), self.put("a.html")
         self.assertEqual([p.name for p in (first, second, third)], [ITEM, f"{ITEM} 2", f"{ITEM} 3"])

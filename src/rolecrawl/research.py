@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, names, places, roles, ui
+from . import cards, files, llm, names, places, roles, ui
 from .common import Config, config, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
 from .liveness import change_field, frontmatter
@@ -150,6 +150,14 @@ def light(company: str, title: str, url: str, about: str = "", country: str = ""
     return r
 
 
+def research_one(job: dict[str, Any], cfg: Config) -> None:
+    """Light research for one job, as job["research"]. Raises whatever stopped it, llm.UnavailableError above all."""
+    # Text you pasted can hold more than the advert, such as a message that names you: it is not sent
+    about = "" if job.get("src") == "pasted" else (job.get("text") or "").strip()[:EXTRACT]
+    values = ", ".join(cfg.get("personal_values") or [])
+    job["research"] = light(company_of(job), job["title"], job["url"], about, places.country(cfg)["name"], values)
+
+
 def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> list[str]:
     """Add light research to each new job before its note is written, as job["research"].
 
@@ -159,14 +167,9 @@ def research_jobs(jobs: list[dict[str, Any]], cfg: Config, workers: int = 3) -> 
     and its note is written without it.
     """
 
-    country = places.country(cfg)["name"]
-    values = ", ".join(cfg.get("personal_values") or [])
-
     def one(job: dict[str, Any]) -> str | None:
-        # Text you pasted can hold more than the advert, such as a message that names you: it is not sent
-        about = "" if job.get("src") == "pasted" else (job.get("text") or "").strip()[:EXTRACT]
         try:
-            job["research"] = light(company_of(job), job["title"], job["url"], about, country, values)
+            research_one(job, cfg)
         except llm.UnavailableError as e:
             return f"research stopped: {e}"  # the reviews are already paid for, so the roles are still written
         except Exception as e:  # noqa: BLE001 - reported in the log; the note is written without research
@@ -340,14 +343,16 @@ def deep(name: str) -> Path:
         profile = folder / f"{roles.COMPANY}.md"
         old = files.note_text(profile) if profile.exists() else ""
         researched = {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}
-        write_if_changed(profile, roles.company_note(researched, "deep", existing=old))
+        text = roles.company_note(researched, "deep", existing=old)
+        write_if_changed(profile, text)
+        cards.wrote(folder.name, {h: t for h, t in roles.sections(text)[1].items() if h in researched})
     application = folder / f"{roles.APPLICATION}.md"
     prepared = {h: found[h] for h in roles.PREPARED if h in found}
     with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
         old = files.note_text(application) if application.exists() else ""
-        write_if_changed(
-            application, roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
-        )
+        text = roles.log_line(roles.application_note(cfg, folder.name, prepared, old), "researched in depth.")
+        write_if_changed(application, text)
+        cards.wrote(folder.name, {h: t for h, t in roles.sections(text)[1].items() if h in prepared})
     # Read again: research can take 25 minutes, and you may have moved the card or edited the note meanwhile.
     if frontmatter(files.note_text(note), "research"):  # only older notes have it (decision 0039)
         change_field(note, "research", True)

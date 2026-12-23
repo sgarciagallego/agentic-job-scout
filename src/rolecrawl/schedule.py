@@ -390,7 +390,7 @@ def install(cfg: Config, python: str) -> str:
         )
     ui.ok(
         "The board is being watched",
-        f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; journalctl --user -u {WATCHER} shows what it did",
+        f"cards you add to {names.TO_ADD}, move to {names.TO_DRAFT} or {names.NOT_APPLYING}, or move back are acted on; journalctl --user -u {WATCHER} shows what it did",
     )
     return ""
 
@@ -802,7 +802,7 @@ def launchd_install(cfg: Config) -> str:
         )
     ui.ok(
         "The board is being watched, and the watcher starts each run",
-        f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; "
+        f"cards you add to {names.TO_ADD}, move to {names.TO_DRAFT} or {names.NOT_APPLYING}, or move back are acted on; "
         f"{ui.short(LOGS / 'watch.log')} shows what it did",
     )
     cron_warning()
@@ -963,7 +963,7 @@ def task_install(cfg: Config) -> str:
         )
     ui.ok(
         "The board is being watched, and the watcher starts each run",
-        f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; "
+        f"cards you add to {names.TO_ADD}, move to {names.TO_DRAFT} or {names.NOT_APPLYING}, or move back are acted on; "
         f"{ui.short(LOGS / 'watch.log')} shows what it did",
     )
     return ""

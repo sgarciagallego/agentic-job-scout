@@ -1,0 +1,1210 @@
+"""Tests for undo.py and cards.py: what a card that is moved back takes away, and when nothing is."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import logging
+import os
+import re
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+from collections.abc import Callable
+from concurrent.futures import wait
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from rolecrawl import (
+    binned,
+    cards,
+    collect,
+    common,
+    draft,
+    files,
+    llm,
+    names,
+    notify,
+    publish,
+    research,
+    roles,
+    run,
+    undo,
+    watch,
+)
+
+from .support import CFG, own_state_folder
+
+ROLE = "Acme, Engineer - UK"
+CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
+DRAFTED = [f"{CV}.html", f"{CV}.pdf", f"{LETTER}.html", f"{LETTER}.pdf"]
+ADVERT = "We build maps for hospitals. You will write TypeScript with two designers."
+LINK = "https://jobs.example.com/acme/1"
+WANTED = "| 1 | TypeScript | Three years of it | Strong |"
+OLD = {"stands_for": "Old mission.", "news": "Old news.", "values_fit": "Medium", "open_to_home": "Yes"}
+NEW = {"stands_for": "New mission.", "news": "New news.", "values_fit": "Medium", "open_to_home": "Yes"}
+MINUTE = undo.UNDO_AFTER
+
+
+def posting(text: str = ADVERT, **more: Any) -> collect.Advert:
+    """The advert as collect reads it from its page."""
+    job = {"src": "careers", "co": "acme-board-id", "title": "Engineer", "url": LINK, "text": text} | more
+    return collect.Advert(collect.Outcome.FOUND, job, collect.Route.CAREERS)
+
+
+def ended(ends: threading.Event) -> Callable[..., draft.Outcome]:
+    """A draft that goes on until this event."""
+    return lambda *_: draft.Outcome() if ends.wait() else draft.Outcome(bad=["never"])
+
+
+class Board(unittest.TestCase):
+    """A board with a clock to set, one role with research and a draft, and Claude and the web played by stand-ins."""
+
+    def setUp(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-undo-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        own_state_folder(self)
+        self.root = tmp / "Job search"
+        for name in ("watch", "cards"):  # what is logged is asserted where it matters, and is no part of the output
+            quiet = logging.NullHandler()
+            logging.getLogger(name).addHandler(quiet)
+            self.addCleanup(logging.getLogger(name).removeHandler, quiet)
+        self.cfg: dict[str, Any] = CFG | {
+            "vault": str(tmp),
+            "tracker_dir": self.root,
+            "roles_dir": self.root / "Roles",
+            "roles_folder": "Job search/Roles",
+            "apps_dir": None,
+            "keep_binned_days": 30,
+            "applicant_name": "Alex Example",
+        }
+        self.now = time.time()
+        self.claude = self.stand_in(research, "light", return_value=dict(NEW))
+        self.web = self.stand_in(collect, "advert", return_value=posting())
+        self.alert = self.stand_in(notify, "send")
+        self.stand_in(time, "time", side_effect=lambda: self.now)
+        self.stand_in(files, "write_text", side_effect=self.write_as_the_disk_does(files.write_text))
+        self.stand_in(watch, "config", return_value=self.cfg)
+        self.watcher = self.start()
+
+    def stand_in(self, where: Any, name: str, **answer: Any) -> mock.Mock:
+        patch = mock.patch.object(where, name, **answer)
+        self.addCleanup(patch.stop)
+        made: mock.Mock = patch.start()
+        return made
+
+    def write_as_the_disk_does(self, write: Callable[..., None]) -> Callable[..., None]:
+        """A note that rolecrawl writes gets a time a moment after the one cards.told() kept just before."""
+
+        def written(path: Path, text: str, flush: bool = False) -> None:
+            write(path, text, flush=flush)
+            if flush:  # only common.write_note asks for it
+                self.dated(path, 0.1)
+
+        return written
+
+    def start(self) -> watch.Watcher:
+        """A watcher that has just started, with its clock on the test's."""
+        w = watch.Watcher(self.cfg)
+        w.clock = lambda: self.now
+        self.addCleanup(w.pool.shutdown)
+        self.addCleanup(w.add_pool.shutdown)
+        return w
+
+    # ---------- the role ----------
+
+    def role(
+        self, status: str, name: str = ROLE, documents: bool = True, deep: bool = True, typed: bool = True, **props: str
+    ) -> Path:
+        """A role as rolecrawl writes it: published with light research, then researched in depth and drafted.
+
+        With `typed`, you have written in its note since.
+        """
+        job = {
+            "src": "ashby", "co": "Acme", "title": "Engineer", "url": LINK, "text": ADVERT, "research": dict(OLD),
+            "verdict": {
+                "decision": "include", "remote": "UK", "skills_fit": "High", "values": "Medium", "reason": "Good.",
+                "what_they_do": "Maps.", "gaps": "", "open_to_home": "Yes",
+            },
+            "pay_info": {"pay_min": 60000, "pay_max": 70000, "pay_basis": "Advertised", "pay_advertised": "£60k", "detail": "d"},
+        }  # fmt: skip
+        with mock.patch.object(publish, "note_name", return_value=name):
+            index = publish.write_note(job, self.cfg, status)
+        assert index is not None
+        if deep:
+            found = {h: f"Deep {h}." for h in roles.COMPANY_SECTIONS} | {h: f"Prepared {h}." for h in roles.PREPARED}
+            found[roles.WANT] = f"| # | Want | Evidence | Strength |\n|---|---|---|---|\n{WANTED}"
+            with (
+                mock.patch.object(research, "config", return_value=self.cfg),
+                mock.patch.object(research, "find_role", return_value=index.parent),
+                mock.patch.object(research, "read_evidence", return_value="evidence"),
+                mock.patch.object(research, "find_out", return_value=found),
+                mock.patch.object(research, "write_up", return_value={}),
+            ):
+                research.deep(name)
+        if documents:
+            for document in DRAFTED:
+                files.write_text(index.parent / document, f"the {document}")
+                self.dated(index.parent / document, -3600)
+            draft.record(self.cfg, index.parent, draft.Outcome(reasons=["They map hospitals"]))
+        if not typed:
+            return index
+        text = index.read_text(encoding="utf-8").replace(roles.YOUR_NOTES, "I met their designer.")
+        text = text.replace('motivation: ""', "motivation:").replace("motivation:", 'motivation: "Maps save lives"')
+        for key, value in props.items():
+            text = re.sub(rf"(?m)^{key}:.*$", f"{key}: {value}", text)
+        files.write_text(index, text)
+        self.dated(index, -600)
+        return index
+
+    def dated(self, path: Path, after: float) -> None:
+        """Give a file a time this many seconds after now, or before it."""
+        os.utime(path, (self.now + after,) * 2)
+
+    def then_drag(self, index: Path, to: str) -> Callable[..., dict[str, str]]:
+        """Claude's research, during which you move the card."""
+
+        def answer(*_: Any) -> dict[str, str]:
+            self.drag(index, to)
+            return dict(NEW)
+
+        return answer
+
+    def drag(self, index: Path, to: str, edit: Callable[[str], str] = str) -> None:
+        """Move a card as Obsidian does: the note is saved at once, with the quotes round its properties gone."""
+        text = re.sub(r'(?m)^(\w+): "([^"]*)"$', r"\1: \2", index.read_text(encoding="utf-8"))
+        text = edit(re.sub(r"(?m)^status:.*$", f"status: {to}", text))
+        files.write_text(index, text)
+        self.dated(index, 0)
+
+    def wait(self, seconds: float) -> None:
+        """Let time pass, with a look at the board every two seconds as the watcher takes them."""
+        for _ in range(int(seconds // watch.POLL)):
+            self.now += watch.POLL
+            self.look()
+
+    def look(self) -> None:
+        self.assertTrue(self.watcher.look())
+        self.watcher.add_pool.submit(int).result()  # what a look gave to the pools has ended
+        wait(self.watcher.drafting.values())
+
+    def moved_back(self, index: Path, to: str, edit: Callable[[str], str] = str) -> None:
+        """The watcher has seen the card where it is, then you move it, and well over a minute passes."""
+        self.wait(6)
+        self.drag(index, to, edit)
+        self.wait(MINUTE + 10)
+
+    # ---------- what became of it ----------
+
+    def note(self, index: Path, name: str = roles.APPLICATION) -> str:
+        return (index.parent / f"{name}.md").read_text(encoding="utf-8")
+
+    def status(self, index: Path) -> str:
+        return publish.Role(index, False, index.read_text(encoding="utf-8")).value("status")
+
+    def log_of(self, index: Path) -> str:
+        """The Log of its Application note, without the dates."""
+        return roles.sections(self.note(index))[1].get(roles.LOG, "").replace(f"- {common.today()}: ", "- ")
+
+    def documents(self, index: Path) -> list[str]:
+        return [name for name in DRAFTED if (index.parent / name).exists()]
+
+    def in_bin(self, name: str = ROLE) -> dict[str, list[str]]:
+        """What the bin has of a role: the files in each item, by what the item is called."""
+        home = self.root / ".bin" / name
+        items = sorted(home.iterdir()) if home.is_dir() else []
+        return {i.name[18:]: sorted(p.name for p in i.iterdir() if p.name != binned.ABOUT) for i in items}
+
+    def binned_text(self, what: str, name: str) -> str:
+        [item] = [i for i in (self.root / ".bin" / ROLE).iterdir() if i.name.endswith(what)]
+        return (item / name).read_text(encoding="utf-8")
+
+    def assert_yours_is_there(self, index: Path) -> None:
+        text = index.read_text(encoding="utf-8")
+        self.assertIn("I met their designer.", text)
+        self.assertIn("Maps save lives", text)
+
+    def assert_nothing_went(self, index: Path) -> None:
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.assertEqual(self.in_bin(), {})
+        self.assertIn(WANTED, self.note(index))
+        self.claude.assert_not_called()
+
+
+class WhatAMoveBackUndoes(Board):
+    def test_from_ready_to_apply_or_draft_failed_to_shortlisted_the_draft_goes_to_the_bin(self) -> None:
+        for was in ("Ready to apply", "Draft failed"):
+            with self.subTest(was):
+                index = self.role(was, f"{was}, Engineer")
+                own = index.parent / "Portfolio.pdf"
+                own.write_bytes(b"yours")
+                self.moved_back(index, "Shortlisted")
+                self.assertEqual(self.documents(index), [])
+                self.assertEqual(self.in_bin(index.parent.name), {"CV and cover letter": DRAFTED})
+                self.assertTrue(own.exists())
+                self.assertEqual(self.status(index), "Shortlisted")
+                self.assert_yours_is_there(index)
+                self.assertIn(WANTED, self.note(index))  # the research stays
+        self.claude.assert_not_called()
+
+    def test_the_application_note_says_where_the_draft_went_and_no_longer_has_its_links_or_reasons(self) -> None:
+        index = self.role("Ready to apply")
+        self.assertIn("They map hospitals", roles.sections(self.note(index))[1][roles.REASONS])
+        self.moved_back(index, "Shortlisted")
+        self.assertRegex(
+            self.log_of(index),
+            r"- you moved the card back to Shortlisted, so its CV and cover letter are in the bin, "
+            r"`Job search/\.bin/Acme, Engineer - UK/\S+ CV and cover letter`\. They go for good after \d+ \w+ \d{4}\.$",
+        )
+        sections = roles.sections(self.note(index))[1]
+        self.assertNotIn(roles.DOCUMENTS, sections)
+        self.assertEqual(sections[roles.REASONS], f"Prepared {roles.REASONS}.")
+        self.assertIn("They map hospitals", sections[roles.EARLIER])  # you may have changed the list, so it is kept
+        [item] = (self.root / ".bin" / ROLE).iterdir()
+        about = (item / binned.ABOUT).read_text(encoding="utf-8")
+        self.assertIn("You moved the card back to Shortlisted.", about)
+
+    def test_from_shortlisted_to_to_add_the_research_goes_to_the_bin_and_is_done_again(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        company, application = self.note(index, roles.COMPANY), self.note(index)
+        self.moved_back(index, "To add")
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.claude.assert_called_once()
+        self.assertEqual(self.claude.call_args.args[:3], ("Acme", "Engineer", LINK))
+        self.assertIn("New mission.", self.note(index, roles.COMPANY))
+        self.assertNotIn("Deep Mission.", self.note(index, roles.COMPANY))
+        self.assertNotIn(WANTED, self.note(index))
+        self.assertEqual(self.in_bin(), {"Research": ["Application.md", "Company.md"]})
+        self.assertEqual(self.binned_text("Research", "Company.md"), company)  # the whole notes, as they were
+        self.assertEqual(self.binned_text("Research", "Application.md"), application)
+        self.assertRegex(
+            self.log_of(index), r"researched again.* Copies of its notes from before are in the bin, `[^`]+ Research`\."
+        )
+        self.assert_yours_is_there(index)
+        self.alert.assert_not_called()
+
+    def test_from_ready_to_apply_to_to_add_both_go(self) -> None:
+        for was in ("Ready to apply", "Draft failed"):
+            with self.subTest(was):
+                self.claude.reset_mock()
+                index = self.role(was, f"{was}, Engineer")
+                self.moved_back(index, "To add")
+                self.wait(10)
+                self.assertEqual(self.documents(index), [])
+                self.assertEqual(
+                    self.in_bin(index.parent.name),
+                    {"CV and cover letter": DRAFTED, "Research": ["Application.md", "Company.md"]},
+                )
+                self.assertEqual(self.status(index), "Shortlisted")
+                self.claude.assert_called_once()
+
+    def test_a_status_typed_with_quotes_is_the_same_move_as_a_drag(self) -> None:
+        index = self.role("Ready to apply")
+        self.moved_back(index, '"Shortlisted"')
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_card_moved_forward_or_to_a_column_that_undoes_nothing_keeps_everything(self) -> None:
+        for was, to in (("Shortlisted", "Ready to apply"), ("Ready to apply", "Applied"), ("Draft failed", "Offer")):
+            with self.subTest(f"{was} to {to}"):
+                index = self.role(was, f"{was}, {to}")
+                self.moved_back(index, to)
+                self.assertEqual(self.documents(index), DRAFTED)
+                self.assertEqual(self.in_bin(index.parent.name), {})
+        self.claude.assert_not_called()
+
+    def test_the_documents_in_documents_dir_go_to_the_bin_there(self) -> None:
+        self.cfg["apps_dir"] = self.root.parent / "Applications"
+        index = self.role("Ready to apply", documents=False)
+        docs = self.cfg["apps_dir"] / ROLE
+        docs.mkdir(parents=True)
+        for name in DRAFTED:
+            files.write_text(docs / name, name)
+            self.dated(docs / name, -3600)
+        self.moved_back(index, "To add")
+        self.wait(10)
+        self.assertEqual(list(docs.iterdir()), [])
+        found = sorted(p.name[18:] for p in (self.cfg["apps_dir"] / ".bin" / ROLE).iterdir())
+        self.assertEqual(found, ["CV and cover letter", "Research"])
+
+    def test_with_its_documents_folder_away_the_log_says_that_none_moved(self) -> None:
+        self.cfg["apps_dir"] = self.root.parent / "A disk that is not in"
+        index = self.role("Ready to apply", documents=False)
+        self.moved_back(index, "Shortlisted")
+        self.assertIn("Its CV and cover letter are not in", self.log_of(index))
+        self.assertFalse(self.cfg["apps_dir"].exists())
+
+
+class TheMinute(Board):
+    def test_nothing_happens_before_it_is_over(self) -> None:
+        for to in ("Shortlisted", "To add"):
+            with self.subTest(to):
+                index = self.role("Ready to apply", f"Acme, {to}")
+                self.wait(6)
+                self.drag(index, to)
+                self.wait(MINUTE - 4)
+                self.assertEqual(self.documents(index), DRAFTED)
+                self.assertEqual(self.status(index), to)
+        self.claude.assert_not_called()
+
+    def test_a_slip_dragged_back_within_it_changes_nothing(self) -> None:
+        index = self.role("Ready to apply")
+        for slip in ("Shortlisted", "To add"):
+            self.wait(6)
+            self.drag(index, slip)
+            self.wait(20)
+            self.drag(index, "Ready to apply")
+            self.wait(MINUTE * 2)
+        self.assert_nothing_went(index)
+        self.assertEqual(self.log_of(index).count("\n"), 1)  # the research and the draft, and no more
+
+    def test_a_card_dragged_a_moment_after_you_typed_in_its_note_is_still_your_move(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Ready to apply", lambda t: t.replace("Maps save lives", "I was a nurse"))
+        self.now += 1
+        self.look()
+        self.now += 1
+        self.drag(index, "Shortlisted")
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_role_that_was_just_added_can_be_moved_back_before_the_first_look(self) -> None:
+        index = self.role("Shortlisted", documents=False, deep=False, typed=False)
+        self.now += 1
+        self.drag(index, "To add")
+        self.wait(MINUTE + 10)
+        self.claude.assert_called_once()
+        self.assertEqual(self.in_bin(), {"Research": ["Company.md"]})
+
+    def test_a_card_moved_on_within_it_does_what_the_last_column_asks(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        self.wait(20)
+        self.drag(index, "To add")
+        self.wait(MINUTE + 20)
+        self.assertEqual(sorted(self.in_bin()), ["CV and cover letter", "Research"])
+        other = self.role("Ready to apply", "Bolt, Engineer")
+        self.wait(6)
+        self.drag(other, "To add")
+        self.wait(20)
+        self.drag(other, "Shortlisted")
+        self.wait(MINUTE + 20)
+        self.assertEqual(self.in_bin("Bolt, Engineer"), {"CV and cover letter": DRAFTED})
+        self.claude.assert_called_once()  # for the first
+
+    def test_a_note_written_in_during_it_starts_the_minute_again_and_is_kept(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        self.wait(40)
+        self.drag(index, "Shortlisted", lambda t: t.replace("Maps save lives", "I was a nurse"))
+        self.wait(40)
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.wait(30)
+        self.assertEqual(self.documents(index), [])
+        self.assertIn("I was a nurse", index.read_text(encoding="utf-8"))
+
+    def test_a_card_moved_to_to_draft_within_it_is_drafted(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        self.wait(20)
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
+            self.drag(index, "To draft")
+            self.wait(MINUTE * 2)
+        generate.assert_called_once()
+        self.assert_nothing_went(index)
+
+
+class WhenItIsNotCertain(Board):
+    """Every way a card can look moved back without anyone moving it, or without rolecrawl knowing what came before."""
+
+    def before_this_version(self) -> None:
+        """Nothing is known of any card, as in a home that an earlier version wrote."""
+        common.saved(cards.CARDS).unlink()
+
+    def test_the_first_look_after_an_update_takes_nothing_away(self) -> None:
+        index = self.role("Ready to apply")
+        self.before_this_version()
+        self.drag(index, "Shortlisted")
+        self.wait(MINUTE * 2)
+        self.assert_nothing_went(index)
+        self.assertNotIn("moved", self.log_of(index))
+
+    def test_a_role_already_at_to_add_after_an_update_goes_to_shortlisted_and_says_why(self) -> None:
+        index = self.role("To add")
+        self.before_this_version()
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assert_nothing_went(index)
+        self.assertIn("rolecrawl was not certain that you moved it", self.log_of(index))
+        self.alert.assert_called_once()
+
+    def test_a_move_made_while_the_watcher_was_off_keeps_the_documents_and_researches_again(self) -> None:
+        shortlisted, to_add = self.role("Ready to apply"), self.role("Ready to apply", "Bolt, Engineer")
+        self.wait(6)
+        self.now += 3600  # the watcher is off, and the cards could be in Applied for most of it
+        self.drag(shortlisted, "Shortlisted")
+        self.drag(to_add, "To add")
+        self.now += 10
+        self.watcher = self.start()
+        self.wait(MINUTE + 20)
+        self.assert_no_documents_went(shortlisted, to_add)
+        self.assertIn("could have been in Applied", self.log_of(shortlisted))
+        self.assertEqual(self.status(to_add), "Shortlisted")
+        self.assertEqual(self.in_bin("Bolt, Engineer"), {"Research": ["Application.md", "Company.md"]})
+        self.claude.assert_called_once()
+
+    def assert_no_documents_went(self, *indexes: Path) -> None:
+        for index in indexes:
+            self.assertEqual(self.documents(index), DRAFTED)
+            self.assertNotIn("CV and cover letter", self.in_bin(index.parent.name))
+
+    def test_a_move_seen_long_after_it_was_made_keeps_the_documents(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")  # on a phone with no signal
+        text, moved = index.read_text(encoding="utf-8"), self.now
+        self.drag(index, "Ready to apply")
+        self.dated(index, -1)  # the watcher's copy, which has not changed yet
+        self.wait(1800)
+        files.write_text(index, text)
+        os.utime(index, (moved, moved))
+        self.wait(MINUTE + 10)
+        self.assert_no_documents_went(index)
+
+    def test_a_computer_that_slept_did_not_see_where_the_card_went(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.now += 8 * 3600
+        self.drag(index, "Shortlisted")
+        self.wait(MINUTE + 10)
+        self.assert_no_documents_went(index)
+
+    def test_a_watcher_started_again_a_moment_later_still_sees_the_move(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        watch.beat(False, self.now)
+        self.drag(index, "Shortlisted")
+        self.now += 20
+        self.watcher = self.start()
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_watcher_stopped_during_the_minute_does_it_after_it_starts_again(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        self.wait(20)
+        watch.beat(False, self.now)
+        self.watcher = self.start()
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_one_that_stayed_off_after_that_keeps_the_documents(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        self.wait(20)
+        watch.beat(False, self.now)
+        self.now += 7200
+        self.watcher = self.start()
+        self.wait(MINUTE + 10)
+        self.assert_no_documents_went(index)
+
+    def test_an_old_copy_that_arrives_late_takes_nothing_away(self) -> None:
+        for old in ("Shortlisted", "To add"):
+            with self.subTest(old):
+                index = self.role(old, f"Acme, {old}")
+                text, when = index.read_text(encoding="utf-8"), index.stat().st_mtime
+                self.drag(index, "Ready to apply")
+                self.wait(6)
+                files.write_text(index, text)
+                os.utime(index, (when, when))  # a sync tool keeps the time it was saved
+                self.wait(MINUTE + 10)
+                self.assert_no_documents_went(index)
+                self.assertIn(WANTED, self.note(index))
+                self.assertEqual(self.status(index), "Shortlisted" if old == "Shortlisted" else "Ready to apply")
+        self.claude.assert_not_called()
+
+    def test_a_copy_edited_on_a_device_that_was_behind_takes_nothing_away(self) -> None:
+        for to in ("Shortlisted", "To add"):
+            with self.subTest(to):
+                index = self.role("Ready to apply", f"Acme, {to}")
+                self.moved_back(index, to, lambda t: t.replace("Maps save lives", "Written on a phone that was behind"))
+                self.assert_nothing_went(index)
+                self.assertIn("rolecrawl was not certain that you moved it", self.log_of(index))
+                self.assertIn("Written on a phone", index.read_text(encoding="utf-8"))
+                self.assertEqual(self.status(index), "Shortlisted" if to == "Shortlisted" else "Ready to apply")
+
+    def test_a_plugin_that_keeps_a_property_of_its_own_does_not_make_it_uncertain(self) -> None:
+        index = self.role("Ready to apply")
+        self.moved_back(index, "Shortlisted", lambda t: t.replace("status:", "updated: 2026-12-23T10:00\nstatus:", 1))
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_status_half_typed_is_no_column_and_forgets_nothing(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        for typed in ("Short", ""):
+            self.drag(index, typed)
+            self.wait(MINUTE * 2)
+        self.assert_nothing_went(index)
+        self.drag(index, "Shortlisted")
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_note_read_in_the_moment_it_is_written_forgets_nothing(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        text, when = index.read_text(encoding="utf-8"), index.stat().st_mtime
+        index.write_bytes(b"")
+        os.utime(index, (when, when))
+        self.look()
+        files.write_text(index, text)
+        os.utime(index, (when, when))
+        self.moved_back(index, "Shortlisted")
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_time_ahead_of_the_clock_is_not_trusted_for_the_documents(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        self.dated(index, 3 * 24 * 3600)
+        self.wait(MINUTE * 2)
+        self.assert_no_documents_went(index)
+
+    def test_what_is_kept_about_the_cards_can_be_lost_or_damaged(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        for damage in ("{", '["a list"]', f'{{"{ROLE}": {{"status": 3}}}}', f'{{"{ROLE}": "Ready to apply"}}'):
+            with self.subTest(damage):
+                common.saved(cards.CARDS).write_text(damage, encoding="utf-8")
+                self.watcher = self.start()
+                self.drag(index, "Shortlisted")
+                self.wait(MINUTE + 10)
+                self.assert_nothing_went(index)
+                self.drag(index, "Ready to apply")
+
+    def test_a_state_folder_that_takes_no_writes_stops_no_card(self) -> None:
+        index, other = self.role("Ready to apply"), self.role("Not applying", "Bolt, Engineer")
+        with mock.patch.object(common, "update_state", side_effect=common.StateBusyError("busy")):
+            self.wait(MINUTE + 10)
+        self.assertFalse(other.exists())
+        self.assert_nothing_went(index)
+        self.alert.assert_not_called()
+
+
+class MovesRolecrawlMakesItself(Board):
+    def test_each_status_it_sets_is_known_as_its_own(self) -> None:
+        index = self.role("Draft failed")
+        self.wait(6)
+        for was, to in (("Draft failed", "Shortlisted"), ("Shortlisted", "To add")):
+            self.assertTrue(draft.set_status(index, to, only_from=was))
+            self.dated(index, 0)
+            now_is = cards.known(ROLE)
+            self.assertEqual(now_is and now_is.status, to)
+        self.wait(10)
+        self.assert_nothing_went(index)
+
+    def test_ctrl_c_on_a_draft_of_a_role_in_ready_to_apply_or_shortlisted(self) -> None:
+        for was in ("Ready to apply", "Shortlisted"):
+            with self.subTest(was):
+                index = self.role(was, f"Acme, {was}")
+                self.wait(6)
+                with (
+                    mock.patch.object(draft, "config", return_value=self.cfg),
+                    mock.patch("sys.argv", ["draft", index.parent.name]),
+                    mock.patch.object(draft, "generate", side_effect=lambda *_: self.stopped()),
+                    contextlib.redirect_stderr(io.StringIO()),
+                    self.assertRaises(KeyboardInterrupt),
+                ):
+                    draft.main()
+                self.assertEqual(self.status(index), was)
+                self.wait(MINUTE + 10)
+                self.assertEqual(self.documents(index), DRAFTED)
+                self.assertEqual(self.in_bin(index.parent.name), {})
+
+    def stopped(self) -> None:
+        self.wait(10)  # the watcher sees the card in Drafting meanwhile
+        raise KeyboardInterrupt
+
+    def test_a_restored_role_keeps_what_it_has(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Not applying")
+        self.wait(MINUTE + 10)
+        self.assertFalse(index.exists())
+        roles.restore(self.cfg, ROLE)
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assert_nothing_went(index)
+
+    def test_a_card_a_device_left_at_an_old_status_name_and_a_draft_queued_again(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        with mock.patch.dict(names.RENAMED, {"To review": "Shortlisted"}):
+            self.drag(index, "To review")
+            self.wait(MINUTE + 10)
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assert_nothing_went(index)
+
+
+class WhatAnEmployerMayHave(Board):
+    def test_a_role_moved_back_from_a_column_after_applying_keeps_its_documents(self) -> None:
+        for was in ("Applied", "Interviewing", "Offer", "Rejected"):
+            for to in ("Shortlisted", "To add"):
+                with self.subTest(f"{was} to {to}"):
+                    index = self.role(was, f"{was}, {to}")
+                    self.moved_back(index, to)
+                    self.assertEqual(self.documents(index), DRAFTED)
+                    self.assertNotIn("CV and cover letter", self.in_bin(index.parent.name))
+                    self.assertEqual(self.status(index), "Shortlisted")
+
+    def test_a_role_with_an_applied_date_keeps_them_and_the_log_says_why(self) -> None:
+        index = self.role("Ready to apply", applied="2026-12-10")
+        self.moved_back(index, "Shortlisted")
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.assertEqual(self.in_bin(), {})
+        self.assertIn("The employer may have its CV and cover letter, so they stay where they are.", self.log_of(index))
+
+    def test_one_that_goes_back_in_two_steps_keeps_them(self) -> None:
+        index = self.role("Applied")
+        self.moved_back(index, "Ready to apply")
+        self.moved_back(index, "Shortlisted")
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.assertEqual(self.in_bin(), {})
+
+    def test_one_whose_mark_is_still_owed_keeps_them(self) -> None:
+        full = OSError(28, "No space left on device")
+        for saved in (True, False):  # whether watch.json could take its name
+            with self.subTest(saved=saved):
+                index = self.role("Applied", f"Acme, {saved}")
+                refused = (
+                    contextlib.nullcontext() if saved else mock.patch.object(watch, "save_state", side_effect=full)
+                )
+                with mock.patch.object(binned, "mark", side_effect=full), refused, self.assertLogs("watch"):
+                    self.moved_back(index, "Ready to apply")
+                    self.moved_back(index, "Shortlisted")
+                self.assertEqual(self.documents(index), DRAFTED)
+                self.assertEqual(self.in_bin(index.parent.name), {})
+
+    def test_what_the_letter_they_may_have_used_stays_in_the_note_when_the_company_is_researched_again(self) -> None:
+        index = self.role("Applied")
+        self.moved_back(index, "To add")
+        sections = roles.sections(self.note(index))[1]
+        self.assertIn("They map hospitals", sections[roles.REASONS])
+        self.assertNotIn(f"Prepared {roles.REASONS}.", self.note(index))
+        self.assertIn(CV, sections[roles.DOCUMENTS])
+
+
+class ACardThatMovesMeanwhile(Board):
+    def test_a_card_moved_back_during_its_draft_keeps_what_the_draft_writes(self) -> None:
+        for to in ("Shortlisted", "To add"):
+            with self.subTest(to):
+                self.claude.reset_mock()
+                index = self.role("To draft", f"Acme, {to}")
+                ends = threading.Event()
+                self.addCleanup(ends.set)
+                with mock.patch.object(draft, "generate", side_effect=ended(ends)):
+                    self.assertTrue(self.watcher.look())
+                    self.assertEqual(self.status(index), "Drafting")
+                    self.now += 10
+                    for step in ("Ready to apply", to):  # through a column a draft ends in, too
+                        self.drag(index, step)
+                        self.now += 10
+                        self.assertTrue(self.watcher.look())
+                    self.now += MINUTE * 2
+                    self.assertTrue(self.watcher.look())
+                    self.claude.assert_not_called()  # it waits for the draft to end
+                    ends.set()
+                    self.wait(MINUTE + 10)
+                self.assertEqual(self.documents(index), DRAFTED)
+                self.assertNotIn("CV and cover letter", self.in_bin(index.parent.name))
+                self.assertEqual(self.claude.call_count, to == "To add")
+                self.assertEqual(self.status(index), "Shortlisted")
+
+    def test_a_card_moved_back_while_the_draft_command_is_at_work_keeps_what_it_writes(self) -> None:
+        index = self.role("Drafting")
+        self.wait(6)
+        work = common.start_work(draft.work_name(index.parent))
+        assert work is not None
+        for step in ("Ready to apply", "Shortlisted"):
+            self.drag(index, step)
+            self.wait(10)
+        common.end_work(work)
+        self.wait(MINUTE + 10)
+        self.assert_nothing_went(index)
+
+    def test_a_card_moved_back_the_moment_its_draft_ends_is_your_move(self) -> None:
+        index = self.role("To draft")
+        ends = threading.Event()
+        self.addCleanup(ends.set)
+
+        def generate(*_: Any) -> draft.Outcome:
+            ends.wait()
+            draft.set_status(index, "Ready to apply", only_from="Drafting")
+            self.dated(index, -1)
+            return draft.Outcome()
+
+        with mock.patch.object(draft, "generate", side_effect=generate):
+            self.assertTrue(self.watcher.look())
+            self.dated(index, 0)
+            for _ in range(20):  # ten minutes of drafting
+                self.now += 30
+                self.assertTrue(self.watcher.look())
+            ends.set()
+            wait(self.watcher.drafting.values())
+        self.now += 1
+        self.drag(index, "Shortlisted")
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_card_that_moves_on_at_the_very_moment_keeps_its_documents_until_that_move_is_read(self) -> None:
+        index = self.role("To add")
+        back = cards.Back("Ready to apply", self.now, cards.TAKE)
+        self.assertFalse(undo.take_documents(self.cfg, index.parent, "Shortlisted", back, owed=False))
+        self.assert_nothing_went(index)
+
+    def test_a_card_moved_while_it_is_researched_again_stays_there_and_has_the_new_research(self) -> None:
+        for to in ("Shortlisted", "Not applying", "Applied"):
+            with self.subTest(to):
+                index = self.role("Shortlisted", f"Acme, {to}", documents=False)
+                self.claude.side_effect = self.then_drag(index, to)
+                self.moved_back(index, "To add")
+                if to != "Not applying":
+                    self.assertEqual(self.status(index), to)
+                    self.assertIn("New mission.", self.note(index, roles.COMPANY))
+                self.assertEqual(self.in_bin(index.parent.name), {"Research": ["Application.md", "Company.md"]})
+
+    def test_one_dragged_to_to_add_again_during_it_is_not_researched_twice(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        self.claude.side_effect = self.then_drag(index, "To add")
+        self.moved_back(index, "To add")
+        self.wait(MINUTE * 2)
+        self.claude.assert_called_once()
+        self.assertEqual(self.status(index), "Shortlisted")
+
+    def test_one_moved_before_claude_is_asked_costs_nothing(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+
+        def read(*_: Any, **__: Any) -> collect.Advert:
+            self.drag(index, "Shortlisted")
+            return posting()
+
+        self.web.side_effect = read
+        self.moved_back(index, "To add")
+        self.assertIn(WANTED, self.note(index))
+        self.claude.assert_not_called()
+        self.assertEqual(self.in_bin(), {})
+
+    def test_a_role_archived_during_it_gets_no_new_folder(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+
+        def archived(*_: Any) -> dict[str, str]:
+            roles.archive(self.cfg, index.parent)
+            return dict(NEW)
+
+        self.claude.side_effect = archived
+        self.moved_back(index, "To add")
+        self.assertFalse(index.parent.exists())
+        self.alert.assert_not_called()
+
+    def test_a_card_moved_to_to_draft_during_it_is_drafted_only_after_it_ends(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        seen: list[str] = []
+
+        def researched(*_: Any) -> dict[str, str]:
+            self.drag(index, "To draft")
+            seen.append("researched")
+            return dict(NEW)
+
+        self.claude.side_effect = researched
+
+        def generate(*_: Any) -> draft.Outcome:
+            seen.append(f"drafted with {'the new' if 'New mission.' in self.note(index, roles.COMPANY) else 'the old'}")
+            return draft.Outcome()
+
+        with mock.patch.object(draft, "generate", side_effect=generate):
+            self.moved_back(index, "To add")
+        self.assertEqual(seen, ["researched", "drafted with the new"])
+
+    def test_the_draft_command_waits_for_it_too(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+
+        def meanwhile(*_: Any) -> dict[str, str]:
+            with (
+                mock.patch.object(draft, "config", return_value=self.cfg),
+                mock.patch("sys.argv", ["draft", ROLE]),
+                self.assertRaisesRegex(SystemExit, "is being researched again"),
+            ):
+                draft.main()
+            return dict(NEW)
+
+        self.claude.side_effect = meanwhile
+        self.moved_back(index, "To add")
+        self.claude.assert_called_once()
+        self.assertEqual(self.status(index), "Shortlisted")
+
+    def test_a_page_changed_after_the_move_keeps_the_draft(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        self.wait(20)
+        self.dated(index.parent / f"{LETTER}.html", 0)
+        with mock.patch.object(draft, "recheck") as recheck:
+            self.wait(MINUTE - 16)
+        recheck.assert_not_called()
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.assertEqual(self.in_bin(), {})
+        self.assertIn(f"`{LETTER}.html` changed after you moved the card", self.log_of(index))
+
+    def test_a_page_edited_before_it_goes_with_the_edit_whether_or_not_its_pdf_was_printed_again(self) -> None:
+        index = self.role("Ready to apply")
+        with mock.patch.object(draft, "recheck", return_value=draft.Outcome()):
+            self.wait(6)
+            files.write_text(index.parent / f"{CV}.html", "my own words")
+            self.dated(index.parent / f"{CV}.html", 0)
+            self.now += 1
+            self.drag(index, "Shortlisted")
+            self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+        self.assertEqual(self.binned_text("CV and cover letter", f"{CV}.html"), "my own words")
+
+
+class ResearchedAgain(Board):
+    def test_an_advert_that_is_gone_or_cannot_be_read_keeps_the_old_research_and_says_why(self) -> None:
+        for outcome, said in (
+            (collect.Outcome.NO_POSTING, "no advert on it matched the link"),
+            (collect.Outcome.NO_ANSWER, "gave no answer, or an error"),
+            (collect.Outcome.NEVER_READ, "its terms ban automated reading"),
+        ):
+            with self.subTest(outcome):
+                self.alert.reset_mock()
+                self.web.return_value = collect.Advert(outcome)
+                index = self.role("Shortlisted", f"Acme, {outcome}", documents=False)
+                before = self.note(index, roles.COMPANY)
+                self.moved_back(index, "To add")
+                self.assertEqual(self.status(index), "Shortlisted")
+                self.assertEqual(self.note(index, roles.COMPANY), before)
+                self.assertIn(WANTED, self.note(index))
+                self.assertEqual(self.in_bin(index.parent.name), {})
+                self.assertIn("the research from before stays", self.log_of(index))
+                self.assertIn(said, self.log_of(index))
+                self.alert.assert_called_once()
+                self.assertIn(said, self.alert.call_args.args[2])
+        self.claude.assert_not_called()
+
+    def test_the_employer_s_own_page_is_read_where_the_note_has_one(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        page = "https://acme.example/jobs/1"
+        text = index.read_text(encoding="utf-8").replace(
+            "## My notes", f"- **Employer's own page:** [acme]({page}).\n\n## My notes"
+        )
+        files.write_text(index, text)
+        self.dated(index, -600)
+        self.moved_back(index, "To add")
+        self.assertEqual(self.web.call_args.args[0], page)
+        self.assertEqual(self.claude.call_args.args[2], LINK)
+
+    def test_an_advert_you_pasted_is_taken_from_the_ad_note_and_its_text_is_not_sent(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        ad = index.parent / "Ad.md"
+        files.write_text(ad, ad.read_text(encoding="utf-8").replace('"ashby"', '"pasted"'))
+        before = ad.read_text(encoding="utf-8")
+        self.moved_back(index, "To add")
+        self.web.assert_not_called()
+        self.assertEqual(self.claude.call_args.args[3], "")  # it can hold a message that names you
+        self.assertEqual(ad.read_text(encoding="utf-8"), before)
+        self.assertIn("New mission.", self.note(index, roles.COMPANY))
+
+    def test_an_advert_whose_words_changed_replaces_the_ad_note_and_the_old_text_goes_with_the_research(self) -> None:
+        self.web.return_value = posting("We build maps for schools now.")
+        index = self.role("Shortlisted", documents=False)
+        ad = self.note(index, roles.AD)
+        self.moved_back(index, "To add")
+        self.assertIn("maps for schools", self.note(index, roles.AD))
+        self.assertNotIn("hospitals", self.note(index, roles.AD))
+        self.assertIn('source: "ashby"', self.note(index, roles.AD))
+        self.assertEqual(self.binned_text("Research", "Ad.md"), ad)
+        self.assertIn("The advert's text has changed", self.log_of(index))
+
+    def test_an_ad_note_you_wrote_in_stays_and_the_log_says_that_the_advert_changed(self) -> None:
+        self.web.return_value = posting("We build maps for schools now.")
+        index = self.role("Shortlisted", documents=False)
+        ad = index.parent / "Ad.md"
+        files.write_text(ad, ad.read_text(encoding="utf-8") + "\nAsk about the night shifts.\n")
+        before = ad.read_text(encoding="utf-8")
+        self.moved_back(index, "To add")
+        self.assertEqual(ad.read_text(encoding="utf-8"), before)
+        self.assertIn("The Ad note keeps the text from before", self.log_of(index))
+
+    def test_the_advert_you_applied_to_stays_in_the_ad_note_when_its_words_have_changed(self) -> None:
+        self.web.return_value = posting("We build maps for schools now.")
+        index = self.role("Applied")
+        before = self.note(index, roles.AD)
+        self.moved_back(index, "To add")
+        self.assertEqual(self.note(index, roles.AD), before)
+        self.assertIn("New mission.", self.note(index, roles.COMPANY))
+        self.assertNotIn("Ad.md", self.in_bin()["Research"])
+        self.assertIn("from before, as it is the one you may have applied to.", self.log_of(index))
+
+    def test_what_you_typed_in_the_research_stays_in_the_note_and_no_draft_aims_at_it(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        for name, was, now in (
+            (roles.COMPANY, "Deep Culture.", "Deep Culture.\n\nMy cousin works there."),
+            (roles.APPLICATION, WANTED, WANTED.replace("Three years", "Five years, I counted")),
+        ):
+            path = index.parent / f"{name}.md"
+            files.write_text(
+                path, path.read_text(encoding="utf-8").replace(was, now) + "\n## Mine\n\nCall them Monday.\n"
+            )
+        self.moved_back(index, "To add")
+        self.assertIn("My cousin works there.", self.note(index, roles.COMPANY))
+        kept = roles.sections(self.note(index))[1]
+        self.assertIn("Five years, I counted", kept[roles.EARLIER])
+        self.assertEqual(draft.top_wants(self.note(index)), [])
+        for name in (roles.COMPANY, roles.APPLICATION):
+            self.assertIn("Call them Monday.", self.note(index, name))
+        self.assertNotIn("Deep Mission.", self.note(index, roles.COMPANY))
+        self.assertNotIn(f"Prepared {roles.QUESTIONS}.", self.note(index))
+
+    def test_research_from_before_this_version_stays_in_the_notes_as_nothing_shows_who_wrote_it(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        common.saved(cards.CARDS).unlink()
+        self.moved_back(index, "To add")
+        self.assertEqual(self.in_bin(), {})
+        self.assertIn("Deep Mission.", roles.sections(self.note(index, roles.COMPANY))[1][roles.EARLIER])
+        self.assertIn(WANTED, roles.sections(self.note(index))[1][roles.EARLIER])
+        self.assertEqual(draft.top_wants(self.note(index)), [])
+        self.assertIn('under "Earlier research"', self.log_of(index))
+
+    def test_the_ratings_and_the_pay_stay_and_the_log_says_where_the_new_research_differs(self) -> None:
+        self.claude.return_value = NEW | {"values_fit": "Low", "open_to_home": "No"}
+        index = self.role("Shortlisted", documents=False)
+        before = index.read_text(encoding="utf-8")
+        self.moved_back(index, "To add")
+        after = index.read_text(encoding="utf-8")
+        for key in ("skills", "values", "pay_min", "pay_max", "confidence"):
+            self.assertEqual(publish.Role(index, False, after).get(key), publish.Role(index, False, before).get(key))
+        self.assertIn("It rates their values Low, and `values` in this role's Index is Medium.", self.log_of(index))
+        self.assertIn("closed to someone living in", self.log_of(index))
+
+    def test_while_claude_is_out_of_reach_the_card_waits_in_to_add(self) -> None:
+        for error, pause in (
+            (llm.UnavailableError("Claude Code is not signed in."), watch.PAUSE),
+            (llm.CallLimitError(3), 24 * 3600),
+        ):
+            with self.subTest(type(error).__name__):
+                index = self.role("Shortlisted", f"Acme, {pause}", documents=False)
+                self.claude.side_effect = error
+                with (
+                    self.assertLogs("watch", "WARNING"),
+                    mock.patch.object(watch, "calls_resume_at", return_value=None),
+                ):
+                    self.moved_back(index, "To add")
+                    self.assertEqual(self.status(index), "To add")
+                    self.assertIn(WANTED, self.note(index))
+                    self.assertEqual(self.in_bin(index.parent.name), {})
+                    calls = self.claude.call_count
+                    self.wait(120)
+                    self.assertEqual(self.claude.call_count, calls)
+                    self.claude.side_effect = None
+                    self.watcher = self.start()  # a wait of hours sees the watcher start again
+                    self.now += pause
+                    self.wait(MINUTE + 10)
+                self.assertEqual(self.status(index), "Shortlisted")
+                self.assertIn("New mission.", self.note(index, roles.COMPANY))
+
+    def test_a_stop_after_claude_answered_goes_on_from_the_answer_and_does_nothing_twice(self) -> None:
+        for where, step in ((binned, "put"), (research, "write_if_changed"), (cards, "wrote"), (cards, "ended")):
+            with self.subTest(step):
+                self.claude.reset_mock()
+                index = self.role("Shortlisted", f"Acme, {step}", documents=False)
+                with mock.patch.object(where, step, side_effect=KeyboardInterrupt), self.assertLogs("watch"):
+                    self.moved_back(index, "To add")  # the pool's thread ends as a stop would end it
+                self.watcher = self.start()
+                self.wait(20)
+                self.claude.assert_called_once()
+                self.assertEqual(self.status(index), "Shortlisted")
+                self.assertIn("New mission.", self.note(index, roles.COMPANY))
+                self.assertNotIn("Deep Mission.", self.note(index, roles.COMPANY))
+                self.assertEqual(self.in_bin(index.parent.name), {"Research": ["Application.md", "Company.md"]})
+                self.assertEqual(self.log_of(index).count("researched again"), 1)
+                self.assertEqual(cards.again(index.parent.name), (False, None))
+
+    def test_new_research_that_a_note_cannot_take_is_kept_and_tried_again_and_holds_up_no_other_move(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        held = mock.patch.object(research, "write_if_changed", side_effect=PermissionError(13, "used by another"))
+        with held, self.assertLogs("watch", "WARNING") as logs:
+            self.moved_back(index, "To add")
+            self.wait(MINUTE * 3)
+            self.assertEqual(self.status(index), "Adding")
+            self.drag(index, "Not applying")
+            self.wait(10)
+        self.assertEqual(len(logs.output), 1)
+        self.wait(MINUTE)
+        self.claude.assert_called_once()
+        self.assertFalse(index.exists())  # archived, as you asked meanwhile
+        roles.restore(self.cfg, ROLE)
+        self.wait(MINUTE + 10)
+        self.claude.assert_called_once()
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assertIn("New mission.", self.note(index, roles.COMPANY))
+        self.assertEqual(self.in_bin(), {"Research": ["Application.md", "Company.md"]})
+
+    def test_with_no_way_to_save_that_claude_is_asked_it_is_not(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        with mock.patch.object(cards, "ask", return_value=False):
+            self.moved_back(index, "To add")
+        self.claude.assert_not_called()
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assertIn("could not save that it asks Claude", self.log_of(index))
+
+    def test_a_card_dragged_to_adding_goes_back_to_shortlisted(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        self.moved_back(index, "Adding")
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assert_nothing_went_of_the_research(index)
+
+    def assert_nothing_went_of_the_research(self, index: Path) -> None:
+        self.assertIn(WANTED, self.note(index))
+        self.assertEqual(self.in_bin(index.parent.name), {})
+        self.claude.assert_not_called()
+
+    def test_a_stop_while_claude_is_asked_ends_it_and_loses_nothing(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        self.wait(6)
+        self.drag(index, "To add")
+        self.wait(20)
+        draft.set_status(index, "Adding", only_from="To add")  # a watcher killed during the call leaves this
+        cards.ask(ROLE)
+        self.watcher = self.start()
+        self.wait(20)
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.claude.assert_not_called()
+        self.assertIn(WANTED, self.note(index))
+        self.assertIn("stopped while Claude was at work on it", self.log_of(index))
+        self.moved_back(index, "To add")  # you ask for it again
+        self.claude.assert_called_once()
+
+    def test_a_stop_before_claude_is_asked_starts_it_again(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        self.wait(6)
+        self.drag(index, "To add")
+        self.wait(20)
+        draft.set_status(index, "Adding", only_from="To add")
+        self.watcher = self.start()
+        self.wait(20)
+        self.claude.assert_called_once()
+        self.assertEqual(self.status(index), "Shortlisted")
+
+    def test_research_that_fails_keeps_the_old_and_says_so_without_quoting_it(self) -> None:
+        self.claude.side_effect = TypeError("research came back without its JSON: secret words")
+        index = self.role("Shortlisted", documents=False)
+        with self.assertLogs("watch", "ERROR"):
+            self.moved_back(index, "To add")
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assertIn(WANTED, self.note(index))
+        self.assertEqual(self.in_bin(), {})
+        self.assertIn("Claude's research failed", self.log_of(index))
+        self.assertNotIn("secret words", self.log_of(index) + self.alert.call_args.args[2])
+
+    def test_a_bin_that_cannot_be_written_to_stops_it_before_claude_is_asked(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        files.write_text(self.root / ".bin", "a file in the bin's place")
+        self.moved_back(index, "To add")
+        self.claude.assert_not_called()
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assertIn("is a link or a file", self.log_of(index))
+
+    def test_a_document_another_program_holds_is_tried_again_and_said_once(self) -> None:
+        index = self.role("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Shortlisted")
+        held = mock.patch.object(binned, "_move", side_effect=PermissionError(13, "used by another process"))
+        with held, self.assertLogs("watch", "WARNING") as logs:
+            self.wait(MINUTE * 4)
+        self.assertEqual(len(logs.output), 1)
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.assertEqual(self.log_of(index).count("could not be moved to the bin yet"), 1)
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
+
+    def test_a_card_you_add_and_a_role_researched_again_never_run_at_once(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        self.wait(6)
+        self.drag(index, "To add")
+        self.wait(20)
+        self.watcher.adding = (self.root / "Roles" / "Bolt.md", mock.Mock(done=lambda: False))
+        self.wait(MINUTE * 2)
+        self.claude.assert_not_called()
+        self.assertEqual(self.status(index), "To add")
+        self.watcher.adding = None
+        self.wait(10)
+        self.claude.assert_called_once()
+        self.watcher.again = ROLE, mock.Mock(done=lambda: False)
+        card = self.root / "Roles" / "Bolt.md"
+        files.write_text(card, f'---\nstatus: "To add"\nadvert: "{LINK}"\n---\n')
+        added = watch.AddEnded("moved")
+        with (
+            mock.patch.object(watch, "add_card", return_value=added) as add_card,
+            mock.patch.object(run, "stop_for_unfilled_evidence"),
+        ):
+            self.wait(MINUTE)
+            add_card.assert_not_called()
+            self.watcher.again = None
+            self.wait(10)
+            add_card.assert_called_once()
+
+
+class WhatIsKnownOfACard(unittest.TestCase):
+    """cards.py: the text a move must leave as it was, and what rolecrawl wrote itself."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+
+    def test_the_way_obsidian_writes_properties_changes_no_fingerprint(self) -> None:
+        # Each pair is a property as rolecrawl wrote it and as Obsidian 1.16 saved it when the card was dragged
+        for ours, theirs in (
+            ('company: "Acme"', "company: Acme"),
+            ('motivation: "I want: it, \\"really\\""', "motivation: 'I want: it, \"really\"'"),
+            ('pay_advertised: "£60,000 + 10%: \\"OTE\\""', "pay_advertised: '£60,000 + 10%: \"OTE\"'"),
+            ("applied:", "applied: "),
+        ):
+            with self.subTest(ours):
+                a, b = (f'---\nstatus: "Shortlisted"\n{p}\n---\n\nText\n' for p in (ours, theirs))
+                self.assertEqual(cards.rest_of(a), cards.rest_of(b.replace('"Shortlisted"', "Ready to apply")))
+
+    def test_when_every_card_was_last_read_is_known_to_the_next_watcher(self) -> None:
+        logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with mock.patch.object(watch, "LOGS", logs):
+            self.assertEqual(watch.last_look(), 0)
+            watch.beat(True, 1_000_000_000.5)
+            self.assertEqual(watch.last_look(), 1_000_000_000.5)
+            watch.beat(True)  # some were not read, as one only in the cloud is not
+            self.assertEqual(watch.last_look(), 0)
+            for damaged in ("", "now\nruns=yes\nlooked=soon\n", "now\nruns=yes\n\n"):
+                (logs / "watch.alive").write_text(damaged, encoding="utf-8")
+                self.assertEqual(watch.last_look(), 0)
+
+    def test_a_changed_property_or_word_does(self) -> None:
+        note = '---\nstatus: "Shortlisted"\nmotivation: "Maps"\n---\n\nText\n'
+        for was, now in (("Maps", "Cars"), ("Text", "Texts")):
+            self.assertNotEqual(cards.rest_of(note), cards.rest_of(note.replace(was, now)))
+
+    def test_roles_that_are_gone_are_forgotten(self) -> None:
+        for name in ("Acme", "Bolt"):
+            cards.told(name, "Shortlisted", "")
+        cards.forget_all_but({"Acme"})
+        self.assertIsNotNone(cards.known("Acme"))
+        self.assertIsNone(cards.known("Bolt"))
+        cards.forget_all_but(set())  # a vault that is away has no roles, and says nothing of them
+        self.assertIsNotNone(cards.known("Acme"))
+
+
+if __name__ == "__main__":
+    unittest.main()

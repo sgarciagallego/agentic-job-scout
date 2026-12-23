@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import common, files, gate, names, roles, settings, yaml_text
+from . import cards, common, files, gate, names, roles, settings, yaml_text
 from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
@@ -401,11 +401,16 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     if index.exists():
         return None
     folder.mkdir(parents=True, exist_ok=True)
-    common.write_note(folder / f"{roles.AD}.md", roles.ad_note(job))
+    ad = roles.ad_note(job)
+    common.write_note(folder / f"{roles.AD}.md", ad)
     light = roles.light_sections(job["research"]) if job.get("research") else None
-    common.write_note(folder / f"{roles.COMPANY}.md", roles.company_note(light, "light" if light else ""))
+    company = roles.company_note(light, "light" if light else "")
+    common.write_note(folder / f"{roles.COMPANY}.md", company)
     common.write_note(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
-    common.write_note(index, roles.with_sections(top, index_body(job)))
+    text = roles.with_sections(top, index_body(job))
+    cards.told(name, status, text)
+    common.write_note(index, text)
+    cards.wrote(name, {roles.AD: roles.ad_text(ad)} | roles.sections(company)[1])
     return index
 
 

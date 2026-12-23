@@ -426,6 +426,19 @@ def file_url(p: Path) -> str:
     return f"<{p.absolute().as_uri()}>"
 
 
+def ad_text(note: str) -> str:
+    """The advert in an Ad note, without its properties."""
+    before = _BEFORE_TEXT.match(note)
+    return note[before.end() if before else 0 :].strip()
+
+
+def ad_note_again(note: str, text: str) -> str:
+    """An Ad note with the advert as it reads now. Its properties stay, as a feed asks to be named, but for the date."""
+    before = _BEFORE_TEXT.match(note)
+    head = re.sub(r"(?m)^copied:.*$", f"copied: {today()}", before[0] if before else "")
+    return f"{head}{inert(text.strip(), headings=False)}\n"
+
+
 def ad_note(job: Job) -> str:
     """Ad.md: where the advert came from as properties, then the advert as the board gave it.
 

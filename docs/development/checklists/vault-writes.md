@@ -7,7 +7,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## 📝 Writing a note
 
-- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `research.write_if_changed`. Deep research is the exception: it writes the whole `Company` note again. Text it replaces there and in `Application` is kept under "Earlier research".
+- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `research.write_if_changed`. Deep research is the exception: it writes the whole `Company` note again. Text it replaces there and in `Application` is kept under "Earlier research". Research done again after a card was moved back (`undo.py`) takes text out of both notes, and first puts copies of them in the bin.
   Source: project rule, AGENTS.md's Gotchas: the user may be editing the same note on another device.
 - [ ] **A new note is written once, with everything it needs.** It is never written and then updated seconds later. Research runs before a role's notes are saved for this reason.
   Source: project rule, [How it works](../../how-it-works.md#company-research). Two writes to one note within seconds can leave a sync tool with a conflict.
@@ -52,6 +52,8 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, AGENTS.md's Gotchas and [How it works](../../how-it-works.md#the-watcher).
 - [ ] **A status and the properties that go with it are written in one write,** through the `fields` of `draft.set_status`. That is one revision for a sync tool. Their text is fixed words, with no quotation mark, backslash or line break.
   Source: project rule, the docstring of `draft.set_status`.
+- [ ] **A write of an `Index` note's status that is not the user's is told to `cards.told`,** as `draft.set_status` and `publish.write_note` do. Otherwise the watcher takes it for a move of the user's.
+  Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
 - [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `common.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect, so a move made in that instant can still be lost.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
@@ -61,11 +63,15 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## 🚚 Moving and deleting
 
-- [ ] **Nothing in the vault is deleted, except from the bin.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored. Anything else that rolecrawl takes away goes to [the bin](../../applications.md#the-bin) with `binned.put`, and a line in the role's Log says so.
+- [ ] **Nothing in the vault is deleted, except from the bin.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored. Anything else that rolecrawl takes away goes to [the bin](../../applications.md#the-bin) with `binned.put`, and a line in the role's Log says so. A note that keeps some of its text stays, and a copy goes (`copies=True`).
   Source: project rule; [Syncing your vault](../../vault-sync.md) warns that "deletions sync too". A note deleted here while it is edited elsewhere can come back as a conflict.
 - [ ] **What never goes in the bin:** a document of a role the user applied for (`binned.was_sent`), "My notes", `motivation` and an archived role. Nor does a file with a name no draft gives (`binned.drafts_among`).
   Where one of these cannot be read, the answer is that it stays. The mark that says a role may have been applied for stands beside its documents or its notes (`binned.mark`), so it moves with them. Write it before a card leaves Applied, or a role leaves `Archive/`.
   Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
+- [ ] **A change that takes work away because a status changed asks `cards.moved_back` first.** When it is not certain that the user moved the card, nothing is taken. Text in a note goes only when `cards.is_ours` knows it as rolecrawl's own.
+  Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
+- [ ] **A search through every note of the tracker folder leaves out what is in the bin** (`binned.NAME`). The bin has copies of notes, and nothing may take one for a live note.
+  Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
 - [ ] **What replaces a file is ready before that file moves.** A draft holds both documents that Claude wrote, and only then calls `binned.put`. So work that stops leaves the user what they had. Whether the files can be moved is tried before Claude is paid (`draft.stop_if_stuck`).
   Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
 - [ ] **When a change to `binned.empty` cannot tell whose a file is, the file stays.** It deletes each file by a name rolecrawl wrote down, never a folder with all it holds, and never through a link. A new case gets its own test in `tests/test_binned.py`.

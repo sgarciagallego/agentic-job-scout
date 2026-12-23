@@ -40,7 +40,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import binned, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
+from . import binned, cards, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -944,6 +944,8 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
         out = set_field(text, "status", new)
         for name, value in (fields or {}).items():
             out = set_field(out, name, value)
+        if index.stem == roles.INDEX:  # before the write, so a stop between the two never makes it look like yours
+            cards.told(index.parent.name, new, out)
         write_note(index, out)
     return True
 
@@ -1019,6 +1021,8 @@ def main() -> None:
     except OSError as e:
         sys.exit(binned.not_marked(cfg, folder, e, "nothing was drafted"))
     if (work := start_work(work_name(folder))) is None:
+        if was == names.ADDING:
+            sys.exit(f"{folder.name} is being researched again. Its card leaves {names.ADDING} when that ends.")
         sys.exit(
             f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "
             f"{names.DRAFTING} when that draft ends."

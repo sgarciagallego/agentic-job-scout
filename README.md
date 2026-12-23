@@ -139,12 +139,14 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
    - `Ad`: the advert word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say
 3. **Say why you want it.** A Shortlisted card with no reason shows "Add motivation". Open it and type one rough sentence in `motivation`. The letter uses it before any reason Claude infers ([Say why you want the job](docs/applications.md#say-why-you-want-the-job)).
-4. **Drag each card** to To draft or Not applying. With `./rolecrawl watch` running, the move is acted on within a few seconds:
+4. **Drag each card** to To draft or Not applying. To undo that, drag it back. With `./rolecrawl watch` running, the move is acted on within a few seconds:
 
    | You move a card to | What happens |
    |---|---|
    | To draft | It moves to Drafting. The role is researched in depth, and its CV and cover letter are drafted and checked. Then it moves to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time. If one still fails, it moves to Draft failed, with the reason in the role's `Application` note |
    | Not applying | After a minute, the role's folder moves to `Archive/`, off the board. Fill in `why_not` first if you want `./rolecrawl calibrate` to count your reason. `./rolecrawl restore "<Company>"` brings it back |
+   | Back to Shortlisted | After a minute, the CV and cover letter go to a bin, for 30 days. What you applied with stays ([Moving a card back](docs/applications.md#moving-a-card-back)) |
+   | Back to To add | The same, and the company is researched again. Then the card returns to Shortlisted |
 
 5. **Read the drafts** of a role in Ready to apply. Its `Application` note links them and lists the reasons the letter relies on, for you to check. See [Drafting and checking an application](docs/applications.md).
 6. **After you submit,** move the card to Applied and set `applied`. The **Applied** view lists these roles, the latest first.
@@ -153,7 +155,7 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 
 Statuses run To add → Adding → Shortlisted → To draft → Drafting → Ready to apply → Applied → Interviewing → Offer. Add failed, Draft failed, Rejected and Not applying sit beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
 
-Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived.
+Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived or undone.
 
 To see every role in a spreadsheet, run `./rolecrawl export --output ~/Documents/roles.csv` ([Export your roles to a spreadsheet](docs/operations.md#export-your-roles-to-a-spreadsheet)).
 
@@ -257,7 +259,7 @@ rolecrawl is a tool you run for your own job search, not a service.
 - **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and keep your vault private.
 - **No warranty,** as the [MIT licence](LICENCE) says.
 
-Your application PDFs may hold something private, such as your home address or a password. Share those only with the application itself. An earlier draft holds the same. It waits in a hidden folder for 30 days, and is then deleted for good. That of a role you applied for is kept ([The bin](docs/applications.md#the-bin)).
+Your application PDFs may hold something private, such as your home address or a password. Share those only with the application itself. An earlier draft holds the same, and so does one you moved a card back from. It waits in a hidden folder for 30 days, and is then deleted for good. That of a role you applied for is kept ([The bin](docs/applications.md#the-bin)).
 
 <a id="licence"></a>
 

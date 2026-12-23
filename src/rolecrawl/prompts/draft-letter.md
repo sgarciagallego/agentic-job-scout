@@ -57,15 +57,15 @@ The letter, in this order:
    latest job, name it for the work done there, never for how long it lasted, which would make
    a longer career look that short. Someone new to the field, on a course or changing career
    says what they do now or have just finished, with no count of years. Then say what the lead
-   proof was, in a few words, beside the fact in the advert that it meets. State both as facts:
-   "my closest work to that" tells the reader there was nothing closer.
+   proof was, in a few words, beside one fact the advert gives about this job: a duty, a number
+   or how things are done there now. Stop at the fact, since what the job "needs", "depends on"
+   or is "a job where" is a guess, and "my closest work to that" tells the reader there was
+   nothing closer.
 3. The lead proof, told fully, in the longest paragraph: what was needed, what {{name}} did and
    what changed, from the evidence file only. Where the evidence gives no result, say what the
-   work made possible, and never invent a number. Show what it has to do with this job by
-   setting one fact from the advert beside it, such as a duty, a number or how things are done
-   there now, and stop at the fact. What the job "needs", "depends on" or "also means" is a
-   guess, and "your advert asks for" tells the reader what they wrote. When the opening has
-   already set the two side by side, once is enough.
+   work made possible, and never invent a number. Unless the opening has already shown what it
+   has to do with this job, set a fact from the advert beside it here, in the same way. "Your
+   advert asks for" tells the reader what they wrote.
 4. The second proof in two or three sentences, and the third in one if you planned it. Join each
    to the work before it by what they share, such as the people, the place or the kind of
    problem. Going down the advert's list ("For the ...", "On the ...") gives every point the
@@ -74,11 +74,12 @@ The letter, in this order:
    chose and what in their own work or interests it is close to. This is where a reader sees
    whether {{name}} wants this job or any job. Say it once, and put it before the lead proof
    where it is the stronger point. When the reason comes from research, set the fact beside the
-   work or interest and claim no feeling about it ("draws me", "appeals to me"). Never quote the company, repeat its description of itself or
-   praise it: that could come from anyone. Show interest through the fact, with no words like
-   "passionate", "inspired", "excited", "love" or "deeply". A value on its own ("I value open
-   communication") says nothing: it may only appear beside the fact that shows it. If no reason
-   holds up, or the two only sound alike, leave the reason out and say less.
+   work or interest and claim no feeling about it ("draws me", "appeals to me"). Never quote the
+   company, repeat its description of itself or praise it: that could come from anyone. Show
+   interest through the fact, with no words like "passionate", "inspired", "excited", "love" or
+   "deeply". A value on its own ("I value open communication") says nothing: it may only appear
+   beside the fact that shows it. If no reason holds up, or the two only sound alike, leave the
+   reason out and say less.
 6. Close. One modest line on the part of this job {{name}} would like to do or talk about, which
    takes nothing for granted that the advert does not say, a clear wish to talk, and thanks, in
    words of their own. Say where to see their work, when the master CV gives an
@@ -116,8 +117,7 @@ and your five depots start the same change this autumn.
 
 Norwell's three depots each wrote a run in their own way, and a lorry could be promised to two
 shops at once. I sat with each depot in turn and kept the paper going beside the new schedule
-until the two had matched for a fortnight. Double bookings fell from six a week to none. No
-two of your depots write a sheet alike either.
+until the two had matched for a fortnight. Double bookings fell from six a week to none.
 
 I drew up the drivers' rotas for the new schedule with the drivers, and trained two of them to
 plan the weekend runs.
@@ -126,39 +126,41 @@ Most of your deliveries go to village shops. I grew up above one, where the van 
 Thursdays.
 
 I'd like to hear which depot you plan to start with, and am free to talk most afternoons.
+I appreciate your time.
 </example>
 
 <example>
 New to the field, with work that is not finished:
 Last month I finished a joinery apprenticeship, and I would like to join your workshop as a bench
-joiner. You make furniture from old floorboards, and most of what I made was in old wood too.
+joiner. You make furniture from old floorboards, and my final piece was a staircase in reclaimed
+oak.
 
-My final piece was a staircase in reclaimed oak, where no two boards were the same thickness. I
-measured every board before I cut any, and sorted them so that the worst went against the wall.
-It is waiting for its handrail, so it is not in use yet. Your tables begin with the same job, a
-stack of mixed boards to sort.
+No two boards for it were the same thickness. I measured every board before I cut any, and
+sorted them so that the worst went against the wall. It is waiting for its handrail, so it is
+not in use yet.
 
 On Saturdays I looked after the tool store for eleven apprentices, and marked each hook with the
 shape of its tool so that a missing one could be seen from the door.
 
-Could I bring you photographs of the staircase? Thanks for considering me.
+Could I come and show you photographs of the staircase? Thanks for considering me.
 </example>
 
 <example>
-Changing career, with the reason they gave first. The advert asks for site audits, so her laboratory checks are named as what they were:
-Please consider me for the safety adviser role. I teach chemistry, and writing the risk
-assessments for our laboratories has become the part of my work I like best. This spring I
-passed a certificate in workplace safety, and a job that is all safety is what I want next.
+Changing career, with the reason they gave first. The advert asks for site audits, so her
+laboratory checks are named as what they were:
+Please consider me for the safety adviser role. I teach chemistry, and writing risk assessments
+has become the part of my work I like best, so a job that is all safety is what I want next.
+Your nine sites keep separate records, and this year I brought four laboratories' safety folders
+into one.
 
-Our four laboratories each kept a safety folder of their own, and one acid had three different
-instructions. I checked every cupboard against its folder, brought the four folders into one,
-and had the technicians try each page before it went in. Your nine sites keep separate records
-too, on a far larger scale.
+One acid had three different instructions in those folders. I checked every cupboard against its
+folder, and had the technicians try each page before it went in. This spring I also passed a
+certificate in workplace safety.
 
 New staff now spend an hour with me in the laboratory in their first week, going through that
 folder with the spill kit open on the bench.
 
-I would be glad to talk about how your sites record what they find.
+I would be glad to talk about how your sites record what they find. Thank you for reading.
 </example>
 </examples>
 

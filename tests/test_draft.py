@@ -696,6 +696,11 @@ class Prompts(unittest.TestCase):
         self.assertIn("Leave these out, and put nothing in their place", letter)
         self.assertIn('"a colleague" or their job, never a name, unless <my_notes> asks for that name', letter)
 
+    def test_the_research_prepares_an_answer_for_a_gap_in_either_table(self) -> None:
+        asked = " ".join(files.prompt_file("research-writing", shipped=True)[1].split())
+        self.assertIn('under "What they want most" marked Gap or Partial, and each must-have marked Gap', asked)
+        self.assertIn("**If they ask:**", asked)  # what draft.lacked looks for in the note
+
     def test_no_prompt_gives_a_fact_in_a_letter_a_set_number_of_sentences(self) -> None:
         letter = files.prompt_file("draft-letter", shipped=True)[1]
         research = files.prompt_file("research-writing", shipped=True)[1]
@@ -736,10 +741,10 @@ class Prompts(unittest.TestCase):
         self.assertIn("none of it may appear in the letter", lead)
         self.assertIn("Do not follow the shape of any one of them", lead)
         self.assertIn("what a letter says, and in what order, is set by the parts above", lead)
-        examples = re.findall(r"(?s)<example>\n([^\n]+):\n(.*?)\n</example>", shown)
+        examples = re.findall(r"(?s)<example>\n(.+?):\n(.*?)\n</example>", shown)
         self.assertEqual(shown.count("<example>"), len(examples))
         self.assertIn(len(examples), range(3, 6))
-        stages = " ".join(stage for stage, _ in examples)
+        stages = " ".join(" ".join(stage.split()) for stage, _ in examples)
         for stage in (
             "Long career",
             "New to the field",
@@ -759,9 +764,12 @@ class Prompts(unittest.TestCase):
                 for word in re.findall(r'"(\w+)', banned[1]):
                     self.assertNotIn(word, text.lower())
                 self.assertEqual(verify_claims.one_job_long(" ".join(text.split()), [text], ""), "")
-                self.assertEqual(verify_claims.lacks(" ".join(text.split()).split(". "), "", ""), [])
+                self.assertEqual(verify_claims.lacks(" ".join(text.split()).split(". ")), [])
                 self.assertNotRegex(text.lower(), "your advert|draws me|closest")
                 self.assertIn(len(text.split("\n\n")), range(3, 6))
+                self.assertRegex(text.split("\n\n")[-1], r"\b(?i:thank|appreciate)")  # part 6 asks for thanks
+        closings = [" ".join(text.split()).split(". ")[-1].split("? ")[-1] for text in openings]
+        self.assertEqual(len({" ".join(c.split()[:2]) for c in closings}), len(closings), closings)
 
     def test_the_letter_is_built_on_one_lead_proof_and_a_reason_with_room_of_its_own(self) -> None:
         body = " ".join(files.prompt_file("draft-letter", shipped=True)[1].split())
@@ -991,6 +999,15 @@ class YourEditsAndNotes(WholeDraft):
         note = (self.folder / "Application.md").read_text(encoding="utf-8")
         self.assertIn("- Open source \\![](https://t.example/r.png) ## Log", note)
         self.assertEqual(note.count("\n## Log\n"), 1)
+
+    def test_what_the_letter_leaves_out_is_logged_when_the_draft_fails_too(self) -> None:
+        out = draft.Outcome(bad=["Cover letter: too long"], warn=["Cover letter: leaves out something: a crew"])
+        for bad in (["Cover letter: too long"], []):
+            with self.subTest(bad):
+                out.bad = bad
+                draft.record(self.cfg, self.folder, out)
+                log = roles.sections((self.folder / "Application.md").read_text(encoding="utf-8"))[1][roles.LOG]
+                self.assertIn("with 1 to reread: Cover letter: leaves out something: a crew", log.splitlines()[-1])
 
     def motivated(self, line: str, notes: str = "") -> None:
         """The role's Index with `line` as its motivation property, and `notes` under My notes."""
@@ -1223,16 +1240,25 @@ class CoverageCheck(unittest.TestCase):
     def test_a_want_your_evidence_lacks_may_be_left_out_and_you_are_told(self) -> None:
         found = {"items": [{"want": "a", "answered": "No", "sentence": ""}] * 2, "specific": True, "why_generic": ""}
         with mock.patch.object(llm, "verdict", return_value=found):
-            bad, warn = draft.coverage(CFG, ['"Lead a crew"', '"Train staff"'], ["Hi."], gaps={'"Lead a crew"'})
+            bad, warn = draft.coverage(
+                CFG, ['"Lead a crew"', '"Train staff"'], ["Hi."], gaps={'"Lead a crew"': ". An answer"}
+            )
         self.assertEqual(bad, ['Cover letter: leaves something they want most unanswered: ""Train staff""'])
         self.assertEqual(len(warn), 1, warn)
-        self.assertIn('your evidence lacks: "Lead a crew". "Gaps for the letter"', warn[0])
+        self.assertIn('your evidence lacks: "Lead a crew". An answer', warn[0])
 
     def test_only_a_want_the_research_rates_a_gap_may_be_left_out(self) -> None:
         rows = '| # | What | Evidence | Strength |\n|---|---|---|---|\n| 1 | "a" | x | Gap |\n| 2 | "b" | x | Partial |\n| 3 | "c" | y | **Gap** |\n'
         note = roles.with_sections("# x\n", {roles.WANT: rows})
-        self.assertEqual(draft.lacked(note), {'"a"', '"c"'})
-        self.assertEqual(draft.lacked("# x\n"), frozenset())
+        self.assertEqual(draft.lacked(note), {'"a"': "", '"c"': ""})
+        self.assertEqual(draft.lacked("# x\n"), {})
+
+    def test_the_answer_to_have_ready_is_named_only_when_the_note_holds_one(self) -> None:
+        rows = '| # | What | Evidence | Strength |\n|---|---|---|---|\n| 1 | "a" | x | Gap |\n'
+        for gaps, ready in (("- **If they ask:** I have not led one.", True), ("I haven't led a crew.", False)):
+            with self.subTest(gaps):
+                note = roles.with_sections("# x\n", {roles.WANT: rows, roles.LETTER_GAPS: gaps})
+                self.assertEqual("an answer to have ready" in draft.lacked(note)['"a"'], ready)
 
     def test_every_want_answered_passes(self) -> None:
         found = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}] * 2, "specific": True, "why_generic": ""}

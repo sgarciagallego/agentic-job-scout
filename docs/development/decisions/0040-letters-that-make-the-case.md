@@ -11,7 +11,7 @@ A letter answered what the advert wants in turn, so the strongest work got no mo
 
 People who advise on letters say otherwise:
 
-- "Start with the punch line: why this job is exciting to you and what you bring to the table" ([Jodi Glickman, in Harvard Business Review](https://economics.virginia.edu/node/1791)).
+- "Start with the punch line", which is why the job excites you and "what you bring to the table" ([Jodi Glickman, in Harvard Business Review](https://economics.virginia.edu/node/1791)).
 - "Focus on what you can do, not what you can't" ([Prospects](https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/cover-letters/)).
 - Do not do "the work of throwing out your own application for the hiring manager" ([Lily Zhang, in The Muse](https://www.themuse.com/advice/dear-job-seekers-stop-apologizing-for-the-experience-you-dont-have)).
 
@@ -22,7 +22,7 @@ Against that, [Adam Grant](https://adamgrant.substack.com/p/in-a-job-interview-t
 - **The letter makes one case.** The opening gives who, the role and the strongest proof. That proof is then told fully, beside the fact in the advert it meets. A shorter second proof follows, then why this company, and a wish to talk.
 - **It never says what the person lacks, and never hints that they have it.** The nearest real work is given as exactly what it was. With nothing near, the want is left out. The [three exceptions](../../application-rules.md#what-the-letter-says-about-gaps) are an advert that asks, a legal requirement, and the person's own request.
 - **The person is told instead.** "Gaps for the letter" keeps its name, so older notes still work. It now holds an honest answer to have ready.
-- **Two warnings, and no new call.** Code warns when a letter says what the person lacks. The separate reading warns, and no longer fails the draft, when a want rated Gap is left out.
+- **Two warnings, and no new call.** Code warns when a letter says what the person lacks in a few plain ways. It does not judge whether the advert or the person asked for that, since a warning is easy to pass over. The separate reading warns, and no longer fails the draft, when a want rated Gap is left out.
 - **The examples are three whole short letters,** as an opening alone cannot show the shape. The check on copied phrases covers them.
 
 What 0038 says about tone stays.

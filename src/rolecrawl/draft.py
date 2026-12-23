@@ -15,8 +15,8 @@ time, start to finish:
 4. Save both as HTML in the role's documents folder and print them to PDF.
 5. Check them: the checks `./rolecrawl check` runs, then a separate reading of whether the
    letter answers the top three things the employer wants, as far as your evidence allows,
-   and whether it or the CV goes against a limit in your evidence. Code looks for words the letter shares with another of
-   your letters or with the prompt's examples.
+   and whether it or the CV goes against a limit in your evidence. Code looks for words the
+   letter shares with another of your letters or with the prompt's examples.
 6. If a check fails, draft again with the failures listed, up to twice.
 
 Every draft starts from scratch: an earlier draft for the role is moved aside, never read.
@@ -30,7 +30,7 @@ import html
 import logging
 import re
 import sys
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -179,9 +179,14 @@ def top_wants(application: str, most: int = 3) -> list[str]:
     return [r[1] for r in want_rows(application)[:most]]
 
 
-def lacked(application: str) -> frozenset[str]:
-    """The things under "What they want most" that the research rates a Gap: you have not done them."""
-    return frozenset(r[1] for r in want_rows(application) if r[-1].strip("*_ ").lower() == "gap")
+def lacked(application: str) -> dict[str, str]:
+    """The things under "What they want most" that the research rates a Gap, each with where its answer is.
+
+    A note from before the research wrote an answer to have ready, or from your own older prompt, has none to point to.
+    """
+    ready = "**If they ask:**" in roles.sections(application)[1].get(roles.LETTER_GAPS, "")
+    where = f'. "{roles.LETTER_GAPS}" in the Application note has an answer to have ready' if ready else ""
+    return {r[1]: where for r in want_rows(application) if r[-1].strip("*_ ").lower() == "gap"}
 
 
 def master_parts(cfg: Config) -> tuple[str, str]:
@@ -471,12 +476,12 @@ def coverage(
     wants: list[str],
     paragraphs: list[str],
     work: Work | None = None,
-    gaps: Collection[str] = (),
+    gaps: Mapping[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """What a separate reading finds wrong with the drafts, as failures and warnings. Both empty when it finds nothing.
 
     It asks what the letter leaves unanswered and, given your `work`, what goes against its limits. A want in
-    `gaps` that it leaves out is a warning: with nothing near it in your evidence, the letter is right to be silent.
+    `gaps`, from `lacked`, is a warning when left out: with nothing near it in your evidence, silence is right.
 
     A want the reading leaves out is asked about once more on its own. One still left out
     fails the draft as the check's gap, not the letter's: it starts "Coverage check", so it
@@ -484,6 +489,7 @@ def coverage(
     """
     if not wants:
         return [], []
+    gaps = gaps or {}
     if "`beyond`" not in files.prompt("draft-check"):
         work = None  # your own copy of the prompt, from before it asked about limits: it is not made to guess
     answers, found = read_coverage(cfg, wants, paragraphs, work)
@@ -499,8 +505,7 @@ def coverage(
         bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
     fails, warns = beyond_limits(found, paragraphs, work) if work else ([], [])
     left_out = [
-        f"Cover letter: leaves out something they want most that your evidence lacks: {want}. "
-        f'"{roles.LETTER_GAPS}" in the Application note has an answer to have ready'
+        f"Cover letter: leaves out something they want most that your evidence lacks: {want}{gaps[want]}"
         for want, answered in answers.items()
         if answered == "No" and want in gaps
     ]
@@ -720,14 +725,12 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
             )
             reasons = f"{kept}\n\n{used}" if kept and kept != roles.NOT_PREPARED else used
             text = roles.application_note(cfg, folder.name, {roles.REASONS: reasons}, text)
+        reread = f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ""
         if out.ok:
-            line = "drafted the CV and cover letter; every check passed" + (
-                f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else "."
-            )
-        else:
-            line = (
-                "the drafts were written but failed these checks: " + "; ".join(out.bad).rstrip(".") + f". {NEXT_STEP}"
-            )
+            line = f"drafted the CV and cover letter; every check passed{reread}."
+        else:  # with what to reread too: a recheck of your edit never asks again what the letter leaves out
+            failed = "; ".join(out.bad).rstrip(".")
+            line = f"the drafts were written but failed these checks: {failed}{reread}. {NEXT_STEP}"
         line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons or out.yours == UNREAD else line
         research.write_if_changed(path, roles.log_line(text, line))
 

@@ -560,73 +560,44 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
     return warns
 
 
-# A letter that says what its writer lacks. Only the plain forms, in the first person, of work not done or experience
-# not had. "No passenger has used it yet" is about a piece of work, and "I haven't measured it" about its result, so
-# neither is here. "I haven't used it" is not either: "it" can be that piece of work.
-_DONE = (
-    r"(?:used|worked|led|managed|run|held|shipped|built|taught|trained|studied|practi[sc]ed|owned|designed|installed"
-    r"|driven|supervised|handled|dealt|done|completed|passed|been (?:a|an|trained|responsible|in charge)\b"
-    r"|had (?:any|much|the chance|direct|formal|commercial|professional))\b(?! (?:it|them|this|that|these|those)\b)"
-)
-_HAD = r"(?:experience|background|training|qualifications?|knowledge|degree|licen[cs]es?|certificates?)\b"
+# A letter that says what its writer lacks: a few plain forms, in the first person. It has no exceptions, since it only
+# warns, and you can tell at a glance whether the advert or your notes ask for the sentence. "I haven't used it", or
+# "the app", is about a piece of work, so what follows "used" is never "it" or "the".
+_HAD = r"(?:experience|background|training|qualifications?|degree|licen[cs]e|certificate)\b"
 LACKS = re.compile(
-    r"\bI(?: haven['\u2019]t| have not| have never|['\u2019]ve not|['\u2019]ve never|['\u2019]d never)"
-    rf"(?: (?:yet|ever|personally|actually|formally|directly|myself))* {_DONE}"
-    rf"|\bn(?:or|either) have I(?: (?:yet|ever))? {_DONE}"
-    rf"|\bI (?:have|had) (?:no|little|limited|only limited)(?: [\w-]+){{0,3}} {_HAD}"
-    rf"|\bI (?:don['\u2019]t|do not)(?: yet)? have(?: [\w-]+){{0,4}} {_HAD}"
-    r"|\bI lack\b|\bI(?:['\u2019]m| am) (?:lacking|not (?:yet )?(?:a |an )?(?:qualified|registered|certified|trained|licensed))\b"
-    r"|\bthe (?:nearest|closest)(?: thing)?(?: (?:to (?:it|that|this)))? (?:that )?I(?:['\u2019]ve| have)\b"
-    r"|\bagainst the [\w-]+(?: years?)? (?:that )?(?:you|your advert) (?:ask|want|need|require|prefer)",
+    r"(?:\bI(?: have not| haven['\u2019]t| have never|['\u2019]ve not|['\u2019]ve never)|\bn(?:or|either) have I)"
+    r"(?: yet| ever)? (?:(?:led|managed|run|held|taught|built) (?:a|an|any)\b|worked (?:in|with|as|on an?)\b"
+    r"|used (?!(?:it|them|this|that|these|those|the|my|our)\b)|been (?:trained|responsible|in charge)\b)"
+    rf"|\bI have (?:no|little|(?:only )?limited)(?: (?!gaps?\b)[\w-]+)? {_HAD}"
+    rf"|\bI (?:don['\u2019]t|do not)(?: yet)? have (?:an?|any|much)(?: (?!gaps?\b)[\w-]+){{0,2}} {_HAD}"
+    r"|\bI lack\b|\bI(?:['\u2019]m| am) not (?:yet )?(?:an? )?(?:qualified|registered|certified|trained|licensed)\b"
+    r"|\bthe (?:nearest|closest) (?:thing )?I(?:['\u2019]ve| have)\b",
     re.I,
 )
 # "I've never led a project that ran late" and "I haven't run a shift without a talk" are strengths.
-NO_LACK = re.compile(r"\bnever\b.*\b(?:that|who|which)\b|\b(?:without|since)\b", re.I)
-# Where a gap belongs in a letter: the advert asks for it, it names a licence the advert names too, or you ask for it.
-ASKED_ABOUT_GAPS = re.compile(
-    r"\b(?:tell us|let us know|say so|explain|address|mention)\b[^.?!\n]{0,80}"
-    r"(?:\b(?:gaps?|missing|lack)|(?:\bnot|n['\u2019]t) (?:yet )?(?:have|meet))\b"
-    r"|(?:\bnot|n['\u2019]t) (?:yet )?(?:have|meet)\b[^.?!\n]{0,80}\b(?:tell us|let us know|say so|explain)\b",
-    re.I,
-)
-LICENCE = re.compile(r"\b(licen[cs]|regist(?:er|ra)|certif|charter)", re.I)
-NEGATIVE = re.compile(r"\b(?:not|never|no|lack|gaps?|without)\b|n['\u2019]t\b", re.I)
+NO_LACK = re.compile(r"\bnever\b.*[^,] (?:that|who|which)\b|\b(?:without|since)\b", re.I)
 
 
-def lacks(letter: list[str], advert: str, notes: str) -> list[str]:
-    """Warnings for a letter's sentences that say what you lack, apart from where a gap belongs in one.
-
-    That is when the advert asks applicants about gaps, when the sentence is about a licence or a registration that the
-    advert names too, and when a sentence of your own notes on the role that says "not" or "gap" shares a word with it.
-    """
-    from .draft import COMMON, words_of  # imported here: draft imports check_docs, which imports this module
-
-    if ASKED_ABOUT_GAPS.search(advert):
-        return []
-    named = {m[1].lower().replace("licens", "licenc") for m in LICENCE.finditer(advert)}
-    asked = {w for s in re.split(r"[.!?\n]+", notes) if NEGATIVE.search(s) for w in words_of(s) if w not in COMMON}
+def lacks(letter: list[str]) -> list[str]:
+    """Warnings for a letter's sentences that say what you lack in plain words, each quoted."""
     warns = []
     for s in letter:
         found = LACKS.search(s)
         if not found or NO_LACK.search(s):
             continue
-        if named & {m[1].lower().replace("licens", "licenc") for m in LICENCE.finditer(s)}:
-            continue
-        if {w for w in words_of(s) if len(w) > 3 and w not in COMMON} & asked:
-            continue
         start = max(0, found.start() - 30)
         quote = ("…" if start else "") + s[start : found.end() + 60].strip(" .")
         warns.append(
-            f'says what you lack: "{quote}". Leave it out, unless the advert asks about it or the law needs it for '
-            "this job"
+            f'says what you lack: "{quote}". Leave it out, unless the advert or your notes ask for it, or the law needs '
+            "it for this job"
         )
     return warns
 
 
 def check_file(
-    path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = "", notes: str = ""
+    path: Path, supported: str, advert: str, rules: list[dict[str, Any]], employer: str = ""
 ) -> tuple[list[str], list[str]]:
-    """Failures and warnings for one HTML document's claims. `notes` is what you wrote about the role."""
+    """Failures and warnings for one HTML document's claims."""
     fails: list[str] = []
     warns: list[str] = []
     own_nums = numbers_in(supported)
@@ -654,7 +625,7 @@ def check_file(
                 (fails if r.get("level", "fail") == "fail" else warns).append(f'{r["message"]}: "{s[:110]}"')
     # 4. the opening of a letter, and 6. what it says you lack
     if not cv:
-        warns += lacks(letter, advert, notes)
+        warns += lacks(letter)
         from .draft import letter_paragraphs  # imported here: draft imports check_docs, which imports this module
 
         opening = letter_paragraphs(path.read_text(encoding="utf-8"))[:1]
@@ -666,22 +637,13 @@ def check_file(
     return sorted(set(fails)), sorted(set(warns))
 
 
-def role_notes(folder: Path) -> str:
-    """What you wrote about the role in its Index, as drafting reads it. Empty for a folder with no role."""
-    from .draft import your_words  # imported here: draft imports check_docs, which imports this module
-
-    index = Path(_cfg["roles_dir"]) / folder.name / f"{roles.INDEX}.md"
-    return your_words(files.note_text(index)) if index.is_file() else ""
-
-
 def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
     """Claim check results for every CV and letter HTML in an application folder."""
     _load()
     supported, advert = sources(folder)
     employer = folder.name.split(",")[0]
-    notes = role_notes(folder)
     return {
-        p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer, notes)
+        p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer)
         for p in files.named(folder, NAME, " - *.html")
     }
 

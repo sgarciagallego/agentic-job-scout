@@ -42,7 +42,8 @@ of the same kind, the same work in another setting), or "None".
 ## Gaps for the letter
 For {{name}} to read before they apply, because the letter itself never says what they lack: a
 busy reader takes that as a reason to stop. For each item under "What they want most" marked Gap
-or Partial, a "###" heading with the item, then three short points:
+or Partial, and each must-have marked Gap, a "###" heading with the item, once, then three short
+points:
 - **What is missing:** plainly, in a line.
 - **In the letter:** the nearest work the evidence shows, named as what it was, with anything
   that limits it. When nothing is near, write "Leave it out", and the strength to use the space
@@ -90,10 +91,11 @@ now or have just finished, with no count of years that would make them look less
 experienced than they are. Never start with their name ("My name is", "I'm {{name}}"): it's
 already on the letter.
 
-Then one draft leads with the piece of work closest to the main problem of the job, beside the
-part of the job it meets, stated as a fact and never announced as "the closest I've done". The other leads with the reason: one concrete fact from the
-reasons above about the company's product or problem, in {{name}}'s own plain words, and the
-work or real interest of theirs that is close to it. Connect only what the evidence connects.
+Then one draft leads with the piece of work closest to the main problem of the job, beside one
+fact the advert gives about this job, and never announced as "the closest I've done". The other
+leads with the reason: one concrete fact from the reasons above about the company's product or
+problem, in {{name}}'s own plain words, and the work or real interest of theirs that is close to
+it. Connect only what the evidence connects.
 Say nothing about what they lack. Give no promise of what they will do for the company, and no
 guess at what it needs or what its news means for it: a reader takes those as self-regard. A
 belief about the work may come in only when it is their own, from the about-you block, and is

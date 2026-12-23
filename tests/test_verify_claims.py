@@ -829,11 +829,13 @@ class WhatALetterSaysYouLack(unittest.TestCase):
         "I have no experience of renal care.",
         "I have only limited commercial experience.",
         "I don't have a teaching qualification.",
+        "I have never used a till.",
         "Although I lack a degree, I learn quickly.",
         "I'm not yet qualified as a buyer.",
         "The nearest I've come to that is a school kitchen.",
-        "I have one year of Sage against the five you ask for.",
-        "In charger work I have two years, against the five years your advert asks for.",
+        "I've never led a crew, which your advert asks for.",
+        "I don't have a practising licence.",
+        "I'm not registered as a nurse.",
     )
     LIMITS_AND_STRENGTHS = (
         "It isn't in use yet, so no passenger has used it.",
@@ -843,6 +845,11 @@ class WhatALetterSaysYouLack(unittest.TestCase):
         "The network operator has not connected the supply.",
         "I haven't missed a deadline in nine years.",
         "I have not had a complaint.",
+        "I haven't had any complaints.",
+        "I haven't used the app with travellers yet.",
+        "I have no gaps in my training.",
+        "I don't have to explain my training to new starters.",
+        "I have nine years against the five you ask for.",
         "I've never led a project that ran late.",
         "I haven't run a shift without a handover.",
         "I have no doubt that rotas matter.",
@@ -851,11 +858,11 @@ class WhatALetterSaysYouLack(unittest.TestCase):
         "You have not yet chosen a system.",
     )
 
-    def said(self, sentence: str, advert: str = "", notes: str = "", name: str = "Alex - Cover letter (Acme)") -> Any:
+    def said(self, sentence: str, advert: str = "", name: str = "Alex - Cover letter (Acme)") -> Any:
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / f"{name}.html"
             page.write_text(f"<body><p>{html.escape(sentence)}</p></body>", encoding="utf-8")
-            return verify_claims.check_file(page, "", advert, [], notes=notes)
+            return verify_claims.check_file(page, "", advert, [])
 
     def test_a_sentence_that_says_what_you_lack_is_a_warning_with_the_words(self) -> None:
         for sentence in self.LACKS:
@@ -874,26 +881,16 @@ class WhatALetterSaysYouLack(unittest.TestCase):
     def test_a_cv_is_not_read_for_it(self) -> None:
         self.assertEqual(self.said(self.LACKS[0], name="Alex - Acme"), ([], []))
 
-    def test_a_gap_the_advert_asks_applicants_about_passes(self) -> None:
-        for advert in (
-            "If you don't meet every requirement, tell us why you would still be right.",
-            "Please explain any gaps in your experience in your letter.",
+    def test_nothing_in_the_advert_or_your_notes_silences_it(self) -> None:
+        for sentence, advert in (
+            (self.LACKS[0], "You will address gaps in our test coverage."),
+            ("I don't have a practising licence.", "You must hold a driving licence."),
+            ("I'm not registered as a nurse.", "Register your interest today."),
+            (self.LACKS[0], "If you don't meet every requirement, tell us why you would still be right."),
         ):
             with self.subTest(advert):
-                self.assertEqual(self.said(self.LACKS[0], advert), ([], []))
-        self.assertEqual(len(self.said(self.LACKS[0], "Tell us why you want the job.")[1]), 1)
-
-    def test_a_licence_the_advert_names_passes_and_another_gap_beside_it_does_not(self) -> None:
-        advert = "You must hold a driving licence."
-        self.assertEqual(self.said("I don't have a full driving licence yet.", advert), ([], []))
-        self.assertEqual(len(self.said("I don't have a full driving licence yet.", "Drive our vans.")[1]), 1)
-        self.assertEqual(len(self.said(self.LACKS[0], advert)[1]), 1)
-
-    def test_a_gap_your_own_notes_ask_for_passes(self) -> None:
-        self.assertEqual(self.said(self.LACKS[0], notes="Say plainly that I have never led a crew."), ([], []))
-        for other in ("Mention the crew at Saltby.", "Don't mention the bakery."):
-            with self.subTest(other):
-                self.assertEqual(len(self.said(self.LACKS[0], notes=other)[1]), 1)
+                self.assertEqual(len(self.said(sentence, advert)[1]), 1)
+        self.assertIn("unless the advert or your notes ask for it", self.said(self.LACKS[0])[1][0])
 
 
 class Command(unittest.TestCase):
